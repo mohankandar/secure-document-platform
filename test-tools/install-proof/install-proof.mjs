@@ -89,8 +89,15 @@ async function step(name, body) {
     if (appLog && existsSync(appLog)) {
       // The app's error lines (messages and codes only; the app never logs a value, password or token).
       const lines = readFileSync(appLog, 'utf8').split(/\r?\n/).filter((l) => /"level":"(ERROR|WARN)"|LV-[A-Z]{3}-\d{3}|Exception/.test(l));
-      const message = (l) => { try { return String(JSON.parse(l).message); } catch { return l; } };
-      for (const l of lines.slice(-15)) console.log(`  app: ${message(l).slice(0, 500)}`);
+      // The message, and the exception's own line and its causes (class and message, never the frames).
+      const message = (l) => {
+        try {
+          const j = JSON.parse(l);
+          const causes = String(j.stack_trace ?? '').split(/\r?\n/).filter((t) => t && !/^\s+(at |\.\.\.)/.test(t)).slice(0, 4);
+          return [String(j.message).slice(0, 400), ...causes.map((c) => `    ${c.trim().slice(0, 300)}`)].join('\n');
+        } catch { return l.slice(0, 400); }
+      };
+      for (const l of lines.slice(-15)) console.log(`  app: ${message(l)}`);
     }
     throw e;
   }
