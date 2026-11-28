@@ -1,0 +1,464 @@
+package com.securedoc.platform.application.casefields.check;
+
+import com.documentplatform.fields.FieldSpec;
+import com.documentplatform.fields.FieldType;
+import com.securedoc.platform.application.casefields.CaseFieldService;
+import com.securedoc.platform.application.casefields.CaseFieldSettings;
+import com.securedoc.platform.application.casefields.TestCaseFields;
+import com.securedoc.platform.application.context.AuthenticatedPrincipal;
+import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.extraction.service.TextExtractionService;
+import com.securedoc.platform.application.intake.batch.CaseBatchIntake;
+import com.securedoc.platform.application.port.out.ArtifactRepository;
+import com.securedoc.platform.application.port.out.CaseBatchStore;
+import com.securedoc.platform.application.port.out.CaseFieldCheckStore;
+import com.securedoc.platform.application.port.out.CaseFieldCheckStore.State;
+import com.securedoc.platform.application.port.out.DocumentRepository;
+import com.securedoc.platform.application.port.out.ErasurePort;
+import com.securedoc.platform.application.port.out.FindingRepository;
+import com.securedoc.platform.application.port.out.PackageLifecycleRepository;
+import com.securedoc.platform.application.port.out.PackageRepository;
+import com.securedoc.platform.application.port.out.PdfFileIdentityPort;
+import com.securedoc.platform.application.port.out.StoragePort;
+import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.artifact.Artifact;
+import com.securedoc.platform.domain.artifact.ArtifactStatus;
+import com.securedoc.platform.domain.artifact.ArtifactType;
+import com.securedoc.platform.domain.audit.AuditAction;
+import com.securedoc.platform.domain.audit.AuditRecord;
+import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome;
+import com.securedoc.platform.domain.document.Document;
+import com.securedoc.platform.domain.document.DocumentPackage;
+import com.securedoc.platform.domain.document.DocumentType;
+import com.securedoc.platform.domain.document.Page;
+import com.securedoc.platform.domain.document.PackageMetadata;
+import com.securedoc.platform.domain.document.PackageStatus;
+import com.securedoc.platform.domain.document.PackageType;
+import com.securedoc.platform.domain.finding.Finding;
+import com.securedoc.platform.domain.identity.ActorId;
+import com.securedoc.platform.domain.identity.ArtifactId;
+import com.securedoc.platform.domain.identity.BusinessRecordId;
+import com.securedoc.platform.domain.identity.CorrelationId;
+import com.securedoc.platform.domain.identity.DocumentId;
+import com.securedoc.platform.domain.identity.FindingId;
+import com.securedoc.platform.domain.identity.PackageId;
+import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.artifact.ArtifactStorageReference;
+import com.securedoc.platform.domain.vo.Checksum;
+import com.securedoc.platform.domain.vo.FileName;
+import com.securedoc.platform.domain.vo.MimeType;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Task 0107: the case-field check before export, with platform-fields in memory. The task's "Prove it" cases: an exact
+ * match in one of six documents passes; a swapped-digit look-alike holds the case and blocks export; a value found
+ * nowhere holds it; a document without the number beside ones that have it passes; a correction that names another
+ * open case shows that case first.
+ */
+class CaseFieldCheckServiceTest {
+
+    private final TenantId tenant = TenantId.generate();
+    private final ActorId actor = ActorId.generate();
+    private final AuthenticatedPrincipal principal = AuthenticatedPrincipal.of(actor, tenant, "reviewer", Set.of());
+    private final TestCaseFields kit = new TestCaseFields();
+    private final CaseFieldService fields;
+    private final CaseFieldSettings settings;
+
+    private final Map<PackageId, DocumentPackage> packages = new HashMap<>();
+    private final Map<DocumentId, String> texts = new HashMap<>();
+    private final Map<String, Store.Row> checks = new LinkedHashMap<>();
+    private final List<AuditRecord> audit = new ArrayList<>();
+    private final List<PackageId> dispatched = new ArrayList<>();
+    private Optional<PackageId> openCase = Optional.empty();
+    private int batch = 0;
+
+    CaseFieldCheckServiceTest() {
+        kit.add(tenant, FieldSpec.builder("contract_number", "Contract number", FieldType.TEXT).required(true).primary(true)
+                .displayable(true).displayOrder(1));
+        kit.add(tenant, FieldSpec.builder("member_number", "Member number", FieldType.TEXT).required(true).displayOrder(2));
+        kit.add(tenant, FieldSpec.builder("first_name", "First name", FieldType.TEXT).displayOrder(3));
+        kit.add(tenant, FieldSpec.builder("service_entity", "Service entity", FieldType.DROPDOWN).required(true)
+                .options("001", "002").displayOrder(4));
+        fields = kit.service();
+        settings = kit.settings();
+    }
+
+    // ---- the gate ----------------------------------------------------------------------------------------------------
+
+    @Test
+    void anExactMatchInOneOfSixDocumentsLetsTheCaseGoOn() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", "Marisol"),
+                "Exhibit photo 1", "Exhibit photo 2", "Exhibit photo 3", "Exhibit photo 4", "Exhibit photo 5",
+                "Contract number: 779001127009\nMember number: 79001127009\nBorrower: Marisol Vandermeer");
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(State.CLEAR, checks.get(key(pkg, 0)).state);
+        assertEquals(Outcome.NOT_CHECKED, checks.get(key(pkg, 0)).outcomes.get("service_entity"), "a list code is not printed");
+        assertEquals(AuditAction.CASE_FIELD_CHECK_CLEAR, audit.getLast().action());
+    }
+
+    @Test
+    void aSwappedDigitHoldsTheCaseAndBlocksExportUntilAPersonDecides() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", "Marisol"),
+                "Contract number: 779001127090\nMember number: 79001127009\nBorrower: Marisol", "Cover letter");
+        CaseFieldCheckService service = service();
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        Store.Row row = checks.get(key(pkg, 0));
+        assertEquals(State.HELD, row.state);
+        assertEquals(Outcome.LOOKS_ALIKE, row.outcomes.get("contract_number"));
+        assertEquals(Outcome.MATCHES, row.outcomes.get("member_number"));
+        assertEquals(AuditAction.CASE_FIELD_CHECK_HELD, audit.getLast().action());
+        assertFalse(audit.getLast().detail().contains("779001127"), "the audit line names no value");
+
+        texts.replaceAll((id, t) -> "Contract number: 779001127009"); // read again? no: the stored check stands
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()), "export stays blocked until a person decides");
+    }
+
+    @Test
+    void aValueFoundInNoDocumentHoldsTheCase() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "A letter without numbers");
+        assertFalse(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.NOT_FOUND, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+    }
+
+    @Test
+    void aDocumentWithoutTheNumberBesideOnesWithItIsFine() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract 779001127009 member 79001127009", "Photograph only", "Re: 779001127009");
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+    }
+
+    @Test
+    void aFieldTheAdminMarkedNotPrintedIsNotChecked() {
+        settings.markNotPrinted(tenant, Map.of("Member number", true));
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "Contract 779001127009");
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.NOT_CHECKED, checks.get(key(pkg, 0)).outcomes.get("member_number"));
+    }
+
+    @Test
+    void aCaseWithoutCaseFieldsIsNotChecked() {
+        DocumentPackage pkg = caseWith(null, "Anything");
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertTrue(checks.isEmpty());
+    }
+
+    @Test
+    void aNewBatchIsCheckedAgain() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "Contract 779001127009 / 79001127009");
+        CaseFieldCheckService service = service();
+        assertTrue(service.mayGoOn(pkg, CorrelationId.generate()));
+        batch = 2;
+        texts.replaceAll((id, t) -> "Contract 779001127090 / 79001127009");
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(State.CLEAR, checks.get(key(pkg, 0)).state);
+        assertEquals(State.HELD, checks.get(key(pkg, 2)).state);
+    }
+
+    // ---- the screen --------------------------------------------------------------------------------------------------
+
+    @Test
+    void theScreenShowsWhatWasEnteredAndTheLookAlikeFoundWithItsPage() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", "Marisol"),
+                "Cover", "Loan application\fContract number: 779001127090\nMember 79001127009 Marisol");
+        CaseFieldCheckService service = service();
+        service.mayGoOn(pkg, CorrelationId.generate());
+        var view = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow();
+        assertEquals("HELD", view.state());
+        var contract = view.fields().stream().filter(f -> f.key().equals("contract_number")).findFirst().orElseThrow();
+        assertEquals("LOOKS_ALIKE", contract.outcome());
+        assertEquals("779001127009", contract.entered());
+        assertEquals("779001127090", contract.found());
+        assertEquals(2, contract.places().getFirst().page());
+        var entity = view.fields().stream().filter(f -> f.key().equals("service_entity")).findFirst().orElseThrow();
+        assertTrue(entity.notPrinted());
+        assertFalse(entity.correctable());
+    }
+
+    // ---- decisions ---------------------------------------------------------------------------------------------------
+
+    @Test
+    void keepAsEnteredNeedsAReasonThenTheCaseGoesOn() {
+        DocumentPackage pkg = heldCase();
+        CaseFieldCheckDecisions decisions = decisions();
+        assertThrows(ValidationException.class, () -> decisions.decide(principal, pkg.id(),
+                CaseFieldCheckDecisions.Choice.KEEP, Map.of(), "  ", false, CorrelationId.generate()));
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state, "nothing changed without a reason");
+
+        var outcome = decisions.decide(principal, pkg.id(), CaseFieldCheckDecisions.Choice.KEEP, Map.of(),
+                "Checked with the member: the contract number is right", false, CorrelationId.generate());
+        assertEquals(CaseFieldCheckDecisions.Kind.DECIDED, outcome.kind());
+        assertTrue(outcome.resumed());
+        assertEquals(State.KEPT, checks.get(key(pkg, 0)).state);
+        assertEquals(List.of(pkg.id()), dispatched);
+        assertEquals(PackageStatus.PROCESSING, pkg.status());
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()), "the gate now lets it go on");
+        assertTrue(audit.stream().anyMatch(a -> a.action() == AuditAction.CASE_FIELD_CHECK_DECIDED
+                && a.detail().contains("choice=KEEP") && a.detail().contains("reason=Checked with the member")));
+    }
+
+    @Test
+    void saveWritesTheCorrectedValueToTheCaseRecord() {
+        DocumentPackage pkg = heldCase();
+        var outcome = decisions().decide(principal, pkg.id(), CaseFieldCheckDecisions.Choice.SAVE,
+                Map.of("member_number", "79001127008"), "Typo at the scanner", false, CorrelationId.generate());
+        assertEquals(CaseFieldCheckDecisions.Kind.DECIDED, outcome.kind());
+        assertEquals(State.CORRECTED, checks.get(key(pkg, 0)).state);
+        assertEquals("79001127008", fields.supplied(pkg.businessRecordId().orElseThrow(), tenant).get("member_number"));
+    }
+
+    @Test
+    void saveWithNothingChangedIsRefused() {
+        DocumentPackage pkg = heldCase();
+        assertThrows(ValidationException.class, () -> decisions().decide(principal, pkg.id(),
+                CaseFieldCheckDecisions.Choice.SAVE, Map.of("member_number", "79001127009"), "no change", false,
+                CorrelationId.generate()));
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state);
+    }
+
+    @Test
+    void aCorrectionThatNamesAnotherOpenCaseShowsThatCaseFirstAndChangesNothing() {
+        BusinessRecordId otherRecord = record("779001127090", "79001127009", null);
+        PackageId other = PackageId.generate();
+        DocumentPackage pkg = heldCase();
+        openCase = Optional.of(other); // the corrected contract's open case (task 0104 matching)
+        BusinessRecordId before = pkg.businessRecordId().orElseThrow();
+        var outcome = decisions().decide(principal, pkg.id(), CaseFieldCheckDecisions.Choice.SAVE,
+                Map.of("contract_number", "779001127090"), "The documents are right", false, CorrelationId.generate());
+        assertEquals(CaseFieldCheckDecisions.Kind.MOVE_NEEDED, outcome.kind());
+        assertEquals(other, outcome.otherCase());
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state, "nothing is decided before the person confirms");
+        assertEquals(before, pkg.businessRecordId().orElseThrow());
+        assertNotEquals(otherRecord, before);
+        assertTrue(dispatched.isEmpty());
+    }
+
+    @Test
+    void aCorrectedContractWithoutAnotherCaseMovesThisCaseToItsRecord() {
+        DocumentPackage pkg = heldCase();
+        BusinessRecordId before = pkg.businessRecordId().orElseThrow();
+        var outcome = decisions().decide(principal, pkg.id(), CaseFieldCheckDecisions.Choice.SAVE,
+                Map.of("contract_number", "779001127090"), "The documents are right", false, CorrelationId.generate());
+        assertEquals(CaseFieldCheckDecisions.Kind.DECIDED, outcome.kind());
+        assertNotEquals(before, pkg.businessRecordId().orElseThrow());
+        assertEquals("779001127090", fields.supplied(pkg.businessRecordId().orElseThrow(), tenant).get("contract_number"));
+    }
+
+    @Test
+    void aCheckThatIsNotHeldCannotBeDecided() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "Contract 779001127009 79001127009");
+        service().mayGoOn(pkg, CorrelationId.generate());
+        assertThrows(ValidationException.class, () -> decisions().decide(principal, pkg.id(),
+                CaseFieldCheckDecisions.Choice.KEEP, Map.of(), "why", false, CorrelationId.generate()));
+    }
+
+    // ---- set-up ------------------------------------------------------------------------------------------------------
+
+    private DocumentPackage heldCase() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract number: 779001127090 member 79001127009");
+        assertFalse(service().mayGoOn(pkg, CorrelationId.generate()));
+        pkg.completeProcessing(); // PROCESSING -> PENDING_REVIEW, as the gate's caller does
+        return pkg;
+    }
+
+    private BusinessRecordId record(String contract, String member, String firstName) {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("contract_number", contract);
+        values.put("member_number", member);
+        values.put("service_entity", "001");
+        if (firstName != null) values.put("first_name", firstName);
+        return fields.resolveOrCreate(tenant, values).businessRecordId();
+    }
+
+    /** A case in processing whose documents are all processed; each text is one document, pages split by \f. */
+    private DocumentPackage caseWith(BusinessRecordId record, String... documentTexts) {
+        PackageId id = PackageId.generate();
+        List<Document> docs = new ArrayList<>();
+        int n = 0;
+        for (String text : documentTexts) {
+            String[] pages = text.split("\f", -1);
+            Document d = Document.create(tenant, id, FileName.of("doc-" + (++n) + ".pdf"), MimeType.of("application/pdf"),
+                    10, Checksum.sha256(UUID.randomUUID().toString().replace("-", "") + "00000000000000000000000000000000".substring(0, 32)),
+                    DocumentType.PDF);
+            d.startExtraction();
+            List<Page> read = new ArrayList<>();
+            for (int p = 0; p < pages.length; p++) read.add(Page.withText(p + 1, 612, 792, "x"));
+            d.completeExtraction(read);
+            d.startRedaction();
+            d.completeProcessing();
+            docs.add(d);
+            texts.put(d.id(), String.join(TextExtractionService.PAGE_SEPARATOR, pages));
+        }
+        DocumentPackage pkg = DocumentPackage.reconstitute(id, tenant, PackageType.FOLDER_INTAKE, record, null, null,
+                actor, Instant.now(), PackageStatus.PROCESSING, PackageMetadata.empty(), docs, Instant.now());
+        packages.put(id, pkg);
+        return pkg;
+    }
+
+    private String key(DocumentPackage pkg, int batchNumber) {
+        return pkg.id() + "/" + batchNumber;
+    }
+
+    private CaseFieldCheckService service() {
+        return new CaseFieldCheckService(fields, settings, documents(), new CaseDocumentTexts(artifacts(), storage()),
+                batches(), new Store(), new AuditService(audit::add), Clock.systemUTC());
+    }
+
+    private CaseFieldCheckDecisions decisions() {
+        PackageLifecycleRepository lifecycles = new PackageLifecycleRepository() {
+            @Override public Optional<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findByPackageIdAndTenantId(PackageId p, TenantId t) { return Optional.empty(); }
+            @Override public void save(com.securedoc.platform.domain.lifecycle.PackageLifecycle l) { }
+            @Override public List<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findDueRedactedPurge(Instant now, int limit) { return List.of(); }
+            @Override public List<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findDueFinalPurge(Instant now, int limit) { return List.of(); }
+        };
+        CaseBatchIntake intake = new CaseBatchIntake(batches(), packageRepository(), lifecycles,
+                (command, p) -> { throw new AssertionError("nothing is uploaded here"); },
+                (command, p) -> { throw new AssertionError("nothing is submitted here"); },
+                in -> PdfFileIdentityPort.PdfIdentity.NONE, Clock.systemUTC());
+        ErasurePort erasure = new ErasurePort() {
+            @Override public void eraseArtifact(Artifact artifact, Reason reason) { }
+            @Override public void eraseCaseFiles(TenantId t, PackageId p, Reason reason) { }
+            @Override public int eraseUnusedCaseFields(int limit, Reason reason) { return 0; }
+        };
+        return new CaseFieldCheckDecisions(service(), new Store(), fields, batches(), intake, packageRepository(),
+                findings(), artifacts(), storage(), erasure, command -> dispatched.add(command.packageId()),
+                new AuditService(audit::add), Clock.systemUTC());
+    }
+
+    private PackageRepository packageRepository() {
+        return new PackageRepository() {
+            @Override public void save(DocumentPackage p) { packages.put(p.id(), p); }
+            @Override public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId t) { return Optional.ofNullable(packages.get(id)); }
+            @Override public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return List.of(); }
+            @Override public long countByTenantId(TenantId t) { return packages.size(); }
+            @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) { return Optional.empty(); }
+            @Override public List<DocumentPackage> findByStatus(PackageStatus s, int limit) { return List.of(); }
+        };
+    }
+
+    private DocumentRepository documents() {
+        return new DocumentRepository() {
+            @Override public void save(Document document) { }
+            @Override public Optional<Document> findByIdAndTenantId(DocumentId id, TenantId t) {
+                return packages.values().stream().flatMap(p -> p.documents().stream()).filter(d -> d.id().equals(id)).findFirst();
+            }
+            @Override public List<Document> findByPackageIdAndTenantId(PackageId id, TenantId t) {
+                DocumentPackage p = packages.get(id);
+                return p == null ? List.of() : p.documents();
+            }
+        };
+    }
+
+    private FindingRepository findings() {
+        return new FindingRepository() {
+            @Override public void save(Finding finding) { }
+            @Override public void saveAll(List<Finding> list) { }
+            @Override public Optional<Finding> findByIdAndTenantId(FindingId id, TenantId t) { return Optional.empty(); }
+            @Override public List<Finding> findByDocumentIdAndTenantId(DocumentId id, TenantId t) { return List.of(); }
+            @Override public void deleteByDocumentIdAndTenantId(DocumentId id, TenantId t) { }
+        };
+    }
+
+    private ArtifactRepository artifacts() {
+        return new ArtifactRepository() {
+            @Override public void save(Artifact artifact) { }
+            @Override public Optional<Artifact> findByIdAndTenantId(ArtifactId id, TenantId t) { return Optional.empty(); }
+            @Override public List<Artifact> findByDocumentIdAndTenantId(DocumentId documentId, TenantId t) {
+                if (!texts.containsKey(documentId)) return List.of();
+                return List.of(Artifact.reconstitute(ArtifactId.generate(), tenant, documentId, ArtifactType.EXTRACTED_TEXT,
+                        MimeType.plainText(), 10, Checksum.sha256("a".repeat(64)), Instant.now(), ArtifactStatus.AVAILABLE,
+                        ArtifactStorageReference.of("local", "test", documentId.value().toString()), Instant.now()));
+            }
+        };
+    }
+
+    private StoragePort storage() {
+        return new StoragePort() {
+            @Override public ArtifactStorageReference store(TenantId t, String path, InputStream content, long size, String mime) {
+                throw new AssertionError("nothing is stored here");
+            }
+            @Override public InputStream retrieve(ArtifactStorageReference reference) {
+                String text = texts.get(DocumentId.of(UUID.fromString(reference.key())));
+                return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+            }
+            @Override public void delete(ArtifactStorageReference reference) { }
+        };
+    }
+
+    private CaseBatchStore batches() {
+        return new CaseBatchStore() {
+            @Override public List<com.securedoc.platform.domain.document.version.DocumentVersionRecognition.Known> knownVersions(TenantId t, PackageId p) { return List.of(); }
+            @Override public Optional<PackageId> openCaseFor(TenantId t, UUID r) { return openCase; }
+            @Override public Batch openBatch(TenantId t, PackageId p, String s, Instant at) { throw new AssertionError(); }
+            @Override public Optional<BatchState> latestBatch(TenantId t, PackageId p) {
+                return batch == 0 ? Optional.empty() : Optional.of(new BatchState(UUID.randomUUID(), batch, "RECEIVED"));
+            }
+            @Override public Set<String> recordedFiles(TenantId t, UUID b) { return Set.of(); }
+            @Override public void markNothingNew(TenantId t, UUID b) { }
+            @Override public void recordFile(TenantId t, PackageId p, UUID b, ReceivedFile f) { }
+            @Override public void setVersion(TenantId t, UUID d, UUID b,
+                                             com.securedoc.platform.domain.document.version.DocumentVersionRecognition.Result r,
+                                             String pdf, String xmp, String src) { }
+        };
+    }
+
+    /** case_field_checks in memory, shared by every service of the test. */
+    private final class Store implements CaseFieldCheckStore {
+        final class Row {
+            State state;
+            final Map<String, Outcome> outcomes;
+            final int batchNumber;
+
+            Row(State state, Map<String, Outcome> outcomes, int batchNumber) {
+                this.state = state;
+                this.outcomes = outcomes;
+                this.batchNumber = batchNumber;
+            }
+        }
+
+        @Override public Optional<Stored> find(TenantId t, PackageId p, int b) {
+            Row r = checks.get(p + "/" + b);
+            return r == null ? Optional.empty() : Optional.of(new Stored(b, r.state, r.outcomes, Instant.now()));
+        }
+
+        @Override public Optional<Stored> latest(TenantId t, PackageId p) {
+            return checks.entrySet().stream().filter(e -> e.getKey().startsWith(p + "/"))
+                    .map(e -> new Stored(e.getValue().batchNumber, e.getValue().state, e.getValue().outcomes, Instant.now()))
+                    .reduce((a, b) -> b.batchNumber() > a.batchNumber() ? b : a);
+        }
+
+        @Override public void record(TenantId t, PackageId p, int b, State state, Map<String, Outcome> outcomes, Instant at) {
+            checks.putIfAbsent(p + "/" + b, new Row(state, new LinkedHashMap<>(outcomes), b));
+        }
+
+        @Override public boolean decide(TenantId t, PackageId p, int b, State decided, ActorId a, Instant at) {
+            Row r = checks.get(p + "/" + b);
+            if (r == null || r.state != State.HELD) return false;
+            r.state = decided;
+            return true;
+        }
+
+        @Override public Set<PackageId> held(TenantId t) {
+            Set<PackageId> out = new LinkedHashSet<>();
+            packages.keySet().forEach(p -> latest(t, p).filter(s -> s.state() == State.HELD).ifPresent(s -> out.add(p)));
+            return out;
+        }
+    }
+}

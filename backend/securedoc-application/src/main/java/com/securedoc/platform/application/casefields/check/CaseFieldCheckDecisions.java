@@ -112,10 +112,10 @@ public final class CaseFieldCheckDecisions {
     public Outcome decide(AuthenticatedPrincipal principal, PackageId packageId, Choice choice,
                           Map<String, String> corrected, String reason, boolean confirmMove, CorrelationId correlationId) {
         TenantId tenant = principal.tenantId();
-        String why = ReviewTextSanitizer.sanitizeReason(reason);
-        if (why == null || why.isBlank()) {
+        if (reason == null || reason.isBlank()) {
             throw new ValidationException(LvErrorCode.REV_002, "A reason is required for either choice");
         }
+        String why = ReviewTextSanitizer.sanitizeReason(reason);
         DocumentPackage pkg = packages.findByIdAndTenantId(packageId, tenant)
                 .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002, "Case not found"));
         if (pkg.status() != PackageStatus.PENDING_REVIEW && pkg.status() != PackageStatus.IN_REVIEW) {
@@ -222,7 +222,7 @@ public final class CaseFieldCheckDecisions {
             return other;
         }
         if (primaryChanged) {
-            pkg.relinkBusinessRecord(target);
+            pkg.correctBusinessRecord(target);
             packages.save(pkg);
         } else {
             fields.correct(record, tenant, correction.after());
