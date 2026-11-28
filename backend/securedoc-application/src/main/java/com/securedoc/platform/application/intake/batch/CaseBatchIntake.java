@@ -151,6 +151,16 @@ public class CaseBatchIntake {
         return sha256s.stream().allMatch(s -> known.contains(s.toLowerCase(java.util.Locale.ROOT)));
     }
 
+    /**
+     * A first arrival's file the sender gave its own id (a manifest's {@code documentId}): the id's hash is kept, so a
+     * later arrival naming the same id, or replacing it, is that document's next version.
+     */
+    public void rememberSourceDocumentId(TenantId tenantId, DocumentId documentId, String sourceDocumentId) {
+        if (sourceDocumentId == null || sourceDocumentId.isBlank()) return;
+        store.rememberSourceDocumentId(tenantId, documentId.value(),
+                CaseBatchService.sha256(sourceDocumentId.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     /** True while the case can't take a batch now (processing, Review, being filled): the arrival waits. */
     public static boolean busy(DocumentPackage openCase) {
         return !openCase.takesNextBatchNow();

@@ -51,6 +51,8 @@ Status: design, decided as recommended (open points in section 9). Owner's rules
 3. For each file, in this order (no reading of the document's text):
    1. **Identical:** its SHA-256 equals any file ever received for the case (all `case_batch_files`). It is `SKIPPED_IDENTICAL`: recorded, not stored, not processed, not counted, not delivered.
    2. **Named by the source:** the API's `externalSourceDocumentId`, a manifest's `documentId` or `replaces`, or the operator's pick at a scan. This gives a `NEW_VERSION` of that lineage, or a `NEW_DOCUMENT` when it names nothing known.
+      - Folder manifest (built 2026-11-28): a `files` entry is a file name as before, or `{"name": "contract.pdf", "documentId": "LOS-DOC-77", "replaces": "LOS-DOC-12"}`. Both ids are optional. `replaces` may name the sender's earlier `documentId` or an earlier file name of the same contract. An entry without `name` makes the trigger malformed.
+      - The ids are kept only as hashes (`documents.source_document_id_hash`, `case_batch_files.name_hash`), also for the first drop's documents, so a later drop can name them.
    3. **The file's own identity:** the same PDF `/ID` (first part) or the same XMP `DocumentID` as a lineage's latest version, or an **incremental update** (the new file begins with all the bytes of an earlier version). Each gives a `NEW_VERSION`.
    4. **Still unclear:** a file with the same name as a document but other bytes and no id. It becomes a `NEW_DOCUMENT` marked `possible_version_of`. It never blocks or refuses.
    5. Otherwise: a `NEW_DOCUMENT`.

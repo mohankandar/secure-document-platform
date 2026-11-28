@@ -95,10 +95,15 @@ public final class DocumentVersionRecognition {
         for (Known k : all) {
             if (k.sha256().equals(file.sha256())) return new Result(Outcome.SKIPPED_IDENTICAL, Rule.IDENTICAL, k.documentId(), null, 0, null, null);
         }
-        // 2. The source names it. A replaces that is not a document of this case is not trusted.
+        // 2. The source names it. A replaces that is not a document of this case is not trusted. It may name LexaVault's
+        // document id, the sender's own document id or the file name of an earlier version (task 0104, manifest).
         if (file.replaces() != null) {
+            String replacedIdHash = hash(file.replaces().strip());
+            String replacedNameHash = hash(file.replaces().strip().toLowerCase(java.util.Locale.ROOT));
             Optional<UUID> lineage = all.stream().filter(k -> k.documentId().toString().equals(file.replaces())
-                    || k.lineageId().toString().equals(file.replaces())).map(Known::lineageId).findFirst();
+                    || k.lineageId().toString().equals(file.replaces())
+                    || replacedIdHash.equals(k.sourceDocumentId())
+                    || replacedNameHash.equals(k.nameHash())).map(Known::lineageId).findFirst();
             if (lineage.isPresent()) return nextVersion(lineage.get(), all, Rule.REPLACES);
         }
         if (file.sourceDocumentId() != null) {
@@ -139,5 +144,15 @@ public final class DocumentVersionRecognition {
 
     private static Result newDocument() {
         return new Result(Outcome.NEW_DOCUMENT, Rule.NONE, null, null, 1, null, null);
+    }
+
+    /** SHA-256 in lower-case hex, as the intake hashes a source's document id and a file name (CaseBatchService). */
+    private static String hash(String text) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 }

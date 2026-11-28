@@ -307,6 +307,30 @@ class JdbcCaseBatchStorePostgresTest {
         return id;
     }
 
+    /** Task 0104: a first drop's manifest {@code documentId} is kept as a hash, once, and only for this entity's document. */
+    @Test
+    void theSendersOwnIdForAStoredDocumentIsKeptAsAHashOnce() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("cbssrc")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TenantId other = TenantId.generate();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.tenant(jdbc, other);
+            JdbcCaseBatchStore store = new JdbcCaseBatchStore(jdbc);
+            UUID pkg = pkg(jdbc, tenant, UUID.randomUUID(), "CREATED", "2026-11-01T10:00:00Z");
+            UUID doc = document(jdbc, tenant, pkg, UUID.randomUUID());
+            MapSqlParameterSource byId = new MapSqlParameterSource("id", doc);
+
+            store.rememberSourceDocumentId(other, doc, "hash-other");
+            assertNull(jdbc.queryForObject("SELECT source_document_id_hash FROM documents WHERE id = :id", byId, String.class),
+                    "never another entity's document");
+            store.rememberSourceDocumentId(tenant, doc, "hash-1");
+            store.rememberSourceDocumentId(tenant, doc, "hash-2");
+            assertEquals("hash-1", jdbc.queryForObject("SELECT source_document_id_hash FROM documents WHERE id = :id",
+                    byId, String.class), "kept once");
+        }
+    }
+
     private static UUID document(NamedParameterJdbcTemplate jdbc, TenantId tenant, UUID pkg, UUID id) {
         jdbc.update("""
                 INSERT INTO documents (id, tenant_id, package_id, document_type, status, file_name, mime_type, size_bytes,

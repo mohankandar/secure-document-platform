@@ -58,6 +58,38 @@ class DocumentVersionRecognitionTest {
         assertEquals(2, r.versionNumber());
     }
 
+    /**
+     * Task 0104 (folder manifest): a sender knows its own document id and its file names, not LexaVault's ids. A
+     * {@code replaces} naming either (they are kept as hashes) is the next version of that document; naming nothing of
+     * the case it is not trusted.
+     */
+    @Test
+    void aManifestReplacesMayNameTheSendersOwnIdOrAnEarlierFileName() throws Exception {
+        UUID lineage = UUID.randomUUID();
+        List<Known> known = List.of(new Known(lineage, lineage, 1, "sha-c1", 900, sha("contract-signed.pdf"), null, null,
+                sha("LOS-DOC-77")));
+
+        Result byId = DocumentVersionRecognition.recognise(
+                new Arrival("sha-new", 2000, sha("new-name.pdf"), null, "LOS-DOC-77", null, null, l -> "x"), known);
+        assertEquals(Outcome.NEW_VERSION, byId.outcome());
+        assertEquals(lineage, byId.lineageId());
+        assertEquals(DocumentVersionRecognition.Rule.REPLACES, byId.rule());
+
+        Result byName = DocumentVersionRecognition.recognise(
+                new Arrival("sha-new", 2000, sha("resigned.pdf"), null, " Contract-Signed.PDF ", null, null, l -> "x"), known);
+        assertEquals(Outcome.NEW_VERSION, byName.outcome(), "file names compare as the intake compares them");
+        assertEquals(lineage, byName.lineageId());
+
+        Result unknown = DocumentVersionRecognition.recognise(
+                new Arrival("sha-new", 2000, sha("other.pdf"), null, "SOMETHING-ELSE", null, null, l -> "x"), known);
+        assertEquals(Outcome.NEW_DOCUMENT, unknown.outcome());
+    }
+
+    private static String sha(String text) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     @Test
     void aSourceIdThatNamesNothingKnownIsANewDocument() {
         Result r = DocumentVersionRecognition.recognise(new Arrival("sha-new", 2000, "name-a", "SRC-NEW", null, null, null, l -> "x"), CASE);

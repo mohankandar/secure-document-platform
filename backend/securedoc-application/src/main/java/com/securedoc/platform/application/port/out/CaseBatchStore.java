@@ -76,6 +76,10 @@ public interface CaseBatchStore {
 
     record Held(TenantId tenantId, PackageId holding, PackageId target) {}
 
+    /** Keeps the hash of the sender's own id for a stored document (a first drop's manifest {@code documentId}). */
+    default void rememberSourceDocumentId(TenantId tenantId, UUID documentId, String sourceDocumentIdHash) {
+    }
+
     /**
      * Opens the case's next batch and gives it; the first batch of a case is number 1. A case made without batches (by an
      * intake before task 0104, or by a first arrival) first gets its documents recorded as batch 1, so the next batch is

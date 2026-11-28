@@ -136,6 +136,16 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     @Override
+    public void rememberSourceDocumentId(TenantId tenantId, UUID documentId, String sourceDocumentIdHash) {
+        if (sourceDocumentIdHash == null) return;
+        jdbc.update("""
+                update documents set source_document_id_hash = :hash
+                where id = :doc and tenant_id = :tenant and source_document_id_hash is null
+                """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("doc", documentId)
+                .addValue("hash", sourceDocumentIdHash));
+    }
+
+    @Override
     public void markEarlierFilesDeleted(TenantId tenantId, UUID batchId) {
         jdbc.update("update case_batches set earlier_files_deleted = true where id = :batch and tenant_id = :tenant",
                 new MapSqlParameterSource("tenant", tenantId.value()).addValue("batch", batchId));

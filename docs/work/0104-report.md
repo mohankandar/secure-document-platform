@@ -203,3 +203,15 @@ These three intakes share one create step and one "all documents received" step 
 2. Version fields in a destination profile (profile data).
 3. Case history, "New version" badge, Reports (batches, versions, skipped files), user guide, the intake-paths test, the owner's four examples end to end, the no-redacted-value check.
 4. Page-decision reuse.
+
+## Folder manifest: `documentId` and `replaces` per file (same session)
+- A manifest `files` entry may be `{"name", "documentId", "replaces"}` (design 3.2); plain names work as before; an entry without `name` is a malformed trigger (LV code of MALFORMED_TRIGGER, as for any bad trigger).
+- `replaces` now also matches the sender's own earlier `documentId` and an earlier file name of the case (compared as hashes, as the intake hashes them), not only LexaVault's document ids. Naming nothing of the case: not trusted, as before.
+- A first drop's `documentId`s are kept as hashes (`CaseBatchStore.rememberSourceDocumentId`), so the next drop can name them.
+
+| Run | Result |
+|---|---|
+| `DocumentVersionRecognitionTest` (new: replaces by the sender's id and by an earlier file name; unknown: new document) | 12 of 12 |
+| `LocalWatchedFolderSourceAdapterTest` (new: object entries read, plain names still work, nameless entry malformed) | 15 of 15 |
+| `WatchedFolderBatchTest`, `WatchedFolderAllOrNothingTest`, `WatchedFolderIntakeServiceRecoveryTest`, `WatchedFolderSchedulerFailureTest`, `CaseBatchIntakeTest`, `CaseBatchServiceTest` | 6, 7, 19, 4, 8, 3: all pass |
+| Postgres `JdbcCaseBatchStorePostgresTest` (new: the sender's id kept as a hash once, never on another entity's document) | 7 of 7 |

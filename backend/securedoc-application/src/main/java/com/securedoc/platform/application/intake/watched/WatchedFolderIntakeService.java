@@ -364,7 +364,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         requireCurrentLease(scanLease);
         var files = candidate.documents().stream()
                 .map(d -> new com.securedoc.platform.application.intake.batch.CaseBatchIntake.IncomingFile(
-                        d.fileName(), d.mimeType(), d.content(), null, null))
+                        d.fileName(), d.mimeType(), d.content(), d.sourceDocumentId(), d.replaces()))
                 .toList();
         var result = batches.join(principal, open.get(), "WATCHED_FOLDER", files, correlationId, contract);
         if (result.kind() == com.securedoc.platform.application.intake.batch.CaseBatchIntake.Kind.BUSY) {
@@ -398,10 +398,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             List<WatchedFolderDocument> missing = missingDocumentsOrThrow(current, expected);
             for (WatchedFolderDocument document : missing) {
                 requireCurrentLease(scanLease);
-                uploadDocumentUseCase.execute(UploadDocumentCommand.of(current.id(), document.fileName(),
+                var uploaded = uploadDocumentUseCase.execute(UploadDocumentCommand.of(current.id(), document.fileName(),
                         document.mimeType(), document.content(), correlationId,
                         // Every file gets the folder's level, which the case already holds (so a resumed drop never mixes levels).
                         current.sensitivityLevel()), principal);
+                // Task 0104: the sender's own id for the file, so a later drop can name it.
+                if (batches != null && uploaded != null && document.sourceDocumentId() != null) {
+                    batches.rememberSourceDocumentId(principal.tenantId(), uploaded.documentId(), document.sourceDocumentId());
+                }
             }
 
             current = packageRepository.findByIdAndTenantId(current.id(), principal.tenantId())

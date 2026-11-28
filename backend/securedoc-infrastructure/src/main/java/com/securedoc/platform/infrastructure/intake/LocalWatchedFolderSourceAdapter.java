@@ -196,7 +196,10 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             } catch (com.securedoc.platform.application.exception.ValidationException notAPriority) {
                 return rejected(sourceReference, IntakeRejectionCode.MALFORMED_TRIGGER);
             }
-            List<String> requestedFiles = stringList(manifest.get("files"));
+            // Task 0104: an entry is a file name, or {"name", "documentId", "replaces"} naming the sender's id for the file
+            // and the document it replaces (both optional).
+            Map<String, String[]> fileIds = new java.util.HashMap<>();
+            List<String> requestedFiles = fileEntries(manifest.get("files"), fileIds);
             List<Path> pdfs;
             if (requestedFiles.isEmpty()) {
                 try (var stream = Files.list(folder)) {
@@ -220,7 +223,11 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                 }
             }
             List<WatchedFolderDocument> documents = pdfs.stream()
-                    .map(p -> new WatchedFolderDocument(p.getFileName().toString(), "application/pdf", new PathUploadContent(p)))
+                    .map(p -> {
+                        String[] ids = fileIds.getOrDefault(p.getFileName().toString(), new String[2]);
+                        return new WatchedFolderDocument(p.getFileName().toString(), "application/pdf",
+                                new PathUploadContent(p), ids[0], ids[1]);
+                    })
                     .toList();
             return new WatchedFolderCandidate(sourceReference, true, true, null, identifiers, metadata, documents, priority);
         } catch (Exception e) {
@@ -334,6 +341,29 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
         Map<String,String> result = new LinkedHashMap<>();
         map.forEach((k,v) -> { if (k != null && v != null) result.put(k.toString(), v.toString()); });
         return result;
+    }
+
+    /**
+     * Task 0104: the manifest's {@code files}: names, or objects with {@code name} and the optional {@code documentId}
+     * and {@code replaces}. An object without a name is malformed.
+     */
+    private List<String> fileEntries(Object value, Map<String, String[]> ids) {
+        if (!(value instanceof Collection<?> c)) return List.of();
+        List<String> names = new ArrayList<>();
+        for (Object entry : c) {
+            if (entry == null) continue;
+            if (entry instanceof Map<?, ?> m) {
+                Object name = m.get("name");
+                if (name == null || name.toString().isBlank()) throw new IllegalArgumentException("A listed file has no name");
+                names.add(name.toString());
+                ids.put(Paths.get(name.toString()).getFileName().toString(), new String[] {
+                        m.get("documentId") == null ? null : m.get("documentId").toString(),
+                        m.get("replaces") == null ? null : m.get("replaces").toString()});
+            } else if (!entry.toString().isBlank()) {
+                names.add(entry.toString());
+            }
+        }
+        return names;
     }
 
     private List<String> stringList(Object value) {
