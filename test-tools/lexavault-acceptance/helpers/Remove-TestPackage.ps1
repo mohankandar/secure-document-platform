@@ -21,7 +21,7 @@
                                        derived_deliveries.source_document_id
       children of document_packages:  documents, review_tasks, vault_entries, package_lifecycles,
                                        package_export_records, external_intakes, delivery_submissions,
-                                       derived_deliveries,
+                                       derived_deliveries, package_processing_intelligence_snapshots,
                                        package_processing_leases, processing_storage_cycle_pins
       package-scoped by column (no FK): processing_incidents (its processing_incident_events rows
                                        cascade via FK). Added for the Technical Attention / recovery-
@@ -67,6 +67,7 @@ DELETE FROM package_lifecycles WHERE package_id = $id;
 DELETE FROM package_export_records WHERE package_id = $id;
 DELETE FROM external_intakes WHERE package_id = $id;
 DELETE FROM delivery_submissions WHERE package_id = $id;
+DELETE FROM package_processing_intelligence_snapshots WHERE package_id = $id;
 DELETE FROM package_processing_leases WHERE package_id = $id;
 DELETE FROM processing_storage_cycle_pins WHERE package_id = $id;
 DELETE FROM processing_incidents WHERE package_id = $id;

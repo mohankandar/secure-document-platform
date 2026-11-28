@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-114 tables, 1082 columns.
+117 tables, 1113 columns.
 
 ## LexaVault tables
 
@@ -30,6 +30,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
 | [`derived_delivery_attempts`](#derived_delivery_attempts) | Each attempt to deliver a split (derived) document, with its outcome. |
 | [`document_export_records`](#document_export_records) | Each document written by a successful case export, with its checksum and where it was put. |
+| [`document_intelligence_bundles`](#document_intelligence_bundles) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions). |
 | [`document_packages`](#document_packages) | Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion. |
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
@@ -50,6 +51,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`outbox_events`](#outbox_events) | Domain events written in the same transaction as the change that caused them, for later publishing (outbox pattern). |
 | [`package_export_records`](#package_export_records) | Each successful export of a case, one row per case and export cycle. |
 | [`package_lifecycles`](#package_lifecycles) | Retention and deletion state of each case: exports done, when the original and redacted files are due for deletion, and holds. |
+| [`package_processing_intelligence_snapshots`](#package_processing_intelligence_snapshots) | Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case. |
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
@@ -73,6 +75,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`source_priorities`](#source_priorities) | Default priority for new cases from each intake source of an entity. |
 | [`stored_files`](#stored_files) | How every stored file is protected (plain or encrypted), the record decides and a file without one is not opened, the key itself is never here. |
 | [`tenant_capabilities`](#tenant_capabilities) | Features switched on per entity, written with the V1 set when the entity is first activated. |
+| [`tenant_document_intelligence_policies`](#tenant_document_intelligence_policies) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used. |
 | [`tenant_license_assignments`](#tenant_license_assignments) | Retired: the entity's active licence from LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_license_records`](#tenant_license_records) | Retired: licences installed under LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_lifecycle_policies`](#tenant_lifecycle_policies) | An entity's retention times for internal working files and whether delivery needs a final approval. |
@@ -563,6 +566,28 @@ Each document written by a successful case export, with its checksum and where i
   - `idx_document_export_records_package`: `btree (tenant_id, package_id, document_id)`
   - `uq_document_export_record_document` (unique): `btree (export_record_id, document_id)`
 
+### document_intelligence_bundles
+
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions).
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `version` | character varying(80) | yes |  | Unique version name of the bundle, referenced by entity policies and processing snapshots. |
+| `status` | character varying(24) | yes |  | Lifecycle state of the bundle: CANDIDATE, PROMOTED or RETIRED. |
+| `model_version` | character varying(120) | yes |  | Version of the AI model the bundle uses. |
+| `prompt_version` | character varying(120) | yes |  | Version of the AI prompts the bundle uses. |
+| `detector_version` | character varying(120) | yes |  | Version of the sensitive data detectors the bundle uses. |
+| `ocr_rules_version` | character varying(120) | yes |  | Version of the OCR rules the bundle uses. |
+| `profile_version` | character varying(120) | yes |  | Version of the document profile content the bundle uses, none for the baseline. |
+| `validation_rules_version` | character varying(120) | yes |  | Version of the validation rules the bundle uses. |
+| `thresholds_version` | character varying(120) | yes |  | Version of the confidence thresholds the bundle uses. |
+| `description` | character varying(500) |  |  | Short human description of the bundle. |
+| `created_at` | timestamp with time zone | yes |  | When the bundle was added to the catalog. |
+| `promoted_at` | timestamp with time zone |  |  | When the bundle was promoted for use, empty while it is a candidate. |
+
+- Primary key: `version`
+- Referenced by: `package_processing_intelligence_snapshots`, `tenant_document_intelligence_policies`
+
 ### document_packages
 
 Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion.
@@ -595,7 +620,7 @@ Cases: one row per document package taken in, grouping its documents through pro
   - `idx_document_packages_tenant_id`: `btree (tenant_id)`
   - `idx_document_packages_tenant_status_created`: `btree (tenant_id, status, created_at)`
   - `uq_document_package_intake_fingerprint` (unique): `btree (tenant_id, intake_fingerprint)`
-- Referenced by: `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
+- Referenced by: `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
 
 ### document_page_routes
 
@@ -1078,6 +1103,35 @@ Retention and deletion state of each case: exports done, when the original and r
   - `idx_package_lifecycle_original_delete`: `btree (original_delete_at, original_purged_at)`
   - `idx_package_lifecycle_redacted_delete`: `btree (redacted_delete_at, redacted_purged_at)`
   - `idx_package_lifecycle_technical_hold`: `btree (technical_hold_until, purged_at)`
+
+### package_processing_intelligence_snapshots
+
+Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the snapshot. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `package_id` | uuid | yes |  | The case (document package) that was processed. |
+| `processing_cycle` | integer | yes |  | Which processing run of the case this is, starting at 1, unique per case. |
+| `requested_mode` | character varying(24) | yes |  | Intelligence mode the entity's policy asked for: DISABLED, OBSERVE or ENABLED. |
+| `effective_mode` | character varying(24) | yes |  | Intelligence mode actually used: DISABLED, OBSERVE or ENABLED, DISABLED when it fell back to the baseline. |
+| `bundle_version` | character varying(80) | yes |  | The intelligence bundle used, the baseline bundle when disabled or on fallback. |
+| `policy_configuration_version` | integer | yes |  | Version of the entity's intelligence policy at the time of processing. |
+| `intelligence_execution_allowed` | boolean | yes |  | Whether intelligence modules were allowed to run (mode not DISABLED). |
+| `decision_influence_allowed` | boolean | yes |  | Whether intelligence could influence decisions (mode ENABLED only). |
+| `baseline_discovery_required` | boolean | yes | `true` | Whether the baseline detection path had to run, always true in this version. |
+| `fallback_to_baseline` | boolean | yes | `false` | Whether processing fell back to the baseline because the requested bundle could not run. |
+| `captured_at` | timestamp with time zone | yes |  | When the snapshot was taken. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `bundle_version` → `document_intelligence_bundles` (version)
+  - `package_id` → `document_packages` (id)
+  - `tenant_id` → `tenants` (id)
+- Indexes:
+  - `idx_package_intelligence_snapshot_lookup`: `btree (tenant_id, package_id, processing_cycle DESC)`
+  - `uq_package_intelligence_snapshot_cycle` (unique): `btree (tenant_id, package_id, processing_cycle)`
 
 ### package_processing_leases
 
@@ -1608,6 +1662,25 @@ Features switched on per entity, written with the V1 set when the entity is firs
 - Indexes:
   - `uq_tenant_capability` (unique): `btree (tenant_id, capability)`
 
+### tenant_document_intelligence_policies
+
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity, primary key. |
+| `mode` | character varying(24) | yes | `'DISABLED'::character varying` | DISABLED (baseline only), OBSERVE (runs without affecting decisions) or ENABLED. |
+| `active_bundle_version` | character varying(80) | yes | `'r11-baseline-v1'::character varying` | The intelligence bundle version in use for the entity. |
+| `last_known_good_bundle_version` | character varying(80) | yes | `'r11-baseline-v1'::character varying` | The last bundle version known to work, used as the rollback target. |
+| `configuration_version` | integer | yes | `1` | Version of the setting, raised at each change. |
+| `updated_at` | timestamp with time zone | yes | `now()` | When the setting was last changed. |
+
+- Primary key: `tenant_id`
+- Foreign keys:
+  - `active_bundle_version` → `document_intelligence_bundles` (version)
+  - `last_known_good_bundle_version` → `document_intelligence_bundles` (version)
+  - `tenant_id` → `tenants` (id)
+
 ### tenant_license_assignments
 
 Retired: the entity's active licence from LexaVault's own former licensing, no code reads or writes it now.
@@ -1754,7 +1827,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
 
 ### user_case_view
 
@@ -2674,10 +2747,7 @@ Tables an earlier migration created and a later one dropped. Never query them; u
 | `business_identifier_definitions` | Created by 008, dropped by 066 (task 0061). Replaced by the platform-core case-field definitions in fld_field_definition (product_code LEXAVAULT). |
 | `business_record_identifiers` | Created by 008, dropped by 066 (task 0061). Replaced by fld_value (one row per case-field value of an fld_record). |
 | `business_records` | Created by 008, dropped by 066 (task 0061). Replaced by fld_record (record_type business-record, record_id = document_packages.business_record_id as text). |
-| `document_intelligence_bundles` | Created by 023, dropped by 095 (task 0117). Not replaced: Document intelligence was retired (it recorded versions and never changed a result). |
 | `enterprise_identity_connections` | Created by 032, dropped by 062 (task 0058). Replaced by the platform-core sign-in connections in idn_login_connection (product_code LEXAVAULT). |
-| `package_processing_intelligence_snapshots` | Created by 023, dropped by 095 (task 0117). Not replaced: the per-cycle Document intelligence snapshot was retired with it. |
-| `tenant_document_intelligence_policies` | Created by 023, dropped by 095 (task 0117). Not replaced: the entity's Document intelligence mode was retired with it. |
 | `tenant_redaction_kinds` | Created by 047, dropped by 070 (task 0062). Replaced by tenant_redaction_catalog (one row per redaction kind and entity) and tenant_regulation_packs. |
 
 ## Useful queries
