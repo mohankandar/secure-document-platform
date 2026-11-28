@@ -467,6 +467,7 @@ function CaseRow({ pkg, caps, columns, selected, fresh, waiting, now, bulk }: {
             <span className="cf-case-primary cf-mono">{title.primary}</span>
             {priority === 'Urgent' && <span className="cf-tag" data-tag="urgent">{CASE_TAGS.urgent}</span>}
             {sendFailed && <span className="cf-tag" data-tag="failed">{CASE_TAGS.sendFailed}</span>}
+            {pkg.newVersion && <span className="cf-tag" data-tag="version">{CASE_TAGS.newVersion}</span>}
           </span>
           <span className="cf-case-secondary">{second.length ? second.join(' · ') : '—'}</span>
         </span>

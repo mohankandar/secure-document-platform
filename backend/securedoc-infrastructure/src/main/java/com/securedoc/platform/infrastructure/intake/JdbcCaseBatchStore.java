@@ -180,6 +180,19 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     @Override
+    public java.util.Set<PackageId> withNewVersion(TenantId tenantId, java.util.Collection<PackageId> packageIds) {
+        if (packageIds == null || packageIds.isEmpty()) return java.util.Set.of();
+        List<UUID> ids = packageIds.stream().map(PackageId::value).distinct().toList();
+        return java.util.Set.copyOf(jdbc.query("""
+                select b.package_id from case_batches b
+                where b.tenant_id = :tenant and b.package_id in (:ids)
+                  and b.batch_number = (select max(l.batch_number) from case_batches l where l.package_id = b.package_id)
+                  and exists (select 1 from case_batch_files f where f.batch_id = b.id and f.outcome = 'NEW_VERSION')
+                """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("ids", ids),
+                (rs, i) -> PackageId.of(rs.getObject("package_id", UUID.class))));
+    }
+
+    @Override
     public void markEarlierFilesDeleted(TenantId tenantId, UUID batchId) {
         jdbc.update("update case_batches set earlier_files_deleted = true where id = :batch and tenant_id = :tenant",
                 new MapSqlParameterSource("tenant", tenantId.value()).addValue("batch", batchId));

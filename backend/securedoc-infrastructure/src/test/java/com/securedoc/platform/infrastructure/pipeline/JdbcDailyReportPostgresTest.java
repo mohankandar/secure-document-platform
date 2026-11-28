@@ -134,6 +134,53 @@ class JdbcDailyReportPostgresTest {
             assertEquals(0, folder.refused());
         }
     }
+    /**
+     * Task 0124: of the day, the batches that joined a case already there (batch 2 and on), the new versions and the
+     * files skipped as exact copies. A case's first batch, another day's batch and another entity's are not counted.
+     */
+    @Test
+    void laterBatchesNewVersionsAndSkippedCopiesOfTheDay() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("dailyversions")) {
+            jdbc = db.jdbc();
+            TestRows.tenant(jdbc, mine);
+            TestRows.tenant(jdbc, other);
+            assertEquals(DailyReport.Versions.NONE, report(mine, ReportScope.EVERYTHING).versions(), "nothing yet");
+            UUID kase = versionedCase(mine);
+            batch(mine, kase, 1, at("08:00"), "NEW_DOCUMENT", "NEW_DOCUMENT");
+            batch(mine, kase, 2, at("10:00"), "NEW_VERSION", "SKIPPED_IDENTICAL", "NEW_DOCUMENT");
+            batch(mine, kase, 3, day(TODAY.minusDays(1)), "NEW_VERSION");
+            batch(other, versionedCase(other), 2, at("10:00"), "NEW_VERSION");
+
+            assertEquals(new DailyReport.Versions(1, 1, 1), report(mine, ReportScope.EVERYTHING).versions());
+        }
+    }
+
+    private UUID versionedCase(TenantId tenant) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into document_packages (id, tenant_id, package_type, status, created_by, created_at, updated_at)
+                values (:id, :t, 'FOLDER_INTAKE', 'COMPLETED', :actor, :at, :at)
+                """, new MapSqlParameterSource("id", id).addValue("t", tenant.value()).addValue("actor", UUID.randomUUID())
+                .addValue("at", Timestamp.from(at("08:00"))));
+        return id;
+    }
+
+    private void batch(TenantId tenant, UUID kase, int number, Instant at, String... outcomes) {
+        UUID batch = UUID.randomUUID();
+        jdbc.update("""
+                insert into case_batches (id, tenant_id, package_id, batch_number, source, received_at, state)
+                values (:id, :t, :p, :n, 'WATCHED_FOLDER', :at, 'DELIVERED')
+                """, new MapSqlParameterSource("id", batch).addValue("t", tenant.value()).addValue("p", kase).addValue("n", number)
+                .addValue("at", Timestamp.from(at)));
+        for (String outcome : outcomes) {
+            jdbc.update("""
+                    insert into case_batch_files (id, tenant_id, package_id, batch_id, sha256, size_bytes, outcome, rule, received_at)
+                    values (gen_random_uuid(), :t, :p, :b, :sha, 10, :o, 'NONE', :at)
+                    """, new MapSqlParameterSource("t", tenant.value()).addValue("p", kase).addValue("b", batch)
+                    .addValue("sha", "0".repeat(63) + number).addValue("o", outcome).addValue("at", Timestamp.from(at)));
+        }
+    }
+
     private void onlyOneSourceSystem() {
         DailyReport r = report(mine, new ReportScope(push.value().toString(), "ALL"));
         assertEquals(9, r.received().cases());

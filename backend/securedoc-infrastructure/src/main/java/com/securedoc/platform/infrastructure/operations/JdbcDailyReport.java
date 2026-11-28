@@ -200,6 +200,20 @@ public class JdbcDailyReport implements DailyReportPort {
              group by 1
             """;
 
+    /**
+     * Task 0124: batches received in the period that joined a case already there (batch 2 and on), and of their files the
+     * new versions and the exact copies skipped. Same filter as the other counts (the case's facts).
+     */
+    private static final String VERSIONS = """
+            select count(distinct b.id) as later_batches,
+                   count(bf.id) filter (where bf.outcome = 'NEW_VERSION') as new_versions,
+                   count(bf.id) filter (where bf.outcome = 'SKIPPED_IDENTICAL') as skipped
+              from case_batches b
+              join reporting_package_facts f on f.tenant_id = b.tenant_id and f.package_id = b.package_id
+              left join case_batch_files bf on bf.batch_id = b.id and bf.tenant_id = b.tenant_id
+             where b.tenant_id = :tenant and b.batch_number > 1 and b.received_at >= :from and b.received_at < :to%s
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public JdbcDailyReport(NamedParameterJdbcTemplate jdbc) {
@@ -263,8 +277,10 @@ public class JdbcDailyReport implements DailyReportPort {
                 select count(*) from (select distinct on (source_reference) status, visible_after from intake_observations
                   where tenant_id = :tenant order by source_reference, updated_at desc) o
                  where o.status = 'WAITING_FOR_TRIGGER' and o.visible_after <= :now""", params);
+        DailyReport.Versions versions = jdbc.queryForObject(VERSIONS.formatted(where), params, (rs, n) ->
+                new DailyReport.Versions(rs.getLong("later_batches"), rs.getLong("new_versions"), rs.getLong("skipped")));
         return new Counts(received, exported, open, handled, levels, destinations(tenantId, where, params), sources, refused,
-                byCode(REJECTED.formatted(where), params), stopped, failed, trigger);
+                byCode(REJECTED.formatted(where), params), stopped, failed, trigger, versions);
     }
 
     private Map<String, Long> byCode(String sql, MapSqlParameterSource params) {

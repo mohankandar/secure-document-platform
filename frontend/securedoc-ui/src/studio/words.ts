@@ -114,7 +114,8 @@ export const STAGE_HELP: Record<'intake' | 'redacting' | 'review' | 'approval' |
 };
 
 /** Task 0108: the small tags after a case's name, and the case panel's line for a stopped case. */
-export const CASE_TAGS = { urgent: 'Urgent', sendFailed: 'Send failed', withIt: 'With IT' } as const;
+/** Task 0124: newVersion, the case's latest batch brought a new version of a document (as the case panel's History). */
+export const CASE_TAGS = { urgent: 'Urgent', sendFailed: 'Send failed', withIt: 'With IT', newVersion: 'New version' } as const;
 
 /* ---------- Sensitive types ---------- */
 

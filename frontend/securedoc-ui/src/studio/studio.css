@@ -943,6 +943,7 @@
 .cf-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 16px; padding: 1px 6px; border-radius: 3px; }
 .cf-tag[data-tag='urgent'] { background: var(--cf-danger); color: var(--cf-surface); } /* 0108: 5.6:1 (the soft tint was 4.4:1) */
 .cf-tag[data-tag='failed'] { background: var(--cf-surface); color: var(--cf-danger); box-shadow: inset 0 0 0 1px var(--cf-danger); }
+.cf-tag[data-tag='version'] { background: var(--cf-surface); color: var(--cf-ink); box-shadow: inset 0 0 0 1px var(--cf-ink); } /* 0124 */
 .cf-case-time[data-wait] { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .cf-case-time[data-wait]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; }
 .cf-case-time[data-wait='late'] { color: var(--cf-warn-ink); }

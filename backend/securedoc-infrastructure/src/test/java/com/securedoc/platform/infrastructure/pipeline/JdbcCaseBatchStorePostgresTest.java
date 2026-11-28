@@ -82,6 +82,16 @@ class JdbcCaseBatchStorePostgresTest {
                     "anything.pdf", null, null, null, null))).get(0);
             assertEquals(Outcome.SKIPPED_IDENTICAL, d3.result().outcome());
             assertEquals(docV1, d3.result().documentId());
+
+            // Task 0124: the dashboard row's mark follows the case's latest batch, as the case panel's History does.
+            PackageId other = PackageId.generate();
+            assertEquals(java.util.Set.of(pkg), store.withNewVersion(tenant, List.of(pkg, other)), "batch 2 brought version 2");
+            assertEquals(java.util.Set.of(), store.withNewVersion(TenantId.generate(), List.of(pkg)), "another entity's case is never marked");
+            CaseBatchStore.Batch third = store.openBatch(tenant, pkg, "API", Instant.now());
+            store.recordFile(tenant, pkg, third.id(), new CaseBatchStore.ReceivedFile(CaseBatchService.sha256(v1), v1.length, 1,
+                    null, Outcome.SKIPPED_IDENTICAL, Rule.NONE, docV1));
+            assertEquals(java.util.Set.of(), store.withNewVersion(tenant, List.of(pkg)), "the latest batch brought no new version");
+            assertEquals(java.util.Set.of(), store.withNewVersion(tenant, List.of()));
         }
     }
 

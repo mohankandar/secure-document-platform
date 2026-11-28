@@ -57,6 +57,16 @@ export const cases = (n: number) => count(n, 'case', 'cases');
 export const documents = (n: number) => count(n, 'document', 'documents');
 export const pages = (n: number) => count(n, 'page', 'pages');
 
+/**
+ * Task 0124: the Received tile's line for one case per contract, "2 later batches · 1 new version · 3 copies skipped";
+ * null when nothing came for a case already there.
+ */
+export function versionsText(v: { laterBatches: number; newVersions: number; skippedCopies: number } | null | undefined): string | null {
+  if (!v || v.laterBatches + v.newVersions + v.skippedCopies === 0) return null;
+  return [count(v.laterBatches, 'later batch', 'later batches'), count(v.newVersions, 'new version', 'new versions'),
+    count(v.skippedCopies, 'copy skipped', 'copies skipped')].join(' · ');
+}
+
 /** "Usual for a Tuesday: 38–52"; null when there is nothing to compare with. */
 export function usualText(usual: { low: number; high: number } | null | undefined, day: Day): string | null {
   if (!usual) return null;

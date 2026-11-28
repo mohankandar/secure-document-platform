@@ -107,6 +107,10 @@ final class ReportCsv {
         csv.row("Received", "", "Cases", in.cases()).row("Received", "", "Documents", in.documents()).row("Received", "", "Pages", in.pages())
                 .row("Received", "", "Urgent cases", in.urgent());
         usual(csv, "Received", in.usual());
+        var v = r.versions();
+        csv.row("Received", "", "Later batches for a case already there", v.laterBatches())
+                .row("Received", "", "New versions", v.newVersions())
+                .row("Received", "", "Files skipped as exact copies", v.skippedCopies());
         var ex = r.exported();
         csv.row("Exported", "", "Cases", ex.cases()).row("Exported", "", "Documents", ex.documents()).row("Exported", "", "Pages", ex.pages())
                 .row("Exported", "", "Split documents", ex.splitDocuments()).row("Exported", "", "Urgent cases", ex.urgent());

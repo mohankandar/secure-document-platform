@@ -89,6 +89,14 @@ public interface CaseBatchStore {
         return List.of();
     }
 
+    /**
+     * Task 0124: of these cases, the ones whose latest batch brought a new version of a document (the dashboard row's
+     * "New version" mark; the same rule as the case panel's History). Ids only.
+     */
+    default java.util.Set<PackageId> withNewVersion(TenantId tenantId, java.util.Collection<PackageId> packageIds) {
+        return java.util.Set.of();
+    }
+
     record HistoryBatch(int number, String source, Instant receivedAt, String state, boolean earlierFilesDeleted,
                         List<HistoryFile> files) {}
 
