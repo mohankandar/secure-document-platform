@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Task 0104: a case's batches and every file it ever received (tables case_batches, case_batch_files, and the version
- * columns of documents; migration 093). Fingerprints and hashes only, never a name or a value.
+ * columns of documents; migration 094). Fingerprints and hashes only, never a name or a value.
  */
 public interface CaseBatchStore {
 

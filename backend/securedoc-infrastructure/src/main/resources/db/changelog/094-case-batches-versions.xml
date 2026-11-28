@@ -16,7 +16,7 @@
         Included after 087 in the master changelog, not at its end, so the roll-back tests that count change sets from
         the end need no new count.
     -->
-    <changeSet id="093-01-case-batches" author="lexavault">
+    <changeSet id="094-01-case-batches" author="lexavault">
         <createTable tableName="case_batches">
             <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
             <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
@@ -38,7 +38,7 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="093-02-case-batch-files" author="lexavault">
+    <changeSet id="094-02-case-batch-files" author="lexavault">
         <createTable tableName="case_batch_files">
             <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
             <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
@@ -64,7 +64,7 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="093-03-document-versions" author="lexavault">
+    <changeSet id="094-03-document-versions" author="lexavault">
         <addColumn tableName="documents">
             <column name="batch_id" type="UUID"/>
             <column name="lineage_id" type="UUID"/>
@@ -92,7 +92,7 @@
     </changeSet>
 
     <!-- Data only: every existing case is its own batch 1; each document version 1 of its own lineage. -->
-    <changeSet id="093-04-existing-cases-are-batch-one" author="lexavault">
+    <changeSet id="094-04-existing-cases-are-batch-one" author="lexavault">
         <sql>
             INSERT INTO case_batches (id, tenant_id, package_id, batch_number, source, received_at, export_cycle, state)
             SELECT p.id, p.tenant_id, p.id, 1, 'EXISTING', p.created_at,
@@ -116,9 +116,9 @@
         Owner 2026-11-28 09:45 (decision (a)): a batch for a contract whose files and case-field values were already
         deleted still joins the same case. The contract is matched by a keyed fingerprint of its key case fields (primary
         and required), made with the entity's fingerprint key like the other keyed fingerprints; never a plain hash and
-        never a readable value. It goes when the case itself goes (on delete cascade). Before 093-05 so its comments find it.
+        never a readable value. It goes when the case itself goes (on delete cascade). Before 094-05 so its comments find it.
     -->
-    <changeSet id="093-06-case-contract-keys" author="lexavault">
+    <changeSet id="094-06-case-contract-keys" author="lexavault">
         <createTable tableName="case_contract_keys">
             <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
             <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
@@ -145,7 +145,7 @@
         the contract's case as its next batch, or wait while that case is busy. An expired attempt only ever cancels its
         holding case, never the contract's case.
     -->
-    <changeSet id="093-07-case-batch-holds" author="lexavault">
+    <changeSet id="094-07-case-batch-holds" author="lexavault">
         <createTable tableName="case_batch_holds">
             <column name="holding_package_id" type="UUID">
                 <constraints primaryKey="true" nullable="false" foreignKeyName="fk_case_batch_holds_holding"
@@ -169,7 +169,7 @@
     </changeSet>
 
     <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
-    <changeSet id="093-05-comments" author="lexavault" runOnChange="true">
+    <changeSet id="094-05-comments" author="lexavault" runOnChange="true">
         <setTableRemarks tableName="case_batch_holds" remarks="A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed."/>
         <setColumnRemarks tableName="case_batch_holds" columnName="holding_package_id" remarks="The holding case (document_packages.id) the intake's documents are received into."/>
         <setColumnRemarks tableName="case_batch_holds" columnName="tenant_id" remarks="The entity (tenant) both cases belong to."/>
@@ -188,7 +188,7 @@
         <setColumnRemarks tableName="case_batches" columnName="tenant_id" remarks="The entity (tenant) the batch belongs to."/>
         <setColumnRemarks tableName="case_batches" columnName="package_id" remarks="The case (document_packages.id) the batch arrived into."/>
         <setColumnRemarks tableName="case_batches" columnName="batch_number" remarks="Order of the batch within its case, from 1."/>
-        <setColumnRemarks tableName="case_batches" columnName="source" remarks="How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 093); FIRST for a case's first arrival recorded when its second batch came."/>
+        <setColumnRemarks tableName="case_batches" columnName="source" remarks="How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 094); FIRST for a case's first arrival recorded when its second batch came."/>
         <setColumnRemarks tableName="case_batches" columnName="received_at" remarks="When the batch arrived."/>
         <setColumnRemarks tableName="case_batches" columnName="export_cycle" remarks="The export cycle of the case that delivered this batch; empty until it is delivered."/>
         <setColumnRemarks tableName="case_batches" columnName="state" remarks="RECEIVED until the batch is delivered, then DELIVERED; NOTHING_NEW for a batch of exact copies only (kept for the history, nothing processed or delivered)."/>

@@ -355,7 +355,7 @@ One arrival of files into a case (task 0104): a case is the contract, and each l
 | `tenant_id` | uuid | yes |  | The entity (tenant) the batch belongs to. |
 | `package_id` | uuid | yes |  | The case (document_packages.id) the batch arrived into. |
 | `batch_number` | integer | yes |  | Order of the batch within its case, from 1. |
-| `source` | character varying(24) | yes |  | How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 093); FIRST for a case's first arrival recorded when its second batch came. |
+| `source` | character varying(24) | yes |  | How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 094); FIRST for a case's first arrival recorded when its second batch came. |
 | `received_at` | timestamp with time zone | yes |  | When the batch arrived. |
 | `export_cycle` | integer |  |  | The export cycle of the case that delivered this batch; empty until it is delivered. |
 | `state` | character varying(24) | yes |  | RECEIVED until the batch is delivered, then DELIVERED; NOTHING_NEW for a batch of exact copies only (kept for the history, nothing processed or delivered). |

@@ -256,7 +256,7 @@ class JdbcCaseBatchStorePostgresTest {
         }
     }
 
-    /** A case made by an intake without batches (after migration 093): its documents become batch 1 when batch 2 comes. */
+    /** A case made by an intake without batches (after migration 094): its documents become batch 1 when batch 2 comes. */
     @Test
     void aCaseMadeWithoutBatchesAdoptsItsDocumentsAsBatchOneWhenTheNextBatchComes() throws Exception {
         try (PostgresTestDatabase db = PostgresTestDatabase.migrated("cbs3")) {

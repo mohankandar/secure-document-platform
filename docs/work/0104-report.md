@@ -2,7 +2,7 @@
 
 Date: 2026-11-27
 Branch: `feature/0104-case-versions`, from `origin/feature/lexavault-r1b-tenant-identity` at `7c56856`
-Outcome: **IN PROGRESS**. The branch is pushed; there is no PR, because the task is not finished (owner's rule: the merged branch is always testable).
+Outcome: **DONE for wave 1 (cut 2026-11-28)**: merged into `next` under the wave rule (no PR). What was not built moves to task 0124 (wave 2); see "Wave 1 cut" at the end.
 
 ## Done so far
 1. **Design:** `docs/design/CASE_VERSIONS.md`.
@@ -237,3 +237,22 @@ These three intakes share one create step and one "all documents received" step 
 3. "New version" on the dashboard rows and the Reports counts (batches, versions, skipped files); "Link as new version" for a possible version in Review.
 4. Page-decision reuse.
 5. A PR: after 1-3, or earlier if the owner wants what is built so far to be testable (the branch behaves as designed for every intake today).
+
+## Wave 1 cut (2026-11-28, design chat 13:05 / 14:21)
+- Merged the newest `origin/next` (`69ab4a8`: 0114, 0120) into `feature/0104-case-versions`: no conflicts.
+- **Migration renumbered: 093 became 094** (0108 keeps 093, `093-user-case-view`; 094 is free on `next` and on every remote branch). File `094-case-batches-versions.xml`, change sets `094-01` to `094-07`, changelog master updated. Its place in the master is unchanged, so nothing runs in another order. Nothing outside throwaway databases ever ran the 093 names.
+- Data dictionary regenerated with `scripts\Update-LexaVault-DataDictionary.ps1` (its own throwaway container, removed by the script): every table and column has a comment; the only change is "migration 094" in one remark.
+- STOP-rule check: nothing shown today goes away, and each 0104 screen item (case panel History, New version mark) is complete. Nothing is half-shown, so nothing was switched off.
+- Then merged into `next` with `--no-ff` and pushed. The "Left" list above is now task 0124 (wave 2).
+
+| Run | Result |
+|---|---|
+| `mvn -Pdev-build clean package -DskipTests` (jar for the dictionary) | BUILD SUCCESS |
+| `scripts\Update-LexaVault-DataDictionary.ps1` | 119 tables, every one commented |
+| `mvn -o -Pdev-build -pl securedoc-infrastructure -am test` on a throwaway PostgreSQL (`qc-0104-pg`, port 55404, removed afterwards), every `*PostgresTest` among them | domain 112, application 439, infrastructure 231 (2 skipped): 0 failed |
+| `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=*Batch*,*Version*,*Intake*,*WatchedFolder*,*Polling*,*CaseHistory*,FreshDatabaseStartPostgresTest` | 86 in the API module, 0 failed |
+| `npm run build` (frontend) | built |
+
+**Moved to 0124 (wave 2):** the scanner operator's "new document / replaces ..." pick; version fields in a destination profile; the "New version" mark on dashboard rows and the Reports counts (batches, versions, skipped files); "Link as new version" in Review; page-decision reuse for unchanged pages.
+
+No other product's name or behaviour in code.

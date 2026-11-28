@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Task 0104: tables case_batches and case_batch_files and the version columns of documents (migration 093). Every file
+ * Task 0104: tables case_batches and case_batch_files and the version columns of documents (migration 094). Every file
  * a case ever received stays here for the life of the case, also after its original is purged: the document row may be
  * gone, the fingerprint is not.
  */
@@ -183,7 +183,7 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     public void ensureHistory(TenantId tenantId, PackageId packageId) {
         adoptFirstBatch(tenantId, packageId);
         // The API's own document ids, so a later revision naming the same id is that document's next version. Filled
-        // here (once per document, at the first arrival that compares against it), not in migration 093: that runs
+        // here (once per document, at the first arrival that compares against it), not in migration 094: that runs
         // before the intake tables exist on a fresh install.
         jdbc.update("""
                 update documents d set source_document_id_hash = encode(sha256(convert_to(e.external_source_document_id, 'UTF8')), 'hex')
@@ -288,7 +288,7 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     /**
-     * A case made without batches: its documents become batch 1 (as migration 093 did for the cases before it), with the
+     * A case made without batches: its documents become batch 1 (as migration 094 did for the cases before it), with the
      * cycles that delivered it, so the next batch is compared against them, numbered 2 and counted from there. Runs once:
      * nothing happens when the case has a batch.
      */
