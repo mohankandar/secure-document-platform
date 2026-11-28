@@ -98,16 +98,42 @@ class JdbcQueueWorkPostgresTest {
             PackageId pkg = PackageId.generate();
             TestRows.packageRow(jdbc, tenant, pkg);
             UUID doc = document(jdbc, tenant, pkg, "DETECTING");
-            for (int page = 1; page <= 19; page++) job(jdbc, tenant, pkg, doc, "FIND", "DONE", 300, 5, page);
+            // Every job is timed from one moment, so a slow machine (slow inserts) can't stretch the spans.
+            double at = dbClock(jdbc);
+            for (int page = 1; page <= 19; page++) job(jdbc, tenant, pkg, doc, "FIND", "DONE", at, 300, 5, page);
             QueueView.Work find = new JdbcQueueWork(jdbc).work(tenant, QueueView.WINDOW, NONE_MARKED).get(PipelineStage.FIND);
             assertEquals(19, find.done());
-            assertEquals(295, find.busySeconds(), 2);
-            job(jdbc, tenant, pkg, doc, "FIND", "DONE", 300, 5, 20);
-            job(jdbc, tenant, pkg, doc, "FIND", "DONE", 300, 200, 21);
+            assertEquals(295, find.busySeconds(), 0.01, "300 s to 5 s before the one moment, overlaps once");
+            job(jdbc, tenant, pkg, doc, "FIND", "DONE", at, 300, 5, 20);
+            job(jdbc, tenant, pkg, doc, "FIND", "DONE", at, 300, 200, 21);
+            // The last minute ends at the query's own clock: the time in it is 55 s less the time since the moment,
+            // which lies between what the clock says just before and just after the query.
+            double before = dbClock(jdbc) - at;
             find = new JdbcQueueWork(jdbc).work(tenant, QueueView.WINDOW, NONE_MARKED).get(PipelineStage.FIND);
+            double after = dbClock(jdbc) - at;
+            assertTrue(after < 50, "the check ran within 50 s of the moment (took " + after + " s)");
             assertEquals(20, find.done(), "only the last minute's");
-            assertEquals(55, find.busySeconds(), 2);
+            assertTrue(find.busySeconds() >= 55 - after - 0.01 && find.busySeconds() <= 55 - before + 0.01,
+                    "busy " + find.busySeconds() + " s, expected 55 s less " + before + " to " + after + " s");
         }
+    }
+
+    /** The database's clock, in epoch seconds (microseconds kept). */
+    private static double dbClock(NamedParameterJdbcTemplate jdbc) {
+        return jdbc.getJdbcTemplate().queryForObject("SELECT extract(epoch FROM clock_timestamp())::float8", Double.class);
+    }
+
+    /** A job timed from a given moment {@code at} (epoch seconds) instead of the moment it is inserted. */
+    private static void job(NamedParameterJdbcTemplate jdbc, TenantId tenant, PackageId pkg, UUID document, String stage,
+                            String status, double at, int createdAgo, int endedAgo, int page) {
+        jdbc.update("""
+                INSERT INTO pipeline_jobs (id, tenant_id, stage, package_id, document_id, export_cycle, priority, status,
+                        attempts, next_attempt_at, claim_token, created_at, updated_at, page_from, page_to)
+                VALUES (gen_random_uuid(), :tenant, :stage, :pkg, :doc, 1, 'NORMAL', :status, 0, clock_timestamp(), 0,
+                        to_timestamp(:at - :created), to_timestamp(:at - :ended), :page, :page)
+                """, new MapSqlParameterSource("tenant", tenant.value()).addValue("stage", stage).addValue("pkg", pkg.value())
+                .addValue("doc", document, java.sql.Types.OTHER).addValue("status", status).addValue("at", at)
+                .addValue("created", createdAgo).addValue("ended", endedAgo).addValue("page", page));
     }
 
     @Test
