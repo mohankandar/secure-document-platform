@@ -171,6 +171,11 @@ async function signIn(page: Page, calls: Calls = { approvals: [], confirmed: [] 
 const row = (page: Page, loan: string) => page.locator('li.cf-case-row').filter({ hasText: loan });
 
 async function expectTappable(target: Locator) {
+  // A control is measured where it rests: the case card slides in (0108), and mid-slide its box can read 43.9999 px.
+  // Spinners never end, so only animations that end are waited for.
+  await target.page().evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+    .map((a) => a.finished.catch(() => undefined))));
   const box = await target.boundingBox();
   expect(box, 'the control is on screen').not.toBeNull();
   expect(box!.width, 'at least 44 px wide').toBeGreaterThanOrEqual(44);
