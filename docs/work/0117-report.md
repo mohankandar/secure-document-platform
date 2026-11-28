@@ -1,6 +1,6 @@
 # 0117 report: smaller code: the Case File screens only, Document intelligence retired
 
-Status: **DONE, waiting for wave 2** (all parts built; owner answered part 2 on 2026-11-28 13:57: "yes and yes"). Branch `feature/0117-smaller-code`: stacked on 0108, then `origin/next` (with 0108, 0121, 0122) merged in. Wave 2: goes into `next` after wave 1's PR is merged. The Document intelligence **tables** stay (retired, dropped later after the owner reads the list below).
+Status: **DONE, waiting for wave 2** (all parts built; owner answered part 2 on 2026-11-28 13:57: "yes and yes", and the remaining points with "go with your recommendations"). Branch `feature/0117-smaller-code`: stacked on 0108, then `origin/next` (with 0108, 0121, 0122) merged in. Wave 2: goes into `next` after wave 1's PR is merged. The Document intelligence tables are dropped (migration 095).
 
 ## Part 1: the Case File screens are the only screens (done)
 - `App.tsx`: no `VITE_CASE_FILE_UI_ENABLED`. Once `/me` has answered, the Case File workspace shows. Until then (local mode only) a "Loading workspace…" card shows. Before, the old screens appeared in that moment, and whenever the release build had no switch.
@@ -39,10 +39,10 @@ Listed first (13:05 and 13:40 notes), then deleted. The import graph from `main.
 
 **Removed on purpose (owner 2026-11-28)**, as listed in the STOP-rule check: (b) removing a finished case from the Dashboard, (c) the Reports Outcome filter, (d) reordering columns, (e) the scanner bridge diagnostic details. (a) Send / Resend one delivery was built first (above).
 
-**Not deleted, for the design chat:**
-- `e2e/operational-continuity/` (7 specs) and `test-tools/lexavault-acceptance/Run-OperationalContinuityTest1-7.ps1` with `playwright.config.ts`. They check backend behaviour (recovery budget, release hold, incident disposition, retention history) against a running app through the **old** screens, so they no longer work. Rewrite them against the Case File screens, or delete them? They were not on the approved list.
-- `case-file-next/` (31 files): the unmounted prototype copy. Not an old screen; delete it with your word.
-- 11 `apiClient` methods that nothing has called since before 0117 (`extendTechnicalHold`, `triggerProcessing`, `finalizePackage`, the four review-task calls, `confirmFinding`, `dismissFinding`, `updateFindingBoundingBox`, `downloadRedactedArtifact`). They are outside this task's list, so I left them.
+**Owner 2026-11-28 ("go with your recommendations"), also deleted:**
+- `frontend/securedoc-ui/e2e/operational-continuity/` (7 specs), `playwright.config.ts`, the `test:e2e` and `test:e2e:headed` scripts, and `test-tools/lexavault-acceptance/Run-OperationalContinuityTest1-7.ps1`. They drove the old screens against a running app. The `helpers/` stay (`test-tools/compliance-report` uses them; `Remove-TestPackage.ps1` no longer names the dropped table). What they checked, if someone wants it back on the Case File screens: (1) a review after a lost worker keeps the attempt count; (2) recovery exhausted becomes technical attention; (3) a reprocess after a fix gets a fresh budget; (4) a release hold is preserved; (5) technical-attention retention history; (6) support incident disposition; (7) retention in the reporting history.
+- `frontend/securedoc-ui/case-file-next/` (31 files, the unmounted prototype copy).
+- Left as they were: 11 `apiClient` methods that nothing has called since before 0117 (`extendTechnicalHold`, `triggerProcessing`, `finalizePackage`, the four review-task calls, `confirmFinding`, `dismissFinding`, `updateFindingBoundingBox`, `downloadRedactedArtifact`): outside this task's list.
 
 ## Part 3: Document intelligence retired (listed first, then removed)
 **What it did.** A Business Admin setting (Admin › Redaction policy, "Document intelligence": Off / Observe / On, plus bundle versions, roll back, "mark as last known good"). The screen says "Lets AI read the case fields". In the code, **nothing acts on it**. On each processing run the server saved a snapshot per case (mode, bundle version, policy version, flags) and added the same to log fields and to the support fingerprint of incidents. No module read the snapshot to change a finding, a field or a decision; `decisionInfluenceAllowed` is only stored. So removing it changes no processing result.
@@ -57,7 +57,7 @@ Removed:
 - **Kept on purpose:** the audit action names and their sentences (`AuditAction`, `AuditSentences`, `AuditController`'s filter list, `auditRules`, `AppendixDetailAllowList`). Old audit records still name these actions, and the audit trail must keep reading them.
 - 24 backend files deleted.
 
-Tables: **not dropped in 0117** (07:06 note). Migration **095** (`095-retired-document-intelligence.xml`, one change set, comments only, with its own roll-back) marks each as "Retired by task 0117 …; kept for now, dropped later". It runs after 090, whose remarks it replaces. The roll-back tests that count from the end count it (+1 in 6 test files; 093 is 0108's, 094 is 0104's). The dictionary was regenerated with the script. Dropping the tables is a separate small migration once the owner confirms this list. Checked against `docs/data/DATA-DICTIONARY.md`:
+Tables: **dropped** (owner 2026-11-28, "go with your recommendations", after reading this list). Migration **095** (`095-drop-document-intelligence.xml`, one change set) drops the three tables. Its roll-back recreates them as 023 made them (empty, plus 023's baseline row), so the roll-back tests that count from the end count it (+1 in 6 test files; 093 is 0108's, 094 is 0104's). `db/comments/retired-tables.properties` names each (the dictionary's "Retired tables"). Dictionary regenerated with the script: 114 tables. Their rows held no document content. Checked against `docs/data/DATA-DICTIONARY.md` before the drop:
 - `document_intelligence_bundles`: `version` (PK), `status`, `model_version`, `prompt_version`, `detector_version`, `ocr_rules_version`, `profile_version`, `validation_rules_version`, `thresholds_version`, `description`, `created_at`, `promoted_at`.
 - `tenant_document_intelligence_policies`: `tenant_id` (PK, FK tenants), `mode`, `active_bundle_version`, `last_known_good_bundle_version`, `configuration_version`, `updated_at`.
 - `package_processing_intelligence_snapshots`: `id` (PK), `tenant_id`, `package_id`, `processing_cycle`, `requested_mode`, `effective_mode`, `bundle_version`, `policy_configuration_version`, `intelligence_execution_allowed`, `decision_influence_allowed`, `baseline_discovery_required`, `fallback_to_baseline`, `captured_at`.
@@ -70,8 +70,8 @@ Fresh `npm ci` in the worktree (same lock file, nothing added). `LV_E2E_PORT_BAS
 `npm run build` green. test:auth 10, test:vocabulary 254 (3 AI-version tests removed, 1 added), test:ui-framework 19, test:oidc-signin 237, test:tablet 110, test:a11y 416, all green (`LV_E2E_PORT_BASE=15275`).
 
 ## Proof (everything, after `origin/next` was merged in)
-- Backend: `mvn -Pdev-build -Dmaven.repo.local=C:devlexavaultm2-queue-B clean verify` with a throwaway PostgreSQL 16 (`lv-0117-pg`, removed afterwards): domain 87, application 423, scan bridge 144, infrastructure 222 (2 skipped), API 1007 (5 skipped), **all green**. That includes every migration roll-back test (counts +1 for 095) and `DataDictionaryPostgresTest` (dictionary regenerated with the script: 117 tables).
-- Frontend (`LV_E2E_PORT_BASE=15275`): `npm run build` green; `npm run test:standalone`: auth 10, vocabulary 254, ui-framework 8, oidc-signin 237, tablet 110, a11y 416, **all green**.
+- Backend: `mvn -Pdev-build -Dmaven.repo.local=C:devlexavaultm2-queue-B clean verify` with a throwaway PostgreSQL 16 (`lv-0117-pg`, removed afterwards): domain 87, application 423, scan bridge 144, infrastructure 222 (2 skipped), API 1007 (5 skipped), **all green**. That includes every migration roll-back test (counts +1 for 095, which proves its roll-back) and `DataDictionaryPostgresTest`. Run again after 095 became the drop: the same counts, all green (`lv-0117-pg` again, removed). Dictionary: 114 tables.
+- Frontend (`LV_E2E_PORT_BASE=15275`): `npm run build` green; `npm run test:standalone`: auth 10, vocabulary 254, ui-framework 8, oidc-signin 237, tablet 110, a11y 416, **all green**. After the e2e and prototype deletion (outside `src`): `npm run build`, auth 10, ui-framework 8 green.
 
 ## TO-TEST entry (added when wave 2 is merged)
 ## <date> · 0117 · One set of screens; Document intelligence retired

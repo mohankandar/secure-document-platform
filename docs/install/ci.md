@@ -16,8 +16,8 @@ every other job passed.
 
 `test:standalone` is every frontend suite that runs without the app: `test:auth`, `test:vocabulary`,
 `test:ui-framework`, `test:oidc-signin`, `test:tablet` (WebKit), `test:a11y`. The browser suites start their own Vite
-server and mock the API and the identity provider. Not in CI: `test:e2e` and `scripts/Test-LexaVault-ExportE2E.ps1`
-(they need the backend jar, a database and the Ollama mock).
+server and mock the API and the identity provider. Not in CI: `scripts/Test-LexaVault-ExportE2E.ps1`
+(it needs the backend jar, a database and the Ollama mock).
 
 The product-name guard does not check:
 - `docs/` (history) and `CLAUDE.md` (it states the rule);

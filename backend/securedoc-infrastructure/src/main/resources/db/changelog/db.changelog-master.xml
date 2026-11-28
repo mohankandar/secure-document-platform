@@ -81,6 +81,6 @@
     <include file="db/changelog/091-final-check-reread.xml"/>
     <!-- Task 0118: last, after every table and column exists. -->
     <include file="db/changelog/090-schema-comments.xml"/>
-    <!-- Task 0117: after 090, whose table remarks it replaces for the retired Document intelligence tables. -->
-    <include file="db/changelog/095-retired-document-intelligence.xml"/>
+    <!-- Task 0117: the Document intelligence tables dropped; after 090, which commented them. -->
+    <include file="db/changelog/095-drop-document-intelligence.xml"/>
 </databaseChangeLog>

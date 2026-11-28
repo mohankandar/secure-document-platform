@@ -106,7 +106,7 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       # Every test:standalone suite runs without a running app (own Vite server, API and identity provider mocked):
       # auth, vocabulary, ui-framework (typecheck + contract), oidc-signin, tablet (WebKit), a11y.
-      # Not here: test:e2e and the export E2E, which need the local stack (backend jar, database, Ollama mock).
+      # Not here: the export E2E, which needs the local stack (backend jar, database, Ollama mock).
       - name: test:standalone
         run: npm run test:standalone
 
