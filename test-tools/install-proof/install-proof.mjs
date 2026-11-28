@@ -398,8 +398,22 @@ async function until(what, check, seconds) {
 async function processingStorage(inst) {
   const provider = await call('admin', 'POST', '/api/v1/platform/processing-storage/providers',
     { name: 'Install proof storage', providerType: 'LOCAL_FILESYSTEM', rootPath: join(inst.root, 'storage') });
-  await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`);
-  await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/activate-default`);
+  // A server that stopped in the last 30 s (the first-entity command) still counts as active and has not checked the
+  // location, so the first tries are refused (LV-CFG-001); as the guide says, test again after half a minute.
+  let refused = 0;
+  await until('the processing storage to be made the default', async () => {
+    await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`);
+    try {
+      await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/activate-default`);
+      return true;
+    } catch (e) {
+      if (!/LV-CFG-001/.test(e.message)) throw e;
+      refused++;
+      await sleep(4000);
+      return false;
+    }
+  }, 90);
+  return refused;
 }
 
 /* ---------- a case, as a person works it ---------- */
