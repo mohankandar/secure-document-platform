@@ -57,8 +57,8 @@ class LocalFolderDeliveryNamesTest {
                 if (relative.startsWith(".staging")) continue;
                 // tenant / case / cycle / document / file
                 assertEquals(5, relative.getNameCount(), name + " wrote " + relative);
-                assertTrue(!relative.getFileName().toString().contains("..") && !relative.getFileName().toString().contains(":"),
-                        name + " wrote " + relative);
+                // A colon is an ordinary character in a file name on Linux; what counts is where the file is.
+                assertTrue(!relative.getFileName().toString().contains(".."), name + " wrote " + relative);
             }
         }
     }

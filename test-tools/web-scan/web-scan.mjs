@@ -10,7 +10,7 @@
  * digest in ZAP_IMAGE, with --network host (Linux).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const [jars, demo, description, out] = process.argv.slice(2).map((p) => resolve(p ?? ''));
@@ -27,6 +27,8 @@ const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17'; // the demo entity (slot 
 const ACTOR = '00000000-0000-0000-0000-000000000051';
 const ROLES = 'DOCUMENT_PROCESSOR,DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEWER,TENANT_IT_ADMIN';
 for (const d of ['work', 'storage', 'export', 'erase-log', 'zap']) mkdirSync(join(out, d), { recursive: true });
+// ZAP's container runs as its own user: it writes its reports into this folder (fake values only, never uploaded).
+chmodSync(join(out, 'zap'), 0o777);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function must(command, args, env = {}) {
