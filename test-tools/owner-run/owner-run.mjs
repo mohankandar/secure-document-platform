@@ -8,6 +8,9 @@
  *
  * Options: --test-pdfs <folder> (default C:\dev\lexavault\test-pdfs), --backend <folder>, --wait-minutes <n> (default 90),
  * --only drop-09,drop-14 (some drops only, for a quick try; such a scorecard is not comparable with a full round).
+ * Task 0107: --typo swaps the last two digits of the first drop's contract number (a typing mistake the case-field
+ * check before export must hold); --new-numbers gives every drop a new contract number, as before 0107 (the documents
+ * then never show it, so every case is held by the case-field check).
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
  * LOCAL mode against it, with the real local Ollama (text model qwen3.5:9b, the pinned vision model qwen3-vl:8b-instruct).
@@ -30,6 +33,8 @@ const testPdfs = resolve(option('--test-pdfs', 'C:\\dev\\lexavault\\test-pdfs'))
 const backend = resolve(option('--backend', join(root, 'backend')));
 const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
+const typo = args.includes('--typo');
+const newNumbers = args.includes('--new-numbers');
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
@@ -199,7 +204,11 @@ function stopProcess(pid) {
 function removeDatabase() { spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' }); }
 
 /* ---------- the round: the drops ---------- */
-/** The test set as folder drops: each folder of watched-drops-run2, the PDFs from the test set, new contract numbers. */
+/**
+ * The test set as folder drops: each folder of watched-drops-run2 and the PDFs from the test set. Task 0107: the
+ * manifests keep their own contract numbers (the ones printed in the documents; every round has a new database), unless
+ * --new-numbers; --typo changes the first one by two swapped digits.
+ */
 function makeDrops(run, roundNumber) {
   const source = join(testPdfs, 'watched-drops-run2');
   const drops = [];
@@ -215,13 +224,23 @@ function makeDrops(run, roundNumber) {
       cpSync(original, join(prepared, f));
     }
     const hasManifest = existsSync(join(source, folder, 'manifest.json'));
-    const contract = `7${roundNumber}${String(i + 1).padStart(2, '0')}`;
+    let contract = `7${roundNumber}${String(i + 1).padStart(2, '0')}`;
+    let typoed = false;
     if (hasManifest) {
       const manifest = JSON.parse(readFileSync(join(source, folder, 'manifest.json'), 'utf8'));
-      manifest.businessIdentifiers = { ...manifest.businessIdentifiers, contract_number: contract, member_number: contract.slice(1) };
+      if (newNumbers) {
+        manifest.businessIdentifiers = { ...manifest.businessIdentifiers, contract_number: contract, member_number: contract.slice(1) };
+      } else {
+        contract = manifest.businessIdentifiers?.contract_number ?? contract;
+        if (typo && !drops.some((d) => d.typo) && contract.length >= 2) {
+          contract = contract.slice(0, -2) + contract.slice(-1) + contract.slice(-2, -1);
+          manifest.businessIdentifiers = { ...manifest.businessIdentifiers, contract_number: contract };
+          typoed = true;
+        }
+      }
       writeFileSync(join(prepared, 'manifest.json'), JSON.stringify(manifest, null, 2));
     }
-    drops.push({ name, files, hasManifest, contract });
+    drops.push({ name, files, hasManifest, contract, typo: typoed });
   });
   return drops;
 }
@@ -315,6 +334,8 @@ async function score(run, drops, label) {
     entry.status = pkg?.[0];
     entry.seconds = d.settledAt && pkg ? Math.max(0, Math.round(d.settledAt / 1000 - Number(pkg[1]))) : null;
     entry.findings = await findingsOf(d.packageId);
+    entry.fieldCheck = await fieldCheckOf(d.packageId);
+    entry.typo = d.typo || undefined;
     entry.unreadPages = entry.findings.list.filter((f) => f.kind === 'UNREAD_PAGE').length;
     const delivered = deliveredFiles(run, d.packageId);
     entry.delivered = delivered.length;
@@ -462,11 +483,11 @@ function markdown(s, before) {
     const result = d.where === '_problem' ? 'refused' : d.packageId ? 'taken' : 'waiting';
     lines.push(`| ${d.name} | ${d.files.length} | ${result} (${d.intake}) | ${d.codes.join(' ') || '-'} | ${short(d.packageId)} | ${d.status ?? '-'}${d.stuck ? ' (stuck)' : ''} | ${d.seconds != null ? `${d.seconds} s` : '-'} |`);
   }
-  lines.push('', '## Findings per case', '', '| Drop | Findings | Kinds | Sent to a person (reasons) | Without a place | Unread pages |', '|---|---|---|---|---|---|');
+  lines.push('', '## Findings per case', '', '| Drop | Findings | Kinds | Sent to a person (reasons) | Without a place | Unread pages | Case field check (task 0107) |', '|---|---|---|---|---|---|---|');
   for (const d of s.drops.filter((x) => x.packageId)) {
     const counts = (list) => Object.entries(list.reduce((m, f) => ({ ...m, [f]: (m[f] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ');
     const person = d.findings.list.filter((f) => f.toPerson);
-    lines.push(`| ${d.name} | ${d.findings.list.length} | ${counts(d.findings.list.map((f) => f.kind)) || '-'} | ${person.length}${person.length ? ` (${counts(person.map((f) => f.reason || f.status))})` : ''} | ${d.findings.list.filter((f) => !f.place).length} | ${d.unreadPages} |`);
+    lines.push(`| ${d.name} | ${d.findings.list.length} | ${counts(d.findings.list.map((f) => f.kind)) || '-'} | ${person.length}${person.length ? ` (${counts(person.map((f) => f.reason || f.status))})` : ''} | ${d.findings.list.filter((f) => !f.place).length} | ${d.unreadPages} | ${fieldCheckText(d)} |`);
   }
   lines.push('', '## Per file', '', '| File | Delivered | Leaks (page: kind, read by) | Extra redaction (page: words) |', '|---|---|---|---|');
   for (const f of s.files) {
@@ -521,10 +542,18 @@ const statusOf = (packageId) => sql(`select status from document_packages where 
  * place can't be redacted without a mark (task 0100), so its case stays held, as it would for a person who adds none.
  * Returns, per drop, what was done and why a case is still held. Never shows a value.
  */
+/** Task 0107: the case-field check of a case (outcomes per field; values are not kept). Null when it has none. */
+async function fieldCheckOf(packageId) {
+  const res = await fetch(`${base}/api/v1/packages/${packageId}/case-field-check`, { headers: PERSON });
+  if (!res.ok) return null;
+  const check = await res.json();
+  return { state: check.state, outcomes: Object.fromEntries((check.fields ?? []).map((f) => [f.key, f.outcome])) };
+}
+
 async function acceptAsProposed(drops) {
   const done = {};
   for (const d of drops.filter((x) => x.packageId)) {
-    const log = (done[d.name] = { confirmed: 0, pagesChecked: 0, approved: false, held: [] });
+    const log = (done[d.name] = { confirmed: 0, pagesChecked: 0, fieldChecksKept: 0, approved: false, held: [] });
     for (let step = 0; step < 6; step++) {
       const status = statusOf(d.packageId);
       if (status === 'PENDING_FINAL_APPROVAL') {
@@ -545,6 +574,16 @@ async function acceptAsProposed(drops) {
           } else {
             const r = await post(`/api/v1/review-items/${i.findingId}/confirm`, { reason: 'owner-run: accepted as proposed' });
             if (r.status < 300) { log.confirmed++; acted++; } else { left++; log.held.push(`${i.entityType} p${i.pageNumber}: ${r.code ?? `HTTP ${r.status}`}`); }
+          }
+        }
+        // Task 0107: with no finding left, a held case-field check is kept as entered (the stand-in reviewer changes no
+        // value), so the round can go on; the scorecard says so.
+        if (items.length === 0) {
+          const check = await fieldCheckOf(d.packageId);
+          if (check?.state === 'HELD') {
+            const r = await post(`/api/v1/packages/${d.packageId}/case-field-check/decision`,
+              { choice: 'KEEP', reason: 'owner-run: kept as entered (stand-in reviewer)' });
+            if (r.status < 300) { log.fieldChecksKept++; acted++; } else { left++; log.held.push(`case field check: ${r.code ?? `HTTP ${r.status}`}`); }
           }
         }
         // Something stays for a person: the case can't move on, so don't wait for it.
@@ -663,4 +702,11 @@ try {
 } catch (e) {
   console.error(`STOPPED: ${e.message}`);
   process.exit(1);
+}
+
+/** Task 0107: "HELD: contract_number LOOKS_ALIKE" or "CLEAR"; keys and outcomes only. */
+function fieldCheckText(d) {
+  if (!d.fieldCheck) return '-';
+  const open = Object.entries(d.fieldCheck.outcomes ?? {}).filter(([, o]) => o === 'LOOKS_ALIKE' || o === 'NOT_FOUND');
+  return `${d.fieldCheck.state}${open.length ? `: ${open.map(([k, o]) => `${k} ${o}`).join(', ')}` : ''}${d.typo ? ' (typo on purpose)' : ''}`;
 }
