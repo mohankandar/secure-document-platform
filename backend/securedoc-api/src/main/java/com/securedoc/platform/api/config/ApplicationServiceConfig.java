@@ -337,9 +337,26 @@ public class ApplicationServiceConfig {
             ArtifactRepository artifactRepository,
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             AuditService auditService,
-            PackageDashboardVisibilityPort packageDashboardVisibilityPort) {
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
         return new ExternalIntakeMaintenanceService(externalIntakeRepository, packageRepository,
-                artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort);
+                artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withHeldBatches(heldBatchJoiner);
+    }
+
+    /** Task 0104: a machine intake for a contract with an open case joins it once all its documents have arrived. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageRepository packageRepository, ArtifactRepository artifactRepository,
+            com.securedoc.platform.application.port.out.StoragePort storagePort,
+            com.securedoc.platform.application.port.out.ErasurePort erasure,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            PackageProcessingDispatcher packageProcessingDispatcher) {
+        return new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(caseBatchStore, caseBatchIntake,
+                packageRepository, artifactRepository, storagePort, erasure, packageDashboardVisibilityPort,
+                packageProcessingDispatcher);
     }
 
     @Bean
@@ -360,12 +377,17 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository,
             AuditService auditService,
             ExternalIntakeMaintenanceService maintenanceService,
-            RequestActorDisplayName requestActorDisplayName) {
+            RequestActorDisplayName requestActorDisplayName,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
         return new ExternalIntakeService(integrationConnectionService, externalIntakeRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
                 checksumPort, pdfIntakeValidationPort, auditService, maintenanceService, requestActorDisplayName)
                 .withPdfDecryption(pdfDecryptionPort).withRejections(packageRejectionRepository)
-                .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService);
+                .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
+                .withBatches(caseBatchIntake, heldBatchJoiner,
+                        (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
+                        caseFields::contractKeys);
     }
 
     @Bean

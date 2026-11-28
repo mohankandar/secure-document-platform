@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-118 tables, 1134 columns.
+119 tables, 1140 columns.
 
 ## LexaVault tables
 
@@ -20,6 +20,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`bulk_sources`](#bulk_sources) | Intake sources an entity has marked as Bulk, with the daily window in which their cases may run (cases from them get priority BULK). |
 | [`capacity_maximums`](#capacity_maximums) | IT's own upper limit per processing stage and for AI requests at once, for the whole installation, no row means no limit set. |
 | [`case_batch_files`](#case_batch_files) | Every file of every batch and what it was (new document, new version, possible version or skipped exact copy). Kept for the life of the case, also after the original is purged, so a file arriving months later is still compared against every version ever received. Hashes only, never a file name or content. |
+| [`case_batch_holds`](#case_batch_holds) | A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed. |
 | [`case_batches`](#case_batches) | One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own. |
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
@@ -323,6 +324,26 @@ Every file of every batch and what it was (new document, new version, possible v
 - Indexes:
   - `idx_case_batch_files_batch`: `btree (batch_id)`
   - `idx_case_batch_files_fingerprint`: `btree (tenant_id, package_id, sha256)`
+
+### case_batch_holds
+
+A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `holding_package_id` | uuid | yes |  | The holding case (document_packages.id) the intake's documents are received into. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) both cases belong to. |
+| `target_package_id` | uuid | yes |  | The contract's case the documents join. |
+| `created_at` | timestamp with time zone | yes |  | When the intake was created. |
+| `joined_at` | timestamp with time zone |  |  | When the documents joined the contract's case (or were refused as all received before); empty while they arrive or wait for a busy case. |
+| `outcome` | character varying(24) |  |  | JOINED, or ALL_COPIES when every file had been received before (refused as LV-INT-017); empty until then. |
+
+- Primary key: `holding_package_id`
+- Foreign keys:
+  - `holding_package_id` → `document_packages` (id), on delete cascade
+  - `target_package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_batch_holds_target`: `btree (tenant_id, target_package_id)`
 
 ### case_batches
 
@@ -668,7 +689,7 @@ Cases: one row per document package taken in, grouping its documents through pro
   - `idx_document_packages_tenant_id`: `btree (tenant_id)`
   - `idx_document_packages_tenant_status_created`: `btree (tenant_id, status, created_at)`
   - `uq_document_package_intake_fingerprint` (unique): `btree (tenant_id, intake_fingerprint)`
-- Referenced by: `case_contract_keys`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
+- Referenced by: `case_batch_holds`, `case_contract_keys`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
 
 ### document_page_routes
 

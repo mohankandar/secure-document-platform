@@ -163,6 +163,59 @@ class JdbcCaseBatchStorePostgresTest {
                     new MapSqlParameterSource("p", kase), Integer.class), "the fingerprint goes with the case");
         }
     }
+
+    /**
+     * Task 0104: a machine intake's holding case is never the contract's open case while it is held; it is listed as
+     * waiting only once all its documents have arrived; once joined it is no longer held. Rows of one entity only.
+     */
+    @Test
+    void aHoldingCaseIsNeverTheOpenCaseAndWaitsOnlyOnceAllItsDocumentsArrived() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("cbshold")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TenantId other = TenantId.generate();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.tenant(jdbc, other);
+            JdbcCaseBatchStore store = new JdbcCaseBatchStore(jdbc);
+            UUID record = UUID.randomUUID();
+            UUID target = pkg(jdbc, tenant, record, "COMPLETED", "2026-10-01T10:00:00Z");
+            UUID holding = pkg(jdbc, tenant, record, "CREATED", "2026-11-01T10:00:00Z");
+            UUID othersCase = pkg(jdbc, other, UUID.randomUUID(), "COMPLETED", "2026-11-02T10:00:00Z");
+
+            store.hold(tenant, PackageId.of(holding), PackageId.of(target));
+            store.hold(tenant, PackageId.of(holding), PackageId.of(target));
+            store.hold(other, PackageId.of(othersCase), PackageId.of(target)); // never across entities
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM case_batch_holds", new MapSqlParameterSource(), Integer.class));
+            assertEquals(target, store.openCaseFor(tenant, record).orElseThrow().value(),
+                    "the newer holding case is not the contract's open case");
+            assertEquals(target, store.heldFor(tenant, PackageId.of(holding)).orElseThrow().value());
+            assertTrue(store.heldFor(other, PackageId.of(holding)).isEmpty());
+
+            assertTrue(store.waitingHolds(10).isEmpty(), "documents still arriving");
+            jdbc.update("""
+                    INSERT INTO integration_connections (id, tenant_id, name, purpose, direction, provider_type, authentication_type,
+                        timeout_seconds, retry_max_attempts, acknowledgement_mode, enabled, configuration_version, health_status, created_at, updated_at)
+                    VALUES (:id, :t, 'Source', 'INGESTION_SOURCE', 'INBOUND', 'PUSH_API', 'JWT', 5, 0, 'NONE', true, 1, 'UNKNOWN', now(), now())
+                    """, new MapSqlParameterSource("id", UUID.randomUUID()).addValue("t", tenant.value()));
+            UUID connection = jdbc.queryForObject("SELECT id FROM integration_connections WHERE tenant_id = :t",
+                    new MapSqlParameterSource("t", tenant.value()), UUID.class);
+            jdbc.update("""
+                    INSERT INTO external_intakes (package_id, tenant_id, integration_connection_id, channel, external_source_package_id,
+                        source_revision, attempt_number, request_fingerprint, status, created_at, expires_at, updated_at)
+                    VALUES (:p, :t, :c, 'PUSH_API', 'SRC-1', '2', 1, 'fp', 'ACCEPTED_FOR_PROCESSING', now(), now() + interval '1 day', now())
+                    """, new MapSqlParameterSource("p", holding).addValue("t", tenant.value()).addValue("c", connection));
+            var waiting = store.waitingHolds(10);
+            assertEquals(1, waiting.size(), "all documents arrived, the contract's case was busy");
+            assertEquals(holding, waiting.getFirst().holding().value());
+            assertEquals(target, waiting.getFirst().target().value());
+
+            store.holdDone(tenant, PackageId.of(holding), "JOINED");
+            assertTrue(store.heldFor(tenant, PackageId.of(holding)).isEmpty());
+            assertTrue(store.waitingHolds(10).isEmpty());
+            assertEquals("JOINED", jdbc.queryForObject("SELECT outcome FROM case_batch_holds WHERE holding_package_id = :h",
+                    new MapSqlParameterSource("h", holding), String.class));
+        }
+    }
     @Test
     void theCurrentBatchScopesTheExportAndItsCycleLimit() throws Exception {
         // Task 0104, step 3: a case of one batch delivers every document; a later batch only its own, and the cycles that

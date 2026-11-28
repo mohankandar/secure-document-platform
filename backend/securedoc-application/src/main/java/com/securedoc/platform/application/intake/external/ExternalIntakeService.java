@@ -348,6 +348,16 @@ public final class ExternalIntakeService {
                     "Retry was requested but no prior source package/revision attempt exists");
         }
 
+        // Task 0104: a contract with an open case. Every declared file received before: "already received" (LV-INT-017).
+        Optional<com.securedoc.platform.domain.document.DocumentPackage> openCase =
+                openCaseOf(principal.tenantId(), input.businessIdentifiers());
+        if (openCase.isPresent() && manifest.stream().allMatch(d -> d.declaredSha256() != null)
+                && batches.receivedBefore(principal.tenantId(), openCase.get().id(),
+                        manifest.stream().map(ExternalManifestDocument::declaredSha256).toList())) {
+            throw new com.securedoc.platform.application.exception.IntakeValidationException(
+                    com.securedoc.platform.application.intake.model.IntakeRejectionCode.DUPLICATE_INTAKE,
+                    "Every document was received before, with no changes");
+        }
         String sourcePackageId = normalizeRequired(input.externalSourcePackageId(), "externalSourcePackageId");
         String sourceRevision = normalizeRequired(input.sourceRevision(), "sourceRevision");
         String intakeFingerprint = sha256Hex(source.id() + "|" + sourcePackageId + "|" + sourceRevision + "|attempt=" + attemptNumber);
@@ -365,6 +375,10 @@ public final class ExternalIntakeService {
                     createdAt.plus(source.incompleteWindowHours(), ChronoUnit.HOURS), manifest);
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.INT_020, e.getMessage());
+        }
+        if (openCase.isPresent()) {
+            // Received into a hidden holding case; the documents join the contract's case once all have arrived.
+            held.hold(principal.tenantId(), createResult.packageId(), openCase.get().id(), principal.actorId());
         }
         externalIntakeRepository.save(intake);
         auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.EXTERNAL_INTAKE_CREATED,
@@ -571,6 +585,9 @@ public final class ExternalIntakeService {
                         + (decrypted ? ", decrypted with a supplied password" : ""));
 
         if (intake.status() == ExternalIntakeStatus.ACCEPTED_FOR_PROCESSING) {
+            if (joinHeld(intake, channel, principal, correlationId)) {
+                return receipt(intake, intake.document(normalizedExternalId), false);
+            }
             submitPackageUseCase.execute(SubmitPackageCommand.of(packageId, correlationId), principal);
             auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.EXTERNAL_INTAKE_ACCEPTED,
                     "ExternalIntake", packageId.toString(), correlationId,
@@ -579,6 +596,38 @@ public final class ExternalIntakeService {
                     principal.actorId(), correlationId));
         }
         return receipt(intake, intake.document(normalizedExternalId), false);
+    }
+
+    /**
+     * Task 0104: every document of a held intake has arrived: it joins the contract's case (or waits while that case is
+     * busy). True when the holding case is dealt with here; false when it is an ordinary case to submit as before (not
+     * held, or the contract's case was rejected or cancelled meanwhile). All its files received before: counted as a
+     * duplicate (LV-INT-017).
+     */
+    private boolean joinHeld(ExternalIntake intake, ExternalIntakeChannel channel, AuthenticatedPrincipal principal,
+                             CorrelationId correlationId) {
+        if (held == null) return false;
+        Map<com.securedoc.platform.domain.identity.DocumentId, String> sourceIds = new java.util.HashMap<>();
+        intake.documents().stream().filter(ExternalManifestDocument::received)
+                .forEach(d -> sourceIds.put(d.receivedDocumentId(), d.externalSourceDocumentId()));
+        var outcome = held.complete(principal, intake.packageId(), channel.name(), sourceIds, correlationId);
+        switch (outcome) {
+            case JOINED, WAITING -> auditService.recordSuccess(principal.tenantId(), principal.actorId(),
+                    AuditAction.EXTERNAL_INTAKE_ACCEPTED, "ExternalIntake", intake.packageId().toString(), correlationId,
+                    "All expected documents received; " + (outcome == com.securedoc.platform.application.intake.batch
+                            .HeldBatchJoiner.Outcome.JOINED ? "joined the contract's case as its next batch"
+                            : "waiting to join the contract's case while it is busy"));
+            case ALL_COPIES -> {
+                refusals.record(principal.tenantId(), intake.integrationConnectionId().value().toString(), LvErrorCode.INT_017);
+                auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.INTAKE_DUPLICATE,
+                        "ExternalIntake", intake.packageId().toString(), correlationId,
+                        "code=" + LvErrorCode.INT_017.code() + ", every document was received before, with no changes");
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void validateScannerDeclaredSize(PackageId packageId, TenantId tenantId, long actualSizeBytes) {
@@ -721,6 +770,38 @@ public final class ExternalIntakeService {
     public ExternalIntakeService withCaseFields(com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
         this.fieldsForDigest = caseFields::forDigest;
         return this;
+    }
+
+    private com.securedoc.platform.application.intake.batch.CaseBatchIntake batches;
+    private com.securedoc.platform.application.intake.batch.HeldBatchJoiner held;
+    private java.util.function.BiFunction<TenantId, Map<String, String>, UUID> recordFor;
+    private java.util.function.BiFunction<TenantId, Map<String, String>, List<String>> contractKeys =
+            (tenant, fields) -> List.of();
+
+    /**
+     * Task 0104: a new source package or revision for a contract with an open case joins that case as its next batch.
+     * Its documents are received into a holding case ({@link com.securedoc.platform.application.intake.batch.HeldBatchJoiner})
+     * and join once all have arrived. A request whose declared files were all received before is refused as "already
+     * received" (LV-INT-017). Without it every request makes its own case, as before.
+     */
+    public ExternalIntakeService withBatches(com.securedoc.platform.application.intake.batch.CaseBatchIntake batches,
+                                             com.securedoc.platform.application.intake.batch.HeldBatchJoiner held,
+                                             java.util.function.BiFunction<TenantId, Map<String, String>, UUID> recordFor,
+                                             java.util.function.BiFunction<TenantId, Map<String, String>, List<String>> contractKeys) {
+        this.batches = Objects.requireNonNull(batches);
+        this.held = Objects.requireNonNull(held);
+        this.recordFor = Objects.requireNonNull(recordFor);
+        this.contractKeys = Objects.requireNonNull(contractKeys);
+        return this;
+    }
+
+    /** The contract's open case for a new request, or empty (batches off, or no open case: a new case as before). */
+    private Optional<com.securedoc.platform.domain.document.DocumentPackage> openCaseOf(TenantId tenant,
+                                                                                       Map<String, String> fields) {
+        if (batches == null) return Optional.empty();
+        var contract = new com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract(
+                recordFor.apply(tenant, fields), contractKeys.apply(tenant, fields));
+        return batches.openCase(tenant, contract);
     }
 
     /** Task 0071: with the reasons of rejected cases. */

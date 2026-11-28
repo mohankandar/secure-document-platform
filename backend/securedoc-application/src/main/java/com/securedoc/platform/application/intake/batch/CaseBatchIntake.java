@@ -139,6 +139,18 @@ public class CaseBatchIntake {
                 .filter(DocumentPackage::isOpenForBatches);
     }
 
+    /**
+     * Whether every one of these SHA-256 fingerprints is of a file the case received before (also one whose file was
+     * deleted since): an arrival of only these is refused as "already received". False for an empty list.
+     */
+    public boolean receivedBefore(TenantId tenantId, PackageId caseId, List<String> sha256s) {
+        if (sha256s == null || sha256s.isEmpty() || sha256s.stream().anyMatch(Objects::isNull)) return false;
+        store.ensureHistory(tenantId, caseId);
+        Set<String> known = new java.util.HashSet<>();
+        store.knownVersions(tenantId, caseId).forEach(k -> known.add(k.sha256().toLowerCase(java.util.Locale.ROOT)));
+        return sha256s.stream().allMatch(s -> known.contains(s.toLowerCase(java.util.Locale.ROOT)));
+    }
+
     /** True while the case can't take a batch now (processing, Review, being filled): the arrival waits. */
     public static boolean busy(DocumentPackage openCase) {
         return !openCase.takesNextBatchNow();

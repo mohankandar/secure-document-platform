@@ -156,3 +156,29 @@ Merged the newest integration branch first. **Migration renumbered: 088 became 0
 | API module: `FreshDatabaseStartPostgresTest`, `DataDictionaryPostgresTest`, `CaseFieldsAppPostgresTest`, `UploadCaseLockPostgresTest`, `CreatePackage*Test`, `WatchedFolder*Test`, `PackageLifecycle*Test`, `RetentionTimersTest`, `ExportRetentionTest`, `StagedPipelinePostgresTest` | 74 of 74 |
 
 **Not covered yet:** the API and polling refusal of an all-copies batch goes through `JdbcIntakeRefusals` once those intakes are wired (next item); the watched folder is the only intake that joins today.
+
+## API, polling and scanner intakes join the open case (session 2026-11-28, day, part 2)
+These three intakes share one create step and one "all documents received" step (`ExternalIntakeService`), so they are wired together.
+
+- **At create**, a new source package or revision whose case fields lead to the contract's open case (by record, or by the keyed contract fingerprint):
+  - every declared SHA-256 is of a file the case received before: **refused as "already received" (LV-INT-017)** on the existing path (`IntakeValidationException` DUPLICATE_INTAKE, recorded by the API's refusal handler). Nothing is made. A polled source is told "received" so it stops listing the package, and the duplicate is counted once (`PollingIntakeService`).
+  - otherwise the documents are received into a **holding case** (new table `case_batch_holds`, migration 093, commented), hidden from the dashboard and never processed. This way an attempt that expires only cancels the holding case, never the contract's case.
+- **When the last document has arrived** (`HeldBatchJoiner`): the held files join the contract's case through the same `CaseBatchIntake.join` as the watched folder. Copies are skipped, new documents and versions are processed (the API's `externalSourceDocumentId` is passed for version recognition), and the holding case is cancelled and its stored files erased.
+  - contract's case busy: the documents wait; the expiry scheduler's maintenance pass (`ExternalIntakeMaintenanceService.joinWaiting`) joins them once the case is free;
+  - all files received before (SHA-256s not declared): counted as a duplicate (LV-INT-017) and an `INTAKE_DUPLICATE` audit line;
+  - contract's case rejected or cancelled meanwhile: the holding case becomes the contract's new case (rule 6) and is submitted as before.
+- Earlier API cases: the API's document ids of a case's first batch are filled into `documents.source_document_id_hash` (hash only) the first time an arrival is compared with them, so "the same document id with other bytes" is that document's next version (design 9.6). This is done at run time, not in migration 093, because 093 runs before the intake tables exist on a fresh install (the first try of that failed `CaseBatchesMigrationPostgresTest`; fixed).
+- `CaseFieldErasure`: a holding case whose documents joined no longer keeps a case-field record alive.
+- **Scanner:** a scan for a contract with an open case joins it by case fields like the API. The operator's "new document / replaces ..." pick at the scan (rule 3a) is not built yet.
+
+**Proof:**
+
+| Run | Result |
+|---|---|
+| `HeldBatchJoinerTest` (new: joined, only the new file stored, holding case cancelled and its files erased, source id kept; busy: waits untouched; all copies: refused, nothing recorded; contract's case rejected: becomes the new case; not held: left to the intake) | 5 of 5 |
+| `ExternalIntakeServiceTest` (new test: all declared files received before: LV-INT-017, nothing made; something new: held for the contract's case and hidden) | 21 of 21 |
+| `ExternalIntakeMaintenanceServiceTest` | 2 of 2 |
+| Postgres: `JdbcCaseBatchStorePostgresTest` (new: a holding case is never the open case, waits only once all its documents arrived, done after joining, never across entities), `CaseBatchesMigrationPostgresTest`, `DeliveryLeftoverPostgresTest`, `UnrecordedFileSweepPostgresTest`, erasure tests, every `*MigrationPostgresTest` | 35 of 35 |
+| API module: `FreshDatabaseStartPostgresTest` (Spring context with the new beans), `DataDictionaryPostgresTest` (after regenerating: 119 tables), every `*Polling*`, `*ExternalIntake*`, `*PushIntake*`, `*Scanner*` test, `WatchedFolder*Test`, `CaseBatchIntakeTest` | 52 run, 1 error: `CaseFieldsAppPostgresTest.aListOpensNoSensitiveValue...` hit `NoSuchFileException` on a storage health-probe temp file while walking the storage folder (a race in the test, not in this change); re-run alone: 9 of 9 |
+
+**Found on the way:** VS Code's Java extension is running on this checkout and writes its own class files into `target\`; Maven then ran tests from those ("Unresolved compilation problems"). Deleting the stale classes and recompiling fixed it. This is the 0120 problem from the other side.

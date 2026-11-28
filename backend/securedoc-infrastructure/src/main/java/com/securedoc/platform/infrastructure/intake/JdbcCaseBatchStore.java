@@ -51,6 +51,7 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
                 left join package_lifecycles l on l.package_id = p.id
                 where p.tenant_id = :tenant and p.business_record_id = :record
                   and p.status not in ('REJECTED', 'CANCELLED')
+                  and not exists (select 1 from case_batch_holds h where h.holding_package_id = p.id and h.joined_at is null)
                 order by p.created_at desc, p.id
                 limit 1
                 """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("record", businessRecordId), UUID.class);
@@ -65,6 +66,7 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
                 join document_packages p on p.id = k.package_id and p.tenant_id = k.tenant_id
                 where k.tenant_id = :tenant and k.key_fingerprint in (:keys)
                   and p.status not in ('REJECTED', 'CANCELLED')
+                  and not exists (select 1 from case_batch_holds h where h.holding_package_id = p.id and h.joined_at is null)
                 order by p.created_at desc, p.id
                 limit 1
                 """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("keys", contractKeys), UUID.class);
@@ -83,6 +85,57 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     @Override
+    public List<String> contractKeysOf(TenantId tenantId, PackageId packageId) {
+        return jdbc.queryForList("""
+                select key_fingerprint from case_contract_keys where tenant_id = :tenant and package_id = :pkg
+                order by created_at, key_fingerprint
+                """, params(tenantId, packageId), String.class);
+    }
+
+    @Override
+    public void hold(TenantId tenantId, PackageId holding, PackageId target) {
+        jdbc.update("""
+                insert into case_batch_holds (holding_package_id, tenant_id, target_package_id, created_at)
+                select h.id, h.tenant_id, t.id, clock_timestamp()
+                from document_packages h join document_packages t on t.tenant_id = h.tenant_id
+                where h.id = :holding and t.id = :target and h.tenant_id = :tenant
+                on conflict (holding_package_id) do nothing
+                """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("holding", holding.value())
+                .addValue("target", target.value()));
+    }
+
+    @Override
+    public java.util.Optional<PackageId> heldFor(TenantId tenantId, PackageId holding) {
+        return jdbc.queryForList("""
+                select target_package_id from case_batch_holds
+                where tenant_id = :tenant and holding_package_id = :holding and joined_at is null
+                """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("holding", holding.value()), UUID.class)
+                .stream().findFirst().map(PackageId::of);
+    }
+
+    @Override
+    public void holdDone(TenantId tenantId, PackageId holding, String outcome) {
+        jdbc.update("""
+                update case_batch_holds set joined_at = clock_timestamp(), outcome = :outcome
+                where tenant_id = :tenant and holding_package_id = :holding and joined_at is null
+                """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("holding", holding.value())
+                .addValue("outcome", outcome));
+    }
+
+    @Override
+    public List<Held> waitingHolds(int limit) {
+        return jdbc.query("""
+                select h.tenant_id, h.holding_package_id, h.target_package_id from case_batch_holds h
+                join external_intakes e on e.package_id = h.holding_package_id and e.tenant_id = h.tenant_id
+                where h.joined_at is null and e.status = 'ACCEPTED_FOR_PROCESSING'
+                order by h.created_at, h.holding_package_id
+                limit :limit
+                """, new MapSqlParameterSource("limit", Math.max(1, limit)), (rs, i) -> new Held(
+                TenantId.of(rs.getObject(1, UUID.class)), PackageId.of(rs.getObject(2, UUID.class)),
+                PackageId.of(rs.getObject(3, UUID.class))));
+    }
+
+    @Override
     public void markEarlierFilesDeleted(TenantId tenantId, UUID batchId) {
         jdbc.update("update case_batches set earlier_files_deleted = true where id = :batch and tenant_id = :tenant",
                 new MapSqlParameterSource("tenant", tenantId.value()).addValue("batch", batchId));
@@ -91,6 +144,15 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     @Override
     public void ensureHistory(TenantId tenantId, PackageId packageId) {
         adoptFirstBatch(tenantId, packageId);
+        // The API's own document ids, so a later revision naming the same id is that document's next version. Filled
+        // here (once per document, at the first arrival that compares against it), not in migration 093: that runs
+        // before the intake tables exist on a fresh install.
+        jdbc.update("""
+                update documents d set source_document_id_hash = encode(sha256(convert_to(e.external_source_document_id, 'UTF8')), 'hex')
+                from external_intake_documents e
+                where e.received_document_id = d.id and d.package_id = :pkg and d.tenant_id = :tenant
+                  and d.source_document_id_hash is null
+                """, params(tenantId, packageId));
     }
 
     @Override

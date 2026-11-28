@@ -139,8 +139,44 @@
         </rollback>
     </changeSet>
 
+    <!--
+        A machine intake (API, polling, scanner) sends its documents one request at a time. For a contract with an open
+        case they are received into a holding case (hidden, never processed); when the last one has arrived they join
+        the contract's case as its next batch, or wait while that case is busy. An expired attempt only ever cancels its
+        holding case, never the contract's case.
+    -->
+    <changeSet id="093-07-case-batch-holds" author="lexavault">
+        <createTable tableName="case_batch_holds">
+            <column name="holding_package_id" type="UUID">
+                <constraints primaryKey="true" nullable="false" foreignKeyName="fk_case_batch_holds_holding"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="target_package_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_batch_holds_target"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="joined_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="outcome" type="VARCHAR(24)"/>
+        </createTable>
+        <createIndex tableName="case_batch_holds" indexName="idx_case_batch_holds_target">
+            <column name="tenant_id"/><column name="target_package_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="case_batch_holds"/>
+        </rollback>
+    </changeSet>
+
     <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
     <changeSet id="093-05-comments" author="lexavault" runOnChange="true">
+        <setTableRemarks tableName="case_batch_holds" remarks="A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="holding_package_id" remarks="The holding case (document_packages.id) the intake's documents are received into."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="tenant_id" remarks="The entity (tenant) both cases belong to."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="target_package_id" remarks="The contract's case the documents join."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="created_at" remarks="When the intake was created."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="joined_at" remarks="When the documents joined the contract's case (or were refused as all received before); empty while they arrive or wait for a busy case."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="outcome" remarks="JOINED, or ALL_COPIES when every file had been received before (refused as LV-INT-017); empty until then."/>
         <setTableRemarks tableName="case_contract_keys" remarks="Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case."/>
         <setColumnRemarks tableName="case_contract_keys" columnName="id" remarks="Unique id of the row."/>
         <setColumnRemarks tableName="case_contract_keys" columnName="tenant_id" remarks="The entity (tenant) the case belongs to."/>

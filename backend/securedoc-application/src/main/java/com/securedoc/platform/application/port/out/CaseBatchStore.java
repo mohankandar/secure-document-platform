@@ -47,6 +47,35 @@ public interface CaseBatchStore {
     default void markEarlierFilesDeleted(TenantId tenantId, UUID batchId) {
     }
 
+    /** The contract fingerprints kept with a case (to carry a holding case's to the case it joins). */
+    default List<String> contractKeysOf(TenantId tenantId, PackageId packageId) {
+        return List.of();
+    }
+
+    /**
+     * A machine intake for a contract with an open case: its documents arrive into {@code holding} (hidden, never
+     * processed) and join {@code target} once all have arrived. Holding cases are never anyone's open case.
+     */
+    default void hold(TenantId tenantId, PackageId holding, PackageId target) {
+        throw new UnsupportedOperationException("holds are not kept here");
+    }
+
+    /** The case a holding case's documents are to join, while they have not joined yet. */
+    default java.util.Optional<PackageId> heldFor(TenantId tenantId, PackageId holding) {
+        return java.util.Optional.empty();
+    }
+
+    /** The holding case's documents joined (JOINED) or were all received before (ALL_COPIES). */
+    default void holdDone(TenantId tenantId, PackageId holding, String outcome) {
+    }
+
+    /** Holding cases whose documents have all arrived and still wait to join (their target was busy). */
+    default List<Held> waitingHolds(int limit) {
+        return List.of();
+    }
+
+    record Held(TenantId tenantId, PackageId holding, PackageId target) {}
+
     /**
      * Opens the case's next batch and gives it; the first batch of a case is number 1. A case made without batches (by an
      * intake before task 0104, or by a first arrival) first gets its documents recorded as batch 1, so the next batch is
