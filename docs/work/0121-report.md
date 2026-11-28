@@ -1,6 +1,6 @@
 # 0121 report: staged pipeline only, cases take turns, measured speed
 
-Status: IN PROGRESS (part 1). Branch `feature/0121-staged-only`, from the integration head `b531508` (0119 merged, so every part may proceed).
+Status: DONE (part 3b skipped by the owner, 2026-11-28 09:35). Branch `feature/0121-staged-only`, from the integration head `b531508` (0119 merged, so every part may proceed).
 
 ## Addendum: the intermittent CI failure (inline-export test, LV-PRC-011)
 **The race, and it was not inline-only.** The case gate (`StagedProcessingService.decide`) read the case's documents, then, in a separate statement, its jobs (PostgreSQL READ COMMITTED). A REDACT step saves its document (REDACTING → PROCESSED) and its job (DONE) in one transaction, and it does not take the gate lock. When two documents of one case finished on two Redact workers at once, the gate of the first could read the second document still REDACTING, then read that document's REDACT job as DONE with nothing waiting for a person: "nothing planned", and a good case was stopped with LV-PRC-011 and never got its export job (the test's 60 s wait). Export mode played no part, so **staged + job export could hit it too.**
@@ -61,5 +61,20 @@ Where the time goes, the three biggest costs, and a proposed fix for each (**not
 2. **The vision model loads on its first page** (33–68 s, against 2.4–4 s once loaded); the server preloads the text model at start, not the vision model. Both fit in this GPU (12.5 of 16 GB). Fix: preload and keep the vision model too (as the text model), when the entity uses vision. Expected: 30–65 s off the first picture case after a start or 30 minutes idle.
 3. **Redact is one job per document and its final check reads every picture page again** (44 of 116 s for 60 pages; 15 vision readings of pages the Vision stage had just read). Fix: the final check reuses the Vision stage's reading of a page that redaction did not change outside its boxes (0119's split already lets the entity switch the re-read off), and Redact runs in page batches like Text. Expected: about 40 s off a 60-page case; Redact wall time roughly halved.
 
-## Part 3b: not done (waiting for the owner)
-Running the set at 1, 2 and 4 requests at once needs the AI server's own setting (`OLLAMA_NUM_PARALLEL`) changed and Ollama restarted three times: that is the owner's running service, so I did not touch it. With Ollama at its default, more requests from LexaVault only wait in Ollama's queue. **Question (owner):** restart your Ollama with `OLLAMA_NUM_PARALLEL=2`, then `4`, for one run each (about 10 minutes each, then back to your setting), or allow the session to run a second Ollama on another port for the test? Recommended: the first, at a time you are not testing. The learned limit (0067) still caps whatever is set; the default stays as it is until then.
+## Part 3b: skipped by the owner
+Owner, 2026-11-28 09:35 (QUEUE-B, replaces the 09:30 note): **option (c), skip.** No measuring runs, no second Ollama, no Ollama touched. The automatic AI requests-at-once value stays as it is (the learned limit, 0067).
+
+## BulkNightPostgresTest.aMigrationNight
+The flake above is task 0122 (branch `feature/0122-bulk-night-steady`, from this branch). It was a real product bug: Bulk kept starting work for up to 5 s after its window ended. It is fixed there, and it merges after this task.
+
+## TO-TEST entry (added to `TO-TEST.md` when merged)
+## 2026-11-28 · 0121 · Staged pipeline only; small cases are not stuck behind big ones
+- What changed: LexaVault always processes in steps (the old "inline" mode is gone; `securedoc.processing.pipeline-mode=inline` now stops the start with a message). Inside one entity, cases take turns, so a small case does not wait for a long one to finish.
+- How to test:
+  1. `Update-And-Start` as usual.
+  2. New case with `C:\dev\lexavault\test-pdfs\long\long-60-pages.pdf` (the 120-page file is not in test-pdfs; the 60-page one is the longest there). Right after it, a second case in the same entity with `01-loan-application-text.pdf`.
+  3. Watch the Cases page.
+- What you should see: the small case is finished and exported first, while the long one is still being read; the long one finishes later with the same findings as before.
+- What would be a failure: the small case waits until the long one is done; any case ends as Stopped with LV-PRC-011; the app does not start with the usual settings.
+
+No other product's name or behaviour in code.
