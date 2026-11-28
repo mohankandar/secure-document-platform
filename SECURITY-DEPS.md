@@ -56,3 +56,12 @@ Current recorded posture:
 - previous frontend high-severity dev-tooling findings: **remediated and verified**;
 - remaining accepted findings: **2 moderate React Router advisories**;
 - backend transitive OSV coverage: **partial due to ALPN resolver limitation**.
+
+## CI dependency gate (task 0051)
+
+The `security-scans` job fails on a High or Critical advisory in the three jars or the screens' lock file (Trivy), or in the screens' own npm dependencies (`npm audit --omit=dev`). Advisories in development tools only (not in the built screens) are counted, not gating. An accepted advisory is listed in `.trivyignore` and here, with its reason.
+
+Accepted today:
+
+- the 2 moderate React Router advisories above (below the gate);
+- development tools: one High advisory in `vite` 6.4.3 (the development server only; the built screens do not contain it). Fixed in a later 6.4 patch release (6.4.6 today); the update waits for the owner (task 0051 report).

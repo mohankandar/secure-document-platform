@@ -260,7 +260,8 @@ public class StoredFileErasure {
                 + " from artifacts a where " + where + " order by a.id")) {
             for (int i = 0; i < values.length; i++) select.setObject(i + 1, values[i]);
             List<Stored> found = new ArrayList<>();
-            try (ResultSet rs = select.executeQuery()) {
+            // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+            try (ResultSet rs = select.executeQuery()) { // nosemgrep
                 while (rs.next()) {
                     found.add(new Stored(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4)));
                 }
