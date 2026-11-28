@@ -266,7 +266,9 @@ class StageJobsMigrationPostgresTest {
             List<UUID> ofA = queue(jdbc, jobs, a, 3, false);
             queue(jdbc, jobs, TenantId.generate(), 3, false);
             PipelineJob first = jobs.claimNext(EnumSet.of(PipelineStage.TEXT), "a", Duration.ofMinutes(5), 1).orElseThrow();
-            UUID urgent = ofA.get(2);
+            // Task 0121: cases take turns by case id, so the first claim may be any of A's jobs; one still waiting is
+            // made Urgent (before, the first claim was always A's first job and the third was free).
+            UUID urgent = ofA.stream().filter(id -> !id.equals(first.id())).reduce((x, y) -> y).orElseThrow();
             jdbc.update("UPDATE pipeline_jobs SET priority = 'URGENT' WHERE id = :id",
                     new MapSqlParameterSource("id", urgent));
             assertEquals(urgent, jobs.claimNext(EnumSet.of(PipelineStage.TEXT), "a", Duration.ofMinutes(5), 1)
