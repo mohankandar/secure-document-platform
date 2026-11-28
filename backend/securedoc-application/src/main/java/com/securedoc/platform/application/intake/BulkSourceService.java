@@ -17,7 +17,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -51,10 +53,53 @@ public final class BulkSourceService {
 
     /** Every source whose window is open now, as the queue is asked with it. Without a time zone a window never opens. */
     public Set<String> openSources() {
+        return openWindows().atCheck();
+    }
+
+    /**
+     * Task 0122: the sources open now, with their windows, so that each worker's turn asks the clock again. The
+     * processing capacity reads this every few seconds; without it, Bulk went on starting work until the next read
+     * after its window had ended.
+     */
+    public OpenWindows openWindows() {
         List<BulkSource> all = repository.all();
         // Unmarked sources' last jobs must not wait for a window that is gone.
-        if (all.isEmpty()) return Set.of(com.securedoc.platform.application.port.out.PipelineJobRepository.EVERY_BULK_SOURCE);
-        return all.stream().filter(this::open).map(BulkSource::reference).collect(Collectors.toSet());
+        if (all.isEmpty()) return new OpenWindows(Map.of(), true, clock);
+        Instant at = clock.instant();
+        Map<String, ZonedWindow> open = new HashMap<>();
+        for (BulkSource source : all) {
+            zones.effective(source.tenantId())
+                    .filter(zone -> source.window().open(at.atZone(zone)))
+                    .ifPresent(zone -> open.put(source.reference(), new ZonedWindow(source.window(), zone)));
+        }
+        return new OpenWindows(Map.copyOf(open), false, clock);
+    }
+
+    /** A source's window in its entity's time zone. */
+    public record ZonedWindow(BulkWindow window, ZoneId zone) { }
+
+    /**
+     * @param sources    the sources whose window was open when this was read
+     * @param noneMarked no source is marked Bulk: every leftover Bulk job may run (see {@link #openSources})
+     */
+    public record OpenWindows(Map<String, ZonedWindow> sources, boolean noneMarked, Clock clock) {
+        /** Nothing of Bulk runs: not read yet, or the read failed. */
+        public static final OpenWindows NONE = new OpenWindows(Map.of(), false, Clock.systemUTC());
+
+        /** The sources open when this was read. */
+        public Set<String> atCheck() {
+            return noneMarked
+                    ? Set.of(com.securedoc.platform.application.port.out.PipelineJobRepository.EVERY_BULK_SOURCE)
+                    : sources.keySet();
+        }
+
+        /** Of those, the ones still open now. */
+        public Set<String> now() {
+            if (noneMarked || sources.isEmpty()) return atCheck();
+            Instant at = clock.instant();
+            return sources.entrySet().stream().filter(e -> e.getValue().window().open(at.atZone(e.getValue().zone())))
+                    .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet());
+        }
     }
 
     public boolean bulk(TenantId tenantId, String sourceKey) {

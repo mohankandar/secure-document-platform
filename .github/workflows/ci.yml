@@ -6,6 +6,9 @@ on:
     branches: [feature/lexavault-r1b-tenant-identity, main]
   pull_request:
     branches: [feature/lexavault-r1b-tenant-identity, main]
+  # Task 0123: a full run on demand, on any branch. Not part of a round: the round PR's run is the round's CI
+  # (docs/process/ROUND-PROCESS.md). `next` is deliberately not a push branch: merges into it start no run.
+  workflow_dispatch:
 
 permissions:
   contents: read

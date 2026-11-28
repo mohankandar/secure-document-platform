@@ -113,13 +113,34 @@ const form = (bytes, name, type, fields = {}) => {
   return f;
 };
 
+/**
+ * Task 0107: before export every case field is looked for in the case's documents. These made-up documents never print
+ * the made-up numbers, so the check holds each case in Review; the stand-in reviewer keeps it as entered, with a reason,
+ * and the case goes on. Returns the case's status. `fieldChecks` counts the held checks and the ones kept.
+ */
+const fieldChecks = { held: 0, kept: 0, refused: [] };
+const keptCases = new Set();
+async function statusOf(packageId) {
+  const status = (await must('GET', `/api/v1/packages/${packageId}`)).status;
+  if (status !== 'PENDING_REVIEW') return status;
+  const check = await call('GET', `/api/v1/packages/${packageId}/case-field-check`);
+  const batch = `${packageId}:${check.json?.batchNumber}`;
+  if (check.status !== 200 || check.json?.state !== 'HELD' || keptCases.has(batch)) return status;
+  keptCases.add(batch);
+  fieldChecks.held++;
+  const r = await call('POST', `/api/v1/packages/${packageId}/case-field-check/decision`,
+    { body: { choice: 'KEEP', reason: 'intake-paths: kept as entered (stand-in reviewer)' } });
+  if (r.status < 300) fieldChecks.kept++; else fieldChecks.refused.push(r.code ?? `HTTP ${r.status}`);
+  return (await must('GET', `/api/v1/packages/${packageId}`)).status;
+}
+
 /** Processed: exported. Names the entity: it is stored under this entity (by name), and no other entity can open it. */
 async function follow(path, packageId) {
   await attempt(path, 'Processed', async () => {
     let status;
     try {
       await until('the case to be exported', async () => {
-        status = (await must('GET', `/api/v1/packages/${packageId}`)).status;
+        status = await statusOf(packageId);
         return ['COMPLETED', 'FAILED', 'REJECTED', 'PENDING_REVIEW', 'PENDING_FINAL_APPROVAL', 'CANCELLED'].includes(status);
       }, 180);
     } catch { /* the status is the result */ }
@@ -164,9 +185,12 @@ const aiAnswer = JSON.stringify({ message: { content: JSON.stringify({ findings:
   { pageNumber: 1, entityType: 'SSN', matchedText: '412-55-7531', contextText: '', confidence: 0.97 },
   { pageNumber: 1, entityType: 'CREDIT_CARD_NUMBER', matchedText: '4000 0566 5566 5556', contextText: '', confidence: 0.97 },
   { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: '03/14/1962', contextText: '', confidence: 0.97 }] }) }, done_reason: 'stop' });
+/* The app checks at start that its text model has the approved digest (task 0064, LV-AI-008): the stand-in states the
+   default one from application.yml (securedoc.ai.model-digest). */
+const MODEL_DIGEST = '56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90';
 const ai = createServer((req, res) => {
   req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' })
-    .end(req.url === '/api/chat' ? aiAnswer : JSON.stringify({ models: [{ name: MODEL, model: MODEL }] })));
+    .end(req.url === '/api/chat' ? aiAnswer : JSON.stringify({ models: [{ name: MODEL, model: MODEL, digest: MODEL_DIGEST }] })));
 });
 
 /* ---------- the source system that is polled ---------- */
@@ -484,11 +508,75 @@ async function api() {
     const address = await upload(packageId, bytes, 'locked.pdf', 'application/pdf', {}, '?password=not-a-secret');
     const right = await upload(packageId, bytes, 'locked.pdf', 'application/pdf', { password: pdfPassword });
     const got = [none.code, wrong.code, address.code, right.status];
-    const done = right.status === 201 && await until('the decrypted case to be exported', async () => (await must('GET', `/api/v1/packages/${packageId}`)).status === 'COMPLETED', 180);
+    const done = right.status === 201 && await until('the decrypted case to be exported', async () => (await statusOf(packageId)) === 'COMPLETED', 180);
     result(path, 'Password-protected', got.join() === 'LV-INT-008,LV-INT-036,LV-INT-037,201' && done === true,
       `none ${none.code}, wrong ${wrong.code}, in the address ${address.code}, right ${right.status === 201 ? 'ACCEPTED and exported' : `HTTP ${right.status}`}`);
   });
   await attempt(path, 'Unknown entity', async () => refused(path, 'Unknown entity', codeOf(await pushCreate(doc.good, 'good.pdf', NO_ENTITY)), ['LV-AUT-003']));
+}
+
+/**
+ * Task 0104: one case per contract. A later folder drop for the same contract joins its case as the next batch (an
+ * exact copy in it is skipped, the new file processed); a drop of copies only is refused as already received
+ * (LV-INT-017); an API revision for the contract joins the same case. Runs after api(): it uses that push source.
+ */
+async function batches() {
+  const path = 'One case per contract';
+  const ids = identifiers();
+  const dropFor = (files) => {
+    const name = `drop-${++drops}`;
+    const prepared = join(run, 'prepared', name);
+    mkdirSync(prepared);
+    for (const [file, bytes] of files) writeFileSync(join(prepared, file), bytes);
+    writeFileSync(join(prepared, 'manifest.tmp'), JSON.stringify({ businessIdentifiers: ids, metadata: {}, files: files.map(([f]) => f) }));
+    renameSync(join(prepared, 'manifest.tmp'), join(prepared, 'manifest.json'));
+    renameSync(prepared, join(watched, name));
+    return name;
+  };
+  const completed = (packageId, documents) => until(`the case to be exported with ${documents} documents`, async () =>
+    (await statusOf(packageId)) === 'COMPLETED'
+      && Number(sql(`select count(*) from documents where package_id = '${packageId}'`)) === documents, 180);
+  const first = fresh(doc.good);
+  const second = fresh(doc.good);
+  let caseId = '';
+  try {
+    let since = lastAudit();
+    const r1 = await settled(dropFor([['first.pdf', first]]), since);
+    caseId = r1.packageId;
+    await completed(caseId, 1);
+    since = lastAudit();
+    const r2 = await settled(dropFor([['first.pdf', first], ['second.pdf', second]]), since);
+    await completed(caseId, 2);
+    const outcomes = sql(`select string_agg(f.outcome, ',' order by f.outcome) from case_batch_files f join case_batches b on b.id = f.batch_id
+      where f.package_id = '${caseId}' and b.batch_number = 2`);
+    also(`${path}: a later folder drop joins the case as its next batch`, r2.status === 'ACCEPTED' && r2.packageId === caseId
+      && outcomes === 'NEW_DOCUMENT,SKIPPED_IDENTICAL', `${r2.status}, same case ${r2.packageId === caseId}, batch 2: ${outcomes}`);
+  } catch (e) {
+    also(`${path}: a later folder drop joins the case as its next batch`, false, e.message);
+  }
+  try {
+    const since = lastAudit();
+    const cases = dashboardCases();
+    const r3 = await settled(dropFor([['again.pdf', first]]), since);
+    also(`${path}: a drop of exact copies only is refused as already received`, r3.status === 'DUPLICATE'
+      && r3.codes.includes('LV-INT-017') && dashboardCases() === cases, `${r3.status} ${r3.codes.join(' ')}, cases +${dashboardCases() - cases}`);
+  } catch (e) {
+    also(`${path}: a drop of exact copies only is refused as already received`, false, e.message);
+  }
+  try {
+    const third = fresh(doc.good);
+    const made = await call('POST', '/api/v1/external-intakes', { headers: push, body: {
+      externalSourcePackageId: `API-${++serial}-${suffix}`, sourceRevision: '1', businessIdentifiers: ids, metadata: {},
+      documents: [{ externalSourceDocumentId: 'DOC-1', fileName: 'third.pdf', sha256: sha(third) }], retry: false } });
+    const up = await call('POST', `/api/v1/external-intakes/${made.json.packageId}/documents/DOC-1`, {
+      headers: { ...push, 'Idempotency-Key': randomUUID(), 'X-Content-SHA256': sha(third) }, body: form(third, 'third.pdf', 'application/pdf') });
+    await completed(caseId, 3);
+    const batchesOfCase = sql(`select count(*) from case_batches where package_id = '${caseId}'`);
+    also(`${path}: an API revision for the contract joins the same case`, made.status === 201 && up.status === 201 && batchesOfCase === '3',
+      `HTTP ${made.status}, then ${up.status}; the case has ${batchesOfCase} batches`);
+  } catch (e) {
+    also(`${path}: an API revision for the contract joins the same case`, false, e.message);
+  }
 }
 
 /** The watched folder belongs to one configured entity; here the app is started with one that does not exist. */
@@ -613,9 +701,12 @@ try {
   await new Promise((r) => source.listen(sourcePort, '127.0.0.1', r));
   console.log('Starting the app...');
   await startApp('main');
-  for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, scanner, api, folderOfAnUnknownEntity, serverFull]) {
+  for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, scanner, api, batches, folderOfAnUnknownEntity, serverFull]) {
     try { await part(); } catch (e) { also(`${part.name} did not finish`, false, e.message); }
   }
+  also('Case field check (0107): every way in holds a case whose documents do not show its numbers; kept as entered, it goes on',
+    fieldChecks.held > 0 && fieldChecks.kept === fieldChecks.held,
+    `held ${fieldChecks.held}, kept ${fieldChecks.kept}${fieldChecks.refused.length ? `, refused ${fieldChecks.refused.join(' ')}` : ''}`);
   await noRedactedValue(dumpBefore, dump());
 } catch (e) {
   stoppedEarly = true;
@@ -624,7 +715,7 @@ try {
   await stop(bridge);
   await stop(app);
   for (const s of [ai, source]) { s.close(); s.closeAllConnections(); }
-  if (started) spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  if (started && process.env.INTAKE_PATHS_KEEP_DB !== '1') spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
   writeFileSync(answersFile, answers.join('\n'));
 }
 const bad = failures();

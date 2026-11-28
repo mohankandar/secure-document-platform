@@ -25,6 +25,13 @@ What it does:
 
 It never touches your containers (`securedoc-postgres`, `sdv-postgres`, `sdv-vault`, `lexa-keycloak`, `lexa-keycloak-db`), your normal database or your folders.
 
+## The case-field check (task 0107)
+
+The manifests keep their own contract and member numbers, the ones printed in the documents (each round has a new database). Before export LexaVault looks for every case field in the documents; a case whose number is in none of its documents, or only as a look-alike, waits in Review. The scorecard's "Case field check" column shows the outcome per case (field names and outcomes, never a value). The unattended round keeps a held check as entered, like the other proposals.
+
+- `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
+- `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
+
 ## Score again after your review
 
 ```

@@ -299,7 +299,25 @@ public final class PollingIntakeService {
                     .map(d -> new PushIntakeCreateInput.ManifestDocumentInput(d.externalSourceDocumentId(), d.fileName(), d.sha256(),
                             d.sensitivityLevel())).toList(),
                     sourcePackage.retry(), sourcePackage.caseSensitivityLevel(), sourcePackage.priority());
-            ExternalIntakeSnapshot intake = externalIntakeService.createPollingIntake(input, source, principal, correlationId);
+            ExternalIntakeSnapshot intake;
+            try {
+                intake = externalIntakeService.createPollingIntake(input, source, principal, correlationId);
+            } catch (com.securedoc.platform.application.exception.IntakeValidationException copies) {
+                if (copies.rejectionCode() != com.securedoc.platform.application.intake.model.IntakeRejectionCode.DUPLICATE_INTAKE) {
+                    throw copies;
+                }
+                // Task 0104 (owner 2026-11-28): every file was received before. Counted once as a duplicate (LV-INT-017)
+                // and the source is told it was received, so it stops listing the package.
+                refusals.record(source.tenantId(), source.id().value().toString(),
+                        com.securedoc.platform.domain.error.LvErrorCode.INT_017);
+                sourcePort.acknowledgeReceived(source, sourcePackage, 1);
+                auditService.recordSuccess(source.tenantId(), principal.actorId(), AuditAction.INTAKE_DUPLICATE,
+                        "IntegrationConnection", source.id().toString(), correlationId,
+                        "code=" + com.securedoc.platform.domain.error.LvErrorCode.INT_017.code()
+                                + ", every document was received before, with no changes; source told: revision="
+                                + sourcePackage.sourceRevision());
+                return new PackageOutcome(0, true);
+            }
             if (intake.intakeStatus() == ExternalIntakeStatus.INCOMPLETE_EXPIRED) return new PackageOutcome(0, false);
             Set<String> missing = new HashSet<>(intake.missingExternalSourceDocumentIds());
             if (intake.intakeStatus() != ExternalIntakeStatus.ACCEPTED_FOR_PROCESSING) {

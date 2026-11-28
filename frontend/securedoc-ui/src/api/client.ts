@@ -3,11 +3,15 @@ import { expireOidcSession, isOidcSecurityMode } from './auth';
 import { selectedOidcTenant, oidcTenantContextRevision } from './tenantContext';
 import { beginWrite } from './pendingWork';
 import type { PolicyEstimate } from '../studio/admin/policyRules';
+import type { CaseView, CaseViewSettings } from '../studio/caseView';
+import type { FieldCheck } from '../studio/fieldCheckRules';
 import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
 import type {
+  CasePageSettings,
   AutomationPeriod,
+  CaseBatch,
   AutomationReport,
   PackageSummary,
   PackageDetail,
@@ -429,8 +433,48 @@ class ApiClient {
     await this.request(`/business-admin/routing-rules/${ruleId}`, { method: 'DELETE' });
   }
 
+  /** Task 0108: the entity's Cases-page settings (Business Admin): waiting-time colours and empty-case expiry. */
+  async getCasePageSettings(): Promise<CasePageSettings> {
+    return this.request('/business-admin/case-page-settings');
+  }
+
+  async saveCasePageSettings(settings: Omit<CasePageSettings, 'defaultEmptyCaseExpiryDays'>): Promise<CasePageSettings> {
+    return this.request('/business-admin/case-page-settings', { method: 'PUT', body: JSON.stringify(settings) });
+  }
+
   async listDerivedDeliveries(packageId: string): Promise<DerivedDelivery[]> {
     return this.request(`/packages/${packageId}/derived-deliveries`);
+  }
+
+  /** Task 0104: the case's batches, each with what every file was (processed as which version, or an exact copy). */
+  async getCaseBatches(packageId: string): Promise<CaseBatch[]> {
+    return this.request(`/packages/${packageId}/batches`);
+  }
+
+  /** Task 0107: the cases whose case-field check waits for a person. */
+  async listHeldFieldChecks(): Promise<string[]> {
+    return this.request('/case-field-checks/held');
+  }
+
+  /** Task 0107: the case-field check of a case, read again from its documents. */
+  async getFieldCheck(packageId: string): Promise<FieldCheck> {
+    return this.request(`/packages/${packageId}/case-field-check`);
+  }
+
+  async decideFieldCheck(packageId: string, body: { choice: 'SAVE' | 'KEEP'; values?: Record<string, string>; reason: string; confirmMove?: boolean }): Promise<{ kind: 'DECIDED' | 'MOVE_NEEDED' | 'MOVED' | string; otherCaseId: string | null; resumed: boolean }> {
+    return this.request(`/packages/${packageId}/case-field-check/decision`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Task 0107: one page of a document's redacted copy (never the original). */
+  async getFieldCheckPage(packageId: string, documentId: string, page: number): Promise<Blob> {
+    const url = `${this.baseUrl}/packages/${packageId}/case-field-check/page?documentId=${encodeURIComponent(documentId)}&page=${page}`;
+    const response = await fetch(url, {
+      headers: { ...(await baseHeaders()), Accept: 'image/png, application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(PAGE_PREVIEW_TIMEOUT_MS),
+    });
+    if (!response.ok) throw { message: `HTTP ${response.status}: ${response.statusText}`, httpStatus: response.status };
+    return response.blob();
   }
 
   async sendDerivedDelivery(packageId: string, deliveryId: string): Promise<DerivedDelivery> {
@@ -675,6 +719,16 @@ class ApiClient {
    * Task 0111: every case the dashboard shows (the server leaves out the ones it hides), page by page, so the counts are
    * true. Stops at 50 pages (5,000 cases); the server lists them oldest first, in an order stable across pages.
    */
+  /** Task 0108: this person's View menu choices on the Cases page, kept on the server, and what the entity offers. */
+  async getCaseView(): Promise<CaseView> {
+    return this.request('/me/case-view');
+  }
+
+  /** Task 0108: saves the View menu; anything the entity doesn't offer is refused whole (LV-CFG-001). */
+  async saveCaseView(settings: CaseViewSettings): Promise<CaseView> {
+    return this.request('/me/case-view', { method: 'PUT', body: JSON.stringify(settings) });
+  }
+
   async listPackages(): Promise<PackageSummary[]> {
     const pageSize = 100;
     const all: PackageSummary[] = [];

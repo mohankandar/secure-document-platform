@@ -38,6 +38,8 @@ import java.util.UUID;
 public final class CaseFieldSettings {
     /** The app's own setting of a field, attached by its key. */
     public static final String EXTRACTABLE = "extractable";
+    /** Task 0107: the admin marked the field "not printed in documents": the check before export skips it. */
+    public static final String NOT_PRINTED = "not-printed-in-documents";
     static final int MAX_LABEL = 128;
     static final int MAX_KEY = 64;
 
@@ -89,7 +91,11 @@ public final class CaseFieldSettings {
     }
 
     /** A field with LexaVault's own setting. {@code locked}: values exist, so type, sensitive and Primary stay. */
-    public record Field(FieldDefinition definition, boolean extractable, boolean locked) {
+    public record Field(FieldDefinition definition, boolean extractable, boolean locked, boolean notPrinted) {
+        public Field(FieldDefinition definition, boolean extractable, boolean locked) {
+            this(definition, extractable, locked, false);
+        }
+
         public UUID id() {
             return definition.id();
         }
@@ -125,12 +131,34 @@ public final class CaseFieldSettings {
         return sensitiveAvailable;
     }
 
+    /**
+     * Task 0107: the admin marks fields "not printed in documents" (by label, as on the screen); the check before export
+     * skips them. A field not named keeps its setting.
+     */
+    public void markNotPrinted(TenantId tenantId, java.util.Map<String, Boolean> byLabel) {
+        FieldScope scope = CaseFieldService.scope(tenantId);
+        for (FieldDefinition d : definitions.list(scope)) {
+            Boolean on = byLabel.entrySet().stream().filter(e -> e.getKey() != null
+                    && e.getKey().trim().equalsIgnoreCase(d.spec().label())).map(java.util.Map.Entry::getValue)
+                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            if (on == null) continue;
+            boolean stored = "true".equals(definitions.extensions(scope, d.key()).get(NOT_PRINTED));
+            if (stored != on) definitions.putExtension(scope, d.key(), NOT_PRINTED, Boolean.toString(on));
+        }
+    }
+
+    /** Task 0107: true when the admin marked the field "not printed in documents". */
+    public boolean notPrinted(TenantId tenantId, FieldDefinition definition) {
+        return "true".equals(definitions.extensions(CaseFieldService.scope(tenantId), definition.key()).get(NOT_PRINTED));
+    }
+
     private boolean extractable(FieldScope scope, FieldDefinition definition) {
         return "true".equals(definitions.extensions(scope, definition.key()).get(EXTRACTABLE));
     }
 
     private Field field(FieldScope scope, FieldDefinition definition) {
-        return new Field(definition, extractable(scope, definition), values.valuesExist(scope, definition.key()));
+        return new Field(definition, extractable(scope, definition), values.valuesExist(scope, definition.key()),
+                "true".equals(definitions.extensions(scope, definition.key()).get(NOT_PRINTED)));
     }
 
     /** Saves the list as the entity's active fields, in its order; a field that is not in it is switched off. */

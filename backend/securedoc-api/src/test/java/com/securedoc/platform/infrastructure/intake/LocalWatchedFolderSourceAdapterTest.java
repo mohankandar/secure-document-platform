@@ -280,6 +280,39 @@ class LocalWatchedFolderSourceAdapterTest {
         }
     }
 
+    /**
+     * Task 0104: a manifest's file entry may be an object naming the sender's id for the file and the document it
+     * replaces; plain names still work; an object without a name is a malformed trigger.
+     */
+    @Test
+    void aManifestFileEntryMayNameTheSendersIdAndWhatItReplaces() throws Exception {
+        var adapter = adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM");
+        Path source = candidate("versioned");
+        Files.writeString(source.resolve("second.pdf"), "synthetic two");
+        Files.writeString(source.resolve("manifest.json"), """
+                {"businessIdentifiers":{"Contract Number":"000900000001"},
+                 "files":[{"name":"document.pdf","documentId":"LOS-DOC-1","replaces":"contract-old.pdf"}, "second.pdf"]}
+                """);
+
+        var claimed = adapter.claim("versioned", lease, dbNow).orElseThrow();
+
+        assertTrue(claimed.manifestValid());
+        var first = claimed.documents().stream().filter(d -> d.fileName().equals("document.pdf")).findFirst().orElseThrow();
+        assertEquals("LOS-DOC-1", first.sourceDocumentId());
+        assertEquals("contract-old.pdf", first.replaces());
+        var second = claimed.documents().stream().filter(d -> d.fileName().equals("second.pdf")).findFirst().orElseThrow();
+        assertNull(second.sourceDocumentId());
+        assertNull(second.replaces());
+
+        Path nameless = candidate("nameless");
+        Files.writeString(nameless.resolve("manifest.json"), """
+                {"businessIdentifiers":{"Contract Number":"000900000001"},"files":[{"documentId":"LOS-DOC-2"}]}
+                """);
+        var refused = adapter.claim("nameless", lease, dbNow).orElseThrow();
+        assertFalse(refused.manifestValid());
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER, refused.rejectionCode());
+    }
+
     private LocalWatchedFolderSourceAdapter adapter(String acceptedBehavior, String rejectedBehavior) {
         return new LocalWatchedFolderSourceAdapter(properties(tempDir, acceptedBehavior, rejectedBehavior));
     }

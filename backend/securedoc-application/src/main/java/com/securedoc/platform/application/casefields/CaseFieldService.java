@@ -273,6 +273,99 @@ public final class CaseFieldService {
         return new Delivery(Map.copyOf(texts), valid.accepted() && !sent.isEmpty() ? FieldDelivery.write(set, valid) : null, set);
     }
 
+    /**
+     * Task 0107: every active field with its entered values as people read them, sensitive ones opened, for the check of
+     * the case's documents. In memory only: never logged, never stored again. Empty when the values were erased. Values
+     * that can't be opened stop the check, as they stop a delivery.
+     */
+    public List<Entered> forCheck(BusinessRecordId id, TenantId tenantId) {
+        List<FieldDefinition> active = active(tenantId);
+        RecordValues stored = read(ref(tenantId, id));
+        if (stored == null) return List.of();
+        if (stored.fields().values().stream().anyMatch(RecordValues.Field::hidden)) {
+            if (fingerprinter == null) throw noKeyService();
+            try {
+                stored = values.readSensitive(stored.ref());
+            } catch (CryptoException closed) {
+                throw keyService(closed);
+            }
+        }
+        List<Entered> out = new ArrayList<>();
+        for (FieldDefinition definition : active) {
+            RecordValues.Field field = stored.field(definition.key().value()).orElse(null);
+            List<String> texts = field == null ? List.of()
+                    : field.values().stream().map(v -> CaseFieldText.shown(v.display())).toList();
+            out.add(new Entered(definition, texts, field != null && field.sensitive()));
+        }
+        return out;
+    }
+
+    /**
+     * Task 0107: the record's values as an intake sends them (key to text, an address in its parts, several values
+     * joined), sensitive ones opened, so a person's correction can be applied to them. In memory only.
+     */
+    public Map<String, String> supplied(BusinessRecordId id, TenantId tenantId) {
+        RecordValues stored = read(ref(tenantId, id));
+        if (stored == null) return Map.of();
+        if (stored.fields().values().stream().anyMatch(RecordValues.Field::hidden)) {
+            if (fingerprinter == null) throw noKeyService();
+            try {
+                stored = values.readSensitive(stored.ref());
+            } catch (CryptoException closed) {
+                throw keyService(closed);
+            }
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        for (FieldDefinition definition : active(tenantId)) {
+            List<ValidValue> held = stored.values(definition.key().value());
+            if (held.isEmpty()) continue;
+            List<String> texts = new ArrayList<>();
+            for (ValidValue v : held) {
+                if (v.display() instanceof FieldValue.Address a) {
+                    texts.add(CaseFieldText.address(a.street(), a.street2(), a.city(), a.state(), a.zip(), a.country()));
+                } else {
+                    texts.add(((FieldValue.Text) v.display()).value());
+                }
+            }
+            out.put(definition.key().value(), CaseFieldText.several(texts));
+        }
+        return out;
+    }
+
+    /**
+     * Task 0107: a person corrected values of this record (same Primary value). Each value is checked by its field's
+     * rules; a value breaking them is refused as at intake, naming the field, never the value.
+     */
+    public void correct(BusinessRecordId id, TenantId tenantId, Map<String, String> supplied) {
+        lock.using(tenantId);
+        List<FieldDefinition> active = definitions(tenantId);
+        Map<String, List<FieldValue>> given = given(active, supplied);
+        requireKeys(active, given);
+        try {
+            values.update(ref(tenantId, id), given);
+        } catch (CryptoException refused) {
+            throw keyService(refused);
+        } catch (FieldValuesException refused) {
+            throw refused(refused, active);
+        }
+    }
+
+    /** One field and its entered values (task 0107). Its text names no value. */
+    public record Entered(FieldDefinition definition, List<String> values, boolean sensitive) {
+        public Entered {
+            values = List.copyOf(values);
+        }
+
+        public String key() {
+            return definition.key().value();
+        }
+
+        @Override
+        public String toString() {
+            return "Entered[" + key() + ", " + values.size() + " value(s)]";
+        }
+    }
+
     /** @param fieldList the field list the document was written with (null without values)
         @param document platform-core's field delivery document; null when there is nothing to send or a rule has changed since */
     public record Delivery(Map<String, String> texts, String document, FieldSet fieldList) {
@@ -304,6 +397,54 @@ public final class CaseFieldService {
             }
         }
         return found;
+    }
+
+    /**
+     * Task 0104 (owner 2026-11-28): the contract's keyed fingerprint, kept with the case so a batch arriving after its
+     * case-field values were erased still finds it. Made from the key fields (primary and required), each normalised by
+     * its own rule, with the entity's fingerprint key; never a plain hash, never a value. The first is by the current key
+     * version, the others by older usable versions (to find a case from before a key rotation). Empty without a key
+     * service, when a key field is missing or invalid, or when the key service does not answer: the arrival then makes a
+     * new case once the values are gone, never joins a wrong one.
+     */
+    public List<String> contractKeys(TenantId tenantId, Map<String, String> supplied) {
+        if (fingerprinter == null || supplied == null) return List.of();
+        List<FieldDefinition> active = active(tenantId);
+        Map<String, List<FieldValue>> given;
+        try {
+            given = given(active, supplied);
+        } catch (IntakeValidationException invalid) {
+            return List.of();
+        }
+        StringBuilder canonical = new StringBuilder();
+        for (FieldDefinition definition : active.stream().sorted(Comparator.comparing(d -> d.key().folded())).toList()) {
+            if (!definition.spec().primary() && !definition.spec().required()) continue;
+            List<FieldValue> sent = given.get(definition.key().value());
+            if (sent == null || sent.isEmpty()) return List.of();
+            List<String> normalised = new ArrayList<>();
+            for (FieldValue value : sent) {
+                var checked = FieldValidator.check(definition.spec(), value);
+                if (!checked.ok()) return List.of();
+                normalised.add(checked.valid().normalisedText());
+            }
+            normalised.sort(Comparator.naturalOrder());
+            canonical.append(definition.key().folded()).append('\u0000');
+            normalised.forEach(v -> canonical.append(v).append('\u0001'));
+            canonical.append('\u0002');
+        }
+        if (canonical.isEmpty()) return List.of();
+        String context = "lexavault-contract:" + tenantId.value();
+        try {
+            List<String> keys = new ArrayList<>();
+            keys.add(fingerprinter.fingerprint(customer, context, canonical.toString()).text());
+            for (var older : fingerprinter.searchTerms(customer, context, canonical.toString())) {
+                if (!keys.contains(older.text())) keys.add(older.text());
+            }
+            return List.copyOf(keys);
+        } catch (CryptoException closed) {
+            log.warn("CASE_CONTRACT_KEY_NOT_MADE code={}", closed.code().name());
+            return List.of();
+        }
     }
 
     /**

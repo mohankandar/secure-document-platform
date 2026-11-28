@@ -62,12 +62,20 @@ public interface DeliveryPort {
      * @param fieldList    the field list {@code caseFields} was written with, or null
      * @param acknowledged the documents an earlier attempt delivered (they are not sent again)
      */
-    record DeliveryContext(String progress, com.documentplatform.fields.FieldSet fieldList, List<DeliveryItem> acknowledged) {
+    record DeliveryContext(String progress, com.documentplatform.fields.FieldSet fieldList, List<DeliveryItem> acknowledged,
+                           /* Task 0104: for a case of several batches, each document's version and the one it follows;
+                              empty for a case of one batch. */
+                           List<CaseBatchScope.Version> versions) {
         public static final DeliveryContext NONE = new DeliveryContext(null, null, List.of());
 
         public DeliveryContext {
             progress = progress == null || progress.isBlank() ? null : progress;
             acknowledged = List.copyOf(acknowledged == null ? List.of() : acknowledged);
+            versions = List.copyOf(versions == null ? List.of() : versions);
+        }
+
+        public DeliveryContext(String progress, com.documentplatform.fields.FieldSet fieldList, List<DeliveryItem> acknowledged) {
+            this(progress, fieldList, acknowledged, List.of());
         }
 
         @Override

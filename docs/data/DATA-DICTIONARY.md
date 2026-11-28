@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-115 tables, 1100 columns.
+122 tables, 1162 columns.
 
 ## LexaVault tables
 
@@ -19,7 +19,13 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`branding_configurations`](#branding_configurations) | Look of the user interface: names, colours and logos, one row per entity plus one installation-wide default row. |
 | [`bulk_sources`](#bulk_sources) | Intake sources an entity has marked as Bulk, with the daily window in which their cases may run (cases from them get priority BULK). |
 | [`capacity_maximums`](#capacity_maximums) | IT's own upper limit per processing stage and for AI requests at once, for the whole installation, no row means no limit set. |
+| [`case_batch_files`](#case_batch_files) | Every file of every batch and what it was (new document, new version, possible version or skipped exact copy). Kept for the life of the case, also after the original is purged, so a file arriving months later is still compared against every version ever received. Hashes only, never a file name or content. |
+| [`case_batch_holds`](#case_batch_holds) | A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed. |
+| [`case_batches`](#case_batches) | One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own. |
+| [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
+| [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
+| [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
 | [`dashboard_column_settings`](#dashboard_column_settings) | Per-entity setup of the case list columns: which may be shown, which show by default and in what order. |
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
@@ -83,6 +89,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`tenant_redaction_policies`](#tenant_redaction_policies) | An entity's sensitive-data policy: review rules, thresholds and processing switches, one row per entity. |
 | [`tenant_regulation_packs`](#tenant_regulation_packs) | The regulation packs in force for an entity, which explain why kinds are switched on. |
 | [`tenants`](#tenants) | LexaVault's own row per entity (a customer's business unit), mirrored from its platform entity slot at first activation. |
+| [`user_case_view`](#user_case_view) | Each person's View menu choices on the Cases page, per entity: sort, order, columns and density. Field keys only, never a value. |
 | [`vault_entries`](#vault_entries) | Sealed vault entries: one per document and artifact kind kept in the vault, with checksum, retention and legal hold. |
 | [`watched_folder_leases`](#watched_folder_leases) | Lease that lets only one server node scan the watched folder at a time, with a fencing token against stale owners. |
 | [`watched_folder_settings`](#watched_folder_settings) | Sensitivity level each watched folder gives the files it picks up, one row per entity and folder. |
@@ -297,6 +304,113 @@ IT's own upper limit per processing stage and for AI requests at once, for the w
 
 - Primary key: `name`
 
+### case_batch_files
+
+Every file of every batch and what it was (new document, new version, possible version or skipped exact copy). Kept for the life of the case, also after the original is purged, so a file arriving months later is still compared against every version ever received. Hashes only, never a file name or content.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the received-file record. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the file belongs to. |
+| `package_id` | uuid | yes |  | The case the file arrived into. |
+| `batch_id` | uuid | yes |  | The batch (case_batches.id) the file arrived in. |
+| `sha256` | character varying(64) | yes |  | SHA-256 of the file's bytes (lower-case hex), its fingerprint: an exact copy has the same one and is skipped. |
+| `size_bytes` | bigint | yes |  | Size of the file in bytes. |
+| `page_count` | integer |  |  | Pages of the file, empty when it was not read (a skipped copy). Pages are billed once per version processed. |
+| `name_hash` | character varying(64) |  |  | Hash of the file's name, used only to mark a possible new version; the name itself is never kept. |
+| `outcome` | character varying(24) | yes |  | What the file was: NEW_DOCUMENT, NEW_VERSION, POSSIBLE_VERSION (same name, no other sign) or SKIPPED_IDENTICAL (not processed or counted again). |
+| `rule` | character varying(24) | yes |  | Which recognition rule decided: IDENTICAL, SOURCE_ID, REPLACES, PDF_ID, XMP_ID, INCREMENTAL_UPDATE, SAME_NAME or NONE. |
+| `document_id` | uuid |  |  | The document the file became, or for a skipped copy the identical document it was skipped for. |
+| `received_at` | timestamp with time zone | yes |  | When the file arrived. |
+
+- Primary key: `id`
+- Indexes:
+  - `idx_case_batch_files_batch`: `btree (batch_id)`
+  - `idx_case_batch_files_fingerprint`: `btree (tenant_id, package_id, sha256)`
+
+### case_batch_holds
+
+A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `holding_package_id` | uuid | yes |  | The holding case (document_packages.id) the intake's documents are received into. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) both cases belong to. |
+| `target_package_id` | uuid | yes |  | The contract's case the documents join. |
+| `created_at` | timestamp with time zone | yes |  | When the intake was created. |
+| `joined_at` | timestamp with time zone |  |  | When the documents joined the contract's case (or were refused as all received before); empty while they arrive or wait for a busy case. |
+| `outcome` | character varying(24) |  |  | JOINED, or ALL_COPIES when every file had been received before (refused as LV-INT-017); empty until then. |
+
+- Primary key: `holding_package_id`
+- Foreign keys:
+  - `holding_package_id` → `document_packages` (id), on delete cascade
+  - `target_package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_batch_holds_target`: `btree (tenant_id, target_package_id)`
+
+### case_batches
+
+One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the batch. For a case from before batches, the case's own id. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the batch belongs to. |
+| `package_id` | uuid | yes |  | The case (document_packages.id) the batch arrived into. |
+| `batch_number` | integer | yes |  | Order of the batch within its case, from 1. |
+| `source` | character varying(24) | yes |  | How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 094); FIRST for a case's first arrival recorded when its second batch came. |
+| `received_at` | timestamp with time zone | yes |  | When the batch arrived. |
+| `export_cycle` | integer |  |  | The export cycle of the case that delivered this batch; empty until it is delivered. |
+| `state` | character varying(24) | yes |  | RECEIVED until the batch is delivered, then DELIVERED; NOTHING_NEW for a batch of exact copies only (kept for the history, nothing processed or delivered). |
+| `earlier_files_deleted` | boolean | yes | `false` | True when the files of the case's earlier batches had already been deleted by retention when this batch arrived (owner 2026-11-28); the case history says so. |
+
+- Primary key: `id`
+- Indexes:
+  - `idx_case_batches_tenant_package`: `btree (tenant_id, package_id)`
+  - `uq_case_batches_number` (unique): `btree (package_id, batch_number)`
+
+### case_contract_keys
+
+Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the row. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `package_id` | uuid | yes |  | The case (document_packages.id) the contract belongs to. |
+| `key_fingerprint` | character varying(200) | yes |  | Keyed fingerprint (key version and MAC) of the key case-field values, normalised; one row per key version used. |
+| `created_at` | timestamp with time zone | yes |  | When the fingerprint was recorded. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_contract_keys_lookup`: `btree (tenant_id, key_fingerprint)`
+  - `uq_case_contract_keys_package_key` (unique): `btree (package_id, key_fingerprint)`
+
+### case_field_checks
+
+Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the check. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `package_id` | uuid | yes |  | The case (document_packages.id) that was checked. |
+| `batch_number` | integer | yes |  | The case's batch (case_batches.batch_number) the check was made for; 0 for a case without batches. A new batch is checked again. |
+| `state` | character varying(16) | yes |  | CLEAR (every checked field found, no look-alike), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values). |
+| `outcomes` | character varying(4000) | yes |  | Per field key: MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED, written as key=OUTCOME separated by commas. Keys and outcomes only, never a value. |
+| `checked_at` | timestamp with time zone | yes |  | When the documents were checked. |
+| `decided_at` | timestamp with time zone |  |  | When a person decided a held check; empty otherwise. |
+| `decided_by` | character varying(255) |  |  | The actor id of the person who decided; empty otherwise. The reason is in the audit trail. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
+  - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
+
 ### case_instructions
 
 Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column.
@@ -312,6 +426,23 @@ Where each case's instructions file is stored, one row per case, the text itself
 | `changed_at` | timestamp with time zone | yes |  | When the instructions were last saved. |
 
 - Primary key: `package_id`
+- Foreign keys:
+  - `tenant_id` → `tenants` (id)
+
+### case_page_settings
+
+The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) these settings belong to. |
+| `wait_amber_minutes` | integer | yes |  | Minutes a case may wait for a person before its waiting time shows amber (default 240). |
+| `wait_red_minutes` | integer | yes |  | Minutes a case may wait for a person before its waiting time shows red (default 480); always more than the amber time. |
+| `empty_case_expiry_days` | integer | yes |  | Days after which a case a person or a folder opened, still without documents, is closed as expired (kept in Reports). |
+| `updated_at` | timestamp with time zone | yes |  | When the Business Admin last changed these settings. |
+| `updated_by` | uuid | yes |  | The person (actor id) who last changed these settings. |
+
+- Primary key: `tenant_id`
 - Foreign keys:
   - `tenant_id` → `tenants` (id)
 
@@ -601,7 +732,7 @@ Cases: one row per document package taken in, grouping its documents through pro
   - `idx_document_packages_tenant_id`: `btree (tenant_id)`
   - `idx_document_packages_tenant_status_created`: `btree (tenant_id, status, created_at)`
   - `uq_document_package_intake_fingerprint` (unique): `btree (tenant_id, intake_fingerprint)`
-- Referenced by: `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
+- Referenced by: `case_batch_holds`, `case_contract_keys`, `case_field_checks`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
 
 ### document_page_routes
 
@@ -643,6 +774,14 @@ The documents (PDF files) of each case, with their processing state.
 | `created_at` | timestamp with time zone | yes |  | When the document was taken in. |
 | `updated_at` | timestamp with time zone | yes |  | When the document row was last changed. |
 | `version` | bigint | yes | `0` | Optimistic locking counter, increased on every update. |
+| `batch_id` | uuid |  |  | The batch (case_batches.id) this document arrived in. |
+| `lineage_id` | uuid |  |  | Groups every version of one document: the id of its version 1. |
+| `version_number` | integer | yes | `1` | Version of the document within its lineage, from 1. Older versions are kept, never overwritten, and never delivered again. |
+| `replaces_document_id` | uuid |  |  | The document (earlier version) this one replaces; empty for version 1. |
+| `possible_version_of` | uuid |  |  | A document of the case this one may be a new version of (same file name, no other sign), for a person to link; empty otherwise. |
+| `pdf_id_hash` | character varying(64) |  |  | SHA-256 of the first part of the PDF's trailer /ID (kept when the file is re-saved), used to recognise a new version. |
+| `xmp_id_hash` | character varying(64) |  |  | SHA-256 of the PDF's XMP DocumentID, used to recognise a new version. |
+| `source_document_id_hash` | character varying(64) |  |  | SHA-256 of the document id the source gave (API document id, manifest documentId), used to recognise a new version. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 
 - Primary key: `id`
@@ -650,6 +789,7 @@ The documents (PDF files) of each case, with their processing state.
   - `package_id` → `document_packages` (id)
   - `tenant_id` → `tenants` (id)
 - Indexes:
+  - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
 - Referenced by: `artifacts`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `vault_entries`
@@ -1808,7 +1948,25 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `vault_entries`, `watched_folder_settings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
+
+### user_case_view
+
+Each person's View menu choices on the Cases page, per entity: sort, order, columns and density. Field keys only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) the view belongs to. |
+| `actor_id` | uuid | yes |  | The person (actor id) whose view this is. |
+| `sort_key` | character varying(120) | yes |  | Sort by: received, waitingLongest, priority, or field: followed by the key of the entity's primary case field. |
+| `sort_order` | character varying(4) | yes |  | asc or desc (Oldest first / Newest first, Urgent first / Low first, Low to high / High to low). |
+| `columns_list` | text |  |  | The chosen columns (displayable case field keys, received, uploaded, source), one per line; empty means the default columns. |
+| `density` | character varying(16) | yes |  | compact (one line per case) or comfortable (two lines per case). |
+| `updated_at` | timestamp with time zone | yes |  | When the person last changed the view. |
+
+- Primary key: `tenant_id`, `actor_id`
+- Foreign keys:
+  - `tenant_id` → `tenants` (id)
 
 ### vault_entries
 

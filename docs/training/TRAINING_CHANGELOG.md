@@ -7,6 +7,10 @@ This file records training impact whenever an accepted feature changes how Busin
 
 ---
 
+## 2026-11-28 — One case per contract (task 0104)
+
+- Business guide, section 10: "More documents for the same contract". Later documents for a contract join its case as a batch; exact copies are not processed again; a batch of copies only is "Already received" (LV-INT-017); the case panel's History and the New version mark; Process again works on the latest batch.
+
 ## 2026-11-25 — Guides checked against the shipped screens (task 0095)
 
 - Business guide: rewritten for Processor, Supervisor, Business Admin and Report Viewer with the real names. "Elevated User", "Submit Manual Processing", "Technical Attention" and reprocessing or removal by an elevated user are gone. Business Admin no longer "includes the business workflow".
