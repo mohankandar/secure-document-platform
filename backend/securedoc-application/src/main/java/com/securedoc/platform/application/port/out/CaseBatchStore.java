@@ -101,7 +101,24 @@ public interface CaseBatchStore {
                         List<HistoryFile> files) {}
 
     /** @param documentId the document the file became, or for a skipped copy the identical one */
-    record HistoryFile(String outcome, String rule, UUID documentId, Integer version, UUID replacesDocumentId) {}
+    /** @param possibleVersionOf for a possible version: the latest version of the document it may be a version of */
+    record HistoryFile(String outcome, String rule, UUID documentId, Integer version, UUID replacesDocumentId,
+                       UUID possibleVersionOf) {
+        public HistoryFile(String outcome, String rule, UUID documentId, Integer version, UUID replacesDocumentId) {
+            this(outcome, rule, documentId, version, replacesDocumentId, null);
+        }
+    }
+
+    /**
+     * Task 0124, "Link as new version": a possible version of this case becomes the next version of the document it may
+     * be a version of (rule PERSON). Empty, and nothing changed, when the document is not a possible version of this
+     * case, the document it may follow is gone, or other documents already follow it as their version.
+     */
+    default java.util.Optional<Linked> linkAsVersion(TenantId tenantId, PackageId packageId, UUID documentId) {
+        return java.util.Optional.empty();
+    }
+
+    record Linked(UUID documentId, UUID lineageId, int version, UUID replacesDocumentId) {}
 
     /** Keeps the hash of the sender's own id for a stored document (a first drop's manifest {@code documentId}). */
     default void rememberSourceDocumentId(TenantId tenantId, UUID documentId, String sourceDocumentIdHash) {

@@ -22,6 +22,8 @@ public enum AuditAction {
     CASE_FIELD_CHECK_CLEAR,
     CASE_FIELD_CHECK_HELD,
     CASE_FIELD_CHECK_DECIDED,
+    /** Task 0124: a person linked a possible version (same name, other bytes) as the next version of a document. */
+    DOCUMENT_LINKED_AS_VERSION,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,

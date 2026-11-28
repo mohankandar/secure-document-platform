@@ -65,4 +65,24 @@ export function hasNewVersion(batches: Array<Pick<BatchView, 'files'> & { number
   return latest.files.some((f) => f.outcome === 'NEW_VERSION');
 }
 
+/**
+ * Task 0124, "Link as new version": the possible versions of a batch (a file with a document's name, other bytes and no
+ * id), each with the document it may follow. A possible version whose document is gone is not offered.
+ */
+export function possibleVersions(batch: { files: Array<{ outcome: string; documentId: string | null; possibleVersionOf?: string | null }> }):
+  Array<{ documentId: string; follows: string }> {
+  return batch.files
+    .filter((f) => f.outcome === 'POSSIBLE_VERSION' && f.documentId && f.possibleVersionOf)
+    .map((f) => ({ documentId: f.documentId as string, follows: f.possibleVersionOf as string }));
+}
+
+export const LINK_VERSION_WORDS = {
+  action: 'Link as new version',
+  line: (name: string, follows: string) => `${name} may be a new version of ${follows}`,
+  confirmTitle: 'Link as a new version?',
+  consequence: 'The document becomes the next version of the one it may follow. It was processed in full either way, and nothing already delivered changes. Your choice goes to the audit trail.',
+  done: 'Linked as a new version.',
+  failed: 'The document could not be linked. Nothing was changed.',
+} as const;
+
 export const EARLIER_FILES_DELETED = 'Files of earlier batches deleted (kept time ended); their fingerprints are kept, so an exact copy is still recognised.';

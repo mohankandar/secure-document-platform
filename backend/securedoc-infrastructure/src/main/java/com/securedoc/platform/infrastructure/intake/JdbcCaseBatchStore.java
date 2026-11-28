@@ -159,7 +159,9 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     public List<HistoryBatch> history(TenantId tenantId, PackageId packageId) {
         java.util.Map<UUID, List<HistoryFile>> files = new java.util.HashMap<>();
         jdbc.query("""
-                select f.batch_id, f.outcome, f.rule, f.document_id, d.version_number, d.replaces_document_id
+                select f.batch_id, f.outcome, f.rule, f.document_id, d.version_number, d.replaces_document_id,
+                       (select l.id from documents l where l.tenant_id = d.tenant_id and l.package_id = d.package_id
+                           and l.lineage_id = d.possible_version_of order by l.version_number desc limit 1) as possible_of
                 from case_batch_files f left join documents d on d.id = f.document_id and d.tenant_id = f.tenant_id
                 where f.tenant_id = :tenant and f.package_id = :pkg
                 order by f.received_at, f.id
@@ -169,7 +171,8 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
             files.computeIfAbsent(rs.getObject("batch_id", UUID.class), b -> new java.util.ArrayList<>()).add(new HistoryFile(
                     outcome, rs.getString("rule"), rs.getObject("document_id", UUID.class),
                     copy ? null : (Integer) rs.getObject("version_number"),
-                    copy ? null : rs.getObject("replaces_document_id", UUID.class)));
+                    copy ? null : rs.getObject("replaces_document_id", UUID.class),
+                    "POSSIBLE_VERSION".equals(outcome) ? rs.getObject("possible_of", UUID.class) : null));
         });
         return jdbc.query("""
                 select id, batch_number, source, received_at, state, earlier_files_deleted from case_batches
@@ -177,6 +180,37 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
                 """, params(tenantId, packageId), (rs, i) -> new HistoryBatch(rs.getInt("batch_number"), rs.getString("source"),
                 rs.getTimestamp("received_at").toInstant(), rs.getString("state"), rs.getBoolean("earlier_files_deleted"),
                 List.copyOf(files.getOrDefault(rs.getObject("id", UUID.class), List.of()))));
+    }
+
+    @Override
+    public java.util.Optional<Linked> linkAsVersion(TenantId tenantId, PackageId packageId, UUID documentId) {
+        MapSqlParameterSource p = params(tenantId, packageId).addValue("doc", documentId);
+        List<UUID> lineage = jdbc.queryForList("""
+                select d.possible_version_of from documents d
+                where d.id = :doc and d.tenant_id = :tenant and d.package_id = :pkg and d.possible_version_of is not null
+                  and not exists (select 1 from documents o where o.tenant_id = d.tenant_id and o.lineage_id = d.id and o.id <> d.id)
+                for update
+                """, p, UUID.class);
+        if (lineage.isEmpty()) return java.util.Optional.empty();
+        p.addValue("lineage", lineage.get(0));
+        List<Object[]> latest = jdbc.query("""
+                select l.id, l.version_number from documents l
+                where l.tenant_id = :tenant and l.package_id = :pkg and l.lineage_id = :lineage and l.id <> :doc
+                order by l.version_number desc limit 1
+                """, p, (rs, i) -> new Object[]{rs.getObject("id", UUID.class), rs.getInt("version_number")});
+        if (latest.isEmpty()) return java.util.Optional.empty();
+        UUID replaces = (UUID) latest.get(0)[0];
+        int version = (Integer) latest.get(0)[1] + 1;
+        jdbc.update("""
+                update documents set lineage_id = :lineage, version_number = :version, replaces_document_id = :replaces,
+                       possible_version_of = null
+                where id = :doc and tenant_id = :tenant
+                """, p.addValue("version", version).addValue("replaces", replaces));
+        jdbc.update("""
+                update case_batch_files set outcome = 'NEW_VERSION', rule = 'PERSON'
+                where document_id = :doc and tenant_id = :tenant and package_id = :pkg and outcome = 'POSSIBLE_VERSION'
+                """, p);
+        return java.util.Optional.of(new Linked(documentId, lineage.get(0), version, replaces));
     }
 
     @Override

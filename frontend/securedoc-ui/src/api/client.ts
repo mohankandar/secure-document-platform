@@ -451,6 +451,11 @@ class ApiClient {
     return this.request(`/packages/${packageId}/batches`);
   }
 
+  /** Task 0124: a possible version (same name, other bytes, no id) becomes the next version of the document it may follow. */
+  async linkAsVersion(packageId: string, documentId: string): Promise<{ documentId: string; version: number; replacesDocumentId: string }> {
+    return this.request(`/packages/${packageId}/documents/${documentId}/link-as-version`, { method: 'POST' });
+  }
+
   /** Task 0107: the cases whose case-field check waits for a person. */
   async listHeldFieldChecks(): Promise<string[]> {
     return this.request('/case-field-checks/held');

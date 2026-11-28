@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { batchHeading, batchSummary, hasNewVersion, showsHistory } from './batchRules.ts';
+import { LINK_VERSION_WORDS, batchHeading, batchSummary, hasNewVersion, possibleVersions, showsHistory } from './batchRules.ts';
+
+test('0124: a possible version is offered for linking only with the document it may follow', () => {
+  const batch = { files: [
+    { outcome: 'POSSIBLE_VERSION', documentId: 'd2', possibleVersionOf: 'd1' },
+    { outcome: 'POSSIBLE_VERSION', documentId: 'd3', possibleVersionOf: null },
+    { outcome: 'NEW_VERSION', documentId: 'd4', possibleVersionOf: 'd1' },
+    { outcome: 'NEW_DOCUMENT', documentId: 'd5' },
+  ] };
+  assert.deepEqual(possibleVersions(batch), [{ documentId: 'd2', follows: 'd1' }]);
+  assert.deepEqual(possibleVersions({ files: [] }), []);
+  assert.equal(LINK_VERSION_WORDS.line('statement.pdf', 'statement.pdf (v1)'), 'statement.pdf may be a new version of statement.pdf (v1)');
+});
 
 test('a batch is named by its number and where it came from', () => {
   assert.equal(batchHeading({ number: 2, source: 'PUSH_API' }), 'Batch 2 · from the API');

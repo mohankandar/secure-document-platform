@@ -1292,6 +1292,8 @@ export interface CaseBatchFile {
   documentId: string | null;
   version: number | null;
   replacesDocumentId: string | null;
+  /** Task 0124: for a possible version, the latest version of the document it may follow. */
+  possibleVersionOf?: string | null;
 }
 
 export interface CaseBatch {

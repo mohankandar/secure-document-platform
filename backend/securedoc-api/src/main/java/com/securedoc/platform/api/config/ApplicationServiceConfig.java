@@ -551,6 +551,13 @@ public class ApplicationServiceConfig {
                 java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
     }
 
+    /** Task 0124: "Link as new version" for a possible version. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.CaseVersionLinks caseVersionLinks(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.batch.CaseVersionLinks(caseBatchStore, auditService);
+    }
+
     /** Task 0021: the watched folder's sensitivity level, set by Tenant IT. */
     @Bean
     public com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService watchedFolderSettingsService(
