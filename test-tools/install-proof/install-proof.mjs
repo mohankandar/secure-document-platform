@@ -285,7 +285,7 @@ function installation(name, from, db) {
   const root = join(run, name);
   for (const d of ['work', 'storage', 'export', 'logs', 'tmp']) mkdirSync(join(root, d), { recursive: true });
   return { name, pkg: from, db, root, jar: join(from, 'lexavault.jar'), setupJar: join(from, 'lexavault-setup.jar'),
-    demo: join(from, 'install', 'demo'), dbUser: APP, dbPassword: appPassword, note: '' };
+    demo: join(from, 'install', 'demo'), dbUser: APP, dbPassword: appPassword, note: '', extraEnv: {} };
 }
 /** The app's settings, as the install guide names them (step 4), for this installation. */
 function appEnv(inst) {
@@ -306,6 +306,7 @@ function appEnv(inst) {
     SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(inst.root, 'logs', 'telemetry.jsonl'),
     SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
     SECUREDOC_WATCHED_FOLDER_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false',
+    ...inst.extraEnv,
   };
 }
 /** The install guide's steps 1 and 2: the database, its two accounts (made once), and the schema step with the owner. */
@@ -546,6 +547,9 @@ try {
     await stopApp();
     // The previous build, installed by its own package in a database of its own.
     const old = installation('upgrade', previousPkg, UPGRADE);
+    // A build before 0114 ran Liquibase at a start without a profile (and stopped): this keeps it from that. Later builds
+    // run nothing at start anyway.
+    old.extraEnv = { SPRING_LIQUIBASE_ENABLED: 'false' };
     databaseAndSchema(old);
     if (psql(`select has_table_privilege('${APP}', 'document_packages', 'INSERT')`, UPGRADE) !== 't') {
       // A build before 0114 gave the everyday account no rights on LexaVault's tables: it ran with the owner account.
@@ -559,7 +563,7 @@ try {
     await stopApp();
     // The upgrade, as the guide says: every server stopped, the new schema step, then the new build starts.
     schemaStep(old, fresh.jar);
-    Object.assign(old, { dbUser: APP, dbPassword: appPassword });
+    Object.assign(old, { dbUser: APP, dbPassword: appPassword, extraEnv: {} });
     await startApp(old, 'upgraded', fresh.jar);
     const s = await statusOf(before.packageId);
     if (s !== 'COMPLETED') throw new Error(`after the upgrade the previous build's case is ${s}`);
