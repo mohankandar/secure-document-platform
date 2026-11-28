@@ -78,6 +78,8 @@ class BulkNightPostgresTest {
     private final AtomicInteger mostBulk = new AtomicInteger();
     private final Map<PackageId, Long> finishedAt = new ConcurrentHashMap<>();
     private final AtomicInteger bulkDone = new AtomicInteger();
+    /** Task 0122: when each Bulk job got its turn, was claimed and ended (nanoTime). */
+    private final java.util.Queue<long[]> bulkTimes = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     @BeforeEach
     void start() throws Exception {
@@ -119,7 +121,7 @@ class BulkNightPostgresTest {
         bulk = new BulkSourceService(bulkSources, entity -> Optional.of(NEW_YORK), new AuditService(r -> { }), clock);
         bulkSources.save(tenant, "archive", BulkWindow.DEFAULT);
         capacity = new ProcessingCapacity(new JdbcCapacityRepository(jdbc), source,
-                StagedProcessingSettings.defaults(PipelineMode.INLINE), new AiRuntimeProperties(), new MockEnvironment()
+                StagedProcessingSettings.defaults(PipelineMode.STAGED), new AiRuntimeProperties(), new MockEnvironment()
                 .withProperty("securedoc.processing.stage-jobs.text-workers", "" + WORKERS)
                 .withProperty("securedoc.processing.stage-jobs.find-workers", "2"),
                 "http://localhost:1", 5000, 512, 120_000, 3_600_000);
@@ -144,9 +146,11 @@ class BulkNightPostgresTest {
 
     /** As StageJobWorkers: asks for a Bulk place, claims, runs, gives it back. */
     private boolean turn(String owner, Runnable started) throws InterruptedException {
+        long turnAt = System.nanoTime();
         Set<String> places = capacity.bulkTurn(PipelineStage.TEXT);
         try {
             Optional<PipelineJob> job = jobs.claimNext(Set.of(PipelineStage.TEXT), owner, Duration.ofMinutes(5), 1, places);
+            long claimAt = System.nanoTime();
             if (job.isEmpty()) return false;
             boolean isBulk = job.get().priority() == PipelinePriority.BULK;
             if (!isBulk) {
@@ -163,6 +167,7 @@ class BulkNightPostgresTest {
                     capacity.bulkEnded(PipelineStage.TEXT);
                     bulkRunning.decrementAndGet();
                     bulkDone.incrementAndGet();
+                    bulkTimes.add(new long[] {turnAt, claimAt, System.nanoTime()});
                 }
                 finishedAt.put(job.get().packageId(), System.nanoTime());
                 jdbc.update("UPDATE pipeline_jobs SET status = 'DONE', claim_owner = NULL, claim_until = NULL WHERE id = :id",
@@ -208,13 +213,22 @@ class BulkNightPostgresTest {
 
         // 6 AM: nothing new of Bulk starts; what runs finishes; live work goes on.
         at("2026-11-25T06:00");
-        capacity.tick();
-        waitFor(() -> bulkRunning.get() == 0);
-        int doneAtSix = bulkDone.get();
+        long sixAt = System.nanoTime();
+        // Task 0122: no tick yet. A worker's turn asks the window itself, not the last check (every 5 s in the app).
         PackageId morning = queue(PipelinePriority.LOW);
         capacity.tick();
         waitFor(() -> finishedAt.containsKey(morning));
+        // Jobs that had their turn before 6 AM may still be claimed and finish ("what runs finishes").
+        waitFor(() -> bulkRunning.get() == 0);
         Thread.sleep(600);
+        int doneAtSix = bulkDone.get();
+        Thread.sleep(600);
+        StringBuilder late = new StringBuilder();
+        for (long[] t : bulkTimes) {
+            if (t[0] > sixAt) late.append(String.format(" [turn %+d ms, claim %+d ms, end %+d ms after 6 AM]",
+                    (t[0] - sixAt) / 1_000_000, (t[1] - sixAt) / 1_000_000, (t[2] - sixAt) / 1_000_000));
+        }
+        assertEquals("", late.toString(), "no Bulk job is started after 6 AM");
         assertEquals(doneAtSix, bulkDone.get(), "Bulk stopped at 6 AM");
         assertTrue(doneAtSix < 400);
         for (int i = 0; i < 6; i++) capacity.tick();
@@ -229,13 +243,31 @@ class BulkNightPostgresTest {
         assertEquals(WORKERS / 2, mostBulk.get());
     }
 
+    /** Task 0122: between two checks of the windows (every 5 s), a window that ends gives no worker a Bulk turn. */
+    @Test
+    void aWindowThatEndsBetweenTwoChecksGivesNoNewTurn() {
+        queue(PipelinePriority.BULK);
+        capacity.tick();
+        Set<String> before = capacity.bulkTurn(PipelineStage.TEXT);
+        assertEquals(Set.of(BulkSource.reference(tenant, "archive")), before, "open at 8 PM");
+        capacity.bulkDone(PipelineStage.TEXT, before);
+        at("2026-11-25T06:00");
+        assertEquals(Set.of(), capacity.bulkTurn(PipelineStage.TEXT), "closed at 6 AM, before the next check");
+        at("2026-11-25T05:59");
+        Set<String> again = capacity.bulkTurn(PipelineStage.TEXT);
+        assertEquals(Set.of(BulkSource.reference(tenant, "archive")), again, "the check of 8 PM still counts while open");
+        capacity.bulkDone(PipelineStage.TEXT, again);
+    }
+
     @Test
     void neverTheLastAiWorkerAndNoBulkWithOneWorker() {
         assertEquals(1, capacity.bulkPlaces(PipelineStage.FIND), "two AI workers: one");
         capacity.setMaximums(Map.of("FIND", 1));
         assertEquals(0, capacity.bulkPlaces(PipelineStage.FIND), "the last AI worker is never Bulk's");
         capacity.setMaximums(Map.of("FIND", 5));
-        assertEquals(2, capacity.bulkPlaces(PipelineStage.FIND));
+        // Task 0121: staged only, so the AI server's places count too: one server not measured yet takes 2 at once
+        // (0067), so Find has 2 places whatever its maximum, and Bulk at most 1 of them.
+        assertEquals(1, capacity.bulkPlaces(PipelineStage.FIND));
     }
 
     @Test

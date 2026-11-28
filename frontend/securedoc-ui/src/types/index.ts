@@ -246,6 +246,8 @@ export interface PackageSummary {
   stopReasonCode?: string | null;
   /** Task 0038: the delivery destination's name once one is chosen (GET /packages). */
   destinationName?: string | null;
+  /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
+  uploadedAt?: string | null;
 }
 
 export interface PackageDetail extends PackageSummary {
@@ -1289,4 +1291,13 @@ export interface CaseBatch {
   processed: number;
   skipped: number;
   files: CaseBatchFile[];
+}
+
+/** Task 0108: the entity's Cases-page settings (Business Admin). */
+export interface CasePageSettings {
+  waitAmberMinutes: number;
+  waitRedMinutes: number;
+  emptyCaseExpiryDays: number;
+  /** The installation's default for an entity that has not set one. */
+  defaultEmptyCaseExpiryDays: number;
 }

@@ -67,6 +67,9 @@ public class ProcessingCapacity {
     private volatile int waitingCases;
     /** Task 0079. */
     private volatile Set<String> openBulk = Set.of();
+    /** Task 0122: the open windows themselves, asked again at each turn. */
+    private volatile com.securedoc.platform.application.intake.BulkSourceService.OpenWindows bulkWindows =
+            com.securedoc.platform.application.intake.BulkSourceService.OpenWindows.NONE;
     private volatile Map<PipelineStage, Integer> dueBulk = Map.of();
     /** Places given out, also to workers still looking; and the Bulk jobs that run. */
     private final Map<PipelineStage, Integer> bulkBusy = new EnumMap<>(PipelineStage.class);
@@ -88,7 +91,7 @@ public class ProcessingCapacity {
                               @Value("${securedoc.ai.learn.recheck-ms:3600000}") long aiRecheckMs) {
         this.repository = repository;
         this.everyMs = Math.max(500, everyMs);
-        this.staged = staged.staged();
+        this.staged = true; // Task 0121: staged only
         this.visionServer = URI.create(visionBaseUrl.trim());
         setting(environment, PipelineStage.TEXT.name(), "securedoc.processing.stage-jobs.text-workers");
         setting(environment, PipelineStage.FIND.name(), "securedoc.processing.stage-jobs.find-workers");
@@ -158,11 +161,14 @@ public class ProcessingCapacity {
             maximums = repository.maximums();
             due = repository.dueJobs(MOST_COUNTED);
             waitingCases = repository.waitingCases(MOST_COUNTED);
-            openBulk = bulkSources == null ? Set.of() : bulkSources.openSources();
+            bulkWindows = bulkSources == null
+                    ? com.securedoc.platform.application.intake.BulkSourceService.OpenWindows.NONE : bulkSources.openWindows();
+            openBulk = bulkWindows.atCheck();
             dueBulk = repository.dueBulkJobs(MOST_COUNTED, openBulk);
         } catch (RuntimeException failure) {
             // The numbers stay as they are.
             // Except Bulk: whether a window is still open is not known, so nothing of it is started.
+            bulkWindows = com.securedoc.platform.application.intake.BulkSourceService.OpenWindows.NONE;
             openBulk = Set.of();
             log.warn("PROCESSING_CAPACITY_CHECK_FAILED type={} code={}", failure.getClass().getSimpleName(),
                     LvErrorCodes.forPlatformFailure(failure).code());
@@ -198,7 +204,8 @@ public class ProcessingCapacity {
      * share of the stage's workers already; then a place is kept for it until {@link #bulkDone}.
      */
     Set<String> bulkTurn(PipelineStage stage) {
-        Set<String> open = openBulk;
+        // Task 0122: the window is asked again now; the last check may be from before it ended.
+        Set<String> open = bulkWindows.now();
         if (open.isEmpty()) return open;
         synchronized (bulkBusy) {
             int busy = bulkBusy.getOrDefault(stage, 0);

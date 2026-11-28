@@ -243,6 +243,7 @@ These three intakes share one create step and one "all documents received" step 
 - **Migration renumbered: 093 became 094** (0108 keeps 093, `093-user-case-view`; 094 is free on `next` and on every remote branch). File `094-case-batches-versions.xml`, change sets `094-01` to `094-07`, changelog master updated. Its place in the master is unchanged, so nothing runs in another order. Nothing outside throwaway databases ever ran the 093 names.
 - Data dictionary regenerated with `scripts\Update-LexaVault-DataDictionary.ps1` (its own throwaway container, removed by the script): every table and column has a comment; the only change is "migration 094" in one remark.
 - STOP-rule check: nothing shown today goes away, and each 0104 screen item (case panel History, New version mark) is complete. Nothing is half-shown, so nothing was switched off.
+- `next` moved during the cut (0108, 0121, 0122 went in), so the newest `origin/next` was merged once more. Three conflicts, both sides kept: changelog master (0108's 093 and 092, then 0104's 094), `types/index.ts` (both new interfaces), `DATA-DICTIONARY.md` (`next`'s copy, then regenerated: 121 tables, every one commented). Proof again on that result: infrastructure `-am` 235 (2 skipped), the API set below plus `*CaseView*`, `*CasePage*` 88, `npm run build`, `npm run test:vocabulary` 259: 0 failed.
 - Then merged into `next` with `--no-ff` and pushed. The "Left" list above is now task 0124 (wave 2).
 
 | Run | Result |
