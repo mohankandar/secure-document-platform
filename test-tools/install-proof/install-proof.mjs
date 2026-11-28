@@ -426,14 +426,22 @@ async function processingStorage(inst) {
       return false;
     }
   }, 90);
-  // Ready: the default is set and every active server checked it. A local folder takes no document while two servers
-  // count as active (a just-stopped one, for 30 s).
+  await storageReady();
+  return refused;
+}
+/**
+ * Ready: the default is set and every active server checked it. A local folder takes no document while two servers count
+ * as active, and a server that stopped in the last 30 s still counts (after a restart too: 0114 report). Returns the
+ * seconds waited.
+ */
+async function storageReady() {
+  const t0 = Date.now();
   let last = null;
   await until('the processing storage to be ready', async () => {
     last = await call('admin', 'GET', '/api/v1/platform/processing-storage');
     return last?.ready === true;
   }, 90).catch((e) => { throw new Error(`${e.message} (active servers: ${last?.activeNodeCount})`); });
-  return refused;
+  return Math.round((Date.now() - t0) / 1000);
 }
 
 /* ---------- a case, as a person works it ---------- */
@@ -455,6 +463,14 @@ async function caseField() {
 let contracts = 0;
 /** One case with the fake PDF, followed to its delivery. Every finding the review shows is decided as proposed. */
 async function oneCase(inst, label, field) {
+  try {
+    return await caseOn(inst, label, field);
+  } catch (e) {
+    throw new Error(`[${label} case] ${e.message}`);
+  }
+}
+async function caseOn(inst, label, field) {
+  const waited = await storageReady();
   const contract = `114${String(Date.now() + contracts++).slice(-9)}`;
   const packageId = (await call('person', 'POST', '/api/v1/packages', { packageType: 'MANUAL_UPLOAD',
     metadata: { source: 'install-proof' }, businessIdentifiers: { [field]: contract } })).packageId;
@@ -497,7 +513,7 @@ async function oneCase(inst, label, field) {
     const bytes = readFileSync(f, 'latin1');
     if (bytes.includes(VALUES.ssn) || bytes.includes(VALUES.dob)) throw new Error('a redacted value is in the delivered file');
   }
-  return { packageId, decided, delivered: delivered.length };
+  return { packageId, decided, delivered: delivered.length, waited };
 }
 const statusOf = async (packageId) => (await call('person', 'GET', `/api/v1/packages/${packageId}`)).status;
 
@@ -587,7 +603,8 @@ try {
     const s = await statusOf(before.packageId);
     if (s !== 'COMPLETED') throw new Error(`after the upgrade the previous build's case is ${s}`);
     const after = await oneCase(old, 'upgraded', oldField);
-    return `the previous build's case is still COMPLETED; a new case is ${await statusOf(after.packageId)} on the upgraded install${old.note}`;
+    return `the previous build's case is still COMPLETED; a new case is ${await statusOf(after.packageId)} on the upgraded install`
+      + ` (it waited ${after.waited} s for the storage after the restart)${old.note}; the previous build started with Liquibase off`;
   });
 } catch {
   process.exitCode = 1;
