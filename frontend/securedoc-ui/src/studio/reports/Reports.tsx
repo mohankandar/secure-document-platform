@@ -476,7 +476,7 @@ function Pipeline({ r, links }: { r: OperationalReports; links: boolean }) {
     { label: 'Needs review', value: p.needsReview, stage: 'review' },
     { label: 'Awaiting approval', value: p.needsApproval, stage: 'approval' },
     { label: 'Delivered', value: p.completed, stage: 'delivered' },
-    { label: 'Stopped', value: p.technicalAttention, stage: 'stopped', tone: 'danger' },
+    { label: 'With IT', value: p.technicalAttention, stage: 'stopped', tone: 'danger' },
     { label: 'Rejected', value: p.rejected, stage: 'stopped', tone: 'danger' },
   ];
   return (

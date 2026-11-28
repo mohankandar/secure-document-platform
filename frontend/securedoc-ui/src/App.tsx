@@ -1,32 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getCurrentRoles, setCurrentRoles, setCurrentCapabilities } from './api/config';
 import { apiClient } from './api/client';
 import { selectedOidcTenant, setSelectedOidcTenant, TENANT_CONTEXT_CHANGED_EVENT } from './api/tenantContext';
 import { beginOidcLogin, clearOidcSession, endOidcSession, getAccessToken, handleOidcCallback, isLocalSecurityMode, OIDC_SESSION_EXPIRED_EVENT, signedInIdentity } from './api/auth';
 import type { CurrentUser, TenantChoice } from './types';
-import DashboardPage from './pages/DashboardPage';
-import CreatePackagePage from './pages/CreatePackagePage';
-import ScanIntakePage from './pages/ScanIntakePage';
-import PackageDetailPage from './pages/PackageDetailPage';
-import ReviewPage from './pages/ReviewPage';
-import AuditPage from './pages/AuditPage';
-import BusinessAdminPage from './pages/BusinessAdminPage';
-import ReportsPage from './pages/ReportsPage';
-import PlatformAdminPage from './pages/PlatformAdminPage';
-import AuthenticationAdminPage from './pages/AuthenticationAdminPage';
-import TechnicalIssueDetailPage from './pages/TechnicalIssueDetailPage';
-import SupportIncidentsPage from './pages/SupportIncidentsPage';
-import SupportIncidentDetailPage from './pages/SupportIncidentDetailPage';
-import ManualFallbackPage from './pages/ManualFallbackPage';
-import IntegrationsPage from './pages/IntegrationsPage';
-import Breadcrumbs from './components/Breadcrumbs';
-import { ROLE_OPTIONS } from './security/uiAuthorization';
-import Icon, { type IconName } from './components/ui/Icon';
-import { BrandingProvider, useBranding } from './branding/BrandingContext';
-import useMediaQuery from './components/ui/useMediaQuery';
-import AdministrationTabs from './components/AdministrationTabs';
-import Button from './components/ui/Button';
+import { BrandingProvider } from './branding/BrandingContext';
 const CaseFileApp = lazy(() => import('./studio/CaseFileApp'));
 // The "no access" screen in the Case File design (UI task U013); loaded only when someone is refused.
 const NoAccess = lazy(() => import('./studio/NoAccess'));
@@ -49,238 +28,6 @@ const CHOOSE_ENTITY_TITLE = `Choose an entity · ${PRODUCT_NAME}`;
 function AuthScreen({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => { document.title = title; }, [title]);
   return <main className="auth-shell"><div className="auth-card">{children}</div></main>;
-}
-
-function PermissionDenied() {
-  return (
-    <div>
-      <Breadcrumbs items={[{ label: 'Permission required' }]} />
-      <div className="ui-card ui-state-card">
-        <h1>Permission required</h1>
-        <p>Your current role does not allow this operation.</p>
-      </div>
-    </div>
-  );
-}
-
-type NavEntry = { to: string; label: string; icon: IconName; show: boolean; end?: boolean; activeWhen?: string[] };
-
-function BrandMark({ compact = false }: { compact?: boolean }) {
-  const { branding } = useBranding();
-  const primary = branding.primaryLogoDataUrl;
-  const compactLogo = branding.compactLogoDataUrl;
-  const logo = compact ? (compactLogo || primary) : (primary || compactLogo);
-  const usesCompactAsset = compact || (!primary && Boolean(compactLogo));
-  if (logo) return <img className={usesCompactAsset ? 'brand-logo compact' : 'brand-logo'} src={logo} alt={`${branding.applicationName} logo`} />;
-  const label = (branding.shortName || branding.applicationName || 'L').trim();
-  return <span className="brand-lettermark" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>;
-}
-
-function NavigationGroup({ title, entries, onNavigate }: { title: string; entries: NavEntry[]; onNavigate: () => void }) {
-  const visible = entries.filter((entry) => entry.show);
-  const location = useLocation();
-  if (!visible.length) return null;
-  return (
-    <div className="app-nav-group">
-      <div className="app-nav-group-title">{title}</div>
-      {visible.map((entry) => (
-        <NavLink key={entry.to} to={entry.to} end={entry.end} onClick={onNavigate} className={({ isActive }) => {
-          const groupedActive = entry.activeWhen?.some((prefix) => location.pathname.startsWith(prefix)) ?? false;
-          return `app-nav-link ${isActive || groupedActive ? 'active' : ''}`;
-        }}>
-          <Icon name={entry.icon} />
-          <span className="app-nav-label">{entry.label}</span>
-        </NavLink>
-      ))}
-    </div>
-  );
-}
-
-function AuthenticatedApplication({ localMode, selectedRole, currentUser, roles, hasRole, hasCapability, onRoleChange, onSignOut, onSwitchTenant }: {
-  localMode: boolean;
-  selectedRole: string;
-  currentUser: CurrentUser | null;
-  roles: string[];
-  hasRole: (role: string) => boolean;
-  hasCapability: (capability: string) => boolean;
-  onRoleChange: (value: string) => void;
-  onSignOut: () => void;
-  onSwitchTenant: () => Promise<boolean>;
-}) {
-  const { branding } = useBranding();
-  const [tenantSwitchError, setTenantSwitchError] = useState(false);
-  const [switchingTenant, setSwitchingTenant] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lexavault.ui.sidebarCollapsed') === 'true');
-  const [tabletExpanded, setTabletExpanded] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const tabletLandscape = useMediaQuery('(min-width: 900px) and (max-width: 1199px)');
-  const drawerMode = useMediaQuery('(max-width: 899px)');
-  const effectiveCollapsed = tabletLandscape ? !tabletExpanded : collapsed;
-  const sidebarCompact = effectiveCollapsed && !drawerMode;
-  const hasPrimaryLogo = Boolean(branding.primaryLogoDataUrl);
-
-  useEffect(() => {
-    const close = () => setDrawerOpen(false);
-    window.addEventListener('resize', close);
-    return () => window.removeEventListener('resize', close);
-  }, []);
-
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDrawerOpen(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [drawerOpen]);
-
-  useEffect(() => {
-    if (!tabletLandscape) setTabletExpanded(false);
-  }, [tabletLandscape]);
-
-  const toggleCollapsed = () => {
-    if (tabletLandscape) {
-      setTabletExpanded((current) => !current);
-      return;
-    }
-    setCollapsed((current) => {
-      const next = !current;
-      localStorage.setItem('lexavault.ui.sidebarCollapsed', String(next));
-      return next;
-    });
-  };
-
-  const work: NavEntry[] = [
-    { to: '/', label: 'Dashboard', icon: 'dashboard', show: hasCapability('DASHBOARD_ACCESS'), end: true },
-    { to: '/packages/new', label: 'Upload Documents', icon: 'upload', show: hasCapability('DOCUMENT_INTAKE') },
-    { to: '/scanner-intake', label: 'Scan Documents', icon: 'scan', show: hasCapability('DOCUMENT_INTAKE') },
-    { to: '/review', label: 'Manual Review', icon: 'review', show: hasCapability('MANUAL_REVIEW') },
-  ];
-  const reports: NavEntry[] = [
-    { to: '/reports', label: 'Reports', icon: 'reports', show: hasCapability('REPORT_EXECUTIVE_VIEW') },
-  ];
-  const canViewAnyAdministration = hasCapability('TENANT_POLICY_MANAGE') || hasCapability('TENANT_INTEGRATION_MANAGE')
-    || hasCapability('TENANT_AUTH_MANAGE') || hasCapability('TECHNICAL_ADMIN_VIEW');
-  const admin: NavEntry[] = [
-    {
-      to: '/administration',
-      label: 'Administration',
-      icon: 'admin',
-      show: canViewAnyAdministration,
-      activeWhen: ['/business-admin', '/integrations', '/authentication-admin', '/platform-admin'],
-    },
-  ];
-  const defaultAdministrationPath = hasCapability('TENANT_POLICY_MANAGE') ? '/business-admin'
-    : hasCapability('TENANT_INTEGRATION_MANAGE') ? '/integrations'
-      : hasCapability('TENANT_AUTH_MANAGE') ? '/authentication-admin'
-        : hasCapability('TECHNICAL_ADMIN_VIEW') ? '/platform-admin' : '/';
-  const administrationTabs = <AdministrationTabs
-    business={hasCapability('TENANT_POLICY_MANAGE')}
-    integrations={hasCapability('TENANT_INTEGRATION_MANAGE')}
-    authentication={hasCapability('TENANT_AUTH_MANAGE')}
-    technical={hasCapability('TECHNICAL_ADMIN_VIEW')}
-    technicalLabel={hasRole('PLATFORM_OPERATIONS_ADMIN') ? 'Technical' : 'Tenant IT'}
-  />;
-  const support: NavEntry[] = [
-    { to: '/support/incidents', label: 'Support Incidents', icon: 'support', show: hasCapability('TECHNICAL_EXCEPTION_VIEW') },
-    { to: '/audit', label: 'Audit', icon: 'audit', show: hasCapability('AUDIT_VIEW') },
-  ];
-
-  const initials = (currentUser?.username || 'User').split(/[.@\s_-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U';
-
-  return (
-    <div className={`modern-app-shell ${effectiveCollapsed ? 'sidebar-collapsed' : ''}`} data-ui-design-system="1">
-      <a className="ui-skip-link" href="#main-content">Skip to main content</a>
-      <header className="mobile-app-bar">
-        <Button className="mobile-nav-trigger" variant="secondary" iconOnly type="button" onClick={() => setDrawerOpen(true)} aria-label="Open navigation" aria-expanded={drawerOpen} aria-controls="primary-navigation-drawer"><span className="mobile-menu-glyph" aria-hidden="true"><span /><span /><span /></span></Button>
-        <div className="mobile-brand"><BrandMark compact /><strong>{branding.shortName || branding.applicationName}</strong></div>
-        <div className="mobile-user-avatar" title={currentUser?.username || 'User'}>{initials}</div>
-      </header>
-
-      {drawerOpen && <button className="nav-drawer-backdrop" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}
-      <aside id="primary-navigation-drawer" className={`modern-sidebar ${drawerOpen ? 'drawer-open' : ''}`}>
-        <div className="sidebar-brand-row">
-          <div className={`sidebar-brand ${hasPrimaryLogo && !sidebarCompact ? 'primary-logo-only' : ''}`} title={`${branding.applicationName}${branding.organizationName ? ` · ${branding.organizationName}` : ''}`}>
-            <BrandMark compact={sidebarCompact} />
-            {(!hasPrimaryLogo || sidebarCompact) && (
-              <div className="sidebar-brand-copy">
-                <strong>{branding.applicationName}</strong>
-                <span>{branding.organizationName || (localMode ? 'Local / Demo' : 'Enterprise')}</span>
-              </div>
-            )}
-          </div>
-          <button className="sidebar-collapse-button" type="button" onClick={toggleCollapsed} aria-label={effectiveCollapsed ? 'Expand navigation' : 'Collapse navigation'}>
-            <Icon name={effectiveCollapsed ? 'chevronRight' : 'chevronLeft'} />
-          </button>
-        </div>
-
-        <nav className="modern-sidebar-nav" aria-label="Primary navigation">
-          <NavigationGroup title="Work" entries={work} onNavigate={() => setDrawerOpen(false)} />
-          <NavigationGroup title="Reports" entries={reports} onNavigate={() => setDrawerOpen(false)} />
-          <NavigationGroup title="Administration" entries={admin} onNavigate={() => setDrawerOpen(false)} />
-          <NavigationGroup title="Support" entries={support} onNavigate={() => setDrawerOpen(false)} />
-        </nav>
-
-        <div className="sidebar-footer">
-          {!localMode && selectedOidcTenant() && (
-            <div>
-              <button className="sidebar-signout-modern" type="button" disabled={switchingTenant}
-                onClick={() => {
-                  setTenantSwitchError(false);
-                  setSwitchingTenant(true);
-                  void onSwitchTenant().then((ok) => {
-                    if (!ok) setTenantSwitchError(true);
-                  }).finally(() => setSwitchingTenant(false));
-                }}>
-                <span>{switchingTenant ? 'Checking organizations…' : 'Switch organization'}</span>
-              </button>
-              {tenantSwitchError && <p role="alert">Could not load your organizations. Please try again.</p>}
-            </div>
-          )}
-          {localMode ? (
-            <label className="demo-role-control">
-              <span>Demo role</span>
-              <select value={selectedRole} onChange={(event) => onRoleChange(event.target.value)}>
-                {ROLE_OPTIONS.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-              </select>
-            </label>
-          ) : (
-            <button className="sidebar-signout-modern" onClick={onSignOut} aria-label="Sign out" title={sidebarCompact ? 'Sign out' : undefined}><Icon name="logout" /><span className="sidebar-signout-label">Sign out</span></button>
-          )}
-          <div className="sidebar-identity">
-            <div className="sidebar-avatar">{initials}</div>
-            <div className="sidebar-identity-copy">
-              <strong>{currentUser?.username || (roles[0] ?? 'Local user')}</strong>
-              <span>{currentUser?.tenantName || 'Local Demo Tenant'}</span>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <main id="main-content" className="modern-main-content" tabIndex={-1}>
-        <Routes>
-          <Route path="/" element={hasCapability('DASHBOARD_ACCESS') ? <DashboardPage /> : hasCapability('REPORT_EXECUTIVE_VIEW') ? <Navigate to="/reports" replace /> : <PermissionDenied />} />
-          <Route path="/packages/new" element={hasCapability('DOCUMENT_INTAKE') ? <CreatePackagePage /> : <PermissionDenied />} />
-          <Route path="/scanner-intake" element={hasCapability('DOCUMENT_INTAKE') ? <ScanIntakePage /> : <PermissionDenied />} />
-          <Route path="/packages/:packageId" element={hasCapability('DASHBOARD_ACCESS') ? <PackageDetailPage /> : <PermissionDenied />} />
-          <Route path="/review" element={hasCapability('MANUAL_REVIEW') ? <ReviewPage /> : <PermissionDenied />} />
-          <Route path="/packages/:packageId/manual-processing" element={hasCapability('MANUAL_REVIEW') ? <ManualFallbackPage /> : <PermissionDenied />} />
-          <Route path="/reports" element={hasCapability('REPORT_EXECUTIVE_VIEW')
-            ? <ReportsPage canViewOperations={hasCapability('REPORT_OPERATIONAL_VIEW')} canViewBusiness={hasCapability('TENANT_IDENTIFIER_MANAGE')} canExport={hasCapability('REPORT_EXPORT')} canDrillDown={hasCapability('DASHBOARD_ACCESS')} />
-            : <PermissionDenied />} />
-          <Route path="/audit" element={hasCapability('AUDIT_VIEW') ? <AuditPage /> : <PermissionDenied />} />
-          <Route path="/administration" element={canViewAnyAdministration ? <Navigate to={defaultAdministrationPath} replace /> : <PermissionDenied />} />
-          <Route path="/business-admin" element={hasCapability('TENANT_POLICY_MANAGE') ? <BusinessAdminPage administrationTabs={administrationTabs} /> : <PermissionDenied />} />
-          <Route path="/platform-admin" element={hasCapability('TECHNICAL_ADMIN_VIEW') ? <PlatformAdminPage administrationTabs={administrationTabs} canManagePlatformOperations={hasCapability('PLATFORM_OPERATIONS')} /> : <PermissionDenied />} />
-          <Route path="/authentication-admin" element={hasCapability('TENANT_AUTH_MANAGE') ? <AuthenticationAdminPage administrationTabs={administrationTabs} /> : <PermissionDenied />} />
-          <Route path="/integrations" element={hasCapability('TENANT_INTEGRATION_MANAGE') ? <IntegrationsPage administrationTabs={administrationTabs} /> : <PermissionDenied />} />
-          <Route path="/technical-exceptions/:packageId" element={hasCapability('TECHNICAL_EXCEPTION_VIEW') ? <TechnicalIssueDetailPage /> : <PermissionDenied />} />
-          <Route path="/support/incidents" element={hasCapability('TECHNICAL_EXCEPTION_VIEW') ? <SupportIncidentsPage /> : <PermissionDenied />} />
-          <Route path="/support/incidents/:incidentId" element={hasCapability('TECHNICAL_EXCEPTION_VIEW') ? <SupportIncidentDetailPage /> : <PermissionDenied />} />
-        </Routes>
-      </main>
-    </div>
-  );
 }
 
 export default function App() {
@@ -421,19 +168,11 @@ export default function App() {
     return () => { active = false; };
   }, [localMode, selectedRole]);
 
-  const roles = useMemo(() => localMode
-    ? selectedRole.split(',').map((role) => role.trim()).filter(Boolean)
-    : currentUser?.roles ?? [], [localMode, selectedRole, currentUser]);
-  const hasRole = (role: string) => roles.includes('ADMIN') || roles.includes(role);
-  const capabilities = currentUser?.capabilities ?? [];
-  const hasCapability = (capability: string) => capabilities.includes(capability);
-
   const handleRoleChange = (value: string) => {
     setCurrentCapabilities([]); setCurrentUser(null); setCurrentRoles(value); setSelectedRole(value);
   };
 
-  // One implementation of changing organization, shared by the sign-in chooser, the older sidebar switch and the
-  // newest design's switch. The server is asked first, so a refused choice changes nothing on screen.
+  // One implementation of changing organization, shared by the sign-in chooser and the Case File switch. The server is asked first, so a refused choice changes nothing on screen.
   const listSwitchableTenants = async (): Promise<TenantChoice[] | null> => {
     const choices = await apiClient.getAvailableOidcTenants();
     if (choices.length < 2 || !choices.some((choice) => choice.tenantId === selectedOidcTenant())) return null;
@@ -525,22 +264,6 @@ export default function App() {
     );
   }
 
-  // Older sidebar: returns to the chooser screen, which enters the chosen organization through enterTenant.
-  const switchTenant = async (): Promise<boolean> => {
-    try {
-      const choices = await listSwitchableTenants();
-      if (!choices) return false;
-      setTenantChoices(choices);
-      setAuthError('');
-      navigate('/', { replace: true });
-      setSelectedOidcTenant(null);
-      // Changing the tenant also clears the principal/capabilities via TENANT_CONTEXT_CHANGED_EVENT.
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const signOut = () => {
     setCurrentCapabilities([]);
     setCurrentRoles('DOCUMENT_PROCESSOR');
@@ -549,20 +272,18 @@ export default function App() {
     void endOidcSession();
   };
 
-  // Explicit preview flag only. Legacy production routes remain the default until parity is verified.
-  const caseFilePreviewEnabled = import.meta.env.VITE_CASE_FILE_UI_ENABLED === 'true';
 
   return (
     <BrandingProvider key={localMode ? 'local' : selectedOidcTenant() || 'oidc-unselected'}>
-      {caseFilePreviewEnabled && currentUser
+      {/* Task 0117: the Case File screens are the only screens. Until /me has answered (local mode), the workspace waits. */}
+      {currentUser
         ? <Suspense fallback={<div className="auth-shell"><div className="auth-card"><p>Loading workspace…</p></div></div>}>
             {/* Keyed by organization: a switch unmounts the whole workspace, including its private data cache. */}
             <CaseFileApp key={localMode ? 'local' : selectedOidcTenant() || 'oidc-unselected'} me={currentUser} onSignOut={signOut} localMode={localMode}
               selectedRole={selectedRole} onRoleChange={handleRoleChange}
               tenantSwitch={localMode ? undefined : { list: listSwitchableTenants, enter: enterTenant }} />
           </Suspense>
-        : <AuthenticatedApplication key={localMode ? 'local' : selectedOidcTenant() || 'oidc-default'} localMode={localMode} selectedRole={selectedRole} currentUser={currentUser} roles={roles}
-            hasRole={hasRole} hasCapability={hasCapability} onRoleChange={handleRoleChange} onSignOut={signOut} onSwitchTenant={switchTenant} />}
+        : <div className="auth-shell"><div className="auth-card"><p role="status">Loading workspace…</p></div></div>}
     </BrandingProvider>
   );
 }
