@@ -257,3 +257,24 @@ These three intakes share one create step and one "all documents received" step 
 **Moved to 0124 (wave 2):** the scanner operator's "new document / replaces ..." pick; version fields in a destination profile; the "New version" mark on dashboard rows and the Reports counts (batches, versions, skipped files); "Link as new version" in Review; page-decision reuse for unchanged pages.
 
 No other product's name or behaviour in code.
+
+## 0124 (session 2026-11-28 evening, branch `feature/0124-case-versions-rest`, round 3)
+From `next` `ce869ee`. Not in `next` until "ROUND 2 DONE" and the round-3 merge.
+
+| Part | State |
+|---|---|
+| 1. Version fields in a destination profile | **Open, question for the owner.** platform-integration 1.3.0 allows a per-document attribute only from a fixed list of values, and its `doc.*` names are fixed. A version number or document id is an open value, so this needs a platform-core change and a LexaVault dependency upgrade (ask first). The local folder's `versions.json` is already built. |
+| 2. "New version" on dashboard rows, Reports counts | **Done.** `PackageSummaryResponse.newVersion` (the case's latest batch brought a NEW_VERSION, the same rule as the case panel), tag "New version" after the name. Reports > Daily: later batches, new versions, copies skipped (Received tile and CSV), with the report's filters. |
+| 3. "Link as new version" | **Done.** The case panel's History names the document a possible version may follow and offers the link with a confirm (MANUAL_REVIEW shows it; the endpoint needs FINDING_DECISION). `POST /api/v1/packages/{id}/documents/{doc}/link-as-version`: the document becomes the next version (rule `PERSON`), once only, only the case's own documents, never when other documents already follow it, not on a rejected or cancelled case. Audit `DOCUMENT_LINKED_AS_VERSION` (ids only). |
+| 4. Scanner operator's pick | **Open, question for the owner:** it needs a schema change (the pick must be stored for a scan that waits for a busy case) and a lookup of the open case's documents for the operator. Alternative: link after the scan (part 3). |
+| 5. Page-decision reuse | **Open, question for the owner:** it needs a new table and skips a person's review of unchanged pages (V1 review behaviour, frozen area). Recommended as its own task. |
+
+Decisions taken: the link is in the case panel's History (Review is a findings queue, and a possible version never holds a case in Review, so it would rarely be seen there). Linking after delivery changes the case's records only; what was delivered stays as delivered. A refusal uses LV-REV-001 ("decided meanwhile") or LV-REV-002 (closed case); no new code.
+
+| Run | Result |
+|---|---|
+| `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=JdbcCaseBatchStorePostgresTest,JdbcDailyReportPostgresTest,ReportTabsControllerTest,PackageController*Test,DocumentVersionRecognitionTest,AuthorizationEndpointContractTest,AuditController*Test,CaseBatchHistory*Test` (throwaway `qc-0124-pg`) | batch store 9, daily report 3, controller and contract tests: all pass |
+| `-Dtest=CaseVersionLinksTest` (application) | 3 of 3 |
+| `node --test` `dailyRules.test.ts`, `batchRules.test.ts`; `npm run build` | 8 of 8, 4 of 4; built |
+
+No other product's name or behaviour in code.
