@@ -52,6 +52,10 @@ export interface BusinessAdminIdentifierDefinition extends IdentifierDefinition 
   id: string;
   /** Task 0061: values exist, so type, sensitive, main ID and several-values stay. */
   locked?: boolean;
+  /** Task 0107: marked "not printed in documents": the check before export skips it. */
+  notPrintedInDocuments?: boolean;
+  /** Task 0107: a list code, never printed, never checked. */
+  neverPrinted?: boolean;
 }
 
 export type DocumentIntelligenceMode = 'DISABLED' | 'OBSERVE' | 'ENABLED';
@@ -168,6 +172,8 @@ export interface BusinessAdminConfiguration {
 export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidationConfiguration {
   id?: string;
   locked?: boolean;
+  notPrintedInDocuments?: boolean;
+  neverPrinted?: boolean;
   label: string;
   required: boolean;
   primary: boolean;
