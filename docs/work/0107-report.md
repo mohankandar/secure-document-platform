@@ -1,8 +1,8 @@
-# Report 0107: the case number must match its documents
+﻿# Report 0107: the case number must match its documents
 
 Date: 2026-11-28
 Branch: `feature/0107-case-number-match`, from `origin/next` at `70d0af9` (holds 0104, which this task builds on). Wave 2: not in `next` until wave 1's PR is merged and `next` is fast-forwarded.
-Outcome: **DONE for wave 2, on its branch** (pushed; goes into `next` after wave 1's PR is merged). The owner round with `--typo` is left for the owner (needs the local model, about an hour).
+Outcome: **DONE, in `next` for round 2** (after "ROUND 1 DONE"; latest `origin/next` `7fa69f9` merged in first, no conflicts, no migration taken). The owner round with `--typo` is left for the owner (needs the local model, about an hour). Builds: reactor only (`-am`), nothing installed into the shared Maven repository (rule 11).
 
 ## What it does
 Before export, every case field is looked for in the text LexaVault already read from the case's documents (the PDF's own text and OCR). No AI, no vision model (owner). Per case, not per page or document:
@@ -18,13 +18,13 @@ Before export, every case field is looked for in the text LexaVault already read
 - Never auto-corrected. A person chooses **Save** (corrected values) or **Keep as entered**; a reason is required for either, and both go to the audit trail. Either way the case moves on to its next step. No "send back to intake" (owner 21:44).
 - A corrected value that names another contract re-checks 0104's matching. If that contract has another open case, the screen shows it first; on confirming, this case's documents join it as its next batch and this case is cancelled (its stored files erased). Without another case, this case takes the corrected contract's record.
 - Every intake path and every new batch (0104): the check runs at the gate every case passes before approval and export (`completeStagedPackageIfReady`), once per batch.
-- One Review (owner 21:51): a held case is an ordinary Review case (yellow, Review button). Review shows the check (the approved screen "Review · case-field mismatch") with the **redacted** copy on the right, never the original.
+- One Review (owner 21:51): a held case is an ordinary Review case (yellow, Review button). Review shows the check (the approved screen "Review Â· case-field mismatch") with the **redacted** copy on the right, never the original.
 - Sensitive case fields are compared in memory only. Nothing stores a value: the table keeps field keys and outcomes, the audit lines name keys and outcomes, the look-alike is read again from the text when the screen opens. A sensitive field's values are shown, and decided, only by people with `CASE_FIELD_SENSITIVE_VIEW`.
 
 ## How it is built
 - Domain: `CaseFieldTextCheck` (pure matching, per case).
 - Application: `CaseFieldCheckService` (the gate and the screen read), `CaseFieldCheckDecisions` (Save, Keep, move to the other case), `CaseFieldCheckPages` (a page of the redacted copy), `CaseDocumentTexts`, `CaseFieldCheckKinds`; `CaseFieldService.forCheck`, `supplied`, `correct`; `CaseFieldSettings.markNotPrinted` (an extension of the field, no migration); `DocumentPackage.correctBusinessRecord` (only in Review).
-- Gate: `CaseFieldGate` in `TriggerPackageProcessingService`. A held case goes PROCESSING → PENDING_REVIEW, as for findings. After the decision it resumes (unless findings are open) and the gate lets it pass.
+- Gate: `CaseFieldGate` in `TriggerPackageProcessingService`. A held case goes PROCESSING â†’ PENDING_REVIEW, as for findings. After the decision it resumes (unless findings are open) and the gate lets it pass.
 - Migration **095** `case_field_checks` (task allows migrations; included after 094, so the roll-back tests' counts stay; every column commented).
 - API: `GET /api/v1/case-field-checks/held`, `GET /api/v1/packages/{id}/case-field-check`, `POST .../case-field-check/decision`, `GET .../case-field-check/page` (PNG of the redacted copy). Same case access check as the case.
 - Audit actions `CASE_FIELD_CHECK_CLEAR`, `CASE_FIELD_CHECK_HELD`, `CASE_FIELD_CHECK_DECIDED` (in the audit screen's document group, with plain sentences).
@@ -54,8 +54,11 @@ Before export, every case field is looked for in the text LexaVault already read
 | `npm run test:standalone` | all pass (10, 267, 19; browser 236, 110, 416) |
 | `node test-tools\intake-paths\intake-paths.mjs` | first run: every "Processed" waited in Review (the check held cases whose documents don't show their numbers: as designed); tool updated, second run **ALL PASS**, held 10, kept 10 |
 
+| After merging `origin/next` `7fa69f9`: `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=CaseFieldTextCheckTest,CaseFieldCheckServiceTest,DocumentPackageBatchTest,DataDictionaryPostgresTest,AuthorizationEndpointContractTest` (throwaway `qc-0107m-pg`, removed); `npm run build`; `npm run test:vocabulary` | 24, 14, 5, 3, 5 pass; built; 267 of 267 |
+
+The pace test that failed once (`JdbcQueueWorkPostgresTest`) is fixed on `fix/queue-pace-test` (report `0107-pace-test-report.md`, 20 of 20 runs); "ROUND 1 DONE" came two minutes before its proof finished, so by the owner's limit it waits for round 3 and 0107 went in alone.
+
 No other product's name or behaviour in code.
 
 ## Left
 - The owner round with `--typo` (`node test-tools\owner-run\owner-run.mjs --typo`): one case should wait at the check with "Doesn't match".
-- Into `next` after wave 1's PR is merged and `next` is fast-forwarded.
