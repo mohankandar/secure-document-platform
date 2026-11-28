@@ -10,7 +10,7 @@ Status 2026-11-28: **all 7 parts built** on `feature/0108-cases-at-volume` (part
 - The empty-case expiry now uses each entity's days (an entity whose days can't be read is left alone).
 - `GET /me/case-view` also answers the entity's amber/red times.
 - The case list carries `uploadedAt` (newest document upload), so View > Columns > Uploaded shows.
-- Migration 089 got its comments (0118 rule); `docs/data/DATA-DICTIONARY.md` regenerated with `scripts\Update-LexaVault-DataDictionary.ps1` (117 tables, 1,109 columns).
+- Migration 093 (first numbered 089; renumbered when merged with the integration branch, which took 088 to 091) got its comments (0118 rule); `docs/data/DATA-DICTIONARY.md` regenerated with `scripts\Update-LexaVault-DataDictionary.ps1` (117 tables, 1,109 columns).
 
 **Cases page (Desk.tsx)**
 - No summary line, no All / Needs you switch. Six slim stage boxes (New, Redacting, Review, Approval, Exported, Stopped), numbers with commas, the sentence on hover; the Exported box has an (i) "Exported today". A box lists its stage; the heading row then shows its name, count, sentence and "Show all"; clicking it again shows all.
@@ -65,3 +65,12 @@ No other product's name or behaviour in code.
 
 ## TO-TEST entry (to add when merged)
 0108 Cases at volume: open Cases with many cases. Six stage boxes; Needs you open (25, then Show 25 more); In progress and Exported today one line each with the true count. Stopped cases are not listed (IT: the Stopped box opens Support; Find still opens one and its card says "With IT"); rejected and cancelled cases are not listed (Reports). View menu: sort, order, columns, density, saved with your sign-in. Urgent and Send failed tags; on Needs you the waiting time turns amber after 4 h and red after 8 h (Admin > Redaction & retention > Cases page sets both and the days before an empty case expires). Drop a new case while the page is open: "1 new case · Show" appears instead of the row jumping in. Click a row: the card slides over the list; Esc, ✕ or a click on empty space closes it. Filter box: one focus ring. Try both iPad sizes.
+
+## Merge with the integration branch (2026-11-28, after the owner's merge failed on conflicts)
+
+- Merged `feature/lexavault-r1b-tenant-identity` (0110, 0113, 0116, 0119) into this branch.
+- Migrations: `089-user-case-view.xml` renumbered to **093** (file and change-set ids); the integration branch has `089-connection-allowed-hosts.xml`. 092 was still free and stays. Neither change set had run in the local `securedoc` database, so the rename re-runs nothing there.
+- `Desk.tsx`: 0108's Cases page kept, with 0116's "processing waits for the AI servers" banner added back. The other files auto-merged. Nothing shown today disappears.
+- `docs/data/DATA-DICTIONARY.md` regenerated with the script (117 tables), not hand-merged.
+- Run: `npm run build` green; `npm run test:standalone` (`LV_E2E_PORT_BASE=15275`): auth 10, vocabulary 256, ui-framework 19, oidc-signin 236, tablet 110, a11y 416, all green. `mvn -Pdev-build clean install` with a throwaway PostgreSQL 16 (`lv-0108-pg`): domain 91, application 432, scan bridge 144, infrastructure 220 (2 skipped), API 1018 with **1 failure**: `NoRedactedValueSavedTest.aComplianceReportOfTheseRecordsHoldsNoValue`. The report's random SHA-256 fingerprint contained the test value `1962` (`...6705 3196 2 40...`): a chance match, not this merge. Re-run alone: 4/4 green. It can recur about once in a few hundred runs; the test should not search the fingerprint (small fix, suggested for the design chat).
+- A first run without PostgreSQL had `ProfileDestinationDeliveryTest` (10) unable to read its test file once; alone and in the second full run it is green.

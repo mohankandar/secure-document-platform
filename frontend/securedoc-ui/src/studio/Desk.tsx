@@ -4,12 +4,12 @@ import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { PackageSummary } from '../types';
 import {
   CAP, SOURCE_LABEL, STAGES, caseTitle, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
-  useCaseFields, usePackages, useReviewQueue, useSensitiveMatches,
+  useCaseFields, usePackages, useProcessingPause, useReviewQueue, useSensitiveMatches,
 } from './data';
-import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName } from './words';
+import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName, processingPauseBanner } from './words';
 import { ExportChip, Kbd, Notice, Spinner, StageChip } from './atoms';
 import { isLvCode, lvLabel } from './lvCodes';
-import { exportStateOf, exportStatusLabel, isExporting } from './exportRules';
+import { clockTime, exportStateOf, exportStatusLabel, isExporting } from './exportRules';
 import CaseDrawer from './CaseDrawer';
 import { BulkApproveBar, useBulkApprove, type BulkSelection } from './BulkApprove';
 import { LoadErrorCard } from './failure';
@@ -259,6 +259,9 @@ export default function Desk({ caps }: { caps: string[] }) {
   const sortText = `${sortLabel(viewSettings.sort, fieldLabel)}, ${orderWords(viewSettings.sort)[viewSettings.order].toLowerCase()}`;
   const canSupport = caps.includes(CAP.technicalView);
 
+  // Task 0116: the banner while processing waits for the AI servers.
+  const { data: pause } = useProcessingPause(caps.includes(CAP.desk));
+
   return (
     <div className={`cf-desk${caseId ? ' has-drawer' : ''}`} data-density={viewSettings.density}>
       <section className="cf-desk-main" aria-labelledby="cf-desk-title">
@@ -270,6 +273,10 @@ export default function Desk({ caps }: { caps: string[] }) {
             </Link>
           )}
         </header>
+
+        {pause?.pausedSince && (
+          <Notice tone="mark">{processingPauseBanner(clockTime(pause.pausedSince), pause.casesWaiting)}</Notice>
+        )}
 
         <StageBoxes counts={counts} active={filter} canSupport={canSupport} onSelect={(f) => { setCode(null); setFilter((cur) => (cur === f ? 'all' : f)); }} />
 

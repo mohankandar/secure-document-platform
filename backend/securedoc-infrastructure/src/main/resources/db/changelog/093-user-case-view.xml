@@ -6,12 +6,12 @@
     <!--
         Task 0108 (owner approved, "Cases at volume"): each person's View menu on the Cases page, per entity: sort, order,
         columns and density. Kept on the server, so it follows the person to another browser. Field keys and names only,
-        never a value. 088 is taken by task 0110 (queue A).
+        never a value. Numbered 093 when 0108 was merged with the integration branch (088 to 091 were taken there).
 
         Included after 087 in the master changelog, not at its end, so the roll-back tests that count change sets from the
         end need no new count.
     -->
-    <changeSet id="089-01-user-case-view" author="lexavault">
+    <changeSet id="093-01-user-case-view" author="lexavault">
         <createTable tableName="user_case_view">
             <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
             <column name="actor_id" type="UUID"><constraints nullable="false"/></column>
@@ -36,7 +36,7 @@
     </changeSet>
 
     <!-- Task 0118 rule: a new table carries its meaning in the schema. Added with 0108 part 2 (before the first merge). -->
-    <changeSet id="089-02-user-case-view-comments" author="lexavault">
+    <changeSet id="093-02-user-case-view-comments" author="lexavault">
         <setTableRemarks tableName="user_case_view" remarks="Each person's View menu choices on the Cases page, per entity: sort, order, columns and density. Field keys only, never a value."/>
         <setColumnRemarks tableName="user_case_view" columnName="tenant_id" remarks="The entity (tenant) the view belongs to."/>
         <setColumnRemarks tableName="user_case_view" columnName="actor_id" remarks="The person (actor id) whose view this is."/>
