@@ -102,7 +102,8 @@ export function needsYou(pkg: PackageSummary, caps: string[]): boolean {
   if (isExporting(exportState)) return exportNeedsYou(exportState, caps);
   if (pkg.status === 'PENDING_REVIEW' || pkg.status === 'IN_REVIEW') return caps.includes(CAP.review);
   if (pkg.status === 'PENDING_FINAL_APPROVAL') return caps.includes(CAP.approve);
-  if (pkg.status === 'FAILED') return caps.includes(CAP.technicalRetry) || caps.includes(CAP.review);
+  // Task 0108 (owner 2026-11-27 22:00): Needs you is business work only. A stopped case is worked by IT in Support
+  // (which has its own count), so it no longer counts here for anyone.
   return false;
 }
 
@@ -326,6 +327,13 @@ export function useExportAlert(enabled: boolean, badge = false) {
     () => (badge ? quietly<ReachabilityAlert>(apiClient.getExportAlert(), isAlert)
       : checked<ReachabilityAlert>('GET /support/export-destinations/alert', apiClient.getExportAlert(), isAlert)),
     { refreshInterval: 15000, shouldRetryOnError: false });
+}
+
+/** Task 0116: the Cases banner while processing waits for the AI servers; null when it cannot be read. */
+export function useProcessingPause(enabled: boolean) {
+  const isPause = (v: unknown) => isRecord(v) && typeof v.casesWaiting === 'number';
+  return useSWR(enabled ? 'processing-pause' : null, () => quietly(apiClient.getProcessingPause(), isPause),
+    { refreshInterval: 30000, shouldRetryOnError: false });
 }
 
 /** A case's name and documents for a row that only has its id (Waiting for you, Support): fetched once, not refreshed. */

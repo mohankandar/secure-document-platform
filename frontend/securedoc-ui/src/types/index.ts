@@ -11,6 +11,8 @@ export interface BusinessIdentifierValidationConfiguration {
   caseNormalization: BusinessIdentifierCaseNormalization;
   stripSeparators: boolean;
   allowedValues: string[];
+  /** Task 0113 (U10): display names of the allowed values, by code; a value without one shows its code. */
+  allowedValueNames?: Record<string, string>;
   customPattern?: string | null;
   /** How Cases finds a value; a sensitive field only exactly. */
   searchMode?: CaseFieldSearchMode;
@@ -244,6 +246,8 @@ export interface PackageSummary {
   stopReasonCode?: string | null;
   /** Task 0038: the delivery destination's name once one is chosen (GET /packages). */
   destinationName?: string | null;
+  /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
+  uploadedAt?: string | null;
 }
 
 export interface PackageDetail extends PackageSummary {
@@ -654,6 +658,8 @@ export interface IntegrationConnection {
   authenticationType: IntegrationAuthenticationType;
   clientPrincipal?: string | null;
   endpoint?: string | null;
+  /** Task 0110: host names allowed to be internal or plain http. Absent from an older server: none. */
+  allowedHosts?: string[];
   fileShareRoot?: string | null;
   secretConfigured: boolean;
   timeoutSeconds: number;
@@ -724,6 +730,8 @@ export interface IntegrationConnectionRequest {
   authenticationType: IntegrationAuthenticationType;
   clientPrincipal?: string;
   endpoint?: string;
+  /** Task 0110: host names allowed to be internal or plain http; absent keeps the stored ones. */
+  allowedHosts?: string[];
   fileShareRoot?: string;
   secretReference?: string;
   clearSecretReference?: boolean;
@@ -1264,3 +1272,12 @@ export interface NotificationBusinessOverview { mailOn: boolean; people: Notific
 export interface ApprovalAnswer { state: string; action: string | null; caseId: string | null; caseNumber: string | null; askedBy: string | null; expiresAt: string | null; code: string | null; message: string }
 
 export interface EntityChangeAnswer { done: boolean; code: string; message: string; whatToDo: string | null }
+
+/** Task 0108: the entity's Cases-page settings (Business Admin). */
+export interface CasePageSettings {
+  waitAmberMinutes: number;
+  waitRedMinutes: number;
+  emptyCaseExpiryDays: number;
+  /** The installation's default for an entity that has not set one. */
+  defaultEmptyCaseExpiryDays: number;
+}

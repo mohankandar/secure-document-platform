@@ -67,13 +67,13 @@ class SchemaStepPostgresTest {
         run(2, "customer-installed");  // before the schema step: the identity tables are missing
         String first = run(0, "apply", "--runtime-user", RUNTIME_USER);
         // platform-core 0.7.0 (task 0054): identity V5, licensing V2.
-        assertTrue(first.contains("identity         5 migration(s) run, at version 5"), first);
+        assertTrue(first.contains("identity         6 migration(s) run, at version 6"), first);
         assertTrue(first.contains("licensing        2 migration(s) run, at version 2"), first);
         assertTrue(first.contains("notifications    1 migration(s) run, at version 1"), first); // task 0059
         try (Connection c = db.connect()) {
-            assertEquals(5, count(c, "select count(*) from idn_schema_history where version in ('1','2','3','4','5') and success"));
+            assertEquals(6, count(c, "select count(*) from idn_schema_history where version in ('1','2','3','4','5','6') and success"));
             assertEquals(2, count(c, "select count(*) from lic_schema_history where version in ('1','2') and success"));
-            assertEquals(5, count(c, "select max(version) from idn_schema_version"));
+            assertEquals(6, count(c, "select max(version) from idn_schema_version"));
             assertEquals(1, count(c, "select count(*) from information_schema.tables where table_name = 'idn_platform_grant'"));
             assertEquals(1, count(c, "select count(*) from information_schema.tables where table_name = 'idn_machine_binding'"));
             assertEquals(1, count(c, "select count(*) from information_schema.tables where table_name = 'idn_grant_history'"));
@@ -83,10 +83,10 @@ class SchemaStepPostgresTest {
             assertEquals(1, count(c, "select count(*) from information_schema.tables where table_name = 'tenants'"));
         }
         String second = run(0, "apply");
-        assertTrue(second.contains("identity         0 migration(s) run, at version 5"), second);
+        assertTrue(second.contains("identity         0 migration(s) run, at version 6"), second);
         assertTrue(second.contains("licensing        0 migration(s) run, at version 2"), second);
         String status = run(0, "status");
-        assertTrue(status.contains("identity         version 5") && status.contains("licensing        version 2"), status);
+        assertTrue(status.contains("identity         version 6") && status.contains("licensing        version 2"), status);
         assertEquals(4, exitOf("customer-installed"));
     }
 
@@ -153,10 +153,32 @@ class SchemaStepPostgresTest {
         Map<String, String> found = new java.util.TreeMap<>();
         try (Connection c = on.connect(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
                 "select table_name, string_agg(privilege_type, ',' order by privilege_type) from information_schema.role_table_grants "
-                        + "where grantee = '" + RUNTIME_USER + "' group by table_name")) {
+                        + "where grantee = '" + RUNTIME_USER + "' and table_name ~ '^(idn|lic|notif|erl|fld)_' group by table_name")) {
             while (rs.next()) found.put(rs.getString(1), rs.getString(2));
         }
         assertEquals(new java.util.TreeMap<>(expected), found);
+    }
+
+    /**
+     * Task 0114 (install proof): the app runs with an everyday account, so it has the rights it needs on LexaVault's own
+     * tables: the audit trail added to and read only, nothing on Liquibase's tables, no table of its own.
+     */
+    @Test
+    @Order(2)
+    void theRuntimeUserWorksOnLexaVaultsTablesAndNeverChangesTheAuditTrail() throws SQLException {
+        String text = run(0, "apply", "--runtime-user", RUNTIME_USER);
+        assertTrue(text.contains("LexaVault tables"), text);
+        try (Connection c = db.connectAs(RUNTIME_USER, RUNTIME_PASSWORD); Statement s = c.createStatement()) {
+            s.execute("select count(*) from document_packages");
+            s.execute("select count(*) from pipeline_jobs");
+            s.execute("update tenant_redaction_policies set updated_at = updated_at where false");
+            s.execute("delete from findings where false");
+            s.execute("select count(*) from audit_records");
+            assertThrows(SQLException.class, () -> s.execute("update audit_records set detail = detail"));
+            assertThrows(SQLException.class, () -> s.execute("delete from audit_records"));
+            assertThrows(SQLException.class, () -> s.execute("select count(*) from databasechangelog"));
+            assertThrows(SQLException.class, () -> s.execute("create table lv_not_allowed (id int)"));
+        }
     }
 
     /** Task 0054: the app's user does its licence work, and none of what 0.7.0 takes away from it (SEC-13, SEC-33). */
@@ -219,7 +241,7 @@ class SchemaStepPostgresTest {
             assertEquals(0, new SchemaStep(print, print).run(new String[] {"apply", "--runtime-user", RUNTIME_USER},
                     v3.env(SchemaStep.ENV_PREFIX)), out.toString(StandardCharsets.UTF_8));
             String text = out.toString(StandardCharsets.UTF_8);
-            assertTrue(text.contains("identity         2 migration(s) run, at version 5"), text);
+            assertTrue(text.contains("identity         3 migration(s) run, at version 6"), text);
             assertTrue(text.contains("licensing        1 migration(s) run, at version 2"), text);
             try (Connection c = v3.connect()) {
                 assertEquals(1, count(c, "select count(*) from idn_customer where tenant_id = 'TEN-OLD'"));
@@ -268,9 +290,9 @@ class SchemaStepPostgresTest {
             PrintStream print = new PrintStream(out, true, StandardCharsets.UTF_8);
             assertEquals(0, new SchemaStep(print, print).run(new String[] {"apply"}, v1.env(SchemaStep.ENV_PREFIX)));
             String text = out.toString(StandardCharsets.UTF_8);
-            assertTrue(text.contains("identity         4 migration(s) run, at version 5"), text);
+            assertTrue(text.contains("identity         5 migration(s) run, at version 6"), text);
             try (Connection c = v1.connect()) {
-                assertEquals(5, count(c, "select max(version) from idn_schema_version"));
+                assertEquals(6, count(c, "select max(version) from idn_schema_version"));
             }
         }
     }
@@ -287,9 +309,9 @@ class SchemaStepPostgresTest {
             PrintStream print = new PrintStream(out, true, StandardCharsets.UTF_8);
             assertEquals(0, new SchemaStep(print, print).run(new String[] {"apply"}, v2.env(SchemaStep.ENV_PREFIX)));
             String text = out.toString(StandardCharsets.UTF_8);
-            assertTrue(text.contains("identity         3 migration(s) run, at version 5"), text);
+            assertTrue(text.contains("identity         4 migration(s) run, at version 6"), text);
             try (Connection c = v2.connect()) {
-                assertEquals(5, count(c, "select max(version) from idn_schema_version"));
+                assertEquals(6, count(c, "select max(version) from idn_schema_version"));
                 assertEquals(1, count(c, "select count(*) from information_schema.tables where table_name = 'idn_grant_history'"));
             }
         }
