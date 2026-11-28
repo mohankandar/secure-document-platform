@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ArrowRight, Check, FileText, X } from 'lucide-react';
+import { Check, FileText, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FocusedReviewItem, PackageDetail, PackageLifecycleSummary, TechnicalExceptionDetail } from '../types';
 import {
   CAP, LIFECYCLE, SOURCE_LABEL, caseActions, caseTitle, formatBytes, humanize, isReprocessing,
   errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseExport, useDerivedDeliveries, usePackage,
-  usePackageLifecycle, useTechnicalException, type CaseAction, type CaseActionKind, type StageKey,
+  useIdentifierDefinitions, usePackageLifecycle, useTechnicalException, type CaseAction, type CaseActionKind, type StageKey,
 } from './data';
+import { valueName } from './identity';
 import {
   CASE_EXPORT_WORDS, DESTINATION_CODE_LABEL, destinationCodeOf, exportStateOf, internalReasonOf, exportStatusLabel, isExporting, jobForState, pausedBody, pausedHeading, refusedHeading,
   refusedWhen, type ExportJobView, type ExportState, type ExportTimings,
@@ -22,7 +23,7 @@ import { CONFIRM_COPY, useCaseActionRunner } from './caseActionRunner';
 import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
-import { PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
+import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
 import { deliveryLabel, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
@@ -33,6 +34,8 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
 }) {
   const { data: pkg, error, mutate } = usePackage(packageId);
   const canDesk = caps.includes(CAP.desk);
+  // Task 0113 (U10): a dropdown value shows its display name (the definitions need DOCUMENT_INTAKE).
+  const { data: definitions } = useIdentifierDefinitions(caps.includes(CAP.intake));
   const manualEligibility = useSWR(pkg?.status === 'FAILED' && caps.includes(CAP.review)
     ? ['manual-fallback-eligibility', packageId] : null,
     () => apiClient.getManualFallbackEligibility(packageId),
@@ -159,7 +162,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
               {pkg.businessIdentifiers.map((id) => (
                 <div key={id.key}>
                   <dt>{id.label}</dt>
-                  <dd className={id.primary ? 'cf-mono' : undefined}>{id.value || '—'}</dd>
+                  <dd className={id.primary ? 'cf-mono' : undefined}>{id.value ? shownValue(definitions, id.key, id.value) : '—'}</dd>
                 </div>
               ))}
               <div><dt>Source</dt><dd>{SOURCE_LABEL[pkg.packageType] ?? humanize(pkg.packageType)}</dd></div>
@@ -226,7 +229,7 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
   return (
     <section className="cf-next" data-tone={tone} aria-label="Next step">
       <div className="cf-next-text">
-        <span className="cf-eyebrow">{settled ? 'Done' : 'Next step'} · {info.label}</span>
+        <span className="cf-eyebrow">{settled ? 'Done' : 'Next step'} · {info.label}{stage === 'stopped' && status === 'FAILED' && <> · <span data-testid="with-it">{CASE_TAGS.withIt}</span></>}</span>
         <p className="cf-next-heading">{heading}</p>
         <p className="cf-next-body">{body}</p>
       </div>
@@ -247,8 +250,8 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
       ) : actions.length > 0 && (
         <div className="cf-next-action">
           {actions.map((a) => a.kind === 'review' ? (
-            <Link key={a.kind} to={`/review?case=${packageId}`} className="cf-btn" data-variant="mark">
-              {a.label} <ArrowRight size={16} aria-hidden="true" />
+            <Link key={a.kind} to={`/review?case=${packageId}`} className="cf-btn" data-variant="mark" data-wide="">
+              {a.label}
             </Link>
           ) : (
             <span key={a.kind} className="cf-next-choice">
@@ -558,4 +561,11 @@ function relativeFuture(value: string) {
   if (hours < 1) return 'within the hour';
   if (hours < 48) return `in ${hours} hour${hours === 1 ? '' : 's'}`;
   return `in ${Math.round(hours / 24)} days`;
+}
+
+/** Task 0113 (U10): the value's display name where its field gives one, else the value as stored. */
+function shownValue(definitions: { key: string; allowedValueNames?: Record<string, string> }[] | undefined, key: string,
+                    value: string): string {
+  const definition = definitions?.find((d) => d.key === key);
+  return definition ? valueName(definition, value) : value;
 }
