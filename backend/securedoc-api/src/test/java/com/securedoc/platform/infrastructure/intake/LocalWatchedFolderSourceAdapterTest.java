@@ -202,6 +202,69 @@ class LocalWatchedFolderSourceAdapterTest {
                 LocalWatchedFolderSourceAdapter.readFailureCode(new tools.jackson.core.exc.StreamReadException(null, "x")));
     }
 
+    @TempDir
+    Path elsewhere;
+
+    private static final com.securedoc.platform.application.intake.model.IntakeRejectionCode UNSUPPORTED =
+            com.securedoc.platform.application.intake.model.IntakeRejectionCode.UNSUPPORTED_FILE;
+
+    @Test
+    void hardeningAListedFileWithAnAbsolutePathIsMalformed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path outsideFile = Files.writeString(elsewhere.resolve("document.pdf"), "synthetic");
+        Path source = candidate("absolute-drop");
+        Files.writeString(source.resolve("manifest.json"), "{\"files\":[\"" + outsideFile.toString().replace("\\", "\\\\") + "\"]}");
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER,
+                adapter.discover().get(0).rejectionCode());
+    }
+
+    @Test
+    void hardeningAFileInADropThatIsALinkIsNeverFollowed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path target = Files.writeString(elsewhere.resolve("other.pdf"), "someone else's");
+        Path listed = Files.createDirectories(tempDir.resolve("listed-link"));
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(listed.resolve("document.pdf"), target), "links can't be made here");
+        Files.writeString(listed.resolve("manifest.json"), "{\"files\":[\"document.pdf\"]}");
+        Path unlisted = Files.createDirectories(tempDir.resolve("unlisted-link"));
+        link(unlisted.resolve("document.pdf"), target);
+        Files.writeString(unlisted.resolve("manifest.json"), "{}");
+        Path manifest = Files.createDirectories(tempDir.resolve("manifest-link"));
+        Files.writeString(manifest.resolve("document.pdf"), "synthetic");
+        link(manifest.resolve("manifest.json"), Files.writeString(elsewhere.resolve("m.json"), "{}"));
+        for (var drop : adapter.discover()) {
+            assertEquals(UNSUPPORTED, drop.rejectionCode(), drop.sourceReference());
+            assertTrue(drop.documents().isEmpty(), drop.sourceReference());
+        }
+        assertEquals(3, adapter.discover().size());
+    }
+
+    @Test
+    void hardeningADropOrSubFolderThatIsALinkIsNeverFollowed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path other = Files.createDirectories(elsewhere.resolve("other-drop"));
+        Files.writeString(other.resolve("document.pdf"), "someone else's");
+        Files.writeString(other.resolve("manifest.json"), "{\"files\":[\"document.pdf\"]}");
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(tempDir.resolve("linked-drop"), other), "links can't be made here");
+        Path nested = Files.createDirectories(tempDir.resolve("nested-link"));
+        link(nested.resolve("sub"), other);
+        Files.writeString(nested.resolve("manifest.json"), "{\"files\":[\"sub/document.pdf\"]}");
+        var drops = adapter.discover();
+        assertEquals(2, drops.size());
+        for (var drop : drops) {
+            assertEquals(UNSUPPORTED, drop.rejectionCode(), drop.sourceReference());
+            assertTrue(drop.documents().isEmpty(), drop.sourceReference());
+        }
+    }
+
+    private static boolean link(Path link, Path target) {
+        try {
+            Files.createSymbolicLink(link, target);
+            return true;
+        } catch (Exception notAllowed) {
+            return false;
+        }
+    }
+
     private LocalWatchedFolderSourceAdapter adapter(String acceptedBehavior, String rejectedBehavior) {
         return new LocalWatchedFolderSourceAdapter(properties(tempDir, acceptedBehavior, rejectedBehavior));
     }

@@ -2,13 +2,23 @@ package com.securedoc.platform.infrastructure.intake;
 
 import com.securedoc.platform.application.exception.ValidationException;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSDictionary;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -34,6 +44,83 @@ class PdfBoxIntakeValidationAdapterTest {
         ValidationException refused = assertThrows(ValidationException.class,
                 () -> adapter.inspect(new ByteArrayInputStream(pdf(1, "open-sesame"))));
         assertEquals(PdfBoxIntakeValidationAdapter.PASSWORD_PROTECTED, refused.getMessage());
+    }
+
+    @Test
+    void hardeningAFileThatOnlyLooksLikeAPdfIsNotAReadablePdf() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("document.pdf"));
+            out.write(pdf(1, null));
+            out.closeEntry();
+        }
+        for (byte[] content : new byte[][] {zip.toByteArray(), "%PDF-1.7\n<html><body>a page</body></html>".getBytes(StandardCharsets.UTF_8),
+                "MZ\u0090\u0000 not a document".getBytes(StandardCharsets.ISO_8859_1), new byte[64 * 1024]}) {
+            ValidationException refused = assertThrows(ValidationException.class, () -> adapter.inspect(new ByteArrayInputStream(content)));
+            assertEquals(PdfBoxIntakeValidationAdapter.NOT_READABLE, refused.getMessage());
+        }
+    }
+
+    @Test
+    void hardeningAPageLargerThanFiftyInchesOnASideIsRefused() throws Exception {
+        // A0 (33.1 x 46.8 in) and ANSI E (34 x 44 in) drawings are taken.
+        assertEquals(1, adapter.inspect(new ByteArrayInputStream(pdf(new PDRectangle(2384, 3370), 1f))).pageCount());
+        assertEquals(1, adapter.inspect(new ByteArrayInputStream(pdf(new PDRectangle(3168, 2448), 1f))).pageCount());
+        // Larger, also through the page's user unit, is refused before any page is drawn as a picture.
+        for (byte[] big : new byte[][] {pdf(new PDRectangle(14400, 14400), 1f), pdf(new PDRectangle(612, 3700), 1f),
+                pdf(new PDRectangle(612, 792), 10f)}) {
+            ValidationException refused = assertThrows(ValidationException.class, () -> adapter.inspect(new ByteArrayInputStream(big)));
+            assertEquals(PdfBoxIntakeValidationAdapter.PAGE_TOO_LARGE, refused.getMessage());
+        }
+    }
+
+    @Test
+    void hardeningAPageTreeThatPointsAtItselfIsRefusedQuickly() throws Exception {
+        byte[] looped;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            document.addPage(new PDPage());
+            COSDictionary pages = document.getDocumentCatalog().getCOSObject().getCOSDictionary(COSName.PAGES);
+            ((COSArray) pages.getDictionaryObject(COSName.KIDS)).add(pages);
+            pages.setInt(COSName.COUNT, 2);
+            document.save(out);
+            looped = out.toByteArray();
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+            try {
+                adapter.inspect(new ByteArrayInputStream(looped));
+            } catch (ValidationException refused) {
+                assertEquals(PdfBoxIntakeValidationAdapter.NOT_READABLE, refused.getMessage());
+            }
+        });
+    }
+
+    @Test
+    void hardeningAHugelyCompressedPageIsInspectedQuickly() throws Exception {
+        byte[] bomb;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            PDStream content = new PDStream(document);
+            try (OutputStream raw = content.createOutputStream(COSName.FLATE_DECODE)) {
+                byte[] zeros = new byte[1024 * 1024];
+                for (int i = 0; i < 512; i++) raw.write(zeros); // 512 MB when unpacked, about 0.5 MB packed
+            }
+            page.setContents(content);
+            document.addPage(page);
+            document.save(out);
+            bomb = out.toByteArray();
+        }
+        assertTrue(bomb.length < 4 * 1024 * 1024, "packed " + bomb.length);
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> assertEquals(1, adapter.inspect(new ByteArrayInputStream(bomb)).pageCount()));
+    }
+
+    private static byte[] pdf(PDRectangle size, float userUnit) throws Exception {
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(size);
+            if (userUnit != 1f) page.setUserUnit(userUnit);
+            document.addPage(page);
+            document.save(out);
+            return out.toByteArray();
+        }
     }
 
     private static byte[] pdf(int pages, String userPassword) throws Exception {

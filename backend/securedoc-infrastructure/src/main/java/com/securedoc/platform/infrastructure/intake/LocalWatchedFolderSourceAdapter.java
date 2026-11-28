@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -165,6 +166,9 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     private WatchedFolderCandidate readCandidate(Path folder) {
         String sourceReference = folder.getFileName().toString();
         Path trigger = folder.resolve(properties.getTriggerFileName());
+        // Hardening (task 0051): a drop is a plain folder of plain files. A link (or a Windows junction) in its place,
+        // as its manifest or among its files is never followed: the whole drop is refused.
+        if (!isPlain(folder, true) || isLinkOrOther(trigger)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
         if (!Files.isRegularFile(trigger)) {
             return new WatchedFolderCandidate(sourceReference, false, false, null, Map.of(), Map.of(), List.of());
         }
@@ -184,7 +188,11 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             List<Path> pdfs;
             if (requestedFiles.isEmpty()) {
                 try (var stream = Files.list(folder)) {
-                    pdfs = stream.filter(Files::isRegularFile)
+                    List<Path> entries = stream.toList();
+                    if (entries.stream().anyMatch(LocalWatchedFolderSourceAdapter::isLinkOrOther)) {
+                        return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+                    }
+                    pdfs = entries.stream().filter(entry -> isPlain(entry, false))
                             .filter(p -> !p.getFileName().toString().equals(properties.getTriggerFileName()))
                             .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
                             .sorted().toList();
@@ -193,7 +201,8 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                 pdfs = new ArrayList<>();
                 for (String name : requestedFiles) {
                     Path p = safeChild(folder, name);
-                    if (!Files.isRegularFile(p)) return rejected(sourceReference, IntakeRejectionCode.MISSING_FILE);
+                    if (isLinkOrOther(p) || outside(folder, p)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+                    if (!isPlain(p, false)) return rejected(sourceReference, IntakeRejectionCode.MISSING_FILE);
                     pdfs.add(p);
                 }
             }
@@ -323,6 +332,34 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     private List<String> stringList(Object value) {
         if (!(value instanceof Collection<?> c)) return List.of();
         return c.stream().filter(Objects::nonNull).map(Object::toString).filter(s -> !s.isBlank()).toList();
+    }
+
+    /** A plain folder or file: not a link, a junction or anything else, and not followed to find out. */
+    private static boolean isPlain(Path path, boolean folder) {
+        try {
+            BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return folder ? attributes.isDirectory() : attributes.isRegularFile();
+        } catch (IOException missing) {
+            return false;
+        }
+    }
+
+    /** A listed file in a sub-folder that is a link: where it really is lies outside the drop. */
+    private static boolean outside(Path folder, Path file) {
+        try {
+            return Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !file.toRealPath().startsWith(folder.toRealPath());
+        } catch (IOException unreadable) {
+            return true;
+        }
+    }
+
+    private static boolean isLinkOrOther(Path path) {
+        try {
+            BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attributes.isSymbolicLink() || attributes.isOther();
+        } catch (IOException missing) {
+            return false;
+        }
     }
 
     private Path safeChild(Path folder, String name) {
