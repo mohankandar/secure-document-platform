@@ -1,5 +1,7 @@
 # Versioned & Reversible Document Intelligence Foundation
 
+> **Retired by task 0117 (owner 2026-11-28).** The code, settings and Admin card are removed; nothing ever acted on it. Its three tables are kept, marked retired (migration 095), and dropped later. Ideas B7 (learned templates) may reuse are listed in `docs/work/0117-report.md`. Kept as history.
+
 ## Scope
 
 This unit creates the safety and versioning boundary required before adaptive Document Profile Intelligence can influence LexaVault processing. It intentionally does **not** implement profile recognition or profile-driven finding decisions.

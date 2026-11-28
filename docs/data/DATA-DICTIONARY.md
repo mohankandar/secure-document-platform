@@ -30,7 +30,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
 | [`derived_delivery_attempts`](#derived_delivery_attempts) | Each attempt to deliver a split (derived) document, with its outcome. |
 | [`document_export_records`](#document_export_records) | Each document written by a successful case export, with its checksum and where it was put. |
-| [`document_intelligence_bundles`](#document_intelligence_bundles) | Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback. |
+| [`document_intelligence_bundles`](#document_intelligence_bundles) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions). |
 | [`document_packages`](#document_packages) | Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion. |
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
@@ -51,7 +51,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`outbox_events`](#outbox_events) | Domain events written in the same transaction as the change that caused them, for later publishing (outbox pattern). |
 | [`package_export_records`](#package_export_records) | Each successful export of a case, one row per case and export cycle. |
 | [`package_lifecycles`](#package_lifecycles) | Retention and deletion state of each case: exports done, when the original and redacted files are due for deletion, and holds. |
-| [`package_processing_intelligence_snapshots`](#package_processing_intelligence_snapshots) | Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content. |
+| [`package_processing_intelligence_snapshots`](#package_processing_intelligence_snapshots) | Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case. |
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
@@ -75,7 +75,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`source_priorities`](#source_priorities) | Default priority for new cases from each intake source of an entity. |
 | [`stored_files`](#stored_files) | How every stored file is protected (plain or encrypted), the record decides and a file without one is not opened, the key itself is never here. |
 | [`tenant_capabilities`](#tenant_capabilities) | Features switched on per entity, written with the V1 set when the entity is first activated. |
-| [`tenant_document_intelligence_policies`](#tenant_document_intelligence_policies) | An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses. |
+| [`tenant_document_intelligence_policies`](#tenant_document_intelligence_policies) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used. |
 | [`tenant_license_assignments`](#tenant_license_assignments) | Retired: the entity's active licence from LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_license_records`](#tenant_license_records) | Retired: licences installed under LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_lifecycle_policies`](#tenant_lifecycle_policies) | An entity's retention times for internal working files and whether delivery needs a final approval. |
@@ -568,7 +568,7 @@ Each document written by a successful case export, with its checksum and where i
 
 ### document_intelligence_bundles
 
-Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback.
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions).
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -1106,7 +1106,7 @@ Retention and deletion state of each case: exports done, when the original and r
 
 ### package_processing_intelligence_snapshots
 
-Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content.
+Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -1664,7 +1664,7 @@ Features switched on per entity, written with the V1 set when the entity is firs
 
 ### tenant_document_intelligence_policies
 
-An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses.
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|

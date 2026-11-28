@@ -30,17 +30,16 @@ class StructuredLogContextTest {
     }
 
     @Test
-    void intelligenceVersionFieldsAreSafeButContentStillIsNot() {
+    void retiredDocumentIntelligenceFieldsNoLongerEnterTheContext() {
+        // Task 0117: Document intelligence is retired, so its version fields are not allowed log fields any more.
         try (var ignored = StructuredLogContext.open(Map.of(
+                "processingCycle", "2",
                 "intelligenceEffectiveMode", "OBSERVE",
-                "intelligenceBundleVersion", "r11-baseline-v1",
-                "intelligenceInfluenceAllowed", "false",
                 "baselineDiscoveryRequired", "true",
                 "rawModelResponse", "must-not-enter-mdc"))) {
-            assertEquals("OBSERVE", MDC.get("intelligenceEffectiveMode"));
-            assertEquals("r11-baseline-v1", MDC.get("intelligenceBundleVersion"));
-            assertEquals("false", MDC.get("intelligenceInfluenceAllowed"));
-            assertEquals("true", MDC.get("baselineDiscoveryRequired"));
+            assertEquals("2", MDC.get("processingCycle"));
+            assertNull(MDC.get("intelligenceEffectiveMode"));
+            assertNull(MDC.get("baselineDiscoveryRequired"));
             assertNull(MDC.get("rawModelResponse"));
         }
     }

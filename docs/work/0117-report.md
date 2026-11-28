@@ -1,6 +1,6 @@
 # 0117 report: smaller code: the Case File screens only, Document intelligence retired
 
-Status: **PARTIALLY DONE: waiting for owner (part 2)**: the frozen UI framework, and what would disappear (QUEUE-B 13:05 and 13:40; the design chat put both in OWNER-QUESTIONS-2026-11-28.md). Wave 2: not merged into `next`. Done: part 1, the Reports "With IT" rename, (a) Send again, and part 3's Admin card. Left: part 2 (after the owner), part 3's backend (after 0121 is in `next`). Branch `feature/0117-smaller-code`, stacked on `feature/0108-cases-at-volume` (`ee2d9e8`), because PR #61 is still open (05:05 note).
+Status: **DONE, waiting for wave 2** (all parts built; owner answered part 2 on 2026-11-28 13:57: "yes and yes"). Branch `feature/0117-smaller-code`: stacked on 0108, then `origin/next` (with 0108, 0121, 0122) merged in. Wave 2: goes into `next` after wave 1's PR is merged. The Document intelligence **tables** stay (retired, dropped later after the owner reads the list below).
 
 ## Part 1: the Case File screens are the only screens (done)
 - `App.tsx`: no `VITE_CASE_FILE_UI_ENABLED`. Once `/me` has answered, the Case File workspace shows. Until then (local mode only) a "Loading workspace…" card shows. Before, the old screens appeared in that moment, and whenever the release build had no switch.
@@ -18,60 +18,72 @@ Status: **PARTIALLY DONE: waiting for owner (part 2)**: the frozen UI framework,
 - Rule `deliverySendAction` in `caseRules.ts` with a unit test; browser test `0117 (a)` in `e2e-oidc/sensitivity.spec.ts`.
 - This replaces the old case page's Send / Resend, so (a) no longer goes away with the old screens.
 
-## Part 3, done now: the Document intelligence card is gone from Admin
+## Part 3a: the Document intelligence card is gone from Admin
 - `studio/admin/PolicyArea.tsx`: the card (Off / Observe / On, AI version, fallback, roll back), its help text, and the admin screen's check that the answer holds `documentIntelligence` (so the screen keeps working once the server stops sending it). Also the AI-version naming in `adminRules.ts` (`bundleName`, `bundleNames`, `bundleLabel`) and its 3 unit tests: only the card used them.
 - Tests: `adminBusiness.spec.ts`'s card test is replaced by "no card, no text"; the help-tip list no longer names it.
-- Still there until the backend part and part 2: `apiClient`'s three Document intelligence calls and the `documentIntelligence` types (the old `BusinessAdminPage` still uses them), and the mock data in the browser tests (the server still sends the field).
+- The client calls, types and test mock data went with part 2 and the backend part (below).
 
-## Part 2: to be deleted (listed first, owner rule; **not deleted yet**)
-**Waits for the owner's answer** on the frozen UI framework (QUEUE-B 13:05). The import graph from the Case File entry points (`CaseFileApp`, `NoAccess`, `EntityChooser`, `SignIn`, `HelpAlone`, the API and branding modules) reaches none of these files.
+## Part 2: the old screens and the old UI framework, deleted (owner 2026-11-28 13:57)
+Listed first (13:05 and 13:40 notes), then deleted. The import graph from `main.tsx` and `App.tsx` reaches none of these files, so nothing the Case File screens use was touched.
 
-Old screens, `src/pages/` (22 files): `AuditPage`, `AuthenticationAdminPage` (+ `.css`), `BrandingPanel`, `BusinessAdminPage`, `CreatePackagePage` (+ `.css`), `DashboardPage`, `IntegrationsPage`, `ManualFallbackPage`, `PackageDetailPage`, `PlatformAdminPage`, `ProcessingStoragePanel`, `ProductTelemetryPanel`, `ReportsPage` (+ `.css`), `ReviewPage`, `ScanIntakePage` (+ `.css`), `SupportIncidentDetailPage`, `SupportIncidentsPage`, `TechnicalIssueDetailPage`.
+**Deleted, 43 files, 7,762 lines:**
+- Old screens, `src/pages/` (22 files): `AuditPage`, `AuthenticationAdminPage` (+ `.css`), `BrandingPanel`, `BusinessAdminPage`, `CreatePackagePage` (+ `.css`), `DashboardPage`, `IntegrationsPage`, `ManualFallbackPage`, `PackageDetailPage`, `PlatformAdminPage`, `ProcessingStoragePanel`, `ProductTelemetryPanel`, `ReportsPage` (+ `.css`), `ReviewPage`, `ScanIntakePage` (+ `.css`), `SupportIncidentDetailPage`, `SupportIncidentsPage`, `TechnicalIssueDetailPage`.
+- Old UI framework (was frozen; the owner's answer): `components/AdministrationTabs.tsx`, `Breadcrumbs.tsx` (+ `.css`), `components/ui/*` (17: `Alert`, `AttentionLink`, `Button`, `Card`, `DataRegion`, `EmptyState`, `Field`, `FilterPanel`, `HorizontalTabs`, `Icon`, `InfoGrid`, `PageHeader`, `PageScaffold`, `Skeleton`, `StatusBadge`, `WorkflowStepper`, `useMediaQuery`), `security/uiFrameworkPolicy.ts`.
+- `e2e/dashboard.smoke.spec.ts`: it tested only the old shell.
 
-Old UI framework (frozen area, the question): `src/components/AdministrationTabs.tsx`, `Breadcrumbs.tsx` (+ `.css`), `src/components/ui/*` (17: `Alert`, `AttentionLink`, `Button`, `Card`, `DataRegion`, `EmptyState`, `Field`, `FilterPanel`, `HorizontalTabs`, `Icon`, `InfoGrid`, `PageHeader`, `PageScaffold`, `Skeleton`, `StatusBadge`, `WorkflowStepper`, `useMediaQuery`), `src/security/uiFrameworkPolicy.ts`, and the checks in `uiFrameworkContract.test.ts` that test them. These checks stay: raw hex colours only in `tokens.css`, tokens load first, the OIDC and framework script copies, `e2ePorts`.
+**Changed:**
+- `uiFrameworkContract.test.ts`: 17 → 6 checks. Kept: raw hex colours only in `tokens.css`, tokens load first, the breakpoint set (it covers the Case File CSS too; its numbers now live in the test), the OIDC script copies, the build wiring, and the framework-script copies. Removed: the 11 that tested the page scaffold, the admin tabs, the old primitives and the retired class names. `test:ui-framework` is 8 with `e2ePorts`.
+- `src/index.css`: 4,387 → 251 lines. A selector was kept when every class it names still appears in the code; that leaves the element styles (`*`, `body`, headings, tables, buttons, inputs, focus rings), `:root`, `auth-shell` and `auth-card`. One broken block (a declaration list without a selector, which made browsers drop the next `html { background }` rule) was removed together with that never-applied rule, so nothing on screen changes.
+- `apiClient`: removed the five calls only the old screens made (`updateDocumentIntelligence`, `rollbackDocumentIntelligence`, `markDocumentIntelligenceLastKnownGood`, `exportOperationalReports`, `hidePackageFromDashboard`) and the Document intelligence types.
+- CLAUDE.md: the frozen list names the Case File screens instead of the removed framework; test counts updated. `docs/design/SECUREDOCS_UI_FRAMEWORK.md` and `integration-reference/FUNCTIONAL_GAPS.md` are marked retired / closed (kept as history).
 
-Together **42 files, 7,733 lines** (pages and components), plus:
-- `e2e/` (the default Playwright config, needs a running app): `dashboard.smoke.spec.ts` and 7 `operational-continuity` specs. They drive the old screens ("Dashboard" link, old routes).
-- `case-file-next/` (31 files): the prototype copy from before the Case File screens were built, "not mounted or compiled".
-- `integration-reference/` (the gap register for the old → Case File move, and a prototype copy). It is kept as history unless the owner says otherwise.
-- `src/index.css` (4,387 lines): the old screens' styles. Which selectors the Case File screens still use (for example `auth-shell`, `auth-card`) is checked class by class before anything goes.
-- `security/uiAuthorization.ts` stays: `test:auth` covers it. It is checked whether the Case File screens use it before anything changes.
+**Removed on purpose (owner 2026-11-28)**, as listed in the STOP-rule check: (b) removing a finished case from the Dashboard, (c) the Reports Outcome filter, (d) reordering columns, (e) the scanner bridge diagnostic details. (a) Send / Resend one delivery was built first (above).
 
-STOP-rule check (does anything the owner sees today disappear?). I compared the old pages against the Case File screens function by function. The old screens call 72 API methods; the Case File screens call 141, and 3 of the 72 are not among them. **What would go** (owner question 2, QUEUE-B 13:40):
-- (a) Send / Resend one split-document delivery by hand (`PackageDetailPage.tsx:159-164`, `sendDerivedDelivery`). The case panel lists deliveries read-only, and Admin › Integrations retries only failed ones (`retryDerivedDelivery`).
-- (b) Remove a finished case from the Dashboard (`DashboardPage.tsx:302-318`, `hidePackageFromDashboard`).
-- (c) Reports Outcome filter (`ReportsPage.tsx:82-90`).
-- (d) Reorder Dashboard columns (`DashboardPage.tsx:293-299`; the View menu shows or hides only).
-- (e) Scanner bridge diagnostic details (`ScanIntakePage.tsx:313-331`).
+**Not deleted, for the design chat:**
+- `e2e/operational-continuity/` (7 specs) and `test-tools/lexavault-acceptance/Run-OperationalContinuityTest1-7.ps1` with `playwright.config.ts`. They check backend behaviour (recovery budget, release hold, incident disposition, retention history) against a running app through the **old** screens, so they no longer work. Rewrite them against the Case File screens, or delete them? They were not on the approved list.
+- `case-file-next/` (31 files): the unmounted prototype copy. Not an old screen; delete it with your word.
+- 11 `apiClient` methods that nothing has called since before 0117 (`extendTechnicalHold`, `triggerProcessing`, `finalizePackage`, the four review-task calls, `confirmFinding`, `dismissFinding`, `updateFindingBoundingBox`, `downloadRedactedArtifact`). They are outside this task's list, so I left them.
 
-**Present in the Case File screens:** report CSV export, scan session polling, the support incidents list and detail, technical issue detail and recovery, manual fallback, branding, and support-only role access (LV-FG-001 to 005). `integration-reference/FUNCTIONAL_GAPS.md` still marks them OPEN; it is updated with the deletion.
-Before deleting, `uiFrameworkContract.test.ts` must stop reading `src/pages` and `src/components/ui` (part of the frozen-UI question). `components/CaseFieldInput.tsx` is used by `studio/Intake.tsx` and stays (or moves into `studio/`).
-
-## Part 3: Document intelligence (to be removed; listed first)
+## Part 3: Document intelligence retired (listed first, then removed)
 **What it did.** A Business Admin setting (Admin › Redaction policy, "Document intelligence": Off / Observe / On, plus bundle versions, roll back, "mark as last known good"). The screen says "Lets AI read the case fields". In the code, **nothing acts on it**. On each processing run the server saved a snapshot per case (mode, bundle version, policy version, flags) and added the same to log fields and to the support fingerprint of incidents. No module read the snapshot to change a finding, a field or a decision; `decisionInfluenceAllowed` is only stored. So removing it changes no processing result.
 **Ideas B7 (learned templates) may reuse:** a versioned bundle of what a learned model, prompt and rule set are (`document_intelligence_bundles`: model, prompt, detector, OCR rules, profile, validation, thresholds), a per-entity "observe before it decides" mode, and a per-case record of which version was used, so a result can be explained later.
 
-Code to remove:
-- Domain: `domain/intelligence/*` (`DocumentIntelligenceBundle`, `DocumentIntelligenceMode`, `IntelligenceBundleStatus`, `PackageProcessingIntelligenceSnapshot`, `TenantDocumentIntelligencePolicy`) and its test `DocumentIntelligencePolicyTest`.
-- Application: `intelligence/service/DocumentIntelligenceConfigurationService`, `DocumentIntelligenceExecutionService` (+ their tests), the ports `DocumentIntelligenceBundleRepository`, `TenantDocumentIntelligencePolicyRepository`, `PackageProcessingIntelligenceSnapshotRepository`, the snapshot call in `TriggerPackageProcessingService` / `StagedProcessingService`, and the log fields in `StructuredLogContext`.
-- Infrastructure: the three JPA adapters, two entities and two Spring Data repositories (plus the snapshot's).
-- API: `UpdateDocumentIntelligenceRequest`, the three `BusinessAdminController` actions (update, roll back, mark last known good), `documentIntelligence` in `BusinessAdminConfigurationResponse`, the beans in `ApplicationServiceConfig`, the fingerprint keys, `DocumentIntelligenceAuthorizationContractTest`.
-- Frontend: the Document intelligence card in `studio/admin/PolicyArea.tsx`, its help text, the client calls and types, and the test steps that use it (`adminBusiness`, `adminSafePolicy`, `caseFields`, `helpTip`, the a11y harness, the tablet spec).
-- **Kept on purpose:** the audit action names and their sentences (`AuditAction`, `AuditSentences`, `auditRules`, `AppendixDetailAllowList`). Old audit records still name these actions, and the audit trail must keep reading them.
+Removed:
+- Domain: `domain/intelligence/*` (5 classes) and `DocumentIntelligencePolicyTest`.
+- Application: `DocumentIntelligenceConfigurationService`, `DocumentIntelligenceExecutionService` (+ their tests), the three ports, the snapshot step in `TriggerPackageProcessingService` / `StagedProcessingService` (no snapshot is written for new cases), and the 8 log fields in `StructuredLogContext` (its test now checks that they no longer enter the log context).
+- Infrastructure: the three JPA adapters, three entities and three Spring Data repositories.
+- API: `UpdateDocumentIntelligenceRequest`, the three `BusinessAdminController` actions (`PUT /business-admin/document-intelligence`, `/rollback`, `/last-known-good`), `documentIntelligence` in the configuration answer, the beans, the support-fingerprint keys, `DocumentIntelligenceAuthorizationContractTest`.
+- Frontend: the card (above), the client calls and types, and the mock data in the browser tests.
+- **Kept on purpose:** the audit action names and their sentences (`AuditAction`, `AuditSentences`, `AuditController`'s filter list, `auditRules`, `AppendixDetailAllowList`). Old audit records still name these actions, and the audit trail must keep reading them.
+- 24 backend files deleted.
 
-Tables: **not dropped in 0117** (07:06 note). They are marked "retired by 0117, dropped later" in their schema comments, and dropping them is a separate small migration once the owner confirms this list. Checked against `docs/data/DATA-DICTIONARY.md`:
+Tables: **not dropped in 0117** (07:06 note). Migration **095** (`095-retired-document-intelligence.xml`, one change set, comments only, with its own roll-back) marks each as "Retired by task 0117 …; kept for now, dropped later". It runs after 090, whose remarks it replaces. The roll-back tests that count from the end count it (+1 in 6 test files; 093 is 0108's, 094 is 0104's). The dictionary was regenerated with the script. Dropping the tables is a separate small migration once the owner confirms this list. Checked against `docs/data/DATA-DICTIONARY.md`:
 - `document_intelligence_bundles`: `version` (PK), `status`, `model_version`, `prompt_version`, `detector_version`, `ocr_rules_version`, `profile_version`, `validation_rules_version`, `thresholds_version`, `description`, `created_at`, `promoted_at`.
 - `tenant_document_intelligence_policies`: `tenant_id` (PK, FK tenants), `mode`, `active_bundle_version`, `last_known_good_bundle_version`, `configuration_version`, `updated_at`.
 - `package_processing_intelligence_snapshots`: `id` (PK), `tenant_id`, `package_id`, `processing_cycle`, `requested_mode`, `effective_mode`, `bundle_version`, `policy_configuration_version`, `intelligence_execution_allowed`, `decision_influence_allowed`, `baseline_discovery_required`, `fallback_to_baseline`, `captured_at`.
 - All three come from changelog `023-document-intelligence-foundation.xml`.
-
-**Order:** the backend part touches `TriggerPackageProcessingService` and `StagedProcessingService`, which 0121 (PR #65) rewrites, and two of the tests above are deleted by 0121. Done on the 0108 base, it would conflict line by line with 0121. So I do the backend part once #61 and #65 are merged (owner merges), from the integration branch. The frontend card can go now.
 
 ## Proof (part 1)
 Fresh `npm ci` in the worktree (same lock file, nothing added). `LV_E2E_PORT_BASE=15275`. Part 1: `npm run build` green; test:auth 10, test:ui-framework 19, test:vocabulary 256, test:oidc-signin 236, test:tablet 110, test:a11y 416, all green. After the rename: the oidc Reports specs (`reports`, `dailyReport`) 21 passed, the a11y tests matching Reports 50 passed.
 
 ## Proof (part 1, (a) and the card), current branch head
 `npm run build` green. test:auth 10, test:vocabulary 254 (3 AI-version tests removed, 1 added), test:ui-framework 19, test:oidc-signin 237, test:tablet 110, test:a11y 416, all green (`LV_E2E_PORT_BASE=15275`).
+
+## Proof (everything, after `origin/next` was merged in)
+- Backend: `mvn -Pdev-build -Dmaven.repo.local=C:devlexavaultm2-queue-B clean verify` with a throwaway PostgreSQL 16 (`lv-0117-pg`, removed afterwards): domain 87, application 423, scan bridge 144, infrastructure 222 (2 skipped), API 1007 (5 skipped), **all green**. That includes every migration roll-back test (counts +1 for 095) and `DataDictionaryPostgresTest` (dictionary regenerated with the script: 117 tables).
+- Frontend (`LV_E2E_PORT_BASE=15275`): `npm run build` green; `npm run test:standalone`: auth 10, vocabulary 254, ui-framework 8, oidc-signin 237, tablet 110, a11y 416, **all green**.
+
+## TO-TEST entry (added when wave 2 is merged)
+## <date> · 0117 · One set of screens; Document intelligence retired
+- What changed: the Case File screens are the only screens (the older ones with a left-hand menu are gone, and no build setting brings them back). Reports says "With IT" where it said "Stopped". The case panel's Deliveries have "Send now" and "Send again" for one delivery. Admin no longer shows Document intelligence.
+- How to test:
+  1. `Update-And-Start`, sign in.
+  2. Open a delivered case with split deliveries (a barcode-split drop); case panel › Deliveries: "Send again" on one, then Confirm.
+  3. Reports › Operations: the Pipeline shows "With IT".
+  4. Admin › Redaction & retention: no Document intelligence card.
+- What you should see: the top bar (Cases, New case, Review, Reports, Admin, Support) everywhere. "Send again" asks first, then the destination receives that one document again.
+- Removed on purpose (owner 2026-11-28): removing a finished case from the old Dashboard, the old Reports Outcome filter, reordering columns, the scanner bridge diagnostic details.
+- What would be a failure: any screen with the old left-hand menu, a blank page after sign-in, or "Send again" sending without asking.
 
 ## Rules
 No other product's name or behaviour in code. No dependency change. No schema change in this part. Maven: not run yet (`-Dmaven.repo.local=C:\dev\lexavault\m2-queue-B` when it is).

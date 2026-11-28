@@ -54,32 +54,6 @@ export interface BusinessAdminIdentifierDefinition extends IdentifierDefinition 
   locked?: boolean;
 }
 
-export type DocumentIntelligenceMode = 'DISABLED' | 'OBSERVE' | 'ENABLED';
-
-export interface IntelligenceBundleConfiguration {
-  version: string;
-  status: 'CANDIDATE' | 'PROMOTED' | 'RETIRED' | string;
-  modelVersion: string;
-  promptVersion: string;
-  detectorVersion: string;
-  ocrRulesVersion: string;
-  profileVersion: string;
-  validationRulesVersion: string;
-  thresholdsVersion: string;
-  description?: string | null;
-  /** When the version was released (promoted). */
-  promotedAt?: string | null;
-}
-
-export interface DocumentIntelligenceConfiguration {
-  mode: DocumentIntelligenceMode;
-  activeBundleVersion: string;
-  lastKnownGoodBundleVersion: string;
-  configurationVersion: number;
-  baselineDiscoveryRequired: boolean;
-  availableBundles: IntelligenceBundleConfiguration[];
-}
-
 export type BusinessReviewMode = 'UNCERTAIN_ONLY' | 'REVIEW_ALL';
 
 export interface SensitiveDataPolicyConfiguration {
@@ -156,7 +130,6 @@ export interface BusinessAdminConfiguration {
   dashboardColumns: DashboardAdminColumnConfiguration[];
   sensitiveDataPolicy: SensitiveDataPolicyConfiguration;
   lifecyclePolicy: LifecyclePolicyConfiguration;
-  documentIntelligence: DocumentIntelligenceConfiguration;
   reportingConfiguration: ReportingConfiguration;
   redactionCatalog?: RedactionCatalog;
   /** Task 0061: fields switched off; never deleted. */
