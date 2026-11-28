@@ -414,6 +414,13 @@ async function processingStorage(inst) {
       return false;
     }
   }, 90);
+  // Ready: the default is set and every active server checked it. A local folder takes no document while two servers
+  // count as active (a just-stopped one, for 30 s).
+  let last = null;
+  await until('the processing storage to be ready', async () => {
+    last = await call('admin', 'GET', '/api/v1/platform/processing-storage');
+    return last?.ready === true;
+  }, 90).catch((e) => { throw new Error(`${e.message} (active servers: ${last?.activeNodeCount})`); });
   return refused;
 }
 
