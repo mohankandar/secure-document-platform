@@ -33,13 +33,16 @@ public class PackageWorkflowController {
     private final PackageProcessingDispatcher packageProcessingDispatcher;
     private final FinalizePackageUseCase finalizePackageUseCase;
     private final RequestContextResolver contextResolver;
+    private final com.securedoc.platform.application.port.out.PackageRepository packageRepository;
 
     public PackageWorkflowController(PackageProcessingDispatcher packageProcessingDispatcher,
                                       FinalizePackageUseCase finalizePackageUseCase,
-                                      RequestContextResolver contextResolver) {
+                                      RequestContextResolver contextResolver,
+                                      com.securedoc.platform.application.port.out.PackageRepository packageRepository) {
         this.packageProcessingDispatcher = packageProcessingDispatcher;
         this.finalizePackageUseCase = finalizePackageUseCase;
         this.contextResolver = contextResolver;
+        this.packageRepository = packageRepository;
     }
 
     /**
@@ -58,6 +61,9 @@ public class PackageWorkflowController {
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
         PackageId pkgId = PackageId.of(UUID.fromString(packageId));
+        // Hardening (task 0051): only a case of the caller's own entity is started.
+        packageRepository.findByIdAndTenantId(pkgId, principal.tenantId())
+                .orElseThrow(() -> new com.securedoc.platform.application.exception.NotFoundException("DocumentPackage", packageId));
 
         TriggerPackageProcessingCommand command = TriggerPackageProcessingCommand.of(
                 pkgId, principal.tenantId(), principal.actorId(), correlationId);
