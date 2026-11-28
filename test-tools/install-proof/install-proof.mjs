@@ -49,8 +49,9 @@ const windows = process.platform === 'win32';
 const run = join(tmpdir(), 'lexavault-install-proof', new Date().toISOString().replace(/[:.]/g, '-'));
 mkdirSync(join(run, 'logs'), { recursive: true });
 
-const [appPort, aiPort, kcPort, kcManagementPort, vaultPort] = [18114, 11514, 18180, 19114, 18200];
-const vaultAddress = `http://127.0.0.1:${vaultPort}`;
+const [appPort, aiPort, kcPort, kcManagementPort] = [18114, 11514, 18180, 19114];
+// Each installation has its own key service, as every customer site does.
+const vaultPorts = { fresh: 18200, upgrade: 18201 };
 const base = `http://localhost:${appPort}`;
 const kcBase = `http://localhost:${kcPort}`;
 const [REALM, PROVIDER, AUDIENCE, WEB] = ['lv114', 'proof-kc', 'lexavault-api', 'lexavault-web'];
@@ -234,22 +235,26 @@ async function tokenOf(who) {
 }
 
 /* ---------- the throwaway key service ---------- */
-let vault;
-function startVault() {
-  const log = join(run, 'logs', 'vault.log');
+const vaults = {};
+const vaultAddress = (name) => `http://127.0.0.1:${vaultPorts[name]}`;
+function startVault(name) {
+  const log = join(run, 'logs', `vault-${name}.log`);
   writeFileSync(log, '');
-  vault = spawn(vaultBin, ['server', '-dev', `-dev-listen-address=127.0.0.1:${vaultPort}`],
+  // -dev-no-store-token: the development server does not write its token into the runner's home folder.
+  const vault = spawn(vaultBin, ['server', '-dev', '-dev-no-store-token', `-dev-listen-address=127.0.0.1:${vaultPorts[name]}`],
     { env: { ...process.env, VAULT_DEV_ROOT_TOKEN_ID: vaultToken } });
   vault.stdout.on('data', (d) => appendFileSync(log, d));
   vault.stderr.on('data', (d) => appendFileSync(log, d));
+  vaults[name] = vault;
 }
 /** Transit, the engine LexaVault's keys live in (KEY_SERVICE.md). */
-async function transit() {
+async function transit(name) {
+  const vault = vaults[name];
   await until('the key service', async () => {
     if (vault.exitCode !== null) throw new Error(`the key service stopped (exit ${vault.exitCode})`);
-    try { return (await fetch(`${vaultAddress}/v1/sys/health`)).ok; } catch { return false; }
+    try { return (await fetch(`${vaultAddress(name)}/v1/sys/health`)).ok; } catch { return false; }
   }, 60);
-  const res = await fetch(`${vaultAddress}/v1/sys/mounts/transit`, { method: 'POST',
+  const res = await fetch(`${vaultAddress(name)}/v1/sys/mounts/transit`, { method: 'POST',
     headers: { 'X-Vault-Token': vaultToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'transit' }) });
   if (!res.ok) throw new Error(`Transit was not mounted (HTTP ${res.status})`);
 }
@@ -300,7 +305,7 @@ function appEnv(inst) {
     SECUREDOC_AI_MODEL_DIGEST: DIGEST, SECUREDOC_AI_VISION_MODEL_DIGEST: DIGEST, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false',
     // The key service (KEY_SERVICE.md). A customer gives LexaVault an AppRole login with platform-crypto-app only; the
     // throwaway development server has its root token.
-    PLATFORM_CRYPTO_VAULT_ADDRESS: vaultAddress, PLATFORM_CRYPTO_VAULT_LOGIN: 'TOKEN', PLATFORM_CRYPTO_VAULT_TOKEN: vaultToken,
+    PLATFORM_CRYPTO_VAULT_ADDRESS: vaultAddress(inst.name), PLATFORM_CRYPTO_VAULT_LOGIN: 'TOKEN', PLATFORM_CRYPTO_VAULT_TOKEN: vaultToken,
     SECUREDOC_STORAGE_LOCAL_ROOT_PATH: join(inst.root, 'storage'), PLATFORM_ERASELOG_LOCATION: join(inst.root, 'erase-log'),
     SECUREDOC_DELIVERY_TYPE: 'local', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(inst.root, 'export'),
     SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(inst.root, 'logs', 'telemetry.jsonl'),
@@ -332,7 +337,7 @@ function setupAndFirstEntity(inst) {
     '--product-roles', join(inst.pkg, 'install', 'product-roles.json'),
     '--config-out', join(inst.root, 'work', 'platform-tenant.properties'), '--run-log', join(inst.root, 'logs', 'setup-runs.log')],
   { PLATFORM_SETUP_DB_URL: dbUrl(inst.db), PLATFORM_SETUP_DB_USER: APP, PLATFORM_SETUP_DB_PASSWORD: appPassword,
-    PLATFORM_SETUP_VAULT_ADDR: vaultAddress, PLATFORM_SETUP_VAULT_TOKEN: vaultToken });
+    PLATFORM_SETUP_VAULT_ADDR: vaultAddress(inst.name), PLATFORM_SETUP_VAULT_TOKEN: vaultToken });
   const said = must('java', ['-jar', inst.jar, '--activate-first-entity', `--entity-slot=${SLOT}`, `--entity-name=${ENTITY_NAME}`,
     '--server.port=0', '--server.address=127.0.0.1', '--spring.main.banner-mode=off'], { ...appEnv(inst), SERVER_PORT: '0' },
   { quiet: true, cwd: join(inst.root, 'work') });
@@ -495,7 +500,7 @@ let first;
 let field;
 try {
   startKeycloak(); // it takes a while to start; step 1 runs meanwhile
-  startVault();
+  for (const name of Object.keys(vaultPorts)) startVault(name);
   // The AI server is up before anything starts LexaVault (the first-entity command starts it too, and its start checks the
   // AI server's models).
   await new Promise((r) => ai.listen(aiPort, '127.0.0.1', r));
@@ -503,7 +508,7 @@ try {
 
   await step('A throwaway login system (Keycloak) and key service (Vault), each from its own zip', async () => {
     await makeRealm();
-    await transit();
+    for (const name of Object.keys(vaultPorts)) await transit(name);
     return `realm ${REALM}: one person (processor and supervisor), one administrator; Transit on the key service`;
   });
 
@@ -582,7 +587,7 @@ try {
 } finally {
   await stopApp();
   endTree(keycloak);
-  endTree(vault);
+  for (const v of Object.values(vaults)) endTree(v);
   ai.close();
   summary();
   console.log(`\nRun folder: ${run} (logs, delivered files; fake values only)`);
