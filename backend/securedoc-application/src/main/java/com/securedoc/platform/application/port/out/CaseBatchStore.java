@@ -76,6 +76,21 @@ public interface CaseBatchStore {
 
     record Held(TenantId tenantId, PackageId holding, PackageId target) {}
 
+    /**
+     * The case's history: every batch with its date, source and state, and per file what it was (processed as which
+     * version, or skipped as an exact copy). Ids and outcomes only, never a file name. Empty for a case of one batch
+     * made before batches.
+     */
+    default List<HistoryBatch> history(TenantId tenantId, PackageId packageId) {
+        return List.of();
+    }
+
+    record HistoryBatch(int number, String source, Instant receivedAt, String state, boolean earlierFilesDeleted,
+                        List<HistoryFile> files) {}
+
+    /** @param documentId the document the file became, or for a skipped copy the identical one */
+    record HistoryFile(String outcome, String rule, UUID documentId, Integer version, UUID replacesDocumentId) {}
+
     /** Keeps the hash of the sender's own id for a stored document (a first drop's manifest {@code documentId}). */
     default void rememberSourceDocumentId(TenantId tenantId, UUID documentId, String sourceDocumentIdHash) {
     }

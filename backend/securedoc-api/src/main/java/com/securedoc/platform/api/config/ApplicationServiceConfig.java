@@ -542,10 +542,11 @@ public class ApplicationServiceConfig {
             UploadDocumentUseCase uploadDocumentUseCase,
             SubmitPackageUseCase submitPackageUseCase,
             com.securedoc.platform.application.port.out.PdfFileIdentityPort pdfFileIdentityPort,
-            PackageDashboardVisibilityPort packageDashboardVisibilityPort) {
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.port.out.PendingWrites pendingWrites) {
         return new com.securedoc.platform.application.intake.batch.CaseBatchIntake(caseBatchStore, packageRepository,
                 packageLifecycleRepository, uploadDocumentUseCase, submitPackageUseCase, pdfFileIdentityPort,
-                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort);
+                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
     }
 
     /** Task 0021: the watched folder's sensitivity level, set by Tenant IT. */

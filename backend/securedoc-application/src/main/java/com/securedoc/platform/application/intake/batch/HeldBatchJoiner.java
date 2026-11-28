@@ -77,8 +77,13 @@ public class HeldBatchJoiner {
 
     /** Whether a new machine intake is held for the contract's open case. */
     public void hold(TenantId tenantId, PackageId holding, PackageId target, com.securedoc.platform.domain.identity.ActorId actor) {
-        store.hold(tenantId, holding, target);
+        // Read through the case store first: the holding case may be made in this same transaction and not be written to
+        // the database yet; the read writes it, so the hold below can refer to it.
+        packages.findByIdAndTenantId(holding, tenantId)
+                .orElseThrow(() -> new IllegalStateException("The holding case is not readable"));
+        batches.pendingWrites().flush();
         visibility.hide(holding, tenantId, actor, Instant.now());
+        store.hold(tenantId, holding, target);
     }
 
     public boolean held(TenantId tenantId, PackageId holding) {

@@ -215,3 +215,25 @@ These three intakes share one create step and one "all documents received" step 
 | `LocalWatchedFolderSourceAdapterTest` (new: object entries read, plain names still work, nameless entry malformed) | 15 of 15 |
 | `WatchedFolderBatchTest`, `WatchedFolderAllOrNothingTest`, `WatchedFolderIntakeServiceRecoveryTest`, `WatchedFolderSchedulerFailureTest`, `CaseBatchIntakeTest`, `CaseBatchServiceTest` | 6, 7, 19, 4, 8, 3: all pass |
 | Postgres `JdbcCaseBatchStorePostgresTest` (new: the sender's id kept as a hash once, never on another entity's document) | 7 of 7 |
+
+## Case history, user guide, intake-paths test, and two flush bugs (same session)
+- **History endpoint** `GET /api/v1/packages/{id}/batches` (`CaseBatchHistoryController`): every batch with its date, source, state, "files of earlier batches deleted", and per file the outcome, version and the version it follows. Ids and outcomes only; only for whoever may open the case (same check as the case).
+- **Case panel** (Case File design, `CaseDrawer`): a "History" section from the second batch on, each batch in plain words ("Batch 2 · from the API · 1 new version (v2), 1 exact copy not processed"), and a **New version** mark when the latest batch brought one (`batchRules.ts`, tested in `test:vocabulary`).
+- **User guide:** business guide section 10 "More documents for the same contract"; training change log entry.
+- **Intake-paths test** (`test-tools/intake-paths`): new "One case per contract" checks: a later folder drop joins as batch 2 (copy skipped, new file processed); a drop of copies only is DUPLICATE with LV-INT-017 and no case; an API revision joins the same case (3 batches). The harness also failed to start on the integration branch: the text-model digest check (LV-AI-008) asked its stand-in AI for a digest it didn't give; the stand-in now states the default one. `INTAKE_PATHS_KEEP_DB=1` keeps its throwaway database for a diagnosis.
+- **Found by the intake-paths test, fixed:** within one request (API) the holding case and the uploaded documents were still held back by JPA when the batch tables' plain SQL referred to them. The hold was silently not written (the revision became a case of its own), then the version could not be set (LV-SYS-003). New port `PendingWrites` (JPA flush inside a running transaction) before those statements; `hold` now fails closed when nothing is written. Log line `EXTERNAL_INTAKE_CONTRACT_CASE channel=... openCase=<id or none>` (no values).
+
+| Run | Result |
+|---|---|
+| `node test-tools/intake-paths/intake-paths.mjs` | **ALL PASS**, 116 PASS lines (the three new checks among them; the no-redacted-value check passes) |
+| `CaseBatchHistoryControllerTest` (new) | 2 of 2 |
+| Postgres `JdbcCaseBatchStorePostgresTest` (new: history; changed: a hold across entities is refused, not skipped) | 8 of 8 |
+| `HeldBatchJoinerTest`, `ExternalIntakeServiceTest`, `CaseBatchIntakeTest`, `WatchedFolderBatchTest`, `FreshDatabaseStartPostgresTest` | 5, 21, 8, 6, 6 |
+| Frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`) | auth 10, vocabulary 259 (new `batchRules.test.ts`), ui-framework 19, oidc-signin 237, tablet 110; a11y: see below |
+
+## Left
+1. Scanner: the operator's "new document / replaces ..." pick at the scan.
+2. Version fields in a destination profile (profile data).
+3. "New version" on the dashboard rows and the Reports counts (batches, versions, skipped files); "Link as new version" for a possible version in Review.
+4. Page-decision reuse.
+5. A PR: after 1-3, or earlier if the owner wants what is built so far to be testable (the branch behaves as designed for every intake today).

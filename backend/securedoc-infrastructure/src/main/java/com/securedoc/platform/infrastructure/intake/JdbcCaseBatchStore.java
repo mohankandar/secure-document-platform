@@ -94,7 +94,7 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
 
     @Override
     public void hold(TenantId tenantId, PackageId holding, PackageId target) {
-        jdbc.update("""
+        int written = jdbc.update("""
                 insert into case_batch_holds (holding_package_id, tenant_id, target_package_id, created_at)
                 select h.id, h.tenant_id, t.id, clock_timestamp()
                 from document_packages h join document_packages t on t.tenant_id = h.tenant_id
@@ -102,6 +102,10 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
                 on conflict (holding_package_id) do nothing
                 """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("holding", holding.value())
                 .addValue("target", target.value()));
+        // Fail closed: a hold that is not written would let the documents become a case of their own.
+        if (written == 0 && heldFor(tenantId, holding).isEmpty()) {
+            throw new IllegalStateException("The holding case could not be held for the contract's case");
+        }
     }
 
     @Override
@@ -143,6 +147,30 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
                 where id = :doc and tenant_id = :tenant and source_document_id_hash is null
                 """, new MapSqlParameterSource("tenant", tenantId.value()).addValue("doc", documentId)
                 .addValue("hash", sourceDocumentIdHash));
+    }
+
+    @Override
+    public List<HistoryBatch> history(TenantId tenantId, PackageId packageId) {
+        java.util.Map<UUID, List<HistoryFile>> files = new java.util.HashMap<>();
+        jdbc.query("""
+                select f.batch_id, f.outcome, f.rule, f.document_id, d.version_number, d.replaces_document_id
+                from case_batch_files f left join documents d on d.id = f.document_id and d.tenant_id = f.tenant_id
+                where f.tenant_id = :tenant and f.package_id = :pkg
+                order by f.received_at, f.id
+                """, params(tenantId, packageId), rs -> {
+            String outcome = rs.getString("outcome");
+            boolean copy = "SKIPPED_IDENTICAL".equals(outcome);
+            files.computeIfAbsent(rs.getObject("batch_id", UUID.class), b -> new java.util.ArrayList<>()).add(new HistoryFile(
+                    outcome, rs.getString("rule"), rs.getObject("document_id", UUID.class),
+                    copy ? null : (Integer) rs.getObject("version_number"),
+                    copy ? null : rs.getObject("replaces_document_id", UUID.class)));
+        });
+        return jdbc.query("""
+                select id, batch_number, source, received_at, state, earlier_files_deleted from case_batches
+                where tenant_id = :tenant and package_id = :pkg order by batch_number
+                """, params(tenantId, packageId), (rs, i) -> new HistoryBatch(rs.getInt("batch_number"), rs.getString("source"),
+                rs.getTimestamp("received_at").toInstant(), rs.getString("state"), rs.getBoolean("earlier_files_deleted"),
+                List.copyOf(files.getOrDefault(rs.getObject("id", UUID.class), List.of()))));
     }
 
     @Override

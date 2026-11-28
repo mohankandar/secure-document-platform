@@ -351,6 +351,7 @@ public final class ExternalIntakeService {
         // Task 0104: a contract with an open case. Every declared file received before: "already received" (LV-INT-017).
         Optional<com.securedoc.platform.domain.document.DocumentPackage> openCase =
                 openCaseOf(principal.tenantId(), input.businessIdentifiers());
+        log.info("EXTERNAL_INTAKE_CONTRACT_CASE channel={} openCase={}", channel, openCase.map(c -> c.id().toString()).orElse("none"));
         if (openCase.isPresent() && manifest.stream().allMatch(d -> d.declaredSha256() != null)
                 && batches.receivedBefore(principal.tenantId(), openCase.get().id(),
                         manifest.stream().map(ExternalManifestDocument::declaredSha256).toList())) {

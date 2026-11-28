@@ -184,7 +184,8 @@ class JdbcCaseBatchStorePostgresTest {
 
             store.hold(tenant, PackageId.of(holding), PackageId.of(target));
             store.hold(tenant, PackageId.of(holding), PackageId.of(target));
-            store.hold(other, PackageId.of(othersCase), PackageId.of(target)); // never across entities
+            assertThrows(IllegalStateException.class, () -> store.hold(other, PackageId.of(othersCase), PackageId.of(target)),
+                    "never across entities: refused, not silently skipped");
             assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM case_batch_holds", new MapSqlParameterSource(), Integer.class));
             assertEquals(target, store.openCaseFor(tenant, record).orElseThrow().value(),
                     "the newer holding case is not the contract's open case");
@@ -305,6 +306,41 @@ class JdbcCaseBatchStorePostgresTest {
                 """, new MapSqlParameterSource("id", id).addValue("tenant", tenant.value()).addValue("status", status)
                 .addValue("record", record).addValue("actor", UUID.randomUUID()).addValue("at", at));
         return id;
+    }
+
+    /** Task 0104: the case's history: each batch in order with what every file was; ids only; never another entity's. */
+    @Test
+    void theHistoryListsEveryBatchAndWhatEachFileWas() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("cbshist")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TenantId other = TenantId.generate();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.tenant(jdbc, other);
+            JdbcCaseBatchStore store = new JdbcCaseBatchStore(jdbc);
+            UUID pkgId = pkg(jdbc, tenant, UUID.randomUUID(), "COMPLETED", "2026-11-01T10:00:00Z");
+            PackageId pkg = PackageId.of(pkgId);
+            CaseBatchStore.Batch first = store.openBatch(tenant, pkg, "WATCHED_FOLDER", Instant.parse("2026-11-01T10:00:00Z"));
+            UUID v1 = document(jdbc, tenant, pkgId, UUID.randomUUID());
+            store.recordFile(tenant, pkg, first.id(), new CaseBatchStore.ReceivedFile("a".repeat(64), 10, 1, null,
+                    Outcome.NEW_DOCUMENT, Rule.NONE, v1));
+            CaseBatchStore.Batch second = store.openBatch(tenant, pkg, "PUSH_API", Instant.parse("2026-12-01T10:00:00Z"));
+            store.markEarlierFilesDeleted(tenant, second.id());
+            store.recordFile(tenant, pkg, second.id(), new CaseBatchStore.ReceivedFile("a".repeat(64), 10, null, null,
+                    Outcome.SKIPPED_IDENTICAL, Rule.IDENTICAL, v1));
+
+            var history = store.history(tenant, pkg);
+
+            assertEquals(2, history.size());
+            assertEquals(1, history.get(0).number());
+            assertEquals("NEW_DOCUMENT", history.get(0).files().getFirst().outcome());
+            assertEquals(1, history.get(0).files().getFirst().version());
+            assertEquals("PUSH_API", history.get(1).source());
+            assertTrue(history.get(1).earlierFilesDeleted());
+            assertEquals("SKIPPED_IDENTICAL", history.get(1).files().getFirst().outcome());
+            assertNull(history.get(1).files().getFirst().version(), "a copy is no version");
+            assertTrue(store.history(other, pkg).isEmpty(), "never another entity's");
+        }
     }
 
     /** Task 0104: a first drop's manifest {@code documentId} is kept as a hash, once, and only for this entity's document. */

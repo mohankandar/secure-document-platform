@@ -114,6 +114,19 @@ public class CaseBatchIntake {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    private com.securedoc.platform.application.port.out.PendingWrites pending = com.securedoc.platform.application.port.out.PendingWrites.NONE;
+
+    /** Writes held-back case rows before the batch tables refer to them (one transaction for a whole request). */
+    public CaseBatchIntake withPendingWrites(com.securedoc.platform.application.port.out.PendingWrites pending) {
+        this.pending = Objects.requireNonNull(pending);
+        return this;
+    }
+
+    /** For the holding cases: the same writer. */
+    com.securedoc.platform.application.port.out.PendingWrites pendingWrites() {
+        return pending;
+    }
+
     /** A case hidden from the dashboard after its files were deleted shows again when its next batch joins. */
     public CaseBatchIntake withVisibility(PackageDashboardVisibilityPort visibility) {
         this.visibility = Objects.requireNonNull(visibility);
@@ -258,6 +271,7 @@ public class CaseBatchIntake {
             }
             upload.execute(UploadDocumentCommand.forNextBatch(caseId, file.fileName(), file.mimeType(), file.content(),
                     correlationId, openCase.sensitivityLevel(), DocumentId.of(decision.newDocumentId())), principal);
+            pending.flush();
             store.setVersion(tenant, decision.newDocumentId(), batch.id(), r, identities.get(i).pdfIdHash(),
                     identities.get(i).xmpDocumentIdHash(), arrival.sourceDocumentId());
             store.recordFile(tenant, caseId, batch.id(), new CaseBatchStore.ReceivedFile(arrival.sha256(),
