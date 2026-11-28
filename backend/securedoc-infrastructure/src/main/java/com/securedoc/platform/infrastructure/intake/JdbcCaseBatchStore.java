@@ -85,6 +85,12 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     @Override
+    public void forgetContracts(TenantId tenantId, PackageId packageId) {
+        jdbc.update("delete from case_contract_keys where tenant_id = :tenant and package_id = :pkg",
+                params(tenantId, packageId));
+    }
+
+    @Override
     public List<String> contractKeysOf(TenantId tenantId, PackageId packageId) {
         return jdbc.queryForList("""
                 select key_fingerprint from case_contract_keys where tenant_id = :tenant and package_id = :pkg

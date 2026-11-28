@@ -29,6 +29,8 @@ public record UpdateBusinessIdentifiersRequest(List<Item> identifiers) {
             String minValue,
             String maxValue,
             /* Task 0113 (U10): display names of the allowed values, by code; a value without one shows its code. */
-            java.util.Map<String, String> allowedValueNames
+            java.util.Map<String, String> allowedValueNames,
+            /* Task 0107: "not printed in documents" (the check before export skips it). Null keeps the stored setting. */
+            Boolean notPrintedInDocuments
     ) {}
 }

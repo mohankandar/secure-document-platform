@@ -359,3 +359,18 @@ export function useCaseBatches(packageId: string | undefined) {
     () => checked(`GET /packages/${packageId}/batches`, apiClient.getCaseBatches(packageId as string), isArrayOf(isRecord)),
     { refreshInterval: 15000 });
 }
+
+/** Task 0107: the cases whose case-field check waits for a person (counted in Review). */
+export function useHeldFieldChecks(enabled: boolean) {
+  return useSWR(enabled ? 'field-checks-held' : null,
+    () => checked<string[]>('GET /case-field-checks/held', apiClient.listHeldFieldChecks(), isArrayOf((v) => typeof v === 'string')),
+    { refreshInterval: 10000 });
+}
+
+/** Task 0107: one case's field check, read again from its documents when shown. */
+export function useFieldCheck(packageId: string | undefined) {
+  return useSWR(packageId ? ['field-check', packageId] : null,
+    () => checked(`GET /packages/${packageId}/case-field-check`, apiClient.getFieldCheck(packageId as string),
+      (v) => isRecord(v) && Array.isArray(v.fields) && Array.isArray(v.documents)),
+    { revalidateOnFocus: false });
+}

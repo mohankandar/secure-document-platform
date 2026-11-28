@@ -18,6 +18,10 @@ public enum AuditAction {
     PACKAGE_CANCELLED,
     PACKAGE_FINAL_APPROVAL_REQUIRED,
     PACKAGE_FINAL_APPROVED,
+    /** Task 0107: the case-field check before export (field keys and outcomes only, never a value). */
+    CASE_FIELD_CHECK_CLEAR,
+    CASE_FIELD_CHECK_HELD,
+    CASE_FIELD_CHECK_DECIDED,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,
