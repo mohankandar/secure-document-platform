@@ -710,6 +710,102 @@ class ExternalIntakeServiceTest {
         assertEquals(PackageType.SCANNER_INTAKE, h.creates.get(0).packageType());
     }
 
+
+    /**
+     * Task 0104: a new revision for a contract with an open case. Every declared file received before: refused as
+     * "already received" (LV-INT-017), nothing made. Something new: its documents are received into a holding case,
+     * hidden from the dashboard, that joins the contract's case once all have arrived.
+     */
+    @Test
+    void aRevisionForAContractWithAnOpenCaseIsHeldOrRefusedWhenEveryFileWasReceivedBefore() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-09-01T00:00:00Z"));
+        TenantId tenant = TenantId.generate();
+        ActorId actor = ActorId.generate();
+        AuthenticatedPrincipal principal = AuthenticatedPrincipal.of(actor, tenant, "los-client", Set.of());
+        AuditService auditService = new AuditService(r -> { });
+        FakeConnectionRepository connections = new FakeConnectionRepository();
+        connections.save(IntegrationConnection.create(tenant, "LOS", null,
+                IntegrationPurpose.INGESTION_SOURCE, IntegrationDirection.INBOUND, IntegrationProviderType.PUSH_API,
+                IntegrationAuthenticationType.JWT, "los-client", null, null, null, 60, 2, 24,
+                10, 10_000_000L, 100, IntegrationAcknowledgementMode.NONE, true, clock.instant()));
+        IntegrationConnectionService connectionService = new IntegrationConnectionService(connections, auditService);
+        FakeExternalIntakeRepository intakes = new FakeExternalIntakeRepository();
+        FakePackageRepository packages = new FakePackageRepository();
+        List<PackageId> made = new ArrayList<>();
+        CreatePackageUseCase create = (command, p) -> {
+            DocumentPackage pkg = DocumentPackage.create(p.tenantId(), command.packageType(), p.actorId(), PackageMetadata.of(command.metadata()));
+            packages.save(pkg);
+            made.add(pkg.id());
+            return CreatePackageResult.of(pkg.id(), BusinessRecordId.generate(), pkg.status(), pkg.createdAt());
+        };
+        UploadDocumentUseCase upload = (command, p) -> { throw new AssertionError("upload not expected"); };
+        SubmitPackageUseCase submit = (command, p) -> { throw new AssertionError("submit not expected"); };
+        PackageProcessingDispatcher dispatcher = command -> { throw new AssertionError("dispatch not expected"); };
+        ExternalIntakeMaintenanceService maintenance = new ExternalIntakeMaintenanceService(intakes, packages,
+                new EmptyArtifactRepository(),
+                new com.securedoc.platform.application.port.out.DirectErasure(new EmptyArtifactRepository(), new NoopStorage()), auditService, clock);
+        ExternalIntakeService service = new ExternalIntakeService(connectionService, intakes, packages, create, upload,
+                submit, dispatcher, input -> Checksum.sha256("a".repeat(64)), input -> new PdfIntakeValidationPort.PdfInfo(1),
+                auditService, maintenance, clock);
+
+        DocumentPackage contractCase = DocumentPackage.reconstitute(PackageId.generate(), tenant, PackageType.API_SUBMISSION,
+                BusinessRecordId.generate(), "fp", "SRC-1", actor, Instant.now(), PackageStatus.COMPLETED,
+                PackageMetadata.empty(), new ArrayList<>(), Instant.now());
+        packages.save(contractCase);
+        String received = "b".repeat(64);
+        UUID receivedDoc = UUID.randomUUID();
+        Map<PackageId, PackageId> holds = new HashMap<>();
+        List<PackageId> hidden = new ArrayList<>();
+        com.securedoc.platform.application.port.out.CaseBatchStore store = new com.securedoc.platform.application.port.out.CaseBatchStore() {
+            @Override public List<com.securedoc.platform.domain.document.version.DocumentVersionRecognition.Known> knownVersions(TenantId t, PackageId p) {
+                return List.of(new com.securedoc.platform.domain.document.version.DocumentVersionRecognition.Known(
+                        receivedDoc, receivedDoc, 1, received, 5, null, null, null, null));
+            }
+            @Override public Optional<PackageId> openCaseFor(TenantId t, UUID r) { return Optional.of(contractCase.id()); }
+            @Override public Batch openBatch(TenantId t, PackageId p, String s, Instant at) { throw new AssertionError(); }
+            @Override public Optional<BatchState> latestBatch(TenantId t, PackageId p) { return Optional.empty(); }
+            @Override public Set<String> recordedFiles(TenantId t, UUID b) { return Set.of(); }
+            @Override public void markNothingNew(TenantId t, UUID b) { }
+            @Override public void recordFile(TenantId t, PackageId p, UUID b, ReceivedFile f) { throw new AssertionError(); }
+            @Override public void setVersion(TenantId t, UUID d, UUID b,
+                                             com.securedoc.platform.domain.document.version.DocumentVersionRecognition.Result r,
+                                             String pdf, String xmp, String src) { throw new AssertionError(); }
+            @Override public void hold(TenantId t, PackageId holding, PackageId target) { holds.put(holding, target); }
+        };
+        PackageDashboardVisibilityPort visibility = new PackageDashboardVisibilityPort() {
+            @Override public void hide(PackageId p, TenantId t, ActorId a, Instant at) { hidden.add(p); }
+        };
+        var lifecycles = new com.securedoc.platform.application.port.out.PackageLifecycleRepository() {
+            @Override public Optional<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findByPackageIdAndTenantId(PackageId p, TenantId t) { return Optional.empty(); }
+            @Override public void save(com.securedoc.platform.domain.lifecycle.PackageLifecycle l) { }
+            @Override public List<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findDueRedactedPurge(Instant now, int limit) { return List.of(); }
+            @Override public List<com.securedoc.platform.domain.lifecycle.PackageLifecycle> findDueFinalPurge(Instant now, int limit) { return List.of(); }
+        };
+        var batches = new com.securedoc.platform.application.intake.batch.CaseBatchIntake(store, packages, lifecycles,
+                upload, submit, in -> com.securedoc.platform.application.port.out.PdfFileIdentityPort.PdfIdentity.NONE, clock);
+        var joiner = new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(store, batches, packages,
+                new EmptyArtifactRepository(), new NoopStorage(),
+                new com.securedoc.platform.application.port.out.DirectErasure(new EmptyArtifactRepository(), new NoopStorage()),
+                visibility, dispatcher);
+        service.withBatches(batches, joiner, (t, fields) -> UUID.randomUUID(), (t, fields) -> List.of());
+
+        var copies = assertThrows(com.securedoc.platform.application.exception.IntakeValidationException.class,
+                () -> service.createPushIntake(new PushIntakeCreateInput("SRC-1", "2", Map.of("contractNumber", "C-1"),
+                        Map.of(), List.of(new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received))),
+                        principal, CorrelationId.generate()));
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.DUPLICATE_INTAKE, copies.rejectionCode(),
+                "answered LV-INT-017, already received");
+        assertTrue(made.isEmpty(), "nothing made");
+
+        ExternalIntakeSnapshot next = service.createPushIntake(new PushIntakeCreateInput("SRC-1", "3",
+                        Map.of("contractNumber", "C-1"), Map.of(), List.of(
+                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received),
+                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-2", "two.pdf", "c".repeat(64)))),
+                principal, CorrelationId.generate());
+        PackageId holding = PackageId.of(next.packageId());
+        assertEquals(contractCase.id(), holds.get(holding), "held for the contract's case");
+        assertEquals(List.of(holding), hidden, "the holding case is not shown on the dashboard");
+    }
     private static final class MutableClock extends Clock {
         private Instant instant;
         MutableClock(Instant instant) { this.instant = instant; }

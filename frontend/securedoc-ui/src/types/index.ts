@@ -1273,6 +1273,26 @@ export interface ApprovalAnswer { state: string; action: string | null; caseId: 
 
 export interface EntityChangeAnswer { done: boolean; code: string; message: string; whatToDo: string | null }
 
+/** Task 0104: one batch of a case's history. Ids and outcomes only, never a file name. */
+export interface CaseBatchFile {
+  outcome: 'NEW_DOCUMENT' | 'NEW_VERSION' | 'POSSIBLE_VERSION' | 'SKIPPED_IDENTICAL' | string;
+  rule: string;
+  documentId: string | null;
+  version: number | null;
+  replacesDocumentId: string | null;
+}
+
+export interface CaseBatch {
+  number: number;
+  source: string;
+  receivedAt: string;
+  state: string;
+  earlierFilesDeleted: boolean;
+  processed: number;
+  skipped: number;
+  files: CaseBatchFile[];
+}
+
 /** Task 0108: the entity's Cases-page settings (Business Admin). */
 export interface CasePageSettings {
   waitAmberMinutes: number;

@@ -42,5 +42,40 @@ class LocalFolderDeliveryAdapterTest {
         Path delivered = root.resolve(tenant.value().toString()).resolve(packageId.value().toString())
                 .resolve("cycle-1").resolve(documentId.value().toString()).resolve("MARKER-borrower-name.pdf");
         assertArrayEquals(body, Files.readAllBytes(delivered));
+        assertFalse(Files.exists(delivered.getParent().getParent().resolve("versions.json")),
+                "a case of one batch: the folder is exactly as before");
+    }
+
+    /**
+     * Task 0104: the cycle folder of a later batch holds {@code versions.json}: per document its lineage, version and
+     * the version it follows; ids only, never a name. The same delivery again is recognised as already published.
+     */
+    @Test
+    void aLaterBatchSaysWhichVersionEachDocumentIsAndWhichOneItFollows(@TempDir Path root) throws Exception {
+        LocalDeliveryProperties properties = new LocalDeliveryProperties();
+        properties.setOutputPath(root.toString());
+        LocalFolderDeliveryAdapter adapter = new LocalFolderDeliveryAdapter(properties);
+        TenantId tenant = TenantId.generate();
+        PackageId packageId = PackageId.generate();
+        DocumentId v2 = DocumentId.generate();
+        java.util.UUID lineage = java.util.UUID.randomUUID();
+        byte[] body = "PDF v2".getBytes(StandardCharsets.UTF_8);
+        DeliveryPort.DeliveryItem item = new DeliveryPort.DeliveryItem(v2, "doc-1", "MARKER-contract.pdf",
+                () -> new ByteArrayInputStream(body), body.length, "application/pdf", null, null);
+        var context = new DeliveryPort.DeliveryContext(null, null, List.of(), List.of(
+                new com.securedoc.platform.application.port.out.CaseBatchScope.Version(v2.value(), lineage, 2, lineage)));
+        DeliveryPort.DeliveryBatch batch = new DeliveryPort.DeliveryBatch(tenant, packageId, 2, "sub-2", null, Map.of(),
+                Map.of(), List.of(item), null, null, null, context);
+
+        adapter.deliverBatch(batch);
+
+        Path cycle = root.resolve(tenant.value().toString()).resolve(packageId.value().toString()).resolve("cycle-2");
+        String versions = Files.readString(cycle.resolve("versions.json"));
+        assertEquals("{\"documents\":[{\"documentId\":\"" + v2.value() + "\",\"lineageId\":\"" + lineage
+                + "\",\"version\":2,\"replacesDocumentId\":\"" + lineage + "\"}]}\n", versions);
+        assertFalse(versions.contains("MARKER"));
+        assertArrayEquals(body, Files.readAllBytes(cycle.resolve(v2.value().toString()).resolve("MARKER-contract.pdf")));
+
+        assertTrue(adapter.deliverBatch(batch).alreadyReceived(), "the same delivery again: already published");
     }
 }

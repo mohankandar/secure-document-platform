@@ -21,7 +21,7 @@ public final class DocumentPackage {
     private final PackageId id;
     private final TenantId tenantId;
     private final PackageType packageType;
-    private final BusinessRecordId businessRecordId;
+    private BusinessRecordId businessRecordId;
     private final String intakeFingerprint;
     private final String sourceReference;
     private final ActorId submittedBy;
@@ -203,6 +203,61 @@ public final class DocumentPackage {
             throw new IllegalStateException("Cannot resume final approval package in status: " + status);
         }
         status = PackageStatus.PROCESSING;
+        updatedAt = Instant.now();
+    }
+
+    /**
+     * Task 0104: the case can take further batches of its contract: any case not rejected and not cancelled (a batch for
+     * a rejected case makes a new case; an erased case is gone).
+     */
+    public boolean isOpenForBatches() {
+        return status != PackageStatus.REJECTED && status != PackageStatus.CANCELLED;
+    }
+
+    /**
+     * Task 0104: the case can start its next batch now: only between batches, once the batch before is delivered. A
+     * batch arriving while one is processing or in Review waits; it is never refused or merged into the running one.
+     */
+    public boolean takesNextBatchNow() {
+        return status == PackageStatus.COMPLETED;
+    }
+
+    /**
+     * Task 0104 (owner 2026-11-28): the case of a contract whose earlier case-field values were erased takes the record its
+     * joining batch's values were stored in, so it shows and delivers them. Only between batches.
+     */
+    public void relinkBusinessRecord(BusinessRecordId record) {
+        Objects.requireNonNull(record, "record");
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        businessRecordId = record;
+        updatedAt = Instant.now();
+    }
+
+    /** Task 0104: adds a document (a new document or a new version) of the next batch to a delivered case. */
+    public void addBatchDocument(Document document) {
+        Objects.requireNonNull(document, "Document must not be null");
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        documents.add(document);
+        updatedAt = Instant.now();
+    }
+
+    /** Task 0104: the next batch goes to processing; only with something new in it (a skipped copy is not processed). */
+    public void submitNextBatch() {
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        if (documents.stream().noneMatch(d -> d.status() == DocumentStatus.UPLOADED)) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The batch has no new document to process");
+        }
+        status = PackageStatus.SUBMITTED;
         updatedAt = Instant.now();
     }
 

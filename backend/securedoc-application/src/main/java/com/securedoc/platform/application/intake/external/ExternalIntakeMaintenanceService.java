@@ -105,6 +105,46 @@ public final class ExternalIntakeMaintenanceService {
         return true;
     }
 
+    private com.securedoc.platform.application.intake.batch.HeldBatchJoiner held;
+
+    /** Task 0104: also joins the held machine intakes whose contract's case was busy, once it is free. */
+    public ExternalIntakeMaintenanceService withHeldBatches(com.securedoc.platform.application.intake.batch.HeldBatchJoiner held) {
+        this.held = Objects.requireNonNull(held);
+        return this;
+    }
+
+    /**
+     * Task 0104: held intakes whose documents have all arrived and whose contract's case was busy join it now, if it is
+     * free. Each one on its own: a failure leaves it waiting for the next pass.
+     *
+     * @return how many joined (or were refused as all received before, or became the contract's own case)
+     */
+    public int joinWaiting(int limit, ActorId actorId, CorrelationId correlationId) {
+        if (held == null) return 0;
+        int done = 0;
+        for (var waiting : held.waiting(limit)) {
+            try {
+                var intake = externalIntakeRepository.findByTenantIdAndPackageId(waiting.tenantId(), waiting.holding());
+                if (intake.isEmpty()) continue;
+                java.util.Map<com.securedoc.platform.domain.identity.DocumentId, String> sourceIds = new java.util.HashMap<>();
+                intake.get().documents().stream().filter(d -> d.received())
+                        .forEach(d -> sourceIds.put(d.receivedDocumentId(), d.externalSourceDocumentId()));
+                var principal = com.securedoc.platform.application.context.AuthenticatedPrincipal.of(actorId,
+                        waiting.tenantId(), "case-batch-join", java.util.Set.of("PLATFORM_OPERATIONS_ADMIN"));
+                var outcome = held.complete(principal, waiting.holding(), intake.get().channel().name(), sourceIds,
+                        correlationId);
+                if (outcome != com.securedoc.platform.application.intake.batch.HeldBatchJoiner.Outcome.WAITING) done++;
+            } catch (RuntimeException e) {
+                auditService.recordFailure(waiting.tenantId(), actorId, AuditAction.EXTERNAL_INTAKE_ACCEPTED,
+                        "ExternalIntake", waiting.holding().toString(), correlationId,
+                        "Held documents could not join the contract's case yet; retried later: "
+                                + com.securedoc.platform.application.error.LvErrorCodes.auditDetail(
+                                com.securedoc.platform.domain.error.LvErrorCode.SYS_007, e.getClass().getSimpleName(), null));
+            }
+        }
+        return done;
+    }
+
     /** Expires due intakes and retries cleanup for already-expired intakes whose prior cleanup failed. */
     public MaintenanceResult maintainDue(int limit, ActorId actorId, CorrelationId correlationId) {
         int expired = 0;
@@ -119,6 +159,7 @@ public final class ExternalIntakeMaintenanceService {
         for (ExternalIntake intake : externalIntakeRepository.findExpiredCleanupPending(limit)) {
             if (intake.cleanupCompletedAt() == null && attemptCleanup(intake, actorId, correlationId)) cleaned++;
         }
+        joinWaiting(limit, actorId, correlationId);
         return new MaintenanceResult(expired, cleaned);
     }
 
