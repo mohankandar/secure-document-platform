@@ -78,7 +78,9 @@ const toRequest = (list: BusinessAdminIdentifierDraft[]) => list.map((i) => ({
 }));
 
 /** The field's rule spelled out (U007): "Letters and numbers · 6–12 characters · saved in capitals · spaces and dashes removed". */
-const rule = (i: BusinessAdminIdentifierDraft) => fieldRule(i);
+// Task 0107: a field the check before export skips says so on its line.
+const rule = (i: BusinessAdminIdentifierDraft) => fieldRule(i)
+  + (i.validationType === 'DROPDOWN' || i.notPrintedInDocuments ? ' · not checked in documents' : '');
 
 function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply, onRemove, onClose }: {
   value: BusinessAdminIdentifierDraft; isNew: boolean; canRemove: boolean; sensitiveAvailable: boolean;
@@ -118,6 +120,10 @@ function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply
           <Toggle label="Takes several values" checked={!!d.multiValue} disabled={locked || d.primary} onChange={(multiValue) => set({ multiValue })} hint="For example two borrowers. Up to 50." />
           <Toggle label="Shown" checked={d.displayable} disabled={d.primary} onChange={(displayable) => set({ displayable })} hint="Can appear on Cases and in the case panel." />
           <Toggle label="AI fills in" checked={d.extractable} onChange={(extractable) => set({ extractable })} hint="When the AI is on, it may suggest this value from the document for staff to confirm." />
+          {/* Task 0107: before export, LexaVault checks the documents show this value. A list code is never printed. */}
+          <Toggle label="Printed in documents" checked={d.validationType !== 'DROPDOWN' && !d.notPrintedInDocuments} disabled={d.validationType === 'DROPDOWN'}
+            onChange={(on) => set({ notPrintedInDocuments: !on })}
+            hint={d.validationType === 'DROPDOWN' ? 'A list code is never printed in documents: it is not checked.' : 'Before export, LexaVault checks that the documents show this value and asks a person when they do not. Switch off for a value that is never printed (a code, a status).'} />
         </fieldset>
         <fieldset className="cf-ad-fieldset">
           <legend>Rule</legend>

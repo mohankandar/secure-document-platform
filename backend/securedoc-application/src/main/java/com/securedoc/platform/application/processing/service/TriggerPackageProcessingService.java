@@ -64,6 +64,7 @@ public final class TriggerPackageProcessingService {
     private final AuditService auditService;
     private final ProcessingIncidentService processingIncidentService;
     private final ExportJobScheduler exportJobScheduler;
+    private final CaseFieldGate caseFieldGate;
 
     public TriggerPackageProcessingService(PackageRepository packageRepository,
                                            DocumentRepository documentRepository,
@@ -75,6 +76,23 @@ public final class TriggerPackageProcessingService {
                                            AuditService auditService,
                                            ProcessingIncidentService processingIncidentService,
                                            ExportJobScheduler exportJobScheduler) {
+        this(packageRepository, documentRepository, findingRepository, artifactRepository, processingLockPort,
+                lifecycleService, documentIntelligenceExecutionService, auditService, processingIncidentService,
+                exportJobScheduler, CaseFieldGate.NONE);
+    }
+
+    /** Task 0107: with the case-field check before export. */
+    public TriggerPackageProcessingService(PackageRepository packageRepository,
+                                           DocumentRepository documentRepository,
+                                           FindingRepository findingRepository,
+                                           ArtifactRepository artifactRepository,
+                                           ProcessingLockPort processingLockPort,
+                                           PackageLifecycleService lifecycleService,
+                                           DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
+                                           AuditService auditService,
+                                           ProcessingIncidentService processingIncidentService,
+                                           ExportJobScheduler exportJobScheduler,
+                                           CaseFieldGate caseFieldGate) {
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.findingRepository = Objects.requireNonNull(findingRepository);
@@ -85,6 +103,7 @@ public final class TriggerPackageProcessingService {
         this.auditService = Objects.requireNonNull(auditService);
         this.processingIncidentService = Objects.requireNonNull(processingIncidentService);
         this.exportJobScheduler = Objects.requireNonNull(exportJobScheduler);
+        this.caseFieldGate = Objects.requireNonNull(caseFieldGate);
     }
 
     void ensureDocumentIntelligenceSnapshot(TriggerPackageProcessingCommand command) {
@@ -223,6 +242,20 @@ public final class TriggerPackageProcessingService {
         boolean allProcessed = documents.stream()
                 .allMatch(document -> document.status() == DocumentStatus.PROCESSED);
         if (!allProcessed) {
+            return;
+        }
+
+        // Task 0107: the last gate. Entered case fields that disagree with the documents wait in Review for a person; the
+        // case is never exported meanwhile.
+        if (!caseFieldGate.mayGoOn(pkg, correlationId)) {
+            if (pkg.status() == PackageStatus.PROCESSING) {
+                pkg.completeProcessing(); // PROCESSING -> PENDING_REVIEW: the case-field check needs a person
+                packageRepository.save(pkg);
+                auditService.recordSuccess(
+                        tenantId, SYSTEM_ACTOR, AuditAction.PACKAGE_PROCESSING_COMPLETED,
+                        "DocumentPackage", packageId.toString(), correlationId,
+                        "Package processing paused: case field check needs a person");
+            }
             return;
         }
 

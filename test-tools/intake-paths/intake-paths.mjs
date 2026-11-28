@@ -113,13 +113,34 @@ const form = (bytes, name, type, fields = {}) => {
   return f;
 };
 
+/**
+ * Task 0107: before export every case field is looked for in the case's documents. These made-up documents never print
+ * the made-up numbers, so the check holds each case in Review; the stand-in reviewer keeps it as entered, with a reason,
+ * and the case goes on. Returns the case's status. `fieldChecks` counts the held checks and the ones kept.
+ */
+const fieldChecks = { held: 0, kept: 0, refused: [] };
+const keptCases = new Set();
+async function statusOf(packageId) {
+  const status = (await must('GET', `/api/v1/packages/${packageId}`)).status;
+  if (status !== 'PENDING_REVIEW') return status;
+  const check = await call('GET', `/api/v1/packages/${packageId}/case-field-check`);
+  const batch = `${packageId}:${check.json?.batchNumber}`;
+  if (check.status !== 200 || check.json?.state !== 'HELD' || keptCases.has(batch)) return status;
+  keptCases.add(batch);
+  fieldChecks.held++;
+  const r = await call('POST', `/api/v1/packages/${packageId}/case-field-check/decision`,
+    { body: { choice: 'KEEP', reason: 'intake-paths: kept as entered (stand-in reviewer)' } });
+  if (r.status < 300) fieldChecks.kept++; else fieldChecks.refused.push(r.code ?? `HTTP ${r.status}`);
+  return (await must('GET', `/api/v1/packages/${packageId}`)).status;
+}
+
 /** Processed: exported. Names the entity: it is stored under this entity (by name), and no other entity can open it. */
 async function follow(path, packageId) {
   await attempt(path, 'Processed', async () => {
     let status;
     try {
       await until('the case to be exported', async () => {
-        status = (await must('GET', `/api/v1/packages/${packageId}`)).status;
+        status = await statusOf(packageId);
         return ['COMPLETED', 'FAILED', 'REJECTED', 'PENDING_REVIEW', 'PENDING_FINAL_APPROVAL', 'CANCELLED'].includes(status);
       }, 180);
     } catch { /* the status is the result */ }
@@ -487,7 +508,7 @@ async function api() {
     const address = await upload(packageId, bytes, 'locked.pdf', 'application/pdf', {}, '?password=not-a-secret');
     const right = await upload(packageId, bytes, 'locked.pdf', 'application/pdf', { password: pdfPassword });
     const got = [none.code, wrong.code, address.code, right.status];
-    const done = right.status === 201 && await until('the decrypted case to be exported', async () => (await must('GET', `/api/v1/packages/${packageId}`)).status === 'COMPLETED', 180);
+    const done = right.status === 201 && await until('the decrypted case to be exported', async () => (await statusOf(packageId)) === 'COMPLETED', 180);
     result(path, 'Password-protected', got.join() === 'LV-INT-008,LV-INT-036,LV-INT-037,201' && done === true,
       `none ${none.code}, wrong ${wrong.code}, in the address ${address.code}, right ${right.status === 201 ? 'ACCEPTED and exported' : `HTTP ${right.status}`}`);
   });
@@ -513,7 +534,7 @@ async function batches() {
     return name;
   };
   const completed = (packageId, documents) => until(`the case to be exported with ${documents} documents`, async () =>
-    (await must('GET', `/api/v1/packages/${packageId}`)).status === 'COMPLETED'
+    (await statusOf(packageId)) === 'COMPLETED'
       && Number(sql(`select count(*) from documents where package_id = '${packageId}'`)) === documents, 180);
   const first = fresh(doc.good);
   const second = fresh(doc.good);
@@ -683,6 +704,9 @@ try {
   for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, scanner, api, batches, folderOfAnUnknownEntity, serverFull]) {
     try { await part(); } catch (e) { also(`${part.name} did not finish`, false, e.message); }
   }
+  also('Case field check (0107): every way in holds a case whose documents do not show its numbers; kept as entered, it goes on',
+    fieldChecks.held > 0 && fieldChecks.kept === fieldChecks.held,
+    `held ${fieldChecks.held}, kept ${fieldChecks.kept}${fieldChecks.refused.length ? `, refused ${fieldChecks.refused.join(' ')}` : ''}`);
   await noRedactedValue(dumpBefore, dump());
 } catch (e) {
   stoppedEarly = true;

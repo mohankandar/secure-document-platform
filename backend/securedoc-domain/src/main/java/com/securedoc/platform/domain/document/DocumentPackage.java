@@ -236,6 +236,20 @@ public final class DocumentPackage {
         updatedAt = Instant.now();
     }
 
+    /**
+     * Task 0107: in Review, a person corrected the case's key field values (the case-field check before export): the case
+     * takes the record of the corrected contract. Only while the case waits in Review.
+     */
+    public void correctBusinessRecord(BusinessRecordId record) {
+        Objects.requireNonNull(record, "record");
+        if (status != PackageStatus.PENDING_REVIEW && status != PackageStatus.IN_REVIEW) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002,
+                    "The case fields are corrected only while the case is in Review, not in status: " + status);
+        }
+        businessRecordId = record;
+        updatedAt = Instant.now();
+    }
+
     /** Task 0104: adds a document (a new document or a new version) of the next batch to a delivered case. */
     public void addBatchDocument(Document document) {
         Objects.requireNonNull(document, "Document must not be null");
