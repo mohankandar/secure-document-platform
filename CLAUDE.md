@@ -32,6 +32,7 @@ Related repositories on this machine:
 **Branches**
 - One branch per piece of work, taken from `feature/lexavault-r1b-tenant-identity`.
 - Do not commit to `main`. Do not push, merge or rewrite history unless the owner says so in the session.
+- `next` (task 0123) collects each wave's finished tasks (`docs/process/WAVE-MERGE.md`). It has no branch protection, but **no session ever force-pushes `next`** or rewrites its history.
 
 **Frozen areas.** Change these only for a demonstrated regression, and ask first:
 - V1 document processing behaviour.
