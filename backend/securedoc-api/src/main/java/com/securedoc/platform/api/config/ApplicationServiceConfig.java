@@ -1338,11 +1338,14 @@ public class ApplicationServiceConfig {
             DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
-            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue) {
+            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheck) {
         // Task 0121: the case-level steps the staged pipeline shares; there is no inline run any more.
+        // Task 0107: with the case-field check before export.
         return new TriggerPackageProcessingService(packageRepository, documentRepository,
                 findingRepository, artifactRepository, processingLockPort, packageLifecycleService,
-                documentIntelligenceExecutionService, auditService, processingIncidentService, exportJobQueue);
+                documentIntelligenceExecutionService, auditService, processingIncidentService, exportJobQueue,
+                caseFieldCheck);
     }
 
     /**

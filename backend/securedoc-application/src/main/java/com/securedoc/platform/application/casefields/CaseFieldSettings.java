@@ -38,6 +38,8 @@ import java.util.UUID;
 public final class CaseFieldSettings {
     /** The app's own setting of a field, attached by its key. */
     public static final String EXTRACTABLE = "extractable";
+    /** Task 0107: the admin marked the field "not printed in documents": the check before export skips it. */
+    public static final String NOT_PRINTED = "not-printed-in-documents";
     static final int MAX_LABEL = 128;
     static final int MAX_KEY = 64;
 
@@ -123,6 +125,11 @@ public final class CaseFieldSettings {
 
     public boolean sensitiveAvailable() {
         return sensitiveAvailable;
+    }
+
+    /** Task 0107: true when the admin marked the field "not printed in documents". */
+    public boolean notPrinted(TenantId tenantId, FieldDefinition definition) {
+        return "true".equals(definitions.extensions(CaseFieldService.scope(tenantId), definition.key()).get(NOT_PRINTED));
     }
 
     private boolean extractable(FieldScope scope, FieldDefinition definition) {
