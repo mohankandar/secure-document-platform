@@ -16,8 +16,12 @@
 param([string] $Ref = 'next')
 $ErrorActionPreference = 'Stop'
 
+# gh writes progress to stderr ("Created workflow_dispatch event ..."). Windows PowerShell 5.1 turns a native command's
+# stderr into error records when the output is redirected, and 'Stop' would end the script on them: only the exit code counts.
 function Invoke-Gh {
-    $output = & gh @args
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $output = & gh @args 2>$null } finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed (exit $LASTEXITCODE)" }
     return $output
 }
@@ -51,7 +55,7 @@ Write-Host "ci-passed: $result (run $runId, $Ref at $head)"
 $failed = @($run.jobs | Where-Object { $_.conclusion -and $_.conclusion -ne 'success' -and $_.conclusion -ne 'skipped' -and $_.name -ne 'ci-passed' })
 foreach ($job in $failed) {
     Write-Host "Failed job: $($job.name) ($($job.conclusion))"
-    $log = & gh run view $runId --job $job.databaseId --log 2>$null
+    $log = Invoke-Gh run view $runId --job $job.databaseId --log
     $log | Select-String -Pattern '<<< (FAILURE|ERROR)!|✘|##\[error\]' | Select-Object -First 20 |
         ForEach-Object { Write-Host "  $(($_.Line -split "`t")[-1].Trim())" }
 }
