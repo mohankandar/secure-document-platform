@@ -16,3 +16,8 @@ Status: DONE when this PR is merged on green. Branch `feature/0123-wave-ci`, fro
 
 ## Rules
 Small change (QUEUE.md rule 9). No product change, so no TO-TEST entry. "For the owner": the wave rule is live. No other product's name or behaviour in code.
+
+## Addendum: wave → round (owner 2026-11-28 16:58, 17:10; round 2, B)
+- `docs/process/WAVE-MERGE.md` replaced by `docs/process/ROUND-PROCESS.md`. There is no separate CI run on `next`: the round pull request's run is the round's only CI. B owns it, and B fixes only its own code (a red test goes to the owning session's queue file).
+- `scripts/ci/Run-WaveCi.ps1` and `.sh` deleted (no longer used), with every reference: `ci.yml` comment, `docs/install/ci.md`, CLAUDE.md (wave → round). `workflow_dispatch` stays in `ci.yml` for a run on demand (0126 keeps it).
+- No code change beyond the two deleted scripts, so no test run is needed (rule 9); `git grep` finds no reference to them outside `docs/work`.
