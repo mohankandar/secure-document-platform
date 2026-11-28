@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0104 (owner approved: migrations 08x): one case per contract, arriving in batches, with document versions
+        (docs/design/CASE_VERSIONS.md, section 2).
+        - case_batches: one arrival into a case.
+        - case_batch_files: every file of every batch, kept for the life of the case (also after its original is purged),
+          so a file arriving months later is still compared against every version ever received. A SHA-256 of the
+          bytes and a hash of the name only: never a name or a value.
+        - documents: the version columns. Hashes only.
+        Every existing case becomes batch 1 of itself, and each of its documents version 1 of its own lineage.
+
+        Included after 087 in the master changelog, not at its end, so the roll-back tests that count change sets from
+        the end need no new count.
+    -->
+    <changeSet id="094-01-case-batches" author="lexavault">
+        <createTable tableName="case_batches">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="package_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="batch_number" type="INT"><constraints nullable="false"/></column>
+            <column name="source" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="received_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="export_cycle" type="INT"/>
+            <column name="state" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="earlier_files_deleted" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="case_batches" columnNames="package_id, batch_number" constraintName="uq_case_batches_number"/>
+        <createIndex tableName="case_batches" indexName="idx_case_batches_tenant_package">
+            <column name="tenant_id"/><column name="package_id"/>
+        </createIndex>
+        <sql>ALTER TABLE case_batches ADD CONSTRAINT ck_case_batches_number CHECK (batch_number >= 1)</sql>
+        <rollback>
+            <dropTable tableName="case_batches"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="094-02-case-batch-files" author="lexavault">
+        <createTable tableName="case_batch_files">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="package_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="batch_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="sha256" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="size_bytes" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="page_count" type="INT"/>
+            <column name="name_hash" type="VARCHAR(64)"/>
+            <column name="outcome" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="rule" type="VARCHAR(24)"><constraints nullable="false"/></column>
+            <column name="document_id" type="UUID"/>
+            <column name="received_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="case_batch_files" indexName="idx_case_batch_files_fingerprint">
+            <column name="tenant_id"/><column name="package_id"/><column name="sha256"/>
+        </createIndex>
+        <createIndex tableName="case_batch_files" indexName="idx_case_batch_files_batch">
+            <column name="batch_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="case_batch_files"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="094-03-document-versions" author="lexavault">
+        <addColumn tableName="documents">
+            <column name="batch_id" type="UUID"/>
+            <column name="lineage_id" type="UUID"/>
+            <column name="version_number" type="INT" defaultValueNumeric="1"><constraints nullable="false"/></column>
+            <column name="replaces_document_id" type="UUID"/>
+            <column name="possible_version_of" type="UUID"/>
+            <column name="pdf_id_hash" type="VARCHAR(64)"/>
+            <column name="xmp_id_hash" type="VARCHAR(64)"/>
+            <column name="source_document_id_hash" type="VARCHAR(64)"/>
+        </addColumn>
+        <createIndex tableName="documents" indexName="idx_documents_lineage">
+            <column name="package_id"/><column name="lineage_id"/><column name="version_number"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="documents" indexName="idx_documents_lineage"/>
+            <dropColumn tableName="documents" columnName="source_document_id_hash"/>
+            <dropColumn tableName="documents" columnName="xmp_id_hash"/>
+            <dropColumn tableName="documents" columnName="pdf_id_hash"/>
+            <dropColumn tableName="documents" columnName="possible_version_of"/>
+            <dropColumn tableName="documents" columnName="replaces_document_id"/>
+            <dropColumn tableName="documents" columnName="version_number"/>
+            <dropColumn tableName="documents" columnName="lineage_id"/>
+            <dropColumn tableName="documents" columnName="batch_id"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Data only: every existing case is its own batch 1; each document version 1 of its own lineage. -->
+    <changeSet id="094-04-existing-cases-are-batch-one" author="lexavault">
+        <sql>
+            INSERT INTO case_batches (id, tenant_id, package_id, batch_number, source, received_at, export_cycle, state)
+            SELECT p.id, p.tenant_id, p.id, 1, 'EXISTING', p.created_at,
+                   NULLIF(COALESCE(l.successful_export_cycles, 0), 0),
+                   CASE WHEN COALESCE(l.successful_export_cycles, 0) > 0 THEN 'DELIVERED' ELSE 'RECEIVED' END
+            FROM document_packages p
+            LEFT JOIN package_lifecycles l ON l.package_id = p.id AND l.tenant_id = p.tenant_id;
+            UPDATE documents SET batch_id = package_id, lineage_id = id, version_number = 1;
+            INSERT INTO case_batch_files (id, tenant_id, package_id, batch_id, sha256, size_bytes, page_count, name_hash,
+                                          outcome, rule, document_id, received_at)
+            SELECT d.id, d.tenant_id, d.package_id, d.package_id, lower(d.checksum_value), coalesce(d.size_bytes, 0), d.page_count, NULL,
+                   'NEW_DOCUMENT', 'NONE', d.id, d.created_at
+            FROM documents d WHERE d.checksum_value IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql>DELETE FROM case_batch_files; DELETE FROM case_batches; UPDATE documents SET batch_id = NULL, lineage_id = NULL, version_number = 1;</sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        Owner 2026-11-28 09:45 (decision (a)): a batch for a contract whose files and case-field values were already
+        deleted still joins the same case. The contract is matched by a keyed fingerprint of its key case fields (primary
+        and required), made with the entity's fingerprint key like the other keyed fingerprints; never a plain hash and
+        never a readable value. It goes when the case itself goes (on delete cascade). Before 094-05 so its comments find it.
+    -->
+    <changeSet id="094-06-case-contract-keys" author="lexavault">
+        <createTable tableName="case_contract_keys">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="package_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_contract_keys_package"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="key_fingerprint" type="VARCHAR(200)"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="case_contract_keys" columnNames="package_id, key_fingerprint"
+                             constraintName="uq_case_contract_keys_package_key"/>
+        <createIndex tableName="case_contract_keys" indexName="idx_case_contract_keys_lookup">
+            <column name="tenant_id"/><column name="key_fingerprint"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="case_contract_keys"/>
+        </rollback>
+    </changeSet>
+
+    <!--
+        A machine intake (API, polling, scanner) sends its documents one request at a time. For a contract with an open
+        case they are received into a holding case (hidden, never processed); when the last one has arrived they join
+        the contract's case as its next batch, or wait while that case is busy. An expired attempt only ever cancels its
+        holding case, never the contract's case.
+    -->
+    <changeSet id="094-07-case-batch-holds" author="lexavault">
+        <createTable tableName="case_batch_holds">
+            <column name="holding_package_id" type="UUID">
+                <constraints primaryKey="true" nullable="false" foreignKeyName="fk_case_batch_holds_holding"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="target_package_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_batch_holds_target"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="joined_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="outcome" type="VARCHAR(24)"/>
+        </createTable>
+        <createIndex tableName="case_batch_holds" indexName="idx_case_batch_holds_target">
+            <column name="tenant_id"/><column name="target_package_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="case_batch_holds"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
+    <changeSet id="094-05-comments" author="lexavault" runOnChange="true">
+        <setTableRemarks tableName="case_batch_holds" remarks="A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="holding_package_id" remarks="The holding case (document_packages.id) the intake's documents are received into."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="tenant_id" remarks="The entity (tenant) both cases belong to."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="target_package_id" remarks="The contract's case the documents join."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="created_at" remarks="When the intake was created."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="joined_at" remarks="When the documents joined the contract's case (or were refused as all received before); empty while they arrive or wait for a busy case."/>
+        <setColumnRemarks tableName="case_batch_holds" columnName="outcome" remarks="JOINED, or ALL_COPIES when every file had been received before (refused as LV-INT-017); empty until then."/>
+        <setTableRemarks tableName="case_contract_keys" remarks="Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case."/>
+        <setColumnRemarks tableName="case_contract_keys" columnName="id" remarks="Unique id of the row."/>
+        <setColumnRemarks tableName="case_contract_keys" columnName="tenant_id" remarks="The entity (tenant) the case belongs to."/>
+        <setColumnRemarks tableName="case_contract_keys" columnName="package_id" remarks="The case (document_packages.id) the contract belongs to."/>
+        <setColumnRemarks tableName="case_contract_keys" columnName="key_fingerprint" remarks="Keyed fingerprint (key version and MAC) of the key case-field values, normalised; one row per key version used."/>
+        <setColumnRemarks tableName="case_contract_keys" columnName="created_at" remarks="When the fingerprint was recorded."/>
+        <setTableRemarks tableName="case_batches" remarks="One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own."/>
+        <setColumnRemarks tableName="case_batches" columnName="id" remarks="Unique id of the batch. For a case from before batches, the case's own id."/>
+        <setColumnRemarks tableName="case_batches" columnName="tenant_id" remarks="The entity (tenant) the batch belongs to."/>
+        <setColumnRemarks tableName="case_batches" columnName="package_id" remarks="The case (document_packages.id) the batch arrived into."/>
+        <setColumnRemarks tableName="case_batches" columnName="batch_number" remarks="Order of the batch within its case, from 1."/>
+        <setColumnRemarks tableName="case_batches" columnName="source" remarks="How the batch arrived: WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; EXISTING for a case from before batches (migration 094); FIRST for a case's first arrival recorded when its second batch came."/>
+        <setColumnRemarks tableName="case_batches" columnName="received_at" remarks="When the batch arrived."/>
+        <setColumnRemarks tableName="case_batches" columnName="export_cycle" remarks="The export cycle of the case that delivered this batch; empty until it is delivered."/>
+        <setColumnRemarks tableName="case_batches" columnName="state" remarks="RECEIVED until the batch is delivered, then DELIVERED; NOTHING_NEW for a batch of exact copies only (kept for the history, nothing processed or delivered)."/>
+        <setColumnRemarks tableName="case_batches" columnName="earlier_files_deleted" remarks="True when the files of the case's earlier batches had already been deleted by retention when this batch arrived (owner 2026-11-28); the case history says so."/>
+
+        <setTableRemarks tableName="case_batch_files" remarks="Every file of every batch and what it was (new document, new version, possible version or skipped exact copy). Kept for the life of the case, also after the original is purged, so a file arriving months later is still compared against every version ever received. Hashes only, never a file name or content."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="id" remarks="Unique id of the received-file record."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="tenant_id" remarks="The entity (tenant) the file belongs to."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="package_id" remarks="The case the file arrived into."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="batch_id" remarks="The batch (case_batches.id) the file arrived in."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="sha256" remarks="SHA-256 of the file's bytes (lower-case hex), its fingerprint: an exact copy has the same one and is skipped."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="size_bytes" remarks="Size of the file in bytes."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="page_count" remarks="Pages of the file, empty when it was not read (a skipped copy). Pages are billed once per version processed."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="name_hash" remarks="Hash of the file's name, used only to mark a possible new version; the name itself is never kept."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="outcome" remarks="What the file was: NEW_DOCUMENT, NEW_VERSION, POSSIBLE_VERSION (same name, no other sign) or SKIPPED_IDENTICAL (not processed or counted again)."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="rule" remarks="Which recognition rule decided: IDENTICAL, SOURCE_ID, REPLACES, PDF_ID, XMP_ID, INCREMENTAL_UPDATE, SAME_NAME or NONE."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="document_id" remarks="The document the file became, or for a skipped copy the identical document it was skipped for."/>
+        <setColumnRemarks tableName="case_batch_files" columnName="received_at" remarks="When the file arrived."/>
+
+        <setColumnRemarks tableName="documents" columnName="batch_id" remarks="The batch (case_batches.id) this document arrived in."/>
+        <setColumnRemarks tableName="documents" columnName="lineage_id" remarks="Groups every version of one document: the id of its version 1."/>
+        <setColumnRemarks tableName="documents" columnName="version_number" remarks="Version of the document within its lineage, from 1. Older versions are kept, never overwritten, and never delivered again."/>
+        <setColumnRemarks tableName="documents" columnName="replaces_document_id" remarks="The document (earlier version) this one replaces; empty for version 1."/>
+        <setColumnRemarks tableName="documents" columnName="possible_version_of" remarks="A document of the case this one may be a new version of (same file name, no other sign), for a person to link; empty otherwise."/>
+        <setColumnRemarks tableName="documents" columnName="pdf_id_hash" remarks="SHA-256 of the first part of the PDF's trailer /ID (kept when the file is re-saved), used to recognise a new version."/>
+        <setColumnRemarks tableName="documents" columnName="xmp_id_hash" remarks="SHA-256 of the PDF's XMP DocumentID, used to recognise a new version."/>
+        <setColumnRemarks tableName="documents" columnName="source_document_id_hash" remarks="SHA-256 of the document id the source gave (API document id, manifest documentId), used to recognise a new version."/>
+    </changeSet>
+</databaseChangeLog>

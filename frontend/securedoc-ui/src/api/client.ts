@@ -10,6 +10,7 @@ import type {
 import type {
   CasePageSettings,
   AutomationPeriod,
+  CaseBatch,
   AutomationReport,
   PackageSummary,
   PackageDetail,
@@ -423,6 +424,11 @@ class ApiClient {
 
   async listDerivedDeliveries(packageId: string): Promise<DerivedDelivery[]> {
     return this.request(`/packages/${packageId}/derived-deliveries`);
+  }
+
+  /** Task 0104: the case's batches, each with what every file was (processed as which version, or an exact copy). */
+  async getCaseBatches(packageId: string): Promise<CaseBatch[]> {
+    return this.request(`/packages/${packageId}/batches`);
   }
 
   async sendDerivedDelivery(packageId: string, deliveryId: string): Promise<DerivedDelivery> {

@@ -118,8 +118,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
         }
 
-        // 3a. Task 0038: a case holds up to 50 files, however it is filled.
-        if (documentPackage.documents().size() >= CaseLimits.MAX_FILES_PER_CASE) {
+        // 3a. Task 0038: a case holds up to 50 files, however it is filled. Task 0104: a later batch counts only its own
+        // files (those not yet processed), so a long-lived contract is never refused for its earlier batches.
+        long held = command.isForNextBatch()
+                ? documentPackage.documents().stream()
+                        .filter(d -> d.status() == com.securedoc.platform.domain.document.DocumentStatus.UPLOADED).count()
+                : documentPackage.documents().size();
+        if (held >= CaseLimits.MAX_FILES_PER_CASE) {
             throw new ValidationException(LvErrorCode.INT_029,
                     "The case already holds " + CaseLimits.MAX_FILES_PER_CASE + " files");
         }
@@ -151,7 +156,16 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
         // 5. Create Document entity (generates DocumentId) — includes tenantId
         DocumentType documentType = resolveDocumentType(mimeType);
-        Document document = Document.create(
+        // Task 0104: a file of a delivered case's next batch keeps the id its batch classification gave it, and the case
+        // must be between batches before anything is stored.
+        if (command.isForNextBatch() && !documentPackage.takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + documentPackage.status());
+        }
+        Document document = command.isForNextBatch()
+                ? Document.createWithId(command.nextBatchDocumentId(), principal.tenantId(), command.packageId(), fileName,
+                        mimeType, command.contentLength(), checksum, documentType, command.sensitivityLevel())
+                : Document.create(
                 principal.tenantId(),
                 command.packageId(),
                 fileName,
@@ -198,7 +212,8 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         artifact.markAvailable(storageRef);
 
         // 9. Add document to package
-        documentPackage.addDocument(document);
+        if (command.isForNextBatch()) documentPackage.addBatchDocument(document);
+        else documentPackage.addDocument(document);
 
         // 10. Persist all
         packageRepository.save(documentPackage);
