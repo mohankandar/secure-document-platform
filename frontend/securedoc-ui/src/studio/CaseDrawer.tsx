@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ArrowRight, Check, FileText, X } from 'lucide-react';
+import { Check, FileText, X } from 'lucide-react';
 import { apiClient } from '../api/client';
-import type { FocusedReviewItem, PackageDetail, PackageLifecycleSummary, TechnicalExceptionDetail } from '../types';
+import type { CaseBatch, FocusedReviewItem, PackageDetail, PackageLifecycleSummary, TechnicalExceptionDetail } from '../types';
+import { EARLIER_FILES_DELETED, batchHeading, batchSummary, hasNewVersion, showsHistory } from './batchRules';
 import {
   CAP, LIFECYCLE, SOURCE_LABEL, caseActions, caseTitle, formatBytes, humanize, isReprocessing,
-  errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseExport, useDerivedDeliveries, usePackage,
+  errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseBatches, useCaseExport, useDerivedDeliveries, usePackage,
   useIdentifierDefinitions, usePackageLifecycle, useTechnicalException, type CaseAction, type CaseActionKind, type StageKey,
 } from './data';
 import { valueName } from './identity';
@@ -23,7 +24,7 @@ import { CONFIRM_COPY, useCaseActionRunner } from './caseActionRunner';
 import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
-import { PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
+import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
 import { deliveryLabel, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
@@ -143,6 +144,8 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
 
           <DocumentsSection pkg={pkg} openFindings={openFindings} />
 
+          <HistorySection packageId={packageId} />
+
           {life && life.successfulExportCycles > 0 && life.lastExportedAt && (
             <details className="cf-disclosure">
               <summary>{CASE_SECTIONS.sentTo}</summary>
@@ -229,7 +232,7 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
   return (
     <section className="cf-next" data-tone={tone} aria-label="Next step">
       <div className="cf-next-text">
-        <span className="cf-eyebrow">{settled ? 'Done' : 'Next step'} · {info.label}</span>
+        <span className="cf-eyebrow">{settled ? 'Done' : 'Next step'} · {info.label}{stage === 'stopped' && status === 'FAILED' && <> · <span data-testid="with-it">{CASE_TAGS.withIt}</span></>}</span>
         <p className="cf-next-heading">{heading}</p>
         <p className="cf-next-body">{body}</p>
       </div>
@@ -250,8 +253,8 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
       ) : actions.length > 0 && (
         <div className="cf-next-action">
           {actions.map((a) => a.kind === 'review' ? (
-            <Link key={a.kind} to={`/review?case=${packageId}`} className="cf-btn" data-variant="mark">
-              {a.label} <ArrowRight size={16} aria-hidden="true" />
+            <Link key={a.kind} to={`/review?case=${packageId}`} className="cf-btn" data-variant="mark" data-wide="">
+              {a.label}
             </Link>
           ) : (
             <span key={a.kind} className="cf-next-choice">
@@ -492,6 +495,34 @@ function DeliveriesSection({ packageId, documents }: { packageId: string; docume
                 {d.deliveredAt && <> · <time dateTime={d.deliveredAt}>{relativeTime(d.deliveredAt)}</time></>}
                 {d.failureCategory && <> · <LvText>{lvLabel(lvCodeFor(d.failureCategory, d.lvCode))}</LvText></>}
               </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Task 0104: one case per contract. From its second batch on, the case shows every batch and what each file was. */
+function HistorySection({ packageId }: { packageId: string }) {
+  const { data } = useCaseBatches(packageId);
+  if (!showsHistory(data)) return null;
+  const batches = data as CaseBatch[];
+  return (
+    <details className="cf-disclosure" data-testid="case-history">
+      <summary>
+        History <span className="cf-count">{batches.length} batches</span>
+        {hasNewVersion(batches) && <> <span className="cf-count" data-tone="mark" data-testid="new-version-badge">New version</span></>}
+      </summary>
+      <ul className="cf-docs">
+        {batches.map((b) => (
+          <li key={b.number} className="cf-doc">
+            <span className="cf-doc-name">
+              <span>{batchHeading(b)}</span>
+              <span className="cf-doc-meta">
+                <time dateTime={b.receivedAt}>{relativeTime(b.receivedAt)}</time> · {batchSummary(b)}
+              </span>
+              {b.earlierFilesDeleted && <span className="cf-doc-meta">{EARLIER_FILES_DELETED}</span>}
             </span>
           </li>
         ))}

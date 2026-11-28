@@ -202,7 +202,7 @@ class StageJobsMigrationPostgresTest {
         }
     }
 
-    /** Task 0049, step 2: entity A queues 200 documents, then B queues 5: they take turns. */
+    /** Task 0049, step 2: entity A queues 200 documents, then B queues 5: they take turns (0121: so do A's cases). */
     @Test
     void entitiesTakeTurnsWithinAStageAndPriorityOldestFirstWithinEach() throws Exception {
         for (boolean export : new boolean[]{false, true}) {
@@ -221,10 +221,19 @@ class StageJobsMigrationPostgresTest {
                 }
                 List<UUID> first10 = claimed.stream().limit(10).map(PipelineJob::id).toList();
                 assertTrue(first10.containsAll(ofB), "B's 5 documents start within the next 10 claims, not after A's 200");
-                assertEquals(ofA, claimed.stream().filter(j -> j.tenantId().equals(a)).map(PipelineJob::id).toList(),
-                        "oldest first within A");
-                assertEquals(ofB, claimed.stream().filter(j -> j.tenantId().equals(b)).map(PipelineJob::id).toList(),
-                        "oldest first within B");
+                if (export) {
+                    // Export jobs keep queue order between cases (a case is sent in the order it became ready).
+                    assertEquals(ofA, claimed.stream().filter(j -> j.tenantId().equals(a)).map(PipelineJob::id).toList(),
+                            "oldest first within A");
+                    assertEquals(ofB, claimed.stream().filter(j -> j.tenantId().equals(b)).map(PipelineJob::id).toList(),
+                            "oldest first within B");
+                } else {
+                    // Task 0121: each job here is its own case, and cases take turns inside an entity (round and
+                    // round by case), so within A the order is by case, not by age; every job is taken once.
+                    assertEquals(new java.util.HashSet<>(ofA), claimed.stream().filter(j -> j.tenantId().equals(a))
+                            .map(PipelineJob::id).collect(java.util.stream.Collectors.toSet()));
+                    assertEquals(200, claimed.stream().filter(j -> j.tenantId().equals(a)).count());
+                }
             }
         }
     }
@@ -257,7 +266,9 @@ class StageJobsMigrationPostgresTest {
             List<UUID> ofA = queue(jdbc, jobs, a, 3, false);
             queue(jdbc, jobs, TenantId.generate(), 3, false);
             PipelineJob first = jobs.claimNext(EnumSet.of(PipelineStage.TEXT), "a", Duration.ofMinutes(5), 1).orElseThrow();
-            UUID urgent = ofA.get(2);
+            // Task 0121: cases take turns by case id, so the first claim may be any of A's jobs; one still waiting is
+            // made Urgent (before, the first claim was always A's first job and the third was free).
+            UUID urgent = ofA.stream().filter(id -> !id.equals(first.id())).reduce((x, y) -> y).orElseThrow();
             jdbc.update("UPDATE pipeline_jobs SET priority = 'URGENT' WHERE id = :id",
                     new MapSqlParameterSource("id", urgent));
             assertEquals(urgent, jobs.claimNext(EnumSet.of(PipelineStage.TEXT), "a", Duration.ofMinutes(5), 1)

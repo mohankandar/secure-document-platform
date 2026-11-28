@@ -31,6 +31,10 @@ public class CaseFieldErasure {
                       left join package_lifecycles pl on pl.package_id = p.id and pl.tenant_id = p.tenant_id
                      where p.tenant_id = r.entity_uuid and p.business_record_id = cast(r.record_id as uuid)
                        and pl.purged_at is null
+                       -- Task 0104: a holding case whose documents joined the contract's case needs no values.
+                       and not (p.status = 'CANCELLED' and exists (
+                            select 1 from case_batch_holds h
+                             where h.holding_package_id = p.id and h.tenant_id = p.tenant_id and h.joined_at is not null))
                        and not (p.status = 'CANCELLED' and exists (
                             select 1 from external_intakes e
                              where e.package_id = p.id and e.tenant_id = p.tenant_id

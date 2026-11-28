@@ -136,6 +136,13 @@ Only where **Require a supervisor's approval before delivery** is on (it is off 
 - **Process again** (Supervisor, in the case panel of an exported case): runs redaction again on the kept original, while it is kept and runs are left ("2 of 3 runs left"; the first export is one of the three).
 - **Waiting for you** (Processor, Supervisor) shows only while a destination refused a case. Fix the cause with the destination's team, then **Resend all N**, or open the case and **Resend this case**. A case refused again goes to IT (LV-DLV-015).
 
+### More documents for the same contract
+- **One case per contract.** Documents that arrive later for the same contract (same case fields, from the watched folder, the API, a polled source or a scan) join its case as its next **batch**. This also works weeks later, after the case's files were deleted at the end of their kept time.
+- In each batch, a file that is **byte for byte the same** as one received before is not processed again and costs nothing. Any change makes it a new document, or the **next version** of a document (version 2, 3, …). Old versions stay in the history and are never sent again.
+- A batch whose files were **all** received before is refused as "Already received" (LV-INT-017). It shows under **Reports › Daily › Duplicates**, as before.
+- Each batch is processed, reviewed and delivered on its own. **Process again** works on the latest batch only.
+- The case panel shows a **History** from the second batch on: each batch, where it came from, and what it brought ("1 new version (v2), 1 exact copy not processed"). **New version** marks a case whose latest batch brought one.
+
 ## 11. Continue manually
 
 When automatic processing stopped at the AI analysis and the PDF is still kept, a Processor or Supervisor can finish the case by hand. For any other stop LexaVault says why it is not possible; IT retries it.

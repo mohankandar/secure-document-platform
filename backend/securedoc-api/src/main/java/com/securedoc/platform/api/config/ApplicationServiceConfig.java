@@ -325,9 +325,11 @@ public class ApplicationServiceConfig {
     public com.securedoc.platform.application.lifecycle.service.EmptyCaseExpiryService emptyCaseExpiryService(
             PackageRepository packageRepository, AuditService auditService,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.cases.empty-case-expiry-days:7}") int days) {
+            com.securedoc.platform.application.casepage.CasePageSettingsService casePageSettings) {
+        // Task 0108: each entity's own time (Cases page settings); securedoc.cases.empty-case-expiry-days is the default.
         return new com.securedoc.platform.application.lifecycle.service.EmptyCaseExpiryService(packageRepository,
-                packageDashboardVisibilityPort, auditService, java.time.Duration.ofDays(days));
+                packageDashboardVisibilityPort, auditService, casePageSettings::emptyCaseExpiry,
+                casePageSettings::shortestEmptyCaseExpiry);
     }
 
     @Bean
@@ -337,9 +339,26 @@ public class ApplicationServiceConfig {
             ArtifactRepository artifactRepository,
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             AuditService auditService,
-            PackageDashboardVisibilityPort packageDashboardVisibilityPort) {
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
         return new ExternalIntakeMaintenanceService(externalIntakeRepository, packageRepository,
-                artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort);
+                artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withHeldBatches(heldBatchJoiner);
+    }
+
+    /** Task 0104: a machine intake for a contract with an open case joins it once all its documents have arrived. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageRepository packageRepository, ArtifactRepository artifactRepository,
+            com.securedoc.platform.application.port.out.StoragePort storagePort,
+            com.securedoc.platform.application.port.out.ErasurePort erasure,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            PackageProcessingDispatcher packageProcessingDispatcher) {
+        return new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(caseBatchStore, caseBatchIntake,
+                packageRepository, artifactRepository, storagePort, erasure, packageDashboardVisibilityPort,
+                packageProcessingDispatcher);
     }
 
     @Bean
@@ -360,12 +379,17 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository,
             AuditService auditService,
             ExternalIntakeMaintenanceService maintenanceService,
-            RequestActorDisplayName requestActorDisplayName) {
+            RequestActorDisplayName requestActorDisplayName,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
         return new ExternalIntakeService(integrationConnectionService, externalIntakeRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
                 checksumPort, pdfIntakeValidationPort, auditService, maintenanceService, requestActorDisplayName)
                 .withPdfDecryption(pdfDecryptionPort).withRejections(packageRejectionRepository)
-                .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService);
+                .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
+                .withBatches(caseBatchIntake, heldBatchJoiner,
+                        (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
+                        caseFields::contractKeys);
     }
 
     @Bean
@@ -459,11 +483,14 @@ public class ApplicationServiceConfig {
             IntakeLicence intakeLicence,
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore) {
         return new CreatePackageService(
                 tenantContextService, capabilityEnforcementService, caseFields, intakeLicence,
                 packageRepository, eventPublisher, auditService).withPriorities(casePriorityService)
                 .withInstructions(caseInstructionsService)
+                // Task 0104: the contract's keyed fingerprint stays with the case after its values are erased.
+                .withContractKeys(caseBatchStore)
                 // Task 0061: the case's values and the case are stored together or not at all.
                 .withUnit(new CreatePackageService.Unit() {
                     private final org.springframework.transaction.support.TransactionTemplate template =
@@ -492,7 +519,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService watchedFolderSettings,
             com.securedoc.platform.application.intake.IntakeGate intakeGate,
             PdfIntakeValidationPort pdfIntakeValidationPort,
-            PackageDashboardVisibilityPort packageDashboardVisibilityPort) {
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -501,7 +529,26 @@ public class ApplicationServiceConfig {
                 tenant -> watchedFolderSettings.sensitivityLevel(tenant,
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
-                .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort);
+                .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withBatches(caseBatchIntake,
+                        (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
+                        caseFields::contractKeys);
+    }
+
+    /** Task 0104: an arrival for a contract with an open case joins it as the next batch. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            PackageRepository packageRepository,
+            com.securedoc.platform.application.port.out.PackageLifecycleRepository packageLifecycleRepository,
+            UploadDocumentUseCase uploadDocumentUseCase,
+            SubmitPackageUseCase submitPackageUseCase,
+            com.securedoc.platform.application.port.out.PdfFileIdentityPort pdfFileIdentityPort,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.port.out.PendingWrites pendingWrites) {
+        return new com.securedoc.platform.application.intake.batch.CaseBatchIntake(caseBatchStore, packageRepository,
+                packageLifecycleRepository, uploadDocumentUseCase, submitPackageUseCase, pdfFileIdentityPort,
+                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
     }
 
     /** Task 0021: the watched folder's sensitivity level, set by Tenant IT. */
@@ -1187,11 +1234,12 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
             ProductTelemetryService productTelemetryService,
-            com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService) {
+            com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService,
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
         return new PackageLifecycleService(tenantLifecyclePolicyRepository, packageLifecycleRepository,
                 packageExportRecordRepository, packageRepository, packageDashboardVisibilityPort,
                 documentRepository, artifactRepository, erasure, auditService, processingIncidentService,
-                productTelemetryService, exportRetentionService);
+                productTelemetryService, exportRetentionService, caseBatchScope);
     }
 
     /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */
@@ -1286,48 +1334,31 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             ArtifactRepository artifactRepository,
             ProcessingLockPort processingLockPort,
-            StartPackageProcessingUseCase startPackageProcessingUseCase,
-            StartDocumentProcessingUseCase startDocumentProcessingUseCase,
-            ExtractDocumentTextUseCase extractDocumentTextUseCase,
-            DetectSensitiveDataUseCase detectSensitiveDataUseCase,
-            RedactDocumentUseCase redactDocumentUseCase,
-            ExportPackageDocumentsUseCase exportPackageDocumentsUseCase,
-            ProcessDerivedRoutingUseCase processDerivedRoutingUseCase,
-            SelectiveRetryExecutor selectiveRetryExecutor,
             PackageLifecycleService packageLifecycleService,
             DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
-            ProductTelemetryService productTelemetryService,
             com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue) {
+        // Task 0121: the case-level steps the staged pipeline shares; there is no inline run any more.
         return new TriggerPackageProcessingService(packageRepository, documentRepository,
-                findingRepository, artifactRepository, processingLockPort,
-                startPackageProcessingUseCase, startDocumentProcessingUseCase,
-                extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase,
-                exportPackageDocumentsUseCase, processDerivedRoutingUseCase, selectiveRetryExecutor, packageLifecycleService,
-                documentIntelligenceExecutionService, auditService, processingIncidentService,
-                productTelemetryService, exportJobQueue);
+                findingRepository, artifactRepository, processingLockPort, packageLifecycleService,
+                documentIntelligenceExecutionService, auditService, processingIncidentService, exportJobQueue);
     }
 
     /**
-     * Task 0048: {@code securedoc.processing.pipeline-mode} is inline (default, today's flow) or staged (Text, Find and
-     * Redact as per-document jobs). Staged needs export-mode job: a staged case is Ready for export at its last gate and
-     * its EXPORT jobs are queued (P1). Anything else is refused at start (no silent fallback).
+     * Task 0048: {@code securedoc.processing.pipeline-mode}. Task 0121: staged only (Text, Find, Vision, Redact and
+     * Export as jobs); empty means staged, and inline (or anything else) is refused at start (no silent fallback). The
+     * same for {@code export-mode}: empty or job.
      */
     @Bean
     public com.securedoc.platform.application.pipeline.StagedProcessingSettings stagedProcessingSettings(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.pipeline-mode:inline}") String pipelineMode,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:inline}") String exportMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.pipeline-mode:}") String pipelineMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.claim-lease-ms:120000}") long claimLeaseMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-attempts:3}") int maxAttempts,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs) {
         var mode = com.securedoc.platform.application.pipeline.PipelineMode.parse(pipelineMode);
-        if (mode == com.securedoc.platform.application.pipeline.PipelineMode.STAGED
-                && com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode)
-                != com.securedoc.platform.application.pipeline.ExportMode.JOB) {
-            throw new IllegalStateException(
-                    "securedoc.processing.pipeline-mode=staged needs securedoc.processing.export-mode=job");
-        }
+        com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode);
         // Task 0067: the numbers of workers and of AI requests at once are ProcessingCapacity's.
         var defaults = com.securedoc.platform.application.pipeline.StagedProcessingSettings.defaults(mode);
         return new com.securedoc.platform.application.pipeline.StagedProcessingSettings(mode,
@@ -1427,23 +1458,10 @@ public class ApplicationServiceConfig {
                 java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, probeSeconds)));
     }
 
-    /**
-     * Task 0048: the trigger the dispatcher runs. A staged case is planned as jobs; every other case runs inline
-     * through {@link TriggerPackageProcessingService}, unchanged.
-     */
-    @Bean
-    @org.springframework.context.annotation.Primary
-    public TriggerPackageProcessingUseCase pipelineModeRouter(
-            TriggerPackageProcessingService triggerPackageProcessingService,
-            com.securedoc.platform.application.processing.service.StagedProcessingService stagedProcessingService) {
-        return new com.securedoc.platform.application.processing.service.PipelineModeRouter(
-                triggerPackageProcessingService, stagedProcessingService);
-    }
-
-    /** Task 0027: export job settings. {@code securedoc.processing.export-mode} is inline (default) or job. */
+    /** Task 0027: export job settings. Task 0121: {@code securedoc.processing.export-mode} is empty or job. */
     @Bean
     public com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:inline}") String exportMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.retry-delay-ms:300000}") long retryDelayMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.max-attempts:3}") int maxAttempts,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.pause-after-failures:3}") int pauseAfterFailures,
@@ -1653,13 +1671,14 @@ public class ApplicationServiceConfig {
                                                                      DerivedPdfBuilderPort derivedPdfBuilderPort,
                                                                      DerivedDeliveryService derivedDeliveryService,
                                                                      AuditService auditService,
-                                                                     com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue) {
+                                                                     com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
         // Task 0027: with export jobs on, each split document is queued as a SPLIT_EXPORT job instead of sent at once.
         // Task 0052: after a switch back to inline, so are those of a case that its own export job exported.
         return new DerivedRoutingService(routingRuleRepository, derivedDeliveryRepository,
                 integrationConnectionRepository, documentRepository, artifactRepository, storagePort,
                 routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService,
-                exportJobQueue);
+                exportJobQueue).withBatches(caseBatchScope);
     }
 
     @Bean
@@ -1705,10 +1724,12 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository, ArtifactRepository artifactRepository,
             PackageLifecycleService packageLifecycleService,
             PackageProcessingDispatcher packageProcessingDispatcher, AuditService auditService,
-            IntakeLicence intakeLicence) {
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+        // Task 0104: "Process again" on a case of several batches processes its current batch only.
         return new ReprocessPackageService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, packageLifecycleService, packageProcessingDispatcher, auditService,
-                intakeLicence);
+                intakeLicence).withBatches(caseBatchScope);
     }
 
     /** Task 0076. */
