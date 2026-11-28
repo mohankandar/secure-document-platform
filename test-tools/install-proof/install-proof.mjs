@@ -417,12 +417,19 @@ async function processingStorage(inst) {
 }
 
 /* ---------- a case, as a person works it ---------- */
-/** The Business Admin gives the new entity its case field (a 12-digit contract number); returns the field's key. */
+/**
+ * The Business Admin sets up the new entity: its case field (a 12-digit contract number), and a person reviews every
+ * finding (review mode REVIEW_ALL; the rest of the entity's policy stays as it is). Returns the field's key.
+ */
 async function caseField() {
   const config = await call('admin', 'PUT', '/api/v1/business-admin/identifiers', { identifiers: [{ label: 'Contract Number',
     required: true, primary: true, searchable: true, extractable: true, displayable: true, validationType: 'TEXT', exactLength: 12 }] });
   const key = config?.identifiers?.[0]?.key;
   if (!key) throw new Error('the case field was not saved');
+  const policy = config.sensitiveDataPolicy;
+  const saved = await call('admin', 'PUT', '/api/v1/business-admin/sensitive-data-policy', {
+    enabledEntityTypes: policy.enabledEntityTypes, autoRedactThreshold: policy.autoRedactThreshold, reviewMode: 'REVIEW_ALL' });
+  if (saved?.sensitiveDataPolicy?.reviewMode !== 'REVIEW_ALL') throw new Error('the review mode was not saved');
   return key;
 }
 let contracts = 0;
