@@ -3,6 +3,7 @@
 Task 0042. Workflow: `.github/workflows/ci.yml`. Runs on every push and pull request to
 `feature/lexavault-r1b-tenant-identity` and `main`. The one required check is **`ci-passed`**: it passes only when
 every other job passed.
+Also on demand on any branch (`workflow_dispatch`, task 0123): the one run per wave on `next` uses it (`scripts/ci/Run-WaveCi.ps1`, see `docs/process/WAVE-MERGE.md`). A push to `next` starts no run.
 
 ## Jobs
 
