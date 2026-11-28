@@ -229,7 +229,7 @@ These three intakes share one create step and one "all documents received" step 
 | `CaseBatchHistoryControllerTest` (new) | 2 of 2 |
 | Postgres `JdbcCaseBatchStorePostgresTest` (new: history; changed: a hold across entities is refused, not skipped) | 8 of 8 |
 | `HeldBatchJoinerTest`, `ExternalIntakeServiceTest`, `CaseBatchIntakeTest`, `WatchedFolderBatchTest`, `FreshDatabaseStartPostgresTest` | 5, 21, 8, 6, 6 |
-| Frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`) | auth 10, vocabulary 259 (new `batchRules.test.ts`), ui-framework 19, oidc-signin 237, tablet 110; a11y: see below |
+| Frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`) | auth 10, vocabulary 259 (new `batchRules.test.ts`), ui-framework 19, oidc-signin 237, tablet 110, a11y 386: all pass |
 
 ## Left
 1. Scanner: the operator's "new document / replaces ..." pick at the scan.

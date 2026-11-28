@@ -351,3 +351,10 @@ export function openFindingsByPackage(items: FocusedReviewItem[] | undefined): M
   }
   return map;
 }
+
+/** Task 0104: the case's batches (its history), while its panel is open. */
+export function useCaseBatches(packageId: string | undefined) {
+  return useSWR(packageId ? ['case-batches', packageId] : null,
+    () => checked(`GET /packages/${packageId}/batches`, apiClient.getCaseBatches(packageId as string), isArrayOf(isRecord)),
+    { refreshInterval: 15000 });
+}
