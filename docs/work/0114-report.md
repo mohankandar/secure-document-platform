@@ -1,48 +1,93 @@
 # Report 0114: LexaVault install proof
 
 Date: 2026-11-28
-Branch: `feature/0114-install-proof`, from `origin/feature/lexavault-r1b-tenant-identity` at `3b1cf8a` (draft PR #64)
-Outcome: **PARTIALLY DONE**. The proof runs green on Linux and Windows for six of the criteria. Sign-in with a throwaway login system, the review step and the upgrade from the previous build are still to do (below). Not merged.
+Branch: `feature/0114-install-proof` (PR #64)
+Outcome: **DONE.** The proof installs LexaVault from its package alone, as `docs/install/INSTALL.md` says, and passes every
+step on a clean Linux and a clean Windows runner (run 46167753863).
 
-## Answers used (design chat, 2026-11-28)
-- **Q1:** the package is a **development build with the demo licence** until 0088 ships the production keys. The build kind is a workflow input (`build: development | production`).
-- **Q2:** a native Keycloak (its own zip) on both systems. Not built yet.
+## Answers used (design chat, 2026-11-28; confirmed by the owner 09:45)
+- **Q1:** the package is a **development build with the demo licence** until the first tagged release with production keys
+  (0088). The build kind is a workflow input (`build: development | production`); the summary says which.
+- **Q2:** a native Keycloak (its own zip) on both systems. A throwaway one on the runner only.
 
 ## What is built
-- **The package** (`scripts/package/make-package.sh`): `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`, `ui/` (the screens), `install/`, `docs/` (the install guides) and `VERSION`. Built once on Linux, uploaded as an artifact, and installed on both runners from that artifact alone.
-- **The install guide, step by step** (`docs/install/INSTALL.md`): what you need, the database and its two accounts, the schema step with the owner account, setup and LexaVault with the everyday account, a check, backup and restore. It links each topic guide.
-- **The proof** (`test-tools/install-proof/install-proof.mjs`, one script for both systems) and **the workflow** (`.github/workflows/install-proof.yml`):
-  - runs on every `v*` tag, monthly (the 4th at 05:23 UTC), by hand, and on a pull request that changes the proof, the package, the install guides or the schema step;
-  - a release, monthly or manual run that fails opens one issue labelled `install-proof` (or comments on the open one).
-  - GitHub runs scheduled and manual workflows only from the default branch (`main`), so the monthly run starts once this reaches `main`.
+- **The package** (`scripts/package/make-package.sh`): `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`,
+  `ui/`, `install/`, `docs/` (the install guides) and `VERSION`. Built once on Linux, installed on both runners from the
+  artifact alone.
+- **The previous package** (job `previous package`): the previous build, packaged by this build's package script, for the
+  upgrade step. A release upgrades from the previous `v*` tag; a monthly or manual run from the latest tag before it (the
+  commit before while there is none); a pull request from its base.
+- **The proof** (`test-tools/install-proof/install-proof.mjs`, one script for both systems) and **the workflow**
+  (`.github/workflows/install-proof.yml`): on every `v*` tag, monthly (the 4th, 05:23 UTC), by hand, and on a pull request
+  that changes the proof, the package, the install guides or the install commands. A release, monthly or manual run that
+  fails opens one `install-proof` issue (or comments on the open one) naming the failed job and step. The monthly run starts
+  once this reaches `main` (GitHub runs schedules from the default branch only).
+- Throwaway services on the runner, each from its own zip, pinned by SHA-256: **Keycloak 26.8.2** (one realm, one person with
+  the processor and supervisor groups, one administrator with Business Admin, IT Admin and Platform Operations) and
+  **Vault 1.21.4** in development mode with Transit, one per installation. The stand-in AI server answers with two findings.
 
-## Results (run 46141135820, both green)
+## Results (run 46167753863, both green)
 | Step | Linux | Windows |
 |---|---|---|
-| 1. No secret in the package (544 files: the package and LexaVault's own classes and settings in its jars) | PASS | PASS |
+| 1. No secret in the package (544 files) | PASS | PASS |
+| Throwaway login system and key service | PASS | PASS |
 | 2. Database, two accounts, schema step with the owner account | PASS | PASS |
-| 3. Setup and the first entity with the everyday account; LexaVault starts with it | PASS | PASS |
-| 4. One document: intake, redaction (stand-in AI server, no GPU), delivery to a folder; no redacted value in the delivered file | PASS | PASS |
+| 3. Setup (with the customer's keys), the first entity by the install command, LexaVault starts with the everyday account, health UP | PASS | PASS |
+| 4. A person signs in; processing storage set by Platform Operations; one document: intake, redaction, **2 findings decided in review**, delivery; no redacted value in the delivered file | PASS | PASS |
 | 5. Stop and start again: the case is still COMPLETED | PASS | PASS |
-| 6. Backup (`pg_dump`), restored to a test copy; the schema step reads the copy | PASS | PASS |
-| **Install time (steps 2 and 3)** | **39 s** | **19 s** |
-| Whole proof | 131 s | 36 s |
+| 6. Backup (`pg_dump`), restored to a test copy; the schema step reads it | PASS | PASS |
+| 7. **Upgrade** from the previous build (`289587b`): its own database and case, then stop, new schema step, start; the old case is still COMPLETED and a new case goes through | PASS | PASS |
+| **Install time (steps 2 and 3)** | **33 s** | **55 s** |
+| Whole proof | 198 s | 341 s |
 
-## What the proof found (and what was fixed)
-1. **LexaVault could not run with an everyday database account.** The schema step gave the runtime user rights on the platform's tables only. **Fixed:** with `--runtime-user` it now also gives data rights on LexaVault's own tables: the audit trail is add-and-read only (as migration 088 holds for the owner), there are no rights on Liquibase's tables, and the sequences' next values. Test: `SchemaStepPostgresTest.theRuntimeUserWorksOnLexaVaultsTablesAndNeverChangesTheAuditTrail`. The exact-rights test now checks the platform tables only.
-2. **The install guide did not name Tesseract OCR.** Without it a document stops (LV-PRC-005). **Fixed** in the guide; the proof installs it from the system's packages.
-3. **The development jar carries the local development database's default password** (`application-local.yml`, the same value as the public `docker/compose/postgres.yml`). It is no secret, but a production package should leave `application-local.yml` out. **For 0088.** The proof allows exactly this value, by its SHA-256 (the value is never in the proof).
-4. In the local profile the app runs Liquibase at start, which the everyday account cannot do. An install runs nothing at start (the schema step does it), so the proof starts the app with `SPRING_LIQUIBASE_ENABLED=false`. Without a profile this is already the default.
-5. With the demo sign-in file, the login-system health check is DOWN (its login system is a placeholder), so readiness is not UP. The proof waits for the API to answer instead. This goes away with the sign-in step below.
+The app now starts as the guide says (`java -jar lexavault.jar`, no profile, settings in the environment) and signs people in
+with real tokens of the login system; the earlier runs used the local development profile and trusted headers.
 
-## Left (to finish 0114)
-- **Sign-in with a throwaway login system:** a native Keycloak zip on both runners. Setup then uses a local OIDC sign-in file (`LocalOidcSignin`) and the first entity comes from the install command (`FirstEntity`) instead of the demo step. The case is created with a person's token. `test-tools/first-entity` already does this with containers, so its realm set-up can be reused.
-- **Review:** the stand-in AI answers with high confidence, so the case goes straight through. Add one low-confidence finding and decide it through the review API.
-- **Upgrade from the previous build:** install the previous successful run's package first, then upgrade with this one (stop, schema step, start), and check the case is still there.
-- Then: TO-TEST entry, PR out of draft, merge on green.
+## What the proof found
+1. **An installed LexaVault could not start (fixed).** Without a profile, Spring ran Liquibase at start with a changelog path
+   that does not exist, and the app stopped (LV-SYS-003). The earlier report's point 4 ("without a profile this is already
+   the default") was wrong. **Fixed** in `application.yml`: Liquibase is off by default (the schema step makes the tables;
+   the everyday account could not), with the right changelog path; the local development profile still turns it on. Test:
+   `SchemaAtStartTest` (2). Every start script and test uses the local profile, so nothing else changes.
+2. **The everyday account could not run LexaVault (fixed earlier in this task).** The schema step now gives it data rights on
+   LexaVault's tables (audit add-and-read only). `SchemaStepPostgresTest.theRuntimeUserWorksOnLexaVaultsTablesAndNeverChangesTheAuditTrail`.
+3. **After any restart, documents are refused for up to 30 seconds (not fixed: for a follow-up).** A server that stopped in the
+   last 30 s still counts as an active node, and a local-folder processing storage takes no document while two nodes count
+   (`LocalFileStorageAdapter.ensureProviderSafeForCurrentTopology`): an upload in that time gets HTTP 502 LV-SYS-002 "LexaVault
+   can't read or write its document storage", not retryable. The proof saw it after the upgrade restart (it waits 6 to 12 s
+   now, and says so). The first-entity command causes the same right after install (activation refused, LV-CFG-001). A
+   possible fix: a server removes its node row when it stops cleanly, and the refusal is retryable with a plain message.
+   **For the design chat: queue a small fix task.**
+4. **Guide fixes** (`docs/install/INSTALL.md`):
+   - "What you need": the key service (Vault with Transit) and the login system; Tesseract OCR (earlier).
+   - Step 3: setup's key-service settings (`PLATFORM_SETUP_VAULT_ADDR`, `_TOKEN`); the first-entity command
+     (`--activate-first-entity --entity-slot --entity-name`) with its answers and exit codes.
+   - Step 4: the sign-in settings (`SECUREDOC_SECURITY_OIDC_ISSUER_URI`, `_AUDIENCE`, `_PROVIDER_ID`), the storage folder,
+     the erase log's location (`PLATFORM_ERASELOG_LOCATION`, required), the key service's settings, the delivery setting.
+     Readiness is `/actuator/health` answering 200: `/actuator/health/readiness` exists only on Kubernetes.
+   - New step 5: Platform Operations sets the processing storage (add, test, make default; refused for about 30 s right after
+     the first-entity command; "Ready" when every server checked it). Without it no document can be stored.
+   - New step 8: upgrade (backup, stop every server, the new schema step, start, check).
+5. **For 0088:** leave `application-local.yml` out of a production package (it holds the local development database
+   default; the proof allows exactly that value, by its SHA-256).
+6. The previous build (before this task) needs two allowances to start as an install, both stated in the proof's result:
+   Liquibase switched off (point 1) and the owner account (point 2). Both go away once this is merged: the next upgrade proof
+   starts from a build that has the fixes.
+
+## Not proven here
+- A production package (no production licence keys yet, Q1).
+- The key service's own logins: the throwaway Vault's root token stands in for setup's `platform-crypto-setup` login and
+  LexaVault's AppRole with `platform-crypto-app`.
+- The screens (the proof uses the API, as the screens do) and the Scan Bridge.
 
 ## Tests run
-- `SchemaStepPostgresTest` (9) and `AuditRecordsAppendOnlyPostgresTest` on a throwaway PostgreSQL container: pass.
-- The install proof in GitHub Actions: 11 runs. The fixes above came from runs 1 to 10; run 11 (46141135820) passed on both systems. Two runs hit Maven Central's rate limit (HTTP 429) and were run again.
+- `SchemaAtStartTest` (2, new), `SchemaStepTest`, `LocalOidcSigninTest`, `DemoStepTest`: 15 tests, pass.
+- Full backend build with tests (`cd backend; mvn -Pdev-build clean install`): **BUILD SUCCESS**, every module; the API
+  module ran 1017 tests (130 skipped: the PostgreSQL tests, which need `LEXAVAULT_TEST_PG_*`; CI's backend job runs them).
+  The first run had one error, `ProfileDestinationDeliveryTest.aLostAnswerIsRepeatedWithTheSameIdsAndStoredOnce` ("failed
+  at step open"); that class then passed 3 times of 3 alone (32 tests each) and the second full build passed: an
+  **intermittent** failure in a module this task does not change. For the design chat: noted, not chased here.
+- The install proof in GitHub Actions: 22 runs in all; the fixes above came from runs 12 to 21; run 22 (46167753863) passed
+  on both systems.
 
 No other product's name or behaviour in code.
