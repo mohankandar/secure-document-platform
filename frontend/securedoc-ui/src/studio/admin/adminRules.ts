@@ -45,57 +45,6 @@ export function durationText(base: number, units: readonly Unit[]): string {
   return `${v} ${v === 1 ? u.one : u.name}`;
 }
 
-// ---------------------------------------------------------------- AI version
-
-export interface BundleLike { version: string; promotedAt?: string | null }
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const SHORT = MONTHS.map((m) => m.slice(0, 3));
-
-export interface BundleName {
-  /** "November 2026 update", or the version itself when nothing gives a month. */
-  name: string;
-  /** "Nov 1, 2026", when the bundle has a release date. */
-  released: string | null;
-  /** Where the name came from, so the screen never claims more than it knows. */
-  from: 'version' | 'release date' | 'version only';
-}
-
-function parts(iso: string | null | undefined, timeZone?: string) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const f = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone });
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
-  return { y: Number(p.year), m: Number(p.month), d: Number(p.day) };
-}
-
-/**
- * The plain name of an AI version. Bundles have no display name, so it is derived:
- * 1. a year and month in the version string ("2026.11.1", "2026-11-r2") give "November 2026 update";
- * 2. otherwise the release (promotion) date gives the month;
- * 3. otherwise the version string is shown as it is.
- */
-export function bundleName(b: BundleLike, timeZone?: string): BundleName {
-  const rel = parts(b.promotedAt, timeZone);
-  const released = rel ? `${SHORT[rel.m - 1]} ${rel.d}, ${rel.y}` : null;
-  const m = /(?:^|[^0-9])(20\d\d)[.\-_/](0?[1-9]|1[0-2])(?![0-9])/.exec(b.version);
-  if (m) return { name: `${MONTHS[Number(m[2]) - 1]} ${m[1]} update`, released, from: 'version' };
-  if (rel) return { name: `${MONTHS[rel.m - 1]} ${rel.y} update`, released, from: 'release date' };
-  return { name: b.version, released: null, from: 'version only' };
-}
-
-/** Names for a list of versions; two versions that would read the same also show their version. */
-export function bundleNames(bundles: readonly BundleLike[], timeZone?: string): Map<string, BundleName> {
-  const named = bundles.map((b) => [b.version, bundleName(b, timeZone)] as const);
-  const counts = new Map<string, number>();
-  for (const [, n] of named) counts.set(n.name, (counts.get(n.name) ?? 0) + 1);
-  return new Map(named.map(([v, n]) => [v, (counts.get(n.name) ?? 0) > 1 && n.name !== v ? { ...n, name: `${n.name} (${v})` } : n]));
-}
-
-/** "November 2026 update · released Nov 1, 2026". */
-export const bundleLabel = (n: BundleName) => (n.released ? `${n.name} · released ${n.released}` : n.name);
-
 // ---------------------------------------------------------------- case field rules
 
 export interface FieldRuleInput {

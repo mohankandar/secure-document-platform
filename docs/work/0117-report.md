@@ -1,6 +1,6 @@
 # 0117 report: smaller code: the Case File screens only, Document intelligence retired
 
-Status: **PARTIALLY DONE: waiting for owner** (part 2 touches the frozen UI framework; question in QUEUE-B, 2026-11-28 13:05). Branch `feature/0117-smaller-code`, stacked on `feature/0108-cases-at-volume` (`ee2d9e8`), because PR #61 is still open (05:05 note).
+Status: **PARTIALLY DONE: waiting for owner (part 2)**: the frozen UI framework, and what would disappear (QUEUE-B 13:05 and 13:40; the design chat put both in OWNER-QUESTIONS-2026-11-28.md). Wave 2: not merged into `next`. Done: part 1, the Reports "With IT" rename, (a) Send again, and part 3's Admin card. Left: part 2 (after the owner), part 3's backend (after 0121 is in `next`). Branch `feature/0117-smaller-code`, stacked on `feature/0108-cases-at-volume` (`ee2d9e8`), because PR #61 is still open (05:05 note).
 
 ## Part 1: the Case File screens are the only screens (done)
 - `App.tsx`: no `VITE_CASE_FILE_UI_ENABLED`. Once `/me` has answered, the Case File workspace shows. Until then (local mode only) a "Loading workspace…" card shows. Before, the old screens appeared in that moment, and whenever the release build had no switch.
@@ -12,6 +12,16 @@ Status: **PARTIALLY DONE: waiting for owner** (part 2 touches the frozen UI fram
 - Reports › Operations › Pipeline: "Stopped" is now **"With IT"**. Daily report › Needs attention: "Stopped now" is now **"With IT now"** (beside "Export failed now").
 - Not renamed: the "Stopped" columns of the Daily report tables (by source system, and what happened to the cases received). They count outcomes over the period, not cases waiting for IT now. Say if they should change too.
 - `e2e-oidc/reports.spec.ts` expects "With IT".
+
+## (a) "Send now" / "Send again" for one delivery (design chat 13:05: build it now)
+- Case panel › Deliveries: a supervisor (`PACKAGE_APPROVE_DELIVERY`, the server's own rule for `POST /packages/{id}/derived-deliveries/{deliveryId}/send`) sends one split delivery by hand. **Send now** when it waits (`PENDING`, `RETRY_PENDING`). **Send again** when it was delivered, after an in-place question ("Send it again? … The destination receives it a second time."). Nothing while it needs technical attention (the server refuses with LV-DLV-014; IT retries it in Support) or while it is on its way. The list refreshes after a send; a refusal shows its message under the line.
+- Rule `deliverySendAction` in `caseRules.ts` with a unit test; browser test `0117 (a)` in `e2e-oidc/sensitivity.spec.ts`.
+- This replaces the old case page's Send / Resend, so (a) no longer goes away with the old screens.
+
+## Part 3, done now: the Document intelligence card is gone from Admin
+- `studio/admin/PolicyArea.tsx`: the card (Off / Observe / On, AI version, fallback, roll back), its help text, and the admin screen's check that the answer holds `documentIntelligence` (so the screen keeps working once the server stops sending it). Also the AI-version naming in `adminRules.ts` (`bundleName`, `bundleNames`, `bundleLabel`) and its 3 unit tests: only the card used them.
+- Tests: `adminBusiness.spec.ts`'s card test is replaced by "no card, no text"; the help-tip list no longer names it.
+- Still there until the backend part and part 2: `apiClient`'s three Document intelligence calls and the `documentIntelligence` types (the old `BusinessAdminPage` still uses them), and the mock data in the browser tests (the server still sends the field).
 
 ## Part 2: to be deleted (listed first, owner rule; **not deleted yet**)
 **Waits for the owner's answer** on the frozen UI framework (QUEUE-B 13:05). The import graph from the Case File entry points (`CaseFileApp`, `NoAccess`, `EntityChooser`, `SignIn`, `HelpAlone`, the API and branding modules) reaches none of these files.
@@ -59,6 +69,9 @@ Tables: **not dropped in 0117** (07:06 note). They are marked "retired by 0117, 
 
 ## Proof (part 1)
 Fresh `npm ci` in the worktree (same lock file, nothing added). `LV_E2E_PORT_BASE=15275`. Part 1: `npm run build` green; test:auth 10, test:ui-framework 19, test:vocabulary 256, test:oidc-signin 236, test:tablet 110, test:a11y 416, all green. After the rename: the oidc Reports specs (`reports`, `dailyReport`) 21 passed, the a11y tests matching Reports 50 passed.
+
+## Proof (part 1, (a) and the card), current branch head
+`npm run build` green. test:auth 10, test:vocabulary 254 (3 AI-version tests removed, 1 added), test:ui-framework 19, test:oidc-signin 237, test:tablet 110, test:a11y 416, all green (`LV_E2E_PORT_BASE=15275`).
 
 ## Rules
 No other product's name or behaviour in code. No dependency change. No schema change in this part. Maven: not run yet (`-Dmaven.repo.local=C:\dev\lexavault\m2-queue-B` when it is).
