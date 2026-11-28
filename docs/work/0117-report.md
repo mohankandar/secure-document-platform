@@ -70,10 +70,10 @@ Fresh `npm ci` in the worktree (same lock file, nothing added). `LV_E2E_PORT_BAS
 `npm run build` green. test:auth 10, test:vocabulary 254 (3 AI-version tests removed, 1 added), test:ui-framework 19, test:oidc-signin 237, test:tablet 110, test:a11y 416, all green (`LV_E2E_PORT_BASE=15275`).
 
 ## Proof (everything, after `origin/next` was merged in)
-- Backend: `mvn -Pdev-build -Dmaven.repo.local=C:devlexavaultm2-queue-B clean verify` with a throwaway PostgreSQL 16 (`lv-0117-pg`, removed afterwards): domain 87, application 423, scan bridge 144, infrastructure 222 (2 skipped), API 1007 (5 skipped), **all green**. That includes every migration roll-back test (counts +1 for 095, which proves its roll-back) and `DataDictionaryPostgresTest`. (The drop version was also run in full, green, before it was withdrawn; `backend/` and `docs/data` are back to exactly this tested state, commit `a8c6aa3`.)
+- Backend: `mvn -Pdev-build -Dmaven.repo.local=C:\dev\lexavault\m2-queue-B clean verify` with a throwaway PostgreSQL 16 (`lv-0117-pg`, removed afterwards): domain 87, application 423, scan bridge 144, infrastructure 222 (2 skipped), API 1007 (5 skipped), **all green**. That includes every migration roll-back test (counts +1 for 095, which proves its roll-back) and `DataDictionaryPostgresTest`. (The drop version was also run in full, green, before it was withdrawn; `backend/` and `docs/data` are back to exactly this tested state, commit `a8c6aa3`.)
 - Frontend (`LV_E2E_PORT_BASE=15275`): `npm run build` green; `npm run test:standalone`: auth 10, vocabulary 254, ui-framework 8, oidc-signin 237, tablet 110, a11y 416, **all green**. After the e2e and prototype deletion (outside `src`): `npm run build`, auth 10, ui-framework 8 green.
 
-## TO-TEST entry (added when wave 2 is merged)
+## TO-TEST entry (added when round 2 is merged)
 ## <date> · 0117 · One set of screens; Document intelligence retired
 - What changed: the Case File screens are the only screens (the older ones with a left-hand menu are gone, and no build setting brings them back). Reports says "With IT" where it said "Stopped". The case panel's Deliveries have "Send now" and "Send again" for one delivery. Admin no longer shows Document intelligence.
 - How to test:
@@ -86,4 +86,4 @@ Fresh `npm ci` in the worktree (same lock file, nothing added). `LV_E2E_PORT_BAS
 - What would be a failure: any screen with the old left-hand menu, a blank page after sign-in, or "Send again" sending without asking.
 
 ## Rules
-No other product's name or behaviour in code. No dependency change. No schema change in this part. Maven: not run yet (`-Dmaven.repo.local=C:\dev\lexavault\m2-queue-B` when it is).
+No other product's name or behaviour in code. No dependency change. Schema: migration 095 changes three table comments only (07:06 note; the owner keeps the tables until the cleanup before the first tagged release). Maven with `-Dmaven.repo.local=C:\dev\lexavault\m2-queue-B` (rule 11).
