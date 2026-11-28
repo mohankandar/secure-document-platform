@@ -9,7 +9,7 @@ Validated dependency state:
 - `react-router-dom 6.30.6`
 - `react-router 6.30.6`
 - `@remix-run/router 1.23.4`
-- `vite 6.4.3`
+- `vite 6.4.6` (task 0051; was 6.4.3)
 - `esbuild 0.25.12`
 - `source-map-js 1.2.2`
 
@@ -64,4 +64,4 @@ The `security-scans` job fails on a High or Critical advisory in the three jars 
 Accepted today:
 
 - the 2 moderate React Router advisories above (below the gate);
-- development tools: one High advisory in `vite` 6.4.3 (the development server only; the built screens do not contain it). Fixed in a later 6.4 patch release (6.4.6 today); the update waits for the owner (task 0051 report).
+- none in development tools: `vite` was updated 6.4.3 → 6.4.6 (a patch release, owner yes 2026-11-28; task 0051), which clears its High advisory.
