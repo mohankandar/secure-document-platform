@@ -64,6 +64,7 @@ try {
   for (const end = Date.now() + 180_000; !up && Date.now() < end; await sleep(1000)) {
     if (app.exitCode !== null) throw new Error(`the app stopped at start (exit ${app.exitCode})`);
     try {
+      // nosemgrep (hardening, task 0051): the throwaway app on this machine's loopback; plain http by design.
       up = (await fetch(`${base}/api/v1/packages`, { headers: { 'X-Tenant-Id': ENTITY, 'X-Actor-Id': ACTOR, 'X-Actor-Roles': ROLES } })).ok;
     } catch { /* not yet */ }
   }

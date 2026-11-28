@@ -404,14 +404,16 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     }
 
     private void copyRecursively(Path source, Path destination) throws IOException {
+        if (!isPlain(source, true)) return;
         try (var paths = Files.walk(source)) {
             for (Path p : paths.toList()) {
                 Path relative = source.relativize(p);
                 Path dest = destination.resolve(relative);
-                if (Files.isDirectory(p)) Files.createDirectories(dest);
-                else {
+                // Hardening (task 0051): a link or junction in a drop is never followed into the copy (it is left out).
+                if (isPlain(p, true)) Files.createDirectories(dest);
+                else if (isPlain(p, false)) {
                     Files.createDirectories(dest.getParent());
-                    Files.copy(p, dest);
+                    Files.copy(p, dest, LinkOption.NOFOLLOW_LINKS);
                 }
             }
         }

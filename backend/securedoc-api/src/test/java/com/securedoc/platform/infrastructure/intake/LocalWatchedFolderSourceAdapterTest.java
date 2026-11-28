@@ -256,6 +256,21 @@ class LocalWatchedFolderSourceAdapterTest {
         }
     }
 
+    @Test
+    void hardeningACopiedDropNeverCopiesWhatALinkPointsAt() throws Exception {
+        var adapter = adapter("LEAVE", "COPY_TO_PROBLEM");
+        Path target = Files.writeString(elsewhere.resolve("other.pdf"), "someone else" + "'s only");
+        Path source = readyCandidate("copied-link");
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(source.resolve("linked.pdf"), target), "links can't be made here");
+        adapter.applyDisposition("copied-link", IntakeDisposition.REJECTED, lease);
+        try (var all = Files.walk(tempDir.resolve("_problem"))) {
+            for (Path p : all.filter(Files::isRegularFile).toList()) {
+                assertFalse(Files.readString(p).contains("only"), "copied what a link points at: " + p.getFileName());
+            }
+        }
+        assertTrue(Files.exists(tempDir.resolve("_problem")), "the drop was copied");
+    }
+
     private static boolean link(Path link, Path target) {
         try {
             Files.createSymbolicLink(link, target);
