@@ -183,6 +183,12 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         return caseBatches.currentBatchDocuments(tenantId, packageId);
     }
 
+    /** Task 0104: the versions of the current batch's documents; empty for a case of one batch. */
+    public java.util.List<com.securedoc.platform.application.port.out.CaseBatchScope.Version> currentBatchVersions(
+            PackageId packageId, TenantId tenantId) {
+        return caseBatches.currentBatchVersions(tenantId, packageId);
+    }
+
     /** True only when policy requires approval and this export cycle has not already been approved. */
     public boolean requiresFinalApproval(PackageId packageId, TenantId tenantId) {
         TenantLifecyclePolicy policy = policyFor(tenantId);

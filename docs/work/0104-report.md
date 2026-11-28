@@ -182,3 +182,24 @@ These three intakes share one create step and one "all documents received" step 
 | API module: `FreshDatabaseStartPostgresTest` (Spring context with the new beans), `DataDictionaryPostgresTest` (after regenerating: 119 tables), every `*Polling*`, `*ExternalIntake*`, `*PushIntake*`, `*Scanner*` test, `WatchedFolder*Test`, `CaseBatchIntakeTest` | 52 run, 1 error: `CaseFieldsAppPostgresTest.aListOpensNoSensitiveValue...` hit `NoSuchFileException` on a storage health-probe temp file while walking the storage folder (a race in the test, not in this change); re-run alone: 9 of 9 |
 
 **Found on the way:** VS Code's Java extension is running on this checkout and writes its own class files into `target\`; Maven then ran tests from those ("Unresolved compilation problems"). Deleting the stale classes and recompiling fixed it. This is the 0120 problem from the other side.
+
+## Per-batch "Process again", split destinations and `versions.json` (same session)
+- **"Process again"** (`ReprocessPackageService.withBatches`): on a case of several batches only the current batch's documents are reset and processed again. A document of an earlier batch (its files may be deleted already) is never reset and its delivered output never removed. A case of one batch: as before.
+- **Split destinations** (`DerivedRoutingService.withBatches`): a case of several batches routes its current batch only. Before, every earlier document whose redacted copy was already deleted would have raised a "master unavailable" attention item at each new batch.
+- **`versions.json`** (`LocalFolderDeliveryAdapter`): the cycle folder of a later batch holds, per delivered document, its lineage, version number and the document it follows. Ids only, never a name. A case of one batch: the folder is exactly as before. A repeat of the same delivery is still recognised as already published (the file is compared too). The versions come from `CaseBatchScope.currentBatchVersions` through a new `DeliveryContext.versions` field (the old constructor stays).
+- **Not done here:** the version fields in an HTTP destination's profile (profile data, task 0087's engine). The context now carries them; mapping them is a profile change for a destination that wants them.
+
+| Run | Result |
+|---|---|
+| `ReprocessPackageServiceTest` (new: several batches, only the current batch reset) | 2 of 2 |
+| `DerivedRoutingFailureRecordingTest` (new: only the current batch routed, no attention item for an earlier document) | 10 of 10 |
+| `LocalFolderDeliveryAdapterTest` (new: `versions.json` for a later batch, none for one batch, repeat recognised) | 2 of 2 |
+| `LocalFolderDeliveryRepeatTest`, `ExportJobServiceTest`, `ExportJobSettingsTest`, `PackageDocumentExportServiceTest`, `PackageDocumentExportSensitivityTest`, `ExportAuditNoFileNameTest`, `DeliveryLeftoverDrillPostgresTest` | 13 (1 skipped, as before), 24, 2, 3, 2, 2, 1: all pass |
+| Postgres: `JdbcCaseBatchStorePostgresTest`, `DeliveryLeftoverPostgresTest` | 6, 6 |
+| `FreshDatabaseStartPostgresTest` (wiring) | 6 of 6 |
+
+## Left (updated)
+1. Watched folder: the manifest's per-file `documentId` / `replaces`. Scanner: the operator's "new document / replaces ..." pick.
+2. Version fields in a destination profile (profile data).
+3. Case history, "New version" badge, Reports (batches, versions, skipped files), user guide, the intake-paths test, the owner's four examples end to end, the no-redacted-value check.
+4. Page-decision reuse.

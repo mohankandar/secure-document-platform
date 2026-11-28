@@ -55,6 +55,19 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
         this.intakeLicence = Objects.requireNonNull(intakeLicence);
     }
 
+    private com.securedoc.platform.application.port.out.CaseBatchScope batches =
+            com.securedoc.platform.application.port.out.CaseBatchScope.singleBatch();
+
+    /**
+     * Task 0104: "Process again" on a case of several batches processes the current batch only; the documents of the
+     * batches before stay as they were delivered (their files may be deleted already). A case of one batch: every
+     * document, as before.
+     */
+    public ReprocessPackageService withBatches(com.securedoc.platform.application.port.out.CaseBatchScope batches) {
+        this.batches = Objects.requireNonNull(batches);
+        return this;
+    }
+
     @Override
     public ReprocessPackageResult execute(ReprocessPackageCommand command) {
         intakeLicence.requireIntake(command.tenantId(), command.actorId(), command.correlationId());
@@ -68,6 +81,11 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
         }
         int nextCycle = lifecycleService.nextExportCycle(command.packageId(), command.tenantId());
         List<Document> documents = documentRepository.findByPackageIdAndTenantId(command.packageId(), command.tenantId());
+        java.util.Optional<java.util.Set<java.util.UUID>> currentBatch =
+                batches.currentBatchDocuments(command.tenantId(), command.packageId());
+        if (currentBatch.isPresent()) {
+            documents = documents.stream().filter(d -> currentBatch.get().contains(d.id().value())).toList();
+        }
         if (documents.isEmpty()) throw new ValidationException(LvErrorCode.REV_007, "Package has no documents to reprocess");
 
         // Remove transient outputs/findings from the prior run. The ORIGINAL is intentionally retained.

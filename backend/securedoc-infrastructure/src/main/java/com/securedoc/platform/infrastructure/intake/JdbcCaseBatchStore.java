@@ -227,6 +227,20 @@ public class JdbcCaseBatchStore implements CaseBatchStore, com.securedoc.platfor
     }
 
     @Override
+    public List<Version> currentBatchVersions(TenantId tenantId, PackageId packageId) {
+        List<Current> current = current(tenantId, packageId);
+        if (current.isEmpty() || current.getFirst().number() <= 1) return List.of();
+        return jdbc.query("""
+                select d.id, coalesce(d.lineage_id, d.id) lineage_id, d.version_number, d.replaces_document_id
+                from documents d
+                where d.tenant_id = :tenant and d.package_id = :pkg and d.batch_id = :batch
+                order by d.id
+                """, params(tenantId, packageId).addValue("batch", current.getFirst().id()), (rs, i) -> new Version(
+                rs.getObject("id", UUID.class), rs.getObject("lineage_id", UUID.class), rs.getInt("version_number"),
+                rs.getObject("replaces_document_id", UUID.class)));
+    }
+
+    @Override
     public void currentBatchDelivered(TenantId tenantId, PackageId packageId, int exportCycle) {
         List<Current> current = current(tenantId, packageId);
         if (current.isEmpty()) return; // a case from before batches, or from an intake not yet joined to batches

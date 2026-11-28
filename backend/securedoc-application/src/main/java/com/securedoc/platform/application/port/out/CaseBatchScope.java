@@ -26,6 +26,17 @@ public interface CaseBatchScope {
     /** The current batch was delivered in this export cycle (a re-export of it moves the cycle on). */
     void currentBatchDelivered(TenantId tenantId, PackageId packageId, int exportCycle);
 
+    /**
+     * A document's place in its lineage, for a delivery that says which version it is and which one it follows
+     * (downstream keeps every version). Ids only, no names.
+     */
+    record Version(UUID documentId, UUID lineageId, int number, UUID replaces) {}
+
+    /** The versions of the current batch's documents; empty for a case of one batch (delivered as before). */
+    default java.util.List<Version> currentBatchVersions(TenantId tenantId, PackageId packageId) {
+        return java.util.List.of();
+    }
+
     /** No batches: every case is a case of one batch. */
     static CaseBatchScope singleBatch() {
         return new CaseBatchScope() {

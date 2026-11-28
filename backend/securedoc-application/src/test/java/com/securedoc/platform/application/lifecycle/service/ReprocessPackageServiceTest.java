@@ -106,6 +106,66 @@ class ReprocessPackageServiceTest {
     }
 
 
+
+    /**
+     * Task 0104: on a case of several batches "Process again" resets the current batch only. A document of an earlier
+     * batch (its files may be deleted already) is never reset, its output never removed; in its own batch it is.
+     */
+    @Test
+    void processAgainOnACaseOfSeveralBatchesResetsTheCurrentBatchOnly() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document earlier = Document.create(tenantId, pkg.id(), FileName.of("earlier.pdf"), MimeType.pdf(), 128,
+                Checksum.sha256("earlier"), DocumentType.PDF);
+        pkg.addDocument(earlier);
+        pkg.submit();
+        pkg.startProcessing();
+        earlier.startExtraction();
+        earlier.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic")));
+        earlier.startRedaction();
+        earlier.completeProcessing();
+        pkg.completeSuccessfully();
+        Instant now = Instant.now();
+        PackageLifecycle lifecycle = PackageLifecycle.reconstitute(pkg.id(), tenantId, 1, now.minus(1, ChronoUnit.HOURS),
+                now.plus(48, ChronoUnit.HOURS), now.plus(12, ChronoUnit.HOURS), null, null, null, null, false, now);
+        MutablePackageRepository packages = new MutablePackageRepository(pkg);
+        MutableDocumentRepository documents = new MutableDocumentRepository(earlier);
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository(lifecycle);
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        artifacts.values.add(availableArtifact(tenantId, earlier.id(), ArtifactType.ORIGINAL, "earlier-original.pdf"));
+        Artifact redacted = availableArtifact(tenantId, earlier.id(), ArtifactType.REDACTED, "earlier-redacted.pdf");
+        artifacts.values.add(redacted);
+        CapturingStorage storage = new CapturingStorage();
+        CapturingAudit audit = new CapturingAudit();
+        CapturingDispatcher dispatcher = new CapturingDispatcher();
+        PackageLifecycleService lifecycleService = new PackageLifecycleService(
+                new DefaultPolicyRepository(), lifecycles, new EmptyExportRepository(), packages,
+                (packageId, tenant, actor, hiddenAt) -> { }, documents, artifacts,
+                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audit));
+        java.util.Set<java.util.UUID> currentBatch = new java.util.HashSet<>(java.util.Set.of(java.util.UUID.randomUUID()));
+        ReprocessPackageService service = new ReprocessPackageService(packages, documents, new EmptyFindingRepository(),
+                artifacts, lifecycleService, dispatcher, new AuditService(audit), licence(null))
+                .withBatches(new com.securedoc.platform.application.port.out.CaseBatchScope() {
+                    @Override public int cyclesBeforeCurrentBatch(TenantId t, PackageId p) { return 0; }
+                    @Override public Optional<java.util.Set<java.util.UUID>> currentBatchDocuments(TenantId t, PackageId p) {
+                        return Optional.of(currentBatch);
+                    }
+                    @Override public void currentBatchDelivered(TenantId t, PackageId p, int cycle) { }
+                });
+
+        assertThrows(ValidationException.class, () -> service.execute(new ReprocessPackageCommand(
+                pkg.id(), tenantId, actorId, CorrelationId.generate())), "nothing of the current batch to process again");
+        assertEquals(DocumentStatus.PROCESSED, earlier.status(), "the earlier batch's document is not reset");
+        assertEquals(ArtifactStatus.AVAILABLE, redacted.status(), "its delivered output is not removed");
+        assertTrue(dispatcher.commands.isEmpty());
+
+        currentBatch.add(earlier.id().value());
+        service.execute(new ReprocessPackageCommand(pkg.id(), tenantId, actorId, CorrelationId.generate()));
+        assertEquals(DocumentStatus.UPLOADED, earlier.status(), "a document of the current batch is processed again");
+        assertEquals(ArtifactStatus.DELETED, redacted.status());
+        assertEquals(1, dispatcher.commands.size());
+    }
     private static IntakeLicence licence(com.securedoc.platform.application.licensing.LicenseEnforcementException refusal) {
         return new IntakeLicence() {
             @Override public Optional<com.securedoc.platform.application.licensing.LicenseEnforcementException> refusal(TenantId t) {

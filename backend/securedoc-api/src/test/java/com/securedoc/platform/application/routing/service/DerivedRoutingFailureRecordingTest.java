@@ -164,6 +164,35 @@ class DerivedRoutingFailureRecordingTest {
         return String.join("\n", detail.getAllValues());
     }
 
+
+    /**
+     * Task 0104: a case of several batches routes its current batch only. A document of an earlier batch, whose redacted
+     * copy is deleted already, is not routed again and raises no attention item; one of the current batch is.
+     */
+    @Test
+    void aCaseOfSeveralBatchesRoutesItsCurrentBatchOnly() {
+        Document earlier = Document.create(tenant, pkg.id(), FileName.of("earlier.pdf"), MimeType.pdf(), 10,
+                Checksum.sha256("c".repeat(64)), DocumentType.PDF, SensitivityLevel.STANDARD);
+        DocumentRepository documents = mock(DocumentRepository.class);
+        RoutingRuleRepository rules = mock(RoutingRuleRepository.class);
+        when(rules.findEnabledByTenantId(tenant)).thenReturn(List.of(rule));
+        when(documents.findByPackageIdAndTenantId(pkg.id(), tenant)).thenReturn(List.of(earlier, source));
+        when(artifacts.findByDocumentIdAndTenantId(any(), eq(tenant))).thenReturn(List.of());
+
+        routing(documents, rules, mock(RoutingMarkerDetectionPort.class), mock(DerivedPdfBuilderPort.class))
+                .withBatches(new com.securedoc.platform.application.port.out.CaseBatchScope() {
+                    @Override public int cyclesBeforeCurrentBatch(TenantId t, PackageId p) { return 1; }
+                    @Override public Optional<java.util.Set<UUID>> currentBatchDocuments(TenantId t, PackageId p) {
+                        return Optional.of(java.util.Set.of(source.id().value()));
+                    }
+                    @Override public void currentBatchDelivered(TenantId t, PackageId p, int cycle) { }
+                })
+                .processPackage(pkg.id(), tenant, 2, CorrelationId.generate());
+
+        List<DerivedDelivery> attention = savedAttention();
+        assertEquals(1, attention.size(), "only the current batch's document");
+        assertEquals(source.id(), attention.get(0).sourceDocumentId());
+    }
     @Test
     void aDocumentWithNoRedactedMasterBecomesAnAttentionItemInsteadOfASilentReturn() {
         DocumentRepository documents = mock(DocumentRepository.class);

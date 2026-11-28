@@ -1698,13 +1698,14 @@ public class ApplicationServiceConfig {
                                                                      DerivedPdfBuilderPort derivedPdfBuilderPort,
                                                                      DerivedDeliveryService derivedDeliveryService,
                                                                      AuditService auditService,
-                                                                     com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue) {
+                                                                     com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
         // Task 0027: with export jobs on, each split document is queued as a SPLIT_EXPORT job instead of sent at once.
         // Task 0052: after a switch back to inline, so are those of a case that its own export job exported.
         return new DerivedRoutingService(routingRuleRepository, derivedDeliveryRepository,
                 integrationConnectionRepository, documentRepository, artifactRepository, storagePort,
                 routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService,
-                exportJobQueue);
+                exportJobQueue).withBatches(caseBatchScope);
     }
 
     @Bean
@@ -1750,10 +1751,12 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository, ArtifactRepository artifactRepository,
             PackageLifecycleService packageLifecycleService,
             PackageProcessingDispatcher packageProcessingDispatcher, AuditService auditService,
-            IntakeLicence intakeLicence) {
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+        // Task 0104: "Process again" on a case of several batches processes its current batch only.
         return new ReprocessPackageService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, packageLifecycleService, packageProcessingDispatcher, auditService,
-                intakeLicence);
+                intakeLicence).withBatches(caseBatchScope);
     }
 
     /** Task 0076. */

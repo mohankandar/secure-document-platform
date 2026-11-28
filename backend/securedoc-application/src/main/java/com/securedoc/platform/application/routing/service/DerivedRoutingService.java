@@ -51,6 +51,15 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
         this.documents=Objects.requireNonNull(documents);this.artifacts=Objects.requireNonNull(artifacts);this.storage=Objects.requireNonNull(storage);
         this.detector=Objects.requireNonNull(detector);this.pdfBuilder=Objects.requireNonNull(pdfBuilder);this.deliveryService=Objects.requireNonNull(deliveryService);this.audit=Objects.requireNonNull(audit);
     }
+    private com.securedoc.platform.application.port.out.CaseBatchScope batches=com.securedoc.platform.application.port.out.CaseBatchScope.singleBatch();
+    /** Task 0104: a case of several batches routes the current batch's documents only; one batch: every document, as before. */
+    public DerivedRoutingService withBatches(com.securedoc.platform.application.port.out.CaseBatchScope batches){
+        this.batches=Objects.requireNonNull(batches);return this;
+    }
+    private List<Document> currentBatch(PackageId packageId,TenantId tenantId){
+        List<Document> all=documents.findByPackageIdAndTenantId(packageId,tenantId);
+        return batches.currentBatchDocuments(tenantId,packageId).map(ids->all.stream().filter(d->ids.contains(d.id().value())).toList()).orElse(all);
+    }
     @Override public void processPackage(PackageId packageId, TenantId tenantId, int exportCycle, CorrelationId correlationId){
         long startedNanos=System.nanoTime();
         List<RoutingRule> active=rules.findEnabledByTenantId(tenantId);
@@ -63,7 +72,7 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
                     "status","SKIPPED"),"Derived routing completed");
             return;
         }
-        List<Document> packageDocuments=documents.findByPackageIdAndTenantId(packageId,tenantId);
+        List<Document> packageDocuments=currentBatch(packageId,tenantId);
         // Task 0052: decided once for the run, before anything is built.
         boolean byJob=splitExportScheduler!=null&&!splitExportScheduler.splitsGoInline(tenantId,packageId,exportCycle);
         try{
@@ -91,7 +100,7 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
     @Override public void recordRoutingFailure(PackageId packageId, TenantId tenantId, int exportCycle, String code, CorrelationId correlationId){
         audit.recordFailure(tenantId,SYSTEM_ACTOR,AuditAction.ROUTING_ATTENTION_REQUIRED,"DocumentPackage",packageId.toString(),correlationId,
                 "Derived routing failed after master export: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.forDetailOrFallback(code,"routing"),code,"cycle="+exportCycle));
-        for(Document document:documents.findByPackageIdAndTenantId(packageId,tenantId))
+        for(Document document:currentBatch(packageId,tenantId))
             ensureAttention(tenantId,packageId,document.id(),exportCycle,List.of(),code,correlationId);
     }
     private void processDocument(PackageId packageId,TenantId tenantId,int exportCycle,Document document,List<RoutingRule> active,boolean byJob,CorrelationId correlationId){

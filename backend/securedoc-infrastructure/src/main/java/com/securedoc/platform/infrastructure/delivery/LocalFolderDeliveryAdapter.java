@@ -53,6 +53,8 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
     private static final Logger log = LoggerFactory.getLogger(LocalFolderDeliveryAdapter.class);
     private static final String DESTINATION_TYPE = "local-folder";
     private static final String STAGING_DIRECTORY = StagingFolder.DIRECTORY;
+    /** Task 0104: in the cycle folder of a later batch: each document's lineage, version and the version it follows. */
+    static final String VERSIONS_FILE = "versions.json";
     private static final int COMPARE_BLOCK = 64 * 1024;
 
     private final Path outputRoot;
@@ -126,9 +128,13 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
                     recordedLocation(packageId, exportCycle, item.documentId())));
         }
 
+        // Task 0104: a later batch of a case says which version each document is and which one it follows.
+        byte[] versions = versionsJson(batch);
+        if (versions != null) expected.put(VERSIONS_FILE, null);
         if (isThere(finalPackageDir)) return ownFinishedDelivery(batch, finalPackageDir, expected, finalReferences);
         try {
             Files.createDirectories(stagingPackageDir);
+            if (versions != null) Files.write(safeChild(stagingPackageDir, VERSIONS_FILE, "versions file"), versions);
             for (DeliveryItem item : items) {
                 String documentFolder = item.documentId().value().toString();
                 Path stagingDocumentDir = safeChild(stagingPackageDir, documentFolder, "document");
@@ -157,6 +163,27 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
         return new BatchDeliveryReference(DESTINATION_TYPE, null, finalReferences);
     }
 
+    /**
+     * Task 0104 (design CASE_VERSIONS.md, section 5): for a later batch of a case, each delivered document's lineage, its
+     * version number and the version it follows, so the destination keeps it next to the earlier ones. Ids only, never
+     * a name. Null for a case of one batch: its folder is exactly as before.
+     */
+    static byte[] versionsJson(DeliveryBatch batch) {
+        var versions = batch.context().versions();
+        if (versions.isEmpty()) return null;
+        StringBuilder json = new StringBuilder("{\"documents\":[");
+        String separator = "";
+        for (var v : versions.stream().sorted(java.util.Comparator.comparing(x -> x.documentId().toString())).toList()) {
+            json.append(separator).append("{\"documentId\":\"").append(v.documentId())
+                    .append("\",\"lineageId\":\"").append(v.lineageId())
+                    .append("\",\"version\":").append(v.number())
+                    .append(",\"replacesDocumentId\":").append(v.replaces() == null ? "null" : "\"" + v.replaces() + "\"")
+                    .append('}');
+            separator = ",";
+        }
+        return json.append("]}\n").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     /** Also a link that points nowhere. */
     private static boolean isThere(Path path) {
         return Files.exists(path, LinkOption.NOFOLLOW_LINKS);
@@ -177,7 +204,7 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
                                                        List<DeliveryReference> references) {
         boolean same;
         try {
-            same = holdsExactly(folder, batch.items(), expected);
+            same = holdsExactly(folder, batch.items(), expected, versionsJson(batch));
         } catch (IOException e) {
             throw ioFailure(e);
         }
@@ -193,9 +220,15 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
      * Whether the folder holds exactly these documents: real folders and regular files only (no links), no more and no
      * fewer, the names as they are stored (capitals count), and every file byte for byte its document's content.
      */
-    private static boolean holdsExactly(Path folder, List<DeliveryItem> items, Map<String, String> expected) throws IOException {
+    private static boolean holdsExactly(Path folder, List<DeliveryItem> items, Map<String, String> expected,
+                                        byte[] versions) throws IOException {
         if (!isRealFolder(folder) || !names(folder).equals(expected.keySet())) return false;
+        if (versions != null) {
+            Path file = folder.resolve(VERSIONS_FILE);
+            if (!attributes(file).isRegularFile() || !java.util.Arrays.equals(Files.readAllBytes(file), versions)) return false;
+        }
         for (Map.Entry<String, String> document : expected.entrySet()) {
+            if (document.getKey().equals(VERSIONS_FILE)) continue;
             Path documentFolder = folder.resolve(document.getKey());
             if (!isRealFolder(documentFolder) || !names(documentFolder).equals(Set.of(document.getValue()))
                     || !attributes(documentFolder.resolve(document.getValue())).isRegularFile()) return false;

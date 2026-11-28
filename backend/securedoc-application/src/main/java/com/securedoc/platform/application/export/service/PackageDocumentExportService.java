@@ -163,7 +163,8 @@ public final class PackageDocumentExportService implements ExportPackageDocument
                         submission.sourceSubmissionId(), submission.destinationSubmissionReference(), fields.texts(),
                         Map.of("sourceRevision", Integer.toString(exportCycle)), pendingItems, progress,
                         pkg.sensitivityLevel(), fields.document(),
-                        new DeliveryPort.DeliveryContext(submission.destinationProgress(), fields.fieldList(), acknowledgedItems)));
+                        new DeliveryPort.DeliveryContext(submission.destinationProgress(), fields.fieldList(), acknowledgedItems,
+                                lifecycleService.currentBatchVersions(command.packageId(), command.tenantId()))));
                 if (batchReference.destinationSubmissionReference() != null) {
                     submission.recordDestinationSubmissionReference(batchReference.destinationSubmissionReference(), Instant.now());
                 }
