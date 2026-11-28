@@ -67,7 +67,7 @@ const [ownerPassword, appPassword, kcAdminPassword, vaultToken] = [secret(), sec
 // The login system's people: groups of the demo role mapping (install/demo/role-mapping-lexavault-demo.csv).
 const people = {
   person: { username: 'proof-person', password: secret(), groups: ['BusinessUsers', 'ElevatedUsers'] },
-  admin: { username: 'proof-admin', password: secret(), groups: ['BusinessAdmins', 'TenantITAdmins'] },
+  admin: { username: 'proof-admin', password: secret(), groups: ['BusinessAdmins', 'TenantITAdmins', 'PlatformOperationsAdmins'] },
 };
 const dbUrl = (db) => `jdbc:postgresql://${process.env.PGHOST ?? 'localhost'}:${process.env.PGPORT ?? '5432'}/${db}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -393,6 +393,15 @@ async function until(what, check, seconds) {
   throw new Error(`waited ${seconds} s for ${what}`);
 }
 
+/* ---------- Platform Operations: where LexaVault keeps its documents ---------- */
+/** The install guide's step 5: a processing storage location, checked on this server, then the default for every entity. */
+async function processingStorage(inst) {
+  const provider = await call('admin', 'POST', '/api/v1/platform/processing-storage/providers',
+    { name: 'Install proof storage', providerType: 'LOCAL_FILESYSTEM', rootPath: join(inst.root, 'storage') });
+  await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`);
+  await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/activate-default`);
+}
+
 /* ---------- a case, as a person works it ---------- */
 /** The Business Admin gives the new entity its case field (a 12-digit contract number); returns the field's key. */
 async function caseField() {
@@ -483,10 +492,11 @@ try {
   await step('4. Sign-in, and one document end to end (intake, redaction, review, delivery)', async () => {
     const me = await call('person', 'GET', '/api/v1/me');
     if (me?.tenantName !== ENTITY_NAME) throw new Error(`the person signed in to "${me?.tenantName ?? 'no entity'}"`);
+    await processingStorage(fresh);
     field = await caseField();
     first = await oneCase(fresh, 'first', field);
     if (first.decided.findings < 1) throw new Error('the case went through without a review decision');
-    return `signed in to "${ENTITY_NAME}"; COMPLETED after ${first.decided.findings} finding(s) decided in review`
+    return `signed in to "${ENTITY_NAME}"; processing storage set; COMPLETED after ${first.decided.findings} finding(s) decided in review`
       + `${first.decided.approved ? ' and the final approval' : ''}; ${first.delivered} delivered file(s), no redacted value in them`;
   });
 
@@ -522,6 +532,7 @@ try {
     }
     setupAndFirstEntity(old);
     await startApp(old, 'previous');
+    await processingStorage(old);
     const oldField = await caseField();
     const before = await oneCase(old, 'previous', oldField);
     await stopApp();

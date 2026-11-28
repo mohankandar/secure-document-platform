@@ -92,22 +92,30 @@ when `/actuator/health` answers 200 (UP: every required check is up, the login s
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 
-## 5. Check it
+## 5. Where LexaVault keeps its documents (Platform Operations)
+
+A person of your platform operations group (the `*` row of your role mapping) signs in and sets the processing storage once:
+Admin › Platform operations › Processing storage › add a location (a folder every LexaVault server reaches at the same
+path), **Test** it, then **Make it the default**. Until then a document can't be stored (LV-SYS-002, "LexaVault can't read
+or write its document storage"). The same through the API: `POST /api/v1/platform/processing-storage/providers`
+(`LOCAL_FILESYSTEM` and the folder), `.../providers/{id}/test`, `.../providers/{id}/activate-default`.
+
+## 6. Check it
 
 Sign in as a person of the entity, create a case with one document and follow it to its delivery (Cases, or the API),
 deciding what the review shows. Then stop LexaVault and start it again: the case is still there.
 
-## 6. Backup and restore
+## 7. Backup and restore
 
 Back up the whole database (`pg_dump -Fc`), and restore it to a test copy once to know it works (`backup-and-restore.md`).
 The schema step's `status` reads the copy.
 
-## 7. Upgrade
+## 8. Upgrade
 
-1. Back up the database (step 6).
+1. Back up the database (step 7).
 2. Stop every LexaVault server.
 3. Run the new build's schema step with the owner account, as in step 2 (`apply --runtime-user lexavault_app`).
-4. Start the new build as in step 4, and check it (step 5): the cases from before are there.
+4. Start the new build as in step 4, and check it (step 6): the cases from before are there.
 
 Setup and the first entity are not run again.
 
@@ -117,5 +125,5 @@ The proof runs these steps with the demo files, a throwaway login system (Keyclo
 administrator), a throwaway key service (Vault from its own zip, development mode; its root token stands in for the logins)
 and a stand-in AI server (the runners have no GPU), and checks that no secret is in the package. Its case has
 one finding the AI is not sure of, decided in review. It upgrades from the previous build: the previous package installed in
-a database of its own with a case, then steps 7.2 to 7.4 with this package. It runs on every release tag and once a month; a
+a database of its own with a case, then steps 8.2 to 8.4 with this package. It runs on every release tag and once a month; a
 failure opens an issue labelled `install-proof`. Results and guide fixes: `docs/work/0114-report.md`.
