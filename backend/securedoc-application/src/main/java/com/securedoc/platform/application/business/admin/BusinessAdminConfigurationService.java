@@ -89,6 +89,11 @@ public final class BusinessAdminConfigurationService {
         return active;
     }
 
+    /** Task 0107: fields marked "not printed in documents" (by label); the case-field check skips them. */
+    public void markNotPrinted(TenantId tenantId, java.util.Map<String, Boolean> byLabel) {
+        if (!byLabel.isEmpty()) caseFields.markNotPrinted(tenantId, byLabel);
+    }
+
     public boolean sensitiveFieldsAvailable() {
         return caseFields.sensitiveAvailable();
     }

@@ -47,6 +47,8 @@ Each refusal shows its `LV-` code. The meaning of a code is in `docs\api\error-c
 
 At the end it also checks that no redacted value and no password is in the database, the logs, the answers, the audit export or the printed result.
 
+The made-up documents don't print the made-up case numbers, so the case-field check (task 0107) holds every case in Review. A stand-in reviewer keeps each held check as entered, with a reason, and the case then goes on to export. The line "Case field check (0107)" passes when cases were held and every one was kept.
+
 ## If something fails
 
 Send the printed result and the folder named after "Details" (it holds made-up test values only). If it says the container `lexavault-0077-pg` exists already, another run is going, or the last one was closed half-way: wait, or run `docker rm -f lexavault-0077-pg`.

@@ -1,6 +1,6 @@
 # Versioned & Reversible Document Intelligence Foundation
 
-> **Retired by task 0117 (owner 2026-11-28).** The code, settings and Admin card are removed; nothing ever acted on it. Its three tables are kept, marked retired (migration 095), and dropped later. Ideas B7 (learned templates) may reuse are listed in `docs/work/0117-report.md`. Kept as history.
+> **Retired by task 0117 (owner 2026-11-28).** The code, settings and Admin card are removed; nothing ever acted on it. Its three tables are kept, marked retired (migration 096), and dropped later. Ideas B7 (learned templates) may reuse are listed in `docs/work/0117-report.md`. Kept as history.
 
 ## Scope
 

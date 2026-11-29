@@ -2,8 +2,10 @@
 name: ci
 
 on:
+  # Task 0126: no push run on the integration branch: it only takes pull requests, whose run already checked the
+  # same merge.
   push:
-    branches: [feature/lexavault-r1b-tenant-identity, main]
+    branches: [main]
   pull_request:
     branches: [feature/lexavault-r1b-tenant-identity, main]
   # Task 0123: a full run on demand, on any branch. Not part of a round: the round PR's run is the round's CI
@@ -83,9 +85,33 @@ jobs:
             exit 1
           fi
 
+  # Task 0126: the frontend suites in four parallel legs (they ran one after another in 35-40 min). Together they run
+  # exactly what `npm run test:standalone` runs; a11y, the longest, is split in two Playwright shards. fail-fast is off,
+  # so one red leg does not hide the others; ci-passed needs every leg.
   frontend:
+    name: frontend (${{ matrix.group }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: auth, vocabulary, ui-framework, oidc-signin
+            browsers: chromium
+            build: true
+            suites: npm run test:auth && npm run test:vocabulary && npm run test:ui-framework && npm run test:oidc-signin
+          - group: tablet
+            browsers: webkit
+            build: false
+            suites: npm run test:tablet
+          - group: a11y 1 of 2
+            browsers: chromium
+            build: false
+            suites: npm run test:a11y -- --shard=1/2
+          - group: a11y 2 of 2
+            browsers: chromium
+            build: false
+            suites: npm run test:a11y -- --shard=2/2
     defaults:
       run:
         working-directory: frontend/securedoc-ui
@@ -98,20 +124,20 @@ jobs:
           cache-dependency-path: frontend/securedoc-ui/package-lock.json
       - run: npm ci
       - name: Typecheck and build
+        if: matrix.build
         run: npm run build
       # The browsers change only with the Playwright version, which is in the lock file. The install step below downloads only
       # what the cache does not hold, and always installs the system packages.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-ubuntu-24.04-${{ hashFiles('frontend/securedoc-ui/package-lock.json') }}
+          key: playwright-ubuntu-24.04-${{ matrix.browsers }}-${{ hashFiles('frontend/securedoc-ui/package-lock.json') }}
       - name: Browsers for the mocked browser suites
-        run: npx playwright install --with-deps chromium webkit
-      # Every test:standalone suite runs without a running app (own Vite server, API and identity provider mocked):
-      # auth, vocabulary, ui-framework (typecheck + contract), oidc-signin, tablet (WebKit), a11y.
+        run: npx playwright install --with-deps ${{ matrix.browsers }}
+      # Every suite here runs without a running app (own Vite server, API and identity provider mocked).
       # Not here: the export E2E, which needs the local stack (backend jar, database, Ollama mock).
-      - name: test:standalone
-        run: npm run test:standalone
+      - name: ${{ matrix.group }}
+        run: ${{ matrix.suites }}
 
   # Task 0097: the build script that people run, with its checks of the jars (tests run in the jobs above). It was broken
   # unseen from task 0061 to 0086.

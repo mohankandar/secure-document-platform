@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-121 tables, 1153 columns.
+122 tables, 1162 columns.
 
 ## LexaVault tables
 
@@ -23,6 +23,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_batch_holds`](#case_batch_holds) | A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed. |
 | [`case_batches`](#case_batches) | One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own. |
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
+| [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
@@ -387,6 +388,29 @@ Keyed fingerprint of a case's key case fields (primary and required), so a batch
   - `idx_case_contract_keys_lookup`: `btree (tenant_id, key_fingerprint)`
   - `uq_case_contract_keys_package_key` (unique): `btree (package_id, key_fingerprint)`
 
+### case_field_checks
+
+Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the check. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `package_id` | uuid | yes |  | The case (document_packages.id) that was checked. |
+| `batch_number` | integer | yes |  | The case's batch (case_batches.batch_number) the check was made for; 0 for a case without batches. A new batch is checked again. |
+| `state` | character varying(16) | yes |  | CLEAR (every checked field found, no look-alike), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values). |
+| `outcomes` | character varying(4000) | yes |  | Per field key: MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED, written as key=OUTCOME separated by commas. Keys and outcomes only, never a value. |
+| `checked_at` | timestamp with time zone | yes |  | When the documents were checked. |
+| `decided_at` | timestamp with time zone |  |  | When a person decided a held check; empty otherwise. |
+| `decided_by` | character varying(255) |  |  | The actor id of the person who decided; empty otherwise. The reason is in the audit trail. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
+  - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
+
 ### case_instructions
 
 Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column.
@@ -708,7 +732,7 @@ Cases: one row per document package taken in, grouping its documents through pro
   - `idx_document_packages_tenant_id`: `btree (tenant_id)`
   - `idx_document_packages_tenant_status_created`: `btree (tenant_id, status, created_at)`
   - `uq_document_package_intake_fingerprint` (unique): `btree (tenant_id, intake_fingerprint)`
-- Referenced by: `case_batch_holds`, `case_contract_keys`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
+- Referenced by: `case_batch_holds`, `case_contract_keys`, `case_field_checks`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
 
 ### document_page_routes
 

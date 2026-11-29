@@ -78,6 +78,12 @@ public class BusinessAdminController {
                         item.allowedValueNames())).toList();
         service.updateIdentifiers(principal.tenantId(), principal.actorId(),
                 contextResolver.resolveCorrelationId(request), inputs);
+        if (body != null && body.identifiers() != null) {
+            java.util.Map<String, Boolean> notPrinted = new java.util.LinkedHashMap<>();
+            body.identifiers().stream().filter(i -> i.label() != null && i.notPrintedInDocuments() != null)
+                    .forEach(i -> notPrinted.put(i.label(), i.notPrintedInDocuments()));
+            service.markNotPrinted(principal.tenantId(), notPrinted);
+        }
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 

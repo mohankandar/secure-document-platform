@@ -12,7 +12,7 @@
         Included last, after 090 (which set the remarks this replaces). The roll-back tests that count change sets from
         the end count it (one change set).
     -->
-    <changeSet id="095-01-retired-document-intelligence" author="lexavault">
+    <changeSet id="096-01-retired-document-intelligence" author="lexavault">
         <setTableRemarks tableName="document_intelligence_bundles"
                          remarks="Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions)."/>
         <setTableRemarks tableName="tenant_document_intelligence_policies"

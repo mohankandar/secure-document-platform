@@ -36,6 +36,10 @@ public interface CaseBatchStore {
     default void rememberContract(TenantId tenantId, PackageId packageId, String contractKey) {
     }
 
+    /** Task 0107: a person corrected the case's key fields: its earlier contract fingerprints no longer name it. */
+    default void forgetContracts(TenantId tenantId, PackageId packageId) {
+    }
+
     /**
      * Records a case made without batches as its batch 1 (as {@link #openBatch} does first), so an arrival can be
      * compared against its files before any batch is opened. Nothing happens when the case has a batch.
