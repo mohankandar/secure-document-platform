@@ -1,5 +1,7 @@
 # SecureDocs UI Framework — LexaVault Foundation
 
+> **Retired by task 0117 (owner 2026-11-28).** The old screens and this framework (`components/ui`, `PageScaffold`, `uiFrameworkPolicy.ts`) were removed; the Case File screens (`src/studio`) are the only screens. What remains of the contract: raw hex colours only in `tokens.css`, tokens load first, the breakpoint set, and the script checks in `uiFrameworkContract.test.ts`. Kept as history.
+
 Status: **PASS / ACCEPTED IMPLEMENTATION FOUNDATION** after independent Kiro re-audit. This document defines the reusable LexaVault UI implementation foundation; SDV may reuse compatible framework ideas without copying product workflows.
 
 ## Canonical page anatomy

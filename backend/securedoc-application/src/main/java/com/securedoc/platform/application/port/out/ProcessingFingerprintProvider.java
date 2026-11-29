@@ -5,7 +5,7 @@ import com.securedoc.platform.domain.identity.TenantId;
 
 import java.util.Map;
 
-/** Supplies the current privacy-safe processing/intelligence version fingerprint. */
+/** Supplies the current privacy-safe processing version fingerprint (build and AI settings). */
 @FunctionalInterface
 public interface ProcessingFingerprintProvider {
     Map<String, String> currentFingerprint(TenantId tenantId, PackageId packageId);

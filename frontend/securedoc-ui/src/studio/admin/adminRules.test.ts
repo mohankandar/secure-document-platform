@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR_UNITS, MINUTE_UNITS, bundleLabel, bundleName, bundleNames, durationText, fieldRule, pickUnit, splitValueLines, toBase, valueLines } from './adminRules.ts';
+import { HOUR_UNITS, MINUTE_UNITS, durationText, fieldRule, pickUnit, splitValueLines, toBase, valueLines } from './adminRules.ts';
 
 test('a stored duration shows in the largest unit it is a whole number of', () => {
   assert.equal(pickUnit(168, HOUR_UNITS).name, 'days');
@@ -30,34 +30,6 @@ test('durations read in plain words', () => {
   assert.equal(durationText(72, HOUR_UNITS), '3 days');
   assert.equal(durationText(60, MINUTE_UNITS), '1 hour');
   assert.equal(durationText(90, MINUTE_UNITS), '90 minutes');
-});
-
-test('an AI version is named from a year and month in its version string', () => {
-  const n = bundleName({ version: '2026.11.1', promotedAt: '2026-11-01T15:00:00Z' }, 'UTC');
-  assert.deepEqual(n, { name: 'November 2026 update', released: 'Nov 1, 2026', from: 'version' });
-  assert.equal(bundleLabel(n), 'November 2026 update · released Nov 1, 2026');
-  assert.equal(bundleName({ version: 'lv-2026-10-r2' }).name, 'October 2026 update');
-  assert.equal(bundleName({ version: 'lv-2026-10-r2' }).released, null);
-});
-
-test('without a date in the version, the release date gives the month; without either, the version stays', () => {
-  assert.deepEqual(bundleName({ version: 'r11-baseline-v1', promotedAt: '2026-11-03T09:00:00Z' }, 'UTC'),
-    { name: 'November 2026 update', released: 'Nov 3, 2026', from: 'release date' });
-  assert.deepEqual(bundleName({ version: 'r11-baseline-v1', promotedAt: null }), { name: 'r11-baseline-v1', released: null, from: 'version only' });
-  assert.deepEqual(bundleName({ version: 'r11-baseline-v1', promotedAt: 'not a date' }), { name: 'r11-baseline-v1', released: null, from: 'version only' });
-  // A number that only looks like a month is not one.
-  assert.equal(bundleName({ version: 'r2026.13' }).name, 'r2026.13');
-});
-
-test('two versions that would read the same also show their version', () => {
-  const names = bundleNames([
-    { version: 'r11-baseline-v1', promotedAt: '2026-11-03T09:00:00Z' },
-    { version: 'r12-v1', promotedAt: '2026-11-20T09:00:00Z' },
-    { version: '2026.10.1', promotedAt: '2026-10-01T09:00:00Z' },
-  ], 'UTC');
-  assert.equal(names.get('r11-baseline-v1')?.name, 'November 2026 update (r11-baseline-v1)');
-  assert.equal(names.get('r12-v1')?.name, 'November 2026 update (r12-v1)');
-  assert.equal(names.get('2026.10.1')?.name, 'October 2026 update');
 });
 
 const field = (p: Partial<Parameters<typeof fieldRule>[0]>) => ({

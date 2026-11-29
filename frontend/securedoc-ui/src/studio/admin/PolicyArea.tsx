@@ -1,13 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { apiClient } from '../../api/client';
-import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, DocumentIntelligenceMode, ReportingConfiguration } from '../../types';
-import { errorMessage } from '../data';
+import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, ReportingConfiguration } from '../../types';
 import { Notice, Spinner } from '../atoms';
-import { useToast } from '../toast';
 import { onArrowKeys } from '../arrowKeys';
-import { SettingsCard, Toggle, Loading, useBusinessAdmin, humanize, ConfirmDialog, SelectField, DurationField } from './shared';
-import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, bundleLabel, bundleName, bundleNames, durationText, keepPeriodError } from './adminRules';
+import { SettingsCard, Toggle, Loading, useBusinessAdmin, SelectField, DurationField } from './shared';
+import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, durationText, keepPeriodError } from './adminRules';
 import { ErrorBoundary, checked, isRecord } from '../failure';
 import useSWR from 'swr';
 import { RETENTION_WORDS, retentionPlaceholder, retentionValueError, type RetentionSettings } from '../exportRules';
@@ -356,120 +354,6 @@ function FewerChecksDialog({ words, anchor, onKeep, onSave }: { words: ConfirmWo
   );
 }
 
-const MODES: [DocumentIntelligenceMode, string, string][] = [
-  ['DISABLED', 'Off', 'No AI runs. Staff type the case fields.'],
-  ['OBSERVE', 'Observe', 'AI suggestions are recorded for comparison but never filled in.'],
-  ['ENABLED', 'On', 'AI fills in case fields for staff to confirm.'],
-];
-
-function IntelligenceCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown }) {
-  const di = data.documentIntelligence;
-  const toast = useToast();
-  const [confirm, setConfirm] = useState<'rollback' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const choices = di.availableBundles.filter((b) => b.status === 'PROMOTED' || b.version === di.activeBundleVersion);
-  const names = bundleNames(di.availableBundles);
-  const nameOf = (version: string) => names.get(version)?.name ?? version;
-
-  async function run(action: 'rollback' | 'lkg') {
-    setBusy(true); setError(null);
-    try {
-      mutate(action === 'rollback' ? await apiClient.rollbackDocumentIntelligence() : await apiClient.markDocumentIntelligenceLastKnownGood());
-      toast(action === 'rollback' ? `Went back to ${nameOf(di.lastKnownGoodBundleVersion)}.` : `${nameOf(di.activeBundleVersion)} is now the fallback.`);
-      setConfirm(null);
-    } catch (e) {
-      setError(errorMessage(e, action === 'rollback' ? 'Could not go back to the fallback version.' : 'Could not set the fallback version.'));
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <>
-      <SettingsCard
-        title="Document intelligence"
-        help="documentIntelligence"
-        description="Changes apply to cases received after saving."
-        value={{ mode: di.mode, activeBundleVersion: di.activeBundleVersion }}
-        savedMessage="Document intelligence saved."
-        onSave={async (d) => mutate(await apiClient.updateDocumentIntelligence(d.mode, d.activeBundleVersion))}
-      >
-        {(d, set) => {
-          const bundle = di.availableBundles.find((b) => b.version === d.activeBundleVersion);
-          const dirty = d.mode !== di.mode || d.activeBundleVersion !== di.activeBundleVersion;
-          const sameAsFallback = di.activeBundleVersion === di.lastKnownGoodBundleVersion;
-          return (
-            <>
-              <fieldset className="cf-ad-fieldset">
-                <legend>Mode</legend>
-                <div className="cf-ad-radios" data-layout="row" role="radiogroup" aria-label="AI mode">
-                  {MODES.map(([m, label, hint]) => (
-                    <label key={m} className="cf-ad-radio">
-                      <input type="radio" name="di-mode" checked={d.mode === m} onChange={() => set({ ...d, mode: m })} />
-                      <span><strong>{label}</strong><span className="cf-ad-hint">{hint}</span></span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <SelectField label="AI version in use" value={d.activeBundleVersion}
-                options={choices.map((b) => [b.version, bundleLabel(names.get(b.version) ?? bundleName(b))] as [string, string])}
-                onChange={(activeBundleVersion) => set({ ...d, activeBundleVersion })}
-                hint={`${bundle?.description ? `${bundle.description} ` : ''}Only tested and released versions are offered.`} />
-              {di.baselineDiscoveryRequired && <Notice tone="mark">Run in Observe first, so AI suggestions can be compared before you turn it on.</Notice>}
-              <div className="cf-ad-inline-actions">
-                <span className="cf-ad-hint">Fallback if something goes wrong: <strong>{nameOf(di.lastKnownGoodBundleVersion)}</strong></span>
-                <span className="cf-ad-spacer" />
-                <button type="button" className="cf-btn" data-size="sm" disabled={busy || dirty || sameAsFallback} onClick={() => run('lkg')}
-                  title={dirty ? 'Save or reset changes first.' : sameAsFallback ? 'This version is already the fallback.' : undefined}>Use this version as the fallback</button>
-                <button type="button" className="cf-btn" data-size="sm" disabled={busy || dirty || sameAsFallback} onClick={() => setConfirm('rollback')}
-                  title={dirty ? 'Save or reset changes first.' : sameAsFallback ? 'This version is already the fallback.' : undefined}>Go back to fallback…</button>
-              </div>
-              {error && !confirm && <Notice tone="danger">{error}</Notice>}
-              <details className="cf-disclosure">
-                <summary>Technical details</summary>
-                <dl className="cf-ad-facts cf-ad-facts-compact">
-                  <div><dt>Version</dt><dd>{d.activeBundleVersion}</dd></div>
-                  <div><dt>Fallback version</dt><dd>{di.lastKnownGoodBundleVersion}</dd></div>
-                  <div><dt>Configuration</dt><dd>v{di.configurationVersion}</dd></div>
-                  {bundle && (
-                    <>
-                      <div><dt>Status</dt><dd>{humanize(bundle.status)}</dd></div>
-                      <div><dt>Model</dt><dd>{bundle.modelVersion}</dd></div>
-                      <div><dt>Prompt</dt><dd>{bundle.promptVersion}</dd></div>
-                      <div><dt>Detector</dt><dd>{bundle.detectorVersion}</dd></div>
-                      <div><dt>OCR rules</dt><dd>{bundle.ocrRulesVersion}</dd></div>
-                      <div><dt>Profile</dt><dd>{bundle.profileVersion}</dd></div>
-                      <div><dt>Validation rules</dt><dd>{bundle.validationRulesVersion}</dd></div>
-                      <div><dt>Thresholds</dt><dd>{bundle.thresholdsVersion}</dd></div>
-                      <div className="cf-ad-span"><dt>Name</dt><dd>{nameSource(names.get(bundle.version) ?? bundleName(bundle))}</dd></div>
-                    </>
-                  )}
-                </dl>
-              </details>
-            </>
-          );
-        }}
-      </SettingsCard>
-      <ConfirmDialog
-        open={confirm === 'rollback'}
-        title="Go back to the fallback version?"
-        facts={[['Version in use', nameOf(di.activeBundleVersion)], ['Go back to', nameOf(di.lastKnownGoodBundleVersion)], ['Mode', MODES.find(([m]) => m === di.mode)?.[1] ?? humanize(di.mode)]]}
-        consequence="New cases use the fallback version straight away. Cases already processed are not run again."
-        confirmLabel="Go back to fallback"
-        danger busy={busy} error={error}
-        onConfirm={() => run('rollback')}
-        onCancel={() => { setConfirm(null); setError(null); }}
-      />
-    </>
-  );
-}
-
-/** Says where a version's plain name came from: versions have no display name of their own. */
-function nameSource(n: ReturnType<typeof bundleName>) {
-  if (n.from === 'version') return 'Taken from the year and month in the version.';
-  if (n.from === 'release date') return 'Taken from the month the version was released.';
-  return 'This version has no date, so its version is shown.';
-}
-
 function LifecycleCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown }) {
   const lc = data.lifecyclePolicy;
   // Task 0115: no file is kept longer than 7 days; the server's limits, or the rule's when an older server sends none.
@@ -692,7 +576,6 @@ export default function PolicyArea({ entityName }: { entityName: string }) {
   return (
     <div className="cf-ad-stack">
       <ErrorBoundary title="Sensitive data settings couldn't be shown" request="GET /business-admin/configuration"><SensitiveDataCard data={data} mutate={apply} entityName={entityName} /></ErrorBoundary>
-      <ErrorBoundary title="Document intelligence settings couldn't be shown" request="GET /business-admin/configuration"><IntelligenceCard data={data} mutate={apply} /></ErrorBoundary>
       <div className="cf-ad-pair">
         <ErrorBoundary title="Keeping and deleting couldn't be shown" request="GET /business-admin/configuration"><LifecycleCard data={data} mutate={apply} /></ErrorBoundary>
         <ErrorBoundary title="Report targets couldn't be shown" request="GET /business-admin/configuration"><ReportingCard data={data} mutate={apply} /></ErrorBoundary>

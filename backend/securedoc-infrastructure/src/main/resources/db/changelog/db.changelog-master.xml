@@ -29,8 +29,8 @@
     <include file="db/changelog/094-case-batches-versions.xml"/>
     <!-- Task 0107: the case-field check before export. -->
     <include file="db/changelog/095-case-field-checks.xml"/>
-    <!-- Task 0115: no file is kept longer than 7 days (stored keep periods and deletion times capped). -->
-    <include file="db/changelog/096-keep-at-most-7-days.xml"/>
+    <!-- Task 0115: no file is kept longer than 7 days (stored keep periods and deletion times capped; first written as 096, renumbered when 096 was taken). -->
+    <include file="db/changelog/097-keep-at-most-7-days.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -87,4 +87,6 @@
     <include file="db/changelog/091-final-check-reread.xml"/>
     <!-- Task 0118: last, after every table and column exists. -->
     <include file="db/changelog/090-schema-comments.xml"/>
+    <!-- Task 0117: after 090, whose table remarks it replaces for the retired Document intelligence tables. -->
+    <include file="db/changelog/096-retired-document-intelligence.xml"/>
 </databaseChangeLog>

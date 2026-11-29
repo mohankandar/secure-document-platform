@@ -9,7 +9,6 @@ public record BusinessAdminConfigurationResponse(
         List<DashboardAdminColumnResponse> dashboardColumns,
         SensitiveDataPolicyResponse sensitiveDataPolicy,
         LifecyclePolicyResponse lifecyclePolicy,
-        DocumentIntelligenceResponse documentIntelligence,
         ReportingConfigurationResponse reportingConfiguration,
         RedactionCatalogResponse redactionCatalog,
         /* Task 0061: fields switched off (never deleted); each can be switched on again. */
@@ -102,29 +101,6 @@ public record BusinessAdminConfigurationResponse(
             int maximumNeverExportedHoldHours
     ) {}
 
-    public record DocumentIntelligenceResponse(
-            String mode,
-            String activeBundleVersion,
-            String lastKnownGoodBundleVersion,
-            int configurationVersion,
-            boolean baselineDiscoveryRequired,
-            List<IntelligenceBundleResponse> availableBundles
-    ) {}
-
-    public record IntelligenceBundleResponse(
-            String version,
-            String status,
-            String modelVersion,
-            String promptVersion,
-            String detectorVersion,
-            String ocrRulesVersion,
-            String profileVersion,
-            String validationRulesVersion,
-            String thresholdsVersion,
-            String description,
-            /** When the bundle was released (promoted); null for a bundle that never was. */
-            java.time.Instant promotedAt
-    ) {}
     public record ReportingConfigurationResponse(
             List<ReportingDimensionResponse> dimensions,
             int deliveryTargetMinutes,

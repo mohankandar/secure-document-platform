@@ -7,13 +7,11 @@ import com.securedoc.platform.api.dto.UpdateBusinessIdentifiersRequest;
 import com.securedoc.platform.api.dto.UpdateSensitiveDataPolicyRequest;
 import com.securedoc.platform.api.dto.UpdateLifecyclePolicyRequest;
 import com.securedoc.platform.api.dto.UpdateDashboardColumnsRequest;
-import com.securedoc.platform.api.dto.UpdateDocumentIntelligenceRequest;
 import com.securedoc.platform.api.dto.UpdateReportingConfigurationRequest;
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.casefields.CaseFieldSettings;
 import com.securedoc.platform.application.business.admin.BusinessAdminConfigurationService;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceConfigurationService;
 import com.securedoc.platform.application.operations.model.DashboardColumnSetting;
 import com.securedoc.platform.application.operations.service.DashboardColumnConfigurationService;
 import com.securedoc.platform.application.exception.ValidationException;
@@ -22,7 +20,6 @@ import com.securedoc.platform.domain.business.RegulationPack;
 import com.securedoc.platform.domain.business.ReviewMode;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.lifecycle.TenantLifecyclePolicy;
-import com.securedoc.platform.domain.intelligence.DocumentIntelligenceMode;
 import com.securedoc.platform.domain.identity.TenantId;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -47,15 +44,12 @@ public class BusinessAdminController {
     private final BusinessAdminConfigurationService service;
     private final RequestContextResolver contextResolver;
     private final DashboardColumnConfigurationService dashboardColumnService;
-    private final DocumentIntelligenceConfigurationService documentIntelligenceService;
 
     public BusinessAdminController(BusinessAdminConfigurationService service,
                                    DashboardColumnConfigurationService dashboardColumnService,
-                                   DocumentIntelligenceConfigurationService documentIntelligenceService,
                                    RequestContextResolver contextResolver) {
         this.service = service;
         this.dashboardColumnService = dashboardColumnService;
-        this.documentIntelligenceService = documentIntelligenceService;
         this.contextResolver = contextResolver;
     }
 
@@ -169,41 +163,6 @@ public class BusinessAdminController {
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 
-    @PutMapping("/document-intelligence")
-    @RequireCapability(UserCapability.TENANT_POLICY_MANAGE)
-    public ResponseEntity<BusinessAdminConfigurationResponse> updateDocumentIntelligence(
-            @RequestBody UpdateDocumentIntelligenceRequest body, HttpServletRequest request) {
-        if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "Document intelligence configuration is required");
-        var principal = contextResolver.resolvePrincipal(request);
-        DocumentIntelligenceMode mode;
-        try {
-            mode = DocumentIntelligenceMode.valueOf(body.mode() == null ? "" : body.mode().trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new ValidationException(LvErrorCode.CFG_001, "Unsupported document intelligence mode");
-        }
-        documentIntelligenceService.update(principal.tenantId(), principal.actorId(),
-                contextResolver.resolveCorrelationId(request), mode, body.activeBundleVersion());
-        return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
-    }
-
-    @PostMapping("/document-intelligence/rollback")
-    @RequireCapability(UserCapability.TENANT_POLICY_MANAGE)
-    public ResponseEntity<BusinessAdminConfigurationResponse> rollbackDocumentIntelligence(HttpServletRequest request) {
-        var principal = contextResolver.resolvePrincipal(request);
-        documentIntelligenceService.rollback(principal.tenantId(), principal.actorId(),
-                contextResolver.resolveCorrelationId(request));
-        return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
-    }
-
-    @PostMapping("/document-intelligence/last-known-good")
-    @RequireCapability(UserCapability.TENANT_POLICY_MANAGE)
-    public ResponseEntity<BusinessAdminConfigurationResponse> markDocumentIntelligenceLastKnownGood(HttpServletRequest request) {
-        var principal = contextResolver.resolvePrincipal(request);
-        documentIntelligenceService.markCurrentAsLastKnownGood(principal.tenantId(), principal.actorId(),
-                contextResolver.resolveCorrelationId(request));
-        return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
-    }
-
     private Set<EntityType> parseTypes(Set<String> rawTypes) {
         if (rawTypes == null) return Set.of();
         Set<EntityType> types = new LinkedHashSet<>();
@@ -243,15 +202,6 @@ public class BusinessAdminController {
                 lifecycle.finalApprovalRequired(), TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES,
                 TenantLifecyclePolicy.MAX_REDACTED_CACHE_HOURS, TenantLifecyclePolicy.MAX_KEEP_HOURS,
                 TenantLifecyclePolicy.MIN_NEVER_EXPORTED_HOLD_HOURS, TenantLifecyclePolicy.MAX_NEVER_EXPORTED_HOLD_HOURS);
-        var intelligence = documentIntelligenceService.getConfiguration(tenantId);
-        var intelligenceResponse = new BusinessAdminConfigurationResponse.DocumentIntelligenceResponse(
-                intelligence.policy().mode().name(), intelligence.policy().activeBundleVersion(),
-                intelligence.policy().lastKnownGoodBundleVersion(), intelligence.policy().configurationVersion(), true,
-                intelligence.availableBundles().stream().map(bundle ->
-                        new BusinessAdminConfigurationResponse.IntelligenceBundleResponse(
-                                bundle.version(), bundle.status().name(), bundle.modelVersion(), bundle.promptVersion(), bundle.detectorVersion(),
-                                bundle.ocrRulesVersion(), bundle.profileVersion(), bundle.validationRulesVersion(), bundle.thresholdsVersion(),
-                                bundle.description(), bundle.promotedAt())).toList());
         var reporting = configuration.reportingConfiguration();
         var reportingResponse = new BusinessAdminConfigurationResponse.ReportingConfigurationResponse(
                 reporting.dimensions().stream().map(d -> new BusinessAdminConfigurationResponse.ReportingDimensionResponse(
@@ -259,7 +209,7 @@ public class BusinessAdminController {
                 reporting.deliveryTargetMinutes(), reporting.deliveryTargetPercent(),
                 reporting.straightThroughTargetPercent(), reporting.reviewWaitTargetMinutes(),
                 reporting.reviewWaitTargetPercent(), reporting.minutesPerPage());
-        return new BusinessAdminConfigurationResponse(identifiers, dashboardColumns, policyResponse, lifecycleResponse, intelligenceResponse, reportingResponse, CATALOG,
+        return new BusinessAdminConfigurationResponse(identifiers, dashboardColumns, policyResponse, lifecycleResponse, reportingResponse, CATALOG,
                 switchedOff, service.sensitiveFieldsAvailable());
     }
 

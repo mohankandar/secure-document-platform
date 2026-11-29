@@ -14,7 +14,7 @@
         No new table or column. Included after 095 in the master changelog, not at its end, so the roll-back tests that
         count change sets from the end need no new count.
     -->
-    <changeSet id="096-01-keep-periods-at-most-7-days" author="lexavault">
+    <changeSet id="097-01-keep-periods-at-most-7-days" author="lexavault">
         <sql>
             UPDATE tenant_lifecycle_policies
                SET original_retention_hours = LEAST(original_retention_hours, 168),
@@ -26,7 +26,7 @@
         <rollback/>
     </changeSet>
 
-    <changeSet id="096-02-keep-period-limits" author="lexavault">
+    <changeSet id="097-02-keep-period-limits" author="lexavault">
         <sql>
             ALTER TABLE tenant_lifecycle_policies
                 ADD CONSTRAINT ck_tenant_lifecycle_original_hours CHECK (original_retention_hours BETWEEN 1 AND 168),
@@ -43,7 +43,7 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="096-03-deletion-times-at-most-7-days" author="lexavault">
+    <changeSet id="097-03-deletion-times-at-most-7-days" author="lexavault">
         <sql>
             UPDATE package_lifecycles
                SET original_delete_at = LEAST(original_delete_at, last_exported_at + INTERVAL '7 days')

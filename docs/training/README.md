@@ -16,7 +16,7 @@ In the app: account menu › **Help: error codes**, and the "?" beside each sett
 
 **Checked 2026-11-25 (task 0095)** against commit `466906b1`: the code, and the screens with made-up answers. Not against the real app with a real sign-in.
 
-**Which screens.** The guides describe the Case File screens (a bar at the top: Cases, New case, Review, Reports, Admin, Support). They show only in a frontend built with `VITE_CASE_FILE_UI_ENABLED=true`; without it the older screens appear (a menu at the left with "Dashboard"), and these guides do not fit.
+**Which screens.** The guides describe the Case File screens (a bar at the top: Cases, New case, Review, Reports, Admin, Support). They are the only screens (task 0117 removed the older ones and their build switch).
 
 **Pictures** in `assets/` come from the mocked browser harness: from `frontend/securedoc-ui`, `GUIDES0095=1 npx playwright test --config playwright.a11y.config.ts guides0095 --project light`. Look at each one before keeping it.
 

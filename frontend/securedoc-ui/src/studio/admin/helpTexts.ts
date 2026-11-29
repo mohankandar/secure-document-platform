@@ -22,10 +22,6 @@ export const HELP = {
     name: 'Fine-tune by hand',
     text: 'Sets the review rule and the confidence level yourself instead of using a preset. Below the level you set, a finding always goes to a person; nothing is skipped. Any value that matches no preset shows as Custom.',
   },
-  documentIntelligence: {
-    name: 'Document intelligence',
-    text: 'Lets AI read the case fields, such as the loan number, from the documents. The default is Off: staff type them. Observe records suggestions to compare without filling anything in; On fills them in for staff to confirm.',
-  },
   keepingAndDeleting: {
     name: 'Keeping and deleting',
     text: 'How long LexaVault keeps each copy of a case before deleting it for good, and whether a supervisor approves delivery. Shorter times keep less personal data; this is part of your retention policy for compliance, and every change is recorded in the audit trail.',

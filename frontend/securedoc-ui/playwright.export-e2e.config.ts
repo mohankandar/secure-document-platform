@@ -38,7 +38,6 @@ export default defineConfig({
     timeout: 60_000,
     env: {
       VITE_SECURITY_MODE: 'LOCAL',
-      VITE_CASE_FILE_UI_ENABLED: 'true',
       LEXAVAULT_E2E_APP_PORT: String(E2E_PORTS.exportApp),
     },
   },

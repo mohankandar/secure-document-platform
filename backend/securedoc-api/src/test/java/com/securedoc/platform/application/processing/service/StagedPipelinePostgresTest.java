@@ -23,7 +23,6 @@ import com.securedoc.platform.application.processing.command.TriggerPackageProce
 import com.securedoc.platform.application.processing.result.ProcessingWorkItem;
 import com.securedoc.platform.application.processing.result.StartDocumentProcessingResult;
 import com.securedoc.platform.application.processing.result.StartPackageProcessingResult;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceExecutionService;
 import com.securedoc.platform.application.resilience.SelectiveRetryExecutor;
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.application.technical.service.ProcessingIncidentService;
@@ -364,7 +363,7 @@ class StagedPipelinePostgresTest {
             return null;
         };
         TriggerPackageProcessingService inline = new TriggerPackageProcessingService(packages, documents, findings,
-                artifacts, mock(ProcessingLockPort.class), lifecycle, mock(DocumentIntelligenceExecutionService.class),
+                artifacts, mock(ProcessingLockPort.class), lifecycle,
                 audit, incidents, scheduler);
         recovery = new PackageProcessingRecoveryService(packages, lifecycle, incidents, audit, telemetry);
         StagedProcessingSettings settings = new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
