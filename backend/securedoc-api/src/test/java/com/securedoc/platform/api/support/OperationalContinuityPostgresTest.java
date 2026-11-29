@@ -109,7 +109,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.securedoc.platform.api.testsupport.TestDatabasePool;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
@@ -747,7 +747,7 @@ class OperationalContinuityPostgresTest {
 
         @Bean
         DataSource dataSource() {
-            return new DriverManagerDataSource(url, user, password);
+            return TestDatabasePool.of(url, user, password); // task 0127: reuse connections, not one per query
         }
 
         @Bean

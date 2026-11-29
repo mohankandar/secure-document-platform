@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.pipeline;
 
+import com.zaxxer.hikari.HikariDataSource;
 import liquibase.Contexts;
 import liquibase.Liquibase;
 import liquibase.database.Database;
@@ -7,7 +8,6 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -34,6 +34,7 @@ final class PostgresTestDatabase implements AutoCloseable {
     private final String password;
     private final String name;
     private final String url;
+    private final HikariDataSource pool;
     private final NamedParameterJdbcTemplate jdbc;
 
     private PostgresTestDatabase(String adminUrl, String user, String password, String name, String url) {
@@ -42,7 +43,15 @@ final class PostgresTestDatabase implements AutoCloseable {
         this.password = password;
         this.name = name;
         this.url = url;
-        this.jdbc = new NamedParameterJdbcTemplate(new DriverManagerDataSource(url, user, password));
+        // Task 0127: a small pool, not a new connection per query (each closed one held a local port in TIME_WAIT).
+        this.pool = new HikariDataSource();
+        pool.setJdbcUrl(url);
+        pool.setUsername(user);
+        pool.setPassword(password);
+        pool.setMaximumPoolSize(10);
+        pool.setMinimumIdle(0);
+        pool.setPoolName("test-" + name);
+        this.jdbc = new NamedParameterJdbcTemplate(pool);
     }
 
     /** A new database with the master changelog applied. */
@@ -131,6 +140,7 @@ final class PostgresTestDatabase implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
+        pool.close();
         try (Connection admin = DriverManager.getConnection(adminUrl, user, password);
              Statement s = admin.createStatement()) {
             s.execute("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");

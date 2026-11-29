@@ -211,16 +211,25 @@ test('0021: Tenant IT sets the level every file from the watched folder gets (de
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sources: bulk }) });
   });
   await page.reload();
+  await expect(folder.getByRole('switch', { name: /Migration \(Bulk\)/ })).not.toBeChecked();
   await folder.getByRole('switch', { name: /Migration \(Bulk\)/ }).click({ force: true });
   await expect(folder.getByTestId('bulk-progress')).toHaveText('12,400 of 40,000 done · about 120 an hour while open');
+  await expect(page.getByText('This source is a migration now. Cases it sends from now on are Bulk.')).toBeVisible();
   await expect(folder.getByLabel('Weeknights from')).toHaveValue('19:00');
   await folder.getByLabel('Weeknights from').fill('21:30');
   await folder.getByRole('button', { name: 'Save times' }).click();
   await expect.poll(() => calls.filter((c) => c.method === 'PUT' && c.path.includes('/bulk-sources/')).map((c) => c.body)).toEqual([{}, { from: '21:30', to: '06:00', weekends: true }]);
+  // Task 0129: the mock sees the request before the screen has its answer. Wait for the saved result on screen (the answer
+  // closes any open dialog), or the "End migration" dialog opened next is closed again by the late answer and its click
+  // waits until the test times out.
+  await expect(page.getByText('The migration times are saved.')).toBeVisible();
+  await expect(folder.getByRole('button', { name: 'Save times' })).toHaveCount(0);
   await folder.getByRole('switch', { name: /Migration \(Bulk\)/ }).click({ force: true });
+  await expect(page.getByRole('button', { name: 'End migration' })).toBeEnabled();
   await page.getByRole('button', { name: 'End migration' }).click();
   await expect.poll(() => calls.some((c) => c.method === 'DELETE' && c.path.includes('/bulk-sources/'))).toBe(true);
   await expect(folder.getByTestId('bulk-progress')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'End migration' })).toHaveCount(0);
 
   // Task 0073: every receiving source has a default priority.
   await folder.getByLabel('Priority of cases from this source').selectOption({ label: 'Low' });
