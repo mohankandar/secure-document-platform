@@ -19,6 +19,7 @@ import com.securedoc.platform.application.port.out.PackageDashboardVisibilityPor
 import com.securedoc.platform.application.port.out.PackageRepository;
 import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.TenantLifecyclePolicyRepository;
+import com.securedoc.platform.application.port.out.UndeliveredExports;
 import com.securedoc.platform.application.resilience.TechnicalFailureClassifier;
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.application.technical.service.ProcessingIncidentService;
@@ -159,6 +160,15 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         this.exportRetention = Objects.requireNonNull(exportRetention);
     }
 
+    /** Task 0115: cases waiting to deliver after a failure; {@link UndeliveredExports#none()} keeps the rules from before. */
+    private UndeliveredExports undeliveredExports = UndeliveredExports.none();
+
+    /** Task 0115: a case whose export keeps failing is stopped and its files deleted 7 days after the first failure. */
+    public PackageLifecycleService withUndeliveredExports(UndeliveredExports undeliveredExports) {
+        this.undeliveredExports = Objects.requireNonNull(undeliveredExports);
+        return this;
+    }
+
     public TenantLifecyclePolicy policyFor(TenantId tenantId) {
         return policyRepository.findByTenantId(tenantId).orElseGet(() -> TenantLifecyclePolicy.defaults(tenantId));
     }
@@ -266,7 +276,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                 .max(Comparator.comparingInt(PackageExportRecord::cycleNumber))
                 .map(PackageExportRecord::destinationType)
                 .orElse(null);
-        return toSummary(lifecycle, policy, lastDestination, Instant.now(), pkg.status() == PackageStatus.COMPLETED);
+        return toSummary(lifecycle, policy, lastDestination, Instant.now(), pkg.status());
     }
 
     /**
@@ -284,6 +294,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
     public RetentionPurgeResult execute(PurgeDueRetentionCommand command) {
         int redactedPurged = 0;
         int fullyPurged = 0;
+        stopUndeliveredAtKeepLimit(command);
 
         for (PackageLifecycle lifecycle : lifecycleRepository.findDueRedactedPurge(command.now(), command.limit())) {
             if (!isTerminalForPurge(lifecycle)) continue;
@@ -316,7 +327,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                         .findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
                 boolean technicalAttention = retainedPackage != null
                         && retainedPackage.status() == PackageStatus.FAILED
-                        && lifecycle.successfulExportCycles() == 0;
+                        && !lifecycle.currentBatchDelivered();
                 purgeAllInternalArtifacts(lifecycle,
                         exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
                 hidePackageFromDashboardAfterFinalRetention(lifecycle, command.actorId(), command.now());
@@ -402,6 +413,55 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         return new RetentionPurgeResult(redactedPurged, fullyPurged);
     }
 
+    /**
+     * Task 0115 (owner rule 2026-11-27, answer 2026-11-28): a case waiting to deliver after a failure keeps its files at
+     * most the keep period for stopped cases (3 to 7 days) after the first failure. Its hold is set from that failure
+     * (Support and the case panel show when the files go; IT is told after a day and 24 hours before). When the hold ends,
+     * its open export jobs are stopped and the case is marked failed, so the final purge below deletes its files the same
+     * sweep. One case's trouble never stops the others; it is tried again next sweep.
+     */
+    private void stopUndeliveredAtKeepLimit(PurgeDueRetentionCommand command) {
+        List<UndeliveredExports.Failing> failing;
+        try {
+            failing = undeliveredExports.failing(command.limit());
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(PackageLifecycleService.class)
+                    .warn("UNDELIVERED_SWEEP_FAILED type={}", e.getClass().getSimpleName());
+            return;
+        }
+        for (UndeliveredExports.Failing f : failing) {
+            try {
+                DocumentPackage pkg = packageRepository.findByIdAndTenantId(f.packageId(), f.tenantId()).orElse(null);
+                if (pkg == null) continue;
+                PackageLifecycle lifecycle = lifecycleRepository.findByPackageIdAndTenantId(f.packageId(), f.tenantId())
+                        .orElseGet(() -> PackageLifecycle.create(f.packageId(), f.tenantId()));
+                if (lifecycle.holdFromFailure(f.firstFailedAt(), policyFor(f.tenantId()), command.now())) {
+                    lifecycleRepository.save(lifecycle);
+                    auditService.recordSuccess(f.tenantId(), command.actorId(), AuditAction.RETENTION_SCHEDULED,
+                            "DocumentPackage", f.packageId().toString(), command.correlationId(),
+                            "Not delivered after a failure: files deleted at holdUntil="
+                                    + lifecycle.technicalHoldUntil().orElse(null));
+                }
+                Instant until = lifecycle.technicalHoldUntil().orElse(null);
+                if (until == null || command.now().isBefore(until)) continue;
+                int stopped = undeliveredExports.stopOpenExports(f.tenantId(), f.packageId());
+                if (pkg.status() != PackageStatus.FAILED && pkg.status() != PackageStatus.CANCELLED
+                        && pkg.status() != PackageStatus.VAULTED) {
+                    pkg.fail();
+                    packageRepository.save(pkg);
+                }
+                auditService.recordSuccess(f.tenantId(), command.actorId(), AuditAction.UNDELIVERED_CASE_STOPPED,
+                        "DocumentPackage", f.packageId().toString(), command.correlationId(),
+                        "Not delivered within the keep period after its first failure; exports stopped=" + stopped
+                                + "; files deleted next");
+            } catch (RuntimeException e) {
+                auditService.recordFailure(f.tenantId(), command.actorId(), AuditAction.UNDELIVERED_CASE_STOPPED,
+                        "DocumentPackage", f.packageId().toString(), command.correlationId(),
+                        TechnicalFailureClassifier.safeAuditDetail(e, "Stopping an undelivered case failed"));
+            }
+        }
+    }
+
     public boolean canReprocess(PackageId packageId, TenantId tenantId) {
         DocumentPackage pkg = ensurePackageExists(packageId, tenantId);
         if (pkg.status() != PackageStatus.COMPLETED) return false;
@@ -415,7 +475,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         DocumentPackage pkg = packageRepository.findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
         if (pkg == null) return false;
         boolean exportedCompleted = lifecycle.successfulExportCycles() > 0 && pkg.status() == PackageStatus.COMPLETED;
-        boolean expiredTechnicalAttention = lifecycle.successfulExportCycles() == 0 && pkg.status() == PackageStatus.FAILED;
+        boolean expiredTechnicalAttention = !lifecycle.currentBatchDelivered() && pkg.status() == PackageStatus.FAILED;
         // Task 0071: a rejected case leaves the list when its files are deleted, as a stopped one does.
         boolean rejected = pkg.status() == PackageStatus.REJECTED;
         if (!exportedCompleted && !expiredTechnicalAttention && !rejected) return false;
@@ -482,15 +542,27 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
     }
 
     private PackageLifecycleSummary toSummary(PackageLifecycle lifecycle, TenantLifecyclePolicy policy,
-                                              String lastDestination, Instant now, boolean packageCompleted) {
+                                              String lastDestination, Instant now, PackageStatus status) {
+        boolean deleted = lifecycle.purgedAt().isPresent() || lifecycle.originalPurgedAt().isPresent();
+        String filesDeleted = !deleted ? null : lifecycle.currentBatchDelivered() ? "DELIVERED" : "NOT_DELIVERED";
         return new PackageLifecycleSummary(
                 lifecycle.packageId(), lifecycle.successfulExportCycles(),
                 TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES,
-                packageCompleted && lifecycle.canReprocess(now), policy.finalApprovalRequired(), lifecycle.finalApprovalGranted(),
+                status == PackageStatus.COMPLETED && lifecycle.canReprocess(now), policy.finalApprovalRequired(),
+                lifecycle.finalApprovalGranted(),
                 lifecycle.lastExportedAt().orElse(null), lifecycle.originalDeleteAt().orElse(null),
                 lifecycle.redactedDeleteAt().orElse(null), lifecycle.technicalHoldUntil().orElse(null),
                 lifecycle.redactedPurgedAt().orElse(null), lifecycle.originalPurgedAt().orElse(null),
-                lifecycle.purgedAt().orElse(null), lastDestination);
+                lifecycle.purgedAt().orElse(null), lastDestination, filesDeleted,
+                filesDeleted == null ? null : filesDeletedReason(filesDeleted, status));
+    }
+
+    /** Task 0115: why a case's files were deleted, as the case record keeps it after the files are gone. */
+    static String filesDeletedReason(String filesDeleted, PackageStatus status) {
+        if ("DELIVERED".equals(filesDeleted)) return "KEEP_PERIOD_ENDED";
+        if (status == PackageStatus.REJECTED) return "REJECTED";
+        if (status == PackageStatus.CANCELLED) return "CANCELLED";
+        return "NOT_DELIVERED_IN_TIME";
     }
 
     private ActorId systemActor() {

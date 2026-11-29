@@ -56,4 +56,42 @@ class KeepAtMostSevenDaysTest {
         life.restartTechnicalHold(now.plus(Duration.ofDays(1)), shorter);
         assertEquals(now.plus(Duration.ofDays(4)), life.technicalHoldUntil().orElseThrow(), "a shorter window from now does count");
     }
+
+    @Test
+    void aCaseWaitingToDeliverIsHeldFromItsFirstFailureNeverLater() {
+        TenantLifecyclePolicy policy = new TenantLifecyclePolicy(tenant, 24, 24, 168, false, now);
+        TenantLifecyclePolicy shorter = new TenantLifecyclePolicy(tenant, 24, 24, 72, false, now);
+        PackageLifecycle waiting = PackageLifecycle.create(PackageId.generate(), tenant);
+        assertEquals(true, waiting.holdFromFailure(now.minus(Duration.ofDays(2)), policy, now));
+        assertEquals(now.plus(Duration.ofDays(5)), waiting.technicalHoldUntil().orElseThrow(), "7 days from the failure");
+        assertEquals(false, waiting.holdFromFailure(now.minus(Duration.ofDays(1)), policy, now), "never moved later");
+        assertEquals(true, waiting.holdFromFailure(now.minus(Duration.ofDays(2)), shorter, now), "a shorter period counts");
+        assertEquals(now.plus(Duration.ofDays(1)), waiting.technicalHoldUntil().orElseThrow());
+        assertEquals(false, waiting.isFinalPurgeDue(now));
+        assertEquals(true, waiting.isFinalPurgeDue(now.plus(Duration.ofDays(1))));
+    }
+
+    @Test
+    void aDeliveredCaseWhoseNextBatchFailsIsDeletedSevenDaysAfterThatFailure() {
+        TenantLifecyclePolicy policy = new TenantLifecyclePolicy(tenant, 24, 24, 168, false, now);
+        PackageLifecycle life = PackageLifecycle.create(PackageId.generate(), tenant);
+        life.recordSuccessfulExport(1, now.minus(Duration.ofDays(3)), policy);
+        assertEquals(false, life.ensureNeverExportedTechnicalHold(now, policy), "delivered: its keep period after delivery runs");
+        life.startNextBatch(now);
+        assertEquals(true, life.ensureNeverExportedTechnicalHold(now, policy), "the next batch failed: its own failure hold");
+        assertEquals(now.plus(Duration.ofDays(7)), life.technicalHoldUntil().orElseThrow());
+        assertEquals(false, life.isFinalPurgeDue(now.plus(Duration.ofDays(6))));
+        assertEquals(true, life.isFinalPurgeDue(now.plus(Duration.ofDays(7))), "not kept beyond 7 days although delivered once");
+    }
+
+    @Test
+    void anEarlierBatchsHoldDoesNotCarryOverToTheNextBatch() {
+        TenantLifecyclePolicy policy = new TenantLifecyclePolicy(tenant, 24, 24, 168, false, now);
+        PackageLifecycle life = PackageLifecycle.create(PackageId.generate(), tenant);
+        life.ensureNeverExportedTechnicalHold(now.minus(Duration.ofDays(8)), policy);
+        life.markFinalPurged(now.minus(Duration.ofDays(1)));
+        life.startNextBatch(now);
+        assertEquals(true, life.technicalHoldUntil().isEmpty());
+        assertEquals(false, life.isFinalPurgeDue(now), "the new batch's files are not deleted at once");
+    }
 }

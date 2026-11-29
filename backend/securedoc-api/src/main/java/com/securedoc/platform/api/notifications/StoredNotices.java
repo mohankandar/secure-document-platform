@@ -34,6 +34,17 @@ public class StoredNotices {
     /** A failed folder scan counts as still failing this long (the folder is scanned every minute). */
     private static final String SCAN_FRESH = "interval '5 minutes'";
 
+    /**
+     * Task 0115: the entity's cases not delivered after a failure, whose files are still kept: a hold is running, the
+     * current batch was not delivered, and a person did not reject or cancel it (those are not IT's to fix).
+     */
+    static final String UNDELIVERED_SQL = "select count(*) from package_lifecycles l join document_packages d on d.id = l.package_id"
+            + " and d.tenant_id = l.tenant_id left join tenant_lifecycle_policies p on p.tenant_id = l.tenant_id"
+            + " where l.tenant_id = ? and l.purged_at is null and l.technical_hold_until is not null"
+            + " and (l.successful_export_cycles = 0 or l.original_delete_at is null) and d.status not in ('REJECTED', 'CANCELLED')";
+    /** The keep period for stopped cases as the code reads it (a stored value outside 3 to 7 days counts as the limit). */
+    static final String KEEP_HOURS = "least(greatest(coalesce(p.never_exported_hold_hours, 168), 72), 168)";
+
     private final JdbcTemplate jdbc;
     private final NotificationSettings settings;
     private final ObjectProvider<DependencyStatus> health;
@@ -67,6 +78,13 @@ public class StoredNotices {
                 + " join reporting_package_facts f on f.package_id = p.id left join reporting_tenant_settings s on s.tenant_id = p.tenant_id"
                 + " where p.tenant_id = ? and p.status in ('SUBMITTED', 'PROCESSING') and f.first_delivered_at is null"
                 + " and f.received_at < now() - coalesce(s.delivery_target_minutes, 240) * interval '1 minute'", entity.value());
+
+        // Task 0115 (owner 2026-11-28): a case not delivered after a failure is deleted at the end of its keep period
+        // (at most 7 days after the failure). IT is told when one has waited a day, and again 24 hours before deletion.
+        count(out, entity, LexaVaultEvents.UNDELIVERED_A_DAY, "/support/incidents", UNDELIVERED_SQL
+                + " and l.technical_hold_until - " + KEEP_HOURS + " * interval '1 hour' + interval '1 day' <= now()", entity.value());
+        count(out, entity, LexaVaultEvents.UNDELIVERED_DELETION_SOON, "/support/incidents", UNDELIVERED_SQL
+                + " and l.technical_hold_until <= now() + interval '1 day'", entity.value());
 
         long failures = settings.threshold(EntityNotifications.tenant(entity), EntityNotifications.entity(entity),
                 LexaVaultEvents.REPEATED_FAILURES, LexaVaultEvents.FAILURES_IN_AN_HOUR);

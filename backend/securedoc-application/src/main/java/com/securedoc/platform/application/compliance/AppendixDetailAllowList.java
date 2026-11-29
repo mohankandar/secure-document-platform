@@ -39,7 +39,8 @@ public final class AppendixDetailAllowList {
             AuditAction.PACKAGE_REPROCESS_REQUESTED, AuditAction.PACKAGE_TECHNICAL_RETRY_REQUESTED,
             AuditAction.PACKAGE_HIDDEN_FROM_DASHBOARD, AuditAction.PACKAGE_EXPORT_RECORDED,
             AuditAction.RETENTION_SCHEDULED, AuditAction.RETENTION_HOLD_EXTENDED, AuditAction.RETENTION_HOLD_RELEASED,
-            AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED, AuditAction.SUPPORT_INCIDENT_ACTION_RECORDED,
+            AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED, AuditAction.UNDELIVERED_CASE_STOPPED,
+            AuditAction.SUPPORT_INCIDENT_ACTION_RECORDED,
             AuditAction.REDACTED_ARTIFACT_PURGED, AuditAction.ORIGINAL_ARTIFACT_PURGED, AuditAction.PACKAGE_PURGED,
             AuditAction.LIFECYCLE_POLICY_CHANGED,
             // Business identity and intake

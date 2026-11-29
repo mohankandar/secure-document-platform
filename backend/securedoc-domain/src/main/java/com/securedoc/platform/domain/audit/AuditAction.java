@@ -30,6 +30,8 @@ public enum AuditAction {
     RETENTION_HOLD_EXTENDED,
     RETENTION_HOLD_RELEASED,
     TECHNICAL_ATTENTION_AUTO_CLOSED,
+    /** Task 0115: a case not delivered 7 days after its failure was stopped; its files are deleted next. */
+    UNDELIVERED_CASE_STOPPED,
     SUPPORT_INCIDENT_ACTION_RECORDED,
     REDACTED_ARTIFACT_PURGED,
     ORIGINAL_ARTIFACT_PURGED,
