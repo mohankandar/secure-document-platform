@@ -120,14 +120,11 @@ function ProblemPage({ view, caps, tenantId, refresh }: { view: ProblemView; cap
               <p className="cf-pb-hint">A Document Processor or Supervisor can also finish it with “Continue manually” from the case.</p>
             )}
             {actions.keep && (
-              <button type="button" className="cf-btn" data-size="sm" disabled={busy}
-                onClick={() => void run('PRESERVE_FOR_INVESTIGATION', 7, 'The original is kept 7 more days.')}>
-                {busy && !pending && <Spinner label="Working" />}Keep the original 7 more days
-              </button>
+              <p className="cf-pb-hint">Files are kept at most 7 days after the failure, then deleted; they can't be kept longer.</p>
             )}
             {actions.keep && (
               <details className="cf-disclosure cf-pb-more">
-                <summary>More actions</summary>
+                <summary>Close the problem</summary>
                 <div className="cf-pb-more-list">
                   {MORE_ACTIONS.map((a) => (
                     <button key={`${a.action}-${a.holdDays ?? ''}`} type="button" className="cf-btn" data-variant="ghost" data-size="sm" disabled={busy}

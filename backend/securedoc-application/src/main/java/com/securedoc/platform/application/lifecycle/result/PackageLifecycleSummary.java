@@ -18,6 +18,10 @@ public record PackageLifecycleSummary(
         Instant redactedPurgedAt,
         Instant originalPurgedAt,
         Instant purgedAt,
-        String lastDestinationType
+        String lastDestinationType,
+        /** Task 0115: after the files are deleted: DELIVERED or NOT_DELIVERED (the current batch); null while they are kept. */
+        String filesDeleted,
+        /** Task 0115: why: KEEP_PERIOD_ENDED, NOT_DELIVERED_IN_TIME, REJECTED or CANCELLED; null while the files are kept. */
+        String filesDeletedReason
 ) {
 }

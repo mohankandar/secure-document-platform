@@ -50,6 +50,7 @@ public final class AuditSentences {
             entry("RETENTION_HOLD_EXTENDED", "Extended a hold"),
             entry("RETENTION_HOLD_RELEASED", "Released a hold"),
             entry("TECHNICAL_ATTENTION_AUTO_CLOSED", "Closed a solved technical problem"),
+            entry("UNDELIVERED_CASE_STOPPED", "Stopped a case not delivered within 7 days of its failure"),
             entry("SUPPORT_INCIDENT_ACTION_RECORDED", "Recorded a support action"),
             entry("DOCUMENT_UPLOADED", "Added a document"),
             entry("DOCUMENT_EXTRACTION_STARTED", "Started reading a document"),

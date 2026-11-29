@@ -148,3 +148,20 @@ export function processingStepOf(status: string, documentStatuses: readonly stri
   })();
   return step ? { key: step, label: PROCESSING_STEP_WORDS[step], chipStage: STEP_CHIP_STAGE[step] } : null;
 }
+
+/** Task 0115: the case record after its files are deleted: the status, the reason, and when. */
+const FILES_DELETED_REASON: Record<string, string> = {
+  KEEP_PERIOD_ENDED: 'The keep period after export ended.',
+  NOT_DELIVERED_IN_TIME: 'It was not exported within 7 days of its failure. Send it again to process it.',
+  REJECTED: 'A person rejected it; nothing was exported.',
+  CANCELLED: 'It was cancelled; nothing was exported.',
+};
+
+export function filesDeletedLine(life: { filesDeleted?: string | null; filesDeletedReason?: string | null } | undefined):
+  { status: string; reason: string } | null {
+  if (!life?.filesDeleted) return null;
+  const status = life.filesDeleted === 'DELIVERED' ? 'Exported, files deleted' : 'Not exported, files deleted';
+  const reason = FILES_DELETED_REASON[life.filesDeletedReason ?? '']
+    ?? (life.filesDeleted === 'DELIVERED' ? FILES_DELETED_REASON.KEEP_PERIOD_ENDED : 'Its files were deleted; nothing more can be done with it here.');
+  return { status, reason };
+}

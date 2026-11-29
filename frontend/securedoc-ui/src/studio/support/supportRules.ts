@@ -461,7 +461,7 @@ export function fromTechnical(d: TechnicalLike, when: When): ProblemView {
 export interface ProblemActions {
   /** Retry processing: IT Administrator only (TECHNICAL_RETRY). */
   retry: boolean;
-  /** Keep the original 7 more days, and the other keep/close actions (TECHNICAL_HOLD_MANAGE). */
+  /** The close actions (TECHNICAL_HOLD_MANAGE). Task 0115: nothing keeps the files longer. */
   keep: boolean;
   /** The note that a Processor or Supervisor can also finish the case with Continue manually. */
   manualHint: boolean;
@@ -483,11 +483,8 @@ export function problemActions(view: ProblemView, caps: readonly string[], other
   return { retry: view.retryable && !view.closed && has(SUPPORT_CAPS.retry), keep: false, manualHint };
 }
 
-/** The keep and close actions beyond "Keep the original 7 more days", with the words the confirmation uses. */
+/** The close actions (task 0115: no keep-longer actions; files go at most 7 days after the failure), with the words the confirmation uses. */
 export const MORE_ACTIONS: ReadonlyArray<{ action: string; holdDays?: number; label: string; consequence: string; closes: boolean }> = [
-  { action: 'PRESERVE_FOR_INVESTIGATION', holdDays: 14, label: 'Keep the original 14 more days', consequence: 'The original is kept 14 more days so IT can look into it.', closes: false },
-  { action: 'PRESERVE_FOR_INVESTIGATION', holdDays: 30, label: 'Keep the original 30 more days', consequence: 'The original is kept 30 more days so IT can look into it.', closes: false },
-  { action: 'RELEASE_HOLD', label: 'Stop keeping it longer', consequence: 'The original goes back to the normal keeping time and is deleted when that ends.', closes: false },
   { action: 'RESOLVE_NO_REPROCESS', label: 'Close without processing again', consequence: 'The problem is closed and the case stays stopped. The original is deleted when its keeping time ends.', closes: true },
   { action: 'SUPERSEDED', label: 'Close: replaced by another case', consequence: 'The problem is closed because another case replaces this one. This case stays stopped.', closes: true },
   { action: 'DUPLICATE', label: 'Close: duplicate case', consequence: 'The problem is closed because this case is a duplicate. This case stays stopped.', closes: true },

@@ -5,20 +5,30 @@ import java.util.List;
 
 /**
  * Task 0081: "Daily intake and delivery". Counts, LV codes and the names IT gave to connections only: never a person, a file
- * name or content.
+ * name or content. Task 0115: {@code notDeliveredFilesDeleted} counts the cases of the period whose files were deleted
+ * before they were delivered (files are kept at most 7 days after a failure).
  */
 public record DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,
                           List<Quiet> quiet, Received received, Exported exported, NotExported notExported,
                           Attention attention, List<Reason> reasons, List<Destination> destinations,
                           List<Source> sources, Handled handled, List<Level> levels, long waitingForTrigger,
-                          Versions versions) {
+                          Versions versions, long notDeliveredFilesDeleted) {
 
     public DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,
                        List<Quiet> quiet, Received received, Exported exported, NotExported notExported,
                        Attention attention, List<Reason> reasons, List<Destination> destinations,
                        List<Source> sources, Handled handled, List<Level> levels, long waitingForTrigger) {
         this(generatedAt, from, to, includesNow, refusalsCounted, quiet, received, exported, notExported, attention, reasons,
-                destinations, sources, handled, levels, waitingForTrigger, Versions.NONE);
+                destinations, sources, handled, levels, waitingForTrigger, Versions.NONE, 0);
+    }
+
+    /** Task 0124: as before 0115, with the version counts. */
+    public DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,
+                       List<Quiet> quiet, Received received, Exported exported, NotExported notExported,
+                       Attention attention, List<Reason> reasons, List<Destination> destinations,
+                       List<Source> sources, Handled handled, List<Level> levels, long waitingForTrigger, Versions versions) {
+        this(generatedAt, from, to, includesNow, refusalsCounted, quiet, received, exported, notExported, attention, reasons,
+                destinations, sources, handled, levels, waitingForTrigger, versions, 0);
     }
 
     /**

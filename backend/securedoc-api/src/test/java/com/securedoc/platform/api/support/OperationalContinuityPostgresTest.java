@@ -161,7 +161,7 @@ import static org.mockito.Mockito.when;
  *   <li>A review after a lost worker keeps the count of lost runs (a review never gives a fresh budget).</li>
  *   <li>Lost runs used up: the case stops in technical attention (FAILED, LV-PRC-008, an open incident, a hold).</li>
  *   <li>"Reprocess after fix" gives the case a fresh budget and keeps its history.</li>
- *   <li>"Preserve for investigation" and "Release hold" move the technical hold and keep the incident history.</li>
+ *   <li>No investigation hold (task 0115): "Preserve for investigation" is refused; "Release hold" never keeps files longer.</li>
  *   <li>Technical-attention retention: the case leaves the dashboard, its incident closes, its history stays.</li>
  *   <li>Support dispositions (resolve without reprocess, superseded, duplicate) close the incident for good.</li>
  *   <li>Retention never changes the reports: the stopped case is still counted after its files are deleted.</li>
@@ -483,37 +483,39 @@ class OperationalContinuityPostgresTest {
 
     // --------------------------------------------------------------------------- 4. preserve and release the hold
 
-    /** Old check 4 (preserve-release-hold). */
+    /**
+     * Old check 4 (preserve-release-hold), changed by task 0115 (owner 2026-11-28): files are kept at most 7 days after
+     * the failure, with no exception. "Preserve for investigation" is refused for every length and changes nothing;
+     * "Release hold" never moves the hold later than the one already running.
+     */
     @Test
-    void preserveForInvestigationExtendsTheHoldAndReleaseRestartsItFromNow() {
+    void noInvestigationHoldAndReleaseNeverKeepsTheFilesLongerThanTheRunningHold() {
         PackageId pkg = stoppedCase();
         ProcessingIncident incident = incidentOf(pkg);
         Instant firstHold = holdUntil(pkg);
+        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS), firstHold);
 
-        support.action(incident.id(), null, new SupportIncidentController.IncidentActionRequest(
-                "PRESERVE_FOR_INVESTIGATION", 14, null), request);
-        Instant preserved = holdUntil(pkg);
-        assertWithinAMinute(Instant.now().plus(14, ChronoUnit.DAYS), preserved);
-        assertTrue(preserved.isAfter(firstHold));
-        assertEquals(ProcessingIncidentStatus.INVESTIGATING,
+        for (int days : List.of(7, 14, 30)) {
+            assertThrows(ValidationException.class, () -> support.action(incident.id(), null,
+                    new SupportIncidentController.IncidentActionRequest("PRESERVE_FOR_INVESTIGATION", days, null), request),
+                    days + " days: no investigation hold");
+        }
+        assertEquals(firstHold, holdUntil(pkg), "a refused hold changes nothing");
+        assertEquals(ProcessingIncidentStatus.OPEN,
                 incidentRepository.findByIdAndTenantId(incident.id(), tenant).orElseThrow().status());
-        assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.RETENTION_HOLD_EXTENDED));
+        assertTrue(audits.stream().noneMatch(a -> a.action() == AuditAction.RETENTION_HOLD_EXTENDED));
 
         support.action(incident.id(), null, action("RELEASE_HOLD"), request);
         Instant released = holdUntil(pkg);
-        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.DEFAULT_NEVER_EXPORTED_HOLD_HOURS, ChronoUnit.HOURS),
-                released);
-        assertTrue(released.isBefore(preserved), "the extension is released");
+        assertFalse(released.isAfter(firstHold), "never later than the hold already running");
         assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.RETENTION_HOLD_RELEASED));
 
         assertEquals(PackageStatus.FAILED, status(pkg), "a hold never changes the case");
         List<String> history = eventTypes(supportDetail(incident));
-        assertTrue(history.containsAll(List.of("PROCESSING_RECOVERY_EXHAUSTED", "INVESTIGATION_HOLD_APPLIED",
-                "INVESTIGATION_HOLD_RELEASED")), history.toString());
+        assertTrue(history.contains("PROCESSING_RECOVERY_EXHAUSTED"), history.toString());
+        assertFalse(history.contains("INVESTIGATION_HOLD_APPLIED"), history.toString());
 
-        // Only 7, 14 or 30 days; IT's other roles may not move a hold.
-        assertThrows(ValidationException.class, () -> support.action(incident.id(), null,
-                new SupportIncidentController.IncidentActionRequest("PRESERVE_FOR_INVESTIGATION", 10, null), request));
+        // IT's other roles may not touch a hold.
         signedInAs("REPORT_VIEWER");
         assertThrows(com.securedoc.platform.application.exception.AccessDeniedException.class,
                 () -> support.action(incident.id(), null, action("RELEASE_HOLD"), request));

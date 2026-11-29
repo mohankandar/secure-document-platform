@@ -68,6 +68,13 @@ public class StoredNotices {
                 + " where p.tenant_id = ? and p.status in ('SUBMITTED', 'PROCESSING') and f.first_delivered_at is null"
                 + " and f.received_at < now() - coalesce(s.delivery_target_minutes, 240) * interval '1 minute'", entity.value());
 
+        // Task 0115 (owner 2026-11-28): a case not delivered after a failure is deleted at the end of its keep period
+        // (at most 7 days after the failure). IT is told when one has waited a day, and again 24 hours before deletion.
+        count(out, entity, LexaVaultEvents.UNDELIVERED_A_DAY, "/support/incidents",
+                com.securedoc.platform.infrastructure.pipeline.JdbcUndeliveredExports.A_DAY_SQL, entity.value());
+        count(out, entity, LexaVaultEvents.UNDELIVERED_DELETION_SOON, "/support/incidents",
+                com.securedoc.platform.infrastructure.pipeline.JdbcUndeliveredExports.DELETION_SOON_SQL, entity.value());
+
         long failures = settings.threshold(EntityNotifications.tenant(entity), EntityNotifications.entity(entity),
                 LexaVaultEvents.REPEATED_FAILURES, LexaVaultEvents.FAILURES_IN_AN_HOUR);
         long now = number("select count(*) from processing_incidents where tenant_id = ? and stage <> 'DELIVERY'"

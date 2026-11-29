@@ -105,7 +105,8 @@ public final class DailyReportService {
                         usual(sameWeekday.isEmpty() ? List.of() : port.exportedIn(tenant, sameWeekday, scope))),
                 counts.notExported(), attention(counts), reasons(counts), counts.destinations(),
                 sources(counts, known, last, quiet, scope), counts.handled(), counts.levels(), counts.waitingForTrigger(),
-                counts.versions() == null ? DailyReport.Versions.NONE : counts.versions());
+                counts.versions() == null ? DailyReport.Versions.NONE : counts.versions(),
+                port.notDeliveredFilesDeleted(tenant, safeFrom, safeTo, scope));
     }
 
     /** The same weekday of the four weeks before, for a single day; only days since the entity's first case. */

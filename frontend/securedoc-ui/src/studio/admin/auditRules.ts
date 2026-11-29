@@ -165,6 +165,7 @@ const SENTENCES: Record<string, string> = {
   RETENTION_HOLD_EXTENDED: 'Extended a hold',
   RETENTION_HOLD_RELEASED: 'Released a hold',
   TECHNICAL_ATTENTION_AUTO_CLOSED: 'Closed a solved technical problem',
+  UNDELIVERED_CASE_STOPPED: 'Stopped a case not delivered within 7 days of its failure',
   SUPPORT_INCIDENT_ACTION_RECORDED: 'Recorded a support action',
   DOCUMENT_UPLOADED: 'Added a document',
   DOCUMENT_EXTRACTION_STARTED: 'Started reading a document',

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0115 (owner rule 2026-11-27; owner answer 2026-11-28: a migration rewrites stored values above 7 days, and
+        the code also counts a stored value above 7 days as 7 days when it reads it). No file is kept longer than 7 days:
+        - keep periods stored above 7 days become 7 days (originals had no maximum; a stopped case's keep up to 30 days);
+        - from now on the database refuses a keep period above 7 days, as the admin screen and the API do;
+        - a case whose deletion time lies further away than the rule allows gets the rule's time: a delivered case's
+          originals 7 days after its last delivery, a stopped case's files (an investigation hold of 14 or 30 days, now
+          removed) at most 7 days from this change.
+        No new table or column. Included after 095 in the master changelog, not at its end, so the roll-back tests that
+        count change sets from the end need no new count.
+    -->
+    <changeSet id="097-01-keep-periods-at-most-7-days" author="lexavault">
+        <sql>
+            UPDATE tenant_lifecycle_policies
+               SET original_retention_hours = LEAST(original_retention_hours, 168),
+                   never_exported_hold_hours = LEAST(GREATEST(never_exported_hold_hours, 72), 168),
+                   redacted_cache_hours = LEAST(redacted_cache_hours, 72)
+             WHERE original_retention_hours > 168 OR never_exported_hold_hours > 168 OR never_exported_hold_hours &lt; 72
+                OR redacted_cache_hours > 72
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="097-02-keep-period-limits" author="lexavault">
+        <sql>
+            ALTER TABLE tenant_lifecycle_policies
+                ADD CONSTRAINT ck_tenant_lifecycle_original_hours CHECK (original_retention_hours BETWEEN 1 AND 168),
+                ADD CONSTRAINT ck_tenant_lifecycle_redacted_hours CHECK (redacted_cache_hours BETWEEN 1 AND 72),
+                ADD CONSTRAINT ck_tenant_lifecycle_hold_hours CHECK (never_exported_hold_hours BETWEEN 72 AND 168)
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE tenant_lifecycle_policies
+                    DROP CONSTRAINT IF EXISTS ck_tenant_lifecycle_original_hours,
+                    DROP CONSTRAINT IF EXISTS ck_tenant_lifecycle_redacted_hours,
+                    DROP CONSTRAINT IF EXISTS ck_tenant_lifecycle_hold_hours
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="097-03-deletion-times-at-most-7-days" author="lexavault">
+        <sql>
+            UPDATE package_lifecycles
+               SET original_delete_at = LEAST(original_delete_at, last_exported_at + INTERVAL '7 days')
+             WHERE purged_at IS NULL AND original_delete_at IS NOT NULL AND last_exported_at IS NOT NULL
+               AND original_delete_at > last_exported_at + INTERVAL '7 days';
+            UPDATE package_lifecycles
+               SET technical_hold_until = now() + INTERVAL '7 days'
+             WHERE purged_at IS NULL AND technical_hold_until > now() + INTERVAL '7 days';
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

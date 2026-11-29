@@ -94,7 +94,11 @@ public record BusinessAdminConfigurationResponse(
             int neverExportedHoldHours,
             boolean finalApprovalRequired,
             int maximumSuccessfulExportCycles,
-            int maximumRedactedCacheHours
+            int maximumRedactedCacheHours,
+            /** Task 0115: originals and a stopped case's files are kept at most 7 days (168 hours). */
+            int maximumOriginalRetentionHours,
+            int minimumNeverExportedHoldHours,
+            int maximumNeverExportedHoldHours
     ) {}
 
     public record ReportingConfigurationResponse(

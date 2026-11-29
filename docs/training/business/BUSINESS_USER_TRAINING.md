@@ -188,7 +188,7 @@ Three tabs with one period (**Today, Yesterday, 7 days, 30 days, Custom**), one 
 - **What stays visible:** remove fully, or keep the last 4 for the types that allow it. Never for the always-on types.
 - **Check the finished file a second time** (off by default; the FRCP 5.2 pack turns it on).
 - **Read hard pages with the vision model**, **Searchable redacted pages**, **Treat labeled last-four SSNs as sensitive**.
-- **Keeping and deleting:** originals and redacted copies are kept for hours counted **from the export**; stopped and rejected cases 3 to 30 days. **Require a supervisor's approval before delivery** is here too. **Keeping exported copies** sets it per destination.
+- **Keeping and deleting:** originals and redacted copies are kept for hours counted **from the export** (originals at most 7 days, redacted copies at most 3); stopped and rejected cases 3 to 7 days. No file is kept longer than 7 days (task 0115): a case that is not exported within 7 days of its failure is stopped and its files are deleted; the case stays as **Not exported, files deleted**, with the date and the reason, so it can be sent again. **Require a supervisor's approval before delivery** is here too. **Keeping exported copies** sets it per destination.
 
 Changes reach new cases only, and each is in the audit trail.
 

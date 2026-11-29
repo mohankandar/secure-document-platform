@@ -56,4 +56,9 @@ public interface DailyReportPort {
     Map<String, Instant> lastReceived(TenantId tenantId);
 
     List<KnownSource> knownSources(TenantId tenantId);
+
+    /** Task 0115: cases whose files were deleted in the period before they were delivered (not rejected or cancelled). */
+    default long notDeliveredFilesDeleted(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
+        return 0;
+    }
 }
