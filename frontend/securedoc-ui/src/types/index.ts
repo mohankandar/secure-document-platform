@@ -865,6 +865,8 @@ export interface DailyReport {
   handled: { noPerson: number; afterReview: number; byHand: number; inProgress: number; stopped: number; rejected: number };
   levels: { level: string; received: number; exported: number }[];
   waitingForTrigger: number;
+  /** Task 0115: cases of the period whose files were deleted before they were delivered. */
+  notDeliveredFilesDeleted?: number;
 }
 
 /** Task 0078: the queue of each stage (one entity's, or every entity's added up) and its ETA. */

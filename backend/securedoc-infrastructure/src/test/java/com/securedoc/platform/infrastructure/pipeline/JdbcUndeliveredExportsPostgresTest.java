@@ -43,8 +43,8 @@ class JdbcUndeliveredExportsPostgresTest {
             List<UndeliveredExports.Failing> found = exports.failing(100);
             assertEquals(List.of(failing, running), found.stream().map(UndeliveredExports.Failing::packageId).toList(),
                     "oldest failure first; never-failed, delivered and purged cases are not listed");
-            long ageDays = java.time.Duration.between(found.get(0).firstFailedAt(), java.time.Instant.now()).toDays();
-            assertEquals(3, ageDays, "the earliest failure of the case's export jobs");
+            long ageMinutes = java.time.Duration.between(found.get(0).firstFailedAt(), java.time.Instant.now()).toMinutes();
+            assertEquals(3 * 24 * 60, ageMinutes, 5, "the earliest failure of the case's export jobs (3 days ago)");
 
             assertEquals(2, exports.stopOpenExports(tenant, failing));
             assertEquals(0, exports.stopOpenExports(tenant, running), "a running attempt finishes first");
@@ -81,6 +81,44 @@ class JdbcUndeliveredExportsPostgresTest {
             assertEquals(1, count(jdbc, JdbcUndeliveredExports.DELETION_SOON_SQL, tenant),
                     "deleted within 24 hours");
         }
+    }
+
+    @Test
+    void reportsCountTheCasesWhoseFilesWereDeletedBeforeDelivery() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("undeliveredreport")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TestRows.tenant(jdbc, tenant);
+            PackageId notDelivered = PackageId.generate();
+            PackageId laterBatchNotDelivered = PackageId.generate();
+            PackageId delivered = PackageId.generate();
+            PackageId rejected = PackageId.generate();
+            PackageId lastWeek = PackageId.generate();
+            for (PackageId p : List.of(notDelivered, laterBatchNotDelivered, delivered, rejected, lastWeek)) {
+                TestRows.packageRow(jdbc, tenant, p);
+            }
+            jdbc.update("update document_packages set status = 'REJECTED' where id = :p",
+                    new MapSqlParameterSource("p", rejected.value()));
+            purged(jdbc, tenant, notDelivered, 0, null, "now()");
+            purged(jdbc, tenant, laterBatchNotDelivered, 1, null, "now()");
+            purged(jdbc, tenant, delivered, 1, "now()", "now()");
+            purged(jdbc, tenant, rejected, 0, null, "now()");
+            purged(jdbc, tenant, lastWeek, 0, null, "now() - interval '7 days'");
+
+            var report = new com.securedoc.platform.infrastructure.operations.JdbcDailyReport(jdbc);
+            java.time.Instant now = java.time.Instant.now();
+            assertEquals(2, report.notDeliveredFilesDeleted(tenant, now.minus(java.time.Duration.ofDays(1)),
+                    now.plusSeconds(60), com.securedoc.platform.application.operations.model.ReportScope.EVERYTHING),
+                    "not delivered (also a later batch); not the delivered one, the rejected one or one of last week");
+        }
+    }
+
+    private static void purged(NamedParameterJdbcTemplate jdbc, TenantId tenant, PackageId pkg, int cycles,
+                               String originalDeleteAt, String purgedAt) {
+        jdbc.update("INSERT INTO package_lifecycles (package_id, tenant_id, successful_export_cycles, original_delete_at,"
+                + " purged_at, original_purged_at, updated_at) VALUES (:p, :t, :c, " + (originalDeleteAt == null ? "NULL" : originalDeleteAt)
+                + ", " + purgedAt + ", " + purgedAt + ", now())",
+                new MapSqlParameterSource("p", pkg.value()).addValue("t", tenant.value()).addValue("c", cycles));
     }
 
     private static long count(NamedParameterJdbcTemplate jdbc, String sql, TenantId tenant) {
