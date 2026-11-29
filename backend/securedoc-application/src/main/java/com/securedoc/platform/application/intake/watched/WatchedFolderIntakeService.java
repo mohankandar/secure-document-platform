@@ -266,6 +266,20 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 continue;
             } catch (RuntimeException e) {
                 if (!leaseStillCurrent(scanLease)) continue;
+                if (e instanceof com.securedoc.platform.application.exception.TechnicalDependencyException settling
+                        && settling.failureCode() == com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING) {
+                    // Task 0125: a server stopped a moment ago and still counts: the drop goes back, untouched, and a
+                    // later scan takes it (its half-made case is resumed by its fingerprint). Not a refusal.
+                    waiting++;
+                    log.info("WATCHED_FOLDER_DROP_WAITS_FOR_STORAGE drop={} code=LV-SYS-016", dropReference(candidate));
+                    try {
+                        sourcePort.release(candidate.sourceReference(), scanLease);
+                    } catch (RuntimeException releaseFailure) {
+                        log.warn("WATCHED_FOLDER_RELEASE_FAILED drop={} exceptionType={}", dropReference(candidate),
+                                releaseFailure.getClass().getSimpleName());
+                    }
+                    continue;
+                }
                 rejected++;
                 // Task 0023 C2: the real reason (identifier, licence, capability, inactive tenant, storage, file, ...).
                 boolean recoveryConflict = e instanceof RecoveryConflictException;
