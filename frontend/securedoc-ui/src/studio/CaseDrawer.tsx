@@ -25,7 +25,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { deliveryLabel, deliverySendAction, processingStepOf } from './caseRules';
+import { deliveryLabel, deliverySendAction, filesDeletedLine, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -370,8 +370,11 @@ function ExportStep({ state, jobs, timings, caps, onChanged }: {
 
 /** The plain body for the stopped, rejected and delivered states (UI spec finding 19); other states keep their detail. */
 function bodyFor(status: string, detail: string, life: PackageLifecycleSummary | undefined, technical: TechnicalExceptionDetail | undefined): string {
+  const deleted = filesDeletedLine(life);
   if (status === 'FAILED') {
     const reason = sentence(technical?.explanation?.trim() || 'Automatic processing could not finish this case.');
+    // Task 0115: the case record says it was not delivered, why, and that nothing can be processed or sent again here.
+    if (deleted) return `${deleted.status}. ${deleted.reason} Processing again and resending need its files, so they are not offered.`;
     if (life?.originalPurgedAt || life?.purgedAt) return `${reason} The original has been deleted, so the case cannot be finished here.`;
     const keptUntil = technical?.originalRetainedUntil ?? life?.technicalHoldUntil ?? life?.originalDeleteAt;
     return keptUntil
@@ -576,6 +579,7 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
   const now = Date.now();
   const redactedMs = life.redactedDeleteAt ? new Date(life.redactedDeleteAt).getTime() - now : null;
   const soon = redactedMs !== null && redactedMs > 0 && redactedMs < 24 * 3_600_000 && !life.redactedPurgedAt;
+  const deleted = filesDeletedLine(life);
   return (
     <details className="cf-disclosure" open={soon}>
       <summary>
@@ -593,7 +597,10 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
         <div><dt>Final approval</dt><dd>{!life.finalApprovalRequired ? 'Not required' : life.finalApprovalGranted ? 'Granted' : 'Required'}</dd></div>
         <RetentionRow label="Redacted copy" deleteAt={life.redactedDeleteAt} purgedAt={life.redactedPurgedAt} />
         <RetentionRow label="Kept original" deleteAt={life.originalDeleteAt} purgedAt={life.originalPurgedAt ?? life.purgedAt} />
-        {life.technicalHoldUntil && <div><dt>Kept while stopped</dt><dd>Until <time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time></dd></div>}
+        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Kept while not exported</dt><dd>Until <time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> (at most 7 days after the failure)</dd></div>}
+        {deleted && life.purgedAt && (
+          <div data-testid="files-deleted"><dt>Files</dt><dd>{deleted.status} on <time dateTime={life.purgedAt}>{formatDate(life.purgedAt, zone)}</time>. {deleted.reason}</dd></div>
+        )}
       </dl>
     </details>
   );

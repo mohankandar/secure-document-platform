@@ -14,7 +14,7 @@ The pictures hold made-up data only.
 | **Admin › Notifications**: the mail account and technical messages | See **Reports** |
 | **Admin › Platform operations**: overview and queue (read-only) | Change the redaction policy, case fields, entities or business messages (Business Admin) |
 | **Admin › Audit trail**, its export, and the **Compliance report** with the full audit trail | Change storage, workers, branding or health checks (Platform Operations) |
-| **Support**: Problems, Export, Status; retry; keep the original longer | See Admin › Licensing (Business Admin); a licence problem shows under Support, Status |
+| **Support**: Problems, Export, Status; retry; close problems | See Admin › Licensing (Business Admin); a licence problem shows under Support, Status |
 
 You see one entity at a time. The entity is at the top, left of your name; with more than one you switch there.
 
@@ -74,8 +74,9 @@ One row per problem: **Open**, **Resolved**, **All**; one search box (Main ID or
 | Action | Does |
 |---|---|
 | **Retry processing** | Runs the stopped step again on the kept original |
-| **Keep the original 7 more days** | So there is time to look into it |
-| **More actions** | Keep 14 or 30 more days, stop keeping it longer, close without processing again, close as replaced or duplicate |
+| **Close the problem** | Close without processing again, close as replaced or duplicate |
+
+**Files are kept at most 7 days after a failure (task 0115).** A case that stopped, or that is waiting to deliver because its export keeps failing, keeps its files until 7 days after the first failure (less if the Business Admin set a shorter "Keep stopped cases for"); then its export is stopped and its files are deleted. They can't be kept longer for an investigation. You are told by e-mail when a case has not been delivered for a day, and again 24 hours before its files are deleted (Admin › Notifications: "Cases not delivered for a day" and "Undelivered cases deleted within 24 hours"). The case record stays, with the status **Not exported, files deleted**, the date and the reason; it shows in the audit trail and in Reports, so the business can send it again.
 
 The case's chip says **Case stopped**, **Continued manually** or **Case finished**. A problem stays open when people finish the case by hand: the case is done, the cause is not fixed. The line about "Continue manually" is shown on every blocked problem, but LexaVault allows it only when the AI analysis stopped.
 

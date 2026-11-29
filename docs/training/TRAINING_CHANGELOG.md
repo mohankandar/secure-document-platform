@@ -7,6 +7,11 @@ This file records training impact whenever an accepted feature changes how Busin
 
 ---
 
+## 2026-11-29 — No file kept longer than 7 days (task 0115)
+
+- Business guide, Keeping and deleting: originals at most 7 days after export, stopped and rejected cases 3 to 7 days; a case not exported within 7 days of its failure is stopped and its files deleted; the case shows **Not exported, files deleted**, the date and the reason (case panel, Reports > Daily, audit trail).
+- IT guide, Support problems: the keep-longer actions (7, 14 or 30 more days, stop keeping it longer) are gone; two new e-mails: "Cases not delivered for a day" and "Undelivered cases deleted within 24 hours".
+
 ## 2026-11-28 — One case per contract (task 0104)
 
 - Business guide, section 10: "More documents for the same contract". Later documents for a contract join its case as a batch; exact copies are not processed again; a batch of copies only is "Already received" (LV-INT-017); the case panel's History and the New version mark; Process again works on the latest batch.

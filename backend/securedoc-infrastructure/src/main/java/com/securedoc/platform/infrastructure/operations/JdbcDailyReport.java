@@ -206,6 +206,22 @@ public class JdbcDailyReport implements DailyReportPort {
         this.jdbc = jdbc;
     }
 
+    /** Task 0115: cases whose files were deleted in the period before their current batch was delivered. */
+    private static final String NOT_DELIVERED_FILES_DELETED = """
+            select count(*) from reporting_package_facts f
+              join package_lifecycles l on l.package_id = f.package_id and l.tenant_id = f.tenant_id
+              join document_packages p on p.id = f.package_id and p.tenant_id = f.tenant_id
+             where f.tenant_id = :tenant and l.purged_at >= :from and l.purged_at < :to
+               and (l.successful_export_cycles = 0 or l.original_delete_at is null)
+               and p.status not in ('REJECTED', 'CANCELLED')%s
+            """;
+
+    @Override
+    public long notDeliveredFilesDeleted(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
+        return number(NOT_DELIVERED_FILES_DELETED.formatted(where(scope)), params(tenantId, scope)
+                .addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(to)));
+    }
+
     @Override
     public Counts counts(TenantId tenantId, Instant from, Instant to, ReportScope scope, Instant now) {
         MapSqlParameterSource params = params(tenantId, scope).addValue("from", Timestamp.from(from))
