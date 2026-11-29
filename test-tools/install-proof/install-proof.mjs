@@ -411,8 +411,8 @@ async function until(what, check, seconds) {
 async function processingStorage(inst) {
   const provider = await call('admin', 'POST', '/api/v1/platform/processing-storage/providers',
     { name: 'Install proof storage', providerType: 'LOCAL_FILESYSTEM', rootPath: join(inst.root, 'storage') });
-  // A server that stopped in the last 30 s (the first-entity command) still counts as active and has not checked the
-  // location, so the first tries are refused (LV-CFG-001); as the guide says, test again after half a minute.
+  // Task 0125: a server that stops cleanly (the first-entity command) no longer counts, so this build takes it at once. A
+  // build before 0125 (the upgrade step's previous build) left its row for 30 s: refused (LV-CFG-001), tested again.
   let refused = 0;
   await until('the processing storage to be made the default', async () => {
     await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`);
@@ -431,7 +431,7 @@ async function processingStorage(inst) {
 }
 /**
  * Ready: the default is set and every active server checked it. A local folder takes no document while two servers count
- * as active, and a server that stopped in the last 30 s still counts (after a restart too: 0114 report). Returns the
+ * as active; one that stopped without saying so still counts for up to 30 s (task 0125). Returns the
  * seconds waited.
  */
 async function storageReady() {
@@ -470,13 +470,24 @@ async function oneCase(inst, label, field) {
   }
 }
 async function caseOn(inst, label, field) {
-  const waited = await storageReady();
   const contract = `114${String(Date.now() + contracts++).slice(-9)}`;
   const packageId = (await call('person', 'POST', '/api/v1/packages', { packageType: 'MANUAL_UPLOAD',
     metadata: { source: 'install-proof' }, businessIdentifiers: { [field]: contract } })).packageId;
   const upload = new FormData();
   upload.append('file', new Blob([fakePdf()], { type: 'application/pdf' }), 'install-proof.pdf');
-  await call('person', 'POST', `/api/v1/packages/${packageId}/documents`, upload);
+  // Task 0125: right after a server stopped without saying so (a hard stop) the storage asks to try again in a few
+  // seconds (LV-SYS-016, retryable); a sender tries again, and so does the proof. Counted, so the result shows it.
+  let retries = 0;
+  for (;;) {
+    try {
+      await call('person', 'POST', `/api/v1/packages/${packageId}/documents`, upload);
+      break;
+    } catch (e) {
+      if (!/LV-SYS-016/.test(e.message) || retries >= 20) throw e;
+      retries++;
+      await sleep(2000);
+    }
+  }
   await call('person', 'POST', `/api/v1/packages/${packageId}/submit`);
   const decided = { findings: 0, pages: 0, approved: false };
   await until('the case to be delivered', async () => {
@@ -513,7 +524,7 @@ async function caseOn(inst, label, field) {
     const bytes = readFileSync(f, 'latin1');
     if (bytes.includes(VALUES.ssn) || bytes.includes(VALUES.dob)) throw new Error('a redacted value is in the delivered file');
   }
-  return { packageId, decided, delivered: delivered.length, waited };
+  return { packageId, decided, delivered: delivered.length, retries };
 }
 const statusOf = async (packageId) => (await call('person', 'GET', `/api/v1/packages/${packageId}`)).status;
 
@@ -549,11 +560,11 @@ try {
   await step('4. Sign-in, and one document end to end (intake, redaction, review, delivery)', async () => {
     const me = await call('person', 'GET', '/api/v1/me');
     if (me?.tenantName !== ENTITY_NAME) throw new Error(`the person signed in to "${me?.tenantName ?? 'no entity'}"`);
-    await processingStorage(fresh);
+    const refused = await processingStorage(fresh);
     field = await caseField();
     first = await oneCase(fresh, 'first', field);
     if (first.decided.findings < 1) throw new Error('the case went through without a review decision');
-    return `signed in to "${ENTITY_NAME}"; processing storage set; COMPLETED after ${first.decided.findings} finding(s) decided in review`
+    return `signed in to "${ENTITY_NAME}"; processing storage set (${refused ? `after ${refused} refusal(s)` : 'at once'}); COMPLETED after ${first.decided.findings} finding(s) decided in review`
       + `${first.decided.approved ? ' and the final approval' : ''}; ${first.delivered} delivered file(s), no redacted value in them`;
   });
 
@@ -604,7 +615,7 @@ try {
     if (s !== 'COMPLETED') throw new Error(`after the upgrade the previous build's case is ${s}`);
     const after = await oneCase(old, 'upgraded', oldField);
     return `the previous build's case is still COMPLETED; a new case is ${await statusOf(after.packageId)} on the upgraded install`
-      + ` (it waited ${after.waited} s for the storage after the restart)${old.note}; the previous build started with Liquibase off`;
+      + ` (${after.retries ? `the upload was asked to try again ${after.retries} time(s), LV-SYS-016` : 'taken at once'})${old.note}; the previous build started with Liquibase off`;
   });
 } catch {
   process.exitCode = 1;

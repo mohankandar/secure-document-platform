@@ -253,6 +253,7 @@ public final class LvErrorCodes {
                 case DELIVERY_DESTINATION_INVALID -> DLV_006;
                 case DELIVERY_SENSITIVITY_REFUSED -> DLV_003;
                 case STORAGE_IO -> SYS_002;
+                case STORAGE_NODES_SETTLING -> SYS_016;
                 case KEY_SERVICE_UNAVAILABLE -> SYS_010;
                 case KEY_SERVICE_REFUSED -> SYS_011;
                 case STORED_FILE_REFUSED -> SYS_012;

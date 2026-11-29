@@ -15,6 +15,8 @@ public enum TechnicalFailureCode {
     /** Task 0021: the destination refused the sensitivity level sent with the export. Never retried. LV-DLV-003. */
     DELIVERY_SENSITIVITY_REFUSED,
     STORAGE_IO,
+    /** Task 0125: a server stopped a moment ago and still counts as running; storage takes documents again shortly. */
+    STORAGE_NODES_SETTLING,
     /** Task 0060: the key service can't be reached, is sealed or gave no usable answer. Retryable. LV-SYS-010. */
     KEY_SERVICE_UNAVAILABLE,
     /** Task 0060: the key service refused the app, or the customer's keys are missing or off. Retryable. LV-SYS-011. */

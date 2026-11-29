@@ -512,7 +512,10 @@ public enum LvErrorCode {
             Kind.SYSTEM, "IT Admin", 503, false),
     SYS_015("LV-SYS-015", Area.SYS, "Request too large",
             "The request's data (not a file) is larger than LexaVault takes, so it was not read.",
-            Kind.REFUSED, "Source system, IT Admin", 413, false);
+            Kind.REFUSED, "Source system, IT Admin", 413, false),
+    SYS_016("LV-SYS-016", Area.SYS, "Server just started",
+            "A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds.",
+            Kind.WAITING, "Nobody", 503, false);
 
     /** The area a code belongs to, in the order the customer guide lists them. */
     public enum Area { INT, SCN, PRC, AI, RED, REV, DLV, AUT, LIC, CFG, SYS }
