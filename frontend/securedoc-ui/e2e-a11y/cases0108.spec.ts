@@ -60,7 +60,9 @@ test('0108: sort re-orders inside a group and is kept on the server', async ({ p
   await expect.poll(() => order(page)).toEqual(['LN-7003', 'LN-7002', 'LN-7001']);
   await menu.getByLabel('Waiting longest').check();
   await expect.poll(() => order(page)).toEqual(['LN-7001', 'LN-7002', 'LN-7003']);
-  expect(puts.at(-1)).toMatchObject({ sort: 'waitingLongest', order: 'asc' });
+  // The rows re-order at once (optimistic) and the PUT follows: wait until the server has the last choice before
+  // reading it or opening the page again, or the reload can get the view before it (task 0128).
+  await expect.poll(() => puts.at(-1)).toMatchObject({ sort: 'waitingLongest', order: 'asc' });
 
   // Opened again (as after signing out and in): the server's copy decides.
   await page.reload();
@@ -88,7 +90,7 @@ test('0108: density and columns', async ({ page }) => {
   await expect(row).toContainText('Daniel Kim');
   await menu.getByLabel('Borrower name').uncheck();
   await expect(row).not.toContainText('Daniel Kim');
-  expect(puts.at(-1)).toMatchObject({ density: 'compact', columns: ['loan_number', 'received', 'source'] });
+  await expect.poll(() => puts.at(-1)).toMatchObject({ density: 'compact', columns: ['loan_number', 'received', 'source'] });
 
   // Esc closes the menu and gives focus back to its button.
   await page.keyboard.press('Escape');
