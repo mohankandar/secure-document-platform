@@ -195,6 +195,14 @@ public class PackageController {
 
     private com.securedoc.platform.application.intake.CasePriorityService priorities;
 
+    private com.securedoc.platform.application.port.out.CaseBatchStore batches;
+
+    /** Task 0124: the rows' "New version" mark. Optional so the controller's tests need no store (then no mark). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBatches(com.securedoc.platform.application.port.out.CaseBatchStore batches) {
+        this.batches = batches;
+    }
+
     /** Task 0073. Optional so that the controller's tests need no store (then every case shows Normal). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setPriorities(com.securedoc.platform.application.intake.CasePriorityService priorities) {
@@ -287,6 +295,8 @@ public class PackageController {
         ExportJobService.CaseExportRow none = new ExportJobService.CaseExportRow(ExportJobService.CaseExportState.NONE,
                 null, null);
         var casePriorities = prioritiesOf(principal, summaries.stream().map(PackageSummary::packageId).toList());
+        java.util.Set<PackageId> newVersions = batches == null ? java.util.Set.of()
+                : batches.withNewVersion(principal.tenantId(), summaries.stream().map(PackageSummary::packageId).toList());
         List<PackageSummaryResponse> response = summaries.stream()
                 .map(s -> new PackageSummaryResponse(
                         s.packageId().toString(),
@@ -301,7 +311,8 @@ public class PackageController {
                                 : exportRows.getOrDefault(s.packageId(), none).reasonCode(),
                         exportRows.getOrDefault(s.packageId(), none).destinationName(),
                         casePriorities.getOrDefault(s.packageId(), com.securedoc.platform.domain.pipeline.PipelinePriority.NORMAL).name(),
-                        s.uploadedAt()
+                        s.uploadedAt(),
+                        newVersions.contains(s.packageId())
                 ))
                 .toList();
         return ResponseEntity.ok(response);

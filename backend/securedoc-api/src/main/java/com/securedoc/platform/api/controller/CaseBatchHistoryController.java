@@ -34,13 +34,44 @@ public class CaseBatchHistoryController {
     private final CaseBatchStore batches;
     private final RequestContextResolver contextResolver;
 
+    private com.securedoc.platform.application.intake.batch.CaseVersionLinks links;
+
     public CaseBatchHistoryController(GetPackageQuery packages, CaseBatchStore batches, RequestContextResolver contextResolver) {
         this.packages = Objects.requireNonNull(packages);
         this.batches = Objects.requireNonNull(batches);
         this.contextResolver = Objects.requireNonNull(contextResolver);
     }
 
-    public record FileResponse(String outcome, String rule, String documentId, Integer version, String replacesDocumentId) {}
+    /** Task 0124. Optional so the controller's tests need no audit (then linking is refused). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLinks(com.securedoc.platform.application.intake.batch.CaseVersionLinks links) {
+        this.links = links;
+    }
+
+    /** @param possibleVersionOf task 0124: for a possible version, the latest version of the document it may follow */
+    public record FileResponse(String outcome, String rule, String documentId, Integer version, String replacesDocumentId,
+                               String possibleVersionOf) {}
+
+    public record LinkResponse(String documentId, int version, String replacesDocumentId) {}
+
+    /**
+     * Task 0124, "Link as new version": a possible version (same name as a document of the case, other bytes, no id)
+     * becomes that document's next version. Whoever decides findings may do it, on a case they may open.
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/{packageId}/documents/{documentId}/link-as-version")
+    @RequireCapability(UserCapability.FINDING_DECISION)
+    @Transactional
+    public ResponseEntity<LinkResponse> linkAsVersion(@PathVariable String packageId, @PathVariable String documentId,
+                                                      HttpServletRequest request) {
+        AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(request);
+        PackageId id = PackageId.of(UUID.fromString(packageId));
+        var kase = packages.execute(id, principal); // refuses a case this person may not open
+        if (links == null) throw new IllegalStateException("Linking versions is not set up");
+        var linked = links.link(principal, id, kase.status(), UUID.fromString(documentId),
+                contextResolver.resolveCorrelationId(request));
+        return ResponseEntity.ok(new LinkResponse(linked.documentId().toString(), linked.version(),
+                linked.replacesDocumentId().toString()));
+    }
 
     public record BatchResponse(int number, String source, Instant receivedAt, String state, boolean earlierFilesDeleted,
                                 int processed, int skipped, List<FileResponse> files) {}
@@ -55,7 +86,8 @@ public class CaseBatchHistoryController {
         return ResponseEntity.ok(batches.history(principal.tenantId(), id).stream().map(b -> {
             List<FileResponse> files = b.files().stream().map(f -> new FileResponse(f.outcome(), f.rule(),
                     f.documentId() == null ? null : f.documentId().toString(), f.version(),
-                    f.replacesDocumentId() == null ? null : f.replacesDocumentId().toString())).toList();
+                    f.replacesDocumentId() == null ? null : f.replacesDocumentId().toString(),
+                    f.possibleVersionOf() == null ? null : f.possibleVersionOf().toString())).toList();
             int skipped = (int) files.stream().filter(f -> "SKIPPED_IDENTICAL".equals(f.outcome())).count();
             return new BatchResponse(b.number(), b.source(), b.receivedAt(), b.state(), b.earlierFilesDeleted(),
                     files.size() - skipped, skipped, files);

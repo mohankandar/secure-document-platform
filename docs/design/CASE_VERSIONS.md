@@ -50,7 +50,7 @@ Status: design, decided as recommended (open points in section 9). Owner's rules
    - the record is new because the earlier values were erased: the open case with the same contract fingerprint (section 2a).
 3. For each file, in this order (no reading of the document's text):
    1. **Identical:** its SHA-256 equals any file ever received for the case (all `case_batch_files`). It is `SKIPPED_IDENTICAL`: recorded, not stored, not processed, not counted, not delivered.
-   2. **Named by the source:** the API's `externalSourceDocumentId`, a manifest's `documentId` or `replaces`, or the operator's pick at a scan. This gives a `NEW_VERSION` of that lineage, or a `NEW_DOCUMENT` when it names nothing known.
+   2. **Named by the source:** the API's `externalSourceDocumentId`, a manifest's `documentId` or `replaces`. (No operator pick at a scan, owner 2026-11-29: a scan joins the open case as its next batch, and a person can link a possible version afterwards in the case panel.) This gives a `NEW_VERSION` of that lineage, or a `NEW_DOCUMENT` when it names nothing known.
       - Folder manifest (built 2026-11-28): a `files` entry is a file name as before, or `{"name": "contract.pdf", "documentId": "LOS-DOC-77", "replaces": "LOS-DOC-12"}`. Both ids are optional. `replaces` may name the sender's earlier `documentId` or an earlier file name of the same contract. An entry without `name` makes the trigger malformed.
       - The ids are kept only as hashes (`documents.source_document_id_hash`, `case_batch_files.name_hash`), also for the first drop's documents, so a later drop can name them.
    3. **The file's own identity:** the same PDF `/ID` (first part) or the same XMP `DocumentID` as a lineage's latest version, or an **incremental update** (the new file begins with all the bytes of an earlier version). Each gives a `NEW_VERSION`.
@@ -64,7 +64,7 @@ Status: design, decided as recommended (open points in section 9). Owner's rules
 - Only the batch's new documents and versions are processed: text, find, vision, redact and the final check (0099), all in full.
 - The case's state machine runs per batch. A batch arriving while the case is processing or waiting in Review **waits as queued** until that batch's review and delivery are done, then starts. It is never refused or merged into the running batch. Usually that is minutes; nothing times out.
 - Arriving after delivery (COMPLETED): the case goes back to SUBMITTED for the new batch only. This is like reprocess, but only the batch's documents.
-- **Reuse of page decisions** (owner rule 4) is not in the first build (section 8). A page of a new version is reused only when all of these hold:
+- **Reuse of page decisions: dropped** (owner 2026-11-29). Every page of every version is reviewed, as for a first batch. The earlier conditions are kept below only as the record of what was considered:
   - it renders to the same image as the same page of the version before;
   - the entity's redaction settings are the same as at that review;
   - the model versions are the same as at that review.
@@ -77,7 +77,7 @@ Status: design, decided as recommended (open points in section 9). Owner's rules
 - The local export folder:
   - writes `cycle-N/<documentId>/<file>` as today;
   - adds `versions.json` in the cycle folder, holding per document its lineage, version number and replaced document id. It holds ids only, no names.
-  - The destination profile carries the same fields.
+  - Version fields in a destination profile: a later task (owner 2026-11-29). A destination such as a document store keeps its own versions; `versions.json` is the local folder's record.
 
 ## 6. What a person sees
 - **The case:** a history of batches. For each batch: the date, the source, and per file processed as vN or skipped as an exact copy.
@@ -99,10 +99,10 @@ Status: design, decided as recommended (open points in section 9). Owner's rules
 ## 8. Order of build
 1. Version recognition as a pure domain rule (`DocumentVersionRecognition`), with tests for every rule in 3 (identical, source id, `/ID`, XMP, incremental update, same name, new).
 2. Migration 088: `case_batches`, `case_batch_files`, the new `documents` columns, batch 1 for existing cases.
-3. Watched folder joins the open case, then API and polling (a new source revision joins), then scan (operator pick).
+3. Watched folder joins the open case, then API and polling (a new source revision joins), then scan (no operator pick, owner 2026-11-29).
 4. Batch processing and delivery of only the batch, `versions.json`, no cycle limit for batches.
 5. Case history, badge, Reports, user guide, the intake-paths test.
-6. Page-decision reuse.
+6. ~~Page-decision reuse~~: dropped (owner 2026-11-29).
 
 ## 9. Open points, decided as recommended
 1. **Mixed key fields** go to a person as an intake to decide, not a refusal. Until that screen exists (step 5), they stay refused as today (LV-INT-016) and are listed in the report. *Recommended*, because that screen is UI work.

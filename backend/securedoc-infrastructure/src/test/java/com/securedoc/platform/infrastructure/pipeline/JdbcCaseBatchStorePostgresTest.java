@@ -82,6 +82,75 @@ class JdbcCaseBatchStorePostgresTest {
                     "anything.pdf", null, null, null, null))).get(0);
             assertEquals(Outcome.SKIPPED_IDENTICAL, d3.result().outcome());
             assertEquals(docV1, d3.result().documentId());
+
+            // Task 0124: the dashboard row's mark follows the case's latest batch, as the case panel's History does.
+            PackageId other = PackageId.generate();
+            assertEquals(java.util.Set.of(pkg), store.withNewVersion(tenant, List.of(pkg, other)), "batch 2 brought version 2");
+            assertEquals(java.util.Set.of(), store.withNewVersion(TenantId.generate(), List.of(pkg)), "another entity's case is never marked");
+            CaseBatchStore.Batch third = store.openBatch(tenant, pkg, "API", Instant.now());
+            store.recordFile(tenant, pkg, third.id(), new CaseBatchStore.ReceivedFile(CaseBatchService.sha256(v1), v1.length, 1,
+                    null, Outcome.SKIPPED_IDENTICAL, Rule.NONE, docV1));
+            assertEquals(java.util.Set.of(), store.withNewVersion(tenant, List.of(pkg)), "the latest batch brought no new version");
+            assertEquals(java.util.Set.of(), store.withNewVersion(tenant, List.of()));
+        }
+    }
+
+    /**
+     * Task 0124, "Link as new version": a file with a document's name, other bytes and no id is a possible version; the
+     * history names the document it may follow; a person's link makes it that document's next version (rule PERSON),
+     * once only; another entity's document is never linked.
+     */
+    @Test
+    void aPossibleVersionIsLinkedAsTheNextVersionOnce() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("cbslink")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TestRows.tenant(jdbc, tenant);
+            UUID pkgId = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO document_packages (id, tenant_id, package_type, status, created_by, created_at, updated_at)
+                    VALUES (:id, :tenant, 'FOLDER_INTAKE', 'PENDING_REVIEW', :actor, now(), now())
+                    """, new MapSqlParameterSource("id", pkgId).addValue("tenant", tenant.value()).addValue("actor", UUID.randomUUID()));
+            PackageId pkg = PackageId.of(pkgId);
+            JdbcCaseBatchStore store = new JdbcCaseBatchStore(jdbc);
+            CaseBatchService service = new CaseBatchService(store);
+
+            CaseBatchStore.Batch first = store.openBatch(tenant, pkg, "WATCHED_FOLDER", Instant.now());
+            byte[] v1 = "statement, first".getBytes();
+            var d1 = service.classify(tenant, pkg, List.of(CaseBatchService.arrival(v1.length, () -> new ByteArrayInputStream(v1),
+                    "statement.pdf", null, null, null, null))).get(0);
+            UUID docV1 = document(jdbc, tenant, pkgId, d1.newDocumentId());
+            store.setVersion(tenant, docV1, first.id(), d1.result(), null, null, null);
+            store.recordFile(tenant, pkg, first.id(), new CaseBatchStore.ReceivedFile(CaseBatchService.sha256(v1), v1.length, 1,
+                    CaseBatchService.nameHash("statement.pdf"), Outcome.NEW_DOCUMENT, Rule.NONE, docV1));
+
+            CaseBatchStore.Batch second = store.openBatch(tenant, pkg, "WATCHED_FOLDER", Instant.now());
+            byte[] v2 = "statement, corrected".getBytes();
+            var d2 = service.classify(tenant, pkg, List.of(CaseBatchService.arrival(v2.length, () -> new ByteArrayInputStream(v2),
+                    "statement.pdf", null, null, null, null))).get(0);
+            assertEquals(Outcome.POSSIBLE_VERSION, d2.result().outcome());
+            UUID possible = document(jdbc, tenant, pkgId, d2.newDocumentId());
+            store.setVersion(tenant, possible, second.id(), d2.result(), null, null, null);
+            store.recordFile(tenant, pkg, second.id(), new CaseBatchStore.ReceivedFile(CaseBatchService.sha256(v2), v2.length, 1,
+                    CaseBatchService.nameHash("statement.pdf"), Outcome.POSSIBLE_VERSION, d2.result().rule(), possible));
+
+            var before = store.history(tenant, pkg).get(1).files().get(0);
+            assertEquals("POSSIBLE_VERSION", before.outcome());
+            assertEquals(docV1, before.possibleVersionOf(), "the history names the document it may follow");
+            assertEquals(java.util.Set.of(), store.withNewVersion(tenant, List.of(pkg)));
+
+            assertTrue(store.linkAsVersion(TenantId.generate(), pkg, possible).isEmpty(), "another entity can't link it");
+            var linked = store.linkAsVersion(tenant, pkg, possible).orElseThrow();
+            assertEquals(new CaseBatchStore.Linked(possible, docV1, 2, docV1), linked);
+            var after = store.history(tenant, pkg).get(1).files().get(0);
+            assertEquals("NEW_VERSION", after.outcome());
+            assertEquals("PERSON", after.rule());
+            assertEquals(2, after.version());
+            assertEquals(docV1, after.replacesDocumentId());
+            assertNull(after.possibleVersionOf());
+            assertEquals(java.util.Set.of(pkg), store.withNewVersion(tenant, List.of(pkg)), "the row now shows New version");
+            assertTrue(store.linkAsVersion(tenant, pkg, possible).isEmpty(), "linked once only");
+            assertTrue(store.linkAsVersion(tenant, pkg, docV1).isEmpty(), "a document that is no possible version is not linked");
         }
     }
 

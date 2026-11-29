@@ -231,6 +231,8 @@ export interface PackageSummary {
   destinationName?: string | null;
   /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
   uploadedAt?: string | null;
+  /** Task 0124: the latest batch brought a new version of a document (the row's "New version" tag). */
+  newVersion?: boolean;
 }
 
 export interface PackageDetail extends PackageSummary {
@@ -865,9 +867,13 @@ export interface DailyReport {
   handled: { noPerson: number; afterReview: number; byHand: number; inProgress: number; stopped: number; rejected: number };
   levels: { level: string; received: number; exported: number }[];
   waitingForTrigger: number;
+  /** Task 0124: batches that joined a case already there, new versions, and files skipped as exact copies. */
+  versions?: DailyVersions | null;
   /** Task 0115: cases of the period whose files were deleted before they were delivered. */
   notDeliveredFilesDeleted?: number;
 }
+
+export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 
 /** Task 0078: the queue of each stage (one entity's, or every entity's added up) and its ETA. */
 export interface PipelineQueue {
@@ -1268,6 +1274,8 @@ export interface CaseBatchFile {
   documentId: string | null;
   version: number | null;
   replacesDocumentId: string | null;
+  /** Task 0124: for a possible version, the latest version of the document it may follow. */
+  possibleVersionOf?: string | null;
 }
 
 export interface CaseBatch {

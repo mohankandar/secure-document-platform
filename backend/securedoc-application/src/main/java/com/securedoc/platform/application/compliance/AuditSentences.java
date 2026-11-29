@@ -36,6 +36,7 @@ public final class AuditSentences {
             entry("CASE_FIELD_CHECK_CLEAR", "Found the case fields in the documents"),
             entry("CASE_FIELD_CHECK_HELD", "Held the case: a case field does not match the documents"),
             entry("CASE_FIELD_CHECK_DECIDED", "Decided the case-field check"),
+            entry("DOCUMENT_LINKED_AS_VERSION", "Linked a document as a new version"),
             entry("PACKAGE_REPROCESS_REQUESTED", "Asked to process the case again"),
             entry("PACKAGE_TECHNICAL_RETRY_REQUESTED", "Retried after a technical problem"),
             entry("PACKAGE_HIDDEN_FROM_DASHBOARD", "Hid the case from Cases"),
