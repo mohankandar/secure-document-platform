@@ -276,5 +276,6 @@ Decisions taken: the link is in the case panel's History (Review is a findings q
 | `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=JdbcCaseBatchStorePostgresTest,JdbcDailyReportPostgresTest,ReportTabsControllerTest,PackageController*Test,DocumentVersionRecognitionTest,AuthorizationEndpointContractTest,AuditController*Test,CaseBatchHistory*Test` (throwaway `qc-0124-pg`) | batch store 9, daily report 3, controller and contract tests: all pass |
 | `-Dtest=CaseVersionLinksTest` (application) | 3 of 3 |
 | `node --test` `dailyRules.test.ts`, `batchRules.test.ts`; `npm run build` | 8 of 8, 4 of 4; built |
+| `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`) | all suites pass except 1 of 416 a11y tests: `cases0108.spec.ts:48` (sort kept on the server, light theme; the last saved view was the one before). Not 0124 (no sort change); the spec alone `--repeat-each=3`: 18 of 18. A timing fault of 0108's test, told in QUEUE-C. |
 
 No other product's name or behaviour in code.
