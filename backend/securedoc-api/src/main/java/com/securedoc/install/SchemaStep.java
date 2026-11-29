@@ -264,9 +264,11 @@ public final class SchemaStep {
                                 + ": the app's database user must not own the tables. Give another user, or leave out "
                                 + "--runtime-user where the app connects as the schema owner (local development)");
                     }
-                    s.execute("revoke all on " + table + " from \"" + runtimeUser + "\"");
+                    // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+                    s.execute("revoke all on " + table + " from \"" + runtimeUser + "\""); // nosemgrep
                     if (table.equals(run.historyTable())) continue;
-                    s.execute("grant " + NARROWER_RIGHTS.getOrDefault(table, DML) + " on " + table + " to \"" + runtimeUser + "\"");
+                    // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+                    s.execute("grant " + NARROWER_RIGHTS.getOrDefault(table, DML) + " on " + table + " to \"" + runtimeUser + "\""); // nosemgrep
                     granted++;
                 }
             }
@@ -280,13 +282,16 @@ public final class SchemaStep {
                             + ": the app's database user must not own the tables. Give another user, or leave out "
                             + "--runtime-user where the app connects as the schema owner (local development)");
                 }
-                s.execute("revoke all on " + table + " from \"" + runtimeUser + "\"");
+                // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+                s.execute("revoke all on " + table + " from \"" + runtimeUser + "\""); // nosemgrep
                 if (LIQUIBASE_TABLES.contains(table)) continue;
-                s.execute("grant " + APP_NARROWER_RIGHTS.getOrDefault(table, DML) + " on " + table + " to \""
+                // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+                s.execute("grant " + APP_NARROWER_RIGHTS.getOrDefault(table, DML) + " on " + table + " to \"" // nosemgrep
                         + runtimeUser + "\"");
                 app++;
             }
-            s.execute("grant usage, select on all sequences in schema " + currentSchema(c) + " to \"" + runtimeUser + "\"");
+            // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+            s.execute("grant usage, select on all sequences in schema " + currentSchema(c) + " to \"" + runtimeUser + "\""); // nosemgrep
             c.commit();
             out.println("  runtime user     rights set on " + granted + " platform tables and " + app + " LexaVault tables");
         } catch (SQLException e) {

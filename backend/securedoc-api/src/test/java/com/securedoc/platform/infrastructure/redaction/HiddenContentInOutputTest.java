@@ -239,6 +239,67 @@ class HiddenContentInOutputTest {
         }
     }
 
+    /**
+     * Hardening (task 0051): what a person or a tool gets out of the redacted file. Copying the text (as a viewer's copy
+     * and paste or a text extraction tool does) gives no redacted value, also not without its separators; and the file
+     * holds one revision only, so a value in an earlier revision of the sent file is gone too.
+     */
+    @Test
+    void hardeningNoRedactedValueCanBeCopiedOrFoundInAnEarlierRevision() throws Exception {
+        byte[] input;
+        try (PDDocument doc = new PDDocument()) {
+            PDPage first = new PDPage();
+            first.setResources(new PDResources());
+            doc.addPage(first);
+            // Not compressed, so the check below can see the value in the file's bytes.
+            try (PDPageContentStream cs = new PDPageContentStream(doc, first, PDPageContentStream.AppendMode.OVERWRITE, false)) {
+                line(cs, 700, "Loan file for the borrower, with enough ordinary words to be read as text. Borrower SSN: " + SSN);
+            }
+            input = save(doc);
+        }
+        // A later revision of the same file, added at its end as editors do: the visible page no longer shows the
+        // value, while the first revision with it stays in the file's bytes.
+        byte[] revised;
+        try (PDDocument doc = Loader.loadPDF(input); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = doc.getPage(0);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page, PDPageContentStream.AppendMode.OVERWRITE, true)) {
+                line(cs, 700, "Loan file for the borrower, with enough ordinary words to be read as text. Revised.");
+            }
+            page.getCOSObject().setNeedToBeUpdated(true);
+            doc.getPages().getCOSObject().setNeedToBeUpdated(true);
+            doc.getDocumentCatalog().getCOSObject().setNeedToBeUpdated(true);
+            doc.saveIncremental(out);
+            revised = out.toByteArray();
+        }
+        assertTrue(new String(revised, StandardCharsets.ISO_8859_1).contains(SSN), "the earlier revision is in the sent file");
+        assertEquals(2, count(new String(revised, StandardCharsets.ISO_8859_1), "%%EOF"));
+
+        for (byte[] sent : List.of(input, revised)) {
+            OcrPort noOcr = i -> {
+                throw new AssertionError("no OCR needed");
+            };
+            TextExtractionPort.PageText page = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
+                    noOcr, new TesseractOcrProperties()).extract(new ByteArrayInputStream(sent), "application/pdf").pages().get(0);
+            List<RedactionTarget> targets = new LocalRuleBasedDetectionAdapter().detect(List.of(
+                    new SensitiveDataDetectionPort.PageInput(1, page.text()))).entities().stream()
+                    .filter(e -> e.entityType().equals("SSN"))
+                    .map(e -> FindingLocationMapper.resolveBoundingBox(page, e.startOffset(), e.endOffset()).orElseThrow())
+                    .map(box -> RedactionTarget.of(1, box.left(), box.top(), box.width(), box.height())).toList();
+            byte[] output = bytes(redaction.redact(new ByteArrayInputStream(sent), targets));
+            String raw = new String(output, StandardCharsets.ISO_8859_1);
+            assertEquals(1, count(raw, "%%EOF"), "one revision only");
+            assertFalse(raw.contains("/Prev"), "no earlier revision is referred to");
+            String copied;
+            try (PDDocument doc = Loader.loadPDF(output)) {
+                copied = new PDFTextStripper().getText(doc);
+            }
+            for (String form : List.of(SSN, SSN.replace("-", ""), SSN.replace("-", " "))) {
+                assertFalse(copied.contains(form), "copied text holds " + form);
+                assertFalse(everything(output).contains(form), "the file holds " + form);
+            }
+        }
+    }
+
     @Test
     void aSignedInputIsReportedAndItsOutputIsNotSigned() throws Exception {
         byte[] input;
