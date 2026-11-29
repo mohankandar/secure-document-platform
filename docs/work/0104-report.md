@@ -259,15 +259,15 @@ These three intakes share one create step and one "all documents received" step 
 No other product's name or behaviour in code.
 
 ## 0124 (session 2026-11-28 evening, branch `feature/0124-case-versions-rest`, round 3)
-From `next` `ce869ee`. Not in `next` until "ROUND 2 DONE" and the round-3 merge.
+From `next` `ce869ee`; latest `origin/next` merged in (round 3). Outcome: **DONE** (parts 2, 3, 4; part 1 moved to a later task, part 5 dropped, owner 2026-11-29), into `next` for round 3.
 
 | Part | State |
 |---|---|
-| 1. Version fields in a destination profile | **Open, question for the owner.** platform-integration 1.3.0 allows a per-document attribute only from a fixed list of values, and its `doc.*` names are fixed. A version number or document id is an open value, so this needs a platform-core change and a LexaVault dependency upgrade (ask first). The local folder's `versions.json` is already built. |
+| 1. Version fields in a destination profile | **Moved to a later task** (owner 2026-11-29: a destination keeps its own versions; Vero does). It needs a platform-core change and a dependency upgrade. The local folder's `versions.json` stays. |
 | 2. "New version" on dashboard rows, Reports counts | **Done.** `PackageSummaryResponse.newVersion` (the case's latest batch brought a NEW_VERSION, the same rule as the case panel), tag "New version" after the name. Reports > Daily: later batches, new versions, copies skipped (Received tile and CSV), with the report's filters. |
 | 3. "Link as new version" | **Done.** The case panel's History names the document a possible version may follow and offers the link with a confirm (MANUAL_REVIEW shows it; the endpoint needs FINDING_DECISION). `POST /api/v1/packages/{id}/documents/{doc}/link-as-version`: the document becomes the next version (rule `PERSON`), once only, only the case's own documents, never when other documents already follow it, not on a rejected or cancelled case. Audit `DOCUMENT_LINKED_AS_VERSION` (ids only). |
-| 4. Scanner operator's pick | **Open, question for the owner:** it needs a schema change (the pick must be stored for a scan that waits for a busy case) and a lookup of the open case's documents for the operator. Alternative: link after the scan (part 3). |
-| 5. Page-decision reuse | **Open, question for the owner:** it needs a new table and skips a person's review of unchanged pages (V1 review behaviour, frozen area). Recommended as its own task. |
+| 4. Scanner | **Done as the owner decided (2026-11-29): no operator pick, no schema change.** Every scan joins the contract's open case as its next batch (built in 0104 through the holding case) and is processed in full; a person can link a possible version afterwards (part 3). New intake-paths check: a second scan for the same contract joins the first scan's case as batch 2. |
+| 5. Page-decision reuse | **Dropped** (owner 2026-11-29): every page of every version is reviewed. CASE_VERSIONS.md says so. |
 
 Decisions taken: the link is in the case panel's History (Review is a findings queue, and a possible version never holds a case in Review, so it would rarely be seen there). Linking after delivery changes the case's records only; what was delivered stays as delivered. A refusal uses LV-REV-001 ("decided meanwhile") or LV-REV-002 (closed case); no new code.
 
