@@ -163,7 +163,7 @@ test('a Business Administrator sees the detail and Export CSV, not the Report Vi
   await expect(page.getByRole('region', { name: 'Pipeline' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
   await expect(page.getByText('More detail is available to Business Administrators.')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Pipeline' }).getByText('Stopped', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Pipeline' }).getByText('With IT', { exact: true })).toBeVisible();
 });
 
 test('a period with nothing to measure says so in a neutral colour, not a red 0%', async ({ page }) => {

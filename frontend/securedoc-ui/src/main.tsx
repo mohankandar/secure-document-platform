@@ -13,8 +13,8 @@ takeApprovalLinkFromAddress();
 
 // Task 0082: the error code guide is static text. In a tab without a session it is shown by itself: no sign-in, no API call.
 const HelpAlone = lazy(() => import('./studio/help/HelpAlone'));
-const caseFile = import.meta.env.VITE_CASE_FILE_UI_ENABLED === 'true';
-const helpAlone = isHelpPath(window.location.pathname) && (!caseFile || (!isLocalSecurityMode() && !getAccessToken()));
+// Task 0117: with a session, the Case File screens show the guide inside the workspace.
+const helpAlone = isHelpPath(window.location.pathname) && !isLocalSecurityMode() && !getAccessToken();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
