@@ -9,7 +9,6 @@ public record BusinessAdminConfigurationResponse(
         List<DashboardAdminColumnResponse> dashboardColumns,
         SensitiveDataPolicyResponse sensitiveDataPolicy,
         LifecyclePolicyResponse lifecyclePolicy,
-        DocumentIntelligenceResponse documentIntelligence,
         ReportingConfigurationResponse reportingConfiguration,
         RedactionCatalogResponse redactionCatalog,
         /* Task 0061: fields switched off (never deleted); each can be switched on again. */
@@ -29,13 +28,17 @@ public record BusinessAdminConfigurationResponse(
             int displayOrder,
             @com.fasterxml.jackson.annotation.JsonUnwrapped CaseFieldRules rules,
             /* Task 0061: values exist, so type, sensitive, primary and several-values stay. */
-            boolean locked
+            boolean locked,
+            /* Task 0107: marked "not printed in documents", or a list (never printed): the check before export skips it. */
+            boolean notPrintedInDocuments,
+            boolean neverPrinted
     ) {
         public static BusinessIdentifierAdminResponse of(com.securedoc.platform.application.casefields.CaseFieldSettings.Field f) {
             var spec = f.spec();
             return new BusinessIdentifierAdminResponse(f.id(), f.key(), spec.label(), spec.required(), spec.primary(),
                     spec.searchable(), f.extractable(), spec.displayable(), spec.displayOrder(), CaseFieldRules.of(spec),
-                    f.locked());
+                    f.locked(), f.notPrinted(),
+                    com.securedoc.platform.application.casefields.check.CaseFieldCheckKinds.neverPrinted(spec));
         }
     }
 
@@ -94,29 +97,6 @@ public record BusinessAdminConfigurationResponse(
             int maximumRedactedCacheHours
     ) {}
 
-    public record DocumentIntelligenceResponse(
-            String mode,
-            String activeBundleVersion,
-            String lastKnownGoodBundleVersion,
-            int configurationVersion,
-            boolean baselineDiscoveryRequired,
-            List<IntelligenceBundleResponse> availableBundles
-    ) {}
-
-    public record IntelligenceBundleResponse(
-            String version,
-            String status,
-            String modelVersion,
-            String promptVersion,
-            String detectorVersion,
-            String ocrRulesVersion,
-            String profileVersion,
-            String validationRulesVersion,
-            String thresholdsVersion,
-            String description,
-            /** When the bundle was released (promoted); null for a bundle that never was. */
-            java.time.Instant promotedAt
-    ) {}
     public record ReportingConfigurationResponse(
             List<ReportingDimensionResponse> dimensions,
             int deliveryTargetMinutes,

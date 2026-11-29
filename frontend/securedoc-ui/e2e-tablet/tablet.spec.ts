@@ -497,8 +497,6 @@ test('Admin › Redaction & retention (Business Administrator): the Sensitive da
     await page.route('**/api/v1/business-admin/configuration', (route) => route.fulfill(json({
       identifiers: [], dashboardColumns: [], sensitiveDataPolicy: policy,
       lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 168, neverExportedHoldHours: 336, finalApprovalRequired: false, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 720 },
-      documentIntelligence: { mode: 'OBSERVE', activeBundleVersion: 'b1', lastKnownGoodBundleVersion: 'b1', configurationVersion: 1, baselineDiscoveryRequired: false,
-        availableBundles: [{ version: 'b1', status: 'PROMOTED', modelVersion: 'm', promptVersion: 'p', detectorVersion: 'd', ocrRulesVersion: 'o', profileVersion: 'none', validationRulesVersion: 'v', thresholdsVersion: 't', description: '', promotedAt: '2026-11-01T15:00:00Z' }] },
       reportingConfiguration: { dimensions: [], deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1 },
     })));
     await page.route('**/api/v1/business-admin/sensitive-data-policy/estimate**', (route) => route.fulfill(json({
@@ -576,7 +574,6 @@ test('Admin (Business Administrator): U024 the minutes per page field in Report 
       identifiers: [], dashboardColumns: [],
       sensitiveDataPolicy: { enabledEntityTypes: ['SSN'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true },
       lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 168, neverExportedHoldHours: 336, finalApprovalRequired: false, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 720 },
-      documentIntelligence: { mode: 'OFF', activeBundleVersion: null, lastKnownGoodBundleVersion: null, configurationVersion: 1, baselineDiscoveryRequired: false, availableBundles: [] },
       reportingConfiguration: { dimensions: [], deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1 },
     })));
   });
@@ -600,7 +597,6 @@ test('Admin (Business Administrator): U026 the "?" help opens by tap, has a 44 p
       identifiers: [], dashboardColumns: [],
       sensitiveDataPolicy: { enabledEntityTypes: ['SSN'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true },
       lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 24, neverExportedHoldHours: 168, finalApprovalRequired: false, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 72 },
-      documentIntelligence: { mode: 'OFF', activeBundleVersion: null, lastKnownGoodBundleVersion: null, configurationVersion: 1, baselineDiscoveryRequired: false, availableBundles: [] },
       reportingConfiguration: { dimensions: [], deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1 },
     })));
   });

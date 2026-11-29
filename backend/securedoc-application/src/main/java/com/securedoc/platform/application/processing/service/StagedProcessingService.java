@@ -251,14 +251,12 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 command.packageId(), command.tenantId(), pkg.status(), command.correlationId());
         switch (pkg.status()) {
             case SUBMITTED -> {
-                inline.ensureDocumentIntelligenceSnapshot(command);
                 transactions.inNewTransaction(() -> {
                     start(command);
                     return null;
                 });
             }
             case PROCESSING -> {
-                inline.ensureDocumentIntelligenceSnapshot(command);
                 transactions.inNewTransaction(() -> {
                     // Task 0121: a case an older version was running inline when it stopped has no stage jobs; the
                     // documents that run left half done start again from the kept original, then it goes on as jobs.
@@ -269,7 +267,6 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 gate(command.tenantId(), command.packageId(), command.correlationId());
             }
             case PENDING_REVIEW, IN_REVIEW -> {
-                inline.ensureDocumentIntelligenceSnapshot(command);
                 transactions.inNewTransaction(() -> {
                     continueAfterReview(command);
                     return null;

@@ -65,15 +65,6 @@ function configuration() {
     ],
     sensitiveDataPolicy: { enabledEntityTypes: ['SSN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER', 'CREDIT_SCORE'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true },
     lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 168, neverExportedHoldHours: 336, finalApprovalRequired: true, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 720 },
-    documentIntelligence: {
-      mode: 'OBSERVE', activeBundleVersion: '2026.11.1', lastKnownGoodBundleVersion: 'r11-baseline-v1', configurationVersion: 4, baselineDiscoveryRequired: false,
-      availableBundles: [
-        { version: '2026.11.1', status: 'PROMOTED', modelVersion: 'qwen3.5:9b', promptVersion: 'p7', detectorVersion: 'd3', ocrRulesVersion: 'o2', profileVersion: 'none',
-          validationRulesVersion: 'v5', thresholdsVersion: 't4', description: 'Improved reading of deeds of trust.', promotedAt: '2026-11-01T15:00:00Z' },
-        { version: 'r11-baseline-v1', status: 'PROMOTED', modelVersion: 'qwen3.5:4b', promptVersion: 'r11', detectorVersion: 'r11', ocrRulesVersion: 'r11', profileVersion: 'none',
-          validationRulesVersion: 'r11', thresholdsVersion: 'r11', description: 'Frozen baseline.', promotedAt: '2026-10-02T15:00:00Z' },
-      ],
-    },
     reportingConfiguration: {
       dimensions: [{ definitionId: 'd3', key: 'property_state', label: 'Property state', enabled: true, displayOrder: 1 }],
       deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1,
@@ -106,40 +97,13 @@ async function openAdmin(page: Page, writes: { path: string; body: Body }[]) {
   await page.goto('/');
   await page.getByRole('button', { name: /sign in/i }).first().click();
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Admin' }).click();
-  await expect(page.getByRole('region', { name: 'Document intelligence' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Keeping and deleting' })).toBeVisible();
 }
 
-test('Document intelligence: Off / Observe / On with the radio left of its text, and the version in plain words', async ({ page }) => {
+test('0117: Document intelligence is retired: no card, no "?" for it', async ({ page }) => {
   await openAdmin(page, []);
-  const card = page.getByRole('region', { name: 'Document intelligence' });
-  for (const name of ['Off', 'Observe', 'On']) await expect(card.getByRole('radio', { name: new RegExp(`^${name}\\b`) })).toBeVisible();
-  await expect(card.getByRole('radio', { name: /^Observe/ })).toBeChecked();
-  // Radio on the left, text right beside it, the three side by side at 1440 px.
-  const boxes = await card.locator('.cf-ad-radio').evaluateAll((els) => els.map((label) => {
-    const r = label.querySelector('input')!.getBoundingClientRect();
-    const t = label.querySelector('strong')!.getBoundingClientRect();
-    const l = label.getBoundingClientRect();
-    return { radioLeft: r.left - l.left, gap: t.left - r.right, top: l.top };
-  }));
-  for (const b of boxes) { expect(b.radioLeft).toBeLessThan(20); expect(b.gap).toBeGreaterThanOrEqual(0); expect(b.gap).toBeLessThan(20); }
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
-
-  const select = card.getByLabel('AI version in use');
-  await expect(select.locator('option:checked')).toHaveText(/^November 2026 update · released Nov 1, 2026$/);
-  await expect(card.getByText('Improved reading of deeds of trust. Only tested and released versions are offered.')).toBeVisible();
-  await expect(card.getByText('Fallback if something goes wrong:')).toBeVisible();
-  await expect(card.getByText('October 2026 update', { exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Use this version as the fallback' })).toBeEnabled();
-  await expect(card.getByRole('button', { name: 'Go back to fallback…' })).toBeEnabled();
-  // Codes only under Technical details, closed by default.
-  const details = card.locator('details');
-  await expect(details).not.toHaveAttribute('open', '');
-  await expect(card.getByText('qwen3.5:9b')).toBeHidden();
-  await card.getByText('Technical details').click();
-  await expect(card.getByText('qwen3.5:9b')).toBeVisible();
-  await expect(details.getByText('2026.11.1', { exact: true })).toBeVisible();
-  const outside = await card.evaluate((el) => { const c = el.cloneNode(true) as HTMLElement; c.querySelectorAll('details, option').forEach((d) => d.remove()); return c.innerText; });
-  for (const code of [/last known good/i, /bundle/i, /\bv4\b/, /r11-baseline/, /Disabled|Enabled/]) expect(outside).not.toMatch(code);
+  await expect(page.getByRole('region', { name: 'Document intelligence' })).toHaveCount(0);
+  await expect(page.getByText('Document intelligence')).toHaveCount(0);
 });
 
 test('Keeping and deleting: plain names, days where whole days, originals in hours, and the saved hours', async ({ page }) => {

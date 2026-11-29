@@ -3,8 +3,6 @@ package com.securedoc.platform.api.config;
 import com.securedoc.platform.application.audit.RequestActorDisplayName;
 import com.securedoc.platform.application.storage.ProcessingStorageConfigurationService;
 import com.securedoc.platform.application.business.admin.BusinessAdminConfigurationService;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceConfigurationService;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceExecutionService;
 import com.securedoc.platform.application.port.out.ReportingConfigurationRepository;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
@@ -81,9 +79,6 @@ import com.securedoc.platform.application.port.out.SupportIncidentSearchReposito
 import com.securedoc.platform.application.port.out.CasePrimaryIdentifierLookup;
 import com.securedoc.platform.application.routing.service.DerivedDeliveryAttentionQuery;
 import com.securedoc.platform.application.port.out.ProcessingFingerprintProvider;
-import com.securedoc.platform.application.port.out.DocumentIntelligenceBundleRepository;
-import com.securedoc.platform.application.port.out.TenantDocumentIntelligencePolicyRepository;
-import com.securedoc.platform.application.port.out.PackageProcessingIntelligenceSnapshotRepository;
 import com.securedoc.platform.application.port.out.ReviewTaskRepository;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -200,48 +195,16 @@ public class ApplicationServiceConfig {
 
     @Bean
     public ProcessingFingerprintProvider processingFingerprintProvider(
-            Environment environment,
-            PackageProcessingIntelligenceSnapshotRepository intelligenceSnapshotRepository) {
+            Environment environment) {
         return (tenantId, packageId) -> {
             Map<String, String> fingerprint = new LinkedHashMap<>();
             putIfPresent(fingerprint, "applicationVersion", environment.getProperty("securedoc.build.version", "0.1.0-SNAPSHOT"));
             putIfPresent(fingerprint, "aiProvider", environment.getProperty("securedoc.ai.provider"));
             putIfPresent(fingerprint, "aiModel", environment.getProperty("securedoc.ai.model"));
             putIfPresent(fingerprint, "profile", environment.getProperty("spring.profiles.active", "default"));
-            if (tenantId != null && packageId != null) {
-                try {
-                    intelligenceSnapshotRepository.findLatestByTenantIdAndPackageId(tenantId, packageId).ifPresent(snapshot -> {
-                        fingerprint.put("intelligenceRequestedMode", snapshot.requestedMode().name());
-                        fingerprint.put("intelligenceEffectiveMode", snapshot.effectiveMode().name());
-                        fingerprint.put("intelligenceBundleVersion", snapshot.bundleVersion());
-                        fingerprint.put("intelligencePolicyVersion", Integer.toString(snapshot.policyConfigurationVersion()));
-                        fingerprint.put("intelligenceExecutionAllowed", Boolean.toString(snapshot.intelligenceExecutionAllowed()));
-                        fingerprint.put("intelligenceInfluenceAllowed", Boolean.toString(snapshot.decisionInfluenceAllowed()));
-                        fingerprint.put("baselineDiscoveryRequired", Boolean.toString(snapshot.baselineDiscoveryRequired()));
-                        fingerprint.put("intelligenceFallbackToBaseline", Boolean.toString(snapshot.fallbackToBaseline()));
-                    });
-                } catch (RuntimeException ignored) {
-                    // Support fingerprint enrichment must never interfere with incident capture.
-                }
-            }
+            // Task 0117: the Document intelligence snapshot is retired; the fingerprint is the build and AI settings.
             return Map.copyOf(fingerprint);
         };
-    }
-
-    @Bean
-    public DocumentIntelligenceConfigurationService documentIntelligenceConfigurationService(
-            DocumentIntelligenceBundleRepository bundleRepository,
-            TenantDocumentIntelligencePolicyRepository policyRepository,
-            AuditService auditService) {
-        return new DocumentIntelligenceConfigurationService(bundleRepository, policyRepository, auditService);
-    }
-
-    @Bean
-    public DocumentIntelligenceExecutionService documentIntelligenceExecutionService(
-            TenantDocumentIntelligencePolicyRepository policyRepository,
-            DocumentIntelligenceBundleRepository bundleRepository,
-            PackageProcessingIntelligenceSnapshotRepository snapshotRepository) {
-        return new DocumentIntelligenceExecutionService(policyRepository, bundleRepository, snapshotRepository);
     }
 
     @Bean
@@ -1335,14 +1298,16 @@ public class ApplicationServiceConfig {
             ArtifactRepository artifactRepository,
             ProcessingLockPort processingLockPort,
             PackageLifecycleService packageLifecycleService,
-            DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
-            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue) {
+            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheck) {
         // Task 0121: the case-level steps the staged pipeline shares; there is no inline run any more.
+        // Task 0107: with the case-field check before export.
         return new TriggerPackageProcessingService(packageRepository, documentRepository,
                 findingRepository, artifactRepository, processingLockPort, packageLifecycleService,
-                documentIntelligenceExecutionService, auditService, processingIncidentService, exportJobQueue);
+                auditService, processingIncidentService, exportJobQueue,
+                caseFieldCheck);
     }
 
     /**

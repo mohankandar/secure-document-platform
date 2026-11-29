@@ -100,6 +100,17 @@ export function deliveryLabel(delivery: { destinationLabel?: string | null; sour
   return 'Destination';
 }
 
+/**
+ * Task 0117 (a): what a supervisor may do with one split-document delivery in the case panel. The server refuses a
+ * delivery that needs technical attention (IT retries it in Support) and one that is on its way; "again" sends a
+ * delivered one a second time and asks first.
+ */
+export function deliverySendAction(status: string): 'send' | 'again' | null {
+  if (status === 'PENDING' || status === 'RETRY_PENDING') return 'send';
+  if (status === 'DELIVERED') return 'again';
+  return null;
+}
+
 /* ---------- Task 0048: where a case is in processing (case panel) ---------- */
 
 export type ProcessingStepKey = 'text' | 'find' | 'review' | 'redact' | 'exporting';

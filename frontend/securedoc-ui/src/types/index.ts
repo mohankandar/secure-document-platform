@@ -52,32 +52,10 @@ export interface BusinessAdminIdentifierDefinition extends IdentifierDefinition 
   id: string;
   /** Task 0061: values exist, so type, sensitive, main ID and several-values stay. */
   locked?: boolean;
-}
-
-export type DocumentIntelligenceMode = 'DISABLED' | 'OBSERVE' | 'ENABLED';
-
-export interface IntelligenceBundleConfiguration {
-  version: string;
-  status: 'CANDIDATE' | 'PROMOTED' | 'RETIRED' | string;
-  modelVersion: string;
-  promptVersion: string;
-  detectorVersion: string;
-  ocrRulesVersion: string;
-  profileVersion: string;
-  validationRulesVersion: string;
-  thresholdsVersion: string;
-  description?: string | null;
-  /** When the version was released (promoted). */
-  promotedAt?: string | null;
-}
-
-export interface DocumentIntelligenceConfiguration {
-  mode: DocumentIntelligenceMode;
-  activeBundleVersion: string;
-  lastKnownGoodBundleVersion: string;
-  configurationVersion: number;
-  baselineDiscoveryRequired: boolean;
-  availableBundles: IntelligenceBundleConfiguration[];
+  /** Task 0107: marked "not printed in documents": the check before export skips it. */
+  notPrintedInDocuments?: boolean;
+  /** Task 0107: a list code, never printed, never checked. */
+  neverPrinted?: boolean;
 }
 
 export type BusinessReviewMode = 'UNCERTAIN_ONLY' | 'REVIEW_ALL';
@@ -156,7 +134,6 @@ export interface BusinessAdminConfiguration {
   dashboardColumns: DashboardAdminColumnConfiguration[];
   sensitiveDataPolicy: SensitiveDataPolicyConfiguration;
   lifecyclePolicy: LifecyclePolicyConfiguration;
-  documentIntelligence: DocumentIntelligenceConfiguration;
   reportingConfiguration: ReportingConfiguration;
   redactionCatalog?: RedactionCatalog;
   /** Task 0061: fields switched off; never deleted. */
@@ -168,6 +145,8 @@ export interface BusinessAdminConfiguration {
 export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidationConfiguration {
   id?: string;
   locked?: boolean;
+  notPrintedInDocuments?: boolean;
+  neverPrinted?: boolean;
   label: string;
   required: boolean;
   primary: boolean;

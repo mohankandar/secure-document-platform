@@ -77,4 +77,19 @@ class DocumentPackageBatchTest {
         assertThrows(CodedStateException.class, p::submitNextBatch, "every file was a skipped copy: nothing to process");
         assertEquals(PackageStatus.COMPLETED, p.status());
     }
+
+    @Test
+    void aPersonCorrectsTheCaseRecordOnlyInReview() {
+        // Task 0107: the case-field check before export holds the case in Review; a corrected contract re-links it there.
+        com.securedoc.platform.domain.identity.BusinessRecordId corrected =
+                com.securedoc.platform.domain.identity.BusinessRecordId.generate();
+        for (PackageStatus inReview : List.of(PackageStatus.PENDING_REVIEW, PackageStatus.IN_REVIEW)) {
+            DocumentPackage p = pkg(inReview);
+            p.correctBusinessRecord(corrected);
+            assertEquals(corrected, p.businessRecordId().orElseThrow());
+        }
+        for (PackageStatus other : List.of(PackageStatus.PROCESSING, PackageStatus.COMPLETED, PackageStatus.CANCELLED)) {
+            assertThrows(CodedStateException.class, () -> pkg(other).correctBusinessRecord(corrected), other.name());
+        }
+    }
 }

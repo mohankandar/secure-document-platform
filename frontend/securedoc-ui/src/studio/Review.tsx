@@ -4,7 +4,9 @@ import useSWR, { useSWRConfig } from 'swr';
 import { Minus, MousePointerSquareDashed, Plus, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewFoundText } from '../types';
-import { CAP, caseTitle, errorMessage, usePackages, useReviewQueue } from './data';
+import { CAP, caseTitle, errorMessage, useFieldCheck, useHeldFieldChecks, usePackages, useReviewQueue } from './data';
+import FieldCheck from './FieldCheck';
+import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
 import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, isAlreadyDecided, maskFoundText, nextZoom, fitWidth } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
@@ -38,6 +40,8 @@ export default function Review({ caps }: { caps: string[] }) {
   const { mutate: mutateGlobal } = useSWRConfig();
   const { data: queue, error, isLoading, mutate } = useReviewQueue(true);
   const { data: packages } = usePackages(caps.includes(CAP.desk));
+  // Task 0107: cases whose case-field check waits for a person. One Review: they are shown here with the findings.
+  const { data: heldChecks, mutate: mutateHeld } = useHeldFieldChecks(true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ReviewBoundingBox | null>(null);
@@ -237,6 +241,9 @@ export default function Review({ caps }: { caps: string[] }) {
   }, [items]);
 
   const remaining = items.length;
+  const held = heldChecks ?? [];
+  const checkCase = caseFilter && held.includes(caseFilter) && items.length === 0 ? caseFilter
+    : !selected && !caseFilter && held.length > 0 ? held[0] : null;
   const progress = decided + remaining === 0 ? 0 : decided / (decided + remaining);
   const needsMark = !!selected && !pageCheck && !selected.hasBoundingBox && !draft;
 
@@ -246,7 +253,7 @@ export default function Review({ caps }: { caps: string[] }) {
         <div>
           <h1 className="cf-title">Review</h1>
           <p className="cf-lede">
-            {isLoading ? 'Loading the queue…' : remaining === 0 ? 'The queue is clear.' : (
+            {isLoading ? 'Loading the queue…' : remaining === 0 ? (checkCase ? <><mark className="cf-mark-text">{held.length} case field {held.length === 1 ? 'check' : 'checks'}</mark> need a decision</> : 'The queue is clear.') : (
               <><mark className="cf-mark-text">{remaining} {remaining === 1 ? 'finding' : 'findings'}</mark> need a decision{caseFilter ? ' in this case' : ''}</>
             )}
           </p>
@@ -276,7 +283,17 @@ export default function Review({ caps }: { caps: string[] }) {
       {error && <Notice tone="danger">The review queue couldn&apos;t be loaded.</Notice>}
       {isLoading && <div className="cf-center"><Spinner label="Loading queue" /></div>}
 
-      {!isLoading && !selected && (
+      {checkCase && (
+        <FieldCheckArea packageId={checkCase} title={titles.get(checkCase) ?? queueTitles.get(checkCase) ?? 'Case'}
+          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()} />
+      )}
+      {selected && held.length > 0 && (
+        <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {held.map((id, n) => (
+          <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{queueTitles.get(id) ?? 'a case'}</Link></span>
+        ))}</Notice>
+      )}
+
+      {!isLoading && !selected && !checkCase && (
         <div className="cf-empty cf-empty-large">
           <span className="cf-empty-bars" aria-hidden="true"><span /><span /><span /></span>
           <p className="cf-empty-title">Nothing left to decide</p>
@@ -565,4 +582,29 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
 
 function boxStyle(box: ReviewBoundingBox): React.CSSProperties {
   return { left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` };
+}
+
+/** Task 0107: the case-field check of one held case, with links to the other held cases. */
+function FieldCheckArea({ packageId, title, others, titles, onDecided }: {
+  packageId: string; title: string; others: string[]; titles: Map<string, string>; onDecided: () => void;
+}) {
+  const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
+  return (
+    <div className="cf-fc-area">
+      <div className="cf-fc-case">
+        <span className="cf-mono">{title}</span>
+        <span className="cf-fc-pill" data-tone="review"><i aria-hidden="true" />Before export · case field check</span>
+        <RejectCase key={packageId} packageId={packageId} step="review" small caseName={title} />
+      </div>
+      {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}
+      {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
+      {check && <FieldCheck packageId={packageId} check={check}
+        onDecided={() => { void mutate(); onDecided(); }} />}
+      {others.length > 0 && (
+        <p className="cf-muted">Also waiting: {others.map((id, n) => (
+          <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{titles.get(id) ?? 'a case'}</Link></span>
+        ))}</p>
+      )}
+    </div>
+  );
 }

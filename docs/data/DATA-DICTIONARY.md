@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-121 tables, 1153 columns.
+122 tables, 1162 columns.
 
 ## LexaVault tables
 
@@ -23,6 +23,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_batch_holds`](#case_batch_holds) | A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed. |
 | [`case_batches`](#case_batches) | One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own. |
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
+| [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
@@ -34,7 +35,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
 | [`derived_delivery_attempts`](#derived_delivery_attempts) | Each attempt to deliver a split (derived) document, with its outcome. |
 | [`document_export_records`](#document_export_records) | Each document written by a successful case export, with its checksum and where it was put. |
-| [`document_intelligence_bundles`](#document_intelligence_bundles) | Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback. |
+| [`document_intelligence_bundles`](#document_intelligence_bundles) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions). |
 | [`document_packages`](#document_packages) | Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion. |
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
@@ -55,7 +56,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`outbox_events`](#outbox_events) | Domain events written in the same transaction as the change that caused them, for later publishing (outbox pattern). |
 | [`package_export_records`](#package_export_records) | Each successful export of a case, one row per case and export cycle. |
 | [`package_lifecycles`](#package_lifecycles) | Retention and deletion state of each case: exports done, when the original and redacted files are due for deletion, and holds. |
-| [`package_processing_intelligence_snapshots`](#package_processing_intelligence_snapshots) | Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content. |
+| [`package_processing_intelligence_snapshots`](#package_processing_intelligence_snapshots) | Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case. |
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
@@ -79,7 +80,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`source_priorities`](#source_priorities) | Default priority for new cases from each intake source of an entity. |
 | [`stored_files`](#stored_files) | How every stored file is protected (plain or encrypted), the record decides and a file without one is not opened, the key itself is never here. |
 | [`tenant_capabilities`](#tenant_capabilities) | Features switched on per entity, written with the V1 set when the entity is first activated. |
-| [`tenant_document_intelligence_policies`](#tenant_document_intelligence_policies) | An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses. |
+| [`tenant_document_intelligence_policies`](#tenant_document_intelligence_policies) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used. |
 | [`tenant_license_assignments`](#tenant_license_assignments) | Retired: the entity's active licence from LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_license_records`](#tenant_license_records) | Retired: licences installed under LexaVault's own former licensing, no code reads or writes it now. |
 | [`tenant_lifecycle_policies`](#tenant_lifecycle_policies) | An entity's retention times for internal working files and whether delivery needs a final approval. |
@@ -387,6 +388,29 @@ Keyed fingerprint of a case's key case fields (primary and required), so a batch
   - `idx_case_contract_keys_lookup`: `btree (tenant_id, key_fingerprint)`
   - `uq_case_contract_keys_package_key` (unique): `btree (package_id, key_fingerprint)`
 
+### case_field_checks
+
+Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the check. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `package_id` | uuid | yes |  | The case (document_packages.id) that was checked. |
+| `batch_number` | integer | yes |  | The case's batch (case_batches.batch_number) the check was made for; 0 for a case without batches. A new batch is checked again. |
+| `state` | character varying(16) | yes |  | CLEAR (every checked field found, no look-alike), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values). |
+| `outcomes` | character varying(4000) | yes |  | Per field key: MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED, written as key=OUTCOME separated by commas. Keys and outcomes only, never a value. |
+| `checked_at` | timestamp with time zone | yes |  | When the documents were checked. |
+| `decided_at` | timestamp with time zone |  |  | When a person decided a held check; empty otherwise. |
+| `decided_by` | character varying(255) |  |  | The actor id of the person who decided; empty otherwise. The reason is in the audit trail. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `package_id` → `document_packages` (id), on delete cascade
+- Indexes:
+  - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
+  - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
+
 ### case_instructions
 
 Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column.
@@ -656,7 +680,7 @@ Each document written by a successful case export, with its checksum and where i
 
 ### document_intelligence_bundles
 
-Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback.
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions).
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -708,7 +732,7 @@ Cases: one row per document package taken in, grouping its documents through pro
   - `idx_document_packages_tenant_id`: `btree (tenant_id)`
   - `idx_document_packages_tenant_status_created`: `btree (tenant_id, status, created_at)`
   - `uq_document_package_intake_fingerprint` (unique): `btree (tenant_id, intake_fingerprint)`
-- Referenced by: `case_batch_holds`, `case_contract_keys`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
+- Referenced by: `case_batch_holds`, `case_contract_keys`, `case_field_checks`, `delivery_approval_requests`, `delivery_submissions`, `derived_deliveries`, `documents`, `external_intakes`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `pipeline_jobs`, `processing_storage_cycle_pins`, `review_tasks`, `vault_entries`
 
 ### document_page_routes
 
@@ -1203,7 +1227,7 @@ Retention and deletion state of each case: exports done, when the original and r
 
 ### package_processing_intelligence_snapshots
 
-Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content.
+Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -1761,7 +1785,7 @@ Features switched on per entity, written with the V1 set when the entity is firs
 
 ### tenant_document_intelligence_policies
 
-An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses.
+Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|

@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.processing.service;
 
 import com.securedoc.platform.application.exception.ValidationException;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceExecutionService;
 import com.securedoc.platform.application.lifecycle.service.PackageLifecycleService;
 import com.securedoc.platform.application.pipeline.ExportJobScheduler;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
@@ -36,8 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The case-level steps the staged pipeline shares (task 0048): the document-intelligence snapshot, whether a document
- * still waits for a person, the case's completion (Review, final approval, or Ready for export with its export job),
+ * The case-level steps the staged pipeline shares (task 0048): whether a document still waits for a person, the case's completion (Review, final approval, or Ready for export with its export job),
  * failing a document, and rewinding documents a stopped run left half done.
  *
  * <p>Task 0121 (owner 2026-11-28): staged only. The inline run (one worker doing the whole case) and the export at the
@@ -60,10 +58,10 @@ public final class TriggerPackageProcessingService {
     private final ArtifactRepository artifactRepository;
     private final ProcessingLockPort processingLockPort;
     private final PackageLifecycleService lifecycleService;
-    private final DocumentIntelligenceExecutionService documentIntelligenceExecutionService;
     private final AuditService auditService;
     private final ProcessingIncidentService processingIncidentService;
     private final ExportJobScheduler exportJobScheduler;
+    private final CaseFieldGate caseFieldGate;
 
     public TriggerPackageProcessingService(PackageRepository packageRepository,
                                            DocumentRepository documentRepository,
@@ -71,34 +69,35 @@ public final class TriggerPackageProcessingService {
                                            ArtifactRepository artifactRepository,
                                            ProcessingLockPort processingLockPort,
                                            PackageLifecycleService lifecycleService,
-                                           DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
                                            AuditService auditService,
                                            ProcessingIncidentService processingIncidentService,
                                            ExportJobScheduler exportJobScheduler) {
+        this(packageRepository, documentRepository, findingRepository, artifactRepository, processingLockPort,
+                lifecycleService, auditService, processingIncidentService,
+                exportJobScheduler, CaseFieldGate.NONE);
+    }
+
+    /** Task 0107: with the case-field check before export. */
+    public TriggerPackageProcessingService(PackageRepository packageRepository,
+                                           DocumentRepository documentRepository,
+                                           FindingRepository findingRepository,
+                                           ArtifactRepository artifactRepository,
+                                           ProcessingLockPort processingLockPort,
+                                           PackageLifecycleService lifecycleService,
+                                           AuditService auditService,
+                                           ProcessingIncidentService processingIncidentService,
+                                           ExportJobScheduler exportJobScheduler,
+                                           CaseFieldGate caseFieldGate) {
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.findingRepository = Objects.requireNonNull(findingRepository);
         this.artifactRepository = Objects.requireNonNull(artifactRepository);
         this.processingLockPort = Objects.requireNonNull(processingLockPort);
         this.lifecycleService = Objects.requireNonNull(lifecycleService);
-        this.documentIntelligenceExecutionService = Objects.requireNonNull(documentIntelligenceExecutionService);
         this.auditService = Objects.requireNonNull(auditService);
         this.processingIncidentService = Objects.requireNonNull(processingIncidentService);
         this.exportJobScheduler = Objects.requireNonNull(exportJobScheduler);
-    }
-
-    void ensureDocumentIntelligenceSnapshot(TriggerPackageProcessingCommand command) {
-        try {
-            int processingCycle = lifecycleService.nextExportCycle(command.packageId(), command.tenantId());
-            documentIntelligenceExecutionService.ensureSnapshot(
-                    command.tenantId(), command.packageId(), processingCycle, command.correlationId());
-        } catch (RuntimeException intelligenceSnapshotFailure) {
-            // Document Intelligence is optional. Snapshot/configuration telemetry must never
-            // take the frozen baseline processing path down.
-            log.warn("DOCUMENT_INTELLIGENCE_CONTEXT_CAPTURE_FAILED package={} tenant={} correlation={} type={}",
-                    command.packageId(), command.tenantId(), command.correlationId(),
-                    intelligenceSnapshotFailure.getClass().getSimpleName());
-        }
+        this.caseFieldGate = Objects.requireNonNull(caseFieldGate);
     }
 
     /**
@@ -223,6 +222,20 @@ public final class TriggerPackageProcessingService {
         boolean allProcessed = documents.stream()
                 .allMatch(document -> document.status() == DocumentStatus.PROCESSED);
         if (!allProcessed) {
+            return;
+        }
+
+        // Task 0107: the last gate. Entered case fields that disagree with the documents wait in Review for a person; the
+        // case is never exported meanwhile.
+        if (!caseFieldGate.mayGoOn(pkg, correlationId)) {
+            if (pkg.status() == PackageStatus.PROCESSING) {
+                pkg.completeProcessing(); // PROCESSING -> PENDING_REVIEW: the case-field check needs a person
+                packageRepository.save(pkg);
+                auditService.recordSuccess(
+                        tenantId, SYSTEM_ACTOR, AuditAction.PACKAGE_PROCESSING_COMPLETED,
+                        "DocumentPackage", packageId.toString(), correlationId,
+                        "Package processing paused: case field check needs a person");
+            }
             return;
         }
 

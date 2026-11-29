@@ -161,15 +161,6 @@ export function configuration() {
     ],
     sensitiveDataPolicy: { enabledEntityTypes: ['SSN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER', 'CREDIT_SCORE'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true },
     lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 24, neverExportedHoldHours: 168, finalApprovalRequired: true, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 72 },
-    documentIntelligence: {
-      mode: 'OBSERVE', activeBundleVersion: '2026.11.1', lastKnownGoodBundleVersion: 'r11-baseline-v1', configurationVersion: 4, baselineDiscoveryRequired: false,
-      availableBundles: [
-        { version: '2026.11.1', status: 'PROMOTED', modelVersion: 'qwen3.5:9b', promptVersion: 'p7', detectorVersion: 'd3', ocrRulesVersion: 'o2', profileVersion: 'none',
-          validationRulesVersion: 'v5', thresholdsVersion: 't4', description: 'Improved reading of deeds of trust.', promotedAt: '2026-11-01T15:00:00Z' },
-        { version: 'r11-baseline-v1', status: 'PROMOTED', modelVersion: 'qwen3.5:4b', promptVersion: 'r11', detectorVersion: 'r11', ocrRulesVersion: 'r11', profileVersion: 'none',
-          validationRulesVersion: 'r11', thresholdsVersion: 'r11', description: 'Frozen baseline.', promotedAt: '2026-10-02T15:00:00Z' },
-      ],
-    },
     reportingConfiguration: {
       dimensions: [{ definitionId: 'd3', key: 'property_state', label: 'Property state', enabled: true, displayOrder: 1 }],
       deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1,
