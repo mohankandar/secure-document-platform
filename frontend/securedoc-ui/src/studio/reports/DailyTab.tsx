@@ -51,7 +51,7 @@ export default function DailyTab({ r, preset, period, caps, zone }: { r: DailyRe
             {r.refusalsCounted && <Part label={word('Refused')} n={attention.refused} />}
             <Part label="With IT now" n={attention.stopped} />
             <Part label="Export failed now" n={attention.exportFailed} />
-            {(r.notDeliveredFilesDeleted ?? 0) > 0 && <Part label="Not delivered, files deleted (not in the total)" n={r.notDeliveredFilesDeleted ?? 0} />}
+            {(r.notDeliveredFilesDeleted ?? 0) > 0 && <Part label="Not exported, files deleted (not in the total)" n={r.notDeliveredFilesDeleted ?? 0} />}
           </dl>
         </Tile>
       </div>
