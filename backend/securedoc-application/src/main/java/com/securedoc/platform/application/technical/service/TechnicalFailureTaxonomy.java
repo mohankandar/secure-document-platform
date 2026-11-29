@@ -57,6 +57,7 @@ final class TechnicalFailureTaxonomy {
             case "DELIVERY_DESTINATION_INVALID" -> "The configured delivery destination is not valid for this package.";
             case "DELIVERY_SENSITIVITY_REFUSED" -> "Destination refused the sensitivity level (LV-DLV-003). LexaVault sends the level it was given and never changes it; the destination's set-up needs checking.";
             case "STORAGE_IO" -> "Internal document storage was temporarily unavailable.";
+            case "STORAGE_NODES_SETTLING" -> "A LexaVault server started or stopped a moment ago; documents are taken again within half a minute (LV-SYS-016).";
             case "KEY_SERVICE_UNAVAILABLE" -> "The key service could not be reached, so the stored document could not be opened or saved (LV-SYS-010).";
             case "KEY_SERVICE_REFUSED" -> "The key service refused LexaVault, or the customer's keys are missing or switched off (LV-SYS-011).";
             case "STORED_FILE_REFUSED" -> "A stored file was not opened: it has no record of how it is protected, or it was changed (LV-SYS-012).";

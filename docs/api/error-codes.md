@@ -2292,3 +2292,16 @@ Reserved: not used yet.
 
 1. Send less in one request, for example fewer values or a smaller logo.
 2. If the request is right, ask IT to raise securedoc.api.max-request-body.
+
+### LV-SYS-016 Server just started
+
+- **Means:** A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds.
+- **Kind:** Waiting
+- **Who acts:** Nobody
+- **HTTP status:** 503
+- **Support tells the customer:** A LexaVault server was started or stopped a moment ago, so documents are not stored for a few seconds. Please try again shortly; systems that send documents try again by themselves.
+
+**What to do:**
+
+1. Wait a few seconds and send again. Systems that send documents, and the watched folder, try again by themselves.
+2. If it lasts longer than a minute, IT checks that only one LexaVault server uses a local-folder processing storage.

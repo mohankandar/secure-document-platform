@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deliveryLabel, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
+import { deliveryLabel, deliverySendAction, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
 import { canContinueManually } from './support/supportRules.ts';
 
 // Capabilities as the backend grants them (ProductAuthorizationPolicy), per role.
@@ -115,4 +115,13 @@ test('processing step: Text, Find, Redact from the documents; Review while a per
   assert.equal(processingStepOf('PROCESSING', ['DETECTING'], false, undefined)?.chipStage, 'redacting');
   assert.equal(processingStepOf('PENDING_REVIEW', ['REDACTING'], false, 1)?.chipStage, 'review');
   assert.equal(processingStepOf('PROCESSING', [], true, undefined)?.chipStage, 'exporting');
+});
+
+test('0117 (a): one delivery can be sent now, sent again once delivered, and never while IT has it or it is on its way', () => {
+  assert.equal(deliverySendAction('PENDING'), 'send');
+  assert.equal(deliverySendAction('RETRY_PENDING'), 'send');
+  assert.equal(deliverySendAction('DELIVERED'), 'again');
+  assert.equal(deliverySendAction('ATTENTION_REQUIRED'), null);
+  assert.equal(deliverySendAction('DELIVERING'), null);
+  assert.equal(deliverySendAction('SOMETHING_NEW'), null);
 });

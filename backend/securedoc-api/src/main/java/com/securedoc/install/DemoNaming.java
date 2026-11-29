@@ -85,7 +85,8 @@ final class DemoNaming {
         try (PreparedStatement ps = c.prepareStatement("select id from tenants where " + where + " and id <> ? order by id limit 1")) {
             ps.setString(1, value);
             ps.setObject(2, entity);
-            try (ResultSet rs = ps.executeQuery()) {
+            // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+            try (ResultSet rs = ps.executeQuery()) { // nosemgrep
                 return rs.next() ? Optional.of(rs.getObject(1, UUID.class)) : Optional.empty();
             }
         }

@@ -238,8 +238,12 @@ public class GlobalExceptionHandler {
         log.warn("TECHNICAL_DEPENDENCY_FAILED route={} dependency={} code={} retryable={} attempts={} correlation={}",
                 route(request), ex.dependency(), ex.failureCode(),
                 ex.retryable(), ex.attempts(), correlationId);
-        return ResponseEntity.status(status)
-                .body(ApiErrorResponse.of(ex.failureCode().name(), LvErrorCodes.of(ex), correlationId));
+        var response = ResponseEntity.status(status);
+        if (ex.failureCode() == com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING) {
+            // Task 0125: a server stopped a moment ago and still counts; it no longer does within seconds.
+            response.header(org.springframework.http.HttpHeaders.RETRY_AFTER, "5");
+        }
+        return response.body(ApiErrorResponse.of(ex.failureCode().name(), LvErrorCodes.of(ex), correlationId));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

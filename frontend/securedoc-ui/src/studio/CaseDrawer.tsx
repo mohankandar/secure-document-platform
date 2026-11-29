@@ -26,7 +26,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { deliveryLabel, processingStepOf } from './caseRules';
+import { deliveryLabel, deliverySendAction, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -479,26 +479,66 @@ function DocumentsSection({ pkg, openFindings }: { pkg: PackageDetail; openFindi
 }
 
 function DeliveriesSection({ packageId, documents }: { packageId: string; documents: PackageDetail['documents'] }) {
-  const { data, error } = useDerivedDeliveries(packageId, true);
+  const { data, error, mutate } = useDerivedDeliveries(packageId, true);
+  const toast = useToast();
+  // Task 0117 (a): one delivery sent by hand; "Send again" asks first, in place.
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   if (error || !data || data.length === 0) return null;
   const attention = data.filter((d) => d.status === 'ATTENTION_REQUIRED').length;
+  const send = async (id: string, name: string) => {
+    setBusy(id); setFailed(null);
+    try {
+      await apiClient.sendDerivedDelivery(packageId, id);
+      toast(`${name}: sent.`);
+      setAsking(null);
+      await mutate();
+    } catch (e) {
+      setFailed({ id, message: errorMessage(e, 'Could not send it.') });
+    } finally { setBusy(null); }
+  };
   return (
     <details className="cf-disclosure" open={attention > 0}>
       <summary>Deliveries <span className="cf-count">{data.length}</span>{attention > 0 && <span className="cf-count" data-tone="danger">{attention} need attention</span>}</summary>
       <ul className="cf-docs">
-        {data.map((d) => (
-          <li key={d.derivedDeliveryId} className="cf-doc">
-            <span className="cf-doc-name">
-              {/* Task 0023 B4: never the file name; the document type or a short document id instead. */}
-              <span>{deliveryLabel(d, documents.find((doc) => doc.documentId === d.sourceDocumentId)?.documentType)}</span>
-              <span className="cf-doc-meta">
-                {humanize(d.status)} · run {d.exportCycle}
-                {d.deliveredAt && <> · <time dateTime={d.deliveredAt}>{relativeTime(d.deliveredAt)}</time></>}
-                {d.failureCategory && <> · <LvText>{lvLabel(lvCodeFor(d.failureCategory, d.lvCode))}</LvText></>}
+        {data.map((d) => {
+          const name = deliveryLabel(d, documents.find((doc) => doc.documentId === d.sourceDocumentId)?.documentType);
+          const action = deliverySendAction(d.status);
+          return (
+            <li key={d.derivedDeliveryId} className="cf-doc">
+              <span className="cf-doc-name">
+                {/* Task 0023 B4: never the file name; the document type or a short document id instead. */}
+                <span>{name}</span>
+                <span className="cf-doc-meta">
+                  {humanize(d.status)} · run {d.exportCycle}
+                  {d.deliveredAt && <> · <time dateTime={d.deliveredAt}>{relativeTime(d.deliveredAt)}</time></>}
+                  {d.failureCategory && <> · <LvText>{lvLabel(lvCodeFor(d.failureCategory, d.lvCode))}</LvText></>}
+                </span>
               </span>
-            </span>
-          </li>
-        ))}
+              {action && asking !== d.derivedDeliveryId && (
+                <button type="button" className="cf-btn" data-size="sm" disabled={busy !== null}
+                  aria-label={`${action === 'again' ? 'Send again' : 'Send now'}: ${name}`}
+                  onClick={() => (action === 'again' ? setAsking(d.derivedDeliveryId) : void send(d.derivedDeliveryId, name))}>
+                  {busy === d.derivedDeliveryId ? <Spinner label="Sending" /> : null}{action === 'again' ? 'Send again' : 'Send now'}
+                </button>
+              )}
+              {asking === d.derivedDeliveryId && (
+                <div className="cf-confirm" role="group" aria-label="Send it again?">
+                  <p className="cf-confirm-title">Send it again?</p>
+                  <p className="cf-confirm-body">{name} was delivered. The destination receives it a second time.</p>
+                  <div className="cf-next-action">
+                    <button type="button" className="cf-btn" data-variant="mark" autoFocus disabled={busy !== null} onClick={() => void send(d.derivedDeliveryId, name)}>
+                      {busy === d.derivedDeliveryId ? <Spinner label="Sending" /> : <Check size={16} aria-hidden="true" />} Send again
+                    </button>
+                    <button type="button" className="cf-btn" data-variant="ghost" disabled={busy !== null} onClick={() => setAsking(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+              {failed?.id === d.derivedDeliveryId && <Notice tone="danger">{failed.message}</Notice>}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );

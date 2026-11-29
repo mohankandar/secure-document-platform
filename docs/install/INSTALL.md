@@ -96,10 +96,12 @@ sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `applic
 
 A person of your platform operations group (the `*` row of your role mapping) signs in and sets the processing storage once:
 Admin › Platform operations › Processing storage › add a location (a folder every LexaVault server reaches at the same
-path), **Test** it, then **Make it the default**. Right after the first-entity command (or any server that just stopped) it
-is refused for about 30 seconds ("not validated healthy on every active application node"): test again. The page shows
-**Ready** when every server checked it. Until then a document can't be stored (LV-SYS-002, "LexaVault can't read
-or write its document storage"). The same through the API: `POST /api/v1/platform/processing-storage/providers`
+path), **Test** it, then **Make it the default**. The page shows **Ready** when every running server checked it. Until
+then a document can't be stored (LV-SYS-002, "LexaVault can't read or write its document storage"). A server that
+stops cleanly (a restart, the first-entity command) no longer counts at once; one that was stopped hard (killed, or its
+machine went down) still counts for up to 30 seconds: then the location can't be made the default yet ("not validated
+healthy on every active application node": test again), and a document sent in that time is asked to come again in a few
+seconds (LV-SYS-016; systems that send documents, and the watched folder, try again by themselves). The same through the API: `POST /api/v1/platform/processing-storage/providers`
 (`LOCAL_FILESYSTEM` and the folder), `.../providers/{id}/test`, `.../providers/{id}/activate-default`.
 
 ## 6. Check it

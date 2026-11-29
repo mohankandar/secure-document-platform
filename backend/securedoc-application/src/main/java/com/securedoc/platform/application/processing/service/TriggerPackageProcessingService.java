@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.processing.service;
 
 import com.securedoc.platform.application.exception.ValidationException;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceExecutionService;
 import com.securedoc.platform.application.lifecycle.service.PackageLifecycleService;
 import com.securedoc.platform.application.pipeline.ExportJobScheduler;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
@@ -36,8 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The case-level steps the staged pipeline shares (task 0048): the document-intelligence snapshot, whether a document
- * still waits for a person, the case's completion (Review, final approval, or Ready for export with its export job),
+ * The case-level steps the staged pipeline shares (task 0048): whether a document still waits for a person, the case's completion (Review, final approval, or Ready for export with its export job),
  * failing a document, and rewinding documents a stopped run left half done.
  *
  * <p>Task 0121 (owner 2026-11-28): staged only. The inline run (one worker doing the whole case) and the export at the
@@ -60,7 +58,6 @@ public final class TriggerPackageProcessingService {
     private final ArtifactRepository artifactRepository;
     private final ProcessingLockPort processingLockPort;
     private final PackageLifecycleService lifecycleService;
-    private final DocumentIntelligenceExecutionService documentIntelligenceExecutionService;
     private final AuditService auditService;
     private final ProcessingIncidentService processingIncidentService;
     private final ExportJobScheduler exportJobScheduler;
@@ -72,12 +69,11 @@ public final class TriggerPackageProcessingService {
                                            ArtifactRepository artifactRepository,
                                            ProcessingLockPort processingLockPort,
                                            PackageLifecycleService lifecycleService,
-                                           DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
                                            AuditService auditService,
                                            ProcessingIncidentService processingIncidentService,
                                            ExportJobScheduler exportJobScheduler) {
         this(packageRepository, documentRepository, findingRepository, artifactRepository, processingLockPort,
-                lifecycleService, documentIntelligenceExecutionService, auditService, processingIncidentService,
+                lifecycleService, auditService, processingIncidentService,
                 exportJobScheduler, CaseFieldGate.NONE);
     }
 
@@ -88,7 +84,6 @@ public final class TriggerPackageProcessingService {
                                            ArtifactRepository artifactRepository,
                                            ProcessingLockPort processingLockPort,
                                            PackageLifecycleService lifecycleService,
-                                           DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
                                            AuditService auditService,
                                            ProcessingIncidentService processingIncidentService,
                                            ExportJobScheduler exportJobScheduler,
@@ -99,25 +94,10 @@ public final class TriggerPackageProcessingService {
         this.artifactRepository = Objects.requireNonNull(artifactRepository);
         this.processingLockPort = Objects.requireNonNull(processingLockPort);
         this.lifecycleService = Objects.requireNonNull(lifecycleService);
-        this.documentIntelligenceExecutionService = Objects.requireNonNull(documentIntelligenceExecutionService);
         this.auditService = Objects.requireNonNull(auditService);
         this.processingIncidentService = Objects.requireNonNull(processingIncidentService);
         this.exportJobScheduler = Objects.requireNonNull(exportJobScheduler);
         this.caseFieldGate = Objects.requireNonNull(caseFieldGate);
-    }
-
-    void ensureDocumentIntelligenceSnapshot(TriggerPackageProcessingCommand command) {
-        try {
-            int processingCycle = lifecycleService.nextExportCycle(command.packageId(), command.tenantId());
-            documentIntelligenceExecutionService.ensureSnapshot(
-                    command.tenantId(), command.packageId(), processingCycle, command.correlationId());
-        } catch (RuntimeException intelligenceSnapshotFailure) {
-            // Document Intelligence is optional. Snapshot/configuration telemetry must never
-            // take the frozen baseline processing path down.
-            log.warn("DOCUMENT_INTELLIGENCE_CONTEXT_CAPTURE_FAILED package={} tenant={} correlation={} type={}",
-                    command.packageId(), command.tenantId(), command.correlationId(),
-                    intelligenceSnapshotFailure.getClass().getSimpleName());
-        }
     }
 
     /**
