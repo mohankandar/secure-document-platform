@@ -37,7 +37,7 @@ Related repositories on this machine:
 **Frozen areas.** Change these only for a demonstrated regression, and ask first:
 - V1 document processing behaviour.
 - Enterprise Identity R1, and OIDC session continuity.
-- The UI framework.
+- The Case File screens' look and structure (`frontend/securedoc-ui/src/studio`). Task 0117 (owner 2026-11-28) removed the old screens and the old UI framework (`components/ui`, `PageScaffold`); the build guardrails that remain are in `src/security/uiFrameworkContract.test.ts`.
 
 **R1B guardrails**
 - Sign-in uses platform-core identity; shared-issuer is the normal path. The old R1B setting and migration 037 are removed.
@@ -92,7 +92,7 @@ The app is at http://localhost:5173 and the backend at http://localhost:8080.
 ## Known state on 2026-11-24
 
 - The full build passes on this machine, with 572 backend tests (domain 51, application 205, scan bridge 47, infrastructure 14, API 255; counted 2026-11-20, task 0018).
-- Frontend: `cd frontend/securedoc-ui; npm run test:standalone` runs every frontend suite that needs no running app (`test:auth` 10, `test:vocabulary` 90, `test:ui-framework` 17, `test:oidc-signin` 69, `test:tablet` 55 in WebKit with iPad settings; counted 2026-11-19, U021 follow-up). `test:tablet` needs Playwright's WebKit once per machine: `npx playwright install webkit`. The standard build does not run it; run it with every frontend change. `test:e2e` still needs the LOCAL app running on 5173.
+- Frontend: `cd frontend/securedoc-ui; npm run test:standalone` runs every frontend suite that needs no running app (`test:auth` 10, `test:vocabulary` 90, `test:ui-framework` 8 (after task 0117), `test:oidc-signin` 69, `test:tablet` 55 in WebKit with iPad settings; counted 2026-11-19, U021 follow-up). `test:tablet` needs Playwright's WebKit once per machine: `npx playwright install webkit`. The standard build does not run it; run it with every frontend change.
 - Surefire 3.5.2 is pinned in backend/pom.xml for every module. Before that, the 5 infrastructure test classes ran only where Maven's own default Surefire supported JUnit 5 (Maven 3.9 on Windows did, Maven 3.8.7 on Ubuntu did not).
 - Enterprise Identity is at **0.3.0** (tag `v0.3.0`, entity admission). LexaVault uses 0.3.0; SDV still uses 0.2.0.
 - **Phase 1b is done** (reports 0011 and 0012): the login and entity rules (entity admission, entity choice, group-to-role rules, machine admission, actor ids) now live in the Enterprise Identity library, package `com.documentplatform.identity.admission`. **New login and entity rules are written in the library, not in LexaVault.** LexaVault keeps only its seam: `OidcTenantMembershipResolver`, `TrustedActorResolver`, `ProductEntityRoleCatalog`, `IdentityAdmissionMapping`, its own tables and SQL, roles and capabilities. The library owns no tables and no setting names (`SCHEMA_CONTRACT.md` in the library lists what a product must provide).

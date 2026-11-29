@@ -50,7 +50,6 @@ export default defineConfig({
       VITE_OIDC_CLIENT_ID: 'signin-race-web',
       VITE_OIDC_REDIRECT_URI: `http://localhost:${PORT}/`,
       VITE_OIDC_SCOPE: 'openid profile email',
-      VITE_CASE_FILE_UI_ENABLED: 'true',
     },
   },
 });

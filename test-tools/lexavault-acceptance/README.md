@@ -1,5 +1,7 @@
 # LexaVault Acceptance Test Harness
 
+> **Task 0117 (owner 2026-11-28):** the seven `Run-OperationalContinuityTest*.ps1` runners and their Playwright specs (`frontend/securedoc-ui/e2e/operational-continuity`) were removed with the old screens they drove. The `helpers/` stay (`test-tools/compliance-report` uses them). What the runners checked is listed in `docs/work/0117-report.md`; the rest of this page is kept as history.
+
 Reusable, Kiro-free tooling for LexaVault operational-continuity acceptance testing.
 
 Currently implements **Operational Continuity Acceptance Test 1**:

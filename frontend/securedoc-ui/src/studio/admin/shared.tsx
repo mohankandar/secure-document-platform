@@ -21,7 +21,7 @@ function isBusinessAdminConfiguration(v: unknown): boolean {
   const policy = v.sensitiveDataPolicy;
   return Array.isArray(v.identifiers) && Array.isArray(v.dashboardColumns)
     && isRecord(policy) && Array.isArray(policy.enabledEntityTypes)
-    && isRecord(v.lifecyclePolicy) && isRecord(v.documentIntelligence)
+    && isRecord(v.lifecyclePolicy)
     && isRecord(v.reportingConfiguration) && Array.isArray(v.reportingConfiguration.dimensions);
 }
 

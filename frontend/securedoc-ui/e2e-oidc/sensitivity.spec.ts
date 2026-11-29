@@ -204,6 +204,48 @@ test('0023 B4: the case panel names a delivery without a destination label by do
   await expect(deliveries).not.toContainText('Maria_Alvarez');
 });
 
+// Task 0117 (a): a supervisor sends one split delivery by hand: "Send now" when it waits, "Send again" (asked first)
+// when it was delivered; nothing while IT has it.
+test('0117 (a): one delivery can be sent now, or sent again after a question; none while it needs technical attention', async ({ page }) => {
+  await signIn(page);
+  const posts: string[] = [];
+  const delivery = (n: string, status: string, destinationLabel: string) => ({
+    derivedDeliveryId: `dd-${n}`, packageId: CASE.packageId, sourceDocumentId: 'd-1', exportCycle: 1, pageNumbers: [1], destinationLabel,
+    status, attemptCount: 1, retryable: false, deliveredAt: status === 'DELIVERED' ? '2026-11-20T12:00:00Z' : null,
+  });
+  await page.route(`**/api/v1/packages/${CASE.packageId}/lifecycle`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    packageId: CASE.packageId, successfulExportCycles: 1, maximumExportCycles: 3, canReprocess: false, finalApprovalRequired: true, finalApprovalGranted: false,
+  }) }));
+  await page.route(`**/api/v1/packages/${CASE.packageId}/derived-deliveries`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+    delivery('1', 'PENDING', 'Title pages'), delivery('2', 'DELIVERED', 'Appraisal'), delivery('3', 'ATTENTION_REQUIRED', 'Deed'),
+  ]) }));
+  await page.route(`**/api/v1/packages/${CASE.packageId}/derived-deliveries/*/send`, (route) => {
+    posts.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(delivery('x', 'DELIVERED', 'x')) });
+  });
+  await row(page).getByRole('link').click();
+  const panel = page.getByRole('complementary', { name: 'Case panel' });
+  const deliveries = panel.locator('details').filter({ has: page.locator('summary', { hasText: 'Deliveries' }) });
+  await expect(deliveries.locator('li.cf-doc')).toHaveCount(3);
+  // Open by itself: one of them needs attention.
+  await expect(deliveries.getByRole('button', { name: 'Send now: Title pages' })).toBeVisible();
+  await expect(deliveries.getByRole('button', { name: 'Send again: Appraisal' })).toBeVisible();
+  await expect(deliveries.locator('li.cf-doc').nth(2).getByRole('button')).toHaveCount(0);
+
+  await deliveries.getByRole('button', { name: 'Send now: Title pages' }).click();
+  await expect.poll(() => posts).toEqual([`/api/v1/packages/${CASE.packageId}/derived-deliveries/dd-1/send`]);
+
+  await deliveries.getByRole('button', { name: 'Send again: Appraisal' }).click();
+  const ask = deliveries.getByRole('group', { name: 'Send it again?' });
+  await expect(ask).toContainText('The destination receives it a second time.');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+  await deliveries.getByRole('button', { name: 'Send again: Appraisal' }).click();
+  await deliveries.getByRole('group', { name: 'Send it again?' }).getByRole('button', { name: 'Send again' }).click();
+  await expect.poll(() => posts.at(-1)).toBe(`/api/v1/packages/${CASE.packageId}/derived-deliveries/dd-2/send`);
+});
+
 // Task 0023 (A4): a scan session already open on the bridge shows its own level, and Standard when it carries none,
 // even if a different level was picked before the session was found.
 const OPEN_SESSION = {

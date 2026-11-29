@@ -49,7 +49,7 @@ export default function DailyTab({ r, preset, period, caps, zone }: { r: DailyRe
           lines={[r.refusalsCounted ? null : NOT_BY_LEVEL]}>
           <dl className="cf-dr-split">
             {r.refusalsCounted && <Part label={word('Refused')} n={attention.refused} />}
-            <Part label="Stopped now" n={attention.stopped} />
+            <Part label="With IT now" n={attention.stopped} />
             <Part label="Export failed now" n={attention.exportFailed} />
           </dl>
         </Tile>
