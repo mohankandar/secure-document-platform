@@ -430,6 +430,9 @@ export interface PackageLifecycleSummary {
   originalPurgedAt?: string | null;
   purgedAt?: string | null;
   lastDestinationType?: string | null;
+  /** Task 0115: after the files are deleted: the current batch was delivered or not. */
+  filesDeleted?: 'DELIVERED' | 'NOT_DELIVERED' | null;
+  filesDeletedReason?: 'KEEP_PERIOD_ENDED' | 'NOT_DELIVERED_IN_TIME' | 'REJECTED' | 'CANCELLED' | null;
 }
 
 export type DashboardStage =

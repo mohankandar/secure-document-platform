@@ -39,6 +39,24 @@ public class JdbcUndeliveredExports implements UndeliveredExports {
                AND status NOT IN ('DONE', 'STOPPED', 'RUNNING')
             """;
 
+    /**
+     * The entity's cases not delivered after a failure whose files are still kept: a hold is running, the current batch
+     * was not delivered, and a person did not reject or cancel the case (those are not IT's to fix). One {@code ?}: the
+     * entity.
+     */
+    private static final String UNDELIVERED_SQL = "select count(*) from package_lifecycles l join document_packages d"
+            + " on d.id = l.package_id and d.tenant_id = l.tenant_id left join tenant_lifecycle_policies p on p.tenant_id = l.tenant_id"
+            + " where l.tenant_id = ? and l.purged_at is null and l.technical_hold_until is not null"
+            + " and (l.successful_export_cycles = 0 or l.original_delete_at is null) and d.status not in ('REJECTED', 'CANCELLED')";
+    /** The keep period for stopped cases as the code reads it (a stored value outside 3 to 7 days counts as the limit). */
+    private static final String KEEP_HOURS = "least(greatest(coalesce(p.never_exported_hold_hours, 168), 72), 168)";
+
+    /** IT notice: such cases that have waited a day or more since their failure. */
+    public static final String A_DAY_SQL = UNDELIVERED_SQL
+            + " and l.technical_hold_until - " + KEEP_HOURS + " * interval '1 hour' + interval '1 day' <= now()";
+    /** IT notice, the final warning: such cases whose files are deleted within 24 hours. */
+    public static final String DELETION_SOON_SQL = UNDELIVERED_SQL + " and l.technical_hold_until <= now() + interval '1 day'";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public JdbcUndeliveredExports(NamedParameterJdbcTemplate jdbc) {

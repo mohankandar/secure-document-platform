@@ -1208,7 +1208,7 @@ Retention and deletion state of each case: exports done, when the original and r
 | `last_exported_at` | timestamp with time zone |  |  | When the case was last exported successfully. |
 | `original_delete_at` | timestamp with time zone |  |  | When the original files become due for deletion, set from the last successful export. |
 | `redacted_delete_at` | timestamp with time zone |  |  | When the stored redacted copies become due for deletion, set from the last successful export. |
-| `technical_hold_until` | timestamp with time zone |  |  | Safety hold for a case never exported: its files are kept until this time, then deleted. |
+| `technical_hold_until` | timestamp with time zone |  |  | Safety hold for a case whose current batch was not delivered (stopped, or waiting to deliver after a failure): its files are kept until this time, at most 7 days after the failure, then deleted. |
 | `redacted_purged_at` | timestamp with time zone |  |  | When the redacted copies were deleted. |
 | `original_purged_at` | timestamp with time zone |  |  | When the original files were deleted. |
 | `purged_at` | timestamp with time zone |  |  | When the case's files were finally deleted, after which it can no longer be reprocessed. |

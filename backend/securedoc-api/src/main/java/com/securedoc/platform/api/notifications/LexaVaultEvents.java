@@ -119,9 +119,9 @@ public final class LexaVaultEvents {
                 .continuous(LASTING).build());
         c.register(technical(DISK_ALMOST_FULL, "Disk almost full").critical().continuous(LASTING).build());
         // Task 0115 (owner 2026-11-28): told at once, then once a day (a day waiting) or every 12 hours (deletion soon).
-        c.register(technical(UNDELIVERED_A_DAY, "Cases not delivered for a day (files deleted 7 days after the failure)")
+        c.register(technical(UNDELIVERED_A_DAY, "Cases not delivered for a day")
                 .critical().continuous(ONCE_A_DAY).count("cases", "Cases").build());
-        c.register(technical(UNDELIVERED_DELETION_SOON, "Undelivered cases: files deleted within 24 hours")
+        c.register(technical(UNDELIVERED_DELETION_SOON, "Undelivered cases deleted within 24 hours")
                 .critical().continuous(EVERY_12_HOURS).count("cases", "Cases").build());
         c.register(work(REVIEW_WAITING, "Cases waiting for review", PROCESSOR, SUPERVISOR));
         c.register(work(REVIEW_PAST_TARGET, "Cases waiting past the review target", PROCESSOR, SUPERVISOR));
