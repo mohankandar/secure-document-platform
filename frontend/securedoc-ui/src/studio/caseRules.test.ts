@@ -125,3 +125,15 @@ test('0117 (a): one delivery can be sent now, sent again once delivered, and nev
   assert.equal(deliverySendAction('DELIVERING'), null);
   assert.equal(deliverySendAction('SOMETHING_NEW'), null);
 });
+
+test('task 0115: after its files are deleted a case says exported or not, and why', async () => {
+  const { filesDeletedLine } = await import('./caseRules.ts');
+  assert.equal(filesDeletedLine(undefined), null);
+  assert.equal(filesDeletedLine({ filesDeleted: null }), null, 'files kept: nothing to say');
+  assert.deepEqual(filesDeletedLine({ filesDeleted: 'DELIVERED', filesDeletedReason: 'KEEP_PERIOD_ENDED' }),
+    { status: 'Exported, files deleted', reason: 'The keep period after export ended.' });
+  assert.deepEqual(filesDeletedLine({ filesDeleted: 'NOT_DELIVERED', filesDeletedReason: 'NOT_DELIVERED_IN_TIME' }),
+    { status: 'Not exported, files deleted', reason: 'It was not exported within 7 days of its failure. Send it again to process it.' });
+  assert.equal(filesDeletedLine({ filesDeleted: 'NOT_DELIVERED', filesDeletedReason: 'REJECTED' })?.reason, 'A person rejected it; nothing was exported.');
+  assert.match(filesDeletedLine({ filesDeleted: 'NOT_DELIVERED', filesDeletedReason: 'SOMETHING_NEW' })?.reason ?? '', /deleted/, 'an unknown reason still says something plain');
+});

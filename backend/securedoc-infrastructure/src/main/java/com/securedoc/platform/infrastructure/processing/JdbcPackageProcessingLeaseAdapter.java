@@ -19,12 +19,16 @@ import java.util.UUID;
 @Repository
 public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLeasePort {
 
+    // Hardening (task 0051): a lease is only ever made for a case of the entity named (OWN_CASE).
+    private static final String OWN_CASE = "EXISTS (SELECT 1 FROM document_packages p WHERE p.id = :packageId AND p.tenant_id = :tenantId)";
+
     private static final String ACQUIRE_OR_RENEW_SQL = """
             INSERT INTO package_processing_leases
                 (package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at)
-            VALUES
-                (:packageId, :tenantId, :ownerId, 1, 1, clock_timestamp(), clock_timestamp(),
-                 clock_timestamp() + (:leaseMillis * interval '1 millisecond'))
+            SELECT
+                :packageId, :tenantId, :ownerId, 1, 1, clock_timestamp(), clock_timestamp(),
+                clock_timestamp() + (:leaseMillis * interval '1 millisecond')
+            WHERE %s
             ON CONFLICT (package_id) DO UPDATE SET
                 tenant_id = EXCLUDED.tenant_id,
                 owner_id = EXCLUDED.owner_id,
@@ -44,7 +48,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
               AND (package_processing_leases.owner_id = EXCLUDED.owner_id
                    OR package_processing_leases.lease_expires_at <= clock_timestamp())
             RETURNING package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at
-            """;
+            """.formatted(OWN_CASE);
 
     private static final String ACQUIRE_PROCESSING_ATTEMPT_SQL = """
             INSERT INTO package_processing_leases
@@ -54,7 +58,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
                 CASE WHEN :recovery THEN 2 ELSE 1 END,
                 clock_timestamp(), clock_timestamp(),
                 clock_timestamp() + (:leaseMillis * interval '1 millisecond')
-            WHERE (:recovery = FALSE OR :maxAttempts >= 2)
+            WHERE (:recovery = FALSE OR :maxAttempts >= 2) AND %s
             ON CONFLICT (package_id) DO UPDATE SET
                 tenant_id = EXCLUDED.tenant_id,
                 owner_id = EXCLUDED.owner_id,
@@ -75,7 +79,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
               AND package_processing_leases.lease_expires_at <= clock_timestamp()
               AND (:recovery = FALSE OR package_processing_leases.attempt_count < :maxAttempts)
             RETURNING package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at
-            """;
+            """.formatted(OWN_CASE);
 
     private static final String EXHAUSTION_CLAIM_SQL = """
             UPDATE package_processing_leases

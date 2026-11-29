@@ -96,11 +96,14 @@ public final class PackageLifecycle {
         updatedAt = exportedAt;
     }
 
-    /** Starts the safety hold only for packages that never completed a successful export. */
+    /**
+     * Starts the safety hold for a case whose current batch was not delivered: one that never completed a successful
+     * export, or (task 0115, 7-day rule) a delivered case whose next batch failed. The files go when the hold ends.
+     */
     public boolean ensureNeverExportedTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
         Objects.requireNonNull(now);
         Objects.requireNonNull(policy);
-        if (successfulExportCycles > 0 || purgedAt != null || technicalHoldUntil != null) {
+        if (currentBatchDelivered() || purgedAt != null || technicalHoldUntil != null) {
             return false;
         }
         technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
@@ -108,36 +111,52 @@ public final class PackageLifecycle {
         return true;
     }
 
-    public void extendTechnicalHold(Instant now, Instant requestedUntil) {
+    /**
+     * Task 0115 (owner 2026-11-28): a case waiting to deliver after a failure (its export keeps failing) is deleted 7 days
+     * after that failure. The hold is set to {@code failedAt} plus the keep period, and never moved later.
+     *
+     * @return true when the hold changed
+     */
+    public boolean holdFromFailure(Instant failedAt, TenantLifecyclePolicy policy, Instant now) {
+        Objects.requireNonNull(failedAt);
+        Objects.requireNonNull(policy);
         Objects.requireNonNull(now);
-        Objects.requireNonNull(requestedUntil);
-        if (successfulExportCycles > 0) {
-            throw new IllegalStateException("Technical hold extension applies only before the first successful export");
-        }
-        if (purgedAt != null) {
-            throw new IllegalStateException("Package lifecycle has already been purged");
-        }
-        if (!requestedUntil.isAfter(now)) {
-            throw new IllegalArgumentException("Technical hold must end in the future");
-        }
-        if (technicalHoldUntil != null && !requestedUntil.isAfter(technicalHoldUntil)) {
-            throw new IllegalArgumentException("Extended technical hold must be later than the current hold");
-        }
-        technicalHoldUntil = requestedUntil;
+        if (currentBatchDelivered() || purgedAt != null) return false;
+        Instant until = failedAt.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        if (technicalHoldUntil != null && !technicalHoldUntil.isAfter(until)) return false;
+        technicalHoldUntil = until;
         updatedAt = now;
+        return true;
     }
 
-    /** Replaces an investigation extension with a fresh normal technical-attention retention window. */
+    /** Task 0115: the files of the case's current batch were delivered (its keep period after delivery is running). */
+    public boolean currentBatchDelivered() {
+        return successfulExportCycles > 0 && originalDeleteAt != null;
+    }
+
+    /**
+     * Task 0115 (owner 2026-11-28): a stopped case's files are deleted 7 days after the failure, with no exception, so a
+     * hold is never extended. Kept so that a caller gets a clear refusal.
+     */
+    public void extendTechnicalHold(Instant now, Instant requestedUntil) {
+        throw new IllegalStateException("Files are kept at most 7 days after the failure; the hold can't be extended");
+    }
+
+    /**
+     * A fresh technical-attention window from now (Support resolved the problem, or released it). Task 0115: never later
+     * than the hold already running, so the files still go at most 7 days after the failure.
+     */
     public void restartTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
         Objects.requireNonNull(now);
         Objects.requireNonNull(policy);
-        if (successfulExportCycles > 0) {
-            throw new IllegalStateException("Technical hold applies only before the first successful export");
+        if (currentBatchDelivered()) {
+            throw new IllegalStateException("Technical hold applies only before the current batch is delivered");
         }
         if (purgedAt != null) {
             throw new IllegalStateException("Package lifecycle has already been purged");
         }
-        technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        Instant fresh = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        technicalHoldUntil = technicalHoldUntil != null && technicalHoldUntil.isBefore(fresh) ? technicalHoldUntil : fresh;
         updatedAt = now;
     }
 
@@ -180,6 +199,8 @@ public final class PackageLifecycle {
         redactedPurgedAt = null;
         originalDeleteAt = null;
         redactedDeleteAt = null;
+        // Task 0115: an earlier batch's failure hold does not carry over; the new batch's own failure starts its own.
+        technicalHoldUntil = null;
         updatedAt = now;
         return earlierFilesDeleted;
     }
@@ -191,9 +212,10 @@ public final class PackageLifecycle {
 
     public boolean isFinalPurgeDue(Instant now) {
         if (purgedAt != null || originalPurgedAt != null) return false;
-        if (successfulExportCycles > 0) {
-            return originalDeleteAt != null && !now.isBefore(originalDeleteAt);
+        if (currentBatchDelivered()) {
+            return !now.isBefore(originalDeleteAt);
         }
+        // Task 0115: also a later batch of a delivered case that failed (its earlier delivery's delete time was cleared).
         return technicalHoldUntil != null && !now.isBefore(technicalHoldUntil);
     }
 

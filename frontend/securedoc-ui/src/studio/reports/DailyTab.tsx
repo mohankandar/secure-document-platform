@@ -5,7 +5,7 @@ import { CAP } from '../data';
 import { lvEntry } from '../lvCodes';
 import { durationText } from '../admin/platformRules';
 import { sensitivityName } from '../words';
-import { CLOSING_LINE, NOT_BY_LEVEL, WHERE_WORDS, cases, count, documents, inPeriod, pages, quietText, reasonLink, usualText, whenText, type Period, type Preset } from './dailyRules';
+import { CLOSING_LINE, NOT_BY_LEVEL, WHERE_WORDS, cases, count, documents, inPeriod, pages, quietText, reasonLink, usualText, versionsText, whenText, type Period, type Preset } from './dailyRules';
 import { LvCodeLink } from '../help/LvCodeLink';
 import { HELP_PATH } from '../help/guideRules';
 
@@ -30,7 +30,7 @@ export default function DailyTab({ r, preset, period, caps, zone }: { r: DailyRe
 
       <div className="cf-dr-tiles">
         <Tile label={word('Received')} value={cases(received.cases)}
-          lines={[`${documents(received.documents)} · ${pages(received.pages)}`, urgent(received.urgent), usualText(received.usual, period.fromDay)]} />
+          lines={[`${documents(received.documents)} · ${pages(received.pages)}`, urgent(received.urgent), versionsText(r.versions), usualText(received.usual, period.fromDay)]} />
         <Tile label={word('Exported')} value={cases(exported.cases)}
           lines={[`${documents(exported.documents)} · ${pages(exported.pages)}`, exported.splitDocuments > 0 ? `plus ${count(exported.splitDocuments, 'split document', 'split documents')}` : null,
             urgent(exported.urgent), usualText(exported.usual, period.fromDay)]} />
@@ -51,6 +51,7 @@ export default function DailyTab({ r, preset, period, caps, zone }: { r: DailyRe
             {r.refusalsCounted && <Part label={word('Refused')} n={attention.refused} />}
             <Part label="With IT now" n={attention.stopped} />
             <Part label="Export failed now" n={attention.exportFailed} />
+            {(r.notDeliveredFilesDeleted ?? 0) > 0 && <Part label="Not exported, files deleted (not in the total)" n={r.notDeliveredFilesDeleted ?? 0} />}
           </dl>
         </Tile>
       </div>

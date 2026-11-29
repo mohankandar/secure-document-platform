@@ -1,0 +1,107 @@
+/**
+ * Hardening (task 0051): the web and API scan. Starts a throwaway LexaVault (LOCAL mode, the demo files, the database in
+ * LEXAVAULT_SCAN_DB_URL / _USER / _PASSWORD, which must be a throwaway one), then runs OWASP ZAP's baseline scan and its API
+ * scan (with the API description of ApiDescriptionForScanTest) against it, with the demo entity's identity headers.
+ *
+ *   node test-tools/web-scan/web-scan.mjs <folder with lexavault.jar and lexavault-setup.jar> <install/demo> <openapi.json> <out folder>
+ *
+ * Prints counts by risk only (the repository is public: no alert names, addresses or details leave the runner, and the
+ * reports stay in the out folder, which is never uploaded). Fails on any High alert. ZAP runs from its image, named by
+ * digest in ZAP_IMAGE, with --network host (Linux).
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const [jars, demo, description, out] = process.argv.slice(2).map((p) => resolve(p ?? ''));
+for (const f of [join(jars, 'lexavault.jar'), join(jars, 'lexavault-setup.jar'), join(demo, 'licence-demo.json'), description]) {
+  if (!existsSync(f)) { console.error(`missing: ${f}`); process.exit(2); }
+}
+const image = process.env.ZAP_IMAGE;
+if (!image || !image.includes('@sha256:')) { console.error('ZAP_IMAGE must name the image by digest'); process.exit(2); }
+const db = { url: process.env.LEXAVAULT_SCAN_DB_URL, user: process.env.LEXAVAULT_SCAN_DB_USER, password: process.env.LEXAVAULT_SCAN_DB_PASSWORD };
+if (!db.url || !db.user || !db.password) { console.error('LEXAVAULT_SCAN_DB_URL, _USER and _PASSWORD are needed'); process.exit(2); }
+const port = 18051;
+const base = `http://127.0.0.1:${port}`;
+const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17'; // the demo entity (slot ENT-DEMO-0001)
+const ACTOR = '00000000-0000-0000-0000-000000000051';
+const ROLES = 'DOCUMENT_PROCESSOR,DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEWER,TENANT_IT_ADMIN';
+for (const d of ['work', 'storage', 'export', 'erase-log', 'zap']) mkdirSync(join(out, d), { recursive: true });
+// ZAP's container runs as its own user: it writes its reports into this folder (fake values only, never uploaded).
+chmodSync(join(out, 'zap'), 0o777);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function must(command, args, env = {}) {
+  const r = spawnSync(command, args, { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`${command} exited ${r.status}`);
+}
+const main = (jar, mainClass, args, env) => must('java', ['-cp', jar, `-Dloader.main=${mainClass}`,
+  'org.springframework.boot.loader.launch.PropertiesLauncher', ...args], env);
+const dbEnv = (prefix) => ({ [`${prefix}_DB_URL`]: db.url, [`${prefix}_DB_USER`]: db.user, [`${prefix}_DB_PASSWORD`]: db.password });
+
+let app;
+let failed = false;
+try {
+  main(join(jars, 'lexavault.jar'), 'com.securedoc.install.SchemaStep', ['apply'], dbEnv('LEXAVAULT_SCHEMA'));
+  must('java', ['-cp', join(jars, 'lexavault-setup.jar'), '-Dloader.main=com.documentplatform.setup.SetupCommand',
+    'org.springframework.boot.loader.launch.PropertiesLauncher', 'apply', '--licence', join(demo, 'licence-demo.json'),
+    '--signin', join(demo, 'signin-demo.json'), '--product', 'LEXAVAULT', '--product-roles', join(demo, 'product-roles-development.json'),
+    '--no-customer-keys', '--config-out', join(out, 'work', 'platform-tenant.properties'), '--run-log', join(out, 'work', 'setup-runs.log')],
+  dbEnv('PLATFORM_SETUP'));
+  main(join(jars, 'lexavault.jar'), 'com.securedoc.install.DemoStep', ['apply'], dbEnv('LEXAVAULT_DEMO'));
+
+  const log = join(out, 'app.log');
+  writeFileSync(log, '');
+  app = spawn('java', ['-jar', join(jars, 'lexavault.jar'), '--spring.profiles.active=local', '--spring.main.banner-mode=off'], {
+    cwd: join(out, 'work'),
+    env: { ...process.env, SPRING_DATASOURCE_URL: db.url, SPRING_DATASOURCE_USERNAME: db.user, SPRING_DATASOURCE_PASSWORD: db.password,
+      SPRING_LIQUIBASE_ENABLED: 'false', SERVER_PORT: String(port), SECUREDOC_AI_PROVIDER: 'heuristic',
+      SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
+      SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false', PLATFORM_TENANT_CONFIG: `optional:file:${join(out, 'work', 'platform-tenant.properties')}`,
+      SECUREDOC_STORAGE_LOCAL_ROOT_PATH: join(out, 'storage'), SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(out, 'export'),
+      PLATFORM_ERASELOG_LOCATION: join(out, 'erase-log') } });
+  app.stdout.on('data', (d) => appendFileSync(log, d));
+  app.stderr.on('data', (d) => appendFileSync(log, d));
+  let up = false;
+  for (const end = Date.now() + 180_000; !up && Date.now() < end; await sleep(1000)) {
+    if (app.exitCode !== null) throw new Error(`the app stopped at start (exit ${app.exitCode})`);
+    try {
+      // nosemgrep (hardening, task 0051): the throwaway app on this machine's loopback; plain http by design.
+      up = (await fetch(`${base}/api/v1/packages`, { headers: { 'X-Tenant-Id': ENTITY, 'X-Actor-Id': ACTOR, 'X-Actor-Roles': ROLES } })).ok;
+    } catch { /* not yet */ }
+  }
+  if (!up) throw new Error('the app did not answer within 180 s');
+
+  copyFileSync(description, join(out, 'zap', 'openapi.json'));
+  // The demo entity's identity headers on every request ZAP makes (LOCAL mode).
+  const headers = [['X-Tenant-Id', ENTITY], ['X-Actor-Id', ACTOR], ['X-Actor-Roles', ROLES]].flatMap(([name, value], i) => [
+    `-config replacer.full_list(${i}).description=h${i}`, `-config replacer.full_list(${i}).enabled=true`,
+    `-config replacer.full_list(${i}).matchtype=REQ_HEADER`, `-config replacer.full_list(${i}).matchstr=${name}`,
+    `-config replacer.full_list(${i}).regex=false`, `-config replacer.full_list(${i}).replacement=${value}`]).join(' ')
+    // A time limit, so the scan ends in CI: 20 minutes in all, 3 for each rule.
+    + ' -config scanner.maxScanDurationInMins=20 -config scanner.maxRuleDurationInMins=3';
+  const zap = (script, args) => spawnSync('docker', ['run', '--rm', '--network', process.env.ZAP_NETWORK ?? 'host',
+    '-v', `${join(out, 'zap')}:/zap/wrk:rw`, image, script, ...args, '-z', headers], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const target = process.env.ZAP_TARGET ?? base;
+  const runs = [
+    ['baseline', zap('zap-baseline.py', ['-t', `${target}/api/v1/packages`, '-J', 'baseline.json', '-I'])],
+    ['api', zap('zap-api-scan.py', ['-t', '/zap/wrk/openapi.json', '-f', 'openapi', '-O', target, '-J', 'api.json', '-I'])],
+  ];
+  const lines = ['| Scan | High | Medium | Low | Info |', '|---|---|---|---|---|'];
+  for (const [name, run] of runs) {
+    const report = join(out, 'zap', `${name}.json`);
+    if (!existsSync(report)) { failed = true; lines.push(`| ${name} | no report (exit ${run.status}) | | | |`); continue; }
+    const alerts = JSON.parse(readFileSync(report, 'utf8')).site?.flatMap((s) => s.alerts ?? []) ?? [];
+    const count = (code) => alerts.filter((a) => String(a.riskcode) === code).length;
+    if (count('3') > 0) failed = true;
+    lines.push(`| ${name} | ${count('3')} | ${count('2')} | ${count('1')} | ${count('0')} |`);
+  }
+  console.log(lines.join('\n'));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Web and API scan (counts only)\n\n${lines.join('\n')}\n`);
+} catch (e) {
+  failed = true;
+  console.log(`web scan stopped: ${e.message}`);
+} finally {
+  if (app && app.exitCode === null) app.kill();
+}
+process.exit(failed ? 1 : 0);

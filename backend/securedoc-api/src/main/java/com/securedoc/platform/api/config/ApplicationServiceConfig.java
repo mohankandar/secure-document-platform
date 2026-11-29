@@ -514,6 +514,13 @@ public class ApplicationServiceConfig {
                 java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
     }
 
+    /** Task 0124: "Link as new version" for a possible version. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.CaseVersionLinks caseVersionLinks(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.batch.CaseVersionLinks(caseBatchStore, auditService);
+    }
+
     /** Task 0021: the watched folder's sensitivity level, set by Tenant IT. */
     @Bean
     public com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService watchedFolderSettingsService(
@@ -1198,11 +1205,13 @@ public class ApplicationServiceConfig {
             ProcessingIncidentService processingIncidentService,
             ProductTelemetryService productTelemetryService,
             com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService,
-            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope,
+            com.securedoc.platform.application.port.out.UndeliveredExports undeliveredExports) {
         return new PackageLifecycleService(tenantLifecyclePolicyRepository, packageLifecycleRepository,
                 packageExportRecordRepository, packageRepository, packageDashboardVisibilityPort,
                 documentRepository, artifactRepository, erasure, auditService, processingIncidentService,
-                productTelemetryService, exportRetentionService, caseBatchScope);
+                productTelemetryService, exportRetentionService, caseBatchScope)
+                .withUndeliveredExports(undeliveredExports);
     }
 
     /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */

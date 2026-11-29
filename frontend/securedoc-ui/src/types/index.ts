@@ -96,6 +96,10 @@ export interface LifecyclePolicyConfiguration {
   finalApprovalRequired: boolean;
   maximumSuccessfulExportCycles: number;
   maximumRedactedCacheHours: number;
+  /** Task 0115: no file is kept longer than 7 days (168 hours). */
+  maximumOriginalRetentionHours?: number;
+  minimumNeverExportedHoldHours?: number;
+  maximumNeverExportedHoldHours?: number;
 }
 
 export interface DashboardAdminColumnConfiguration {
@@ -227,6 +231,8 @@ export interface PackageSummary {
   destinationName?: string | null;
   /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
   uploadedAt?: string | null;
+  /** Task 0124: the latest batch brought a new version of a document (the row's "New version" tag). */
+  newVersion?: boolean;
 }
 
 export interface PackageDetail extends PackageSummary {
@@ -426,6 +432,9 @@ export interface PackageLifecycleSummary {
   originalPurgedAt?: string | null;
   purgedAt?: string | null;
   lastDestinationType?: string | null;
+  /** Task 0115: after the files are deleted: the current batch was delivered or not. */
+  filesDeleted?: 'DELIVERED' | 'NOT_DELIVERED' | null;
+  filesDeletedReason?: 'KEEP_PERIOD_ENDED' | 'NOT_DELIVERED_IN_TIME' | 'REJECTED' | 'CANCELLED' | null;
 }
 
 export type DashboardStage =
@@ -858,7 +867,13 @@ export interface DailyReport {
   handled: { noPerson: number; afterReview: number; byHand: number; inProgress: number; stopped: number; rejected: number };
   levels: { level: string; received: number; exported: number }[];
   waitingForTrigger: number;
+  /** Task 0124: batches that joined a case already there, new versions, and files skipped as exact copies. */
+  versions?: DailyVersions | null;
+  /** Task 0115: cases of the period whose files were deleted before they were delivered. */
+  notDeliveredFilesDeleted?: number;
 }
+
+export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 
 /** Task 0078: the queue of each stage (one entity's, or every entity's added up) and its ETA. */
 export interface PipelineQueue {
@@ -1259,6 +1274,8 @@ export interface CaseBatchFile {
   documentId: string | null;
   version: number | null;
   replacesDocumentId: string | null;
+  /** Task 0124: for a possible version, the latest version of the document it may follow. */
+  possibleVersionOf?: string | null;
 }
 
 export interface CaseBatch {

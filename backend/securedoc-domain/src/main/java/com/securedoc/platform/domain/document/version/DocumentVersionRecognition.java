@@ -29,7 +29,9 @@ public final class DocumentVersionRecognition {
     public enum Outcome { SKIPPED_IDENTICAL, NEW_VERSION, POSSIBLE_VERSION, NEW_DOCUMENT }
 
     /** Which rule decided. Stored names: never rename one. */
-    public enum Rule { IDENTICAL, SOURCE_ID, REPLACES, PDF_ID, XMP_ID, INCREMENTAL_UPDATE, SAME_NAME, NONE }
+    public enum Rule { IDENTICAL, SOURCE_ID, REPLACES, PDF_ID, XMP_ID, INCREMENTAL_UPDATE, SAME_NAME, NONE,
+        /** Task 0124: a person linked a possible version ("Link as new version"). */
+        PERSON }
 
     /**
      * A document (any version) the case holds, or held: fingerprints stay for the life of the case.

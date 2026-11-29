@@ -1,0 +1,2 @@
+# Task 0051 (hardening): dependency advisories accepted for the CI dependency scan (Trivy). Each one is listed with its
+# reason in SECURITY-DEPS.md. None today.

@@ -219,7 +219,7 @@ test('IT Administrator: Support rows in plain words, Open / Resolved / All, one 
   await expect(page.getByText('Nothing matches')).toBeVisible();
 });
 
-test('IT Administrator: one problem page with Retry and Keep; every code under Technical details', async ({ page }) => {
+test('IT Administrator: one problem page with Retry and Close; every code under Technical details', async ({ page }) => {
   const calls = await openAs(page, 'it');
   await openSupport(page);
   await page.getByRole('list', { name: 'Problems' }).getByRole('link').filter({ hasText: 'LN204860' }).click();
@@ -242,8 +242,9 @@ test('IT Administrator: one problem page with Retry and Keep; every code under T
 
   const doCard = page.getByRole('region', { name: 'What you can do' });
   await expect(doCard).toContainText('can also finish it with “Continue manually”');
-  await doCard.getByRole('button', { name: 'Keep the original 7 more days' }).click();
-  await expect.poll(() => calls.posts.at(-1)?.body).toEqual({ action: 'PRESERVE_FOR_INVESTIGATION', holdDays: 7 });
+  // Task 0115: files are kept at most 7 days after the failure; nothing keeps them longer.
+  await expect(doCard).toContainText('Files are kept at most 7 days after the failure');
+  await expect(doCard.getByRole('button', { name: /more days|keeping it longer/ })).toHaveCount(0);
 
   await doCard.getByRole('button', { name: 'Retry processing' }).click();
   const dialog = page.getByRole('dialog');
@@ -251,7 +252,7 @@ test('IT Administrator: one problem page with Retry and Keep; every code under T
   await dialog.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect.poll(() => calls.posts.at(-1)).toEqual({ path: `/api/v1/support/incidents/${INC}/actions`, body: { action: 'REPROCESS' } });
 
-  await doCard.getByText('More actions').click();
+  await doCard.getByText('Close the problem').click();
   await doCard.getByRole('button', { name: 'Close without processing again' }).click();
   await expect(page.getByRole('dialog')).toContainText('the case stays stopped');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();

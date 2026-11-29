@@ -22,6 +22,8 @@ public enum AuditAction {
     CASE_FIELD_CHECK_CLEAR,
     CASE_FIELD_CHECK_HELD,
     CASE_FIELD_CHECK_DECIDED,
+    /** Task 0124: a person linked a possible version (same name, other bytes) as the next version of a document. */
+    DOCUMENT_LINKED_AS_VERSION,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,
@@ -30,6 +32,8 @@ public enum AuditAction {
     RETENTION_HOLD_EXTENDED,
     RETENTION_HOLD_RELEASED,
     TECHNICAL_ATTENTION_AUTO_CLOSED,
+    /** Task 0115: a case not delivered 7 days after its failure was stopped; its files are deleted next. */
+    UNDELIVERED_CASE_STOPPED,
     SUPPORT_INCIDENT_ACTION_RECORDED,
     REDACTED_ARTIFACT_PURGED,
     ORIGINAL_ARTIFACT_PURGED,

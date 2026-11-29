@@ -65,7 +65,8 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
         String where = " p.tenant_id = :tenant and p.dashboard_hidden_at is null " + stageClause(stage)
                 + (search == null || search.isBlank() ? "" : searchClause(sensitive));
 
-        Query countQuery = entityManager.createNativeQuery("select count(*) from document_packages p where " + where);
+        // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+        Query countQuery = entityManager.createNativeQuery("select count(*) from document_packages p where " + where); // nosemgrep
         bindCommon(countQuery, tenant, search, sensitive);
         long totalItems = number(countQuery.getSingleResult());
 
@@ -81,7 +82,8 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
                  order by %s %s, p.id desc
                 """.formatted(where, orderExpression(sortField), descending ? "desc" : "asc");
 
-        Query query = entityManager.createNativeQuery(sql);
+        // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+        Query query = entityManager.createNativeQuery(sql); // nosemgrep
         bindCommon(query, tenant, search, sensitive);
         query.setFirstResult(offset);
         query.setMaxResults(limit);
@@ -660,6 +662,7 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
 
     private DashboardOverview loadReportOverview(UUID tenant, CaseFilter source, String outcome) {
         String filter = sourceClause("p", source) + outcomeClause("p", outcome);
+        // nosemgrep (hardening, task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
         Query query = entityManager.createNativeQuery("""
                 select count(*),
                        coalesce(sum(case when p.status in ('CREATED','SUBMITTED','PROCESSING','APPROVED','VAULTED') then 1 else 0 end),0),

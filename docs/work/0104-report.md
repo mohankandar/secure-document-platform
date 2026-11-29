@@ -257,3 +257,28 @@ These three intakes share one create step and one "all documents received" step 
 **Moved to 0124 (wave 2):** the scanner operator's "new document / replaces ..." pick; version fields in a destination profile; the "New version" mark on dashboard rows and the Reports counts (batches, versions, skipped files); "Link as new version" in Review; page-decision reuse for unchanged pages.
 
 No other product's name or behaviour in code.
+
+## 0124 (session 2026-11-28 evening, branch `feature/0124-case-versions-rest`, round 3)
+From `next` `ce869ee`; latest `origin/next` merged in (round 3). Outcome: **DONE** (parts 2, 3, 4; part 1 moved to a later task, part 5 dropped, owner 2026-11-29), into `next` for round 3.
+
+| Part | State |
+|---|---|
+| 1. Version fields in a destination profile | **Moved to a later task** (owner 2026-11-29: a destination keeps its own versions; Vero does). It needs a platform-core change and a dependency upgrade. The local folder's `versions.json` stays. |
+| 2. "New version" on dashboard rows, Reports counts | **Done.** `PackageSummaryResponse.newVersion` (the case's latest batch brought a NEW_VERSION, the same rule as the case panel), tag "New version" after the name. Reports > Daily: later batches, new versions, copies skipped (Received tile and CSV), with the report's filters. |
+| 3. "Link as new version" | **Done.** The case panel's History names the document a possible version may follow and offers the link with a confirm (MANUAL_REVIEW shows it; the endpoint needs FINDING_DECISION). `POST /api/v1/packages/{id}/documents/{doc}/link-as-version`: the document becomes the next version (rule `PERSON`), once only, only the case's own documents, never when other documents already follow it, not on a rejected or cancelled case. Audit `DOCUMENT_LINKED_AS_VERSION` (ids only). |
+| 4. Scanner | **Done as the owner decided (2026-11-29): no operator pick, no schema change.** Every scan joins the contract's open case as its next batch (built in 0104 through the holding case) and is processed in full; a person can link a possible version afterwards (part 3). New intake-paths check: a second scan for the same contract joins the first scan's case as batch 2. |
+| 5. Page-decision reuse | **Dropped** (owner 2026-11-29): every page of every version is reviewed. CASE_VERSIONS.md says so. |
+
+Decisions taken: the link is in the case panel's History (Review is a findings queue, and a possible version never holds a case in Review, so it would rarely be seen there). Linking after delivery changes the case's records only; what was delivered stays as delivered. A refusal uses LV-REV-001 ("decided meanwhile") or LV-REV-002 (closed case); no new code.
+
+| Run | Result |
+|---|---|
+| `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=JdbcCaseBatchStorePostgresTest,JdbcDailyReportPostgresTest,ReportTabsControllerTest,PackageController*Test,DocumentVersionRecognitionTest,AuthorizationEndpointContractTest,AuditController*Test,CaseBatchHistory*Test` (throwaway `qc-0124-pg`) | batch store 9, daily report 3, controller and contract tests: all pass |
+| `-Dtest=CaseVersionLinksTest` (application) | 3 of 3 |
+| `node --test` `dailyRules.test.ts`, `batchRules.test.ts`; `npm run build` | 8 of 8, 4 of 4; built |
+| `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`) | all suites pass except 1 of 416 a11y tests: `cases0108.spec.ts:48` (sort kept on the server, light theme; the last saved view was the one before). Not 0124 (no sort change); the spec alone `--repeat-each=3`: 18 of 18. A timing fault of 0108's test, told in QUEUE-C. |
+| Round 3, after merging `origin/next` `2a8b537` (with 0115; conflicts in DailyReport, DailyReportService, types kept both sides): `mvn -o -Pdev-build test -Dtest=<18 classes>` (batch store, daily report, undelivered exports, report tabs, package controller, version recognition, endpoint contract, audit, history, version links, appendix list, data dictionary, lifecycle, held-batch joiner, continuity), throwaway `qc-r3-pg` | 98 tests, 0 failed |
+| `npm run build`, `test:auth` 10, `test:vocabulary` 269, `test:ui-framework` 8 | all pass |
+| `node test-tools/intake-paths/intake-paths.mjs` (jars from `mvn -o -Pdev-build package -DskipTests`, no install) | **ALL PASS**, with the new check "a second scan for the contract joins its case as the next batch" (2 batches, 2 documents) and the 0107 check (held 12, kept 12) |
+
+No other product's name or behaviour in code.

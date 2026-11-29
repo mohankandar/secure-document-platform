@@ -126,3 +126,16 @@ export function splitValueLines(lines: string[]): { allowedValues: string[]; all
   }
   return { allowedValues, allowedValueNames };
 }
+
+/** Task 0115 (owner rule 2026-11-27): no file is kept longer than 7 days, delivered or not. */
+export const KEEP_AT_MOST_HOURS = 7 * 24;
+
+/** The keep periods against the 7-day rule; null when they are within it. */
+export function keepPeriodError(d: { originalRetentionHours: number; neverExportedHoldHours: number },
+  limits: { maxOriginals: number; minStopped: number; maxStopped: number }): string | null {
+  if (d.originalRetentionHours > limits.maxOriginals) return `Originals can be kept for up to ${durationText(limits.maxOriginals, HOUR_UNITS)}.`;
+  if (d.neverExportedHoldHours < limits.minStopped || d.neverExportedHoldHours > limits.maxStopped) {
+    return `Stopped cases are kept for ${durationText(limits.minStopped, HOUR_UNITS)} to ${durationText(limits.maxStopped, HOUR_UNITS)}.`;
+  }
+  return null;
+}

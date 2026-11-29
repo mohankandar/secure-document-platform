@@ -107,6 +107,10 @@ final class ReportCsv {
         csv.row("Received", "", "Cases", in.cases()).row("Received", "", "Documents", in.documents()).row("Received", "", "Pages", in.pages())
                 .row("Received", "", "Urgent cases", in.urgent());
         usual(csv, "Received", in.usual());
+        var v = r.versions();
+        csv.row("Received", "", "Later batches for a case already there", v.laterBatches())
+                .row("Received", "", "New versions", v.newVersions())
+                .row("Received", "", "Files skipped as exact copies", v.skippedCopies());
         var ex = r.exported();
         csv.row("Exported", "", "Cases", ex.cases()).row("Exported", "", "Documents", ex.documents()).row("Exported", "", "Pages", ex.pages())
                 .row("Exported", "", "Split documents", ex.splitDocuments()).row("Exported", "", "Urgent cases", ex.urgent());
@@ -121,7 +125,8 @@ final class ReportCsv {
         csv.row("Needs attention", "", "Total", a.total())
                 .row("Needs attention", "", "Refused at intake", r.refusalsCounted() ? a.refused() : "not counted by level")
                 .row("Needs attention", "", "Stopped in processing", a.stopped()).row("Needs attention", "", "Export failed", a.exportFailed())
-                .row("Needs attention", "", "Rejected (not in the total)", a.rejected());
+                .row("Needs attention", "", "Rejected (not in the total)", a.rejected())
+                .row("Needs attention", "", "Not exported, files deleted (not in the total)", r.notDeliveredFilesDeleted());
         r.reasons().forEach(x -> csv.row("Needs attention by reason", x.code(), where(x.where()), x.cases()));
         r.destinations().forEach(d -> {
             String kind = d.split() ? "Exported by split destination" : "Exported by destination";

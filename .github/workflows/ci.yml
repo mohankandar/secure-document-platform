@@ -187,12 +187,170 @@ jobs:
       - name: Product-name guard (independence rule)
         run: bash scripts/ci/check-product-names.sh
 
+  # Task 0051 (hardening): code, dependency and secret scans. The repository is public: every scan prints counts only,
+  # its reports stay on the runner (nothing is uploaded), and the details are read by running the same tools locally.
+  security-scans:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secret scan (gitleaks, the whole history)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c - > /dev/null
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          set +e
+          "$RUNNER_TEMP/gitleaks" git . --log-opts=--all --gitleaks-ignore-path .gitleaksignore --redact --no-banner \
+            --log-level error --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" > /dev/null 2>&1
+          code=$?
+          set -e
+          found=$(jq length "$RUNNER_TEMP/gitleaks.json")
+          echo "secret scan: ${found} finding(s)"
+          echo "| Secret scan (gitleaks) | ${found} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$found" = 0 ] && [ "$code" = 0 ]
+      - name: Code scan (Semgrep, Java, TypeScript, React and secrets rules)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" semgrep scan --config p/java --config p/typescript \
+            --config p/react --config p/secrets --metrics=off --quiet --json -o /src/.semgrep-results.json > /dev/null 2>&1 || true
+          total=$(jq '.results | length' .semgrep-results.json)
+          errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' .semgrep-results.json)
+          rm -f .semgrep-results.json
+          echo "code scan: ${total} result(s), ${errors} at ERROR"
+          echo "| Code scan (Semgrep) | ${total} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$total" = 0 ]
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: Build the jars (tests run in the backend job)
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: mvn -B -q -Pdev-build install -DskipTests
+      - name: Dependency scan (Trivy on the jars and the screens' lock file; npm audit)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c - > /dev/null
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+          high=0
+          for target in backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar backend/securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar \
+                        backend/securedoc-scan-bridge/target/securedoc-scan-bridge-0.1.0-SNAPSHOT.jar frontend/securedoc-ui/package-lock.json; do
+            kind=rootfs; case "$target" in *.json) kind=fs ;; esac
+            "$RUNNER_TEMP/trivy" "$kind" "$target" --quiet --scanners vuln --severity HIGH,CRITICAL --ignorefile .trivyignore \
+              --format json -o "$RUNNER_TEMP/trivy.json"
+            n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$RUNNER_TEMP/trivy.json")
+            echo "dependency scan $(basename "$target"): ${n} High or Critical"
+            high=$((high + n))
+          done
+          echo "| Dependency scan (Trivy), High or Critical | ${high} |" >> "$GITHUB_STEP_SUMMARY"
+          # npm audit: the screens' own dependencies gate at High; development tools are counted (accepted: SECURITY-DEPS.md).
+          cd frontend/securedoc-ui
+          prod=$(npm audit --omit=dev --json 2>/dev/null | jq '.metadata.vulnerabilities | .high + .critical')
+          dev=$(npm audit --json 2>/dev/null | jq '.metadata.vulnerabilities | .high + .critical')
+          echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
+          echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$high" = 0 ] && [ "$prod" = 0 ]
+
+  # Task 0051 (hardening): OWASP ZAP's baseline and API scans against a throwaway LexaVault (LOCAL mode, throwaway database),
+  # with an API description made from the controllers. Counts only; fails on a High alert.
+  web-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lvscan
+          # A throwaway CI database on the job's own runner; not a secret of any real system.
+          POSTGRES_PASSWORD: lvscan-ci-only
+          POSTGRES_DB: lvscan
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lvscan -d lvscan" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+      LEXAVAULT_SCAN_DB_URL: jdbc:postgresql://localhost:5432/lvscan
+      LEXAVAULT_SCAN_DB_USER: lvscan
+      LEXAVAULT_SCAN_DB_PASSWORD: lvscan-ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: Build the jars and the API description
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+          LEXAVAULT_API_DESCRIPTION_OUT: ${{ runner.temp }}/openapi.json
+          LEXAVAULT_API_DESCRIPTION_SERVER: http://127.0.0.1:18051
+        run: |
+          mvn -B -q -Pdev-build install -DskipTests
+          mvn -B -q -Pdev-build -pl securedoc-api surefire:test -Dtest=ApiDescriptionForScanTest
+          mkdir -p "$RUNNER_TEMP/jars"
+          cp securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault.jar"
+          cp securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault-setup.jar"
+      - name: Web and API scan (ZAP)
+        run: node test-tools/web-scan/web-scan.mjs "$RUNNER_TEMP/jars" install/demo "$RUNNER_TEMP/openapi.json" "$RUNNER_TEMP/web-scan"
+
   ci-passed:
     if: always()
-    needs: [backend, frontend, build-script, product-names]
+    needs: [backend, frontend, build-script, product-names, security-scans, web-scan]
     runs-on: ubuntu-24.04
     steps:
       - name: All jobs passed
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }}"
-          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ]
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}"
+          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ] && [ "${{ needs.security-scans.result }}" = success ] && [ "${{ needs.web-scan.result }}" = success ]

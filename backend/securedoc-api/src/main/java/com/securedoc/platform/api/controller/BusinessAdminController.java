@@ -200,7 +200,8 @@ public class BusinessAdminController {
         var lifecycleResponse = new BusinessAdminConfigurationResponse.LifecyclePolicyResponse(
                 lifecycle.originalRetentionHours(), lifecycle.redactedCacheHours(), lifecycle.neverExportedHoldHours(),
                 lifecycle.finalApprovalRequired(), TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES,
-                TenantLifecyclePolicy.MAX_REDACTED_CACHE_HOURS);
+                TenantLifecyclePolicy.MAX_REDACTED_CACHE_HOURS, TenantLifecyclePolicy.MAX_KEEP_HOURS,
+                TenantLifecyclePolicy.MIN_NEVER_EXPORTED_HOLD_HOURS, TenantLifecyclePolicy.MAX_NEVER_EXPORTED_HOLD_HOURS);
         var reporting = configuration.reportingConfiguration();
         var reportingResponse = new BusinessAdminConfigurationResponse.ReportingConfigurationResponse(
                 reporting.dimensions().stream().map(d -> new BusinessAdminConfigurationResponse.ReportingDimensionResponse(

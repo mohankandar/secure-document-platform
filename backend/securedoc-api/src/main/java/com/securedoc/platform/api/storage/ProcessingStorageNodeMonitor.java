@@ -4,6 +4,7 @@ import com.securedoc.platform.application.port.out.ProcessingStorageConfiguratio
 import com.securedoc.platform.domain.storage.ProcessingStorageNodeValidation;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderStatus;
 import com.securedoc.platform.infrastructure.storage.ProcessingStorageFilesystemProbe;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,6 +46,19 @@ public class ProcessingStorageNodeMonitor {
                     });
         } catch (Exception e) {
             log.warn("PROCESSING_STORAGE_NODE_MONITOR_FAILED nodeId={} reasonCode={}", nodeId, e.getClass().getSimpleName(), e);
+        }
+    }
+
+    /**
+     * Task 0125: a server that stops cleanly (a restart, the first-entity command) removes its own row, so the next start
+     * is not counted as a second server.
+     */
+    @PreDestroy
+    public void leave() {
+        try {
+            repository.removeNode(nodeId, processInstanceId);
+        } catch (Exception e) {
+            log.warn("PROCESSING_STORAGE_NODE_LEAVE_FAILED nodeId={} reasonCode={}", nodeId, e.getClass().getSimpleName());
         }
     }
 

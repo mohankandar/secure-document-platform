@@ -425,10 +425,10 @@ async function polling() {
     codeOf(await call('POST', `/api/v1/integrations/${pollingId}/polling/run-now`, { entity: NO_ENTITY })), ['LV-AUT-003']));
 }
 
-async function scan(file, bytes) {
+async function scan(file, bytes, ids = identifiers()) {
   const url = `http://127.0.0.1:${bridgePort}`;
   const headers = { 'X-LexaVault-Bridge-Token': bridgeToken };
-  const session = await must('POST', '/api/v1/scan-sessions', { url, headers, body: { businessIdentifiers: identifiers() } });
+  const session = await must('POST', '/api/v1/scan-sessions', { url, headers, body: { businessIdentifiers: ids } });
   const at = `/api/v1/scan-sessions/${session.sessionId}`;
   const logAt = bridgeLog().length;
   const staged = await call('POST', `${at}/simulator-pdf`, { url, headers, body: form(bytes, file, 'application/pdf') });
@@ -466,6 +466,22 @@ async function scanner() {
     result(path, 'Accepted', r.status === 'SUBMITTED', [r.status, ...r.codes].join(' '));
     await follow(path, r.packageId);
   });
+  // Task 0124 (owner 2026-11-29): no operator pick at the scanner; every scan for a contract joins its open case as the
+  // case's next batch (the History shows it), and is processed in full.
+  const scanName = 'One case per contract: a second scan for the contract joins its case as the next batch';
+  try {
+    const ids = identifiers();
+    const r1 = await scan('first-scan.pdf', fresh(doc.good), ids);
+    const caseId = r1.packageId;
+    await until('the first scan to be exported', async () => (await statusOf(caseId)) === 'COMPLETED', 180);
+    const r2 = await scan('second-scan.pdf', fresh(doc.good), ids);
+    await until('the second scan to join and be exported', async () => (await statusOf(caseId)) === 'COMPLETED'
+      && sql(`select count(*) from case_batches where package_id = '${caseId}'`) === '2'
+      && sql(`select count(*) from documents where package_id = '${caseId}'`) === '2', 180);
+    also(`${path}: ${scanName}`, r1.status === 'SUBMITTED' && r2.status === 'SUBMITTED', `${r1.status}, then ${r2.status}; 2 batches, 2 documents`);
+  } catch (e) {
+    also(`${path}: ${scanName}`, false, e.message);
+  }
   await attempt(path, 'Wrong type', async () => refused(path, 'Wrong type', [...(await scan('notes.txt', doc.text)).codes, ...(await scan('notes.pdf', fresh(doc.text))).codes], ['LV-SCN-004', 'LV-INT-007', 'LV-INT-008']));
   await attempt(path, 'Too big', async () => refused(path, 'Too big', [...(await scan('big.pdf', fresh(doc.overTwoMb))).codes, ...(await scan('pages.pdf', fresh(doc.manyPages))).codes], ['LV-SCN-005', 'LV-INT-009', 'LV-INT-028']));
   await attempt(path, 'Password-protected', async () => refused(path, 'Password-protected', (await scan('locked.pdf', fresh(doc.locked))).codes, ['LV-INT-008']));

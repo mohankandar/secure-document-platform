@@ -15,7 +15,15 @@ public interface DailyReportPort {
     record Counts(DailyReport.Received received, DailyReport.Exported exported, DailyReport.NotExported notExported,
                   DailyReport.Handled handled, List<DailyReport.Level> levels, List<DailyReport.Destination> destinations,
                   List<SourceCounts> sources, List<Refused> refused, Map<String, Long> rejected, List<Stopped> stopped,
-                  Map<String, Long> exportFailed, long waitingForTrigger) { }
+                  Map<String, Long> exportFailed, long waitingForTrigger, DailyReport.Versions versions) {
+        public Counts(DailyReport.Received received, DailyReport.Exported exported, DailyReport.NotExported notExported,
+                      DailyReport.Handled handled, List<DailyReport.Level> levels, List<DailyReport.Destination> destinations,
+                      List<SourceCounts> sources, List<Refused> refused, Map<String, Long> rejected, List<Stopped> stopped,
+                      Map<String, Long> exportFailed, long waitingForTrigger) {
+            this(received, exported, notExported, handled, levels, destinations, sources, refused, rejected, stopped,
+                    exportFailed, waitingForTrigger, DailyReport.Versions.NONE);
+        }
+    }
 
     record SourceCounts(String key, long received, long exported, long inProgress, long stopped) { }
 
@@ -48,4 +56,9 @@ public interface DailyReportPort {
     Map<String, Instant> lastReceived(TenantId tenantId);
 
     List<KnownSource> knownSources(TenantId tenantId);
+
+    /** Task 0115: cases whose files were deleted in the period before they were delivered (not rejected or cancelled). */
+    default long notDeliveredFilesDeleted(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
+        return 0;
+    }
 }

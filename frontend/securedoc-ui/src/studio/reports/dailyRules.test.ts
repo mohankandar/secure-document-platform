@@ -3,7 +3,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PRESETS, TABS, cases, defaultPreset, everyText, inPeriod, isDailyReport, periodFor, quietText, reasonLink, tabFrom, usualText, whenText } from './dailyRules.ts';
+import { PRESETS, TABS, cases, defaultPreset, everyText, inPeriod, isDailyReport, periodFor, quietText, reasonLink, tabFrom, usualText, versionsText, whenText } from './dailyRules.ts';
+
+test('0124: the Received line for one case per contract, only when something came for a case already there', () => {
+  assert.equal(versionsText(null), null);
+  assert.equal(versionsText({ laterBatches: 0, newVersions: 0, skippedCopies: 0 }), null);
+  assert.equal(versionsText({ laterBatches: 2, newVersions: 1, skippedCopies: 3 }), '2 later batches · 1 new version · 3 copies skipped');
+  assert.equal(versionsText({ laterBatches: 1, newVersions: 0, skippedCopies: 1 }), '1 later batch · 0 new versions · 1 copy skipped');
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ZONE = 'America/New_York';

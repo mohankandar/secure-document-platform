@@ -53,6 +53,10 @@ public final class LexaVaultEvents {
     public static final EventTypeId KEY_SERVICE_DOWN = EventTypeId.of("system.key-service-down");
     public static final EventTypeId ERASE_LOG_STOP = EventTypeId.of("system.erase-log-stop");
     public static final EventTypeId POLICY_CHANGED = EventTypeId.of("security.redaction-policy-changed");
+    /** Task 0115: a case not delivered a day after its failure (its files are deleted at most 7 days after it). */
+    public static final EventTypeId UNDELIVERED_A_DAY = EventTypeId.of("retention.undelivered-a-day");
+    /** Task 0115: the final warning: an undelivered case's files are deleted within 24 hours. */
+    public static final EventTypeId UNDELIVERED_DELETION_SOON = EventTypeId.of("retention.undelivered-deletion-soon");
     public static final String FAILURES_IN_AN_HOUR = "failuresInAnHour";
 
     /** Counts of waiting work: repeated while there is some, ended without a word when there is none. */
@@ -61,7 +65,8 @@ public final class LexaVaultEvents {
     /** What {@link OperationalNotices} raises and clears, each a condition with one Recovered message. */
     public static final List<EventTypeId> OPERATIONAL = List.of(DESTINATION_PAUSED, DESTINATION_NEEDS_IT, DESTINATION_BUSY,
             DESTINATIONS_UNREACHABLE, EXPORTS_NEED_IT, STORAGE_STOPPED, SOURCE_UNREACHABLE, REPEATED_FAILURES, OVER_TARGET,
-            AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
+            AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP, UNDELIVERED_A_DAY,
+            UNDELIVERED_DELETION_SOON);
 
     /** The technical messages an IT Admin sets per entity. */
     public static final List<EventTypeId> TECHNICAL = Stream.concat(OPERATIONAL.stream(), Stream.of(FILES_REJECTED)).toList();
@@ -75,6 +80,8 @@ public final class LexaVaultEvents {
     private static final ConditionTiming EVERY_4_HOURS = new ConditionTiming(Duration.ZERO, Duration.ofHours(4));
     /** Task 0116. */
     static final ConditionTiming AI_OUTAGE = new ConditionTiming(Duration.ofMinutes(15), Duration.ofHours(4));
+    private static final ConditionTiming ONCE_A_DAY = new ConditionTiming(Duration.ZERO, Duration.ofHours(24));
+    private static final ConditionTiming EVERY_12_HOURS = new ConditionTiming(Duration.ZERO, Duration.ofHours(12));
     private static final ConditionTiming AFTER_30_MINUTES =
             new ConditionTiming(Duration.ofMinutes(30), Duration.ofHours(4));
 
@@ -111,6 +118,11 @@ public final class LexaVaultEvents {
         c.register(technical(ERASE_LOG_STOP, "Erase log not usable, or a restore waiting for its replay").critical()
                 .continuous(LASTING).build());
         c.register(technical(DISK_ALMOST_FULL, "Disk almost full").critical().continuous(LASTING).build());
+        // Task 0115 (owner 2026-11-28): told at once, then once a day (a day waiting) or every 12 hours (deletion soon).
+        c.register(technical(UNDELIVERED_A_DAY, "Cases not delivered for a day")
+                .critical().continuous(ONCE_A_DAY).count("cases", "Cases").build());
+        c.register(technical(UNDELIVERED_DELETION_SOON, "Undelivered cases deleted within 24 hours")
+                .critical().continuous(EVERY_12_HOURS).count("cases", "Cases").build());
         c.register(work(REVIEW_WAITING, "Cases waiting for review", PROCESSOR, SUPERVISOR));
         c.register(work(REVIEW_PAST_TARGET, "Cases waiting past the review target", PROCESSOR, SUPERVISOR));
         c.register(work(APPROVALS_WAITING, "Cases waiting for approval", SUPERVISOR));

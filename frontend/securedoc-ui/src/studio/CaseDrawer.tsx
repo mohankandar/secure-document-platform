@@ -4,7 +4,8 @@ import useSWR from 'swr';
 import { Check, FileText, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { CaseBatch, FocusedReviewItem, PackageDetail, PackageLifecycleSummary, TechnicalExceptionDetail } from '../types';
-import { EARLIER_FILES_DELETED, batchHeading, batchSummary, hasNewVersion, showsHistory } from './batchRules';
+import { EARLIER_FILES_DELETED, LINK_VERSION_WORDS, batchHeading, batchSummary, hasNewVersion, possibleVersions, showsHistory } from './batchRules';
+import { ConfirmDialog } from './admin/shared';
 import {
   CAP, LIFECYCLE, SOURCE_LABEL, caseActions, caseTitle, formatBytes, humanize, isReprocessing,
   errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseBatches, useCaseExport, useDerivedDeliveries, usePackage,
@@ -25,7 +26,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { deliveryLabel, deliverySendAction, processingStepOf } from './caseRules';
+import { deliveryLabel, deliverySendAction, filesDeletedLine, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -144,7 +145,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
 
           <DocumentsSection pkg={pkg} openFindings={openFindings} />
 
-          <HistorySection packageId={packageId} />
+          <HistorySection packageId={packageId} documents={pkg.documents} mayLink={caps.includes(CAP.review)} />
 
           {life && life.successfulExportCycles > 0 && life.lastExportedAt && (
             <details className="cf-disclosure">
@@ -370,8 +371,11 @@ function ExportStep({ state, jobs, timings, caps, onChanged }: {
 
 /** The plain body for the stopped, rejected and delivered states (UI spec finding 19); other states keep their detail. */
 function bodyFor(status: string, detail: string, life: PackageLifecycleSummary | undefined, technical: TechnicalExceptionDetail | undefined): string {
+  const deleted = filesDeletedLine(life);
   if (status === 'FAILED') {
     const reason = sentence(technical?.explanation?.trim() || 'Automatic processing could not finish this case.');
+    // Task 0115: the case record says it was not delivered, why, and that nothing can be processed or sent again here.
+    if (deleted) return `${deleted.status}. ${deleted.reason} Processing again and resending need its files, so they are not offered.`;
     if (life?.originalPurgedAt || life?.purgedAt) return `${reason} The original has been deleted, so the case cannot be finished here.`;
     const keptUntil = technical?.originalRetainedUntil ?? life?.technicalHoldUntil ?? life?.originalDeleteAt;
     return keptUntil
@@ -544,10 +548,32 @@ function DeliveriesSection({ packageId, documents }: { packageId: string; docume
 }
 
 /** Task 0104: one case per contract. From its second batch on, the case shows every batch and what each file was. */
-function HistorySection({ packageId }: { packageId: string }) {
-  const { data } = useCaseBatches(packageId);
+function HistorySection({ packageId, documents, mayLink }: {
+  packageId: string; documents: PackageDetail['documents']; mayLink: boolean;
+}) {
+  const { data, mutate } = useCaseBatches(packageId);
+  const toast = useToast();
+  const [link, setLink] = useState<{ documentId: string; follows: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   if (!showsHistory(data)) return null;
   const batches = data as CaseBatch[];
+  const nameOf = (id: string) => documents.find((d) => d.documentId === id)?.fileName ?? 'a document of this case';
+  const confirm = async () => {
+    if (!link || busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await apiClient.linkAsVersion(packageId, link.documentId);
+      setLink(null);
+      toast(LINK_VERSION_WORDS.done, 'mark');
+      void mutate();
+    } catch (err) {
+      setFailure(errorMessage(err, LINK_VERSION_WORDS.failed));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <details className="cf-disclosure" data-testid="case-history">
       <summary>
@@ -563,10 +589,21 @@ function HistorySection({ packageId }: { packageId: string }) {
                 <time dateTime={b.receivedAt}>{relativeTime(b.receivedAt)}</time> · {batchSummary(b)}
               </span>
               {b.earlierFilesDeleted && <span className="cf-doc-meta">{EARLIER_FILES_DELETED}</span>}
+              {possibleVersions(b).map((p) => (
+                <span key={p.documentId} className="cf-doc-meta" data-testid="possible-version">
+                  {LINK_VERSION_WORDS.line(nameOf(p.documentId), nameOf(p.follows))}
+                  {mayLink && <> <button type="button" className="cf-btn" data-size="sm" disabled={busy}
+                    onClick={() => { setFailure(null); setLink(p); }}>{LINK_VERSION_WORDS.action}</button></>}
+                </span>
+              ))}
             </span>
           </li>
         ))}
       </ul>
+      <ConfirmDialog open={link !== null} title={LINK_VERSION_WORDS.confirmTitle}
+        facts={link ? [['Document', nameOf(link.documentId)], ['New version of', nameOf(link.follows)]] : []}
+        consequence={LINK_VERSION_WORDS.consequence} confirmLabel={LINK_VERSION_WORDS.action} busy={busy} error={failure}
+        onCancel={() => { setLink(null); setFailure(null); }} onConfirm={() => void confirm()} />
     </details>
   );
 }
@@ -576,6 +613,7 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
   const now = Date.now();
   const redactedMs = life.redactedDeleteAt ? new Date(life.redactedDeleteAt).getTime() - now : null;
   const soon = redactedMs !== null && redactedMs > 0 && redactedMs < 24 * 3_600_000 && !life.redactedPurgedAt;
+  const deleted = filesDeletedLine(life);
   return (
     <details className="cf-disclosure" open={soon}>
       <summary>
@@ -593,7 +631,10 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
         <div><dt>Final approval</dt><dd>{!life.finalApprovalRequired ? 'Not required' : life.finalApprovalGranted ? 'Granted' : 'Required'}</dd></div>
         <RetentionRow label="Redacted copy" deleteAt={life.redactedDeleteAt} purgedAt={life.redactedPurgedAt} />
         <RetentionRow label="Kept original" deleteAt={life.originalDeleteAt} purgedAt={life.originalPurgedAt ?? life.purgedAt} />
-        {life.technicalHoldUntil && <div><dt>Kept while stopped</dt><dd>Until <time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time></dd></div>}
+        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Kept while not exported</dt><dd>Until <time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> (at most 7 days after the failure)</dd></div>}
+        {deleted && life.purgedAt && (
+          <div data-testid="files-deleted"><dt>Files</dt><dd>{deleted.status} on <time dateTime={life.purgedAt}>{formatDate(life.purgedAt, zone)}</time>. {deleted.reason}</dd></div>
+        )}
       </dl>
     </details>
   );

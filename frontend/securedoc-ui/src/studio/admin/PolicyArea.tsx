@@ -5,7 +5,7 @@ import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, 
 import { Notice, Spinner } from '../atoms';
 import { onArrowKeys } from '../arrowKeys';
 import { SettingsCard, Toggle, Loading, useBusinessAdmin, SelectField, DurationField } from './shared';
-import { HOUR_UNITS, MINUTE_UNITS, durationText } from './adminRules';
+import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, durationText, keepPeriodError } from './adminRules';
 import { ErrorBoundary, checked, isRecord } from '../failure';
 import useSWR from 'swr';
 import { RETENTION_WORDS, retentionPlaceholder, retentionValueError, type RetentionSettings } from '../exportRules';
@@ -356,6 +356,10 @@ function FewerChecksDialog({ words, anchor, onKeep, onSave }: { words: ConfirmWo
 
 function LifecycleCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown }) {
   const lc = data.lifecyclePolicy;
+  // Task 0115: no file is kept longer than 7 days; the server's limits, or the rule's when an older server sends none.
+  const maxOriginals = lc.maximumOriginalRetentionHours ?? KEEP_AT_MOST_HOURS;
+  const minStopped = lc.minimumNeverExportedHoldHours ?? 72;
+  const maxStopped = lc.maximumNeverExportedHoldHours ?? KEEP_AT_MOST_HOURS;
   return (
     <SettingsCard
       title="Keeping and deleting"
@@ -366,18 +370,20 @@ function LifecycleCard({ data, mutate }: { data: BusinessAdminConfiguration; mut
       onSave={async (d) => {
         if ([d.originalRetentionHours, d.redactedCacheHours, d.neverExportedHoldHours].some((v) => !Number.isInteger(v) || v < 1)) throw new Error('Each time must be a whole number of hours, at least 1 hour.');
         if (d.redactedCacheHours > lc.maximumRedactedCacheHours) throw new Error(`Redacted copies can be kept for up to ${durationText(lc.maximumRedactedCacheHours, HOUR_UNITS)}.`);
+        const keep = keepPeriodError(d, { maxOriginals, minStopped, maxStopped });
+        if (keep) throw new Error(keep);
         return mutate(await apiClient.updateLifecyclePolicy(d));
       }}
     >
       {(d, set) => (
         <>
           <div className="cf-ad-grid">
-            <DurationField label="Keep originals for" help="keepOriginals" units={HOUR_UNITS} fixedUnit="hours" min={1} value={d.originalRetentionHours}
-              onChange={(v) => set({ ...d, originalRetentionHours: v })} hint="After this, a case can't be processed again." />
+            <DurationField label="Keep originals for" help="keepOriginals" units={HOUR_UNITS} fixedUnit="hours" min={1} max={maxOriginals} value={d.originalRetentionHours}
+              onChange={(v) => set({ ...d, originalRetentionHours: v })} hint={`Up to ${durationText(maxOriginals, HOUR_UNITS)}. After this, a case can't be processed again.`} />
             <DurationField label="Keep redacted copies for" help="keepRedacted" units={HOUR_UNITS} min={1} max={lc.maximumRedactedCacheHours} value={d.redactedCacheHours}
               onChange={(v) => set({ ...d, redactedCacheHours: v })} hint={`Up to ${durationText(lc.maximumRedactedCacheHours, HOUR_UNITS)}.`} />
-            <DurationField label="Keep stopped cases for" help="keepStopped" units={HOUR_UNITS} min={1} value={d.neverExportedHoldHours}
-              onChange={(v) => set({ ...d, neverExportedHoldHours: v })} hint="Time to fix and finish a stopped case before it is deleted." />
+            <DurationField label="Keep stopped cases for" help="keepStopped" units={HOUR_UNITS} min={minStopped} max={maxStopped} value={d.neverExportedHoldHours}
+              onChange={(v) => set({ ...d, neverExportedHoldHours: v })} hint={`${durationText(minStopped, HOUR_UNITS)} to ${durationText(maxStopped, HOUR_UNITS)}. Time to fix and finish a stopped case before it is deleted.`} />
           </div>
           <Toggle help="requireApproval" label="Require a supervisor's approval before delivery" hint="Cases wait in Approval until a supervisor signs off." checked={d.finalApprovalRequired} onChange={(v) => set({ ...d, finalApprovalRequired: v })} />
           <p className="cf-ad-hint">A case can be processed again at most {lc.maximumSuccessfulExportCycles} {lc.maximumSuccessfulExportCycles === 1 ? 'time' : 'times'} (set by LexaVault).</p>
