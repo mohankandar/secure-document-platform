@@ -41,6 +41,31 @@ class LocalFileStorageAdapterTopologyTest {
         assertFalse(Files.exists(tempDir.resolve("tenant/package/document/ORIGINAL/artifact")));
     }
 
+    /**
+     * Task 0125: the other server stopped a moment ago without saying so (it no longer reports, but still counts for a
+     * little while): the refusal is a short wait to try again, LV-SYS-016, not a storage fault.
+     */
+    @Test
+    void aServerThatStoppedAMomentAgoGivesAShortWaitNotAStorageFault() {
+        TenantId tenantId = TenantId.generate();
+        ProcessingStorageProvider provider = availableProvider(ProcessingStorageProviderType.LOCAL_FILESYSTEM, tempDir);
+        LocalFileStorageAdapter adapter = adapter(new StubRepository(provider, 2, 1));
+
+        TechnicalDependencyException error = assertThrows(TechnicalDependencyException.class,
+                () -> adapter.store(tenantId, "tenant/package/document/ORIGINAL/artifact",
+                        new ByteArrayInputStream("pdf".getBytes()), 3, "application/pdf"));
+
+        assertTrue(error.retryable(), "the sender tries again");
+        assertEquals(com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING, error.failureCode());
+        assertEquals("LV-SYS-016", com.securedoc.platform.application.error.LvErrorCodes.forPlatformFailure(error).code());
+        assertFalse(Files.exists(tempDir.resolve("tenant/package/document/ORIGINAL/artifact")));
+
+        // Once it no longer counts, the document is stored.
+        var reference = adapter(new StubRepository(provider, 1, 1)).store(tenantId, "tenant/package/document/ORIGINAL/artifact",
+                new ByteArrayInputStream("pdf".getBytes()), 3, "application/pdf");
+        assertEquals(provider.id().toString(), reference.storageProvider());
+    }
+
     @Test
     void sharedFilesystemWriteRemainsAllowedWhenMultipleNodesAreActive() {
         TenantId tenantId = TenantId.generate();
@@ -73,11 +98,18 @@ class LocalFileStorageAdapterTopologyTest {
         private final ProcessingStorageProvider provider;
         private final ProcessingStorageAssignment assignment;
         private final long activeNodes;
+        private final long liveNodes;
 
         private StubRepository(ProcessingStorageProvider provider, long activeNodes) {
+            this(provider, activeNodes, activeNodes);
+        }
+
+        /** Task 0125: activeNodes within the 30 s window, liveNodes of them within the last 10 s. */
+        private StubRepository(ProcessingStorageProvider provider, long activeNodes, long liveNodes) {
             this.provider = provider;
             this.assignment = new ProcessingStorageAssignment(UUID.randomUUID(), null, provider.id(), UUID.randomUUID(), Instant.now());
             this.activeNodes = activeNodes;
+            this.liveNodes = liveNodes;
         }
 
         @Override public List<ProcessingStorageProvider> findAllProviders() { return List.of(provider); }
@@ -97,7 +129,10 @@ class LocalFileStorageAdapterTopologyTest {
         @Override public void heartbeatNode(String nodeId, UUID processInstanceId, Instant now) { throw new UnsupportedOperationException(); }
         @Override public void saveNodeValidation(ProcessingStorageNodeValidation validation) { throw new UnsupportedOperationException(); }
         @Override public List<ProcessingStorageNodeValidation> findActiveNodeValidations(UUID providerId, Instant heartbeatCutoff) { return List.of(); }
-        @Override public long countActiveNodes(Instant heartbeatCutoff) { return activeNodes; }
+        @Override public long countActiveNodes(Instant heartbeatCutoff) {
+            return heartbeatCutoff.isBefore(Instant.now().minusSeconds(20)) ? activeNodes : liveNodes;
+        }
+        @Override public void removeNode(String nodeId, UUID processInstanceId) { throw new UnsupportedOperationException(); }
         @Override public boolean providerHasArtifactReferences(UUID providerId) { return false; }
         @Override public int claimLegacyLocalArtifacts(UUID providerId, String absoluteRootPath) { return 0; }
     }

@@ -34,7 +34,7 @@ backend running after the checks (process ids in `%TEMP%\lexavault-0019\keep-run
 
 ```powershell
 cd frontend\securedoc-ui
-$env:VITE_SECURITY_MODE='LOCAL'; $env:VITE_CASE_FILE_UI_ENABLED='true'
+$env:VITE_SECURITY_MODE='LOCAL'
 node node_modules\vite\bin\vite.js --config ..\..\test-tools\policy-estimate\vite.realdata.config.mjs   # UI on 15180
 node ..\..\test-tools\policy-estimate\Invoke-ConfirmStepRealData.mjs ..\..\docs\work\ui\compare\U023
 ..\..\test-tools\policy-estimate\Stop-PolicyEstimateEnvironment.ps1   # removes lexavault-0019-pg only

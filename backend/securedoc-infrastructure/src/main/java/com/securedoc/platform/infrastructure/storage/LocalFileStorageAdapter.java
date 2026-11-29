@@ -36,6 +36,8 @@ import java.util.UUID;
 public class LocalFileStorageAdapter implements StoragePort {
 
     private static final Duration ACTIVE_NODE_WINDOW = Duration.ofSeconds(30);
+    /** Task 0125: a running server reports every 5 s; one silent for longer has most likely stopped. */
+    static final Duration LIVE_NODE_WINDOW = Duration.ofSeconds(10);
 
     private final LocalStorageProperties legacyProperties;
     private final ProcessingStorageConfigurationRepository configuration;
@@ -169,7 +171,13 @@ public class LocalFileStorageAdapter implements StoragePort {
 
     private void ensureProviderSafeForCurrentTopology(ProcessingStorageProvider provider) {
         if (provider.providerType() != ProcessingStorageProviderType.LOCAL_FILESYSTEM) return;
-        long activeNodes = configuration.countActiveNodes(Instant.now().minus(ACTIVE_NODE_WINDOW));
+        Instant now = Instant.now();
+        long activeNodes = configuration.countActiveNodes(now.minus(ACTIVE_NODE_WINDOW));
+        if (activeNodes > 1 && configuration.countActiveNodes(now.minus(LIVE_NODE_WINDOW)) <= 1) {
+            // Task 0125: the other one stopped a moment ago without saying so (not cleanly): it no longer counts soon.
+            throw new TechnicalDependencyException(TechnicalDependency.STORAGE, TechnicalFailureCode.STORAGE_NODES_SETTLING, true,
+                    "LexaVault is starting; try again in a few seconds", null);
+        }
         if (activeNodes > 1) {
             throw storageFailure(false,
                     "LOCAL_FILESYSTEM processing storage is not permitted while multiple application nodes are active; configure SHARED_FILESYSTEM",

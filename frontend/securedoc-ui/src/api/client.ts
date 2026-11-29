@@ -35,7 +35,6 @@ import type {
   DashboardAdminColumnConfiguration,
   SensitiveDataPolicyConfiguration,
   LifecyclePolicyConfiguration,
-  DocumentIntelligenceMode,
   ReportingConfiguration,
   PackageLifecycleSummary,
   OperationsDashboard,
@@ -291,20 +290,7 @@ class ApiClient {
     });
   }
 
-  async updateDocumentIntelligence(mode: DocumentIntelligenceMode, activeBundleVersion: string): Promise<BusinessAdminConfiguration> {
-    return this.request('/business-admin/document-intelligence', {
-      method: 'PUT',
-      body: JSON.stringify({ mode, activeBundleVersion }),
-    });
-  }
 
-  async rollbackDocumentIntelligence(): Promise<BusinessAdminConfiguration> {
-    return this.request('/business-admin/document-intelligence/rollback', { method: 'POST' });
-  }
-
-  async markDocumentIntelligenceLastKnownGood(): Promise<BusinessAdminConfiguration> {
-    return this.request('/business-admin/document-intelligence/last-known-good', { method: 'POST' });
-  }
 
 
   // --- Shared operational dashboard + reports ---
@@ -332,11 +318,6 @@ class ApiClient {
     return this.request(`/operations/reports?${query.toString()}`);
   }
 
-  async exportOperationalReports(params: { from: string; to: string; source: string; outcome: string }): Promise<Blob> {
-    const query = new URLSearchParams(params);
-    const response = await this.request<Response>(`/operations/reports/export?${query.toString()}`);
-    return response.blob();
-  }
 
   /** Task 0081: the source systems of the Reports filter. */
   async getReportSources(): Promise<ReportSource[]> {
@@ -835,9 +816,6 @@ class ApiClient {
     return this.request(`/packages/${packageId}/approve-delivery`, { method: 'POST' });
   }
 
-  async hidePackageFromDashboard(packageId: string): Promise<{ packageId: string; hiddenFromDashboard: boolean; hiddenAt: string }> {
-    return this.request(`/packages/${packageId}/dashboard-hide`, { method: 'POST' });
-  }
 
   async extendTechnicalHold(packageId: string, holdHoursFromNow: number): Promise<PackageLifecycleSummary> {
     return this.request(`/packages/${packageId}/technical-hold`, {

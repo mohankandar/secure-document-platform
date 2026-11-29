@@ -59,7 +59,6 @@ const configuration = () => ({
   sensitiveFieldsAvailable: true, dashboardColumns: [],
   sensitiveDataPolicy: { enabledEntityTypes: ['SSN'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true },
   lifecyclePolicy: { originalRetentionHours: 24, redactedCacheHours: 24, neverExportedHoldHours: 72, finalApprovalRequired: false, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 72 },
-  documentIntelligence: { mode: 'DISABLED', activeBundleVersion: '1', configurationVersion: 1, baselineDiscoveryRequired: true, availableBundles: [] },
   reportingConfiguration: { dimensions: [], deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 90, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80 },
 });
 

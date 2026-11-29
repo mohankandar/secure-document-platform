@@ -210,6 +210,7 @@ class ProcessingStorageConfigurationServiceTest {
             }
             return result;
         }
+        @Override public void removeNode(String nodeId, UUID processInstanceId) { nodes.remove(nodeId); }
         @Override public long countActiveNodes(Instant heartbeatCutoff) { return nodes.values().stream().filter(n -> n.active).count(); }
         @Override public boolean providerHasArtifactReferences(UUID providerId) { return providersWithReferences.contains(providerId); }
         @Override public int claimLegacyLocalArtifacts(UUID providerId, String absoluteRootPath) { return 0; }
