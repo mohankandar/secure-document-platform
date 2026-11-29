@@ -52,6 +52,19 @@ class GlobalExceptionHandlerTest {
         var response = handler.handleTechnicalDependency(failure, request);
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
         assertEquals("DELIVERY_IO", response.getBody().errorCode());
+        assertNull(response.getHeaders().getFirst("Retry-After"), "no promised time for an outage");
+    }
+
+    /** Task 0125: a server stopped a moment ago and still counts: the sender is told to come back in a few seconds. */
+    @Test
+    void storageSettlingAfterAStopTellsTheSenderWhenToComeBack() {
+        var request = new MockHttpServletRequest("POST", "/api/v1/packages/p/documents");
+        var failure = new TechnicalDependencyException(TechnicalDependency.STORAGE,
+                TechnicalFailureCode.STORAGE_NODES_SETTLING, true, "LexaVault is starting; try again in a few seconds", null);
+        var response = handler.handleTechnicalDependency(failure, request);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals("5", response.getHeaders().getFirst("Retry-After"));
+        assertEquals("LV-SYS-016", response.getBody().code());
     }
 
     @Test

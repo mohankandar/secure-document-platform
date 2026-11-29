@@ -9,7 +9,7 @@ Validated dependency state:
 - `react-router-dom 6.30.6`
 - `react-router 6.30.6`
 - `@remix-run/router 1.23.4`
-- `vite 6.4.3`
+- `vite 6.4.6` (task 0051; was 6.4.3)
 - `esbuild 0.25.12`
 - `source-map-js 1.2.2`
 
@@ -56,3 +56,12 @@ Current recorded posture:
 - previous frontend high-severity dev-tooling findings: **remediated and verified**;
 - remaining accepted findings: **2 moderate React Router advisories**;
 - backend transitive OSV coverage: **partial due to ALPN resolver limitation**.
+
+## CI dependency gate (task 0051)
+
+The `security-scans` job fails on a High or Critical advisory in the three jars or the screens' lock file (Trivy), or in the screens' own npm dependencies (`npm audit --omit=dev`). Advisories in development tools only (not in the built screens) are counted, not gating. An accepted advisory is listed in `.trivyignore` and here, with its reason.
+
+Accepted today:
+
+- the 2 moderate React Router advisories above (below the gate);
+- none in development tools: `vite` was updated 6.4.3 → 6.4.6 (a patch release, owner yes 2026-11-28; task 0051), which clears its High advisory.

@@ -139,6 +139,11 @@ public class JdbcProcessingStorageConfigurationRepository implements ProcessingS
     }
 
     @Override
+    public void removeNode(String nodeId, UUID processInstanceId) {
+        jdbc.update("delete from processing_storage_nodes where node_id=? and process_instance_id=?", nodeId, processInstanceId);
+    }
+
+    @Override
     public void heartbeatNode(String nodeId, UUID processInstanceId, Instant now) {
         jdbc.update("""
                 insert into processing_storage_nodes(node_id,process_instance_id,heartbeat_at) values (?,?,?)

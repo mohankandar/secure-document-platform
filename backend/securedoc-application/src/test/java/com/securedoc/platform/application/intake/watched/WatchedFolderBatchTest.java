@@ -71,6 +71,27 @@ class WatchedFolderBatchTest {
         assertEquals(PackageStatus.IN_REVIEW, h.pkg.status());
     }
 
+    /** Task 0125: while a server that stopped a moment ago still counts, a drop waits untouched and is not refused. */
+    @Test
+    void aDropThatMeetsAServerStartingWaitsUntouchedAndIsNotRefused() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-2", doc("second.pdf", "second")));
+        h.storageSettling = true;
+
+        ScanWatchedFolderResult result = h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(0, result.rejected(), "never refused");
+        assertEquals(1, result.waitingForTrigger());
+        assertEquals(1, h.source.released, "given back to the incoming folder for a later scan");
+        assertNull(h.source.disposition, "not archived, not moved to problems");
+        assertNull(h.observations.latest, "nothing recorded while it waits");
+
+        h.storageSettling = false;
+        h.source.released = 0;
+        ScanWatchedFolderResult later = h.service.scan(principal, CorrelationId.generate());
+        assertEquals(1, later.accepted(), "the next scan takes it");
+        assertEquals(0, later.rejected());
+    }
+
     /**
      * Owner 2026-11-28 09:45/09:55 (replaces "accepted with nothing processed"): a drop whose files were all received
      * before is refused on the existing "already received" path: LV-INT-017, a DUPLICATE record, the duplicates count,
@@ -172,6 +193,8 @@ class WatchedFolderBatchTest {
         int opened;
         int earlierFilesDeleted;
         int shown;
+        /** Task 0125: the storage asks to try again in a few seconds (a server stopped a moment ago). */
+        boolean storageSettling;
 
         /** The case was delivered long ago; retention deleted its files and its case-field values since. */
         Harness filesAndValuesDeleted() {
@@ -238,6 +261,12 @@ class WatchedFolderBatchTest {
                 @Override public List<PackageLifecycle> findDueFinalPurge(Instant now, int limit) { return List.of(); }
             };
             UploadDocumentUseCase upload = (command, p) -> {
+                if (storageSettling) {
+                    throw new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                            com.securedoc.platform.application.exception.TechnicalDependency.STORAGE,
+                            com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING, true,
+                            "LexaVault is starting; try again in a few seconds", null);
+                }
                 assertTrue(command.isForNextBatch());
                 uploaded.add(command.fileName());
                 Document d = Document.createWithId(command.nextBatchDocumentId(), tenantId, pkg.id(), FileName.of(command.fileName()),
