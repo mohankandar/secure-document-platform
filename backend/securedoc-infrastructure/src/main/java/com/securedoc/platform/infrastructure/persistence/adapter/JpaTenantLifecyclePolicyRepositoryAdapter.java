@@ -36,7 +36,7 @@ public class JpaTenantLifecyclePolicyRepositoryAdapter implements TenantLifecycl
     }
 
     private TenantLifecyclePolicy toDomain(TenantLifecyclePolicyEntity entity) {
-        return new TenantLifecyclePolicy(
+        return TenantLifecyclePolicy.fromStored(
                 TenantId.of(entity.getTenantId()), entity.getOriginalRetentionHours(), entity.getRedactedCacheHours(),
                 entity.getNeverExportedHoldHours(), entity.isFinalApprovalRequired(), entity.getUpdatedAt());
     }

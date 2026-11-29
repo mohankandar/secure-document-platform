@@ -108,26 +108,18 @@ public final class PackageLifecycle {
         return true;
     }
 
+    /**
+     * Task 0115 (owner 2026-11-28): a stopped case's files are deleted 7 days after the failure, with no exception, so a
+     * hold is never extended. Kept so that a caller gets a clear refusal.
+     */
     public void extendTechnicalHold(Instant now, Instant requestedUntil) {
-        Objects.requireNonNull(now);
-        Objects.requireNonNull(requestedUntil);
-        if (successfulExportCycles > 0) {
-            throw new IllegalStateException("Technical hold extension applies only before the first successful export");
-        }
-        if (purgedAt != null) {
-            throw new IllegalStateException("Package lifecycle has already been purged");
-        }
-        if (!requestedUntil.isAfter(now)) {
-            throw new IllegalArgumentException("Technical hold must end in the future");
-        }
-        if (technicalHoldUntil != null && !requestedUntil.isAfter(technicalHoldUntil)) {
-            throw new IllegalArgumentException("Extended technical hold must be later than the current hold");
-        }
-        technicalHoldUntil = requestedUntil;
-        updatedAt = now;
+        throw new IllegalStateException("Files are kept at most 7 days after the failure; the hold can't be extended");
     }
 
-    /** Replaces an investigation extension with a fresh normal technical-attention retention window. */
+    /**
+     * A fresh technical-attention window from now (Support resolved the problem, or released it). Task 0115: never later
+     * than the hold already running, so the files still go at most 7 days after the failure.
+     */
     public void restartTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
         Objects.requireNonNull(now);
         Objects.requireNonNull(policy);
@@ -137,7 +129,8 @@ public final class PackageLifecycle {
         if (purgedAt != null) {
             throw new IllegalStateException("Package lifecycle has already been purged");
         }
-        technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        Instant fresh = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        technicalHoldUntil = technicalHoldUntil != null && technicalHoldUntil.isBefore(fresh) ? technicalHoldUntil : fresh;
         updatedAt = now;
     }
 

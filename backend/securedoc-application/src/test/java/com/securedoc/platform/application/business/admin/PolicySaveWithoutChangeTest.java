@@ -76,8 +76,8 @@ class PolicySaveWithoutChangeTest {
         service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 72, 24, 168, true);
         service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 24, 168, true);
         service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 12, 168, true);
-        service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 12, 336, true);
-        service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 12, 336, false);
+        service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 12, 96, true);
+        service.updateLifecyclePolicy(tenant, ActorId.generate(), CorrelationId.generate(), 48, 12, 96, false); // 0115: at most 168 (was 336)
         assertEquals(5, count(AuditAction.LIFECYCLE_POLICY_CHANGED));
     }
 

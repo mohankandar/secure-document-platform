@@ -40,7 +40,7 @@ export const HELP = {
   },
   keepStopped: {
     name: 'Keep stopped cases for',
-    text: 'How long a case that stopped or was rejected before delivery is kept; a stopped one can be fixed and finished meanwhile. The default is 7 days, and 3 to 30 days can be set. After that its files are deleted.',
+    text: 'How long a case that stopped or was rejected before delivery is kept; a stopped one can be fixed and finished meanwhile. The default is 7 days, and 3 to 7 days can be set (no file is kept longer than 7 days). After that its files are deleted.',
   },
   requireApproval: {
     name: "Require a supervisor's approval",

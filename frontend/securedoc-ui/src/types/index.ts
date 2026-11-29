@@ -122,6 +122,10 @@ export interface LifecyclePolicyConfiguration {
   finalApprovalRequired: boolean;
   maximumSuccessfulExportCycles: number;
   maximumRedactedCacheHours: number;
+  /** Task 0115: no file is kept longer than 7 days (168 hours). */
+  maximumOriginalRetentionHours?: number;
+  minimumNeverExportedHoldHours?: number;
+  maximumNeverExportedHoldHours?: number;
 }
 
 export interface DashboardAdminColumnConfiguration {

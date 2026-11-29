@@ -269,34 +269,15 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         return toSummary(lifecycle, policy, lastDestination, Instant.now(), pkg.status() == PackageStatus.COMPLETED);
     }
 
+    /**
+     * Task 0115 (owner 2026-11-28): a stopped case's files are deleted 7 days after the failure, with no exception. A
+     * hold is never extended; the request is refused and nothing changes.
+     */
     @Override
     public PackageLifecycleSummary execute(ExtendTechnicalHoldCommand command) {
-        if (command.holdHoursFromNow() < TenantLifecyclePolicy.MIN_NEVER_EXPORTED_HOLD_HOURS
-                || command.holdHoursFromNow() > TenantLifecyclePolicy.MAX_NEVER_EXPORTED_HOLD_HOURS) {
-            throw new ValidationException(LvErrorCode.CFG_001, "Technical hold must be between "
-                    + TenantLifecyclePolicy.MIN_NEVER_EXPORTED_HOLD_HOURS + " and "
-                    + TenantLifecyclePolicy.MAX_NEVER_EXPORTED_HOLD_HOURS + " hours");
-        }
-        DocumentPackage pkg = ensurePackageExists(command.packageId(), command.tenantId());
-        if (pkg.status() != PackageStatus.FAILED) {
-            throw new ValidationException(LvErrorCode.CFG_011, "Technical hold can only be extended for a failed package");
-        }
-        PackageLifecycle lifecycle = lifecycleFor(command.packageId(), command.tenantId());
-        if (lifecycle.successfulExportCycles() > 0) {
-            throw new ValidationException(LvErrorCode.CFG_011, "Technical hold extension applies only before the first successful export");
-        }
-        Instant now = Instant.now();
-        Instant requestedUntil = now.plus(command.holdHoursFromNow(), ChronoUnit.HOURS);
-        try {
-            lifecycle.extendTechnicalHold(now, requestedUntil);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
-        }
-        lifecycleRepository.save(lifecycle);
-        auditService.recordSuccess(command.tenantId(), command.actorId(), AuditAction.RETENTION_HOLD_EXTENDED,
-                "DocumentPackage", command.packageId().toString(), command.correlationId(),
-                "Technical hold extended: holdUntil=" + requestedUntil);
-        return execute(command.packageId(), command.tenantId());
+        ensurePackageExists(command.packageId(), command.tenantId());
+        throw new ValidationException(LvErrorCode.CFG_011,
+                "Files are kept at most 7 days after the failure; the hold can't be extended");
     }
 
     @Override
