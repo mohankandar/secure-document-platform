@@ -478,7 +478,8 @@ async function caseOn(inst, label, field) {
   upload.append('file', new Blob([fakePdf()], { type: 'application/pdf' }), 'install-proof.pdf');
   await call('person', 'POST', `/api/v1/packages/${packageId}/documents`, upload);
   await call('person', 'POST', `/api/v1/packages/${packageId}/submit`);
-  const decided = { findings: 0, pages: 0, approved: false };
+  const decided = { findings: 0, pages: 0, approved: false, fieldChecks: 0 };
+  const keptBatches = new Set();
   await until('the case to be delivered', async () => {
     const s = (await call('person', 'GET', `/api/v1/packages/${packageId}`)).status;
     if (s === 'COMPLETED') return s;
@@ -491,6 +492,7 @@ async function caseOn(inst, label, field) {
       await call('person', 'POST', `/api/v1/packages/${packageId}/finalize`);
       decided.approved = true;
     } else if (s === 'PENDING_REVIEW' || s === 'IN_REVIEW') {
+      if (await keepHeldFieldCheck(packageId, keptBatches)) decided.fieldChecks++;
       const items = (await call('person', 'GET', `/api/v1/review-items?limit=1000&packageId=${packageId}`))?.items ?? [];
       for (const i of items) {
         if (i.entityType === 'UNREAD_PAGE') {
@@ -514,6 +516,27 @@ async function caseOn(inst, label, field) {
     if (bytes.includes(VALUES.ssn) || bytes.includes(VALUES.dob)) throw new Error('a redacted value is in the delivered file');
   }
   return { packageId, decided, delivered: delivered.length, waited };
+}
+/**
+ * Task 0107: before export every case field is looked for in the case's documents. The fake PDF never prints the made-up
+ * contract number, so the check holds the case in Review; as in test-tools/intake-paths, the stand-in reviewer keeps it as
+ * entered, with a reason, once per batch, and the case goes on. A build before 0107 has no check (404): nothing to keep.
+ * Returns true when a held check was kept.
+ */
+async function keepHeldFieldCheck(packageId, keptBatches) {
+  let check;
+  try {
+    check = await call('person', 'GET', `/api/v1/packages/${packageId}/case-field-check`);
+  } catch (e) {
+    if (/HTTP 404/.test(e.message)) return false;
+    throw e;
+  }
+  const batch = `${packageId}:${check?.batchNumber}`;
+  if (check?.state !== 'HELD' || keptBatches.has(batch)) return false;
+  await call('person', 'POST', `/api/v1/packages/${packageId}/case-field-check/decision`,
+    { choice: 'KEEP', reason: 'install proof: kept as entered (stand-in reviewer)' });
+  keptBatches.add(batch);
+  return true;
 }
 const statusOf = async (packageId) => (await call('person', 'GET', `/api/v1/packages/${packageId}`)).status;
 
@@ -554,7 +577,9 @@ try {
     first = await oneCase(fresh, 'first', field);
     if (first.decided.findings < 1) throw new Error('the case went through without a review decision');
     return `signed in to "${ENTITY_NAME}"; processing storage set; COMPLETED after ${first.decided.findings} finding(s) decided in review`
-      + `${first.decided.approved ? ' and the final approval' : ''}; ${first.delivered} delivered file(s), no redacted value in them`;
+      + `${first.decided.approved ? ' and the final approval' : ''}`
+      + `${first.decided.fieldChecks ? `; case-field check held ${first.decided.fieldChecks}x, kept as entered` : ''}`
+      + `; ${first.delivered} delivered file(s), no redacted value in them`;
   });
 
   await step('5. Stop and start again', async () => {
