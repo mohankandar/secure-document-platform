@@ -284,16 +284,6 @@ export interface DocumentUploadResult {
   status: string;
 }
 
-export interface ReviewTaskResult {
-  reviewTaskId: string;
-  tenantId?: string;
-  packageId: string;
-  status: string;
-  assignedTo?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AccessRequestResult {
   id: string;
   tenantId: string;

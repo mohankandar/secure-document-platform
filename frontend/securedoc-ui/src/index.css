@@ -60,27 +60,6 @@ input, select, textarea {
   width: 100%;
 }
 
-/* Unit 19 — focused Manual Review workbench */
-
-.review-queue {
-  padding: 0.8rem;
-  max-height: calc(100vh - 150px);
-  overflow: auto;
-}
-
-.review-preview {
-  min-width: 0;
-  padding: 1rem;
-}
-
-@media (max-width: 768px) {
-
-  .review-queue {
-    grid-column: 1;
-    max-height: none;
-  }
-}
-
 /* Unit 23 — shared modern operational dashboard + compact V1 reporting */
 :root {
   --surface: var(--ui-inverse);
@@ -105,9 +84,6 @@ input, select, textarea {
 .auth-card { width: min(440px, 100%); background: var(--ui-inverse); border: 1px solid var(--ui-border); border-radius: 14px; padding: 2rem; box-shadow: 0 10px 30px rgba(28,39,49,.08); }
 .auth-card h1 { margin-top: 0; }
 
-/* Support Console / Technical Incident Search & Triage */
-button.small { padding: .35rem .55rem; font-size: var(--type-sm); }
-
 /* =========================================================
    UI/UX Modernization R1 — Design System / Responsive Shell
    ========================================================= */
@@ -121,13 +97,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 input, select, textarea { border-color: var(--ui-border-strong); }
 
-/* Tablet / laptop */
-@media (max-width: 1200px) {
-  :root { --ui-sidebar-width: 232px; }
-}
-
-/* iPad portrait / compact tablet: deliberate drawer + adaptive records */
-
 @media (max-width: 640px) {
   table { font-size: var(--type-sm); }
 }
@@ -140,11 +109,6 @@ input, select, textarea { border-color: var(--ui-border-strong); }
    Desktop-first density only: workflows, authorization, routes and responsive behavior are unchanged. */
 @media (min-width: 900px) {
   :root { --ui-touch: 40px; }
-}
-
-/* LV Density R2 — narrower desktop navigation rail; labels and touch targets remain readable. */
-@media (min-width: 1200px) {
-  :root { --ui-sidebar-width: 240px; }
 }
 
 /* =========================================================
@@ -165,40 +129,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 2px;
 }
 
-/* Sticky submit actions must never obscure upload content. */
-
 @media (prefers-reduced-motion: reduce) {
   button, a { scroll-behavior: auto; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
-}
-
-/* Shell refinement: product lockup and account area should feel deliberate,
-   while preserving the frozen navigation/component architecture. */
-@media (min-width: 1200px) {
-  :root { --ui-sidebar-width: 236px; }
-}
-
-/* LexaVault Market-Ready Visual Design R1B — Manual Review hero workbench */
-@media (min-width: 1200px) {
-
-  .review-queue,
-  .review-preview {
-    border-radius: 10px;
-    box-shadow: none;
-  }
-
-  .review-queue {
-    padding: 0;
-    max-height: calc(100vh - 152px);
-    border-color: var(--ui-border-soft);
-    background: var(--ui-surface-subtle);
-  }
-
-  .review-preview {
-    padding: 0;
-    overflow: hidden;
-    border-color: var(--ui-border-strong);
-    background: var(--ui-inverse);
-  }
 }
 
 /* Form finishing: clearer invalid/disabled states while retaining canonical fields. */
@@ -213,39 +145,5 @@ button:disabled {
   input,
   select,
   textarea { min-height: var(--ui-touch); }
-  .review-preview { min-width: 0; }
 }
 
-/* iPad portrait: the shell becomes a drawer and dense workbenches become stacked workflows. */
-@media (max-width: 900px) {
-  .review-queue { max-height: 280px; }
-}
-/* At 1024px keep Manual Review document-first, but surface decisions in the existing
-   sticky compact action bar instead of shrinking the PDF into a three-column layout. */
-@media (min-width: 900px) and (max-width: 1024px) {
-}
-
-/* LexaVault Market-Ready Visual Design R1D4 — final tablet shell/workbench corrections. */
-@media (max-width: 900px) {
-}
-
-@media (min-width: 900px) and (max-width: 1024px) {
-}
-
-/* At tablet widths show the operational states that require attention before a completed/exported count. */
-@media (max-width: 1024px) {
-}
-
-@media (max-width: 900px) {
-
-  /* Keep the compact queue scrollable without exposing a stray scrollbar thumb/separator. */
-  .review-queue { scrollbar-width: none; }
-  .review-queue::-webkit-scrollbar { display: none; }
-}
-/* Keep desktop presentation unchanged; tighten the shared page anatomy only on constrained
-   desktop/tablet widths so title/actions hand off to operational content sooner. */
-@media (min-width: 640px) and (max-width: 1024px) {
-}
-
-@media (max-width: 900px) and (min-width: 640px) {
-}

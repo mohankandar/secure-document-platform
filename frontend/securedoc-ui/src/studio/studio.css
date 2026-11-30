@@ -109,7 +109,6 @@
 }
 .cf-acct-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .cf-acct-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cf-acct-entity { font-size: 12px; color: var(--cf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .cf-acct-panel {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 320px; max-height: calc(100vh - 80px); overflow-y: auto;
@@ -123,7 +122,6 @@
 .cf-acct-person-id, .cf-acct-person-roles { font-size: 12px; color: var(--cf-muted); overflow-wrap: anywhere; }
 .cf-acct-section { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px solid var(--cf-line); }
 .cf-acct-label { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cf-muted); }
-.cf-acct-plain { margin: 0; padding: 6px 8px 6px 32px; font-size: 13px; color: var(--cf-ink); }
 .cf-acct-note { margin: 0; padding: 6px 8px; grid-column: 1 / -1; padding: 0 12px 10px 64px; font-size: 12px; color: var(--cf-muted); }
 .cf-acct-row { display: flex; gap: 2px; }
 .cf-acct-item {
@@ -267,11 +265,8 @@
 
 /* Section heading (canvas .gh): bold title, plain count, muted note; 18 px above, 8 px below. */
 .cf-group { margin-bottom: 18px; }
-.cf-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; line-height: normal; }
-.cf-group-head h2 { font-size: 14px; font-weight: 600; }
 .cf-group-count { font-size: 14px; color: var(--cf-ink); }
 .cf-group-note { font-size: 13px; color: var(--cf-muted); }
-.cf-group[data-group='you'] .cf-group-head h2 { background: var(--cf-mark); color: var(--cf-mark-ink); padding: 0 5px; border-radius: 2px; }
 
 .cf-cases { background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); overflow: hidden; }
 .cf-cases li + li { border-top: 1px solid var(--cf-line); }

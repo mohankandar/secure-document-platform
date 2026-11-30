@@ -105,13 +105,13 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-067](#cl-067) | DEAD | NOT CALLED (main) | `ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks **(fixed in 0143)** | 05 |
 | [CL-068](#cl-068) | DEAD | NOT CALLED | Value-object methods `FileName.extension/baseName`, `MimeType.png/jpeg/type/subtype` (`MimeType.plainText` tests only) **(removed in 0143)** | 15 #6 |
 | [CL-069](#cl-069) | DEAD | NOT CALLED | Benchmark dead bits: `PageSpec.isRaster`, `VisionClient.promptTemplate()`, `VisionClient(Ollama)` constructor, empty dummy `Text` (`promptSha256`/`prompt(...)` test-only) **(removed in 0143)** | 15 #7 |
-| [CL-070](#cl-070) | DEAD | NOT CALLED | `integration-reference/case-file/**` (46-50 files, old prototype copy, cannot build) | 08 #11, 15 #1 |
+| [CL-070](#cl-070) | DEAD | NOT CALLED | `integration-reference/case-file/**` (46-50 files, old prototype copy, cannot build) **(removed in 0143)** | 08 #11, 15 #1 |
 | [CL-071](#cl-071) | TEST_ONLY | NOT CALLED | Frontend cases screens: `caseRules.ts` `rowAction`, `nextStepText`, `RowAction`, `CAPS`; `words.ts` `NEXT_STEP`, `findingsToReview`, `ACTION_WORDS.review/approve/retry`; `exportRules.ts` `exportNextStep`, `destinationCodeLine`; `data.ts` `CASE_TILES` | 13a, IR (checked) |
 | [CL-072](#cl-072) | DOES_NOTHING | DOES NOTHING | `CASE_GROUPS.stopped/delivered`, `WAITING_WORDS.nav`, `CONFIRM_COPY[*].confirm` | 13a |
-| [CL-073](#cl-073) | DEAD | NOT CALLED | Scan Bridge client `getSession`, `listDeliveryItems`, `retryDelivery` (and direct `getConfiguration`) | 13a, IR (checked) |
-| [CL-074](#cl-074) | DEAD | NOT CALLED | Client methods `triggerProcessing`, review-task methods (`createReviewTask` ... `updateFindingBoundingBox`) | 13a, 13b #1 |
+| [CL-073](#cl-073) | DEAD | NOT CALLED | Scan Bridge client `getSession`, `listDeliveryItems`, `retryDelivery` (and direct `getConfiguration`) **(removed in 0143)** | 13a, IR (checked) |
+| [CL-074](#cl-074) | DEAD | NOT CALLED | Client methods `triggerProcessing`, review-task methods (`createReviewTask` ... `updateFindingBoundingBox`) **(removed in 0143)** | 13a, 13b #1 |
 | [CL-075](#cl-075) | TEST_ONLY | NOT CALLED | Frontend helpers `canAccessSurface`/`hasCapability` (tests only), `getCurrentCapabilities`, `hasCurrentCapability`, `clearSelectedOidcTenant`, `browserTimeZone` | 13b #3, IR (checked) |
-| [CL-076](#cl-076) | DEAD | NOT CALLED | Dead CSS: `.cf-group-head`, `index.css` `.review-queue`/`.review-preview`/`button.small`/`--ui-sidebar-width`/empty media blocks, admin.css `cf-ad-*` unused classes, `cf-acct-entity`, `cf-acct-plain` | 13a, 13b #5 |
+| [CL-076](#cl-076) | DEAD | NOT CALLED | Dead CSS: `.cf-group-head`, `index.css` `.review-queue`/`.review-preview`/`button.small`/`--ui-sidebar-width`/empty media blocks, admin.css `cf-ad-*` unused classes, `cf-acct-entity`, `cf-acct-plain` **(removed in 0143)** | 13a, 13b #5 |
 | [CL-077](#cl-077) | UNKNOWN | NOT CALLED | `scripts/test-lexavault-export-e2e.sh` (never runs the install steps; no caller) | 14 #3 |
 | [CL-078](#cl-078) | UNKNOWN | NOT CALLED | `Invoke-LexaVault-FinalReleasePreflight.ps1` (always fails: 76 change sets expected, 140 exist) | 14 #4 |
 | [CL-079](#cl-079) | UNKNOWN | NOT CALLED | Performance R1-R3 scripts (9 files incl. `Start-LexaVault-PerformanceCluster.ps1`) | 14 #5 |
@@ -155,7 +155,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-117](#cl-117) | SUPERSEDED | DOES NOTHING | "AI fills in" / `extractable` switch and column for case fields | 08 #3, 13b #4 |
 | [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (`AiRuntimeProperties` fallback `qwen2.5:7b`, `application-local-qwen.yml`, `local-qwen` profile, performance/mock/preflight scripts, docs naming `qwen3.5:4b`) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
 | [CL-119](#cl-119) | SUPERSEDED | OUT OF DATE | `demo-okta` provider id and "Northwind" fake company names | 09 (demo-okta), 15 #10 |
-| [CL-120](#cl-120) | SUPERSEDED | OUT OF DATE | `<title>SecureDoc Platform</title>` and `index.css:139` comment naming another company | 13b #6 |
+| [CL-120](#cl-120) | SUPERSEDED | OUT OF DATE | `<title>SecureDoc Platform</title>` and `index.css:108` comment naming another company | 13b #6 |
 | [CL-121](#cl-121) | SUPERSEDED | OUT OF DATE | Test fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" | 13b #6 |
 | [CL-122](#cl-122) | SUPERSEDED (CHANGE, NOT DELETE) | OUT OF DATE | `SHOW_REJECTED_ROWS = false` and its comment "until rejecting a case exists" | 11 |
 | CL-123 | removed | | removed: see LV-206 (REGISTER.md) | 06 |
@@ -700,8 +700,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:917`, `frontend/securedoc-ui/src/api/client.ts:933`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:917`, `client.ts:933`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:912`, `frontend/securedoc-ui/src/api/client.ts:928`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:912`, `client.ts:928`).
 
 ### CL-067
 
@@ -731,6 +731,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `integration-reference/case-file/**` (46-50 files, old prototype copy, cannot build)
 - Label: DEAD (map kind: NOT CALLED). Sources: 08 #11, 15 #1.
+- **Status 2026-11-30:** Removed in 0143 (owner's round-6 task): the whole `integration-reference/case-file/` folder. `integration-reference/FUNCTIONAL_GAPS.md` stays as history and says so.
 - Evidence: Not built; 50 missing imports (map 15). "Kept as history" (`integration-reference/FUNCTIONAL_GAPS.md:3`). Owner to say whether the history stays; it also holds Northwind demo assets.
 - Review 2026-11-29: kept DEAD. `git grep -n 'integration-reference' -- . ':!integration-reference' ':!docs'` -> none; not in any pom, workflow or script. Owner to say whether the history stays.
 
@@ -752,14 +753,16 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Scan Bridge client `getSession`, `listDeliveryItems`, `retryDelivery` (and direct `getConfiguration`)
 - Label: DEAD (map kind: NOT CALLED). Sources: 13a, IR (checked).
-- Evidence: `frontend/securedoc-ui/src/api/scanBridgeClient.ts:208-220`; definitions only.
-- Review 2026-11-29: kept DEAD. `git grep -nE 'getSession|listDeliveryItems|retryDelivery' -- frontend` -> definitions only (`scanBridgeClient.ts:216-220`).
+- **Status 2026-11-30:** Removed in 0143: `getSession`, `listDeliveryItems`, `retryDelivery`, the `getConfiguration` member and the then unused `ScannerDeliveryItem` type (`refreshConfigurationToken` stays; the token retry uses it).
+- Evidence: `frontend/securedoc-ui/src/api/scanBridgeClient.ts:187-195`; definitions only.
+- Review 2026-11-29: kept DEAD. `git grep -nE 'getSession|listDeliveryItems|retryDelivery' -- frontend` -> definitions only (`scanBridgeClient.ts:194-195`).
 
 ### CL-074
 
 - Candidate: Client methods `triggerProcessing`, review-task methods (`createReviewTask` ... `updateFindingBoundingBox`)
 - Label: DEAD (map kind: NOT CALLED). Sources: 13a, 13b #1.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:871`, `frontend/securedoc-ui/src/api/client.ts:1009-1059` (also `docs/work/0117-report.md:45`). Go with the old review API.
+- **Status 2026-11-30:** Removed in 0143: `triggerProcessing` and all seven legacy review methods (create/assign/start/complete task, confirm, dismiss, bounding box) with the then unused `ReviewTaskResult` type. The backend endpoints stay (CL-157, UNKNOWN; its "frontend client methods" part is done).
+- Evidence: `frontend/securedoc-ui/src/api/client.ts`, `frontend/securedoc-ui/src/api/client.ts` (also `docs/work/0117-report.md:45`). Go with the old review API. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE 'triggerProcessing|createReviewTask|updateFindingBoundingBox' -- frontend` -> definitions only.
 
 ### CL-075
@@ -773,6 +776,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Dead CSS: `.cf-group-head`, `index.css` `.review-queue`/`.review-preview`/`button.small`/`--ui-sidebar-width`/empty media blocks, admin.css `cf-ad-*` unused classes, `cf-acct-entity`, `cf-acct-plain`
 - Label: DEAD (map kind: NOT CALLED). Sources: 13a, 13b #5.
+- **Status 2026-11-30:** Removed in 0143: every listed class and rule, the three `index.css` overrides of `--ui-sidebar-width` (read nowhere; the `tokens.css` definition stays) and the empty `@media` blocks.
 - Evidence: No `.ts/.tsx` contains the names (`git grep -n cf-group-head frontend/securedoc-ui/src -- '*.tsx'` -> none); unsure only if names are built dynamically.
 - Review 2026-11-29: kept DEAD. `git grep -nE 'cf-group-head|cf-acct-entity|cf-acct-plain|review-queue|review-preview' -- src ':!*.css'` -> only SWR cache keys `'review-queue'`/`'review-preview'` (not classes); no template-built `cf-ad-`/`cf-acct-` class names.
 
@@ -960,7 +964,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `PackageLifecycle.extendTechnicalHold`, `apiClient.extendTechnicalHold`
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:286-291`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:137-143`); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:825`. Kept "so a caller gets a clear refusal"; with owner Q2 19:18 (no automatic deletion) the hold concept itself changes. REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:286-291`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:137-143`); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:824`. Kept "so a caller gets a clear refusal"; with owner Q2 19:18 (no automatic deletion) the hold concept itself changes. REST endpoint: check no outside caller.
 
 ### CL-107
 
@@ -1044,7 +1048,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 ### CL-120
 
-- Candidate: `<title>SecureDoc Platform</title>` and `index.css:139` comment naming another company
+- Candidate: `<title>SecureDoc Platform</title>` and `index.css:108` comment naming another company
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 13b #6.
 - Evidence: `frontend/securedoc-ui/index.html:6`. Owner Q4 19:29-19:34: visible name from one setting; other companies' names removed.
 
@@ -1190,13 +1194,13 @@ removed: see LV-206
 
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-6`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-53`, `frontend/securedoc-ui/src/studio/data.ts:118-122`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:703-706`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-6`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-53`, `frontend/securedoc-ui/src/studio/data.ts:118-122`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:702-705`.
 
 ### CL-145
 
 - Candidate: Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:193`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:597`, `frontend/securedoc-ui/src/api/client.ts:1104`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
+- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:193`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:596`, `frontend/securedoc-ui/src/api/client.ts:1047`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
 
 ### CL-146
 
@@ -1268,7 +1272,7 @@ removed: see LV-206
 
 - Candidate: Old review-task API: `ReviewController`, `FindingReviewController`, `ReviewWorkflowService`, `FindingReviewService`, seven commands, seven use cases, `ReviewTask*` domain/persistence, events, beans, frontend client methods, table `review_tasks`, LV-REV-005
 - Label: UNKNOWN (map kind: NOT CALLED (screens)). Sources: 05, 01 orchestration, 13b #1, 12.
-- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts:1009-1059` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1090-1111`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`.
+- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1090-1111`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
 
 ### CL-158
 
@@ -1304,7 +1308,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:875-877` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:870-872` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
 
 ### CL-164
 
@@ -1406,7 +1410,7 @@ removed: see LV-206
 
 - Candidate: `getOperationalReports` accepts an old `{source,outcome}` shape no caller sends
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13b #7.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:316`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:315`.
 
 ### CL-181
 

@@ -154,20 +154,20 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 
 | Endpoint / screen | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET `/api/v1/business-admin/configuration` | `BusinessAdminController.java:56` | Full admin configuration | `ui/api/client.ts:237`, `shared.tsx:15` | IN USE |
-| PUT `/api/v1/business-admin/identifiers` | `BusinessAdminController.java:63` | Save case fields + "printed" flags | `client.ts:241`, `FieldsArea.tsx:290` | IN USE |
-| PUT `/api/v1/business-admin/dashboard-columns` | `BusinessAdminController.java:90` | Columns on Cases | `client.ts:248`, `FieldsArea.tsx:304` | IN USE |
-| PUT `/api/v1/business-admin/sensitive-data-policy` | `BusinessAdminController.java:107` | Sensitive data policy | `client.ts:258`, `PolicyArea.tsx:83` | IN USE |
-| PUT `/api/v1/business-admin/lifecycle-policy` | `BusinessAdminController.java:140` | Keeping and deleting | `client.ts:271`, `PolicyArea.tsx:375` | IN USE |
-| PUT `/api/v1/business-admin/reporting-configuration` | `BusinessAdminController.java:152` | Report targets | `client.ts:278`, `PolicyArea.tsx:526` | IN USE |
-| GET `/api/v1/business-admin/sensitive-data-policy/estimate` | `PolicyEstimateController.java:35` | Preview counts | `client.ts:267` | IN USE |
-| GET `/api/v1/intake/identifier-definitions` | `IntakeConfigurationController.java:24` | Field list for New case (DOCUMENT_INTAKE) | `client.ts:230`, `ui/studio/data.ts:239-240` | IN USE |
-| GET `/api/v1/case-field-checks/held` | `CaseFieldCheckController.java:81` | Held cases of the entity | `client.ts:442`, `data.ts:364-368` (every 10 s) | IN USE |
-| GET `/api/v1/packages/{id}/case-field-check` | `CaseFieldCheckController.java:89` | Check view (re-run in memory) | `client.ts:447`, `data.ts:371-376`, `Review.tsx:594` | IN USE |
-| POST `/api/v1/packages/{id}/case-field-check/decision` | `CaseFieldCheckController.java:106` | Save / Keep / move | `client.ts:451`, `FieldCheck.tsx:40` | IN USE |
-| GET `/api/v1/packages/{id}/case-field-check/page` | `CaseFieldCheckController.java:141` | Redacted page image | `client.ts:456`, `FieldCheck.tsx:147-148` | IN USE |
-| GET `/api/v1/branding/current` | `BrandingController.java:31` | Effective branding (open endpoint) | `client.ts:203`, `BrandingContext.tsx:33` | IN USE |
-| GET/PUT/DELETE `/api/v1/platform/branding…` | `BrandingController.java:37-81` | Platform branding admin | `client.ts:207-223`, `BrandingSection.tsx:148-187` | IN USE |
+| GET `/api/v1/business-admin/configuration` | `BusinessAdminController.java:56` | Full admin configuration | `ui/api/client.ts:236`, `shared.tsx:15` | IN USE |
+| PUT `/api/v1/business-admin/identifiers` | `BusinessAdminController.java:63` | Save case fields + "printed" flags | `client.ts:240`, `FieldsArea.tsx:290` | IN USE |
+| PUT `/api/v1/business-admin/dashboard-columns` | `BusinessAdminController.java:90` | Columns on Cases | `client.ts:247`, `FieldsArea.tsx:304` | IN USE |
+| PUT `/api/v1/business-admin/sensitive-data-policy` | `BusinessAdminController.java:107` | Sensitive data policy | `client.ts:257`, `PolicyArea.tsx:83` | IN USE |
+| PUT `/api/v1/business-admin/lifecycle-policy` | `BusinessAdminController.java:140` | Keeping and deleting | `client.ts:270`, `PolicyArea.tsx:375` | IN USE |
+| PUT `/api/v1/business-admin/reporting-configuration` | `BusinessAdminController.java:152` | Report targets | `client.ts:277`, `PolicyArea.tsx:526` | IN USE |
+| GET `/api/v1/business-admin/sensitive-data-policy/estimate` | `PolicyEstimateController.java:35` | Preview counts | `client.ts:266` | IN USE |
+| GET `/api/v1/intake/identifier-definitions` | `IntakeConfigurationController.java:24` | Field list for New case (DOCUMENT_INTAKE) | `client.ts:229`, `ui/studio/data.ts:239-240` | IN USE |
+| GET `/api/v1/case-field-checks/held` | `CaseFieldCheckController.java:81` | Held cases of the entity | `client.ts:441`, `data.ts:364-368` (every 10 s) | IN USE |
+| GET `/api/v1/packages/{id}/case-field-check` | `CaseFieldCheckController.java:89` | Check view (re-run in memory) | `client.ts:446`, `data.ts:371-376`, `Review.tsx:594` | IN USE |
+| POST `/api/v1/packages/{id}/case-field-check/decision` | `CaseFieldCheckController.java:106` | Save / Keep / move | `client.ts:450`, `FieldCheck.tsx:40` | IN USE |
+| GET `/api/v1/packages/{id}/case-field-check/page` | `CaseFieldCheckController.java:141` | Redacted page image | `client.ts:455`, `FieldCheck.tsx:147-148` | IN USE |
+| GET `/api/v1/branding/current` | `BrandingController.java:31` | Effective branding (open endpoint) | `client.ts:202`, `BrandingContext.tsx:33` | IN USE |
+| GET/PUT/DELETE `/api/v1/platform/branding…` | `BrandingController.java:37-81` | Platform branding admin | `client.ts:206-222`, `BrandingSection.tsx:148-187` | IN USE |
 | Gate (no endpoint) | `CaseFieldCheckService.mayGoOn` `:72` | Check before export | `TriggerPackageProcessingService.java:230` | IN USE |
 | Screen Admin › Case fields | `ui/studio/admin/FieldsArea.tsx:270-324` | Case fields + Columns on Cases cards | Admin | IN USE |
 | Screen Admin › Policy | `ui/studio/admin/PolicyArea.tsx:571-587` | Sensitive data, Keeping and deleting, Report targets (+ export retention, Cases page cards: other areas) | Admin | IN USE |
@@ -236,7 +236,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 8. **`docs/install/CASE_FIELDS.md:4`** says platform-fields `1.1.0`; `backend/pom.xml:30` has `platform.version` `1.3.0` (and its own comment `:28` still says v1.1.0) — OUT OF DATE docs.
 9. **Dead regex in the field editor** — `FieldsArea.tsx:188` lets an issue starting "Choose exactly one Primary" through, but `identifierIssue` says "Choose exactly one main ID." (`:54`); the exception never applies — OUT OF DATE.
 10. **Client copy of the sensitive-name rule** — `FieldsArea.tsx:41` DUPLICATE of platform `FieldSpec.suggestsSensitive` (`CaseFieldSettings.java:298`); can disagree.
-11. **`integration-reference/case-file/`** (46 files, e.g. `src/studio/admin/BrandingSection.tsx`, `PolicyArea.tsx`) — old prototype copy, "Kept as history" (`integration-reference/FUNCTIONAL_GAPS.md:3`); not built. Candidate for the 0117 clean-up (owner decision: old screens removed). Unsure whether the owner wants the history kept.
+11. **`integration-reference/case-file/`** (46 files, e.g. `src/studio/admin/BrandingSection.tsx`, `PolicyArea.tsx`) — old prototype copy, "Kept as history" (`integration-reference/FUNCTIONAL_GAPS.md:3`); not built. Candidate for the 0117 clean-up (owner decision: old screens removed). Unsure whether the owner wants the history kept. **Removed in 0143.**
 
 ## Suspect bugs, gaps and risks
 

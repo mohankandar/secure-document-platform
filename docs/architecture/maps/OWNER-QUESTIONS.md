@@ -39,7 +39,7 @@ These are decisions only the owner can make. They came out of the code maps. Eac
    - "SecureDoc Platform" as the browser tab title.
    - Outside product names on screens: the Microsoft 365 / Exchange mail option, and PostgreSQL, Tesseract, Ollama and vLLM.
    - Keycloak in the CI and dev scripts.
-   - A code comment that names another company (`index.css:139`).
+   - A code comment that names another company (`index.css:108`).
    - `demo-okta` in `install/demo/signin-demo.json`.
    - "Northwind" used as a fake company name in test data.
 

@@ -19,7 +19,6 @@ import type {
   WatchedFolderSettings,
   PackageStatusResult,
   DocumentUploadResult,
-  ReviewTaskResult,
   AuditRecordResult,
   ApiError,
   FocusedReviewQueue,
@@ -868,10 +867,6 @@ class ApiClient {
     return this.request(`/packages/${packageId}/submit`, { method: 'POST' });
   }
 
-  async triggerProcessing(packageId: string): Promise<PackageStatusResult> {
-    return this.request(`/packages/${packageId}/process`, { method: 'POST' });
-  }
-
   async finalizePackage(packageId: string): Promise<PackageStatusResult> {
     return this.request(`/packages/${packageId}/finalize`, { method: 'POST' });
   }
@@ -1003,58 +998,6 @@ class ApiClient {
     return this.request(`/packages/${packageId}/manual-fallback/submit`, {
       method: 'POST',
       body: JSON.stringify({ reviewAttested }),
-    });
-  }
-
-  // --- Legacy review endpoints (not used by the V1 workbench) ---
-
-  async createReviewTask(packageId: string): Promise<ReviewTaskResult> {
-    return this.request('/review-tasks', {
-      method: 'POST',
-      body: JSON.stringify({ packageId }),
-    });
-  }
-
-  async assignReviewTask(taskId: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/assign`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-  }
-
-  async startReviewTask(taskId: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/start`, { method: 'POST' });
-  }
-
-  async completeReviewTask(taskId: string, comment?: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/complete`, {
-      method: 'POST',
-      body: JSON.stringify({ comment: comment || '' }),
-    });
-  }
-
-  async confirmFinding(findingId: string, reviewTaskId: string, reason?: string): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/confirm`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, reason: reason || '' }),
-    });
-  }
-
-  async dismissFinding(findingId: string, reviewTaskId: string, reason?: string): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/dismiss`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, reason: reason || '' }),
-    });
-  }
-
-  async updateFindingBoundingBox(
-    findingId: string,
-    reviewTaskId: string,
-    box: { left: number; top: number; width: number; height: number }
-  ): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/bounding-box`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, ...box }),
     });
   }
 

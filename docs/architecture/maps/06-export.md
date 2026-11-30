@@ -108,7 +108,7 @@ TO BUILD: undelivered alerts grouped per problem (one immediate alert per proble
 - **Field mapping per case** — only fields the case holds or the profile requires; send-all adds the entity's other fields under their own key (`mapping` :225-245). IN USE. Test: `onlyTheMappedFieldsGoOutUnderTheDestinationsNamesAndAMissingOneIsLeftOut`.
 - **Sign-in types** — NONE, BASIC, API_KEY (header from profile or `X-API-Key`), JWT (fixed bearer), OAuth2 client credentials (+audience, Basic client auth); MTLS refused (`signIn` :275-292). IN USE. Test: `signInFailuresAreLvDlv005AndASecretIsNeverRepeated`, `aRefusedTokenIsFetchedAgainOnceThenItIsLvDlv005` (one new token on a 401, `ProfileDestinationDeliveryAdapter.java:323-327`).
 - **Timeout from connection, test mode CHECK_ONLY** — `DestinationProfiles.java:208-216`. IN USE. Test: `theHealthCheckSendsNoDocumentEvenWhenTheProfilesTestWould`.
-- **Template / profile names listed for IT** — `GET /integrations/destination-profiles` → `DestinationProfiles.list` :100-121 (names, fields with `*` = required, problems as codes). IN USE (`frontend/securedoc-ui/src/api/client.ts:380`).
+- **Template / profile names listed for IT** — `GET /integrations/destination-profiles` → `DestinationProfiles.list` :100-121 (names, fields with `*` = required, problems as codes). IN USE (`frontend/securedoc-ui/src/api/client.ts:379`).
 - **"Nothing twice" (idempotent delivery)** — fixed ids (`sub-<uuid>`, `doc-<uuid>` from `DeliverySubmission.create`, `dom/delivery/DeliverySubmission.java:67-77`), documents sorted by source id (`ProfileDestinationDeliveryAdapter.java:202`), progress saved after each call (`DeliveryProgress`, `inf/delivery/DeliveryProgress.java:17-61`); progress keyed by connection id + address hash + profile name (:189-192); progress of another key, unreadable progress, or a delivery an older release began → LV-DLV-016 `DELIVERY_OF_AN_EARLIER_SETUP` (:174-177, :440-443). Task 0087. IN USE. Test: `theNextAttemptGoesOnAfterTheLastDocumentThatWasAcknowledged`, `aLostAnswerIsRepeatedWithTheSameIdsAndStoredOnce`, `aDeliveryHalfDoneByAnEarlierReleaseStopsClosed`, `progressOfAnotherAddressOrAnUnreadableOneIsNeverUsed`; DestinationProfilesMigrationPostgresTest.
 - **Sensitivity level never dropped silently** — case level above STANDARD with no place in the profile → refused (LV-DLV-003) unless "on each document"; a document level the profile can't carry → refused (`ProfileDestinationDeliveryAdapter.java:236-251`); a destination refusal code IT listed → `DELIVERY_SENSITIVITY_REFUSED` (LV-DLV-003) else LV-DLV-004 (:412-416; `DestinationSettings.refusesLevel` :103-107). Task 0021/0022. IN USE. Test: `aCaseLevelTheProfileHasNoPlaceForIsRefusedOrGoesOnEveryDocumentAsItChose`, `aRefusedLevelIsLvDlv003WhenTheCodeIsOneItListedAndAnotherRefusalIsLvDlv004`.
 - **Outcome → LV code** — BUSY → DLV-002 rate-limited; OUTAGE → DLV-002; CANT_CONNECT → DLV-001; SIGN_IN_FAILED → DLV-005; REFUSED → DLV-003/004; NOT_CONFIGURED → DLV-005 (secret) or DLV-006; UNCLEAR etc. → DLV-007; not every document confirmed → DLV-008 (`ProfileDestinationDeliveryAdapter.java:296-299, 401-423`). IN USE. Test: ProfileDestinationDeliveryTest (busy/outage/nobody-there/conflict/checksum tests).
@@ -150,8 +150,8 @@ TO BUILD: undelivered alerts grouped per problem (one immediate alert per proble
 - **"Answering but failing" backup pause** — ≥3 different cases failing within 10 min (`ExportJobService.java:950-956`; `countRecentlyFailingCases`). IN USE. Test: ExportFollowupsTest (2 tests).
 - **Network alert ("LexaVault can't reach its destinations")** — one row per tenant, raised/cleared by the caller that changed it; an incident on raise; clears when any check passes, then network-waiting jobs due (`ExportJobService.java:928-947, 1013-1021`; `inf/pipeline/JdbcExportReachabilityAlertRepository.java:24-95`). Tasks 0028, 0036. IN USE. Test: ExportFollowupsTest (alert tests), JdbcExportFollowupsPostgresTest.
 - **429 slow-down** — `RetryAfter.parse` (seconds or HTTP date, capped 1 h, `inf/delivery/RetryAfter.java:22-37`); worker reduction never below 1 (`ExportDestinationStatus.workerLimit`, `dom/pipeline/ExportDestinationStatus.java:54-56`). Task 0028. IN USE. Test: ExportFollowupsTest (two 429 tests), JdbcExportFollowupsPostgresTest.
-- **Send again (resend)** — one attempt now; failure → NEEDS_IT DLV-015; a 429 or a down destination waits and stays a resend (`ExportJobService.java:310-332, 805-812`). Capability EXPORT_RESEND (Processor and Supervisor). IN USE (`client.ts:737`). Test: ExportJobServiceTest `resendOfSeveralJobs…`, ExportFollowupsTest `aResendThatMeetsAPausedDestinationWaitsAsAResend…`, ExportResendAuthorizationTest.
-- **Resend all for one destination** — `ExportJobService.java:338-356`, `jobs.resendAll`. IN USE (`client.ts:741`). Test: ExportFollowupsTest, JdbcExportFollowupsPostgresTest.
+- **Send again (resend)** — one attempt now; failure → NEEDS_IT DLV-015; a 429 or a down destination waits and stays a resend (`ExportJobService.java:310-332, 805-812`). Capability EXPORT_RESEND (Processor and Supervisor). IN USE (`client.ts:736`). Test: ExportJobServiceTest `resendOfSeveralJobs…`, ExportFollowupsTest `aResendThatMeetsAPausedDestinationWaitsAsAResend…`, ExportResendAuthorizationTest.
+- **Resend all for one destination** — `ExportJobService.java:338-356`, `jobs.resendAll`. IN USE (`client.ts:740`). Test: ExportFollowupsTest, JdbcExportFollowupsPostgresTest.
 - **Grouped IT alerts** — one incident + one notification per destination+code (`toItQueue` :1028-1055); retry group (:400-417). Task 0028/0036. IN USE. Test: ExportFollowupsTest `needsItJobsOfOneDestinationAndCodeFormOneGroup…`, ExportScreensSupportTest `itGroupsListTheirCasesByCaseNumber`.
 - **IT retry resets attempts to 0** — `itRetry` :380. IN USE via retry-group; single-job endpoint is API only (see Screens). Test: ExportJobServiceTest `anItRetryPutsTheJobBackToReady…`.
 - **Destination code in `last_detail`** — `<reason>; destination=<code>` only when the code is safe and fits 80 chars (`ExportJobService.java:705-720`). Task 0030. IN USE. Test: ExportDestinationCodeTest (5).
@@ -177,32 +177,32 @@ All callers searched with `git grep` in `frontend/securedoc-ui/src` (`api/client
 
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET `/api/v1/integrations` | `IntegrationConnectionController.java:38` | list entity's connections (no secret, `secretConfigured` only) | `client.ts:351` (IntegrationsArea) | IN USE |
-| GET `/integrations/destination-profiles` | :46 | profile files | `client.ts:380` | IN USE |
+| GET `/api/v1/integrations` | `IntegrationConnectionController.java:38` | list entity's connections (no secret, `secretConfigured` only) | `client.ts:350` (IntegrationsArea) | IN USE |
+| GET `/integrations/destination-profiles` | :46 | profile files | `client.ts:379` | IN USE |
 | GET `/integrations/{id}` | :52 | one connection | no frontend call found (`git grep "/integrations/\${connectionId}\`)"`: only PUT/enable paths) | IN USE (API only) |
-| POST `/integrations` | :59 | create | `client.ts:355` | IN USE |
-| PUT `/integrations/{id}` | :69 | update (body `enabled` ignored, see Clean-up) | `client.ts:359` | IN USE |
-| POST `/integrations/{id}/enable` `/disable` | :80, :86 | switch | `client.ts:363` | IN USE |
-| POST `/integrations/test-draft?connectionId=` | :97 | test before save | `client.ts:386` | IN USE |
-| POST `/integrations/{id}/document-store/test-connection` | `DocumentStoreIntegrationController.java:29` (only when `delivery.type=document-store`) | saved document-store test | `client.ts:390` | IN USE |
-| POST `/integrations/{id}/derived/test-connection` | `api/routing/DerivedIntegrationController.java:20` | saved split-destination test | `client.ts:394` | IN USE |
-| GET/POST `/integrations/{id}/polling`, `/test-connection`, `/run-now` | `PollingIntegrationController.java:21,28,35` | polling status/test/run (intake area service) | `client.ts:367-375` | IN USE |
+| POST `/integrations` | :59 | create | `client.ts:354` | IN USE |
+| PUT `/integrations/{id}` | :69 | update (body `enabled` ignored, see Clean-up) | `client.ts:358` | IN USE |
+| POST `/integrations/{id}/enable` `/disable` | :80, :86 | switch | `client.ts:362` | IN USE |
+| POST `/integrations/test-draft?connectionId=` | :97 | test before save | `client.ts:385` | IN USE |
+| POST `/integrations/{id}/document-store/test-connection` | `DocumentStoreIntegrationController.java:29` (only when `delivery.type=document-store`) | saved document-store test | `client.ts:389` | IN USE |
+| POST `/integrations/{id}/derived/test-connection` | `api/routing/DerivedIntegrationController.java:20` | saved split-destination test | `client.ts:393` | IN USE |
+| GET/POST `/integrations/{id}/polling`, `/test-connection`, `/run-now` | `PollingIntegrationController.java:21,28,35` | polling status/test/run (intake area service) | `client.ts:366-374` | IN USE |
 | Job: polling scheduler | `api/integration/PollingScheduler.java:20` (every 60 s, `securedoc.intake.polling.scheduler-enabled`) | runs due polling sources | Spring | IN USE (intake area) |
-| GET/POST/PUT/DELETE `/business-admin/routing-rules[/{id}]`, GET `/destinations` | `api/routing/RoutingRuleController.java:25-34` (TENANT_INTEGRATION_MANAGE = IT admin) | rules CRUD | `client.ts:398-414` (`RoutingRules.tsx`, inside IntegrationsArea) | IN USE; OUT OF DATE path/ownership (see Clean-up) |
-| GET `/packages/{id}/derived-deliveries` | `DerivedDeliveryController.java:23` (PACKAGE_APPROVE_DELIVERY) | split deliveries of a case | `client.ts:427` (`data.ts:221`) | IN USE |
-| POST `/packages/{id}/derived-deliveries/{did}/send` | :25 | direct send now (not through the job) | `client.ts:467` (`CaseDrawer.tsx:514`) | IN USE |
-| GET `/derived-deliveries/attention` | :27 (TECHNICAL_EXCEPTION_VIEW) | RETRY_PENDING + ATTENTION_REQUIRED with case main ID | `client.ts:471` (`IntegrationsArea.tsx:140`) | IN USE |
-| POST `/derived-deliveries/{did}/technical-retry` | :29 (TECHNICAL_RETRY) | direct technical send | `client.ts:475` (`IntegrationsArea.tsx:490`) | IN USE |
-| GET `/export-jobs/waiting-for-you` | `ExportJobController.java:43` (EXPORT_RESEND) | grouped list | `client.ts:733` | IN USE |
-| POST `/export-jobs/resend` | :51 | Send again | `client.ts:737` | IN USE |
-| POST `/export-jobs/resend-all` | :60 | resend all of a destination | `client.ts:741` | IN USE |
-| GET `/packages/{id}/export-jobs` | :70 (DASHBOARD_ACCESS) | case export state + jobs + timings | `client.ts:745` | IN USE |
-| GET `/support/export-jobs/needs-it` | :80 | IT groups | `client.ts:749` | IN USE |
-| GET `/support/export-destinations`, `/alert` | :88, :95 | destination states, network alert | `client.ts:753,757` | IN USE |
+| GET/POST/PUT/DELETE `/business-admin/routing-rules[/{id}]`, GET `/destinations` | `api/routing/RoutingRuleController.java:25-34` (TENANT_INTEGRATION_MANAGE = IT admin) | rules CRUD | `client.ts:397-413` (`RoutingRules.tsx`, inside IntegrationsArea) | IN USE; OUT OF DATE path/ownership (see Clean-up) |
+| GET `/packages/{id}/derived-deliveries` | `DerivedDeliveryController.java:23` (PACKAGE_APPROVE_DELIVERY) | split deliveries of a case | `client.ts:426` (`data.ts:221`) | IN USE |
+| POST `/packages/{id}/derived-deliveries/{did}/send` | :25 | direct send now (not through the job) | `client.ts:466` (`CaseDrawer.tsx:514`) | IN USE |
+| GET `/derived-deliveries/attention` | :27 (TECHNICAL_EXCEPTION_VIEW) | RETRY_PENDING + ATTENTION_REQUIRED with case main ID | `client.ts:470` (`IntegrationsArea.tsx:140`) | IN USE |
+| POST `/derived-deliveries/{did}/technical-retry` | :29 (TECHNICAL_RETRY) | direct technical send | `client.ts:474` (`IntegrationsArea.tsx:490`) | IN USE |
+| GET `/export-jobs/waiting-for-you` | `ExportJobController.java:43` (EXPORT_RESEND) | grouped list | `client.ts:732` | IN USE |
+| POST `/export-jobs/resend` | :51 | Send again | `client.ts:736` | IN USE |
+| POST `/export-jobs/resend-all` | :60 | resend all of a destination | `client.ts:740` | IN USE |
+| GET `/packages/{id}/export-jobs` | :70 (DASHBOARD_ACCESS) | case export state + jobs + timings | `client.ts:744` | IN USE |
+| GET `/support/export-jobs/needs-it` | :80 | IT groups | `client.ts:748` | IN USE |
+| GET `/support/export-destinations`, `/alert` | :88, :95 | destination states, network alert | `client.ts:752,757` | IN USE |
 | POST `/support/export-jobs/retry` | :102 | IT retry of listed jobs | no caller in frontend/scripts/test-tools (searched `export-jobs/retry`: only docs/work/0027, 0028) | IN USE (API only; NOT CALLED from screens) |
-| POST `/support/export-jobs/retry-group` | :111 | retry one group | `client.ts:766` | IN USE |
-| POST `/support/export-destinations/{id}/working`, `/check` | :129, :147 | set working, check now | `client.ts:770,774` | IN USE |
-| GET/PUT `/business-admin/export-retention` | `api/pipeline/ExportRetentionController.java:37,44` (TENANT_POLICY_MANAGE) | per-destination hours | `client.ts:778,782` (`PolicyArea.tsx:405`) | IN USE |
+| POST `/support/export-jobs/retry-group` | :111 | retry one group | `client.ts:765` | IN USE |
+| POST `/support/export-destinations/{id}/working`, `/check` | :129, :147 | set working, check now | `client.ts:769,774` | IN USE |
+| GET/PUT `/business-admin/export-retention` | `api/pipeline/ExportRetentionController.java:37,44` (TENANT_POLICY_MANAGE) | per-destination hours | `client.ts:777,782` (`PolicyArea.tsx:405`) | IN USE |
 | Job: export workers | `api/processing/ExportJobWorkers.java:65-122` (poll 2 s, count by `ProcessingCapacity`) | claim/run EXPORT + SPLIT_EXPORT | Spring `@PostConstruct` | IN USE |
 | Job: export maintenance | `ExportJobWorkers.java:143-170` | expired claims, probes, alert checks, 429 workers back | timer | IN USE |
 | Job: delivery leftovers | `DeliveryLeftoverService.run` :38 | staging clean-up | `api/lifecycle/RetentionPurgeScheduler.java:33` | IN USE (local only) |

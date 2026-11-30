@@ -194,18 +194,18 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Screens, API endpoints and jobs
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1090` (Admin › Audit) | IN USE |
-| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1121` | IN USE |
-| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1116` | IN USE |
-| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1098` | IN USE |
+| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1033` (Admin › Audit) | IN USE |
+| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1064` | IN USE |
+| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1059` | IN USE |
+| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1041` | IN USE |
 | GET /api/v1/operations/dashboard | `API/controller/OperationsController.java:59` | old shared dashboard page | only `UI/studio/data.ts:257` (sensitive-value search); Cases list uses other endpoints (border) | IN USE (narrow) |
 | GET /api/v1/operations/reports | `OperationsController.java:101` | Overview JSON, REPORT_EXECUTIVE_VIEW | `UI/studio/reports/Reports.tsx:62` | IN USE |
-| GET /api/v1/operations/reports/export | `OperationsController.java:120` | old one-tab CSV | not called by `UI/`; only tests, `integration-reference/`, `test-tools/compliance-report/` | NOT CALLED (by product screens) |
-| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:339` | IN USE |
+| GET /api/v1/operations/reports/export | `OperationsController.java:120` | old one-tab CSV | not called by `UI/`; only tests and `test-tools/compliance-report/` (the old `integration-reference` copy was removed in 0143) | NOT CALLED (by product screens) |
+| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:338` | IN USE |
 | GET /api/v1/operations/reports/{overview,daily,operations}/export | `ReportTabsController.java:80,93,106` | tab CSV, REPORT_EXPORT (+ REPORT_OPERATIONAL_VIEW for operations) | `Reports.tsx:78` | IN USE |
 | GET /api/v1/operations/reports/automation | `API/reports/AutomationReportController.java:27` | Automation card | `UI/studio/reports/AutomationCard.tsx:14` | IN USE |
-| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:688,693` | IN USE |
-| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:698`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-490`) | IN USE (RELEASE_HOLD not offered by any screen) |
+| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:687,693` | IN USE |
+| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:697`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-490`) | IN USE (RELEASE_HOLD not offered by any screen) |
 | GET /api/v1/technical-exceptions/{packageId} | `API/controller/TechnicalExceptionController.java:48` | problem detail | `UI/studio/support/ProblemDetail.tsx:42`, `UI/studio/data.ts:227` | IN USE |
 | POST /api/v1/technical-exceptions/{packageId}/retry | `TechnicalExceptionController.java:65` | retry | `UI/studio/caseActionRunner.ts:38`, `ProblemDetail.tsx:73` | IN USE |
 | GET /api/v1/support/status | `API/monitoring/SupportStatusController.java:53` | checks + last 20 failures | `UI/studio/support/SupportStatus.tsx:24` | IN USE |
@@ -213,7 +213,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 | GET /api/v1/platform/product-telemetry/status | `API/platform/ProductTelemetryController.java:23` | telemetry contract | `UI/studio/admin/TelemetrySection.tsx:11` | IN USE |
 | GET/PUT/POST /api/v1/admin/notifications/it, /it/mail, /it/test, /it/events/{id} | `API/notifications/NotificationSettingsController.java:36-61` | IT settings, TENANT_INTEGRATION_MANAGE | `UI/studio/admin/NotificationsArea.tsx` | IN USE |
 | GET/PUT /api/v1/admin/notifications/business, /business/events/{id} | `NotificationSettingsController.java:63-74` | business settings, TENANT_POLICY_MANAGE | `NotificationsArea.tsx` | IN USE |
-| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:646,650` (`UI/studio/ApprovalLink.tsx`) | IN USE |
+| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:645,650` (`UI/studio/ApprovalLink.tsx`) | IN USE |
 | GET /api/v1/platform-admin/overview (Admin › Health) | `PlatformAdminController` → `API/platform/PlatformHealthService.java:106` | health + open problems | `UI/studio/admin/HealthArea.tsx:53`, `IntegrationsArea.tsx:139` | IN USE (controller in platform area) |
 | Job: notification check | `API/notifications/OperationalNotices.java:108` | every 60 s | Spring scheduler | IN USE |
 | Job: ask for approvals / tell approved | `DeliveryApprovals.java:150,173` | every 60 s | scheduler | IN USE |
@@ -285,7 +285,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 - **Reserved codes that are in use** — `LV-DLV-009` and `LV-DLV-015` are marked `reserved=true` ("never given to a failure yet", `DOM/error/LvErrorCode.java:360-362,378-380,600-601`) but `APP/pipeline/ExportJobService.java:732,762-763,806-809` gives them. OUT OF DATE (also in `docs/work/lv-error-codes.md`, which the registry test keeps equal).
 - **Codes no code path gives** — `LV-RED-004`, `LV-AUT-009`, `LV-CFG-008` appear only in LvErrorCode.java and the generated frontend file (search per code across `backend/*/src/main/*.java` and `UI/` excluding generated: 0). NOT CALLED (keep if planned; else mark reserved).
 - **`NotificationsProperties.checkIntervalMs`** — DOES NOTHING (getter unread; the schedule reads the placeholder). `API/notifications/NotificationsProperties.java:23,57-63`.
-- **`GET /operations/reports/export`** (old CSV) — not used by the product UI (only tests, `integration-reference/`, `test-tools/`). `API/controller/OperationsController.java:120-185`. Candidate after test tools move to the tab exports.
+- **`GET /operations/reports/export`** (old CSV) — not used by the product UI (only tests and `test-tools/`; the old copy was removed in 0143). `API/controller/OperationsController.java:120-185`. Candidate after test tools move to the tab exports.
 - **Old `/operations/dashboard`** — only used for the sensitive-value search (`UI/studio/data.ts:257`). Cases-area decision.
 - **DUPLICATE: audit sentences** — `APP/compliance/AuditSentences.java` copies `UI/studio/admin/auditRules.ts`; `SensitiveTypeNames` copies `UI/studio/words.ts`. No test found that checks the two copies stay equal (unsure; `ComplianceFakes`/`ComplianceReportServiceTest` use the Java copy only). Many newer actions (EXPORT_JOB_*, PIPELINE_*, FILES_ERASED is present, CASE_PRIORITY_CHANGED present, but e.g. `EXPORT_JOB_QUEUED`, `UNRECORDED_FILES_CLEANED`) have no sentence and fall back to sentence-case of the code.
 - **DUPLICATE: dashboard system columns** — listed in `APP/operations/service/DashboardColumnConfigurationService.java:25-34` and again in `INF/operations/JpaOperationsReadAdapter.java:708-715`.
