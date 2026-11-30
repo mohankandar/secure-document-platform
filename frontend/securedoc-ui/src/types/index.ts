@@ -362,6 +362,8 @@ export interface FocusedReviewItem {
   foundBy?: string[] | null;
   /** Task 0083: the kinds the second check of the finished file found on this page; absent for every other item. */
   secondCheck?: string[] | null;
+  /** Task 0131: why a vision page check holds this page (GROUP_INCOMPLETE, TEXT_NOT_READABLE, ITEM_NOT_PLACED, an LV code, VISION_OFF); absent for every other item. */
+  pageCheck?: string | null;
 }
 
 

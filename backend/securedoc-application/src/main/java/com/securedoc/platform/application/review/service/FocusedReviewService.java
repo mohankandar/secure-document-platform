@@ -332,7 +332,15 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 finding.confidence().value(), finding.location().pageNumber(),
                 finding.location().hasBoundingBox(), boxSummary, reason, null,
                 finding.origin().paths().stream().map(Enum::name).toList(),
-                checkKinds(finding));
+                checkKinds(finding), pageCheckReason(finding));
+    }
+
+    /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */
+    private static String pageCheckReason(Finding finding) {
+        if (finding.entityType() != com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
+                || finding.detectorSource() == null
+                || !"vision-page-check".equals(finding.detectorSource().detectorName())) return null;
+        return finding.detectorSource().version();
     }
 
     /** The kinds of a page a check of the finished file sent; the final check's start with FINAL (task 0099). */

@@ -57,6 +57,7 @@ Every map has the same sections: what the area does; flows; features and rules; 
   - RELEASE GATE: must be proven before real customer data is processed
   - IDEA: a design suggestion
   - UNVERIFIED: claimed but not confirmed in the code
+  - FIXED (task) / PARTLY FIXED (task): fixed by that task, with what is left in the entry (added by task 0131)
 - [CLEANUP.md](CLEANUP.md): every clean-up candidate (CL-001 …), labelled:
   - DEAD: no caller anywhere, no registration, no stored value, no contract
   - DOES_NOTHING: called but has no effect; removing it is a code change

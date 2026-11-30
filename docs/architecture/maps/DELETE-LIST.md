@@ -117,7 +117,7 @@ Marked only. Nothing is deleted without the owner's OK. Each line keeps its area
 
 ## 08 casefields-admin
 
-1. **`dom/policy/Policy`, `PolicyVersion`, `PolicyRule`, `PolicyDecisionRecord`, `PolicyEvaluator`** and the ids `dom/identity/PolicyId`, `PolicyVersionId` — NOT CALLED. Search: `git grep -nE 'PolicyEvaluator|PolicyVersionId|PolicyDecisionRecord|PolicyRule\b|PolicyVersion\b'` outside `domain/policy` → only the id classes themselves; no main or test caller. Only `PolicyDecision` is used (`SensitiveDataDetectionService.java:649-650`, `ProcessingWorkCoordinator.java:129`), and of it only REVIEW/REDACT/ALLOW: `FLAG` and `INDETERMINATE` NOT CALLED (`git grep -nE '\b(FLAG|INDETERMINATE)\b'` → only `PolicyDecision.java` and `PolicyEvaluator.java`).
+1. **`dom/policy/Policy`, `PolicyVersion`, `PolicyRule`, `PolicyDecisionRecord`, `PolicyEvaluator`** and the ids `dom/identity/PolicyId`, `PolicyVersionId` — NOT CALLED. Search: `git grep -nE 'PolicyEvaluator|PolicyVersionId|PolicyDecisionRecord|PolicyRule\b|PolicyVersion\b'` outside `domain/policy` → only the id classes themselves; no main or test caller. Only `PolicyDecision` is used (`SensitiveDataDetectionService.java:671-672`, `ProcessingWorkCoordinator.java:129`), and of it only REVIEW/REDACT/ALLOW: `FLAG` and `INDETERMINATE` NOT CALLED (`git grep -nE '\b(FLAG|INDETERMINATE)\b'` → only `PolicyDecision.java` and `PolicyEvaluator.java`).
 2. **`app/policy/ProcessingPolicyDefaults`** — NOT CALLED (`git grep ProcessingPolicyDefaults` → only its own file). Its own comment says it is not authoritative.
 3. **"AI fills in" / `extractable`** — DOES NOTHING; OUT OF DATE vs owner decision (remove from screens). Places: `FieldsArea.tsx:44,122,215,231`, `types/index.ts:45,158`, DTOs `BusinessAdminConfigurationResponse.java:26`, `IdentifierDefinitionResponse.java:12`, `UpdateBusinessIdentifiersRequest.java:14`, `CaseFieldSettings.java:40,66-96,126-128,155-157,179-216`; carried by `CaseFieldCarryOver.java:89,107-108`.
 4. **`locked_items_on` / `lockedItemsOn`** — DOES NOTHING for behaviour (TenantRedactionPolicy.java:21-22 says so); the API sends `true` always (`BusinessAdminController.java:195-196`), so the screen branches for `lockedItemsOn === false` (`PolicyArea.tsx:176,196`) can never show; the DTO comment "false for an entity from before the catalog" (`BusinessAdminConfigurationResponse.java:68`) is OUT OF DATE.
@@ -234,7 +234,7 @@ Marked only. Nothing is deleted without the owner's OK. Each line keeps its area
 ## 13a frontend-cases
 
 - `caseRules.ts:15-68` `rowAction`, `nextStepText`, `RowAction`, `CAPS` — NOT CALLED (rows carry no button and no next-step text since 0108). Search `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'`: only their definitions. Only `caseRules.test.ts:13-61` uses them. Also OUT OF DATE header comment `caseRules.ts:1-6` ("the one action a row offers").
-- `words.ts:514-531` `NEXT_STEP`, `findingsToReview` — used only by the dead `nextStepText`; `ACTION_WORDS.review/approve/retry` (`words.ts:535-537`) used only by dead `rowAction`. NOT CALLED.
+- `words.ts:547-564` `NEXT_STEP`, `findingsToReview` — used only by the dead `nextStepText`; `ACTION_WORDS.review/approve/retry` (`words.ts:568-570`) used only by dead `rowAction`. NOT CALLED.
 - `exportRules.ts:150-158` `exportNextStep` — NOT CALLED (search: definition only).
 - `data.ts:47-48` `CASE_TILES` — NOT CALLED in main code; only a source-text assertion in `exportRules.test.ts:303`. Its comment (7 tiles with Exporting) is OUT OF DATE vs the six boxes (`Desk.tsx:22-24`). Same for comments `data.ts:50-53` and `exportRules.ts:114-117` ("counts under the Exporting tile") vs `Desk.tsx:41`.
 - `words.ts:88-89` `CASE_GROUPS.stopped`, `CASE_GROUPS.delivered` — DOES NOTHING (search `git grep -nE "CASE_GROUPS\.(stopped|delivered)\b"`: none).
@@ -244,7 +244,7 @@ Marked only. Nothing is deleted without the owner's OK. Each line keeps its area
 - `scanBridgeClient.ts:216,219,220` `getSession`, `listDeliveryItems`, `retryDelivery` — NOT CALLED (search `git grep -nE "getSession|listDeliveryItems|retryDelivery" frontend/securedoc-ui/src`: definitions only). `getConfiguration` (`:208`) NOT CALLED directly (the token refresh calls `refreshConfigurationToken` itself).
 - `client.ts:871,875,825` `triggerProcessing`, `finalizePackage`, `extendTechnicalHold` — NOT CALLED (also `docs/work/0117-report.md:45`).
 - `studio.css:270-274` `.cf-group-head` rules — NOT CALLED (search `git grep -n cf-group-head frontend/securedoc-ui/src -- '*.tsx'`: none). `studio.css:306-307` `.cf-case-act` now only used by `support/SupportList.tsx:215`.
-- DUPLICATE: `humanize` in `data.ts:162-168` and `admin/shared.tsx:304`. DUPLICATE name: `BULK_WORDS` in `words.ts:605` (migration source) and `bulkApproveRules.ts:213` (bulk approval) — different meanings, same name.
+- DUPLICATE: `humanize` in `data.ts:162-168` and `admin/shared.tsx:304`. DUPLICATE name: `BULK_WORDS` in `words.ts:638` (migration source) and `bulkApproveRules.ts:213` (bulk approval) — different meanings, same name.
 - DUPLICATE: "same rules" capability tests are spelled twice: `caseRules.ts:11-15 CAPS` vs `data.ts:74-93 CAP`; `rejectRules.ts:28-29` hard-codes capability strings instead of `CAP`.
 - OUT OF DATE comments: `CaseFileApp.tsx:188` ("the legacy pages stay for the legacy app (App.tsx)") vs 0117 / `App.tsx:278`; `caseActionRunner.ts:8,21-22` and `CaseDrawer.tsx:47` ("the same … as the action button on the Cases row") — rows have no button; `data.ts:118-122` ("Mirrors the real PackageDetailPage", which no longer exists: `git grep PackageDetailPage frontend` finds only this comment); `studio.css:280,287` ("a separate action column … the action column is 170"); `client.ts:703-706` orphaned doc comment for `listPackages` sits above `getCaseView`.
 
@@ -260,7 +260,7 @@ Marked only. Nothing is deleted without the owner's OK. Each line keeps its area
    - `CaseFileApp.tsx:188` "the legacy pages stay for the legacy app (App.tsx)" — App.tsx has no legacy pages since 0117.
    - `EntitySwitch.tsx:7` "now shown inside the account menu (UI task U002)" — it is in the top bar (`EntityMenu.tsx:9-13`, task 0058).
    - `client.ts:704-707` (listPackages doc sits above `getCaseView`), `client.ts:1104` (auditRecordCount doc above `listGrantHistory`), `client.ts:597` "Licensing (task 0057): read only" header above Entities.
-   - `words.ts:576-581` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
+   - `words.ts:609-614` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
    - `types/index.ts:835` "Reports › Daily…" comment above `AutomationPeriod`; `:888` "Task 0067: the workers…" above `BulkSource`.
    - `FieldsArea.tsx:186` regex `/^Choose exactly one Primary/` never matches (message is "Choose exactly one main ID.", `:54`).
    - `FieldsArea.tsx:50` "Mirrors BusinessAdminPage's client-side rules" — BusinessAdminPage was removed (0117).
