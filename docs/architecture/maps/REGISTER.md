@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 2 | 0 | 3 | 1 | 3 | 9 | 22 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 10 | 22 |
 | medium | 48 | 2 | 0 | 0 | 0 | 3 | 20 | 73 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 11 | 10 | 3 | 2 | 15 | 37 | **241** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 38 | **241** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -38,7 +38,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:30-34` |
 | [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | FIXED (0145) | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:92-95` |
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | FIXED (0141) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycle.java:106` |
-| [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | TO BUILD (owner Q6 19:19) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
+| [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | FIXED (0142) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
 | [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:419-451` |
 | [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:721` |
@@ -124,7 +124,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-097](#lv-097) | Stage jobs that hit LV-PRC-008 show in the export IT queue with destination "none" and can be retried from it | low | OPEN | 03 pipeline | 03 S1 | `ExportJobService.java:285-287` |
 | [LV-098](#lv-098) | AI outage state is per-server memory; with several servers the banner depends on which answers | low | OPEN | 03 pipeline | 03 S8 | `AiServerOutage.java:30` |
 | [LV-099](#lv-099) | The document processing lock uses the server clock, unlike every other lease | low | OPEN | 03 pipeline | 03 S9 | `DatabaseProcessingLockAdapter.java:31` |
-| [LV-100](#lv-100) | Vision fallback re-reads a page inside the step transaction, holding a DB connection during a model call | low | OPEN | 03 pipeline | 03 S11 | `StagedProcessingService.java:719-720` |
+| [LV-100](#lv-100) | Vision fallback re-reads a page inside the step transaction, holding a DB connection during a model call | low | OPEN | 03 pipeline | 03 S11 | `StagedProcessingService.java:759-760` |
 | [LV-101](#lv-101) | SUBMITTED recovery reads 100 unordered rows and filters live leases in memory | low | OPEN | 03 pipeline | X-7 | `PackageProcessingRecoveryScheduler.java:95-109` |
 | [LV-102](#lv-102) | The per-node `dispatchFailures` map keeps entries whose retry succeeded on another node; attempts are counted per node | low | OPEN | 03 pipeline | X-16 | `InProcessPackageProcessingDispatcher.java:49` |
 | [LV-103](#lv-103) | `outbox_events` is written on every domain event and never read or deleted | low | OPEN | 03 / 12 / 01 | 03 S6, 12 (outbox), 01 DETECTION-MAP #12 | `OutboxDomainEventPublisher.java:54-68` |
@@ -400,11 +400,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage**
 
-- Severity: high. Status: TO BUILD (owner Q6 19:19: a storage outage waits and resumes). Area: 03 pipeline.
+- Severity: high. Status: FIXED (0142) (owner Q6 19:19: a storage outage waits and resumes). Area: 03 pipeline.
 - Sources: 03 S2, CODE-011, IR-29.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:38-40`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:172-185`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:113-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:600-604`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:37-38`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:38-40`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:185-198`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:113-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:637-644`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:37-38`.
 - Dispatch waits for storage readiness but stage workers claim at once; a TEXT/REDACT step that stores a file then fails with a non-AI exception and the case becomes FAILED. Only AI failures count as an outage. Build a storage outage state that pauses claims and resumes, with a restart test.
 
+- **Fixed in 0142:** a storage refusal that can pass (folder missing or not writable, or the restart window LV-SYS-016) in a staged step makes the job wait (`WAITING_FOR_STORAGE`, no try used) and pauses every staged claim until a probe finds the storage usable (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StorageOutage.java:30-138`); the case never fails for it. The Cases banner names the reason and code; the critical storage alert is raised while it lasts. Tests: `StorageOutageTest`, three `StagedPipelinePostgresTest` cases (outage, restart window, a wrong setting still fails).
 ### LV-015
 
 **Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy**
@@ -574,7 +575,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 03 pipeline.
 - Sources: 03 S7, IR-17.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:69-73`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:145`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:67-71`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:126`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:972-977`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:69-73`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:145`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:67-71`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:126`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:1012-1017`.
 - The missed-gate sweep handles up to 100 gates in a row on the same pool as every running job's renewal (lease 120 s). Fix: a separate pool for renewals.
 
 ### LV-033
@@ -667,7 +668,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #8, CODE-015.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:11`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:799`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/DocumentContext.java:141-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:46-48`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:11`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:839`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/DocumentContext.java:141-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:46-48`.
 - `StoragePort.delete` is used directly for replaced case instructions, unsaved steps and discarded page batches. The sweep skips CASE_INSTRUCTIONS folders and the legacy `local` root. Fix: route every delete through `ErasurePort`.
 
 ### LV-043
@@ -998,7 +999,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection / 05 review.
 - Sources: 05 #12, 01 redaction S10, CODE-007.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:470-477`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:597-601`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:752-768`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:470-477`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:597-601`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:792-808`.
 - Task 0112 re-runs REDACT, giving a second stop. Fix: run both enabled checks and merge their requirements.
 
 ### LV-078
@@ -1211,7 +1212,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 03 pipeline.
 - Sources: 03 S11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:719-720`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:90-92`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:759-760`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:90-92`.
 - Against the intent stated in the same class.
 
 ### LV-101
@@ -2116,9 +2117,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0141). Area: 11 / 07.
 - Sources: 07 #5, 11 #15, IR-29.
-- Evidence (before 0141): the events `UNDELIVERED_A_DAY` (once a day) and `UNDELIVERED_DELETION_SOON` (every 12 h), per-entity counts on the OPERATIONAL list, which sends one Recovered message when a condition ends (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:74-77`); mail only for entities with mail connected (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:113`).
+- Evidence (before 0141): the events `UNDELIVERED_A_DAY` (once a day) and `UNDELIVERED_DELETION_SOON` (every 12 h), per-entity counts on the OPERATIONAL list, which sends one Recovered message when a condition ends (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:74-77`); mail only for entities with mail connected (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:123`).
 - "Stuck case" becomes an event in the shared notifications design; the customer can change its frequency but not turn it off.
-- **Fixed in 0141:** two new events (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:55-65`, registered `:132-136`): `stuck.problem` "Cases stuck on a problem" (critical, told at once, repeated at most once a day, count of cases), one per problem: an export to one destination failing with one code (NEEDS_IT jobs, identifier `export:<destination>:<code>`) or one kind of processing failure (FAILED cases with an open incident, identifier `processing:<stage>:<reason>`); and `stuck.cases` "Stuck cases" (critical, so it can't be switched off; first after 1 h, then every 24 h; cases, problems, oldest). Built in `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/StoredNotices.java:96-149`. Both end without a Recovered message (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:173-177`). The old events `export.cases-need-it`, `retention.undelivered-a-day`, `retention.undelivered-deletion-soon` are removed (listed in `RETIRED`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:66-68`; a stored condition of one is ended without a message). "Waiting for you" jobs are not counted as stuck (recommended answer, sent to the design chat). Test: `NotificationsAppPostgresTest.stuckCasesAreToldPerProblemWithOneSummaryAndNoRecovered`.
+- **Fixed in 0141:** two new events (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:55-65`, registered `:132-136`): `stuck.problem` "Cases stuck on a problem" (critical, told at once, repeated at most once a day, count of cases), one per problem: an export to one destination failing with one code (NEEDS_IT jobs, identifier `export:<destination>:<code>`) or one kind of processing failure (FAILED cases with an open incident, identifier `processing:<stage>:<reason>`); and `stuck.cases` "Stuck cases" (critical, so it can't be switched off; first after 1 h, then every 24 h; cases, problems, oldest). Built in `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/StoredNotices.java:96-149`. Both end without a Recovered message (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:183-187`). The old events `export.cases-need-it`, `retention.undelivered-a-day`, `retention.undelivered-deletion-soon` are removed (listed in `RETIRED`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:66-68`; a stored condition of one is ended without a message). "Waiting for you" jobs are not counted as stuck (recommended answer, sent to the design chat). Test: `NotificationsAppPostgresTest.stuckCasesAreToldPerProblemWithOneSummaryAndNoRecovered`.
 
 ### LV-205
 

@@ -430,9 +430,34 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
+    /** Task 0142: whether the storage is out, and since when (every staged stage waits while it is). */
+    private StorageOutage storageOutage = StorageOutage.never();
+
+    /** Task 0142: a storage outage makes the work wait (see {@link StorageOutage}). */
+    public StagedProcessingService withStorageOutage(StorageOutage outage) {
+        this.storageOutage = Objects.requireNonNull(outage);
+        return this;
+    }
+
+    /** Task 0142: the workers' maintenance: during a storage outage, whether the storage can be used again. */
+    public void probeStorage() {
+        storageOutage.probe();
+    }
+
+    /** Task 0142: since when the work waits for the storage (the Cases banner); empty while it works. */
+    public Optional<java.time.Instant> storageWorkPausedSince() {
+        return storageOutage.pausedSince();
+    }
+
+    /** Task 0142: the code of the storage outage (LV-SYS-002, or LV-SYS-016 just after a restart); null while none. */
+    public String storageOutageCode() {
+        return storageOutage.code();
+    }
+
     /** Task 0116: during an outage no AI job is taken, for any case. */
     private boolean waitsForAiServers(PipelineStage stage) {
-        return AI_STAGES.contains(stage) && aiOutage.paused();
+        // Task 0142: during a storage outage no staged job is taken at all (every stage stores or reads files).
+        return storageOutage.paused() || AI_STAGES.contains(stage) && aiOutage.paused();
     }
 
     /** Task 0116: the workers' maintenance: during an outage, whether the AI servers are back. */
@@ -488,6 +513,10 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             // Task 0116: nothing of the step was kept (its transaction rolled back); the job waits for the servers.
             deleteStored(stored);
             return waitForAiServers(job, correlationId);
+        } catch (WaitForStorage outage) {
+            // Task 0142: as above; the job waits for the storage.
+            deleteStored(stored);
+            return waitForStorage(job, correlationId);
         } catch (ClaimLost lost) {
             deleteStored(stored);
             log.warn("PIPELINE_JOB_CLAIM_LOST job={} stage={} package={} claimToken={} reasonCode=RESULT_NOT_SAVED",
@@ -497,6 +526,10 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             // The step's writes could not be committed (for example a database error left the transaction unusable).
             // Record the failure as inline does, in a new transaction, still fenced by the claim number.
             deleteStored(stored);
+            // Task 0142: a storage refusal that passes, met outside the step's own handling: the job waits.
+            if (StorageOutage.outageKind(notSaved) && storageOutage.confirms(job.tenantId(), notSaved)) {
+                return waitForStorage(job, correlationId);
+            }
             try {
                 transactions.inNewTransaction(() -> {
                     Document document = documentRepository.findByIdAndTenantId(job.documentId(), job.tenantId())
@@ -594,11 +627,18 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         } catch (StepFailure failure) {
             // Task 0116: failed as an outage does while the AI servers are down: not this document's; it waits.
             if (AiServerOutage.outageKind(failure.cause) && aiOutage.confirms()) throw new WaitForAiServers();
+            // Task 0142: the storage refused in a way that passes: not this document's; it waits.
+            if (StorageOutage.outageKind(failure.cause) && storageOutage.confirms(job.tenantId(), failure.cause)) {
+                throw new WaitForStorage();
+            }
             recordStepFailure(job, document, failure.stage, failure.cause, correlationId);
             code = LvErrorCodes.forPlatformFailure(failure.cause).code();
             detail = "STEP_FAILED";
         } catch (RuntimeException failure) {
             if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers();
+            if (StorageOutage.outageKind(failure) && storageOutage.confirms(job.tenantId(), failure)) {
+                throw new WaitForStorage();
+            }
             recordStepFailure(job, document, processingStage(job.stage()), failure, correlationId);
             code = LvErrorCodes.forPlatformFailure(failure).code();
             detail = "STEP_FAILED";
@@ -1001,6 +1041,37 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             case REDACT -> ProcessingStage.REDACTION;
             default -> ProcessingStage.DOCUMENT_PROCESSING;
         };
+    }
+
+    /** Task 0142: the storage is out: the step's transaction rolls back and its job waits for it. */
+    static final class WaitForStorage extends RuntimeException {
+        WaitForStorage() {
+            super(StorageOutage.WAITING_FOR_STORAGE, null, false, false);
+        }
+    }
+
+    /**
+     * Task 0142: the job waits for the storage, using no try: due again after the probe interval, and not taken while the
+     * outage lasts. Fenced by the claim number, as every result.
+     */
+    private Outcome waitForStorage(PipelineJob job, CorrelationId correlationId) {
+        String code = storageOutage.code() != null ? storageOutage.code() : LvErrorCode.SYS_002.code();
+        try {
+            transactions.inNewTransaction(() -> {
+                boolean saved = jobs.finish(job.id(), job.claimToken(), new PipelineJobRepository.Finish(
+                        PipelineJobStatus.WAITING_RETRY, job.attempts(), storageOutage.probeEvery(), code,
+                        StorageOutage.WAITING_FOR_STORAGE, false, false, false));
+                if (!saved) throw new ClaimLost();
+                auditStatus(job, PipelineJobStatus.RUNNING, PipelineJobStatus.WAITING_RETRY, code,
+                        StorageOutage.WAITING_FOR_STORAGE, correlationId);
+                return null;
+            });
+        } catch (ClaimLost lost) {
+            return Outcome.CLAIM_LOST;
+        }
+        log.info("PIPELINE_JOB_WAITING_FOR_STORAGE job={} stage={} package={} lvCode={}", job.id(), job.stage(),
+                job.packageId(), code);
+        return Outcome.DONE;
     }
 
     /** Task 0116: the AI servers are down: the step's transaction rolls back and its job waits for them. */

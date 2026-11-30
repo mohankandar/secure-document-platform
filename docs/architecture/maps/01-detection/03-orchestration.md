@@ -207,7 +207,7 @@ Main code (read in full unless noted):
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FindingReviewController.java` (113)
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/ReviewPageCheckController.java` (83)
 - `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/`: Finding.java (279), FindingLocation.java (93), FindingOrigin.java (69), FindingPlacement.java (108), FindingStatus.java (22), DetectionPath.java (13), DetectorSource.java (33), EvidenceRecord.java (34), AiModel.java (53)
-- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:961-990,1753-1779`, `application.yml:237-252,316-321`, `DocumentRedactionService.java:513-533`, `frontend/securedoc-ui/src/api/client.ts:908-933,1030-1060`
+- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:961-990,1756-1782`, `application.yml:237-252,316-321`, `DocumentRedactionService.java:513-533`, `frontend/securedoc-ui/src/api/client.ts:908-933,1030-1060`
 
 Tests (class name and what each asserts, read at that level):
 - `VisionFindingsTest` (220): box merge rules, area-ratio guard, unlocated never merged, vision-only below threshold, unread pages, group incomplete, file round trip

@@ -40,6 +40,16 @@ public class ProcessingPauseController {
     @RequireCapability(UserCapability.DASHBOARD_ACCESS)
     public ResponseEntity<ProcessingPauseResponse> pause(HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
+        // Task 0142: a storage outage stops every stage, so it is told first; its code says which (LV-SYS-002, or
+        // LV-SYS-016 in the seconds after a restart).
+        Instant storageSince = staged.storageWorkPausedSince().orElse(null);
+        if (storageSince != null) {
+            return ResponseEntity.ok(new ProcessingPauseResponse(storageSince,
+                    com.securedoc.platform.domain.error.LvErrorCode.SYS_016.code().equals(staged.storageOutageCode())
+                            ? "STORAGE_NODES_SETTLING" : "STORAGE_UNAVAILABLE",
+                    jobs.countCasesWaiting(principal.tenantId(),
+                            com.securedoc.platform.application.processing.service.StorageOutage.WAITING_FOR_STORAGE)));
+        }
         Instant since = staged.aiWorkPausedSince().orElse(null);
         if (since == null) return ResponseEntity.ok(new ProcessingPauseResponse(null, null, 0));
         return ResponseEntity.ok(new ProcessingPauseResponse(since, "AI_SERVER_UNREACHABLE",

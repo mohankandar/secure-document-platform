@@ -1424,7 +1424,10 @@ public class ApplicationServiceConfig {
                 extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase, packageLifecycleService,
                 processingIncidentService, packageProcessingRecoveryService, auditService,
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
-                .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds));
+                .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
+                // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
+                .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
+                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
     }
 
     /**

@@ -332,6 +332,10 @@ test('task 0116: the Cases banner says since when processing waits for the AI se
   const { processingPauseBanner } = await import('./words.ts');
   assert.equal(processingPauseBanner('21:40', 37), 'Processing paused since 21:40: AI server unreachable · 37 cases waiting. Cases go on by themselves when it is back.');
   assert.match(processingPauseBanner('21:40', 1), /· 1 case waiting\./);
+  // Task 0142: a storage outage names its code.
+  assert.equal(processingPauseBanner('21:40', 2, 'STORAGE_UNAVAILABLE'), 'Processing paused since 21:40: document storage not usable (LV-SYS-002) · 2 cases waiting. Cases go on by themselves when it is back.');
+  assert.match(processingPauseBanner('21:40', 1, 'STORAGE_NODES_SETTLING'), /a LexaVault server is starting \(LV-SYS-016\)/);
+  assert.match(processingPauseBanner('21:40', 1, 'AI_SERVER_UNREACHABLE'), /AI server unreachable/);
 });
 
 test('0131: each page-check reason has its own plain sentence; an AI error code keeps the general words', async () => {

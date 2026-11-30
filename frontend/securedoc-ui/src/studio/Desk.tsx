@@ -297,7 +297,7 @@ export default function Desk({ caps }: { caps: string[] }) {
         </header>
 
         {pause?.pausedSince && (
-          <Notice tone="mark">{processingPauseBanner(clockTime(pause.pausedSince), pause.casesWaiting)}</Notice>
+          <Notice tone="mark">{processingPauseBanner(clockTime(pause.pausedSince), pause.casesWaiting, pause.reasonCode)}</Notice>
         )}
 
         <StageBoxes counts={counts} active={filter} canSupport={canSupport} onSelect={(f) => { setCode(null); setFilter((cur) => (cur === f ? 'all' : f)); }} />

@@ -55,4 +55,12 @@ public interface StoragePort {
      * Deletes stored content by reference.
      */
     void delete(ArtifactStorageReference reference);
+
+    /**
+     * Task 0142: whether this entity's storage can be used now (its folder is there and writable, and no server that
+     * stopped a moment ago still counts). Nothing is written. The probe of a storage outage asks it.
+     */
+    default boolean ready(TenantId tenantId) {
+        return true;
+    }
 }

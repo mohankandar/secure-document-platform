@@ -301,8 +301,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 03 #11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:900-901`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
-- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:901` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940-941`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
+- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:941` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
 
 ### CL-011
 
@@ -337,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1457-1473`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1460-1476`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:279-281` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -365,7 +365,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DetectSensitiveDataResult.requiresRedaction` / `overallDecision` / `findingsByType` in the live flow; `PolicyDecision` computed but unused
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED). Sources: 01 orchestration.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:704` drops the return; only reader is the legacy worker (`backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorkCoordinator.java:123-130`). Goes with the legacy worker.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:744` drops the return; only reader is the legacy worker (`backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorkCoordinator.java:123-130`). Goes with the legacy worker.
 - Review 2026-11-29: read in main code by the legacy worker (`ProcessingWorkCoordinator.java:129`), which runs with a supported setting (CL-094). Goes with CL-094.
 
 ### CL-020
@@ -514,7 +514,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `NotificationsProperties.checkIntervalMs` (getter unread)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 11.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/NotificationsProperties.java:23`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/NotificationsProperties.java:57-63`.
-- Review 2026-11-29: the bound field and getter are unread, but the key `securedoc.notifications.check-interval-ms` is live through `@Scheduled` placeholders (`DeliveryApprovals.java:150`, `OperationalNotices.java:108`). Remove only the field; the key stays.
+- Review 2026-11-29: the bound field and getter are unread, but the key `securedoc.notifications.check-interval-ms` is live through `@Scheduled` placeholders (`DeliveryApprovals.java:150`, `OperationalNotices.java:118`). Remove only the field; the key stays.
 
 ### CL-040
 
@@ -901,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1765-1784`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1768-1787`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -1106,7 +1106,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1552-1555`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1555-1558`.
 
 ### CL-128
 
@@ -1484,7 +1484,7 @@ removed: see LV-206
 
 - Candidate: `OperationalNotices.Sources.needsIt`
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 11 (task 0141).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:56-57` (record component), `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:82` (filled with `exports::needsItGroups`). Its reader, the `export.cases-need-it` (`EXPORTS_NEED_IT`) event, was removed in 0141; `git grep -n "needsIt()" -- backend` finds nothing. `ExportJobService.needsItGroups` itself stays in use (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/pipeline/ExportJobController.java:83`).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:56-57` (record component), `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:83` (filled with `exports::needsItGroups`). Its reader, the `export.cases-need-it` (`EXPORTS_NEED_IT`) event, was removed in 0141; `git grep -n "needsIt()" -- backend` finds nothing. `ExportJobService.needsItGroups` itself stays in use (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/pipeline/ExportJobController.java:83`).
 
 ### CL-187
 
