@@ -786,7 +786,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `scripts/test-lexavault-export-e2e.sh` (never runs the install steps; no caller)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #3.
-- Evidence: PowerShell twin `scripts/Test-LexaVault-ExportE2E.ps1:97-101` runs them.
+- Evidence: PowerShell twin `scripts/Test-LexaVault-ExportE2E.ps1:107-111` runs them.
 - Review 2026-11-29: a script a person may run by hand; no caller in code is not proof it is unused.
 
 ### CL-078

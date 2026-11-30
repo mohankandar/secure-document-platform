@@ -38,11 +38,39 @@ class EveryEndpointHasARuleTest {
         assertEquals(OpenEndpoint.LISTED, open.stream().sorted().toList(), "the open endpoints are the listed ones");
     }
 
+    /**
+     * Task 0145 (REGISTER LV-012): every handler of the application, wherever it is mapped, is under {@value #API},
+     * so the rule above covers all of them. A handler anywhere else would need its own decision here (and is refused
+     * without sign-in by the deny-by-default chain, {@code OidcFilterChainTest}).
+     */
+    @Test
+    void everyHandlerIsUnderTheApi() throws Exception {
+        List<String> outside = new ArrayList<>();
+        int handlers = 0;
+        for (Mapped mapped : handlers()) {
+            handlers++;
+            for (String path : mapped.paths()) if (!path.startsWith(API)) outside.add(name(mapped.method()) + " " + path);
+        }
+        assertTrue(handlers > 100, "the walk found the handlers: " + handlers);
+        assertEquals(List.of(), outside, "handlers outside " + API);
+    }
+
+    record Mapped(Method method, List<String> paths) {}
+
     /** Every handler method of the application's controllers mapped under {@value #API}. */
     static List<Method> apiMethods() throws ClassNotFoundException {
+        List<Method> methods = new ArrayList<>();
+        for (Mapped mapped : handlers()) {
+            if (mapped.paths().stream().anyMatch(path -> path.startsWith(API))) methods.add(mapped.method());
+        }
+        return methods;
+    }
+
+    /** Every handler method of the application's controllers, with its full paths. */
+    static List<Mapped> handlers() throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
-        List<Method> methods = new ArrayList<>();
+        List<Mapped> methods = new ArrayList<>();
         for (var candidate : scanner.findCandidateComponents("com.securedoc.platform")) {
             Class<?> type = Class.forName(candidate.getBeanClassName());
             // The application's controllers only, not the small ones tests make for themselves.
@@ -53,9 +81,9 @@ class EveryEndpointHasARuleTest {
                 RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
                 if (mapping == null) continue;
                 String[] paths = mapping.path().length == 0 ? new String[]{""} : mapping.path();
-                boolean api = false;
-                for (String prefix : prefixes) for (String path : paths) api |= (prefix + path).startsWith(API);
-                if (api) methods.add(method);
+                List<String> full = new ArrayList<>();
+                for (String prefix : prefixes) for (String path : paths) full.add(prefix + path);
+                methods.add(new Mapped(method, full));
             }
         }
         return methods;

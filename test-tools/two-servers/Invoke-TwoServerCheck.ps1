@@ -46,6 +46,13 @@
 #>
 [CmdletBinding()]
 param(
+    # Task 0146: the throwaway database container (default: this tool's own). Checked by the shared guard
+    # (TestTargetGuard.ps1) before anything runs: a container that holds real development data is refused.
+    [string] $Container = 'lexavault-0048-2s-pg',
+    # Task 0146: check the target and stop (used by test-tools\lexavault-acceptance\Test-ToolGuards.ps1).
+    [switch] $TargetCheckOnly,
+    # Task 0146: the throwaway key-service container of -Encrypted runs, checked the same way.
+    [string] $VaultContainer = 'lexavault-0048-2s-vault',
     [string] $JarPath,
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0048'),
     [int] $DbPort = 55449,
@@ -66,15 +73,17 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Task 0146: the shared guard (task 0136) keeps this tool off the containers that hold real development data.
+. (Join-Path $PSScriptRoot '..\lexavault-acceptance\helpers\TestTargetGuard.ps1')
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Invoke-TwoServerCheck'
+$VaultContainer = Assert-LvThrowawayContainer -Name $VaultContainer -Caller 'Invoke-TwoServerCheck'
+if ($TargetCheckOnly) { Write-Output "target-ok container=$Container"; return }
+
 $here = $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath (build it first)." }
 
-$Container = 'lexavault-0048-2s-pg'
-$VaultContainer = 'lexavault-0048-2s-vault'
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
 
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'
