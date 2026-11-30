@@ -25,6 +25,17 @@ import static org.mockito.Mockito.when;
 /** Hardening (task 0110): polling answer size limit. A larger answer is refused and nothing is stored. */
 class PollingAnswerSizeLimitTest {
 
+    /** Task 0145: the stubbed client connects nowhere, but the address rule now resolves every name: a public answer. */
+    @org.junit.jupiter.api.BeforeEach
+    void publicNames() {
+        HttpPollingSourceAdapter.resolver = host -> java.util.List.of(java.net.InetAddress.getByName("93.184.216.34"));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void systemNames() {
+        HttpPollingSourceAdapter.resolver = com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
+    }
+
     private static final String EMPTY_LIST = "{\"items\":[]}";
 
     @Test
@@ -61,7 +72,7 @@ class PollingAnswerSizeLimitTest {
                 "https://source.example.test", null, null, 30, 0, 24, 10, 10_000_000L, 100,
                 com.securedoc.platform.domain.integration.IntegrationPollingScheduleType.INTERVAL, 15, null, null, 100,
                 com.securedoc.platform.domain.integration.IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true,
-                java.time.Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client: these names are not resolved
+                java.time.Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client; the names resolve to a public address (publicNames)
     }
 
     private static HttpPollingSourceAdapter adapter(Path staging, String body, int limit) throws Exception {

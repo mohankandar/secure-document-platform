@@ -164,19 +164,24 @@ public final class IntegrationConnectionService {
         return addressChecked(checkAddress, updated.withAllowedHosts(allowedHosts(input.allowedHosts(), existing.allowedHosts())));
     }
 
-    /** Task 0110: host names only, never a written address, a scheme, a port or a path. Null keeps {@code stored}. */
+    /**
+     * Task 0110: host names only, never a written address, a port or a path. Null keeps {@code stored}. Task 0145: an
+     * entry may be written {@code http://host}: IT's explicit choice of plain http for that host.
+     */
     private static java.util.Set<String> allowedHosts(java.util.Set<String> given, java.util.Set<String> stored) {
         if (given == null) return stored;
         java.util.Set<String> hosts = new java.util.TreeSet<>();
         for (String host : given) {
             if (host == null || host.isBlank()) continue;
-            String name = host.trim().toLowerCase(java.util.Locale.ROOT);
+            String entry = host.trim().toLowerCase(java.util.Locale.ROOT);
+            boolean plainHttp = entry.startsWith(OutboundAddressRule.HTTP_PREFIX);
+            String name = plainHttp ? entry.substring(OutboundAddressRule.HTTP_PREFIX.length()) : entry;
             if (name.length() > 253 || !name.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
                     || name.matches("[0-9.]+")) {
                 throw new ValidationException(LvErrorCode.CFG_003,
-                        "allowedHosts: a host name only (no address, port or path)");
+                        "allowedHosts: a host name only, or http://host name (no address, port or path)");
             }
-            hosts.add(name);
+            hosts.add(plainHttp ? OutboundAddressRule.HTTP_PREFIX + name : name);
         }
         if (hosts.size() > 20) throw new ValidationException(LvErrorCode.CFG_003, "allowedHosts: at most 20 host names");
         return hosts;
@@ -297,7 +302,10 @@ public final class IntegrationConnectionService {
                 + ",purpose=" + connection.purpose()
                 + ",provider=" + connection.providerType()
                 + ",enabled=" + connection.enabled()
-                + ",configVersion=" + connection.configurationVersion();
+                + ",configVersion=" + connection.configurationVersion()
+                // Task 0145: how many hosts may be internal, and how many of them IT allowed plain http for.
+                + ",allowedHosts=" + connection.allowedHosts().size()
+                + ",plainHttpHosts=" + OutboundAddressRule.plainHttpHosts(connection.allowedHosts()).size();
     }
 
     public record ConnectionInput(

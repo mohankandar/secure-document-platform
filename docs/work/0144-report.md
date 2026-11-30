@@ -29,8 +29,8 @@ The task's list matched the code at `dc898688`. Two more places wrote to the OS 
 - `check-refs.py`: 0 broken.
 - `next` moved twice before the merge (0139, then 0140 and a CLAUDE.md change); both merged in (map conflicts only: their text kept, this task's marks and shifts re-applied). Final proof on the branch merged with `next` at `8b4da725`: `mvn -o -Pdev-build verify` **BUILD SUCCESS**: domain 139, application 486, scan bridge 145, infrastructure 272 (2 skipped), API 1104 (8 skipped), 0 failures. No frontend file changed.
 
-## For the owner
-- **ATTENTION_REQUIRED scans** (REGISTER LV-030, map 16 X-2) are still kept with no time limit. Recommended: apply the 7-day rule (the scan is deleted after 7 days and the session ends as CANCELLED with a code IT sees). Not built until you answer.
+## Owner decision
+- **ATTENTION_REQUIRED scans** (REGISTER LV-030, map 16 X-2): never deleted automatically, they wait for IT like every undelivered case (owner, 30 Nov 13:48). 0144 does not touch them; listing them in IT's daily summary is round 7. (Recorded after the merge, with 0145.)
 
 ## TO-TEST entry (for B, at round end)
 `## 2026-11-30 · 0144 · Working copies protected and cleaned up after a crash`
