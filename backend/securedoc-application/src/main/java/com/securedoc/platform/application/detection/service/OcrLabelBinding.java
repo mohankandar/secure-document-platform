@@ -291,10 +291,6 @@ public final class OcrLabelBinding {
         return new BoxText(text.toString(), inside.size(), inside.isEmpty() ? 0 : confidence / inside.size());
     }
 
-    /**
-     * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
-     * box's value is in its own labelled field.
-     */
     /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
     static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
@@ -302,6 +298,10 @@ public final class OcrLabelBinding {
                 && box.left() - w.right() <= 0.15 && NOT_BIRTH.contains(w.norm()));
     }
 
+    /**
+     * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
+     * box's value is in its own labelled field.
+     */
     static boolean labelLeftOf(PageText page, EntityType type, BoundingBox box) {
         List<Word> words = words(page);
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);

@@ -14,6 +14,8 @@ public final class BankContext {
 
     static final Pattern WORDS = Pattern.compile("(?i)(?<![a-z])(?:"
             + "accounts?|acc[o0]unt|acct|a/c|routing|rout1ng|aba|rtn|transit|checking|savings|bank(?:ing)?|"
+            // the old short labels the rule readers know ("Bnk Rte", "R/T", "Chk", "Sav")
+            + "bnk|rte|r/t|chk|sav|"
             + "credit\\s+union|deposit|direct\\s+debit|ach|iban|swift|cuenta|ruta|banco|"
             + "pay\\s+to\\s+the\\s+order|cheque|check\\s+(?:no|number|#)"
             + ")(?![a-z])|[\\u2446\\u2447\\u2448\\u2449]");
@@ -21,9 +23,17 @@ public final class BankContext {
     private BankContext() {
     }
 
-    /** Whether the page's text has bank context. No text known: true (nothing is dropped; fail closed). */
+    /** Below this many letters and digits a page's text says too little to rule bank numbers out (a picture page). */
+    static final int TOO_LITTLE_TEXT = 40;
+
+    /**
+     * Whether the page's text has bank context. No text known, or too little to judge (a picture page OCR read little
+     * of, such as a photo of a check): true, so nothing is dropped (fail closed).
+     */
     public static boolean present(String pageText) {
-        return pageText == null || WORDS.matcher(pageText).find();
+        if (pageText == null) return true;
+        long readable = pageText.chars().filter(Character::isLetterOrDigit).count();
+        return readable < TOO_LITTLE_TEXT || WORDS.matcher(pageText).find();
     }
 
     /** A phone's own shape ("(876) 555-0123", "876-555-0123", "555-0123"). */

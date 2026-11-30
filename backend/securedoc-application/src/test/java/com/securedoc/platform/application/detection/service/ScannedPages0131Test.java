@@ -137,10 +137,16 @@ class ScannedPages0131Test {
     /** Task 0147 (D14 to D16): no bank words, no bank number; the case's own value is never an ID-like finding. */
     @Test
     void bankContextAndTheCasesOwnValuesOnTheVisionPath() {
-        PageText id = new Page(1).row(0.068, "Member", 0.10, "Number", 0.16, "148936221", 0.232, "30", 0.32).build();
+        PageText id = new Page(1).row(0.044, "Copy", 0.10, "of", 0.14, "Identification", 0.17, "attached", 0.30, "to", 0.38,
+                        "Contract", 0.41, "No.", 0.50).row(0.068, "Member", 0.10, "Number", 0.16, "148936221", 0.232, "30", 0.32)
+                .row(0.20, "STATE", 0.20, "OF", 0.27, "FL", 0.30, "DRIVER", 0.34, "LICENSE", 0.42).build();
         List<Candidate> account = of(id, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
         assertEquals(1, account.size(), "the model's item, before the rule");
         assertTrue(VisionFindings.notOwnNorWithoutBank(account, id, Set.of()).isEmpty(), "no bank words on the page");
+        // A picture page OCR read too little of (a photo of a check): too little to rule a bank number out, kept.
+        PageText photo = new Page(1).row(0.068, "148936221", 0.232).build();
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(of(photo, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026)),
+                photo, Set.of()).size(), "too little text: kept (fail closed)");
         PageText bank = new Page(1).row(0.068, "Savings", 0.10, "Account", 0.16, "148936221", 0.232).build();
         List<Candidate> onBank = of(bank, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
         assertEquals(1, VisionFindings.notOwnNorWithoutBank(onBank, bank, Set.of()).size(), "bank words: kept");

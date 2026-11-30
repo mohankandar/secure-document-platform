@@ -65,11 +65,6 @@ public final class FinalPatternCheck {
     private com.securedoc.platform.application.port.out.VisionModelPort vision;
 
     /**
-     * Task 0103 (owner's run 2): the pages that were a picture in the original (read by OCR or by the vision model)
-     * are also read by the vision model in the finished file, when the entity's vision switch is on. OCR can misread
-     * handwriting, so the pattern search alone can't see what is left there.
-     */
-    /**
      * Task 0147 (owner, D14, D15): the case's own field values (normalized, as {@code CaseOwnValues.normalized}); an
      * ID-like hit over one of them, matched loosely, is the case's own number, not a value left behind. Null: not wired.
      */
@@ -90,6 +85,11 @@ public final class FinalPatternCheck {
         }
     }
 
+    /**
+     * Task 0103 (owner's run 2): the pages that were a picture in the original (read by OCR or by the vision model)
+     * are also read by the vision model in the finished file, when the entity's vision switch is on. OCR can misread
+     * handwriting, so the pattern search alone can't see what is left there.
+     */
     public FinalPatternCheck withVision(com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes,
                                         com.securedoc.platform.application.port.out.PageImagePort pageImages,
                                         com.securedoc.platform.application.port.out.VisionModelPort model) {
