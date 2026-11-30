@@ -23,7 +23,7 @@ The task matched the code. Each of the four tools made its own throwaway databas
   - the tool keeps no list of its own and uses the shared guard.
   
   For two-servers it also checks the key-service container, and for the export check the `LV_E2E_PORT_BASE` name.
-- Against the tools as they were on `next` the test fails: they have no `-Container`, so the refusal text never matches.
+- Run against the four tools as they are on `next` (checked out temporarily, then restored): exit 1, the tools have no `-Container` or `-TargetCheckOnly`.
 - `Test-HelperGuards.ps1` (0136): 216 passed, 0 failed.
 - `bash scripts/ci/check-product-names.sh`: clean. `check-refs.py`: 0 broken.
 - No backend or frontend file changed, so no build was run.
