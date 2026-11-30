@@ -973,7 +973,9 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
             ProcessingLockPort processingLockPort,
             com.securedoc.platform.application.port.out.TransactionPort transactionPort,
-            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -986,6 +988,9 @@ public class ApplicationServiceConfig {
                 .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
                         artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
                         transactionPort))
+                // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
+                .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
+                        Math.max(0, emptyAnswerLongPage)))
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

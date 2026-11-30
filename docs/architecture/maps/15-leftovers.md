@@ -114,7 +114,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 |---|---|---|
 | `CL/007-audit-tenant-time-index.xml` (master :14) | index `audit_records(tenant_id, occurred_at desc)` `:8-13` | table IN USE (12:37) |
 | `CL/011-dashboard-reporting-indexes.xml` (:19) | indexes on `document_packages` `:7-17`; index on `business_record_identifiers` `:19-24`; table `dashboard_column_settings` `:26-44` | `document_packages`, `dashboard_column_settings` IN USE (12:94); `business_record_identifiers` dropped by `CL/066` (12:120) |
-| `CL/012-ssn-last-four-policy.xml` (:20) | `tenant_redaction_policies.mask_ssn_last_four` default true `:8-14` | IN USE: read into the AI prompt `backend/securedoc-ai/.../SensitiveContentPromptBuilder.java:72,127` |
+| `CL/012-ssn-last-four-policy.xml` (:20) | `tenant_redaction_policies.mask_ssn_last_four` default true `:8-14` | IN USE: read into the AI prompt `backend/securedoc-ai/.../SensitiveContentPromptBuilder.java:85,127` |
 | `CL/019-primary-business-identifier-resolution.xml` (:39) | drops tenant-wide uniqueness, adds primary-only trigger functions `:11-115` | tables dropped and functions dropped by `CL/066-case-fields.xml:142-143`; history only |
 | `CL/020-primary-business-identifier-concurrency.xml` (:40) | advisory-lock version of the 019 trigger `:12-84` | same as 019: history only |
 | `CL/022-business-identifier-validation.xml` (:42) | validation columns on `business_identifier_definitions` `:8-26` | table dropped by `CL/066` (12:120) |
@@ -128,7 +128,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 | `CL/041-reporting-minutes-per-page.xml` (:59) | `reporting_tenant_settings.minutes_per_page` 0.5-30, default 1.0 `:11-25` (Task 0020 B2) | IN USE: same adapters `:28,86`, `JpaOperationsReadAdapter.java:393` |
 | `CL/047-tenant-redaction-kinds.xml` (:66) | `tenant_redaction_kinds` `:14-31` (Task 0043) | dropped by `CL/070` (12:120) |
 | `CL/048-searchable-redacted-pages.xml` (:67) | `tenant_redaction_policies.searchable_redacted_pages`, copies and deletes IMAGE_ONLY rows, halts if a row has no policy `:17-51` (Task 0047) | IN USE: `DocumentRedactionService` via `TenantRedactionPolicy.searchableRedactedPages` |
-| `CL/050-page-batches.xml` (:69) | `page_batch_size` 20, `page_batch_overlap` 2, check `:11-33` (Task 0049) | IN USE: `ApplicationServiceConfig.java:1387-1388` → `StagedProcessingService.java:150-160` → `PageBatchPlan.java:21,26` |
+| `CL/050-page-batches.xml` (:69) | `page_batch_size` 20, `page_batch_overlap` 2, check `:11-33` (Task 0049) | IN USE: `ApplicationServiceConfig.java:1392-1393` → `StagedProcessingService.java:150-160` → `PageBatchPlan.java:21,26` |
 | `CL/084-second-check.xml` (:83) | `second_check_enabled` default false `:7-16` (Task 0083) | IN USE (policy `secondCheck`, read by `DocumentRedactionService`, `FocusedReviewController`); matches owner "second check off by default" |
 | `CL/085-document-context.xml` (:85) | `document_context_enabled` default false; table `case_instructions` `:10-32` (Task 0065) | IN USE (12:73; `DocumentContext`) |
 | `CL/091-final-check-reread.xml` (:87) | `final_check_reread_enabled` default true `:11-21` (Task 0119) | IN USE (`FinalPatternCheck`) |
