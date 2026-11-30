@@ -200,6 +200,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
+    private CaseOwnValues ownCaseValues;
+
+    public SensitiveDataDetectionService withOwnCaseValues(CaseOwnValues values) {
+        this.ownCaseValues = Objects.requireNonNull(values);
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;
@@ -526,6 +534,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 pagesByNumber, mergedEntities, enabledTypes);
         mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
+        mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
 
         Set<String> aiNames = semanticOutput.findings().stream().map(DiscoveredSensitiveContent::analyzerName)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
@@ -557,19 +566,74 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * Task 0103 (owner's rule 3): the AI and the rules both read every page for the same kinds. A value only the AI
      * found counts (it is never dropped) but the two disagree, so it goes to a person. Names are the AI's alone and
      * always go to a person anyway (task 0072).
+     *
+     * <p>Task 0130 (owner decision 2): except a value bound to a label of its own kind on its line that passes its
+     * kind's check ({@link #OWN_LABEL_MARK}, set in {@code resolveSemanticDiscoveries}): it keeps its score.
      */
     private static List<DetectedEntity> aiAloneGoesToAPerson(List<DetectedEntity> entities, Set<String> aiNames) {
         List<DetectedEntity> out = new ArrayList<>(entities.size());
         for (DetectedEntity e : entities) {
             boolean aiAlone = aiNames.contains(e.detectorName());
             boolean name = EntityType.PERSON_NAME.name().equals(e.entityType());
-            out.add(aiAlone && !name && e.confidence() > AI_ALONE_CONFIDENCE
+            boolean ownLabel = e.detectorVersion() != null && e.detectorVersion().contains(OWN_LABEL_MARK);
+            out.add(aiAlone && !name && !ownLabel && e.confidence() > AI_ALONE_CONFIDENCE
                     ? new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
                     AI_ALONE_CONFIDENCE, e.detectorName(), e.detectorVersion())
                     : e);
         }
         return out;
     }
+
+    /** Task 0130 (owner decision 6): the kinds a case's own number can be taken for. */
+    private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+
+    /**
+     * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
+     * spaces ignored, at least 4 characters) is never a finding of an ID-like kind, on the rules and the AI paths. A
+     * Sensitive field's value is not among them, so it is still found. The vision path is task 0131's.
+     */
+    private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,
+                                                             Map<Integer, PageText> pages, Set<String> ownValues) {
+        if (ownValues.isEmpty()) return entities;
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        int dropped = 0;
+        for (DetectedEntity e : entities) {
+            PageText page = pages.get(e.pageNumber());
+            EntityType type = parseEntityType(e.entityType());
+            if (page != null && ID_LIKE.contains(type) && e.startOffset() >= 0 && e.endOffset() <= page.text().length()
+                    && e.startOffset() < e.endOffset()
+                    && ownValues.contains(CaseOwnValues.normalized(page.text().substring(e.startOffset(), e.endOffset())))) {
+                dropped++;
+                continue;
+            }
+            out.add(e);
+        }
+        if (dropped > 0) log.info("CASE_OWN_VALUES_NOT_FOUND dropped={}", dropped); // a count only, never a value
+        return out;
+    }
+
+    /** The case's own values, normalized; none when not wired or when they cannot be read (nothing is then dropped). */
+    private Set<String> ownValuesOf(DetectSensitiveDataCommand command, Document document) {
+        if (ownCaseValues == null) return Set.of();
+        try {
+            Set<String> values = new java.util.HashSet<>();
+            for (String value : ownCaseValues.of(command.tenantId(), document.packageId())) {
+                String normalized = CaseOwnValues.normalized(value);
+                if (normalized.length() >= 4) values.add(normalized);
+            }
+            return values;
+        } catch (RuntimeException e) {
+            log.warn("CASE_OWN_VALUES_UNAVAILABLE document={} error={}", command.documentId(), e.getClass().getSimpleName());
+            return Set.of();
+        }
+    }
+
+    /** Task 0130: in an AI finding's detector version, the value is bound to its own label on its line and checks out. */
+    static final String OWN_LABEL_MARK = ";label=OWN";
+
+    /** Task 0130 (owner decision 2): the least such a value keeps: the default line for automatic redaction. */
+    static final double OWN_LABEL_FLOOR = 0.80;
 
     /**
      * Task 0065: the places where a name the document is known to use stands and the names search found none: the model is
@@ -788,6 +852,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (plausibility.review()) effectiveConfidence = Math.min(effectiveConfidence, AI_ALONE_CONFIDENCE);
             String analyzerVersion = discovery.analyzerVersion()
                     + ";validation=" + validation.outcome() + ";plausibility=" + (plausibility.review() ? "HOLD" : "PASS");
+            // Task 0130 (owner decision 2): placed once, its kind's check supports it, nothing around it points
+            // elsewhere, and a label of its own kind owns it on its line: as sure as the rules' bound value, so it is
+            // not held at the AI-alone 0.75 and keeps at least the default line. Names stay a person's decision.
+            if (offsets != null && type != EntityType.PERSON_NAME && !plausibility.review()
+                    && validation.outcome() == SensitiveDataValidationPort.ValidationOutcome.SUPPORTS
+                    && deterministicValidationPort.ownLabelOnLine(type.name(), page.text(), offsets[0], offsets[1])) {
+                effectiveConfidence = Math.max(effectiveConfidence, OWN_LABEL_FLOOR);
+                analyzerVersion += OWN_LABEL_MARK;
+            }
 
             if (type == EntityType.PERSON_NAME) {
                 // Task 0072: the same written name on the page is the same person, so each place is found.

@@ -290,8 +290,9 @@ class OptInPatternDetectorTest {
                 assertEquals(List.of(), ssnConfidences(adapter, "Batch " + value), value);
             }
             assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 412-55-7531"));
-            // Task 0103: in the SSN ranges, a value the document calls something else ("Batch") goes to a person.
-            assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 412-55-7531"));
+            // Task 0130 (D7, owner 2026-11-29; task 0103 sent it to a person at 0.70): a value the document calls
+            // something else ("Batch") and no SSN label calls an SSN is that number, not an SSN.
+            assertEquals(List.of(), ssnConfidences(adapter, "Batch 412-55-7531"));
             assertEquals(List.of(0.90), ssnConfidences(adapter, "Notes: 412-55-7531"), "no label: covered");
         }
 
@@ -414,6 +415,48 @@ class OptInPatternDetectorTest {
         assertEquals(1, of(text, OptInPatternDetector.ACCOUNT).size());
         all.stream().filter(e -> !NEW_KINDS.contains(e.entityType()))
                 .forEach(e -> assertEquals("local-rule-based", e.detectorName()));
+    }
+
+    // ------------------------------------------------------------------ task 0130 (D12): licences that look like dates
+
+    @Nested
+    class Task0130LicenceFormats {
+        @Test
+        void indianaNumbersAreLicencesNotDates() {
+            // NNNN-NN-NNNN: the date shape, but no month 13 or 74 and no year 387 or 6370.
+            for (String value : List.of("0387-13-4909", "6370-74-6211")) {
+                assertTrue(OptInPatternDetector.plausibleLicense(value), "Indiana format is a licence");
+                assertSpans("Driver's License: " + value, OptInPatternDetector.DRIVERS_LICENSE, value);
+                assertTrue(of("Driver's License: " + value, OptInPatternDetector.DRIVERS_LICENSE).get(0).confidence() >= 0.85,
+                        "bound to its label on the line: covered");
+            }
+        }
+
+        @Test
+        void otherStatesRealFormats() {
+            assertSpans("Driver License No. W426-545-30-761-0", OptInPatternDetector.DRIVERS_LICENSE, "W426-545-30-761-0"); // FL
+            assertSpans("Driver License Number S530-4608-2185-05", OptInPatternDetector.DRIVERS_LICENSE, "S530-4608-2185-05"); // WI
+            assertSpans("DL# SH123456", OptInPatternDetector.DRIVERS_LICENSE, "SH123456"); // OH
+            assertSpans("Drivers License 000012345678", OptInPatternDetector.DRIVERS_LICENSE, "000012345678"); // NC
+        }
+
+        @Test
+        void aRealDateNextToTheLabelIsStillNotALicence() {
+            for (String date : List.of("01-02-1980", "1980-01-02", "12-31-99", "31.12.1999")) {
+                assertTrue(OptInPatternDetector.plausibleDateParts(date), "a real date");
+                assertTrue(!OptInPatternDetector.plausibleLicense(date), "a real date is not a licence");
+            }
+            assertEquals(List.of(), spans("Driver's License: 01-02-1980", OptInPatternDetector.DRIVERS_LICENSE));
+        }
+
+        @Test
+        void onlyRealCalendarDatesCount() {
+            assertTrue(!OptInPatternDetector.plausibleDateParts("0387-13-4909"));
+            assertTrue(!OptInPatternDetector.plausibleDateParts("6370-74-6211"));
+            assertTrue(!OptInPatternDetector.plausibleDateParts("02-30-1980"), "no 30 February");
+            assertTrue(!OptInPatternDetector.plausibleDateParts("13-13-2001"));
+            assertTrue(OptInPatternDetector.plausibleDateParts("02-29-2024"), "a leap day");
+        }
     }
 
     // ------------------------------------------------------------------ helpers

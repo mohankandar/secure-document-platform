@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 10 | 3 | 0 | 3 | 1 | 3 | 1 | 21 |
-| medium | 59 | 3 | 1 | 0 | 0 | 3 | 0 | 66 |
-| low | 114 | 9 | 10 | 0 | 0 | 9 | 0 | 142 |
-| **total** | 183 | 15 | 11 | 3 | 1 | 15 | 2 | **230** |
+| high | 8 | 3 | 0 | 3 | 1 | 3 | 3 | 21 |
+| medium | 58 | 3 | 1 | 0 | 0 | 3 | 1 | 66 |
+| low | 113 | 9 | 10 | 0 | 0 | 9 | 1 | 142 |
+| **total** | 179 | 15 | 11 | 3 | 1 | 15 | 6 | **230** |
 
 ## Summary
 
@@ -32,8 +32,8 @@ How to read it:
 | [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:291-302` |
 | [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | OPEN | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:59` |
-| [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | OPEN | 01 detection | 01 rules S1 | `OptInPatternDetector.java:647` |
-| [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | OPEN | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:29-31` |
+| [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:680` |
+| [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:29-31` |
 | [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | OPEN | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:86-89` |
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | TO BUILD (owner Q2 19:18) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycleService.java:297` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | TO BUILD (owner Q6 19:19) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
@@ -82,15 +82,15 @@ How to read it:
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
 | [LV-058](#lv-058) | Export E2E, install-proof-style checks and most test tools are not in CI; most node tools need Windows PowerShell | medium | OPEN | 14 build-ci-tools | 14 #7, 14 #8 | `test-tools/intake-paths/intake-paths.mjs:711` |
 | [LV-059](#lv-059) | Sender file names and intake metadata survive the file purge with no clean-up (names can name a person) | medium | OPEN | 02 / 06 / 07 (metadata) | 02 S10, 06 S4, CODE-017 | `JpaDeliverySubmissionRepositoryAdapter.java:40` |
-| [LV-060](#lv-060) | Rule reader: a damaged or Luhn-valid number bound to a business label ("Reference no.") becomes a card when card words are anywhere within 160 characters | medium | OPEN | 01 detection | 01 rules S2 | `LocalRuleBasedDetectionAdapter.java:689-694` |
+| [LV-060](#lv-060) | Rule reader: a damaged or Luhn-valid number bound to a business label ("Reference no.") becomes a card when card words are anywhere within 160 characters | medium | OPEN | 01 detection | 01 rules S2 | `LocalRuleBasedDetectionAdapter.java:750-758` |
 | [LV-061](#lv-061) | Rule reader sends every unlabelled 8-17 digit number, letter+digit token, old date or lone 3-4 digit number near a card to Review; the final check then blocks on them too | medium | OPEN | 01 detection | 01 rules S3 | `OptInPatternDetector.java:277-295` |
-| [LV-062](#lv-062) | Unlabelled SSN-shaped values are covered automatically at 0.90; a business label in the header row above does not count | medium | OPEN | 01 detection | 01 rules S4 | `LocalRuleBasedDetectionAdapter.java:485-496` |
-| [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:139-146` |
-| [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | OPEN | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
+| [LV-062](#lv-062) | Unlabelled SSN-shaped values are covered automatically at 0.90; a business label in the header row above does not count | medium | OPEN | 01 detection | 01 rules S4 | `LocalRuleBasedDetectionAdapter.java:541-557` |
+| [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:138-152` |
+| [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
 | [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | OPEN | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
-| [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:151-154` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | OPEN | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:556-572` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:844-853` |
+| [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:185-188` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | OPEN | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:565-585` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:917-926` |
 | [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
 | [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | OPEN | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:95-117` |
 | [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | OPEN | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:48` |
@@ -205,12 +205,12 @@ How to read it:
 | [LV-180](#lv-180) | GPU sampler reads the first GPU only | low | OPEN | 15 leftovers | 15 #6 | `GpuSampler.java:36-41` |
 | [LV-181](#lv-181) | Three router packages in the lockfile have no integrity hash | low | OPEN | 15 leftovers | 15 #7 | `frontend/securedoc-ui/package-lock.json:870` |
 | [LV-182](#lv-182) | LV-PRC-001 comes only from text extraction; other staging callers surface a raw IOException for a damaged PDF | low | OPEN | 15 leftovers | 15 #9 | `PdfBoxTextExtractionAdapter.java:66` |
-| [LV-183](#lv-183) | Rule confidence constants are hard-coded to the 0.80 default threshold | low | OPEN | 01 detection | 01 rules S8 | `LocalRuleBasedDetectionAdapter.java:326-333` |
+| [LV-183](#lv-183) | Rule confidence constants are hard-coded to the 0.80 default threshold | low | OPEN | 01 detection | 01 rules S8 | `LocalRuleBasedDetectionAdapter.java:383-390` |
 | [LV-184](#lv-184) | "DLN" licence label is not recognised | low | OPEN | 01 detection | 01 rules S9 | `OptInPatternDetector.java:72-75` |
-| [LV-185](#lv-185) | Licence formats in code and catalog doc differ (KS) | low | OPEN | 01 detection | 01 rules S10 | `OptInPatternDetector.java:665` |
-| [LV-186](#lv-186) | DOB age limit is 125 years in the validator, 120 in the rules | low | OPEN | 01 detection | 01 rules S11 | `LocalRuleBasedDetectionAdapter.java:224` |
-| [LV-187](#lv-187) | Regex patterns compiled per call or per run | low | OPEN | 01 detection | 01 rules S12 | `LocalRuleBasedDetectionAdapter.java:242` |
-| [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | OPEN | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:214-224` |
+| [LV-185](#lv-185) | Licence formats in code and catalog doc differ (KS) | low | OPEN | 01 detection | 01 rules S10 | `OptInPatternDetector.java:726` |
+| [LV-186](#lv-186) | DOB age limit is 125 years in the validator, 120 in the rules | low | OPEN | 01 detection | 01 rules S11 | `LocalRuleBasedDetectionAdapter.java:281` |
+| [LV-187](#lv-187) | Regex patterns compiled per call or per run | low | OPEN | 01 detection | 01 rules S12 | `LocalRuleBasedDetectionAdapter.java:299` |
+| [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:259-269` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
 | [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:243-246` |
@@ -317,7 +317,7 @@ How to read it:
 
 - Severity: high. Status: OPEN. Area: 05 review.
 - Sources: 05 #6, 05 #7, IR-2, IR-22.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:353-357`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1104-1117`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:353-357`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1114-1127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
 - The application module uses no `@Transactional` and this service is not run inside `withUnit`, so decision, audit, status change and dispatch commit separately. A stop between them, or two reviewers deciding the last two items at once (unlocked `packageHasPendingFindings`), leaves the case IN/PENDING_REVIEW with an empty queue for ever; no sweep looks for it. Fix: one unit with the case row locked, plus a periodic check that resumes review cases with nothing left.
 
 ### LV-008
@@ -342,19 +342,21 @@ How to read it:
 
 **Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12)**
 
-- Severity: high. Status: OPEN. Area: 01 detection.
+- Severity: high. Status: **FIXED in 0130**. Area: 01 detection.
 - Sources: 01 rules S1.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:647`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:680`.
 - The date-shape test runs on the dashed value, so these licence numbers are never found by the rule reader or the final pattern check; only the AI can still find them. Fix: test date shape only for real dates, or test the dash-free value against the state formats.
+- **Fixed in 0130:** a value counts as a date only when its three parts form a real calendar date (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:691-711`), used by `plausibleLicense` (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:674-689`); the final check runs the same rules. Tests: `OptInPatternDetectorTest$Task0130LicenceFormats` (IN, FL, WI, OH, NC; real dates still not licences).
 
 ### LV-011
 
 **A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label)**
 
-- Severity: high. Status: OPEN. Area: 01 detection.
+- Severity: high. Status: **FIXED in 0130**. Area: 01 detection.
 - Sources: 01 AI reader S1, 01 DETECTION-MAP #7.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:29-31`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:131-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:287-293`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:29-31`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:133-146`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:332-338`.
 - `NON_BIRTH_DATE_CONTEXT` ends with a bare `date`, so in "Birth Date: 05/06/1990" the non-birth gap equals the birth gap and the value is rejected as DOB_CONTEXT_NOT_BIRTH; the gap is measured on both sides, so "DOB: ... Issue Date:" also rejects. Shown with a Python re-implementation of the regexes, not yet a Java test. Fix with a regression test first.
+- **Fixed in 0130:** birth labels are blanked before other-date labels are looked for, a birth label right before the value owns it, and only a strictly nearer other-date label rejects (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:132-148`). Tests `SensitiveCandidatePlausibilityPolicyTest.aBirthDateLabelIsNotTakenForAnotherDateLabel`, `.anotherDateLabelAfterTheBirthDateDoesNotOwnIt` failed before the fix.
 
 ### LV-012
 
@@ -800,8 +802,9 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S2.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:689-694`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:750-758`.
 - The DAMAGED branch has no `otherOwner` test. Against owner point 2 (a label of its own kind wins). Over-redaction and Review volume.
+- **0130:** the damaged branch now needs no business label owning the value (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:754-758`; D7's "Servicing Reference" card is no finding). A check-digit-valid issuer number under a business label stays at 0.75 for a person on purpose (a statement may call the card number "Account number"); the 160-character card-word window is unchanged.
 
 ### LV-061
 
@@ -809,7 +812,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S3.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:277-295`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:319`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:593-596`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:110-128`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:277-295`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:319`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:654-657`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:110-128`.
 - Task 0103 design choices that work against the owner target of at most 1-2 of 24 cases in Review; FinalPatternCheck has no confidence floor.
 
 ### LV-062
@@ -818,7 +821,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:485-496`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:541-557`.
 - A column of reference numbers under "Reference No." is covered as SSNs. Over-redaction (owner points 2/6).
 
 ### LV-063
@@ -827,17 +830,19 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S5, 01 AI reader S4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:139-146`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:167-181`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:101-116`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:138-152`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:220-238`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-118`.
 - AI-found routing, account, ITIN, EIN, licence and passport numbers get NOT_APPLICABLE although the format checks exist in `OptInPatternDetector`; any number the model calls a bank account passes with its own confidence (D10). Against owner point 1.
+- **0130:** routing (ABA check digit; failing contradicts unless a routing label owns it) and licence (US state formats, else no opinion) added (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:145-175`); a never-issued SSN with no SSN word in the window contradicts (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:197-200`, `:224-230`); with an SSN word it is still supported (synthetic test SSNs; question in QUEUE.md, 0130). Account, passport, ITIN, EIN: still no opinion; "supports on any SSN word in the window" unchanged.
 
 ### LV-064
 
 **No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: **FIXED in 0130**. Area: 01 detection.
 - Sources: 01 rules S6, 01 orchestration S7, 01 AI reader S9.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:30-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:72-95`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:236-238`.
 - Owner point 6, D10 member number. The bank-account prompt does not exclude member/contract/reference numbers either.
+- **Fixed in 0130 (text paths):** an account, routing, licence, passport or SSN finding equal to a non-sensitive case field value (letters and digits, 4 or more) is dropped after the rules and AI merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:586-631`); values from `CaseFieldService.get` (a sensitive value is never opened), wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1002-1011`. Vision path: task 0131. Test `DetectionScoring0130Test`.
 
 ### LV-065
 
@@ -845,7 +850,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S7, 01 OCR S1, 01 redaction S4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:67-85`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:288-296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1121-1140`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:67-85`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:288-296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1194-1213`.
 - Causes D3 (masked card) and the invented bank numbers in D10; conflicts with owner decision 4. The OCR text and places for the same page are available but not passed in.
 
 ### LV-066
@@ -854,8 +859,9 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:151-154`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:185-188`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:210-216`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:185-188`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:225-228`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:250-261`.
 - Example: "SSN 123-45-6789   Account No. ...". Same mechanism as LV-011.
+- **0130:** the new SSN rejection (business label, no SSN label) counts only a business label before the value (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:218-225`); the older review rule still measures both sides.
 
 ### LV-067
 
@@ -863,8 +869,9 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:556-572`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:37`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:565-585`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:37`.
 - Against owner decision 2; round-5 tasks 0130/0131. Same page kind gives Review every time the rule reader misses (D12).
+- **0130 (AI text path):** an AI-alone value placed once, supported by its kind's validator, passing plausibility and bound to its own label on its line keeps at least 0.80 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:855-864`, `:573-584`); other AI-alone values stay at 0.75. Vision-only values: task 0131.
 
 ### LV-068
 
@@ -872,7 +879,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:844-853`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:145-147`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:917-926`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:145-147`.
 - A sensitive-value miss when the quote is short. Unsure how often.
 
 ### LV-069
@@ -881,7 +888,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S1, 01 DETECTION-MAP #5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:187-190`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:636`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:187-190`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:700`.
 - Only the score decides; the placement reason is never read for routing.
 
 ### LV-070
@@ -1879,7 +1886,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S8.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:326-333`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:636`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:383-390`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:700`.
 - Per-entity thresholds change the meaning.
 
 ### LV-184
@@ -1896,7 +1903,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S10.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:665`, `docs/operations/REDACTION_CATALOG.md:21`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:726`, `docs/operations/REDACTION_CATALOG.md:21`.
 - Doc drift.
 
 ### LV-186
@@ -1905,7 +1912,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S11.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:224`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:390`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:281`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:446`.
 
 ### LV-187
 
@@ -1913,17 +1920,18 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S12.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:242`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:658`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:214-215`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:299`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:719`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:214-215`.
 - Performance only.
 
 ### LV-188
 
 **A Luhn failure is never a reject for an AI card, even in business context with no card words**
 
-- Severity: low. Status: OPEN. Area: 01 detection.
+- Severity: low. Status: **FIXED in 0130**. Area: 01 detection.
 - Sources: 01 AI reader S3.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:214-224`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:259-269`.
 - Always reaches Review (D7).
+- **Fixed in 0130:** an AI card whose check digit fails and that no card label names is rejected (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:253-259`). Test `SensitiveCandidatePlausibilityPolicyTest.d7ServicingReferenceFailingTheCheckDigitIsNotACard`.
 
 ### LV-189
 
@@ -2036,7 +2044,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S11, 01 DETECTION-MAP #8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:701`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:629-631`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:701`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:693-695`.
 - By design (task 0062); the owner sees full covers.
 
 ### LV-202

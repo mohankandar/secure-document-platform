@@ -53,8 +53,9 @@ class SensitiveCandidatePlausibilityPolicyTest {
         var result = evaluate(EntityType.SSN, "123-45-6789",
                 "Reference Number: 123-45-6789", ValidationOutcome.SUPPORTS);
 
-        // Task 0103 (was: rejected): an SSN-shaped value the page names otherwise is kept, for a person.
-        assertTrue(result.plausible() && result.review());
+        // Task 0130 (D7, owner 2026-11-29; task 0103 had sent it to a person): the business label right before it
+        // and no SSN label near: not an SSN.
+        assertFalse(result.plausible());
         assertEquals("SSN_BUSINESS_IDENTIFIER_CONTEXT", result.reasonCode());
     }
 
@@ -183,6 +184,68 @@ class SensitiveCandidatePlausibilityPolicyTest {
         assertTrue(evaluate(EntityType.PIN, "8264", "", ValidationOutcome.NOT_APPLICABLE).plausible());
         assertTrue(evaluate(EntityType.DRIVERS_LICENSE_NUMBER, "D4417202", "", ValidationOutcome.NOT_APPLICABLE).plausible());
         assertFalse(evaluate(EntityType.ITIN, "812-78-1234", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+    }
+
+    // ------------------------------------------------------------------ task 0130, items 3 and 4 (D7)
+
+    @Test
+    void d7FormReferenceIsNotAnSsn() {
+        for (ValidationOutcome validation : ValidationOutcome.values()) {
+            var result = evaluate(EntityType.SSN, "123-45-6789", "Form Reference 123-45-6789", validation);
+            assertFalse(result.plausible(), validation.name());
+        }
+        // An issuable value behind a business label: the same.
+        assertFalse(evaluate(EntityType.SSN, "287-65-4321", "Account ref 287-65-4321",
+                ValidationOutcome.NOT_APPLICABLE).plausible());
+    }
+
+    @Test
+    void anSsnLabelStillWinsOverABusinessLabelFurtherAway() {
+        var result = evaluate(EntityType.SSN, "287-65-4321", "Account ref A-1 SSN: 287-65-4321",
+                ValidationOutcome.SUPPORTS);
+        assertTrue(result.plausible() && !result.review(), result.reasonCode());
+    }
+
+    @Test
+    void d7ServicingReferenceFailingTheCheckDigitIsNotACard() {
+        var result = evaluate(EntityType.CREDIT_CARD_NUMBER, "6011223344556678",
+                "Servicing Reference 6011223344556678", ValidationOutcome.CONTRADICTS);
+        assertFalse(result.plausible());
+        assertEquals("CARD_LUHN_NO_CARD_LABEL", result.reasonCode());
+        // Without any label either: not a card.
+        assertFalse(evaluate(EntityType.CREDIT_CARD_NUMBER, "6011223344556678", "6011223344556678",
+                ValidationOutcome.CONTRADICTS).plausible());
+    }
+
+    @Test
+    void aRoutingNumberFailingItsCheckDigitIsNotOneUnlessItsLabelOwnsIt() {
+        assertFalse(evaluate(EntityType.BANK_ROUTING_NUMBER, "021000022", "Ref 021000022",
+                ValidationOutcome.CONTRADICTS).plausible());
+        // The validator gives no opinion when a routing label owns it (a misread or typo): kept.
+        assertTrue(evaluate(EntityType.BANK_ROUTING_NUMBER, "021000022", "Routing number 021000022",
+                ValidationOutcome.NOT_APPLICABLE).plausible());
+        assertTrue(evaluate(EntityType.BANK_ROUTING_NUMBER, "021000021", "Routing number 021000021",
+                ValidationOutcome.SUPPORTS).plausible());
+    }
+
+    // ------------------------------------------------------------------ task 0130, item 7 (map 01 #7)
+
+    @Test
+    void aBirthDateLabelIsNotTakenForAnotherDateLabel() {
+        // "Date" inside "Birth Date" is the birth label's own word.
+        var result = evaluate(EntityType.DATE_OF_BIRTH, "01/02/1980", "Birth Date 01/02/1980",
+                ValidationOutcome.SUPPORTS);
+        assertTrue(result.plausible() && !result.review(), result.reasonCode());
+    }
+
+    @Test
+    void anotherDateLabelAfterTheBirthDateDoesNotOwnIt() {
+        var result = evaluate(EntityType.DATE_OF_BIRTH, "01/02/1980",
+                "DOB: 01/02/1980 Issue Date 03/04/2020", ValidationOutcome.SUPPORTS);
+        assertTrue(result.plausible() && !result.review(), result.reasonCode());
+        // The issue date itself is still not a birth date.
+        assertFalse(evaluate(EntityType.DATE_OF_BIRTH, "03/04/2020",
+                "DOB: 01/02/1980 Issue Date 03/04/2020", ValidationOutcome.NOT_APPLICABLE).plausible());
     }
 
     private SensitiveCandidatePlausibilityPolicy.Evaluation evaluate(EntityType type,
