@@ -83,7 +83,7 @@ class RejectCaseServiceTest {
             }
         }
         verify(jobs, org.mockito.Mockito.times(15)).removeStageJobs(tenant, pkg.id(), 1);
-        verify(lifecycle, org.mockito.Mockito.times(15)).recordTechnicalFailure(eq(pkg.id()), eq(tenant), any());
+        verify(lifecycle, org.mockito.Mockito.times(15)).recordRejection(eq(pkg.id()), eq(tenant), any());
     }
 
     @Test

@@ -33,6 +33,8 @@
     <include file="db/changelog/097-keep-at-most-7-days.xml"/>
     <!-- Task 0139: after 097, not at the end (see the file). -->
     <include file="db/changelog/098-no-model-name.xml"/>
+    <!-- Task 0141: after 097 and 098 (see its note; first written as 098, renumbered when 098 was taken). -->
+    <include file="db/changelog/100-undelivered-kept-until-it-acts.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -63,6 +65,8 @@
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>
+    <!-- Task 0141: right after 044, before 045 (see its note). -->
+    <include file="db/changelog/099-destination-keep-at-most-7-days.xml"/>
     <include file="db/changelog/045-pipeline-job-queue-seq.xml"/>
     <include file="db/changelog/046-document-store-names.xml"/>
     <include file="db/changelog/047-tenant-redaction-kinds.xml"/>

@@ -42,7 +42,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`enterprise_identity_connection_history`](#enterprise_identity_connection_history) | Retired record of changes to the old per-entity sign-in connections, kept as the only history of who changed them, no code reads or writes it. |
 | [`export_destination_states`](#export_destination_states) | Current health of each export destination used by the export queue (no row means WORKING). Codes, ids and times only. |
 | [`export_reachability_alerts`](#export_reachability_alerts) | One row per entity for the alert that LexaVault cannot reach any of its export destinations. |
-| [`export_retention_periods`](#export_retention_periods) | How long exported copies are kept per export destination (1 to 72 hours), with one master row per entity. |
+| [`export_retention_periods`](#export_retention_periods) | How long exported copies are kept per export destination (1 hour to 7 days), with one master row per entity. |
 | [`external_intake_documents`](#external_intake_documents) | Each document announced by an external intake, tracked until its PDF arrives. |
 | [`external_intakes`](#external_intakes) | A case announced by an external sender (push API, polling or scanner), tracked until all its documents arrive or it expires. |
 | [`findings`](#findings) | Sensitive information found in documents, one row per item with its place on the page and review state, never the value itself. |
@@ -862,14 +862,14 @@ One row per entity for the alert that LexaVault cannot reach any of its export d
 
 ### export_retention_periods
 
-How long exported copies are kept per export destination (1 to 72 hours), with one master row per entity.
+How long exported copies are kept per export destination (1 hour to 7 days), with one master row per entity.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `id` | uuid | yes |  | Primary key of the row. |
 | `tenant_id` | uuid | yes |  | Entity (tenant) the setting belongs to. |
 | `destination_id` | uuid |  |  | Split (routing) destination's connection id, or null for the master destination. |
-| `retention_hours` | integer | yes |  | Retention period in hours, between 1 and 72. |
+| `retention_hours` | integer | yes |  | Retention period in hours, between 1 and 168. |
 | `updated_by` | uuid |  |  | Actor id of the person who last changed the setting. |
 | `updated_at` | timestamp with time zone | yes |  | When the setting last changed. |
 
@@ -1850,8 +1850,8 @@ An entity's retention times for internal working files and whether delivery need
 |---|---|---|---|---|
 | `tenant_id` | uuid | yes |  | The entity, primary key. |
 | `original_retention_hours` | integer | yes | `24` | Hours the original files are kept, default 24. |
-| `redacted_cache_hours` | integer | yes | `24` | Hours the redacted files are kept internally after processing, 1 to 72, default 24. |
-| `never_exported_hold_hours` | integer | yes | `168` | Hours a case that was never delivered is held before cleanup, 72 to 720, default 168. |
+| `redacted_cache_hours` | integer | yes | `24` | Hours the redacted files are kept after delivery, 1 to 168, default 24. |
+| `never_exported_hold_hours` | integer | yes | `168` | No longer read (task 0141): a case not delivered is kept until IT acts. Was the hours such a case was held before cleanup. |
 | `final_approval_required` | boolean | yes | `false` | Whether a person must give final approval before a case is delivered. |
 | `updated_at` | timestamp with time zone | yes |  | When the policy was last changed. |
 

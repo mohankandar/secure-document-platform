@@ -649,7 +649,7 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
         <div><dt>Final approval</dt><dd>{!life.finalApprovalRequired ? 'Not required' : life.finalApprovalGranted ? 'Granted' : 'Required'}</dd></div>
         <RetentionRow label="Redacted copy" deleteAt={life.redactedDeleteAt} purgedAt={life.redactedPurgedAt} />
         <RetentionRow label="Kept original" deleteAt={life.originalDeleteAt} purgedAt={life.originalPurgedAt ?? life.purgedAt} />
-        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Kept while not exported</dt><dd>Until <time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> (at most 7 days after the failure)</dd></div>}
+        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Files deleted on</dt><dd><time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> (7 days after the case was closed without delivery)</dd></div>}
         {deleted && life.purgedAt && (
           <div data-testid="files-deleted"><dt>Files</dt><dd>{deleted.status} on <time dateTime={life.purgedAt}>{formatDate(life.purgedAt, zone)}</time>. {deleted.reason}</dd></div>
         )}

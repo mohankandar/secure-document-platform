@@ -33,8 +33,8 @@ Maps made from integration branch commit `336cdc2` (29 Nov 2026).
 | 03 | [pipeline](03-pipeline.md) | Staged jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT), claims, retries, AI outage wait, restart recovery |
 | 04 | [cases](04-cases.md) | Case statuses, approval, reject, cancel, reprocess, empty-case expiry, Cases list backend |
 | 05 | [review](05-review.md) | Review queue, page pictures, redact or keep, page check, one review stop per case, manual fallback |
-| 06 | [export](06-export.md) | Integrations, destinations, split by barcode, export retries, pause, Send again, export keep times (the undelivered 7-day stop is being removed, owner Q2) |
-| 07 | [retention](07-retention.md) | Keep times, holds, retention sweep, erase log, file storage, undelivered-case e-mails |
+| 06 | [export](06-export.md) | Integrations, destinations, split by barcode, export retries, pause, Send again, export keep times (no 7-day stop since task 0141: an undelivered case waits for IT, owner Q2) |
+| 07 | [retention](07-retention.md) | Keep times, holds, retention sweep, erase log, file storage, stuck-case e-mails |
 | 08 | [casefields-admin](08-casefields-admin.md) | Case fields, the contract-number check (0107), Business Admin settings, branding |
 | 09 | [platform-setup](09-platform-setup.md) | Entities, licence, page metering, setup and install, health and capacity |
 | 10 | [security](10-security.md) | Sign-in, roles and permissions, entity separation, local mode, CI security checks; rule table for all 183 endpoints |

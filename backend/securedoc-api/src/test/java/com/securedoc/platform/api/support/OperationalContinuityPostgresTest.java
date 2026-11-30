@@ -426,10 +426,8 @@ class OperationalContinuityPostgresTest {
         assertEquals(MAX_LOST_RUNS, incident.attempts());
         assertFalse(incident.retryable(), "never retried by itself");
 
-        Instant hold = lifecycleRepository.findByPackageIdAndTenantId(pkg, tenant).orElseThrow().technicalHoldUntil()
-                .orElseThrow(() -> new AssertionError("a stopped case gets a technical hold"));
-        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.DEFAULT_NEVER_EXPORTED_HOLD_HOURS, ChronoUnit.HOURS),
-                hold);
+        assertTrue(lifecycleRepository.findByPackageIdAndTenantId(pkg, tenant).flatMap(l -> l.technicalHoldUntil()).isEmpty(),
+                "task 0141 (owner Q2): a stopped case has no deletion time; it waits for IT");
         assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.PACKAGE_PROCESSING_RECOVERY_EXHAUSTED
                 && a.detail().contains("LV-PRC-008")));
 
@@ -484,48 +482,36 @@ class OperationalContinuityPostgresTest {
     // --------------------------------------------------------------------------- 4. preserve and release the hold
 
     /**
-     * Old check 4 (preserve-release-hold), changed by task 0115 (owner 2026-11-28): files are kept at most 7 days after
-     * the failure, with no exception. "Preserve for investigation" is refused for every length and changes nothing;
-     * "Release hold" never moves the hold later than the one already running.
+     * Old check 4 (preserve-release-hold), changed by task 0115 and again by task 0141 (owner Q2): a stopped case has no
+     * deletion time, so there is nothing to keep longer or release. Both actions are unknown now and change nothing, and
+     * the case is not deleted however long it waits.
      */
     @Test
-    void noInvestigationHoldAndReleaseNeverKeepsTheFilesLongerThanTheRunningHold() {
+    void aStoppedCaseIsKeptUntilItActsAndHasNoHoldToKeepOrRelease() {
         PackageId pkg = stoppedCase();
         ProcessingIncident incident = incidentOf(pkg);
-        Instant firstHold = holdUntil(pkg);
-        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS), firstHold);
 
-        for (int days : List.of(7, 14, 30)) {
+        for (String gone : List.of("PRESERVE_FOR_INVESTIGATION", "RELEASE_HOLD")) {
             assertThrows(ValidationException.class, () -> support.action(incident.id(), null,
-                    new SupportIncidentController.IncidentActionRequest("PRESERVE_FOR_INVESTIGATION", days, null), request),
-                    days + " days: no investigation hold");
+                    new SupportIncidentController.IncidentActionRequest(gone, 7, null), request), gone);
         }
-        assertEquals(firstHold, holdUntil(pkg), "a refused hold changes nothing");
         assertEquals(ProcessingIncidentStatus.OPEN,
                 incidentRepository.findByIdAndTenantId(incident.id(), tenant).orElseThrow().status());
-        assertTrue(audits.stream().noneMatch(a -> a.action() == AuditAction.RETENTION_HOLD_EXTENDED));
+        assertTrue(audits.stream().noneMatch(a -> a.action() == AuditAction.RETENTION_HOLD_EXTENDED
+                || a.action() == AuditAction.RETENTION_HOLD_RELEASED));
 
-        support.action(incident.id(), null, action("RELEASE_HOLD"), request);
-        Instant released = holdUntil(pkg);
-        assertFalse(released.isAfter(firstHold), "never later than the hold already running");
-        assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.RETENTION_HOLD_RELEASED));
-
-        assertEquals(PackageStatus.FAILED, status(pkg), "a hold never changes the case");
-        List<String> history = eventTypes(supportDetail(incident));
-        assertTrue(history.contains("PROCESSING_RECOVERY_EXHAUSTED"), history.toString());
-        assertFalse(history.contains("INVESTIGATION_HOLD_APPLIED"), history.toString());
-
-        // IT's other roles may not touch a hold.
-        signedInAs("REPORT_VIEWER");
-        assertThrows(com.securedoc.platform.application.exception.AccessDeniedException.class,
-                () -> support.action(incident.id(), null, action("RELEASE_HOLD"), request));
+        var result = tx.execute(st -> lifecycle.execute(new PurgeDueRetentionCommand(Instant.now().plus(30, ChronoUnit.DAYS),
+                500, ActorId.of(new UUID(0L, 0L)), CorrelationId.generate())));
+        assertEquals(0, result.packagesFullyPurged(), "not deleted 30 days later");
+        assertEquals(PackageStatus.FAILED, status(pkg));
+        assertTrue(dashboardHas(pkg), "still under Technical attention");
     }
 
     // ------------------------------------------------------------- 5. technical-attention retention keeps the history
 
-    /** Old check 5 (technical-attention-retention-history). */
+    /** Old check 5 (technical-attention-retention-history); task 0141: the deletion time starts when Support closes the case. */
     @Test
-    void whenTheHoldRunsOutTheCaseLeavesTheDashboardItsIncidentClosesAndItsHistoryStays() {
+    void sevenDaysAfterSupportClosesItTheCaseLeavesTheDashboardAndItsHistoryStays() {
         PackageId pkg = stoppedCase();
         ProcessingIncident incident = incidentOf(pkg);
         assertTrue(dashboardHas(pkg));
@@ -539,11 +525,11 @@ class OperationalContinuityPostgresTest {
         assertEquals(PackageStatus.FAILED, status(pkg), "the case record stays");
 
         ProcessingIncident closed = incidentRepository.findByIdAndTenantId(incident.id(), tenant).orElseThrow();
-        assertEquals(ProcessingIncidentStatus.AUTO_CLOSED, closed.status());
+        assertEquals(ProcessingIncidentStatus.RESOLVED, closed.status(), "closed by Support");
         SupportIncidentDetail detail = supportDetail(closed);
         assertEquals("PROCESSING_RECOVERY_EXHAUSTED", detail.reasonCode(), "still found in Support with its reason");
-        assertTrue(eventTypes(detail).containsAll(List.of("PROCESSING_RECOVERY_EXHAUSTED", "AUTO_CLOSED_BY_RETENTION")));
-        assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED));
+        assertTrue(eventTypes(detail).containsAll(List.of("PROCESSING_RECOVERY_EXHAUSTED", "RESOLVED_NO_REPROCESS")),
+                eventTypes(detail).toString());
         assertThrows(ValidationException.class, () -> support.action(incident.id(), null, action("REPROCESS"), request),
                 "a closed incident offers no action");
     }
@@ -573,8 +559,8 @@ class OperationalContinuityPostgresTest {
 
         assertEquals(PackageStatus.FAILED, status(pkg), "no reprocess");
         assertTrue(jobs.findByTenantIdAndPackageId(tenant, pkg).stream().noneMatch(j -> j.status() == PipelineJobStatus.READY));
-        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.DEFAULT_NEVER_EXPORTED_HOLD_HOURS, ChronoUnit.HOURS),
-                holdUntil(pkg));
+        // Task 0141: deleted 7 days after Support closed it.
+        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS), holdUntil(pkg));
         assertThrows(ValidationException.class, () -> support.action(incident.id(), null, action("REPROCESS"), request),
                 "a resolved incident is history: no more actions");
     }
@@ -641,8 +627,12 @@ class OperationalContinuityPostgresTest {
         assertEquals(1, service.releaseExpiredClaims());
     }
 
-    /** As the old check did: the hold's end is moved into the past, then the real retention run. */
+    /**
+     * Task 0141: Support closes the case (its deletion time starts), the deletion time is moved into the past, then the
+     * real retention run.
+     */
     private void holdRunsOutAndRetentionRuns(PackageId pkg) {
+        support.action(incidentOf(pkg).id(), null, action("RESOLVE_NO_REPROCESS"), request);
         jdbc.update("UPDATE package_lifecycles SET technical_hold_until = clock_timestamp() - interval '1 minute'"
                 + " WHERE package_id = ?", pkg.value());
         var result = tx.execute(s -> lifecycle.execute(new PurgeDueRetentionCommand(Instant.now(), 500,

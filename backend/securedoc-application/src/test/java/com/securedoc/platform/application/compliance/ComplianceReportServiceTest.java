@@ -331,7 +331,8 @@ class ComplianceReportServiceTest {
         create(ComplianceEdition.SUMMARY);
         assertEquals("Delivered after supervisor approval", rendered.get().cases().outcomes().get(1).label());
         assertEquals("72 hours after delivery", rendered.get().retention().settings().get(0).value());
-        assertEquals("14 days", rendered.get().retention().settings().get(2).value());
+        assertEquals("Kept until IT acts; never deleted automatically", rendered.get().retention().settings().get(2).value(),
+                "task 0141: no keep time for cases not delivered");
         assertEquals("Required", rendered.get().retention().settings().get(3).value());
 
         reads.records.add(record("LIFECYCLE_POLICY_CHANGED", "SUCCESS", UUID.randomUUID().toString(), null, "t",

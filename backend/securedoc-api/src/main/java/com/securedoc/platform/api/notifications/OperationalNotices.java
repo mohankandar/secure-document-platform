@@ -127,7 +127,9 @@ public class OperationalNotices {
         Set<String> on = new HashSet<>();
         connected.forEach(e -> on.add(EntityNotifications.tenant(e).value()));
         active.stream().map(ConditionState::key)
-                .filter(k -> (LexaVaultEvents.OPERATIONAL.contains(k.type()) || LexaVaultEvents.WORK.contains(k.type())) && !on.contains(k.tenant().value()))
+                .filter(k -> (LexaVaultEvents.OPERATIONAL.contains(k.type()) || LexaVaultEvents.WORK.contains(k.type())
+                        || LexaVaultEvents.STUCK.contains(k.type()) || LexaVaultEvents.RETIRED.contains(k.type()))
+                        && !on.contains(k.tenant().value()))
                 .forEach(notifier::conditionSuperseded);
     }
 
@@ -155,11 +157,6 @@ public class OperationalNotices {
         if (sources.unreachable().test(entity)) {
             failing.add(event.apply(LexaVaultEvents.DESTINATIONS_UNREACHABLE, EXPORT_SCREEN).build());
         }
-        List<ExportJobService.ItGroup> groups = sources.needsIt().apply(entity);
-        if (!groups.isEmpty()) {
-            failing.add(event.apply(LexaVaultEvents.EXPORTS_NEED_IT, EXPORT_SCREEN).count("problems", groups.size())
-                    .count("cases", groups.stream().flatMap(g -> g.caseIds().stream()).distinct().count()).build());
-        }
         if (sources.storageStopped().test(entity)) {
             failing.add(event.apply(LexaVaultEvents.STORAGE_STOPPED, STATUS_SCREEN).build());
         }
@@ -174,7 +171,9 @@ public class OperationalNotices {
                 .filter(k -> k.tenant().value().equals(tenant) && !reported.contains(k) && stored.mine(k.type(), k.identifier()))
                 .forEach(k -> {
                     if (LexaVaultEvents.OPERATIONAL.contains(k.type())) notifier.conditionCleared(k);
-                    else if (LexaVaultEvents.WORK.contains(k.type())) notifier.conditionSuperseded(k);
+                    // Task 0141 (owner Q12): no Recovered message for stuck cases.
+                    else if (LexaVaultEvents.WORK.contains(k.type()) || LexaVaultEvents.STUCK.contains(k.type())
+                            || LexaVaultEvents.RETIRED.contains(k.type())) notifier.conditionSuperseded(k);
                 });
         stored.publishNew(entity, notifier);
     }

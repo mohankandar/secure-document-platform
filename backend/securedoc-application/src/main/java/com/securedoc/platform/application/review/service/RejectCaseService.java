@@ -69,8 +69,8 @@ public final class RejectCaseService {
         // A running step of the case finds its job gone and saves nothing; a waiting one is never started.
         jobs.removeStageJobs(tenantId, packageId, cycle);
         rejections.save(tenantId, packageId, reason, actorId, Instant.now());
-        // Never exported: kept as long as a stopped case. Exported before: its own dates stand.
-        lifecycle.recordTechnicalFailure(packageId, tenantId, correlationId);
+        // Task 0141: never delivered: deleted 7 days after the rejection. Delivered before: its own dates stand.
+        lifecycle.recordRejection(packageId, tenantId, correlationId);
         audit.recordSuccess(tenantId, actorId, AuditAction.PACKAGE_REJECTED, "DocumentPackage", packageId.toString(),
                 packageId, correlationId, "Case rejected: code=" + reason.code().code() + ", step=" + step);
         return reason;

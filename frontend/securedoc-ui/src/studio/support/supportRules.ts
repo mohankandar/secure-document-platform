@@ -483,11 +483,11 @@ export function problemActions(view: ProblemView, caps: readonly string[], other
   return { retry: view.retryable && !view.closed && has(SUPPORT_CAPS.retry), keep: false, manualHint };
 }
 
-/** The close actions (task 0115: no keep-longer actions; files go at most 7 days after the failure), with the words the confirmation uses. */
+/** The close actions, with the words the confirmation uses. Task 0141 (owner Q2): a case not delivered is kept until IT closes it; then its files go 7 days later. */
 export const MORE_ACTIONS: ReadonlyArray<{ action: string; holdDays?: number; label: string; consequence: string; closes: boolean }> = [
-  { action: 'RESOLVE_NO_REPROCESS', label: 'Close without processing again', consequence: 'The problem is closed and the case stays stopped. The original is deleted when its keeping time ends.', closes: true },
-  { action: 'SUPERSEDED', label: 'Close: replaced by another case', consequence: 'The problem is closed because another case replaces this one. This case stays stopped.', closes: true },
-  { action: 'DUPLICATE', label: 'Close: duplicate case', consequence: 'The problem is closed because this case is a duplicate. This case stays stopped.', closes: true },
+  { action: 'RESOLVE_NO_REPROCESS', label: 'Close without processing again', consequence: 'The problem is closed and the case stays stopped. Its files are deleted 7 days later.', closes: true },
+  { action: 'SUPERSEDED', label: 'Close: replaced by another case', consequence: 'The problem is closed because another case replaces this one. This case stays stopped; its files are deleted 7 days later.', closes: true },
+  { action: 'DUPLICATE', label: 'Close: duplicate case', consequence: 'The problem is closed because this case is a duplicate. This case stays stopped; its files are deleted 7 days later.', closes: true },
 ];
 
 /* ---------- Continue manually ---------- */

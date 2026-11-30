@@ -120,7 +120,7 @@ function ProblemPage({ view, caps, tenantId, refresh }: { view: ProblemView; cap
               <p className="cf-pb-hint">A Document Processor or Supervisor can also finish it with “Continue manually” from the case.</p>
             )}
             {actions.keep && (
-              <p className="cf-pb-hint">Files are kept at most 7 days after the failure, then deleted; they can't be kept longer.</p>
+              <p className="cf-pb-hint">The files are kept until the problem is fixed or closed. Once it is closed, they are deleted 7 days later.</p>
             )}
             {actions.keep && (
               <details className="cf-disclosure cf-pb-more">

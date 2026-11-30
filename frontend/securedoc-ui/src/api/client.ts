@@ -266,7 +266,7 @@ class ApiClient {
     return this.request(`/business-admin/sensitive-data-policy/estimate?${params.toString()}`, { cache: 'no-store', signal });
   }
 
-  async updateLifecyclePolicy(policy: Pick<LifecyclePolicyConfiguration, 'originalRetentionHours' | 'redactedCacheHours' | 'neverExportedHoldHours' | 'finalApprovalRequired'>): Promise<BusinessAdminConfiguration> {
+  async updateLifecyclePolicy(policy: Pick<LifecyclePolicyConfiguration, 'originalRetentionHours' | 'redactedCacheHours' | 'finalApprovalRequired'>): Promise<BusinessAdminConfiguration> {
     return this.request('/business-admin/lifecycle-policy', {
       method: 'PUT',
       body: JSON.stringify(policy),

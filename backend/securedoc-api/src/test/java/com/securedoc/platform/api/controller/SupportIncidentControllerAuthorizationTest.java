@@ -101,7 +101,7 @@ class SupportIncidentControllerAuthorizationTest {
                 new SupportIncidentQueryService(noopSearchRepository(), ProcessingIncidentRepository.none()),
                 resolver, new ProductAuthorizationPolicy());
 
-        var action = new SupportIncidentController.IncidentActionRequest("PRESERVE_FOR_INVESTIGATION", 7, null);
+        var action = new SupportIncidentController.IncidentActionRequest("RESOLVE_NO_REPROCESS", null, null);
         assertThrows(AccessDeniedException.class,
                 () -> controller.action(UUID.randomUUID(), otherTenant, action, request));
     }
@@ -118,7 +118,7 @@ class SupportIncidentControllerAuthorizationTest {
                 new SupportIncidentQueryService(noopSearchRepository(), ProcessingIncidentRepository.none()),
                 resolver, new ProductAuthorizationPolicy());
 
-        for (String action : List.of("REPROCESS", "PRESERVE_FOR_INVESTIGATION", "RELEASE_HOLD", "RESOLVE_NO_REPROCESS")) {
+        for (String action : List.of("REPROCESS", "RESOLVE_NO_REPROCESS", "SUPERSEDED", "DUPLICATE")) {
             var body = new SupportIncidentController.IncidentActionRequest(action, 7, null);
             assertThrows(AccessDeniedException.class,
                     () -> controller.action(UUID.randomUUID(), null, body, request), action);

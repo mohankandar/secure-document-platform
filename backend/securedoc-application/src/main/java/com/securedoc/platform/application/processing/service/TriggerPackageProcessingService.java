@@ -290,10 +290,6 @@ public final class TriggerPackageProcessingService {
         auditService.recordFailure(
                 tenantId, SYSTEM_ACTOR, AuditAction.DOCUMENT_PROCESSING_FAILED,
                 "DocumentPackage", packageId.toString(), correlationId, safeReason);
-        try {
-            lifecycleService.recordTechnicalFailure(packageId, tenantId, correlationId);
-        } catch (Exception ignored) {
-            // Failure classification/state remains authoritative even if lifecycle scheduling itself fails.
-        }
+        // Task 0141 (owner Q2): a failed case that was not delivered keeps its files until IT acts.
     }
 }

@@ -12,6 +12,7 @@ Labels (relabelled 2026-11-29 after two independent reviews found DEAD over-appl
 - **TEST_ONLY**: used only by tests (or test fakes).
 - **CONFIG_DEPENDENT**: reachable with a supported setting or profile.
 - **SUPERSEDED**: no longer needed by an owner decision (named), e.g. the batch, holding-case and version code of tasks 0104/0124 (owner Q3 19:17), task 0115's 7-day deletion (owner Q2 19:18). "CHANGE, NOT DELETE" and "NOT DELETABLE" mark entries the owner keeps.
+- **REMOVED**: the code is gone (task named); the entry stays as a record. Not counted as a candidate.
 - **OUT_OF_DATE**: comment or document only.
 - **UNKNOWN**: not enough evidence to remove: REST endpoints with no screen caller (an outside caller may exist), scripts a person may run by hand, duplicates still in use (merge first), unsure searches.
 
@@ -19,16 +20,17 @@ Labels (relabelled 2026-11-29 after two independent reviews found DEAD over-appl
 
 | label | count |
 |---|---|
-| DEAD | 27 |
-| DOES_NOTHING | 14 |
-| STORED_VALUE | 13 |
-| CONTRACT | 8 |
+| DEAD | 28 |
+| DOES_NOTHING | 15 |
+| STORED_VALUE | 15 |
+| CONTRACT | 9 |
 | TEST_ONLY | 22 |
 | CONFIG_DEPENDENT | 10 |
-| SUPERSEDED | 23 |
+| SUPERSEDED | 21 |
 | OUT_OF_DATE | 28 |
 | UNKNOWN | 37 |
-| **total** | **181** |
+| **total** | **185** |
+| REMOVED (record only) | 2 |
 
 CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md).
 
@@ -140,10 +142,10 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-102](#cl-102) | SUPERSEDED | IN USE today | Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version") | owner Q3 19:17; 02, 04, 13a S9, CODE-003 |
 | [CL-103](#cl-103) | SUPERSEDED | NOT CALLED | `CaseBatchStore.markNothingNew` and state NOTHING_NEW (and the `state <> 'NOTHING_NEW'` filters) | 02 D3, 04 C3 |
 | [CL-104](#cl-104) | SUPERSEDED | DOES NOTHING | `case_batch_files.page_count` for later batches (always null, never read) | 02 D7, 04 C4 |
-| [CL-105](#cl-105) | SUPERSEDED | IN USE today | Task 0115 automatic stop and deletion of undelivered cases: `PackageLifecycleService.stopUndeliveredAtKeepLimit`, `UndeliveredExports`/`JdbcUndeliveredExports` stop and deletion-soon SQL, the `never_exported_hold_hours` setting and its Admin field, the Support refusal text, the UNDELIVERED_DELETION_SOON event | owner Q2 19:18; IR-5, 06 (PackageLifecycleService comment 3-7 days), 03 owner-rule |
-| [CL-106](#cl-106) | SUPERSEDED | DOES NOTHING | Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `PackageLifecycle.extendTechnicalHold`, `apiClient.extendTechnicalHold` | 04 C1, 07, 11, 13a, 13b #1 |
-| [CL-107](#cl-107) | SUPERSEDED | DOES NOTHING | PRESERVE_FOR_INVESTIGATION leftovers: `holdDays` request field and telemetry branch, MDC key, `ProcessingIncidentService.markInvestigationHold`, INVESTIGATING status, INVESTIGATION_HOLD_APPLIED event, `AuditAction.RETENTION_HOLD_EXTENDED` | 07, 11, 13b #4 |
-| [CL-108](#cl-108) | SUPERSEDED | OUT OF DATE | Support action RELEASE_HOLD (no screen offers it) and its audit text "any investigation extension is released" | 07, 11 |
+| [CL-105](#cl-105) | REMOVED (0141) | was IN USE | Task 0115 automatic stop and deletion of undelivered cases: `PackageLifecycleService.stopUndeliveredAtKeepLimit`, `UndeliveredExports`/`JdbcUndeliveredExports` stop and deletion-soon SQL, the Admin field "Keep stopped cases for", the Support refusal text, the UNDELIVERED_DELETION_SOON event. Removed in 0141; the stored setting is CL-184 | owner Q2 19:18; IR-5, 06, 03 owner-rule |
+| [CL-106](#cl-106) | SUPERSEDED | DOES NOTHING | Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `apiClient.extendTechnicalHold` (`PackageLifecycle.extendTechnicalHold` removed in 0141; since 0141 there is no deletion time to extend) | 04 C1, 07, 11, 13a, 13b #1 |
+| [CL-107](#cl-107) | SUPERSEDED | DOES NOTHING | PRESERVE_FOR_INVESTIGATION leftovers (the action itself removed in 0141): `holdDays` request field, parameter and telemetry value, MDC key, `ProcessingIncidentService.markInvestigationHold`, INVESTIGATING status, INVESTIGATION_HOLD_APPLIED event, `AuditAction.RETENTION_HOLD_EXTENDED` | 07, 11, 13b #4 |
+| [CL-108](#cl-108) | REMOVED (0141) | was OUT OF DATE | Support action RELEASE_HOLD and its audit text "any investigation extension is released". Removed in 0141; leftovers are CL-187, CL-188 | 07, 11 |
 | [CL-109](#cl-109) | SUPERSEDED (CHANGE, NOT DELETE) | OUT OF DATE | Scanner SIMULATOR as the bridge default and server acceptance in every profile; demo ids HOME-LAB / SCANNER-SIM-01 / demo tenant | 02 O4, X-2, IR-26 |
 | [CL-110](#cl-110) | SUPERSEDED | OUT OF DATE | Design text: `docs/design/CASE_VERSIONS.md` (9.6 recommendation to turn a reused source revision into a new batch or version) | 02 O5 |
 | [CL-111](#cl-111) | SUPERSEDED | OUT OF DATE | Comment "a scan operator's pick" on `DocumentVersionRecognition.Arrival.replaces` | 02 O2, 04 C10 |
@@ -219,6 +221,11 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-181](#cl-181) | UNKNOWN | DUPLICATE (by design) | Data dictionary checked twice in CI | 14 #6 |
 | [CL-182](#cl-182) | UNKNOWN | OUT OF DATE | `unrecorded-files-keep-hours` accepts up to 8760 h | 09 |
 | [CL-183](#cl-183) | SUPERSEDED | NOT CALLED | `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE` (LV-RED-002 for a value left on a finished page) is no longer thrown | 01 |
+| [CL-184](#cl-184) | STORED_VALUE | DOES NOTHING | `tenant_lifecycle_policies.never_exported_hold_hours` (and its 72-168 check `ck_tenant_lifecycle_hold_hours`), `TenantLifecyclePolicy.neverExportedHoldHours` with `MIN_/DEFAULT_/MAX_NEVER_EXPORTED_HOLD_HOURS`, entity and adapter mapping, `PolicyHistory` "Stopped cases kept for" change line: no decision reads it since task 0141 | 07, 12 (task 0141) |
+| [CL-185](#cl-185) | CONTRACT | DOES NOTHING | REST fields `neverExportedHoldHours` on `UpdateLifecyclePolicyRequest` (ignored) and `neverExportedHoldHours`, `minimumNeverExportedHoldHours`, `maximumNeverExportedHoldHours` on the lifecycle policy response; the matching UI types | 07, 13b #6 (task 0141) |
+| [CL-186](#cl-186) | DOES_NOTHING | DOES NOTHING | `OperationalNotices.Sources.needsIt` (filled with `ExportJobService.needsItGroups`, read by nothing since the `export.cases-need-it` event was removed in 0141) | 11 (task 0141) |
+| [CL-187](#cl-187) | DEAD | NOT CALLED | `ProcessingIncidentService.markInvestigationHoldReleased` (its only caller, RELEASE_HOLD, removed in 0141) | 11 (task 0141) |
+| [CL-188](#cl-188) | STORED_VALUE | NOT CALLED | Audit actions no longer written since task 0141: `RETENTION_HOLD_RELEASED`, `UNDELIVERED_CASE_STOPPED` (older audit rows keep them; sentences and allow-list read them) | 11 (task 0141) |
 
 ## Entries
 
@@ -330,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1459-1475`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1457-1473`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:279-281` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -411,7 +418,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 rules, 08 #4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:195-196`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:68`. Column and DTO field are contracts.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:198-199`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:68`. Column and DTO field are contracts.
 - Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:68`). Needs a migration and an API change.
 
 ### CL-027
@@ -469,8 +476,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: 23 audit actions never written (PACKAGE_VAULTED, FINDING_DETECTED/REDACTED/OVERRIDDEN, REVIEW_REJECTED/ESCALATED, VAULT_ENTRY_SEALED, ACCESS_REVOKED, TENANT_*, CAPABILITY_CHANGED, POLICY_*, LICENSE_* ...)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 11, 07 (RETENTION_HOLD_EXTENDED).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:1`; per value `git grep "AuditAction\.<NAME>" -- 'backend/*/src/main/*.java'` excluding the lists. Some are still counted (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:384`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:390`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/audit/JdbcCaseReviewers.java:20`) and old rows may hold them: keep readable, stop counting.
-- Review 2026-11-29: audit actions are stored strings and read even if never written: `ComplianceReportService.java:384` (FINDING_OVERRIDDEN), `ComplianceReportService.java:390` (REVIEW_REJECTED), the reporting trigger `025-reporting-package-facts.xml:86` and `025-reporting-package-facts.xml:282`, the AuditController allow-list `AuditController.java:61` and `AuditController.java:68` (a REST filter, so also CONTRACT), `AuditSentences.java:32`, and the screen `auditRules.ts:153`. Old rows may hold them. Keep readable; a migration and API note are needed before any value goes.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:1`; per value `git grep "AuditAction\.<NAME>" -- 'backend/*/src/main/*.java'` excluding the lists. Some are still counted (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:385`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:391`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/audit/JdbcCaseReviewers.java:20`) and old rows may hold them: keep readable, stop counting.
+- Review 2026-11-29: audit actions are stored strings and read even if never written: `ComplianceReportService.java:385` (FINDING_OVERRIDDEN), `ComplianceReportService.java:391` (REVIEW_REJECTED), the reporting trigger `025-reporting-package-facts.xml:86` and `025-reporting-package-facts.xml:282`, the AuditController allow-list `AuditController.java:61` and `AuditController.java:68` (a REST filter, so also CONTRACT), `AuditSentences.java:32`, and the screen `auditRules.ts:153`. Old rows may hold them. Keep readable; a migration and API note are needed before any value goes.
 
 ### CL-035
 
@@ -542,8 +549,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 04 C2, 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:332-338`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:530`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
-- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (`PackageLifecycleService.java:530`, `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:332-338`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:492`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
+- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (its check in `PackageLifecycleService.stopUndeliveredAtKeepLimit` was removed in 0141; `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
 
 ### CL-045
 
@@ -870,7 +877,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ArtifactStorageReference.local(...)`, `PackageLifecycle.isRedactedPurgeDue/isFinalPurgeDue` (duplicate of the SQL), `ExportRetentionRepository.none()` and the other `none()` fakes, five older `PackageLifecycleService` constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:208-220`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:73-161`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1229-1233`).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:166-178`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:72-160`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1228-1231`).
 
 ### CL-091
 
@@ -894,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1767-1786`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1765-1784`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -959,27 +966,27 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 ### CL-105
 
-- Candidate: Task 0115 automatic stop and deletion of undelivered cases: `PackageLifecycleService.stopUndeliveredAtKeepLimit`, `UndeliveredExports`/`JdbcUndeliveredExports` stop and deletion-soon SQL, the `never_exported_hold_hours` setting and its Admin field, the Support refusal text, the UNDELIVERED_DELETION_SOON event
-- Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q2 19:18; IR-5, 06 (PackageLifecycleService comment 3-7 days), 03 owner-rule.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:295`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:497-542`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:20-58`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/UndeliveredExports.java:1-39`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:385-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:121-125`. Undelivered cases now wait for IT. Keep the queries that grouped alerts still need (owner Q12).
+- Candidate: Task 0115 automatic stop and deletion of undelivered cases: `PackageLifecycleService.stopUndeliveredAtKeepLimit`, `UndeliveredExports`/`JdbcUndeliveredExports` stop and deletion-soon SQL, the `never_exported_hold_hours` setting and its Admin field, the Support refusal text, the UNDELIVERED_DELETION_SOON event (removed in 0141)
+- Label: REMOVED (0141) (was SUPERSEDED, map kind: IN USE). Sources: owner Q2 19:18; IR-5, 06 (PackageLifecycleService comment 3-7 days), 03 owner-rule.
+- **Removed in 0141:** `stopUndeliveredAtKeepLimit` and `withUndeliveredExports` (`PackageLifecycleService`), the port `UndeliveredExports` and `JdbcUndeliveredExports` (files deleted, with `JdbcUndeliveredExportsPostgresTest`), the wiring in `ApplicationServiceConfig`, the Admin field "Keep stopped cases for" (`PolicyArea.tsx`, help text `keepStopped`), the Support refusal text, and the events `retention.undelivered-a-day` / `retention.undelivered-deletion-soon` (now only in `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:66-68`, `RETIRED`). The grouped alerts (owner Q12) have their own SQL in `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/StoredNotices.java:129-149`. Left: the stored setting `never_exported_hold_hours` (CL-184) and its REST fields (CL-185).
 
 ### CL-106
 
-- Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `PackageLifecycle.extendTechnicalHold`, `apiClient.extendTechnicalHold`
+- Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `apiClient.extendTechnicalHold` (`PackageLifecycle.extendTechnicalHold` removed in 0141)
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:286-291`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:137-143`); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:822`. Kept "so a caller gets a clear refusal"; with owner Q2 19:18 (no automatic deletion) the hold concept itself changes. REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:822`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
 
 ### CL-107
 
-- Candidate: PRESERVE_FOR_INVESTIGATION leftovers: `holdDays` request field and telemetry branch, MDC key, `ProcessingIncidentService.markInvestigationHold`, INVESTIGATING status, INVESTIGATION_HOLD_APPLIED event, `AuditAction.RETENTION_HOLD_EXTENDED`
+- Candidate: PRESERVE_FOR_INVESTIGATION leftovers (the action itself removed in 0141): `holdDays` request field, parameter and telemetry value, MDC key, `ProcessingIncidentService.markInvestigationHold`, INVESTIGATING status, INVESTIGATION_HOLD_APPLIED event, `AuditAction.RETENTION_HOLD_EXTENDED`
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 07, 11, 13b #4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:99-100`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/SupportIncidentController.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/observability/StructuredLogContext.java:35`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:191-201`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/processing/ProcessingIncident.java:83-85`; `git grep -n "markInvestigationHold("` -> declaration only. Removed by task 0115; the refusal wording also changes with owner Q2 19:18.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:59` (parameter), `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:93` (telemetry, always null since 0141), `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/SupportIncidentController.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/observability/StructuredLogContext.java:35`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:191-201`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/processing/ProcessingIncident.java:83-85`; `git grep -n "markInvestigationHold("` -> declaration only. The action was refused by task 0115 and removed in 0141 (unknown action LV-CFG-001).
 
 ### CL-108
 
 - Candidate: Support action RELEASE_HOLD (no screen offers it) and its audit text "any investigation extension is released"
-- Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 07, 11.
-- Evidence: `frontend/securedoc-ui/src/studio/support/supportRules.ts:487-490`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:577-578`. Backend accepts it. REST contract: check outside callers.
+- Label: REMOVED (0141) (was SUPERSEDED, map kind: OUT OF DATE). Sources: 07, 11.
+- **Removed in 0141:** the RELEASE_HOLD case in `SupportIncidentActionService` and `PackageLifecycleService.restartTechnicalAttentionRetention` with its audit text. Left: `ProcessingIncidentService.markInvestigationHoldReleased` (CL-187) and the audit action `RETENTION_HOLD_RELEASED` (CL-188).
 
 ### CL-109
 
@@ -1099,7 +1106,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1554-1557`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1552-1555`.
 
 ### CL-128
 
@@ -1148,7 +1155,7 @@ removed: see LV-206
 - Candidate: Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 07, 11.
 - **Status 2026-11-30:** Fixed in 0143, including the audit detail text "any investigation extension is released" (dropped; no test or reader uses it).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-145`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:209`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:32`.
+- Evidence: (the first two texts were removed in 0141 with RELEASE_HOLD and the retry hold restart); `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-146`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:210`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:32`.
 
 ### CL-135
 
@@ -1460,3 +1467,33 @@ removed: see LV-206
 - Candidate: `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE`, its LV-RED-002 mapping and its taxonomy sentence
 - Label: SUPERSEDED (map kind: NOT CALLED). Sources: 01 (task 0131).
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:62`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:271`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalFailureTaxonomy.java:70`. Task 0131 (owner) sends a value left on a finished page back to a person instead of failing the document, so nothing throws it. Search: `git grep -n REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -- backend/*/src/main` → only these three. Incidents already stored may carry the code: keep the taxonomy sentence until they age out.
+
+### CL-184
+
+- Candidate: `tenant_lifecycle_policies.never_exported_hold_hours` with its check `ck_tenant_lifecycle_hold_hours` (72-168), `TenantLifecyclePolicy.neverExportedHoldHours` and `MIN_/DEFAULT_/MAX_NEVER_EXPORTED_HOLD_HOURS`, the entity and adapter mapping, and the `PolicyHistory` change line "Stopped cases kept for"
+- Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07, 12 (task 0141).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:16,22-23,28,40-44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:401,418`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:146-151`). Removing it needs a migration (column and check) and the owner's OK.
+
+### CL-185
+
+- Candidate: REST fields `neverExportedHoldHours` on `UpdateLifecyclePolicyRequest` (accepted, ignored) and `neverExportedHoldHours`, `minimumNeverExportedHoldHours`, `maximumNeverExportedHoldHours` on `BusinessAdminConfigurationResponse.LifecyclePolicyResponse`; the UI type fields
+- Label: CONTRACT (map kind: DOES NOTHING). Sources: 07, 13b #6 (task 0141).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateLifecyclePolicyRequest.java:7`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:94,100-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:202-206`, `frontend/securedoc-ui/src/types/index.ts:95,101-102`. No screen reads them since 0141 (`git grep -n neverExportedHoldHours -- frontend/securedoc-ui/src` -> only the type). REST contract: check outside callers.
+
+### CL-186
+
+- Candidate: `OperationalNotices.Sources.needsIt`
+- Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 11 (task 0141).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:56-57` (record component), `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/OperationalNotices.java:82` (filled with `exports::needsItGroups`). Its reader, the `export.cases-need-it` (`EXPORTS_NEED_IT`) event, was removed in 0141; `git grep -n "needsIt()" -- backend` finds nothing. `ExportJobService.needsItGroups` itself stays in use (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/pipeline/ExportJobController.java:83`).
+
+### CL-187
+
+- Candidate: `ProcessingIncidentService.markInvestigationHoldReleased`
+- Label: DEAD (map kind: NOT CALLED). Sources: 11 (task 0141).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:203`; `git grep -n markInvestigationHoldReleased -- backend` -> the declaration only. Its only caller, the Support action RELEASE_HOLD, was removed in 0141.
+
+### CL-188
+
+- Candidate: Audit actions `RETENTION_HOLD_RELEASED` and `UNDELIVERED_CASE_STOPPED`, no longer written since task 0141
+- Label: STORED_VALUE (map kind: NOT CALLED). Sources: 11 (task 0141).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:33,36`; still read for older rows: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AuditSentences.java:51,53`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:42-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/AuditController.java:77`. Older audit rows hold them, so they stay while such rows can be shown.
