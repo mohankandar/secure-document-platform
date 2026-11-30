@@ -13,9 +13,9 @@ Abbreviations: `API` = `backend/securedoc-api/src/main/java/com/securedoc/platfo
 | X-1 | Full inventory of plain temp copies: decrypted copies of password PDFs, OCR page images and text, Tomcat upload parts and PDFBox scratch files too. No sweep at start. A comment says "No plain copy is ever written" | high | 15 (also 02, 03, 07) | Known from review. New facts |
 | X-2 | Scan Bridge keeps scanned PDFs as plain files in its work folder; ATTENTION_REQUIRED scans are never removed and can't be cancelled. (The problem folder is written only in simulator mode.) | medium | 02 | new |
 | X-3 | Polling stages PDFs in a fixed, shared folder (`<tmp>/lexavault-polling-staging`) | low | 02 | new |
-| X-4 | Retention purge takes the 100 oldest due cases, then skips some in memory. Skipped or failing cases stay at the front, so purging can stop for every entity | high | 07 | new |
-| X-5 | Empty-case expiry takes 100 CREATED cases, then filters "no documents" in memory. 100 old abandoned cases with files stop it for good, and their files never get a delete time | medium | 04 / 07 | new |
-| X-6 | Export "Waiting for you", the IT queue, its groups and "retry group" read only the first 500 jobs. Counts and retries silently leave out the rest | medium | 06 | known: 03 S10 (merged in REGISTER LV-024) |
+| X-4 | Retention purge takes the 100 oldest due cases, then skips some in memory. Skipped or failing cases stay at the front, so purging can stop for every entity | high | 07 | FIXED (0137) |
+| X-5 | Empty-case expiry takes 100 CREATED cases, then filters "no documents" in memory. 100 old abandoned cases with files stop it for good, and their files never get a delete time | medium | 04 / 07 | FIXED (0137; the abandoned case with files still gets no delete time) |
+| X-6 | Export "Waiting for you", the IT queue, its groups and "retry group" read only the first 500 jobs. Counts and retries silently leave out the rest | medium | 06 | known: 03 S10 (merged in REGISTER LV-024); FIXED (0137) |
 | X-7 | Recovery of SUBMITTED cases reads 100 unordered rows and filters live leases in memory | low | 03 | new |
 | X-8 | Intake cleanup and held-batch join retry the same first N rows; permanent failures block the rest | low | 02 | new (likely) |
 | X-9 | Final retention purge does not lock the case. A next batch arriving at the same time can have its new originals erased, and the lifecycle save overwrites the batch reset | medium | 07 / 04 | new (likely) |
@@ -60,13 +60,13 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-4 Retention purge can stop for every entity (high, checked)
 - `RetentionPurgeScheduler.java:48` (`API/lifecycle`) runs `limit 100` every 15 min.
 - The queries cover all entities, oldest first: `findDueRedacted ... order by redactedDeleteAt asc` and `findDueFinal ... order by updatedAt asc` (`INF/persistence/repository/SpringDataPackageLifecycleRepository.java:17,20`).
-- The loop then skips cases in memory: not terminal (`APP/lifecycle/service/PackageLifecycleService.java:300`, `:322`, `:500-507`), master export open (`:302`) or any export open (`:324`). It also catches failures (`:314-318`, `:361`).
+- The loop then skipped cases in memory: not terminal, master export open or any export open, and caught failures. **Fixed in 0137:** the status is in the SQL (`SpringDataPackageLifecycleRepository.java:23-61`), the sweep pages past rows skipped for an open export (`APP/lifecycle/service/PackageLifecycleService.java:445-495`), and a failing row backs off (`:470-480`).
 - A skipped or failed case is not changed, so it stays at the front. With 100 such cases (a paused destination, cases sent back to Review, a file that always fails to erase), nothing behind them is ever purged, in any entity. Nothing tells IT.
 - Map 07 #2 has the per-case skip, but not this blocking.
 
 ### X-5 Empty-case expiry: first 100, then filter (medium, checked)
 - `JpaPackageRepositoryAdapter.findEmptyCasesCreatedBefore` (`INF/persistence/adapter/JpaPackageRepositoryAdapter.java:93-99`) takes `PageRequest.of(0, limit)` CREATED cases, oldest first. Only then does it `.filter(pkg -> pkg.documentCount() == 0)`.
-- The caller limit is 100 (`API/lifecycle/EmptyCaseExpiryScheduler.java:32`). `EmptyCaseExpiryService.java:72-81` also skips API_SUBMISSION cases and entities whose cut-off comes later.
+- The caller limit is 100 (`API/lifecycle/EmptyCaseExpiryScheduler.java:32`). `EmptyCaseExpiryService.java:74-121` also skips API_SUBMISSION cases and entities whose cut-off comes later. **Fixed in 0137:** no documents and not API_SUBMISSION are in the SQL (`SpringDataDocumentPackageRepository.java:48-64`), and the run pages past cases not yet due.
 - 100 old CREATED cases that have files but were never submitted (an abandoned New case) stop all expiry for good.
 - Those abandoned cases also never get a delete time (times are set only at delivery or failure, 07 #1). Their originals stay for ever.
 - Map 04 F7 describes the flow, not the cap.
@@ -74,7 +74,7 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-6 Export attention lists stop at 500 (medium, checked)
 
 _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
-- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:100`) is used by `waitingForYou` (`:259`), `needsIt` and `needsItGroups` (`:277-282`), and `retryGroup` (`:398-400`). `retryGroup` filters destination and code in memory after the cap.
+- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:101`) was used by `waitingForYou`, `needsIt` and `needsItGroups`, and `retryGroup`, which filtered destination and code in memory after the cap. **Fixed in 0137:** totals and counts per code from SQL (`JdbcPipelineJobRepository.java:348-376`), each group lists at most 500 of its own jobs (`ExportJobService.java:262-282`, `:294-325`) and the screens say "Showing 500 of N"; `retryGroup` reads every job of the group (`:416-434`).
 - SQL: `ORDER BY updated_at, queue_seq LIMIT :limit` (`INF/pipeline/JdbcPipelineJobRepository.java:343-344`).
 - When a destination is down for a day, more than 500 jobs is likely. Group counts are then too low and "Retry group" retries only the part it saw. Nothing on screen says the list is cut.
 - Not in map 06.
@@ -90,7 +90,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - The ordering of `waiting()` was not read.
 
 ### X-9 Final purge races a next batch (medium, likely)
-- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:322`), then calls `erasure.eraseCaseFiles` for the whole case (`:524`), then `lifecycle.markFinalPurged` and `save` (`:334-335`). It takes no lock on the case and no transaction.
+- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:466`), then calls `erasure.eraseCaseFiles` for the whole case (`:601`), then `lifecycle.markFinalPurged` and `save` (`:388-389`). It takes no lock on the case and no transaction.
 - A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:194-205`).
 - If a batch joins between the check and the erase, the new originals are erased. The purge's save then writes back the old lifecycle with `purgedAt` set (the lifecycle adapter copies every field, `INF/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`), and the case is hidden from the dashboard.
 - By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:72-75`).
@@ -126,7 +126,7 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 `PdfPasswordPart` clears its arrays (`API/intake/external/PdfPasswordPart.java:50,55`), but `PdfBoxDecryptionAdapter.java:39` passes `new String(password)` to PDFBox. That copy stays in the heap until garbage collection. Map 02 (`map 02-intake`) says "cleared after use".
 
 ### X-15 Failure audit every sweep (low, likely)
-- The retention purge (`PackageLifecycleService.java:314`, `:361`), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
+- The retention purge (`PackageLifecycleService.java:370`, `:416`; since 0137 a failing row backs off 15 min doubling to 24 h, `:470-480`, so far fewer rows), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
 - Combined with X-4 and X-8, one stuck case adds about 96 audit rows a day to `audit_records`, which only grows (12).
 
 ### X-16 `dispatchFailures` map (low, checked)

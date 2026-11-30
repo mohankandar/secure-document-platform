@@ -97,6 +97,7 @@ public final class ExportJobService {
             LvErrorCode.DLV_007.code(), LvErrorCode.DLV_008.code());
     public static final String ALL_DESTINATIONS_UNREACHABLE = "ALL_DESTINATIONS_UNREACHABLE";
     public static final String RATE_LIMITED = "RATE_LIMITED";
+    /** Task 0137: the most jobs one group lists; its count and totals are counted by the database, never capped. */
     private static final int LIST_LIMIT = 500;
     private static final int MAX_IDS_PER_REQUEST = 200;
 
@@ -253,21 +254,29 @@ public final class ExportJobService {
 
     // ---------------------------------------------------------------- people
 
-    /** "Waiting for you", grouped by destination, with counts per code. */
+    /**
+     * "Waiting for you", grouped by destination, with counts per code. Task 0137 (LV-024): the totals and the counts per
+     * code come from the database; each group lists at most {@link #LIST_LIMIT} of its jobs (oldest first), so a
+     * screen shows "N of total" when its list is shorter than the total.
+     */
     public List<WaitingGroup> waitingForYou(TenantId tenantId) {
-        List<JobView> waiting = views(tenantId,
-                jobs.findByTenantIdAndStatus(tenantId, PipelineJobStatus.WAITING_FOR_YOU, LIST_LIMIT));
-        Map<String, List<JobView>> byDestination = new LinkedHashMap<>();
-        waiting.stream().sorted(Comparator.comparing(JobView::createdAt, Comparator.nullsLast(Comparator.naturalOrder())))
-                .forEach(v -> byDestination.computeIfAbsent(String.valueOf(v.destinationId()), k -> new ArrayList<>())
-                        .add(v));
+        Map<UUID, List<PipelineJobRepository.StatusGroup>> byDestination = new LinkedHashMap<>();
+        jobs.countByStatusGrouped(tenantId, PipelineJobStatus.WAITING_FOR_YOU).stream()
+                .sorted(Comparator.comparing(PipelineJobRepository.StatusGroup::oldestCreatedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .forEach(g -> byDestination.computeIfAbsent(g.destinationId(), k -> new ArrayList<>()).add(g));
         List<WaitingGroup> groups = new ArrayList<>();
-        for (List<JobView> group : byDestination.values()) {
+        for (Map.Entry<UUID, List<PipelineJobRepository.StatusGroup>> entry : byDestination.entrySet()) {
             Map<String, Integer> counts = new TreeMap<>();
-            group.forEach(v -> counts.merge(v.lvCode() == null ? "NONE" : v.lvCode(), 1, Integer::sum));
-            JobView first = group.get(0);
-            groups.add(new WaitingGroup(first.destinationId(), first.destinationName(), group.size(), counts,
-                    List.copyOf(group)));
+            entry.getValue().forEach(g -> counts.merge(g.lvCode() == null ? "NONE" : g.lvCode(), g.count(), Integer::sum));
+            int total = entry.getValue().stream().mapToInt(PipelineJobRepository.StatusGroup::count).sum();
+            IntegrationConnectionId destination = entry.getKey() == null ? null : IntegrationConnectionId.of(entry.getKey());
+            List<JobView> listed = views(tenantId, jobs.findByStatusAndDestination(tenantId,
+                    PipelineJobStatus.WAITING_FOR_YOU, destination, null, LIST_LIMIT)).stream()
+                    .sorted(Comparator.comparing(JobView::createdAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            if (listed.isEmpty()) continue; // gone since it was counted
+            groups.add(new WaitingGroup(entry.getKey(), listed.get(0).destinationName(), total, counts, listed));
         }
         return groups;
     }
@@ -277,28 +286,40 @@ public final class ExportJobService {
         return views(tenantId, jobs.findByTenantIdAndStatus(tenantId, PipelineJobStatus.NEEDS_IT, LIST_LIMIT));
     }
 
-    /** The IT error queue grouped: one group per destination and code, with a count, first failed at and the cases. */
+    /**
+     * The IT error queue grouped: one group per destination and code, with a count, first failed at and the cases.
+     * Task 0137 (LV-024): the count and first failed at come from the database; each group lists at most
+     * {@link #LIST_LIMIT} of its jobs (and their cases), so a screen shows "N of count" when its list is shorter.
+     */
     public List<ItGroup> needsItGroups(TenantId tenantId) {
-        Map<String, List<JobView>> byKey = new LinkedHashMap<>();
-        for (JobView v : needsIt(tenantId)) {
-            byKey.computeIfAbsent(v.destinationId() + "|" + v.lvCode(), k -> new ArrayList<>()).add(v);
+        List<PipelineJobRepository.StatusGroup> counted = jobs.countByStatusGrouped(tenantId, PipelineJobStatus.NEEDS_IT)
+                .stream().sorted(Comparator.comparing(PipelineJobRepository.StatusGroup::firstChangedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        Map<PipelineJobRepository.StatusGroup, List<JobView>> listed = new LinkedHashMap<>();
+        for (PipelineJobRepository.StatusGroup g : counted) {
+            // A job without a code (not expected) is listed in its own group, as before.
+            List<JobView> group = views(tenantId, jobs.findByStatusAndDestination(tenantId, PipelineJobStatus.NEEDS_IT,
+                    g.destinationId() == null ? null : IntegrationConnectionId.of(g.destinationId()), g.lvCode(),
+                    g.lvCode() == null ? Integer.MAX_VALUE : LIST_LIMIT).stream()
+                    .filter(j -> g.lvCode() != null || j.lastLvCode() == null).limit(LIST_LIMIT).toList());
+            if (!group.isEmpty()) listed.put(g, group);
         }
         // Task 0036: each case by its case number (the main ID the Cases list shows), one lookup for all groups.
-        Map<PackageId, CasePrimaryIdentifierLookup.CasePrimaryIdentifier> numbers = byKey.isEmpty() ? Map.of()
-                : caseNumbers.findByPackageIds(tenantId, byKey.values().stream().flatMap(List::stream)
+        Map<PackageId, CasePrimaryIdentifierLookup.CasePrimaryIdentifier> numbers = listed.isEmpty() ? Map.of()
+                : caseNumbers.findByPackageIds(tenantId, listed.values().stream().flatMap(List::stream)
                         .map(v -> PackageId.of(v.packageId())).distinct().toList());
         List<ItGroup> groups = new ArrayList<>();
-        for (List<JobView> group : byKey.values()) {
+        for (Map.Entry<PipelineJobRepository.StatusGroup, List<JobView>> entry : listed.entrySet()) {
+            PipelineJobRepository.StatusGroup g = entry.getKey();
+            List<JobView> group = entry.getValue();
             JobView first = group.get(0);
-            Instant firstFailedAt = group.stream().map(v -> v.firstFailedAt() != null ? v.firstFailedAt() : v.since())
-                    .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
             List<UUID> caseIds = group.stream().map(JobView::packageId).distinct().toList();
             List<CaseRef> cases = caseIds.stream().map(id -> {
                 CasePrimaryIdentifierLookup.CasePrimaryIdentifier number = numbers.get(PackageId.of(id));
                 return new CaseRef(id, number == null ? null : number.value());
             }).toList();
-            groups.add(new ItGroup(first.destinationId(), first.destinationName(), first.lvCode(), group.size(),
-                    firstFailedAt, caseIds, cases, List.copyOf(group)));
+            groups.add(new ItGroup(first.destinationId(), first.destinationName(), g.lvCode(), g.count(),
+                    g.firstFailedAt(), caseIds, cases, List.copyOf(group)));
         }
         return groups;
     }
@@ -395,8 +416,9 @@ public final class ExportJobService {
     public List<JobResult> retryGroup(TenantId tenantId, IntegrationConnectionId destinationId, String lvCode,
                                       ActorId actorId, CorrelationId correlationId) {
         Objects.requireNonNull(lvCode, "lvCode");
-        List<UUID> ids = jobs.findByTenantIdAndStatus(tenantId, PipelineJobStatus.NEEDS_IT, LIST_LIMIT).stream()
-                .filter(j -> Objects.equals(j.destinationId(), destinationId) && lvCode.equals(j.lastLvCode()))
+        // Task 0137 (LV-024): every job of the group, not only those among the first 500 of the queue.
+        List<UUID> ids = jobs.findByStatusAndDestination(tenantId, PipelineJobStatus.NEEDS_IT, destinationId, lvCode,
+                        Integer.MAX_VALUE).stream()
                 .map(PipelineJob::id).toList();
         if (ids.isEmpty()) return List.of();
         audit.recordSuccess(tenantId, actorId, AuditAction.EXPORT_JOB_IT_GROUP_RETRY_REQUESTED, "IntegrationConnection",

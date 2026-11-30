@@ -235,6 +235,14 @@ export function destinationLabel(name: string | null | undefined): string {
   return name?.trim() || 'Its destination';
 }
 
+/**
+ * Task 0137 (LV-024): a group lists at most 500 of its jobs while its count has them all; the screen says so instead of
+ * leaving the rest out silently. Null when every job is listed.
+ */
+export function listedOfTotal(listed: number, total: number): string | null {
+  return listed < total ? `Showing ${listed} of ${total}, oldest first` : null;
+}
+
 export function resendAllLabel(count: number): string {
   return `Resend all ${count}`;
 }

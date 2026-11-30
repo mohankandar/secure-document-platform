@@ -292,78 +292,18 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
 
     @Override
     public RetentionPurgeResult execute(PurgeDueRetentionCommand command) {
-        int redactedPurged = 0;
-        int fullyPurged = 0;
         stopUndeliveredAtKeepLimit(command);
 
-        for (PackageLifecycle lifecycle : lifecycleRepository.findDueRedactedPurge(command.now(), command.limit())) {
-            if (!isTerminalForPurge(lifecycle)) continue;
-            // Task 0028: the master copy stays while the case's master export job is open.
-            if (exportRetention.masterExportOpen(lifecycle.tenantId(), lifecycle.packageId())) continue;
-            try {
-                purgeArtifactType(lifecycle, ArtifactType.REDACTED, Set.of());
-                // Split copies follow their own destination's clock; one never received follows the master copy.
-                purgeArtifactType(lifecycle, ArtifactType.DERIVED_REDACTED,
-                        exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
-                lifecycle.markRedactedPurged(command.now());
-                lifecycleRepository.save(lifecycle);
-                redactedPurged++;
-                auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                        "Temporary internal redacted artifacts purged");
-            } catch (Exception e) {
-                auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                        TechnicalFailureClassifier.safeAuditDetail(e, "Redacted artifact purge failed"));
-            }
-        }
-
-        for (PackageLifecycle lifecycle : lifecycleRepository.findDueFinalPurge(command.now(), command.limit())) {
-            if (!isTerminalForPurge(lifecycle)) continue;
-            // Task 0028: the original stays while any export job of the case is open (a rebuild needs the case).
-            if (exportRetention.anyExportOpen(lifecycle.tenantId(), lifecycle.packageId())) continue;
-            try {
-                DocumentPackage retainedPackage = packageRepository
-                        .findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
-                boolean technicalAttention = retainedPackage != null
-                        && retainedPackage.status() == PackageStatus.FAILED
-                        && !lifecycle.currentBatchDelivered();
-                purgeAllInternalArtifacts(lifecycle,
-                        exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
-                hidePackageFromDashboardAfterFinalRetention(lifecycle, command.actorId(), command.now());
-                lifecycle.markFinalPurged(command.now());
-                lifecycleRepository.save(lifecycle);
-                try {
-                    productTelemetryService.retentionPurged(lifecycle.tenantId(), lifecycle.packageId(),
-                            technicalAttention ? "TECHNICAL_ATTENTION" : "EXPORTED_PACKAGE",
-                            retainedPackage == null ? "UNKNOWN" : retainedPackage.status().name());
-                    if (technicalAttention) {
-                        productTelemetryService.technicalAttentionExpired(lifecycle.tenantId(), lifecycle.packageId());
-                    }
-                } catch (RuntimeException ignored) {
-                    // Product telemetry must never affect retention completion.
-                }
-                if (technicalAttention) {
-                    processingIncidentService.markTechnicalAttentionAutoClosed(
-                            lifecycle.packageId(), lifecycle.tenantId(), command.correlationId());
-                    auditService.recordSuccess(lifecycle.tenantId(), command.actorId(),
-                            AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED,
-                            "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                            "Technical Attention expired after configured retention; durable history retained");
-                }
-                fullyPurged++;
-                auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.ORIGINAL_ARTIFACT_PURGED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                        "Original and remaining internal working artifacts purged");
-                auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                        "Internal artifact lifecycle completed; customer delivery remains at destination");
-            } catch (Exception e) {
-                auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                        TechnicalFailureClassifier.safeAuditDetail(e, "Package artifact purge failed"));
-            }
-        }
+        // Task 0137 (LV-003): only cases the purge may touch come from SQL; rows skipped here (an open export job, a
+        // failing row backing off) no longer stay in front: the sweep pages past them until the limit is purged.
+        int redactedPurged = sweep("REDACTED", (cursor, n) -> lifecycleRepository.findDueRedactedPurgeAfter(command.now(), cursor, n),
+                // Task 0028: the master copy stays while the case's master export job is open.
+                lifecycle -> exportRetention.masterExportOpen(lifecycle.tenantId(), lifecycle.packageId()),
+                lifecycle -> purgeRedactedCopies(lifecycle, command), command);
+        int fullyPurged = sweep("FINAL", (cursor, n) -> lifecycleRepository.findDueFinalPurgeAfter(command.now(), cursor, n),
+                // Task 0028: the original stays while any export job of the case is open (a rebuild needs the case).
+                lifecycle -> exportRetention.anyExportOpen(lifecycle.tenantId(), lifecycle.packageId()),
+                lifecycle -> purgeCaseFiles(lifecycle, command), command);
 
         // Task 0028: split copies whose own period from their destination's receipt has run out.
         // Each copy is audited on its own (SPLIT_COPY_PURGED); a failure of the whole sweep is logged and retried next time.
@@ -411,6 +351,147 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
             }
         }
         return new RetentionPurgeResult(redactedPurged, fullyPurged);
+    }
+
+    /** Task 0137: the redacted-copy purge of one case (was the body of the loop). True when purged; false when it failed (its failure audited). */
+    private boolean purgeRedactedCopies(PackageLifecycle lifecycle, PurgeDueRetentionCommand command) {
+        try {
+            purgeArtifactType(lifecycle, ArtifactType.REDACTED, Set.of());
+            // Split copies follow their own destination's clock; one never received follows the master copy.
+            purgeArtifactType(lifecycle, ArtifactType.DERIVED_REDACTED,
+                    exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
+            lifecycle.markRedactedPurged(command.now());
+            lifecycleRepository.save(lifecycle);
+            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    "Temporary internal redacted artifacts purged");
+            return true;
+        } catch (Exception e) {
+            auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    TechnicalFailureClassifier.safeAuditDetail(e, "Redacted artifact purge failed"));
+            return false;
+        }
+    }
+
+    /** Task 0137: the final purge of one case (was the body of the loop). True when purged; false when it failed (its failure audited). */
+    private boolean purgeCaseFiles(PackageLifecycle lifecycle, PurgeDueRetentionCommand command) {
+        try {
+            DocumentPackage retainedPackage = packageRepository
+                    .findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
+            boolean technicalAttention = retainedPackage != null
+                    && retainedPackage.status() == PackageStatus.FAILED
+                    && !lifecycle.currentBatchDelivered();
+            purgeAllInternalArtifacts(lifecycle,
+                    exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
+            hidePackageFromDashboardAfterFinalRetention(lifecycle, command.actorId(), command.now());
+            lifecycle.markFinalPurged(command.now());
+            lifecycleRepository.save(lifecycle);
+            try {
+                productTelemetryService.retentionPurged(lifecycle.tenantId(), lifecycle.packageId(),
+                        technicalAttention ? "TECHNICAL_ATTENTION" : "EXPORTED_PACKAGE",
+                        retainedPackage == null ? "UNKNOWN" : retainedPackage.status().name());
+                if (technicalAttention) {
+                    productTelemetryService.technicalAttentionExpired(lifecycle.tenantId(), lifecycle.packageId());
+                }
+            } catch (RuntimeException ignored) {
+                // Product telemetry must never affect retention completion.
+            }
+            if (technicalAttention) {
+                processingIncidentService.markTechnicalAttentionAutoClosed(
+                        lifecycle.packageId(), lifecycle.tenantId(), command.correlationId());
+                auditService.recordSuccess(lifecycle.tenantId(), command.actorId(),
+                        AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED,
+                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                        "Technical Attention expired after configured retention; durable history retained");
+            }
+            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.ORIGINAL_ARTIFACT_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    "Original and remaining internal working artifacts purged");
+            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    "Internal artifact lifecycle completed; customer delivery remains at destination");
+            return true;
+        } catch (Exception e) {
+            auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    TechnicalFailureClassifier.safeAuditDetail(e, "Package artifact purge failed"));
+            return false;
+        }
+    }
+
+    /** Task 0137: one page of due rows after the cursor (null: from the first). */
+    @FunctionalInterface
+    private interface DuePage {
+        List<PackageLifecycle> after(PackageLifecycle cursor, int limit);
+    }
+
+    /** Task 0137: how many pages of due rows one sweep reads at most (each {@code limit} rows); reaching it is logged. */
+    static final int SWEEP_PAGES = 20;
+    /** Task 0137 (X-15): a failing row is tried again after 15 minutes, then 30, 60 ... at most once a day. */
+    static final java.time.Duration FIRST_BACK_OFF = java.time.Duration.ofMinutes(15);
+    static final java.time.Duration LONGEST_BACK_OFF = java.time.Duration.ofHours(24);
+
+    private record BackOff(int failures, Instant nextTry) { }
+
+    /** Failing rows per step and case, on this server (a restart tries each one once more). */
+    private final java.util.Map<String, BackOff> backOff = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Task 0137 (LV-003, X-15): purges up to {@code limit} due rows, reading page after page so rows skipped for an
+     * open export job, or backing off after a failure, never hide the rows behind them. Returns how many were purged;
+     * logs what was skipped, and when the sweep stopped at {@link #SWEEP_PAGES} with rows maybe left.
+     */
+    private int sweep(String step, DuePage pages, java.util.function.Predicate<PackageLifecycle> exportOpen,
+                      java.util.function.Predicate<PackageLifecycle> purge, PurgeDueRetentionCommand command) {
+        int limit = Math.max(1, command.limit());
+        int purged = 0;
+        int notTerminal = 0;
+        int open = 0;
+        int waiting = 0;
+        int failed = 0;
+        boolean pagesLeft = false;
+        java.util.Set<PackageId> seen = new java.util.HashSet<>();
+        PackageLifecycle cursor = null;
+        sweep:
+        for (int page = 0; page < SWEEP_PAGES; page++) {
+            List<PackageLifecycle> rows = pages.after(cursor, limit);
+            boolean anyNew = false;
+            for (PackageLifecycle lifecycle : rows) {
+                cursor = lifecycle;
+                if (!seen.add(lifecycle.packageId())) continue;
+                anyNew = true;
+                if (purged >= limit) break sweep;
+                // Checked again here: the list is a candidate list (the case may have moved on since).
+                if (!isTerminalForPurge(lifecycle)) { notTerminal++; continue; }
+                if (exportOpen.test(lifecycle)) { open++; continue; }
+                String key = step + ":" + lifecycle.packageId();
+                BackOff b = backOff.get(key);
+                if (b != null && command.now().isBefore(b.nextTry())) { waiting++; continue; }
+                if (purge.test(lifecycle)) {
+                    backOff.remove(key);
+                    purged++;
+                } else {
+                    failed++;
+                    int failures = b == null ? 1 : b.failures() + 1;
+                    java.time.Duration wait = FIRST_BACK_OFF.multipliedBy(1L << Math.min(failures - 1, 10));
+                    if (wait.compareTo(LONGEST_BACK_OFF) > 0) wait = LONGEST_BACK_OFF;
+                    backOff.put(key, new BackOff(failures, command.now().plus(wait)));
+                }
+            }
+            if (rows.size() < limit || !anyNew) break;
+            if (page == SWEEP_PAGES - 1) pagesLeft = true;
+        }
+        org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PackageLifecycleService.class);
+        if (notTerminal + open + waiting + failed > 0) {
+            log.info("RETENTION_PURGE_SKIPPED step={} purged={} notFinished={} exportOpen={} backingOff={} failed={}",
+                    step, purged, notTerminal, open, waiting, failed);
+        }
+        if (pagesLeft && purged < limit) {
+            log.warn("RETENTION_PURGE_PAGES_REACHED step={} pages={} rowsPerPage={}; the rest is read next sweep",
+                    step, SWEEP_PAGES, limit);
+        }
+        return purged;
     }
 
     /**
@@ -499,11 +580,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
 
     private boolean isTerminalForPurge(PackageLifecycle lifecycle) {
         DocumentPackage pkg = packageRepository.findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
-        if (pkg == null) return false;
-        return switch (pkg.status()) {
-            case COMPLETED, FAILED, REJECTED, CANCELLED, VAULTED, APPROVED -> true;
-            default -> false;
-        };
+        return pkg != null && PackageLifecycleRepository.PURGE_STATUSES.contains(pkg.status());
     }
 
     /** Deletes the case's artifacts of this type, except the split copies that must stay ({@code keep}). */
