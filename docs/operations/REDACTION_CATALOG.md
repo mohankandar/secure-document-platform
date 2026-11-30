@@ -4,13 +4,13 @@ Source of truth: `RedactionCatalog` and `RegulationPack` (tasks 0062 and 0069). 
 
 | Kind | Found by | Check | Off or on for a new entity |
 |---|---|---|---|
-| Social Security Number | AI and pattern; with an SSN label, or by its shape in the issued ranges | A number never issued (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120): with an SSN label it is still found, with less confidence, so a person looks at it; without one it is not an SSN. Area 9NN is not on that list (owner 30 Nov: an ITIN is treated as an SSN); an unlabelled 9NN value the AI finds goes to a person. A never-issued value a business label owns ("Form Reference 123-45-6789") with no SSN wording on its line is not an SSN (task 0130); an issued-range value under a business label goes to a person (owner 30 Nov) | On |
+| Social Security Number | AI and pattern; with an SSN label, or by its shape in the issued ranges | A number never issued (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120): with an SSN label it is still found, with less confidence, so a person looks at it; without one it is not an SSN. Area 9NN is not on that list (owner 30 Nov: an ITIN is treated as an SSN): since task 0138 a 9NN value follows the normal SSN rules on every path (rules, AI, vision, final check), and an ITIN label counts as its SSN label. A never-issued value a business label owns ("Form Reference 123-45-6789") with no SSN wording on its line is not an SSN (task 0130); an issued-range value under a business label goes to a person (owner 30 Nov) | On |
 | Date of birth | AI and pattern, with a birth label | A real date | On |
 | Credit card number | AI and pattern; with a card label, or by its shape (issuer digits and check digit) | Luhn check digit; a number that fails it and that no card label names is not a card (task 0130) | Always on (locked) |
 | Credit score | AI and pattern, with a score label | 300 to 850 | On |
 | Bank routing number | AI and pattern: Routing, ABA, RTN, or a check's bottom line | ABA checksum; a number that fails it is not a routing number unless its routing label owns it (then a person looks) | Off |
 | Bank account number | AI and pattern: Account, Acct, A/C, or a check's bottom line | 4 to 17 digits; none exists | Off |
-| ITIN | AI and pattern: ITIN label | 9NN and the issued groups | Off |
+| ITIN | AI and pattern: ITIN label | 9NN and the issued groups; with ITIN off the value is still found as an SSN (task 0138) | Off |
 | EIN | AI and pattern: EIN, FEIN, tax ID label | Issued prefixes | Off |
 | Driver's license number | AI and pattern: driver's license, DL, DL# label | Common US state formats, below | Off |
 | Passport number | AI and pattern: Passport label | Up to 2 letters and 6 to 9 digits | Off |

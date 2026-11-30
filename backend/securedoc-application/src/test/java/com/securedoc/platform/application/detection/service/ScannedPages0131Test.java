@@ -105,6 +105,20 @@ class ScannedPages0131Test {
     }
 
     @Test
+    void a9xxValueIsAnSsnOnTheVisionPath() {
+        // Task 0138 (owner 2026-11-30): an ITIN (area 9xx) is treated as an SSN; it was not a valid SSN shape before.
+        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.SSN, "912-78-1234", TODAY));
+        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.SSN, "987654320", TODAY));
+        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.ITIN, "912-78-1234", TODAY));
+        assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.SSN, "912-00-1234", TODAY), "group 00");
+        assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.SSN, "666-12-3456", TODAY));
+        PageText page = new Page(1).row(0.2, "SSN", 0.1, "912-78-1234", 0.15).build();
+        assertEquals(List.of("912-78-1234"), OcrLabelBinding.find(page, BOTH, TODAY).stream()
+                .map(e -> valueOf(page, e)).toList());
+        assertTrue(ValueShapes.validOrUnchecked(EntityType.SSN, "987-65-4320", TODAY), "the final check counts it");
+    }
+
+    @Test
     void proseAndInvalidValuesAreNeverBound() {
         PageText prose = new Page(1).row(0.2, "Your", 0.1, "Social", 0.15, "Security", 0.2, "number", 0.26, "and", 0.32,
                 "income", 0.36).build();

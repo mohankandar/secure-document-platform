@@ -1110,9 +1110,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     /**
      * Task 0047, item 3 (owner, 0044 answers 5): a value found both as an SSN and as an ITIN ("SSN or ITIN:
-     * 9NN-NN-NNNN") is one finding, the ITIN: an SSN never starts with 9, and an ITIN finding is only made for a
-     * 9NN value in the ITIN groups. The ITIN keeps the union of both spans, so the box never covers less than either.
-     * An ITIN finding exists only when the entity has ITIN on, so with ITIN off the SSN stays as it was.
+     * 9NN-NN-NNNN") is one finding, the ITIN: an ITIN finding is only made for a 9NN value in the ITIN groups. The
+     * ITIN keeps the union of both spans, so the box never covers less than either. An ITIN finding exists only when
+     * the entity has ITIN on, so with ITIN off the SSN stays as it was. Task 0138 (owner 2026-11-30: an ITIN is treated
+     * as an SSN, so a 9NN value is an SSN too): the ITIN keeps the higher of the two confidences, so folding never
+     * sends to a person a value the SSN rules cover.
      */
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {
         List<DetectedEntity> itins = new ArrayList<>();
@@ -1121,6 +1123,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
         if (itins.isEmpty()) return entities;
         java.util.Map<DetectedEntity, int[]> itinSpans = new java.util.IdentityHashMap<>();
+        java.util.Map<DetectedEntity, Double> itinConfidence = new java.util.IdentityHashMap<>();
         java.util.Set<DetectedEntity> foldedSsns = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (DetectedEntity ssn : entities) {
             if (parseEntityType(ssn.entityType()) != EntityType.SSN) continue;
@@ -1130,6 +1133,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int[] span = itinSpans.computeIfAbsent(itin, i -> new int[]{i.startOffset(), i.endOffset()});
                 span[0] = Math.min(span[0], ssn.startOffset());
                 span[1] = Math.max(span[1], ssn.endOffset());
+                itinConfidence.merge(itin, Math.max(itin.confidence(), ssn.confidence()), Math::max);
                 foldedSsns.add(ssn);
                 break;
             }
@@ -1140,7 +1144,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (foldedSsns.contains(e)) continue;
             int[] span = itinSpans.get(e);
             result.add(span == null ? e : new DetectedEntity(e.entityType(), e.pageNumber(), span[0], span[1],
-                    e.confidence(), e.detectorName(), e.detectorVersion()));
+                    itinConfidence.get(e), e.detectorName(), e.detectorVersion()));
         }
         return result;
     }

@@ -253,6 +253,27 @@ class OptInPatternKindsDetectionTest {
         }
     }
 
+    /**
+     * Task 0138 (owner 2026-11-30: an ITIN is treated as an SSN): a 9xx value, labelled or not, is redacted
+     * automatically like any SSN, with ITIN on or off. With both on it stays one finding.
+     */
+    @Test
+    void a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff() {
+        for (String label : List.of("ITIN: ", "Notes ")) {
+            pageText = "Tax form for a test borrower\n" + label + ITIN + "\nEnd of page";
+
+            Map<EntityType, List<Finding>> ssnOnly = runWith(EnumSet.of(EntityType.SSN));
+            assertEquals(Set.of(EntityType.SSN), ssnOnly.keySet(), label + "ITIN off: an SSN");
+            assertEquals(1, ssnOnly.get(EntityType.SSN).size());
+            assertEquals(FindingStatus.CONFIRMED, ssnOnly.get(EntityType.SSN).get(0).status(), label + "covered");
+
+            Map<EntityType, List<Finding>> both = runWith(EnumSet.of(EntityType.SSN, EntityType.ITIN));
+            List<Finding> all = both.values().stream().flatMap(List::stream).toList();
+            assertEquals(1, all.size(), label + "both on: one finding");
+            assertEquals(FindingStatus.CONFIRMED, all.get(0).status(), label + "both on: covered, never lowered");
+        }
+    }
+
     @Test
     void anSsnNextToAnItinStaysAnSsn() {
         pageText = "Borrower SSN: " + SSN + "\nSpouse ITIN: " + ITIN + "\nEnd of page";
