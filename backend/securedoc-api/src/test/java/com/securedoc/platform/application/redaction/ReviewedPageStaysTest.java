@@ -1,7 +1,5 @@
 package com.securedoc.platform.application.redaction;
 
-import com.securedoc.platform.application.exception.TechnicalDependencyException;
-import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.AuditQueryPort;
 import com.securedoc.platform.application.port.out.ChecksumPort;
@@ -79,7 +77,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -182,19 +180,24 @@ class ReviewedPageStaysTest {
         assertEquals(List.of(), visionAsked);
     }
 
-    /** A value still readable on a page a person finished is our defect: Stopped, never back to the reviewer. */
+    /**
+     * A value still readable on a page a person finished is our defect, and named as such in the audit trail. Task 0131
+     * (owner, replaces 0119's "the document stops", LV-RED-002): the page goes back to a person; nothing is delivered.
+     */
     @Test
-    void aValueLeftOnAPageAPersonFinishedStopsTheDocument() {
+    void aValueLeftOnAPageAPersonFinishedGoesBackToAPersonInsteadOfFailingTheDocument() {
         Finding kept = finding(3, "Co-borrower", EntityType.DATE_OF_BIRTH, FindingStatus.DETECTED);
         stored.add(kept);
         personDismisses(kept);
 
-        TechnicalDependencyException stopped = assertThrows(TechnicalDependencyException.class,
-                () -> service().execute(command()));
-        assertEquals(TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE, stopped.failureCode());
-        assertTrue(stored.stream().noneMatch(f -> f.entityType() == EntityType.UNREAD_PAGE), "not sent back");
+        service().execute(command());
+        // Pages 1 and 2 hold values nobody decided on in this case: they go to a person too.
+        List<Finding> pageThree = stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE
+                && f.location().pageNumber() == 3).toList();
+        assertEquals(1, pageThree.size(), pageThree.toString());
+        assertEquals(List.of("SSN"), FinalPatternCheck.kindsOf(pageThree.get(0)));
         assertEquals(List.of(), outputs, "never kept");
-        assertEquals(DocumentStatus.FAILED, document.status());
+        assertNotEquals(DocumentStatus.FAILED, document.status());
         assertTrue(finalCheck().contains("leftOnCheckedPages=[p3]"), finalCheck());
     }
 

@@ -87,18 +87,18 @@ How to read it:
 | [LV-062](#lv-062) | Unlabelled SSN-shaped values are covered automatically at 0.90; a business label in the header row above does not count | medium | OPEN | 01 detection | 01 rules S4 | `LocalRuleBasedDetectionAdapter.java:485-496` |
 | [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:139-146` |
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | OPEN | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
-| [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | OPEN | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
+| [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:151-154` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | OPEN | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:556-572` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:844-853` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | PARTLY FIXED (0131) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:578-594` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:866-875` |
 | [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
-| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | OPEN | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:95-117` |
-| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | OPEN | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:48` |
-| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | OPEN | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
+| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:176-208` |
+| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:52` |
+| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
 | [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
-| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | OPEN | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:276-288` |
+| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | PARTLY FIXED (0131) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:282-298` |
 | [LV-075](#lv-075) | The final check reads different OCR than detection did (redacted 150-DPI image upscaled), so a new misreading becomes a page check or a failed document | medium | OPEN | 01 detection | 01 redaction S2 | `PdfBoxBurnFlatRedactionAdapter.java:277-295` |
-| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | OPEN | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:582-595` |
+| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:583-593` |
 | [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:467-474` |
 | [LV-078](#lv-078) | The trial-file check before review swallows every runtime failure as "nothing to review" | medium | OPEN | 01 detection | CODE-002, 05 #12 (part), 01 redaction S5 (part) | `DocumentRedactionService.java:210-218` |
 | [LV-079](#lv-079) | Routing reads the redacted file: a covered marker is lost, and substring matching lets a short marker value match inside other text | medium | OPEN | 01 detection / 06 export | 01 redaction S12 | `PdfRoutingMarkerDetectionAdapter.java:103-113` |
@@ -213,17 +213,17 @@ How to read it:
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | OPEN | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:214-224` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
-| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:243-246` |
-| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:358-359` |
+| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:353-356` |
+| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:358-358` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `OllamaVisionModelAdapter.java:208-222` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:187-190` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | OPEN | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
-| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:90-94` |
+| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:93-97` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
 | [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:106-123` |
-| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:659-664` |
-| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:701` |
+| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:657-662` |
+| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:699` |
 | [LV-202](#lv-202) | Redaction completion log always prints `redactedPagesExtractableText=false`, also in searchable mode | low | OPEN | 01 detection | CODE-004 | `DocumentRedactionService.java:557-562` |
 | [LV-203](#lv-203) | Scan Bridge defaults to SIMULATOR with demo ids, and the server accepts simulated scans in every profile | low | TO BUILD (owner Q8 19:21) | 02 intake | 02 O4, IR-26, X-2 (part) | `ScanBridgeProperties.java:12-16` |
 | [LV-204](#lv-204) | Undelivered-case mails repeat daily and every 12 h per entity and send "Recovered" messages | low | TO BUILD (owner Q12 19:25) | 11 / 07 | 07 #5, 11 #15, IR-29 | `LexaVaultEvents.java:65-69` |
@@ -317,7 +317,7 @@ How to read it:
 
 - Severity: high. Status: OPEN. Area: 05 review.
 - Sources: 05 #6, 05 #7, IR-2, IR-22.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:353-357`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1104-1117`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:361-365`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1104-1117`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
 - The application module uses no `@Transactional` and this service is not run inside `withUnit`, so decision, audit, status change and dispatch commit separately. A stop between them, or two reviewers deciding the last two items at once (unlocked `packageHasPendingFindings`), leaves the case IN/PENDING_REVIEW with an empty queue for ever; no sweep looks for it. Fix: one unit with the case row locked, plus a periodic check that resumes review cases with nothing left.
 
 ### LV-008
@@ -843,9 +843,10 @@ How to read it:
 
 **Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Task 0131: in detection the OCR words inside each vision box are checked (`VF.evidence`, `ValueShapes`): a masked value or, read clearly, no value of the kind drops the item; a valid or damaged value in its own labelled field gets 0.90. The final check's vision reading uses the same rule (`VisionFindings.holdsNoValue`). Still open: the second check's own vision reading.
 - Sources: 01 rules S7, 01 OCR S1, 01 redaction S4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:67-85`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:288-296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1121-1140`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:75-110`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:300-309`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1152-1171`.
 - Causes D3 (masked card) and the invented bank numbers in D10; conflicts with owner decision 4. The OCR text and places for the same page are available but not passed in.
 
 ### LV-066
@@ -861,9 +862,10 @@ How to read it:
 
 **AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Task 0131: a vision item whose box holds a value of its kind in its own labelled field gets 0.90 (`OcrLabelBinding.LABEL_BOUND_CONFIDENCE`); other vision items keep 0.75. The AI-alone cap is 0130's.
 - Sources: 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:556-572`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:37`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:578-594`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`.
 - Against owner decision 2; round-5 tasks 0130/0131. Same page kind gives Review every time the rule reader misses (D12).
 
 ### LV-068
@@ -872,7 +874,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:844-853`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:145-147`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:866-875`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:145-147`.
 - A sensitive-value miss when the quote is short. Unsure how often.
 
 ### LV-069
@@ -881,34 +883,37 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S1, 01 DETECTION-MAP #5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:187-190`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:636`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:198-201`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:658`.
 - Only the score decides; the placement reason is never read for routing.
 
 ### LV-070
 
 **GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: FIXED (0131). Area: 01 detection.
+- Task 0131: a date of birth without an SSN holds the page only where an SSN may be on it (`VF.ssnPlausible`: an SSN/Social Security label, or an SSN-shaped number no finding covers). Test `ScannedPages0131Test.aLicenceWithADateOfBirthAndNoSsnIsNotHeldButAPageWithAnSsnLabelStillIs`.
 - Sources: 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:95-117`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`.
 - Ignores the document type (D10); conflicts with owner points 5 and the 1-2 of 24 target. Only SSN-without-DOB has a test.
 
 ### LV-071
 
 **One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: FIXED (0131). Area: 01 detection.
+- Task 0131: same kind, one box mostly inside the other on one row (larger at most 3 rows high): one finding whatever the area ratio, the tighter box, the higher score, both readers (`VF.sameValueOnRow`, `union`). The guard's unsure value box covers the value only (`OCRG.valueLength`, spatial signal place). Unboxed text findings still never merge with vision.
 - Sources: 01 orchestration S6, 01 OCR S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:205-213`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:296-304`.
 - The 10x area-ratio rule keeps them apart; both go to Review. Owner decision 3.
 
 ### LV-072
 
 **The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Task 0131: `OcrLabelBinding` binds SSN and date of birth to their label on the same OCR row from the word places (no separator, table cells, OCR-misread "pop" for DOB, split values) and the ID-card layout; located at 0.90 through the guard. The guard's own FIELD_LINE rule is unchanged.
 - Sources: 01 OCR S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:45-48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:148-161`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:45-48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:158-171`.
 - SSN/DOB/card never become findings here, only 0.50 review signals. Explains D10 (DOB) and D11 (table row).
 
 ### LV-073
@@ -924,9 +929,10 @@ How to read it:
 
 **The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Task 0131: a final-check hit counts only in a valid format (`ValueShapes.validOrUnchecked`: DOB a possible birth date, card Luhn and not masked, routing ABA, SSN issued). No label rule yet.
 - Sources: 01 redaction S1, 01 DETECTION-MAP #3.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:276-288`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:282-298`.
 - Most likely source of extra page checks on scanned documents (D10); against owner decision 2.
 
 ### LV-075
@@ -935,16 +941,17 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S2.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:277-295`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:590-595`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:277-295`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:591-593`.
 - "Pages of the same kind give the same result" is not guaranteed.
 
 ### LV-076
 
 **After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again**
 
-- Severity: medium. Status: OPEN. Area: 01 detection.
+- Severity: medium. Status: FIXED (0131). Area: 01 detection.
+- Task 0131 (owner): the page goes back to a person as a final-check page check; `leftOnCheckedPages` is still logged and audited as our defect; the document no longer fails. `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE` is no longer thrown (clean-up candidate).
 - Sources: 01 redaction S3, 01 DETECTION-MAP #3.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:582-595`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:292-295`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:583-593`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:302-305`.
 - Intended by task 0119 ("our defect"), but combined with LV-074 and LV-075 an OCR difference becomes a failed document.
 
 ### LV-077
@@ -953,7 +960,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection / 05 review.
 - Sources: 05 #12, 01 redaction S10, CODE-007.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:467-474`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:596-600`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:756-772`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:467-474`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:594-598`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:756-772`.
 - Task 0112 re-runs REDACT, giving a second stop. Fix: run both enabled checks and merge their requirements.
 
 ### LV-078
@@ -1879,7 +1886,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S8.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:326-333`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:636`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:326-333`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:658`.
 - Per-entity thresholds change the meaning.
 
 ### LV-184
@@ -1939,7 +1946,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/PageBatchFindings.java:48-52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:181-196`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/PageBatchFindings.java:48-52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:272-287`.
 - Only when batches overlap.
 
 ### LV-191
@@ -1948,7 +1955,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:243-246`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:353-356`.
 - Intended agreement; the 10x area limit is the only guard.
 
 ### LV-192
@@ -1957,7 +1964,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:358-359`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
+- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:358-358`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
 
 ### LV-193
 
@@ -1973,7 +1980,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S8, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:134`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:205`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:134`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:209`.
 - Cost; same result only if Tesseract is deterministic.
 
 ### LV-195
@@ -2000,7 +2007,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:90-94`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:268-269`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:93-97`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:280-281`.
 - A missing finished-file vision model makes every unseen picture page a page check.
 
 ### LV-198
@@ -2027,7 +2034,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:659-664`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:657-662`.
 - Only box darkness proves them.
 
 ### LV-201
@@ -2036,7 +2043,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S11, 01 DETECTION-MAP #8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:701`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:629-631`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:699`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:651-653`.
 - By design (task 0062); the owner sees full covers.
 
 ### LV-202

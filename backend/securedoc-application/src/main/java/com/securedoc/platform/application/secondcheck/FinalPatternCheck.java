@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.secondcheck;
 
 import com.securedoc.platform.application.detection.service.FindingLocationMapper;
+import com.securedoc.platform.application.detection.service.ValueShapes;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -80,12 +81,14 @@ public final class FinalPatternCheck {
     /**
      * What the vision model still sees on the finished page; UNREAD when its answer can't be used or it can't be asked.
      * Task 0119: with {@code readings}, a page the second check's vision reading already read is not asked again.
+     * Task 0131: with the page's words, a box that clearly holds no value of its kind is no hit (as in detection).
      */
-    private Set<String> readFinishedPage(int page, String text, TenantRedactionPolicy policy, SecondCheck.Finished finished,
+    private Set<String> readFinishedPage(TextExtractionPort.PageText words, TenantRedactionPolicy policy, SecondCheck.Finished finished,
                                          List<RedactionTarget> targets, List<Finding> dismissed,
                                          Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
         try {
-            return SecondCheck.readImage(images, SecondCheck.sharing(vision, readings), page, text, policy, finished,
+            return SecondCheck.readImage(images, SecondCheck.sharing(vision, readings), words.pageNumber(), words.text(),
+                    words, policy, finished,
                     targets, dismissed, new LinkedHashSet<>());
         } catch (RuntimeException notAsked) {
             if (Thread.currentThread().isInterrupted()) throw notAsked;
@@ -166,7 +169,8 @@ public final class FinalPatternCheck {
      * Task 0119 (owner, 2026-11-28): (a) the quick search of every page's stored text, always; (b) where the entity has
      * it on (default), OCR and the vision model read again the picture pages no person looked at in this case; (c) the
      * pages a person finished are never read again. A value the quick search still finds on a page a person finished
-     * is our defect: the page is named in {@link Result#leftOnCheckedPages()} (the document stops), never sent back.
+     * is our defect: the page is named in {@link Result#leftOnCheckedPages()}; task 0131 (owner): it also goes back to a
+     * person in {@link Result#pagesToCheck()} instead of the document stopping.
      *
      * @param seenByAPerson the pages a person finished in this case (before review: also the pages a person will see)
      * @param waiting       before review: the findings still waiting for a person (an unlocated one is no hit again)
@@ -212,11 +216,11 @@ public final class FinalPatternCheck {
             for (TextExtractionPort.PageText page : read) {
                 if (!vision || !pictures.contains(page.pageNumber())) continue;
                 visionPages++;
-                Set<String> seen = readFinishedPage(page.pageNumber(), page.text(), policy, finished, targets,
+                Set<String> seen = readFinishedPage(page, policy, finished, targets,
                         dismissed, readings);
                 // The model now and then gives an answer that can't be used (seen on handwritten pages); asked once more.
                 if (seen.equals(Set.of(SecondCheck.UNREAD_CODE))) {
-                    seen = readFinishedPage(page.pageNumber(), page.text(), policy, finished, targets, dismissed, null);
+                    seen = readFinishedPage(page, policy, finished, targets, dismissed, null);
                 }
                 if (!seen.isEmpty()) hits.computeIfAbsent(page.pageNumber(), p -> new LinkedHashSet<>()).addAll(seen);
             }
@@ -236,8 +240,9 @@ public final class FinalPatternCheck {
                         .map(f -> CODES.get(f.entityType())).filter(Objects::nonNull).forEach(kinds::remove);
                 if (kinds.isEmpty()) return;
             } else if (seenByAPerson.contains(page)) {
+                // Task 0131 (owner): still our defect and named as such, but the page goes back to a person instead of
+                // the whole document failing (was LV-RED-002).
                 leftOnChecked.add(page);
-                return;
             }
             toCheck.add(Finding.create(tenantId, documentId, EntityType.UNREAD_PAGE, FindingLocation.unlocated(page),
                     Confidence.of(0.0), new DetectorSource(SOURCE, inOrder(kinds)),
@@ -271,6 +276,7 @@ public final class FinalPatternCheck {
         searched.addAll(RedactionCatalog.lockedKinds());
 
         Map<Integer, Set<String>> hits = new TreeMap<>();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
         for (SensitiveDataDetectionPort.DetectedEntity hit : found) {
@@ -278,7 +284,11 @@ public final class FinalPatternCheck {
             if (type == null || !searched.contains(type) || !CODES.containsKey(type)) continue;
             TextExtractionPort.PageText page = byNumber.get(hit.pageNumber());
             if (page == null || hit.startOffset() < 0 || hit.endOffset() > page.text().length()) continue;
-            String compared = RedactedValues.comparable(page.text().substring(hit.startOffset(), hit.endOffset()));
+            String value = page.text().substring(hit.startOffset(), hit.endOffset());
+            // Task 0131 (D10 final-check): the format rules of detection; a date of birth in the future, a card that
+            // fails Luhn or is masked, a routing number that fails its checksum is no value left behind.
+            if (!ValueShapes.validOrUnchecked(type, value, today)) continue;
+            String compared = RedactedValues.comparable(value);
             if (kept.contains(compared) || targets.stream().anyMatch(t -> t.kept() != null && t.kept().are(compared))) {
                 continue;
             }

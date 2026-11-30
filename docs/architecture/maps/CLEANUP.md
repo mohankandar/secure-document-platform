@@ -25,7 +25,7 @@ Labels (relabelled 2026-11-29 after two independent reviews found DEAD over-appl
 | CONTRACT | 8 |
 | TEST_ONLY | 22 |
 | CONFIG_DEPENDENT | 10 |
-| SUPERSEDED | 22 |
+| SUPERSEDED | 23 |
 | OUT_OF_DATE | 28 |
 | UNKNOWN | 37 |
 | **total** | **181** |
@@ -218,6 +218,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-180](#cl-180) | UNKNOWN | DUPLICATE (in use) | `getOperationalReports` accepts an old `{source,outcome}` shape no caller sends | 13b #7 |
 | [CL-181](#cl-181) | UNKNOWN | DUPLICATE (by design) | Data dictionary checked twice in CI | 14 #6 |
 | [CL-182](#cl-182) | UNKNOWN | OUT OF DATE | `unrecorded-files-keep-hours` accepts up to 8760 h | 09 |
+| [CL-183](#cl-183) | SUPERSEDED | NOT CALLED | `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE` (LV-RED-002 for a value left on a finished page) is no longer thrown | 01 |
 
 ## Entries
 
@@ -714,7 +715,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Frontend cases screens: `caseRules.ts` `rowAction`, `nextStepText`, `RowAction`, `CAPS`; `words.ts` `NEXT_STEP`, `findingsToReview`, `ACTION_WORDS.review/approve/retry`; `exportRules.ts` `exportNextStep`, `destinationCodeLine`; `data.ts` `CASE_TILES`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 13a, IR (checked).
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:15-68`, `frontend/securedoc-ui/src/studio/words.ts:514-537`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:363`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:303`).
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:15-68`, `frontend/securedoc-ui/src/studio/words.ts:547-570`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:363`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:303`).
 - Review 2026-11-29: used by tests: `caseRules.test.ts:13-27` (rowAction, nextStepText), `exportRules.test.ts:9`, `exportRules.test.ts:183` (exportNextStep), `exportRules.test.ts:303` (CASE_TILES). No main caller.
 
 ### CL-072
@@ -846,7 +847,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 orchestration, 01 redaction.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:101-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:155-163`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:138`), see 15.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:101-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:138`), see 15.
 
 ### CL-092
 
@@ -1171,19 +1172,19 @@ removed: see LV-206
 
 - Candidate: Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:188`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:597`, `frontend/securedoc-ui/src/api/client.ts:1104`, `frontend/securedoc-ui/src/studio/words.ts:576-581`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
+- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:188`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:597`, `frontend/securedoc-ui/src/api/client.ts:1104`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
 
 ### CL-146
 
 - Candidate: Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004.
-- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:82`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-23`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:740`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:557`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41-42`.
+- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:82`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-23`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:738`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:557`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41-42`.
 
 ### CL-147
 
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:556-572`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:97-116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:37`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:95-117`. Behaviour, not text: fixed in the register entries, not deleted.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:578-594`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:97-116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 
@@ -1321,7 +1322,7 @@ removed: see LV-206
 
 - Candidate: Box-overlap and clamping helpers in four classes; dark-pixel test in two
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:230-234`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:186-194`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:333-337`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:186-194`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
 
 ### CL-171
 
@@ -1394,3 +1395,9 @@ removed: see LV-206
 - Candidate: `unrecorded-files-keep-hours` accepts up to 8760 h
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 09.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:235`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
+
+### CL-183
+
+- Candidate: `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE`, its LV-RED-002 mapping and its taxonomy sentence
+- Label: SUPERSEDED (map kind: NOT CALLED). Sources: 01 (task 0131).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:60`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:270`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalFailureTaxonomy.java:69`. Task 0131 (owner) sends a value left on a finished page back to a person instead of failing the document, so nothing throws it. Search: `git grep -n REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -- backend/*/src/main` → only these three. Incidents already stored may carry the code: keep the taxonomy sentence until they age out.

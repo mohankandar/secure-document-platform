@@ -1,0 +1,324 @@
+package com.securedoc.platform.application.detection.service;
+
+import com.securedoc.platform.application.detection.service.PageBatchFindings.Candidate;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
+import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.domain.business.TenantRedactionPolicy;
+import com.securedoc.platform.domain.finding.AiModel;
+import com.securedoc.platform.domain.finding.DetectionPath;
+import com.securedoc.platform.domain.finding.DetectorSource;
+import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.FindingLocation;
+import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.vision.VisionPageResult;
+import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Task 0131: scanned pages. The word places are those Tesseract gave for the owner's v3 test set (synthetic values):
+ * a card's label column read as "pop", lost entirely, or split; a co-purchaser's SSN split across two columns.
+ */
+class ScannedPages0131Test {
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
+    private static final AiModel VISION = new AiModel("vl:1", "vision-prompt-v2", "d".repeat(64));
+    private static final Set<EntityType> BOTH = EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH);
+
+    // --------------------------------------------------------------------------- item 3: a value bound to its label
+
+    @Test
+    void aCardsDateOfBirthIsBoundToItsLabelWithNoSeparatorAndWhenOcrReadsTheLabelAsPop() {
+        for (String label : List.of("DOB", "pop", "‘pop", "D.O.B.")) {
+            PageText page = new Page(1).row(0.195, "STATE", 0.195, "OF", 0.277, "VA", 0.314, "DRIVER", 0.366,
+                            "LICENSE", 0.459)
+                    .row(0.200, label, 0.386, "—-", 0.429, "12/05/1978", 0.452)
+                    .row(0.226, "NAME", 0.387, "MARCHETTI,", 0.452).build();
+            List<DetectedEntity> bound = OcrLabelBinding.find(page, BOTH, TODAY);
+            assertEquals(1, bound.size(), label);
+            assertEquals("DATE_OF_BIRTH", bound.get(0).entityType());
+            assertEquals("12/05/1978", valueOf(page, bound.get(0)), label);
+            assertEquals(OcrLabelBinding.LABEL_BOUND_CONFIDENCE, bound.get(0).confidence(), 1e-9);
+        }
+    }
+
+    @Test
+    void aTableRowBindsItsValuesThoughOcrPutOtherWordsBetweenThePiecesOfOne() {
+        // "Social Security No. | _535- Sarah. 9289 78-1205": the address column was read into the row.
+        Page p = new Page(1);
+        p.row(0.316, "Social", 0.129, "Security", 0.179, "No.", 0.234, "|", 0.262, "_535-", 0.266);
+        p.row(0.340, "Sarah.", 0.270, "9289", 0.320);
+        p.row(0.323, "78-1205", 0.304);
+        p.row(0.304, "Date", 0.530, "of", 0.563, "Birth", 0.579, "a", 0.612, "|", 0.622, "_", 0.628, "08/22/1953", 0.636);
+        PageText page = p.build();
+        List<DetectedEntity> bound = OcrLabelBinding.find(page, BOTH, TODAY);
+        List<String> ssnPieces = bound.stream().filter(e -> e.entityType().equals("SSN")).map(e -> valueOf(page, e))
+                .toList();
+        assertEquals(List.of("535-", "78-1205"), ssnPieces, "both pieces of the one value, never the words between");
+        assertEquals(List.of("08/22/1953"), bound.stream().filter(e -> e.entityType().equals("DATE_OF_BIRTH"))
+                .map(e -> valueOf(page, e)).toList(), "noise between label and value is skipped");
+    }
+
+    @Test
+    void aStrayMarkBeforeTheValueIsNotPartOfIt() {
+        PageText page = new Page(1).row(0.252, "Social", 0.133, "Security", 0.179, "No.", 0.235, "7]", 0.262,
+                "735-99-1014", 0.277).build();
+        List<DetectedEntity> bound = OcrLabelBinding.find(page, BOTH, TODAY);
+        assertEquals(List.of("735-99-1014"), bound.stream().map(e -> valueOf(page, e)).toList());
+    }
+
+    @Test
+    void onAnIdCardTheOneBirthDateNoOtherLabelClaimsIsTheDateOfBirthWhenTheLabelColumnIsLost() {
+        // 610076137036: OCR lost "DL", "DOB" and "EXP"; the expiry date is in the future and is never a birth date.
+        Page card = new Page(1).row(0.118, "STATE", 0.212, "OF", 0.294, "FL", 0.333, "DRIVER", 0.380, "LICENSE", 0.472)
+                .row(0.170, "V661-160-28-721-3", 0.465).row(0.197, "11/17/1990", 0.459)
+                .row(0.222, "HALVORSEN,", 0.464).row(0.380, "11/17/2031", 0.459);
+        PageText page = card.build();
+        List<DetectedEntity> bound = OcrLabelBinding.find(page, BOTH, TODAY);
+        assertEquals(List.of("11/17/1990"), bound.stream().map(e -> valueOf(page, e)).toList());
+
+        // An issue date with its label is not the date of birth.
+        PageText issued = new Page(1).row(0.1, "DRIVER", 0.1, "LICENSE", 0.2).row(0.2, "ISS", 0.1, "03/11/2001", 0.2)
+                .build();
+        assertTrue(OcrLabelBinding.find(issued, BOTH, TODAY).isEmpty());
+        // Two possible birth dates and no label: the layout does not decide.
+        PageText two = new Page(1).row(0.1, "DRIVER", 0.1, "LICENSE", 0.2).row(0.2, "03/11/1960", 0.2)
+                .row(0.3, "04/12/1970", 0.2).build();
+        assertTrue(OcrLabelBinding.find(two, BOTH, TODAY).isEmpty());
+        // Not an ID card: a bare date is no date of birth.
+        PageText letter = new Page(1).row(0.2, "11/17/1990", 0.2).build();
+        assertTrue(OcrLabelBinding.find(letter, BOTH, TODAY).isEmpty());
+    }
+
+    @Test
+    void proseAndInvalidValuesAreNeverBound() {
+        PageText prose = new Page(1).row(0.2, "Your", 0.1, "Social", 0.15, "Security", 0.2, "number", 0.26, "and", 0.32,
+                "income", 0.36).build();
+        assertTrue(OcrLabelBinding.find(prose, BOTH, TODAY).isEmpty());
+        PageText bad = new Page(1).row(0.2, "SSN", 0.1, "000-12-3456", 0.15).row(0.3, "DOB", 0.1, "13/45/1980", 0.15)
+                .row(0.4, "DOB", 0.1, "01/02/2031", 0.15).build();
+        assertTrue(OcrLabelBinding.find(bad, BOTH, TODAY).isEmpty(), "never-issued SSN, no such date, a future date");
+        PageText off = new Page(1).row(0.2, "DOB", 0.1, "01/02/1980", 0.15).build();
+        assertTrue(OcrLabelBinding.find(off, EnumSet.of(EntityType.SSN), TODAY).isEmpty(), "the entity's kinds only");
+    }
+
+    @Test
+    void theOcrGuardAddsTheBoundValueAsALocatedFinding() {
+        PageText page = new Page(1).row(0.200, "pop", 0.386, "12/05/1978", 0.452).build();
+        var evaluation = new OcrSensitiveFieldSafetyPolicy().evaluate(java.util.Map.of(1, page), List.of(), BOTH);
+        assertEquals(1, evaluation.locatedEntities().size());
+        assertEquals(OcrLabelBinding.DETECTOR_NAME, evaluation.locatedEntities().get(0).detectorName());
+        assertTrue(evaluation.reviewSignals().isEmpty());
+    }
+
+    // ------------------------------------------------------------------------ item 1: the ID-copy page check (D10)
+
+    @Test
+    void aLicenceWithADateOfBirthAndNoSsnIsNotHeldButAPageWithAnSsnLabelStillIs() {
+        Candidate dob = vision(EntityType.DATE_OF_BIRTH, box(0.45, 0.19, 0.09, 0.02), 0.90);
+        PageText licence = new Page(1).row(0.12, "DRIVER", 0.36, "LICENSE", 0.46).row(0.17, "DL", 0.38, "114523902", 0.44)
+                .row(0.20, "DOB", 0.38, "03/11/1986", 0.44).build();
+        Candidate dl = text(EntityType.DRIVERS_LICENSE_NUMBER, licence, "114523902");
+        assertFalse(VisionFindings.ssnPlausible(licence, List.of(dl)));
+        assertNull(VisionFindings.groupIncomplete(1, List.of(dl), List.of(dob), BOTH, VISION,
+                VisionFindings.ssnPlausible(licence, List.of(dl))), "a licence never has an SSN");
+
+        PageText form = new Page(1).row(0.2, "Borrower", 0.1, "SSN", 0.2).row(0.3, "Date", 0.1, "of", 0.15, "Birth",
+                0.18, "03/11/1986", 0.3).build();
+        Candidate held = VisionFindings.groupIncomplete(1, List.of(), List.of(dob), BOTH, VISION,
+                VisionFindings.ssnPlausible(form, List.of()));
+        assertNotNull(held, "an SSN belongs on this page");
+        assertEquals("GROUP_INCOMPLETE", held.source().version());
+
+        // An SSN-shaped number no reader classified makes an SSN plausible too.
+        PageText shaped = new Page(1).row(0.2, "Ref", 0.1, "123-45-6789", 0.2).build();
+        assertTrue(VisionFindings.ssnPlausible(shaped, List.of()));
+        // An SSN found without a date of birth holds the page as before.
+        assertNotNull(VisionFindings.groupIncomplete(1, List.of(), List.of(vision(EntityType.SSN,
+                box(0.1, 0.1, 0.1, 0.02), 0.75)), BOTH, VISION, false));
+        // Without the page's text: held (fail closed).
+        assertTrue(VisionFindings.ssnPlausible(null, List.of()));
+    }
+
+    // -------------------------------------------------------------------------- item 5: what a vision box holds (D3)
+
+    @Test
+    void aMaskedCardInAVisionBoxIsDropped() {
+        PageText page = new Page(9).row(0.40, "Card", 0.10, "Number", 0.15, "XXXXXXXXXXXX1005", 0.25).build();
+        List<Candidate> found = of(page, item(Kind.CREDIT_CARD_NUMBER, 0.245, 0.395, 0.16, 0.02));
+        assertTrue(found.isEmpty(), "only the last four digits are shown");
+    }
+
+    @Test
+    void bankNumbersOverANameOrADateOnALicenceAreDroppedAndUnclearWordsOnAHandwrittenPageKeepThem() {
+        PageText page = new Page(1).row(0.226, "NAME", 0.387, "MARCHETTI,", 0.452, "JESSICA", 0.556)
+                .row(0.197, "12/05/1978", 0.452).build();
+        assertTrue(of(page, item(Kind.BANK_ACCOUNT, 0.550, 0.218, 0.080, 0.025)).isEmpty(), "a name: no account");
+        assertTrue(of(page, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "a date: no routing");
+        // Round-1 benchmark: every scanned page is routed HANDWRITING for its noise; clearly read words still decide.
+        assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.BANK_ACCOUNT, 0.550, 0.218,
+                0.080, 0.025)), false), policy(), page, true, TODAY).isEmpty(), "a clearly read name on a noisy scan");
+        // A date OCR is unsure of, on a page with handwriting: maybe a handwritten number misread; kept.
+        PageText unsure = new Page(1).confidence(0.2).row(0.197, "12/05/1978", 0.452).build();
+        assertEquals(1, VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.ROUTING_NUMBER, 0.446,
+                0.193, 0.100, 0.020)), false), policy(), unsure, true, TODAY).size());
+        assertTrue(of(unsure, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "no handwriting: dropped");
+        // Round 3 (610087916827): a check-line "account" over the card's "NC 28296": a state and its ZIP code.
+        PageText city = new Page(1).row(0.277, "CHARLOTTE,", 0.464, "NC", 0.573, "28296", 0.600).build();
+        assertTrue(of(city, item(Kind.BANK_ACCOUNT, 0.566, 0.276, 0.078, 0.024)).isEmpty(), "a ZIP code: no account");
+        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.BANK_ACCOUNT_NUMBER, "4410098765", TODAY));
+        // The final check's reading of a finished page uses the same rule.
+        assertTrue(VisionFindings.holdsNoValue(EntityType.BANK_ACCOUNT_NUMBER, box(0.550, 0.218, 0.080, 0.025), page,
+                TODAY));
+        assertFalse(VisionFindings.holdsNoValue(EntityType.BANK_ROUTING_NUMBER, box(0.446, 0.193, 0.100, 0.020), unsure,
+                TODAY));
+    }
+
+    @Test
+    void aValidOrDamagedValueInItsOwnLabelledFieldReachesTheThresholdAndAnUnlabelledOneWaits() {
+        // 610050223890: the co-purchaser SSN, split by OCR, found only by vision.
+        Page p = new Page(1).row(0.316, "Social", 0.129, "Security", 0.179, "No.", 0.234, "|", 0.262, "_535-", 0.266,
+                "78-1205", 0.304);
+        PageText page = p.build();
+        List<Candidate> found = of(page, item(Kind.SSN, 0.262, 0.314, 0.100, 0.022));
+        assertEquals(OcrLabelBinding.LABEL_BOUND_CONFIDENCE, found.get(0).confidence(), 1e-9);
+        assertTrue(found.get(0).confidence() >= policy().autoRedactThreshold());
+
+        // 610099717670: "Date of Birth 4243/1970": the day and month misread.
+        PageText damaged = new Page(1).row(0.300, "Date", 0.50, "of", 0.53, "Birth", 0.55, "4243/1970.", 0.60).build();
+        assertEquals(OcrLabelBinding.LABEL_BOUND_CONFIDENCE,
+                of(damaged, item(Kind.DATE_OF_BIRTH, 0.595, 0.296, 0.09, 0.02)).get(0).confidence(), 1e-9);
+
+        PageText unlabelled = new Page(1).row(0.3, "Ref", 0.1, "735-99-1014", 0.6).build();
+        assertEquals(VisionFindings.VISION_CONFIDENCE,
+                of(unlabelled, item(Kind.SSN, 0.595, 0.296, 0.09, 0.02)).get(0).confidence(), 1e-9,
+                "no label on the row: a person decides");
+        PageText empty = new Page(1).row(0.8, "Signature", 0.1).build();
+        assertEquals(VisionFindings.VISION_CONFIDENCE,
+                of(empty, item(Kind.SSN, 0.5, 0.3, 0.1, 0.02)).get(0).confidence(), 1e-9, "no words in the box: kept");
+        assertEquals(VisionFindings.VISION_CONFIDENCE, VisionFindings.of(VisionPageResult.read(1, VISION,
+                List.of(item(Kind.SSN, 0.262, 0.314, 0.1, 0.022)), false), policy()).get(0).confidence(), 1e-9,
+                "without the page's text: as before");
+    }
+
+    // --------------------------------------------------------------------- item 6: one value, one finding (D8)
+
+    @Test
+    void aRowWideBoxAndAValuesOwnBoxOfTheSameKindAreOneFindingWithTheTighterBox() {
+        Candidate rowWide = new Candidate(EntityType.CREDIT_SCORE, FindingLocation.withBounds(1, 40, 80,
+                box(0.10, 0.50, 0.80, 0.022)), 0.50, new DetectorSource("ocr-sensitive-field-guard", "1.5.0"),
+                FindingOrigin.of(DetectionPath.TEXT, List.of()));
+        Candidate tight = vision(EntityType.CREDIT_SCORE, box(0.36, 0.503, 0.03, 0.014), 0.75);
+        List<Candidate> merged = VisionFindings.merge(List.of(rowWide), List.of(tight));
+        assertEquals(1, merged.size());
+        assertEquals(tight.location().boundingBox(), merged.get(0).location().boundingBox(), "the tighter box");
+        assertEquals(0.80, merged.get(0).confidence(), 1e-9, "the higher score, and two readers agree");
+        assertEquals(Set.of(DetectionPath.TEXT, DetectionPath.VISION), merged.get(0).origin().paths(), "both readers");
+
+        // Another row: still two.
+        Candidate below = vision(EntityType.CREDIT_SCORE, box(0.36, 0.60, 0.03, 0.014), 0.75);
+        assertEquals(2, VisionFindings.merge(List.of(rowWide), List.of(below)).size());
+    }
+
+    @Test
+    void theGuardsUnsureValueBoxCoversTheValueNotTheRestOfTheRow() {
+        assertEquals("76B".length(), OcrSensitiveFieldSafetyPolicy.valueLength("76B   Phone (432) 555-0138"));
+        assertEquals("123 45 6789".length(), OcrSensitiveFieldSafetyPolicy.valueLength("123 45 6789 Relationship"));
+        assertEquals("XXXX 1005".length(), OcrSensitiveFieldSafetyPolicy.valueLength("XXXX 1005 Name on card"));
+    }
+
+    // ----------------------------------------------------------------------------------------------------- helpers
+
+    private static List<Candidate> of(PageText page, VisionPageResult.Item item) {
+        return VisionFindings.of(VisionPageResult.read(page.pageNumber(), VISION, List.of(item), false), policy(), page,
+                false, TODAY);
+    }
+
+    /** Every kind the vision model names, at the default threshold. */
+    private static TenantRedactionPolicy policy() {
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
+                EntityType.CREDIT_CARD_NUMBER, EntityType.CREDIT_SCORE, EntityType.BANK_ACCOUNT_NUMBER,
+                EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
+                com.securedoc.platform.domain.business.ReviewMode.UNCERTAIN_ONLY, true, java.time.Instant.now());
+    }
+
+    private static VisionPageResult.Item item(Kind kind, double l, double t, double w, double h) {
+        return new VisionPageResult.Item(kind, box(l, t, w, h));
+    }
+
+    private static Candidate vision(EntityType type, BoundingBox box, double confidence) {
+        return new Candidate(type, FindingLocation.withBounds(1, 0, 0, box), confidence,
+                new DetectorSource("vision", "vision-prompt-v2"), FindingOrigin.of(DetectionPath.VISION, List.of(VISION)));
+    }
+
+    private static Candidate text(EntityType type, PageText page, String value) {
+        int start = page.text().indexOf(value);
+        return new Candidate(type, FindingLocation.withBounds(page.pageNumber(), start, start + value.length(),
+                box(0.4, 0.1, 0.1, 0.02)), 0.9, new DetectorSource("rules", "1"),
+                FindingOrigin.of(DetectionPath.TEXT, List.of()));
+    }
+
+    private static BoundingBox box(double l, double t, double w, double h) {
+        return BoundingBox.of(l, t, w, h);
+    }
+
+    private static String valueOf(PageText page, DetectedEntity e) {
+        return page.text().substring(e.startOffset(), e.endOffset());
+    }
+
+    /** A read page built row by row: word, left, word, left, … at the row's top; widths from the word length. */
+    private static final class Page {
+        private final int number;
+        private final StringBuilder text = new StringBuilder();
+        private final List<TextSpan> spans = new ArrayList<>();
+        private double confidence = 0.9;
+
+        /** The OCR confidence of the words of the rows that follow. */
+        Page confidence(double value) {
+            confidence = value;
+            return this;
+        }
+
+        Page(int number) {
+            this.number = number;
+        }
+
+        Page row(double top, Object... wordsAndLefts) {
+            if (!text.isEmpty()) text.append('\n');
+            for (int i = 0; i < wordsAndLefts.length; i += 2) {
+                String word = (String) wordsAndLefts[i];
+                double left = (Double) wordsAndLefts[i + 1];
+                if (i > 0) text.append(' ');
+                int start = text.length();
+                text.append(word);
+                spans.add(new TextSpan(start, text.length(), left, top, Math.min(0.0075 * word.length(),
+                        nextLeft(wordsAndLefts, i, left)), 0.012, confidence));
+            }
+            return this;
+        }
+
+        /** A word never reaches the next one on its row. */
+        private static double nextLeft(Object[] wordsAndLefts, int i, double left) {
+            if (i + 3 >= wordsAndLefts.length) return 1;
+            return Math.max(0.001, (Double) wordsAndLefts[i + 3] - left - 0.004);
+        }
+
+        PageText build() {
+            return new PageText(number, 612, 792, text.toString(), spans, ExtractionSource.OCR, 0.85);
+        }
+    }
+}
