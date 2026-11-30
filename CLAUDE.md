@@ -78,7 +78,7 @@ Tasks and reports live in `docs/work/`. When the owner says "do the next task", 
 
 ## Environment (Windows)
 
-- Java 21 (Temurin), Maven 3.9.16, Node 22, Git, Tesseract 5.4, Ollama with the `qwen3.5:9b` model.
+- Java 21 (Temurin), Maven 3.9.16, Node 22, Git, Tesseract 5.4, and a local AI server. The AI is the customer's OpenAI-compatible link; the local development models are named only in the ignored `lexavault-ai.properties` (README, "AI settings").
 - PostgreSQL runs in Docker on port 5432.
 - platform-core (its version is `platform.version` in `backend/pom.xml`; sign-in uses its `platform-identity-*` modules) is read from GitHub Packages (`docs/install/BUILD.md`). The backend no longer depends on the Enterprise Identity library.
 
@@ -86,7 +86,7 @@ Tasks and reports live in `docs/work/`. When the owner says "do the next task", 
 |---|---|
 | Full build with tests | `.\Build-LexaVault-All.ps1` |
 | Backend only (local build, accepts the demo licence) | `cd backend; mvn -Pdev-build clean install` (a production build omits `-Pdev-build`; it carries no development key and refuses the demo) |
-| Start locally | `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR -AiModel qwen3.5:9b` |
+| Start locally | `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR` (models from `lexavault-ai.properties`) |
 | Stop locally | `.\Stop-LexaVault-Local.ps1` (stops the apps and leaves the database running) |
 | Restart the frontend only | `.\restart-ui.cmd` |
 
