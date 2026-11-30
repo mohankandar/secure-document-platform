@@ -192,11 +192,16 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
 
     /**
      * Task 0130 (D7, item 3): numbers the SSA never issues, and the two best-known never-valid ones (the card-sample
-     * 123-45-6789 and the 1938 wallet insert 078-05-1120).
+     * 123-45-6789 and the 1938 wallet insert 078-05-1120). Areas 900-999 are not on this list (owner 2026-11-30): an
+     * ITIN uses them and is treated as an SSN, so a 9xx value follows the normal SSN rules.
      */
     static boolean neverIssuedSsn(String digits) {
-        return digits.length() == 9 && (!isIssuable(digits.substring(0, 3), digits.substring(3, 5), digits.substring(5))
-                || digits.equals("123456789") || digits.equals("078051120"));
+        if (digits.length() != 9) return false;
+        String area = digits.substring(0, 3);
+        String group = digits.substring(3, 5);
+        String serial = digits.substring(5);
+        return area.equals("000") || area.equals("666") || group.equals("00") || serial.equals("0000")
+                || digits.equals("123456789") || digits.equals("078051120");
     }
 
     private ValidationEvidence validateSsn(String raw, String contextText) {
@@ -545,10 +550,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                 confidence = issuable ? 0.95 : 0.75;
             } else if (!issuable || !separated) {
                 continue;
-            } else if (otherOwner && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
-                // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns the value and no SSN wording is
-                // on its line, so it is that reference, not an SSN (was 0.70, for a person). With SSN wording on the
-                // line ("Reference number 412-55-7531 (SSN on file)") it is unclear, and a person still decides.
+            } else if (otherOwner && neverIssuedSsn(digits)
+                    && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
+                // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns a number no SSN can be and no
+                // SSN wording is on its line, so it is that reference, not an SSN (was 0.70, for a person). An
+                // issued-range value under a business label still goes to a person (owner 2026-11-30, option B), as
+                // does one with SSN wording on its line ("Reference number 412-55-7531 (SSN on file)").
                 continue;
             } else if (otherOwner || spacesOnly) {
                 // "123 45 6789" without a label is often a reference written with spaces; a person decides.

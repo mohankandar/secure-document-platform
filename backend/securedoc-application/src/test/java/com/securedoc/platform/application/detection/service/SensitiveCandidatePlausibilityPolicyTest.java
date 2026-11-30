@@ -49,14 +49,17 @@ class SensitiveCandidatePlausibilityPolicyTest {
     }
 
     @Test
-    void rejectsSsnShapedBusinessReferenceWithoutSsnContext() {
-        var result = evaluate(EntityType.SSN, "123-45-6789",
-                "Reference Number: 123-45-6789", ValidationOutcome.SUPPORTS);
+    void ssnShapedBusinessReferenceGoesToAPersonUnlessNeverIssued() {
+        // Owner 2026-11-30 (0130 follow-up, option B): an issued-range value behind a business label goes to a person
+        // (as task 0103 had it); a never-issued one, which the validator contradicts without an SSN label, is dropped.
+        var issued = evaluate(EntityType.SSN, "287-65-4321",
+                "Reference Number: 287-65-4321", ValidationOutcome.NOT_APPLICABLE);
+        assertTrue(issued.plausible() && issued.review());
+        assertEquals("SSN_BUSINESS_IDENTIFIER_CONTEXT", issued.reasonCode());
 
-        // Task 0130 (D7, owner 2026-11-29; task 0103 had sent it to a person): the business label right before it
-        // and no SSN label near: not an SSN.
-        assertFalse(result.plausible());
-        assertEquals("SSN_BUSINESS_IDENTIFIER_CONTEXT", result.reasonCode());
+        var neverIssued = evaluate(EntityType.SSN, "123-45-6789",
+                "Reference Number: 123-45-6789", ValidationOutcome.CONTRADICTS);
+        assertFalse(neverIssued.plausible());
     }
 
     @Test
@@ -190,13 +193,17 @@ class SensitiveCandidatePlausibilityPolicyTest {
 
     @Test
     void d7FormReferenceIsNotAnSsn() {
-        for (ValidationOutcome validation : ValidationOutcome.values()) {
+        // The validator contradicts a never-issued value with no SSN label: dropped.
+        assertFalse(evaluate(EntityType.SSN, "123-45-6789", "Form Reference 123-45-6789",
+                ValidationOutcome.CONTRADICTS).plausible());
+        // Without that answer the policy does not drop it on the label alone (fail closed, owner 2026-11-30).
+        for (ValidationOutcome validation : java.util.List.of(ValidationOutcome.SUPPORTS, ValidationOutcome.NOT_APPLICABLE)) {
             var result = evaluate(EntityType.SSN, "123-45-6789", "Form Reference 123-45-6789", validation);
-            assertFalse(result.plausible(), validation.name());
+            assertTrue(result.plausible() && result.review(), validation.name());
         }
-        // An issuable value behind a business label: the same.
-        assertFalse(evaluate(EntityType.SSN, "287-65-4321", "Account ref 287-65-4321",
-                ValidationOutcome.NOT_APPLICABLE).plausible());
+        // An issued-range value behind a business label: a person decides (option B).
+        var issued = evaluate(EntityType.SSN, "287-65-4321", "Account ref 287-65-4321", ValidationOutcome.NOT_APPLICABLE);
+        assertTrue(issued.plausible() && issued.review());
     }
 
     @Test

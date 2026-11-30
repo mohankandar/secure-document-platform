@@ -36,14 +36,14 @@ The code matched the task and the map. One difference: two kinds of rule were wr
    - a birth label right before the value owns it;
    - only a strictly nearer other-date label rejects.
 
-## Tests changed because the owner's rule changed (were 0103's "a person decides")
+## Tests changed because the owner's rule changed (were 0103's "a person decides"): four
 - `SensitiveCandidatePlausibilityPolicyTest.rejectsSsnShapedBusinessReferenceWithoutSsnContext`: "Reference Number: 123-45-6789" is now rejected (was Review).
 - `OptInPatternDetectorTest$LicenseAndPassport.impossibleSsnRanges`: "Batch 412-55-7531" now gives no finding (was 0.70).
 - `DeterministicContextPrecisionTest.ssnShapedBusinessReferenceIsNotDeterministicallyDiscovered` ("Servicing Reference Number: 123-45-6789") and `.formReferenceIsNotPromotedToSsnByNearbyNegatedSsnWording` (D7's sentence): now no SSN finding (were 0.70). Their names already said "not discovered", from before 0103.
 
 Two other 0103 tests still pass unchanged: `LockedCardDetectionTest.anSsnLabelAfterItsValueStillLosesToABusinessLabelBeforeIt` (SSN wording on the line keeps it for a person) and `rejectsBusinessIdentifierThatOnlyLooksLikePan` (a Luhn-valid card is still kept).
 
-## Question for the design chat (written in QUEUE.md)
+## Question for the design chat (written in QUEUE.md); answered 30 Nov, see the follow-up below
 `LRB.validateSsn` says on purpose that synthetic SSNs in never-issued ranges (for example 987-xx-xxxx) are protected when labelled "SSN". I made a never-issued value contradict only when no SSN word is near, so a labelled one is still redacted (fail closed). D7's "Form Reference 123-45-6789" is rejected either way. If labelled never-issued values must be rejected too, it is a one-line change, but test documents with synthetic SSNs would then leak.
 
 ## Proof
@@ -68,5 +68,16 @@ Build `mvn -Pdev-build -o`, local repository `~/.m2`. Throwaway PostgreSQL `lv-0
 
 ## Shared code (C's 0131)
 Only my SDDS ranges, plus one field and setter next to `withContext` (announced in QUEUE.md and QUEUE-C.md first). Nothing in `withVision`, `createFindings`, `VF`, `OCRG` or `FPC`. For C's vision value check, the shared validator is `SensitiveDataValidationPort` (`LRB`).
+
+No other product's name or behaviour in code.
+
+## Follow-up, 30 Nov (branch `feature/0130-owner-answers`)
+- **Count:** four 0103-era tests changed, the four listed above. My chat message and the QUEUE.md note said five; that was wrong.
+- **Owner answers:** a labelled never-issued SSN stays redacted (fail closed); this replaces the 29 Nov 23:58 note in QUEUE.md. The two fail-closed choices are approved. Point 3: **option B** (below). 9xx in the pattern rules: proposed as a task in QUEUE.md, not done here.
+- **Option B (owner 30 Nov):** an issued-range SSN-shaped value under a business label goes to a person again (0.70 on the rules path, Review on the AI path), as task 0103 had it. Only a never-issued value under a business label with no SSN label is dropped. Rules path: the D7 branch in `LRB.detectSsnsByShape` now also needs `neverIssuedSsn`. AI path: `SCPP` sends a business-labelled value to Review instead of rejecting it; a never-issued one is still rejected, because the validator contradicts it. "Batch 412-55-7531" → 0.70 again. Tests changed back or added: `OptInPatternDetectorTest$LicenseAndPassport.impossibleSsnRanges`, `Task0130RuleReadersTest.d7FormReferenceIsNoSsn` and new `.anIssuedRangeValueUnderABusinessLabelStillGoesToAPerson`, `SensitiveCandidatePlausibilityPolicyTest.ssnShapedBusinessReferenceGoesToAPersonUnlessNeverIssued` (was `rejectsSsnShapedBusinessReferenceWithoutSsnContext`) and `.d7FormReferenceIsNotAnSsn`. **All four failed before the change** (3 modules, `-Dmaven.test.failure.ignore=true`: application 2 failures, infrastructure 2) and pass after it.
+- **Missed owner decision (QUEUE.md, 30 Nov 00:02), now done:** area 900-999 is not on the never-issued list, because an ITIN is treated as an SSN. In 0130, `neverIssuedSsn` used `isIssuable`, which counts 9xx as never issued, so an unlabelled 9xx value found by the AI was rejected. It now follows the normal SSN rules: no opinion, so the value goes to a person. `LRB.neverIssuedSsn` lists 000, 666, group 00, serial 0000, 123-45-6789 and 078-05-1120 itself. New test `Task0130RuleReadersTest.areas900To999AreNotNeverIssued` **failed before the fix** (CONTRADICTS) and passes after it. `912-34-5678` is removed from `neverIssuedSsnsContradictWithoutAnSsnLabel`.
+- **Not changed:** the rule readers' own 9xx handling from before 0130 (`LRB.isIssuable`: by shape only in the issued ranges, 0.75 with an SSN label; ITIN-shaped values are skipped unless labelled). A question for the owner is in QUEUE.md.
+- **Proof (both changes):** throwaway PostgreSQL `lv-0130b-pg` (removed afterwards), `mvn -o -Pdev-build install -pl securedoc-domain,securedoc-application,securedoc-infrastructure,securedoc-api`: domain 139, application 481, infrastructure 261 (2 skipped), API 1072 (8 skipped), **0 failed**; the Postgres classes ran. `& "$env:LOCALAPPDATAProgramsPythonPython312python.exe" docs/architecture/maps/check-refs.py .`: 0 broken.
+- **Maps:** `01-rules.md` S5 note and D7, `02-ai-reader.md` S1 tests, DETECTION-MAP D7 row, REGISTER LV-012 and LV-063, `REDACTION_CATALOG.md` SSN row; LRB and SCPP references moved to their new lines (worked out from the diff).
 
 No other product's name or behaviour in code.
