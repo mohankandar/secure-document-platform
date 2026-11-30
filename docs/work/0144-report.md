@@ -27,6 +27,7 @@ The task's list matched the code at `dc898688`. Two more places wrote to the OS 
 - `mvn -o -Pdev-build verify` in `backend/` (reactor only; PostgreSQL tests on a throwaway `lv-c-0144-pg`, removed): **BUILD SUCCESS**. Domain 139, application 483, scan bridge 145, infrastructure 272 (2 skipped), API 1084 (8 skipped): 0 failures.
 - The first run failed one guard test, `ProtectionRulesTest.everyScheduledTaskIsGatedButTheSignsOfLife`: a new scheduled task must be either gated or named in `ScheduledWorkGate.ALWAYS`. The sweep is named there (it only deletes old working copies, wanted most while work is stopped); the test's expected count went 12 -> 13 with that reason. Map 10 says so.
 - `check-refs.py`: 0 broken.
+- `next` moved twice before the merge (0139, then 0140 and a CLAUDE.md change); both merged in (map conflicts only: their text kept, this task's marks and shifts re-applied). Final proof on the branch merged with `next` at `8b4da725`: `mvn -o -Pdev-build verify` **BUILD SUCCESS**: domain 139, application 486, scan bridge 145, infrastructure 272 (2 skipped), API 1104 (8 skipped), 0 failures. No frontend file changed.
 
 ## For the owner
 - **ATTENTION_REQUIRED scans** (REGISTER LV-030, map 16 X-2) are still kept with no time limit. Recommended: apply the 7-day rule (the scan is deleted after 7 days and the session ends as CANCELLED with a code IT sees). Not built until you answer.
