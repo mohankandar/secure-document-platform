@@ -49,6 +49,20 @@ class SensitiveCandidatePlausibilityPolicyTest {
     }
 
     @Test
+    void a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther() {
+        // Task 0138 (owner 2026-11-30): an ITIN is treated as an SSN; its label is not another tax ID's.
+        for (String context : java.util.List.of("ITIN: 912-78-1234",
+                "Individual Taxpayer Identification Number: 912-78-1234", "Borrower SSN: 912-78-1234",
+                "Notes 912-78-1234")) {
+            var result = evaluate(EntityType.SSN, "912-78-1234", context, ValidationOutcome.NOT_APPLICABLE);
+            assertTrue(result.plausible() && !result.review(), context);
+        }
+        // A business tax ID label still sends it to a person.
+        assertTrue(evaluate(EntityType.SSN, "912-78-1234", "Taxpayer Identification Number: 912-78-1234",
+                ValidationOutcome.NOT_APPLICABLE).review());
+    }
+
+    @Test
     void ssnShapedBusinessReferenceGoesToAPersonUnlessNeverIssued() {
         // Owner 2026-11-30 (0130 follow-up, option B): an issued-range value behind a business label goes to a person
         // (as task 0103 had it); a never-issued one, which the validator contradicts without an SSN label, is dropped.

@@ -390,8 +390,9 @@ final class OptInPatternDetector {
             int start = m.start(), end = m.end();
             if (overlaps(found, start, end)) continue;
             Binding binding = bindOrFollowing(text, start, end, value, ITIN, ITIN_LABEL);
-            // Task 0047, item 3: "ITIN or SSN: 9NN-..." (the SSN label is nearer) is an ITIN too: an SSN never
-            // starts with 9. An SSN label alone still never makes an ITIN.
+            // Task 0047, item 3: "ITIN or SSN: 9NN-..." (the SSN label is nearer) is an ITIN too. An SSN label alone
+            // still never makes an ITIN; since task 0138 the rule readers make that value an SSN (owner: an ITIN is
+            // treated as an SSN).
             if (binding == Binding.NONE) {
                 binding = bind(text, start, value, owner -> ITIN.equals(owner) || "SSN".equals(owner), ITIN_OR_SSN_LABEL);
             }

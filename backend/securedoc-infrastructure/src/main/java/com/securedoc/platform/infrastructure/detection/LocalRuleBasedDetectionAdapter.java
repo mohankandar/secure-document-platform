@@ -81,7 +81,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             "(?i)\\b(?:federal\\s+(?:employer\\s+)?id(?:entification)?(?:\\s+number)?|"
                     + "employer\\s+identification(?:\\s+number)?|e\\.?i\\.?n\\.?|f\\.?e\\.?i\\.?n\\.?|"
                     + "business\\s+(?:tax\\s+)?id(?:entification)?(?:\\s+number)?|"
-                    + "taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
+                    // Task 0138: "Individual Taxpayer Identification Number" is an ITIN's label; an ITIN counts as an SSN.
+                    + "(?<!individual\\s)taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
 
     /** Task 0130: the one shared business-label list (was its own, shorter list). */
     private static final Pattern BUSINESS_IDENTIFIER_CONTEXT_PATTERN =
@@ -404,6 +405,11 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             "(?<![\\w-])([0-9OoIl|SB]{3})\\s?([-–. ]|[-–][ \\t]*\\n[ \\t]*)\\s?([0-9OoIl|SB]{2})\\s?"
                     + "([-–. ]|[-–][ \\t]*\\n[ \\t]*)\\s?([0-9OoIl|SB]{4}|[0-9]{2} [0-9]{2})(?![\\w-])");
 
+    /** Task 0138: an ITIN label that ends the text before a value ("ITIN:", "Individual Taxpayer ID No."). */
+    private static final Pattern ITIN_LABEL_OWNS_NEXT = Pattern.compile(
+            "(?i)(?<![a-z])(?:itin|indiv(?:idual|\\.)?\\s+taxpayer\\s+id(?:\\.|entification)?)"
+                    + "\\.?\\s*(?:number|no\\.?|#|num)?[\\s:#.]*$");
+
     /** Nine digits together, an SSN only next to its label. */
     private static final Pattern NINE_DIGITS = Pattern.compile("(?<![\\w-])(\\d{9})(?![\\w-])");
 
@@ -542,7 +548,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             String group = digits.substring(3, 5);
             String serial = digits.substring(5);
             boolean issuable = isIssuable(area, group, serial);
-            boolean labelled = ssnLabelOwns(text, m.start(), m.end());
+            // Task 0138: the owner treats an ITIN as an SSN, so an ITIN label right before a 9xx value is its SSN label.
+            boolean labelled = ssnLabelOwns(text, m.start(), m.end())
+                    || (area.charAt(0) == '9' && ITIN_LABEL_OWNS_NEXT.matcher(lineBefore(text, m.start())).find());
             String ownerBefore = lineBefore(text, m.start());
             boolean otherOwner = !labelled && OTHER_OWNER_LABEL.matcher(ownerBefore).find();
             double confidence;
@@ -565,7 +573,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             }
             if (subs > 0) confidence = Math.min(confidence, labelled ? 0.85 : 0.80);
             if (m.group(5).contains(" ") && !labelled) continue; // "77 31" only next to its label (OCR split)
-            if (itinShaped(digits) && !labelled) continue;       // 9NN-7N..: an ITIN's, never an SSN's
             addLines(results, "SSN", pageNumber, text, m.start(), m.end(), confidence, DETECTOR_NAME, DETECTOR_VERSION);
         }
         Matcher bare = NINE_DIGITS.matcher(text);
@@ -581,12 +588,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     isIssuable(d.substring(0, 3), d.substring(3, 5), d.substring(5)) ? 0.95 : 0.75,
                     DETECTOR_NAME, DETECTOR_VERSION);
         }
-    }
-
-    private static boolean itinShaped(String digits) {
-        if (digits.charAt(0) != '9') return false;
-        int group = Integer.parseInt(digits.substring(3, 5));
-        return (group >= 70 && group <= 88) || (group >= 90 && group <= 92) || (group >= 94 && group <= 99);
     }
 
     /** An SSN label (any wording) before the value, nearer than another owner, or right after it on its line. */
@@ -867,8 +868,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (evidence.outcome() != ValidationOutcome.SUPPORTS) {
                 continue;
             }
-            // Task 0069: a number no SSN can have (area 000, 666 or 9NN, group 00, serial 0000) is still covered next to
-            // an SSN label (a misread digit, a test value), but with less confidence, so a person looks at it.
+            // Task 0069: a number no SSN can have (area 000 or 666, group 00, serial 0000) is still covered next to an
+            // SSN label (a misread digit, a test value), but with less confidence, so a person looks at it. Task 0138:
+            // area 9NN is an ITIN's, and the owner treats an ITIN as an SSN.
             double confidence = isIssuable(matcher.group(1), matcher.group(2), matcher.group(3)) ? 0.95 : 0.75;
             results.add(new DetectedEntity(
                     "SSN", pageNumber, matcher.start(), matcher.end(), confidence,
@@ -876,9 +878,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         }
     }
 
-    /** The ranges the SSA never issues. */
+    /**
+     * The ranges the SSA never issues. Task 0138 (owner 2026-11-30): area 9NN is not on the list; an ITIN uses it and is
+     * treated as an SSN.
+     */
     static boolean isIssuable(String area, String group, String serial) {
-        return !area.equals("000") && !area.equals("666") && area.charAt(0) != '9'
+        return !area.equals("000") && !area.equals("666")
                 && !group.equals("00") && !serial.equals("0000");
     }
 
