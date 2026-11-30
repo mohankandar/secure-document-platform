@@ -38,6 +38,19 @@ public interface PackageRepository {
 
     List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit);
 
+    /**
+     * Task 0135 (LV-001): every case of the entity waiting in Review (PENDING_REVIEW or IN_REVIEW), each with its
+     * documents, oldest first (then by id). No cut-off: a case in Review must never be left out of the queue or its count.
+     * The database adapter selects them in SQL; this default, for in-memory copies in tests, reads every case once.
+     */
+    default List<DocumentPackage> findInReview(TenantId tenantId) {
+        return findByTenantId(tenantId, 0, Integer.MAX_VALUE).stream()
+                .filter(pkg -> pkg.status() == PackageStatus.PENDING_REVIEW || pkg.status() == PackageStatus.IN_REVIEW)
+                .sorted(java.util.Comparator.comparing(DocumentPackage::createdAt)
+                        .thenComparing(pkg -> pkg.id().value()))
+                .toList();
+    }
+
     /** Task 0111: the cases the dashboard lists (none it hides), oldest first, in an order stable across pages. */
     default List<DocumentPackage> findDashboardCases(TenantId tenantId, int offset, int limit) {
         return findByTenantId(tenantId, offset, limit);

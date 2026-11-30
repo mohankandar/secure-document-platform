@@ -65,7 +65,7 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 - Map 07 #2 has the per-case skip, but not this blocking.
 
 ### X-5 Empty-case expiry: first 100, then filter (medium, checked)
-- `JpaPackageRepositoryAdapter.findEmptyCasesCreatedBefore` (`INF/persistence/adapter/JpaPackageRepositoryAdapter.java:83-89`) takes `PageRequest.of(0, limit)` CREATED cases, oldest first. Only then does it `.filter(pkg -> pkg.documentCount() == 0)`.
+- `JpaPackageRepositoryAdapter.findEmptyCasesCreatedBefore` (`INF/persistence/adapter/JpaPackageRepositoryAdapter.java:93-99`) takes `PageRequest.of(0, limit)` CREATED cases, oldest first. Only then does it `.filter(pkg -> pkg.documentCount() == 0)`.
 - The caller limit is 100 (`API/lifecycle/EmptyCaseExpiryScheduler.java:32`). `EmptyCaseExpiryService.java:72-81` also skips API_SUBMISSION cases and entities whose cut-off comes later.
 - 100 old CREATED cases that have files but were never submitted (an abandoned New case) stop all expiry for good.
 - Those abandoned cases also never get a delete time (times are set only at delivery or failure, 07 #1). Their originals stay for ever.
@@ -80,7 +80,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - Not in map 06.
 
 ### X-7 SUBMITTED recovery reads 100 unordered rows (low, checked)
-- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:114-115`). Cases with a live lease are then skipped in memory (`:108-109`).
+- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:124-125`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
 - The other two recovery queries filter in SQL (`INF/processing/JdbcPackageProcessingLeaseAdapter.java:126-149`).
 - On a busy node with more than 100 SUBMITTED cases, an orphan may not be seen until the queue drains.
 

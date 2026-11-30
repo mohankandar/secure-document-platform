@@ -539,7 +539,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageRepository.countByTenantId`
 - Label: DEAD (map kind: NOT CALLED). Sources: 04 C7, 12.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:45`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:101-104`; no caller outside the adapter.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:111-114`; no caller outside the adapter.
 - Review 2026-11-29: kept DEAD. `git grep -n '\.countByTenantId('` -> the adapter's own call to Spring Data only; test hits are fakes overriding the port, not callers.
 
 ### CL-047
