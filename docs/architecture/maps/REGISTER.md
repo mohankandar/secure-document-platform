@@ -14,9 +14,9 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 6 | 3 | 0 | 3 | 1 | 3 | 6 | 22 |
-| medium | 46 | 2 | 0 | 0 | 0 | 3 | 17 | 68 |
-| low | 112 | 9 | 10 | 0 | 1 | 9 | 3 | 144 |
+| high | 5 | 3 | 0 | 3 | 1 | 3 | 7 | 22 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 15 | 68 |
+| low | 111 | 9 | 10 | 0 | 1 | 9 | 4 | 144 |
 | **total** | 164 | 14 | 10 | 3 | 2 | 15 | 27 | **235** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
@@ -36,7 +36,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | FIXED (0140) | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:67` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:681` |
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:30-32` |
-| [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | OPEN | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:86-89` |
+| [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | FIXED (0145) | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:92-95` |
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | TO BUILD (owner Q2 19:18) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycleService.java:295` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | TO BUILD (owner Q6 19:19) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
@@ -372,12 +372,13 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Sign-in is required only for `/api/v1/**`; every other route is `permitAll`**
 
-- Severity: medium. Status: OPEN. Area: 10 security.
+- Severity: medium. Status: FIXED (0145). Area: 10 security.
 - Sources: CODE-001, 16 (known).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/SecurityConfig.java:86-89`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/WebMvcConfig.java:29-37`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/CapabilityAuthorizationInterceptor.java:42-64`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/SecurityConfig.java:92-95`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/WebMvcConfig.java:29-37`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/CapabilityAuthorizationInterceptor.java:42-64`.
 - The OIDC chain authenticates `/api/v1/**` and permits any other request; tenant and capability interceptors are also bound to `/api/v1/**`. Today every controller maps under `/api/v1` and actuator exposes only health, so nothing is exposed now, but a new handler outside the prefix would be public. Fix: deny by default, list the public paths, and test every handler mapping.
 - Review 2 (29 Nov): medium, since nothing is exposed today. The fix must also widen `EveryEndpointHasARuleTest`, which only looks at handlers under `/api/v1`, so a handler outside the prefix escapes the test too.
 
+- **Fixed in 0145:** deny by default in the OIDC chain: only `SecurityConfig.PUBLIC_PATHS` (the health address) and the error dispatch are open; everything else needs sign-in. `EveryEndpointHasARuleTest.everyHandlerIsUnderTheApi` walks every handler mapping; `OidcFilterChainTest` proves a path outside `/api/v1` (and `/actuator/env`) is refused without a token. `OidcFilterChainTest.theProtectedResourceMetadataAddressIsNotThere` now expects 401 for that address instead of passing it to the application.
 ### LV-013
 
 **Code still stops and deletes undelivered cases at 3-7 days (task 0115)**
