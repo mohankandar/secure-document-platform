@@ -103,7 +103,7 @@ class VisionModelAdapterTest {
     /** Task 0083 (BL7): any change of a prompt is a new version, with a new measurement. */
     @Test
     void theSecondChecksPromptsAreTheMeasuredOnes() throws Exception {
-        assertEquals("70e021bcffc6", sha(SensitiveContentPromptBuilder.secondCheck()));
+        assertEquals("7a454303cc58", sha(SensitiveContentPromptBuilder.secondCheck())); // task 0140: v2 (untrusted page)
         assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
         VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(10), false,
                 VisionModelAdapter.SECOND_CHECK_VERSION);
@@ -114,8 +114,8 @@ class VisionModelAdapterTest {
     /** Task 0065 (BL7): likewise. */
     @Test
     void theDocumentContextPromptsAreTheMeasuredOnes() throws Exception {
-        assertEquals("c93535a316fa", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.SUMMARY_VERSION)));
-        assertEquals("b143c9c2cd63", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION)));
+        assertEquals("6818f741a32d", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.SUMMARY_VERSION))); // task 0140: v2
+        assertEquals("7f9d211292b3", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION)));
     }
 
     private static String sha(String text) throws Exception {
