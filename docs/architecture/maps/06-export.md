@@ -190,7 +190,7 @@ All callers searched with `git grep` in `frontend/securedoc-ui/src` (`api/client
 | Job: polling scheduler | `api/integration/PollingScheduler.java:20` (every 60 s, `securedoc.intake.polling.scheduler-enabled`) | runs due polling sources | Spring | IN USE (intake area) |
 | GET/POST/PUT/DELETE `/business-admin/routing-rules[/{id}]`, GET `/destinations` | `api/routing/RoutingRuleController.java:25-34` (TENANT_INTEGRATION_MANAGE = IT admin) | rules CRUD | `client.ts:398-414` (`RoutingRules.tsx`, inside IntegrationsArea) | IN USE; OUT OF DATE path/ownership (see Clean-up) |
 | GET `/packages/{id}/derived-deliveries` | `DerivedDeliveryController.java:23` (PACKAGE_APPROVE_DELIVERY) | split deliveries of a case | `client.ts:427` (`data.ts:221`) | IN USE |
-| POST `/packages/{id}/derived-deliveries/{did}/send` | :25 | direct send now (not through the job) | `client.ts:467` (`CaseDrawer.tsx:496`) | IN USE |
+| POST `/packages/{id}/derived-deliveries/{did}/send` | :25 | direct send now (not through the job) | `client.ts:467` (`CaseDrawer.tsx:514`) | IN USE |
 | GET `/derived-deliveries/attention` | :27 (TECHNICAL_EXCEPTION_VIEW) | RETRY_PENDING + ATTENTION_REQUIRED with case main ID | `client.ts:471` (`IntegrationsArea.tsx:140`) | IN USE |
 | POST `/derived-deliveries/{did}/technical-retry` | :29 (TECHNICAL_RETRY) | direct technical send | `client.ts:475` (`IntegrationsArea.tsx:490`) | IN USE |
 | GET `/export-jobs/waiting-for-you` | `ExportJobController.java:43` (EXPORT_RESEND) | grouped list | `client.ts:733` | IN USE |
