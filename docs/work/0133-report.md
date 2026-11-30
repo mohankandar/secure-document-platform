@@ -1,4 +1,4 @@
-﻿# Report 0133: Benchmark: the 24-contract set in the owner round, with consistency
+# Report 0133: Benchmark: the 24-contract set in the owner round, with consistency
 
 Date: 2026-11-29 / 2026-11-30
 Branch: `feature/0133-benchmark-real-v3` (from integration `336cdc2`)
