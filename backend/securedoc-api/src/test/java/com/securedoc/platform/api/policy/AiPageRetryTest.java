@@ -28,6 +28,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /** Page retries, batch splitting and the document-context prompts of the one connector (task 0139). */
 class AiPageRetryTest {
 
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
+
     private HttpServer server;
     private ExecutorService serverExecutor;
 
@@ -251,7 +262,7 @@ class AiPageRetryTest {
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
                 "",
-                Duration.ofSeconds(5),
+                Duration.ofSeconds(30),
                 parallelism,
                 pageMaxAttempts,
                 Duration.ZERO);
@@ -262,7 +273,7 @@ class AiPageRetryTest {
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
                 "",
-                Duration.ofSeconds(5),
+                Duration.ofSeconds(30),
                 parallelism,
                 pageMaxAttempts,
                 Duration.ZERO,

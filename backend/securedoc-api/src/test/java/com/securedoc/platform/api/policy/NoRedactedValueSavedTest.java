@@ -94,6 +94,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class NoRedactedValueSavedTest {
 
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
+
     // Fake values the detectors accept. Last 4 chosen to be easy to search for.
     private static final String SSN = "412-55-7531";
     private static final String CARD = "4000 0566 5566 5556";
@@ -355,7 +366,7 @@ class NoRedactedValueSavedTest {
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         OpenAiCompatibleSensitiveContentAnalysisAdapter ai = new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                 "http://localhost:" + server.getAddress().getPort(), "test-model", "",
-                Duration.ofSeconds(5), 1, 1, Duration.ZERO);
+                Duration.ofSeconds(30), 1, 1, Duration.ZERO);
         return new SensitiveDataDetectionService(
                 new Documents(), new Packages(), new Artifacts(), new Storage(),
                 ai, rules, rules, new Policies(), new Extraction(),
