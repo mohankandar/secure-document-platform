@@ -85,6 +85,17 @@ import static org.mockito.Mockito.when;
  * a stand-in that also finds names, some only with the page before in the same request. Synthetic values only.
  */
 class PageBatchesEqualWholeDocumentTest {
+
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
     private static final int PAGES = 500;
     private static final PageBatchSettings SETTINGS = PageBatchSettings.DEFAULTS;
     private static final Pattern DOB = Pattern.compile("Applicant (\\d\\d/\\d\\d/\\d{4})");
@@ -205,7 +216,7 @@ class PageBatchesEqualWholeDocumentTest {
         server.start();
         try {
             ai = new com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                    "http://127.0.0.1:" + server.getAddress().getPort(), "test-model", "", java.time.Duration.ofSeconds(20),
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "test-model", "", java.time.Duration.ofSeconds(30),
                     2, 1, java.time.Duration.ZERO);
             assertFalse(ai.mayCoverSeveralPages(tenantId), "the default is one page per request");
             Run whole = new Run();

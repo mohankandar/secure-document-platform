@@ -84,6 +84,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class Task0147FalseAlarmsDetectionTest {
 
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
+
     private static final String SSN = "412-55-7531";
     private static final String NOTHING = "{\"findings\":[]}";
     private static List<String> PAGES = List.of();
@@ -188,7 +199,7 @@ class Task0147FalseAlarmsDetectionTest {
     /** The production shape: the connector inside the document-level resilience decorator. */
     private SensitiveContentAnalysisPort connector() {
         return new ResilientSensitiveContentAnalysisPort(new OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                "http://127.0.0.1:" + server.getAddress().getPort(), "text-model", "", Duration.ofSeconds(5), 1, 2,
+                "http://127.0.0.1:" + server.getAddress().getPort(), "text-model", "", Duration.ofSeconds(30), 1, 2,
                 Duration.ZERO), null, new SelectiveRetryExecutor(2, Duration.ZERO));
     }
 

@@ -24,6 +24,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (the model change gate). Task 0139: the schema is sent as the chat format's {@code response_format} json_schema.
  */
 class AiAnswerSchemaTest {
+
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
     private static final String FIND = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"findings\":{\"type\":\"array\","
             + "\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"pageNumber\":{\"type\":\"integer\",\"minimum\":1},"
             + "\"entityType\":{\"type\":\"string\",\"enum\":[\"SSN\",\"DATE_OF_BIRTH\",\"CREDIT_CARD_NUMBER\",\"CREDIT_SCORE\","
@@ -56,7 +67,7 @@ class AiAnswerSchemaTest {
         try {
             for (int i = 0; i < 2; i++) {
                 new OpenAiCompatibleSensitiveContentAnalysisAdapter("http://127.0.0.1:" + server.getAddress().getPort(), "m",
-                        "", Duration.ofSeconds(20), 1, 1, Duration.ZERO, true, 2048, 2, 14_000)
+                        "", Duration.ofSeconds(30), 1, 1, Duration.ZERO, true, 2048, 2, 14_000)
                         .analyze(new AnalysisRequest(null, List.of(new PageContent(1, "page")),
                                 new AnalysisPolicy(Set.of(EntityType.SSN, EntityType.PERSON_NAME), true)));
             }
