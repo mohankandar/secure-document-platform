@@ -290,9 +290,9 @@ class OptInPatternDetectorTest {
                 assertEquals(List.of(), ssnConfidences(adapter, "Batch " + value), value);
             }
             assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 412-55-7531"));
-            // Task 0130 (D7, owner 2026-11-29; task 0103 sent it to a person at 0.70): a value the document calls
-            // something else ("Batch") and no SSN label calls an SSN is that number, not an SSN.
-            assertEquals(List.of(), ssnConfidences(adapter, "Batch 412-55-7531"));
+            // Task 0103, kept by the owner on 2026-11-30 (0130 follow-up, option B): a value in the issued ranges the
+            // document calls something else ("Batch") still goes to a person; only never-issued values are dropped.
+            assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 412-55-7531"));
             assertEquals(List.of(0.90), ssnConfidences(adapter, "Notes: 412-55-7531"), "no label: covered");
         }
 

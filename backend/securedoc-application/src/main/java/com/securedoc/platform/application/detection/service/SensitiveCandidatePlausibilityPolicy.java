@@ -217,10 +217,11 @@ final class SensitiveCandidatePlausibilityPolicy {
             return Evaluation.reject("SSN_INVALID_STRUCTURE");
         }
         // Task 0130 (D7, item 3): a business label right before the value ("Form Reference 123-45-6789") and no SSN
-        // label near it: the page says it is that reference, so it is not an SSN (task 0103 sent it to a person).
+        // label near it. A never-issued value is dropped above (the validator contradicts it); any other value goes to
+        // a person, as task 0103 had it (owner 2026-11-30, option B).
         int businessBefore = precedingGap(BUSINESS_IDENTIFIER_CONTEXT, value, context);
         if (!explicitSsnContext && businessBefore >= 0 && businessBefore <= 40) {
-            return Evaluation.reject("SSN_BUSINESS_IDENTIFIER_CONTEXT");
+            return Evaluation.review("SSN_BUSINESS_IDENTIFIER_CONTEXT");
         }
         if (businessIdentifierContext
                 && (!explicitSsnContext || businessIdentifierGap < ssnGap)) {

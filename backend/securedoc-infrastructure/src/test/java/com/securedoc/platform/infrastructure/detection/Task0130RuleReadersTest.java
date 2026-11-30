@@ -47,9 +47,19 @@ class Task0130RuleReadersTest {
 
     @Test
     void d7FormReferenceIsNoSsn() {
-        assertEquals(List.of(), of("Form Reference 123-45-6789\n", "SSN"), "was 0.70, for a person");
-        assertEquals(List.of(), of("Reference no. 287-65-4321\n", "SSN"));
-        assertEquals(List.of(), of("Account ref 287-65-4321\n", "SSN"));
+        assertEquals(List.of(), of("Form Reference 123-45-6789\n", "SSN"), "never issued: was 0.70, for a person");
+        assertEquals(List.of(), of("Reference no. 078-05-1120\n", "SSN"), "never issued");
+    }
+
+    @Test
+    void anIssuedRangeValueUnderABusinessLabelStillGoesToAPerson() {
+        // Owner 2026-11-30 (0130 follow-up, option B): only never-issued values under a business label are dropped.
+        assertEquals(List.of(0.70), confidences("Reference no. 287-65-4321\n"));
+        assertEquals(List.of(0.70), confidences("Account ref 287-65-4321\n"));
+    }
+
+    private List<Double> confidences(String text) {
+        return of(text, "SSN").stream().map(DetectedEntity::confidence).toList();
     }
 
     @Test

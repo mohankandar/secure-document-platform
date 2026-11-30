@@ -550,10 +550,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                 confidence = issuable ? 0.95 : 0.75;
             } else if (!issuable || !separated) {
                 continue;
-            } else if (otherOwner && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
-                // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns the value and no SSN wording is
-                // on its line, so it is that reference, not an SSN (was 0.70, for a person). With SSN wording on the
-                // line ("Reference number 412-55-7531 (SSN on file)") it is unclear, and a person still decides.
+            } else if (otherOwner && neverIssuedSsn(digits)
+                    && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
+                // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns a number no SSN can be and no
+                // SSN wording is on its line, so it is that reference, not an SSN (was 0.70, for a person). An
+                // issued-range value under a business label still goes to a person (owner 2026-11-30, option B), as
+                // does one with SSN wording on its line ("Reference number 412-55-7531 (SSN on file)").
                 continue;
             } else if (otherOwner || spacesOnly) {
                 // "123 45 6789" without a label is often a reference written with spaces; a person decides.
