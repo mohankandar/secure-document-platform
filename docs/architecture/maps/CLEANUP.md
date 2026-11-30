@@ -201,7 +201,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-163](#cl-163) | UNKNOWN | OUT OF DATE | `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check) | 03 S5, 03 #14, 15 #5, 13a, 13b #1 |
 | [CL-164](#cl-164) | UNKNOWN | NOT CALLED (product) | `GET /operations/reports/export` (old CSV) and old `/operations/dashboard` (used only for sensitive search) | 11 |
 | [CL-165](#cl-165) | UNKNOWN | IN USE (legacy data) | `TechnicalExceptionItem` "TECHNICAL_FAILURE" path and audit-based problem detail (for incidents before changelog 021) | 11 |
-| [CL-166](#cl-166) | UNKNOWN | NOT CALLED | `Set-TestReviewPolicy.ps1` (targets the running app by default) | 15 #11, 15 #8 |
+| [CL-166](#cl-166) | UNKNOWN | NOT CALLED | `Set-TestReviewPolicy.ps1` (targeted the running app by default; `-BaseUrl` required since 0136) | 15 #11, 15 #8 |
 | [CL-167](#cl-167) | UNKNOWN | DUPLICATE | Root and `scripts/testing` copies of `Test-LexaVault-OidcSessionContinuity.ps1` and `Test-LexaVault-UiFramework.ps1` | 14 #10 |
 | [CL-168](#cl-168) | UNKNOWN | DUPLICATE (in use) | Two generations of rules for SSN, DOB, card and score run side by side (`detectSsns` vs `detectSsnsByShape` etc.) | 01 rules |
 | [CL-169](#cl-169) | UNKNOWN | DUPLICATE (in use) | Four business-label lists with different contents, two Luhn, two ITIN checks, three OCR digit maps, several SSN/DOB label patterns | 01 rules |
@@ -1044,7 +1044,7 @@ removed: see LV-206
 
 - Candidate: `test-tools/lexavault-acceptance/` helpers (runner removed by 0117) except `Invoke-TestApi.ps1` and `Send-TestDocument.ps1`; README body
 - Label: SUPERSEDED (NOT DELETABLE) (map kind: OUT OF DATE). Sources: 14 #9, 14 docs.
-- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:72`, `test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:46`; README describes the removed runner. Owner C5 19:10: throwaway container default and refusal of protected containers if kept.
+- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:76`, `test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:52`; README describes the removed runner. Owner C5 19:10: throwaway container default and refusal of protected containers if kept: done in 0136 (no default container, protected ones refused; REGISTER LV-015).
 - Review 2026-11-29: NOT DELETABLE: owner C5 keeps the helpers, made safe (throwaway container default, refuse protected containers). Only the README body is out of date.
 
 ### CL-125
@@ -1295,9 +1295,9 @@ removed: see LV-206
 
 ### CL-166
 
-- Candidate: `Set-TestReviewPolicy.ps1` (targets the running app by default)
+- Candidate: `Set-TestReviewPolicy.ps1` (targeted the running app by default; `-BaseUrl` required since 0136)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 15 #11, 15 #8.
-- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:65`, `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:69`. Keep only with a throwaway-stack guard (owner C5).
+- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:69`, `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:73`. Keep only with a throwaway-stack guard (owner C5): done in 0136 (`test-tools/lexavault-acceptance/helpers/Set-TestReviewPolicy.ps1:37-38`, REGISTER LV-015).
 
 ### CL-167
 
