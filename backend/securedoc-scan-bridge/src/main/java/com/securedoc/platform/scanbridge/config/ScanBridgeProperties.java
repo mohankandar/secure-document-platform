@@ -20,6 +20,10 @@ public class ScanBridgeProperties {
     private String authorizationBearerToken;
     private String workPath = "./scanner-bridge/work";
     private String problemPath = "./scanner-bridge/problem";
+    /** Task 0144: work-folder entries no session owns are deleted once older than this. */
+    private long workSweepMaxAgeHours = 12;
+    /** Task 0144: rejected simulator files in the problem folder are deleted after this many days (owner's 7-day rule). */
+    private long problemRetentionDays = 7;
     private List<String> allowedOrigins = new ArrayList<>(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
     private Simulator simulator = new Simulator();
     private Physical physical = new Physical();
@@ -50,6 +54,10 @@ public class ScanBridgeProperties {
     public String getWorkPath() { return workPath; }
     public void setWorkPath(String workPath) { this.workPath = workPath; }
     public String getProblemPath() { return problemPath; }
+    public long getWorkSweepMaxAgeHours() { return workSweepMaxAgeHours; }
+    public void setWorkSweepMaxAgeHours(long hours) { this.workSweepMaxAgeHours = hours; }
+    public long getProblemRetentionDays() { return problemRetentionDays; }
+    public void setProblemRetentionDays(long days) { this.problemRetentionDays = days; }
     public void setProblemPath(String problemPath) { this.problemPath = problemPath; }
     public List<String> getAllowedOrigins() { return allowedOrigins; }
     public void setAllowedOrigins(List<String> allowedOrigins) { this.allowedOrigins = allowedOrigins == null ? new ArrayList<>() : new ArrayList<>(allowedOrigins); }

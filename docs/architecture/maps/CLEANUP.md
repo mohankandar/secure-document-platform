@@ -337,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `securedoc.processing.enabled` setting
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 09.
-- Evidence: `backend/securedoc-api/src/main/resources/application.yml:245`; no reader (map 09 search).
+- Evidence: `backend/securedoc-api/src/main/resources/application.yml:253`; no reader (map 09 search).
 - Review 2026-11-29: config key in `application.yml:245` with no reader (`git grep -nE 'processing\.enabled|PROCESSING_ENABLED' -- . ':!docs'` -> none); an install may set it. Retire with docs.
 
 ### CL-017
@@ -426,7 +426,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:285-300`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:286-301`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029
@@ -435,7 +435,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
 - **Status 2026-11-30:** Removed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
-- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:109`); no subclass calls `super`.
+- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:110`); no subclass calls `super`.
 
 ### CL-030
 
@@ -894,7 +894,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1752-1771`), false in `backend/securedoc-api/src/main/resources/application.yml:323-324`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1752-1771`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -985,7 +985,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Scanner SIMULATOR as the bridge default and server acceptance in every profile; demo ids HOME-LAB / SCANNER-SIM-01 / demo tenant
 - Label: SUPERSEDED (CHANGE, NOT DELETE) (map kind: OUT OF DATE). Sources: 02 O4, X-2, IR-26.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:41`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:40-45`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`. Owner Q8 19:21: real by default, simulator only in the local profile/build; so the simulator is kept for local but leaves the product build (CONFIG_DEPENDENT afterwards).
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:45`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:40-45`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`. Owner Q8 19:21: real by default, simulator only in the local profile/build; so the simulator is kept for local but leaves the product build (CONFIG_DEPENDENT afterwards).
 - Review 2026-11-29: CHANGE, NOT DELETE: owner Q8 keeps the simulator for the local build; the change is the default and the product-build acceptance.
 
 ### CL-110
@@ -1092,7 +1092,7 @@ removed: see LV-206
 - Candidate: `MultipartUploadContent` javadoc "local/demo only" (it is the production path)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O7.
 - **Status 2026-11-30:** Fixed in 0143.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:19`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:17`.
 
 ### CL-127
 
@@ -1148,7 +1148,7 @@ removed: see LV-206
 - Candidate: Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 07, 11.
 - **Status 2026-11-30:** Fixed in 0143, including the audit detail text "any investigation extension is released" (dropped; no test or reader uses it).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-145`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:209`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:33`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-145`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:209`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:32`.
 
 ### CL-135
 
@@ -1393,7 +1393,7 @@ removed: see LV-206
 
 - Candidate: Hashing helpers `hasPdfMagic` / `sha256(Path)` copied in scanner classes; SHA-256-of-stream in three more
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 02 D6.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:349-383`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/PhysicalScannerAcquisitionAdapter.java:187-221`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:588-600`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:89-106`. Relevant to the new fingerprint rule (one helper).
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:349-383`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/PhysicalScannerAcquisitionAdapter.java:187-221`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:588-600`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:91-108`. Relevant to the new fingerprint rule (one helper).
 
 ### CL-173
 
@@ -1411,7 +1411,7 @@ removed: see LV-206
 
 - Candidate: Capability list, entity-row creation, "one customer" lookups, "product licensed" rule, inactive-entity refusal, telemetry event list, demo ids
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 09.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:109-111`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:117-119`.
 
 ### CL-176
 
@@ -1453,7 +1453,7 @@ removed: see LV-206
 
 - Candidate: `unrecorded-files-keep-hours` accepts up to 8760 h
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:237`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:245`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
 
 ### CL-183
 
