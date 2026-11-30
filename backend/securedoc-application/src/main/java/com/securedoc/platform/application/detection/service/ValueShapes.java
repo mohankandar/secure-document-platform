@@ -74,10 +74,13 @@ public final class ValueShapes {
         return digits.length() >= 7 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
     }
 
-    /** SSA rules: area not 000, 666 or 9xx; group not 00; serial not 0000. */
+    /**
+     * SSA rules: area not 000 or 666; group not 00; serial not 0000. Task 0138 (owner 2026-11-30): area 9xx is valid; an
+     * ITIN uses it and is treated as an SSN.
+     */
     static boolean validSsn(String area, String group, String serial) {
         int a = Integer.parseInt(area);
-        return a != 0 && a != 666 && a < 900 && !"00".equals(group) && !"0000".equals(serial);
+        return a != 0 && a != 666 && !"00".equals(group) && !"0000".equals(serial);
     }
 
     private static Shape dateOfBirth(String t, String digits, LocalDate today) {

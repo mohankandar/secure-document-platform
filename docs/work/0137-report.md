@@ -41,6 +41,6 @@ Throwaway PostgreSQL `lv-b-0137-pg` (postgres:16-alpine, 127.0.0.1:15532; remove
 ## Maps
 Map 07 (purge flow, back-off, tests), 04 (empty-case expiry flow), 06 (Waiting for you and IT queue flows), 03 (S1, S3, S4, S10, grouped IT queue), 16 (X-4, X-5, X-6 FIXED; X-9, X-15 references), 13a and 13b (the new line, file sizes), CLEANUP (one reference). REGISTER LV-003, LV-023 and LV-024 are **FIXED (0137)**. Every map reference to a changed file was moved to its new line (three passes: `File:N`, `Class.method :N` and `File:N, M` forms; the lines whose code was rewritten were edited by hand). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
-The REGISTER count table was stale before this task (for example, it showed 58 medium OPEN; the rows have 48). It is now counted from the rows, with PARTLY FIXED counted as OPEN: OPEN 168, TO BUILD 15, UNVERIFIED 10, RELEASE GATE 3, IDEA 1, MOOT 15, FIXED 19; 231 in all.
+The REGISTER count table was stale before this task (for example, it showed 58 medium OPEN; the rows have 48). It is now counted from the rows, with PARTLY FIXED counted as OPEN: OPEN 168, TO BUILD 15, UNVERIFIED 10, RELEASE GATE 3, IDEA 1, MOOT 15, FIXED 20; 232 in all (after merging `next`, with A's LV-232).
 
 No other product's name or behaviour in code.
