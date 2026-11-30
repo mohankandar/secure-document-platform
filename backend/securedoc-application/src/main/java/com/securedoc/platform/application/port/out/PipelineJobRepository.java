@@ -113,7 +113,10 @@ public interface PipelineJobRepository {
     default void lockCaseGate(TenantId tenantId, PackageId packageId) {
     }
 
-    /** Task 0048: true when the case has any TEXT, FIND or REDACT job (it is processed by the staged pipeline). */
+    /**
+     * Task 0048: true when the case has a stage job (it is processed by the staged pipeline). The JDBC store counts
+     * TEXT, FIND, VISION and REDACT; this in-memory default leaves VISION out.
+     */
     default boolean hasStageJobs(TenantId tenantId, PackageId packageId) {
         return findByTenantIdAndPackageId(tenantId, packageId).stream()
                 .anyMatch(job -> job.stage() == PipelineStage.TEXT || job.stage() == PipelineStage.FIND

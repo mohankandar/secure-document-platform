@@ -49,7 +49,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-011](#cl-011) | CONTRACT | DOES NOTHING | `ProcessingCapacity.staged` and `!staged` branches; `Queue.staged` / `Capacity.staged` response fields (always true since 0121) | 03 #12 |
 | [CL-012](#cl-012) | DOES_NOTHING | DOES NOTHING | `StageJobWorkers.running/stopped`, `ExportJobWorkers.running/stopped` (written, never read) | 03 #13, 06 |
 | [CL-013](#cl-013) | DOES_NOTHING | DOES NOTHING | `PackageFinalizationService.eventPublisher` (injected, never used) | 03 #14 |
-| [CL-014](#cl-014) | OUT_OF_DATE | DOES NOTHING | `TriggerPackageProcessingCommand.recovery` beyond the lease budget; javadoc "authorizes cleanup/replay" out of date | 03 #16 |
+| [CL-014](#cl-014) | OUT_OF_DATE | DOES NOTHING | `TriggerPackageProcessingCommand.recovery` beyond the lease budget; javadoc "authorizes cleanup/replay" out of date **(fixed in 0143)** | 03 #16 |
 | [CL-015](#cl-015) | CONTRACT | DOES NOTHING | Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures` | 03 #10, 06, 09 |
 | [CL-016](#cl-016) | CONTRACT | DOES NOTHING | `securedoc.processing.enabled` setting | 09 |
 | [CL-017](#cl-017) | DEAD | NOT CALLED | `LocalWatchedFolderSourceAdapter.stringList` **(removed in 0143)** | 02 D1, IR (checked) |
@@ -160,31 +160,31 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-122](#cl-122) | SUPERSEDED (CHANGE, NOT DELETE) | OUT OF DATE | `SHOW_REJECTED_ROWS = false` and its comment "until rejecting a case exists" | 11 |
 | CL-123 | removed | | removed: see LV-206 (REGISTER.md) | 06 |
 | [CL-124](#cl-124) | SUPERSEDED (NOT DELETABLE) | OUT OF DATE | `test-tools/lexavault-acceptance/` helpers (runner removed by 0117) except `Invoke-TestApi.ps1` and `Send-TestDocument.ps1`; README body | 14 #9, 14 docs |
-| [CL-125](#cl-125) | OUT_OF_DATE | OUT OF DATE | `FileEncryption.java` comments: "No plain copy is ever written" and the class name `StorageEncryptionConfig` (it is `FileProtectionConfig`) | X-1, 07 |
-| [CL-126](#cl-126) | OUT_OF_DATE | OUT OF DATE | `MultipartUploadContent` javadoc "local/demo only" (it is the production path) | 02 O7 |
-| [CL-127](#cl-127) | OUT_OF_DATE | OUT OF DATE | `pollingTaskExecutor` javadoc "post-review continuation" | 02 O8, 09 |
-| [CL-128](#cl-128) | OUT_OF_DATE | OUT OF DATE | Trigger-file doc and `WatchedFolderSettingsService` comment promise levels/types per drop (not built) | 02 O6 |
-| [CL-129](#cl-129) | OUT_OF_DATE | OUT OF DATE | Pipeline "inline mode" comments after 0121 (staged only) | 03 #17, 06, 12 |
-| [CL-130](#cl-130) | OUT_OF_DATE | OUT OF DATE | `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:116` comment omits VISION | 03 #13, 03 #17 |
-| [CL-131](#cl-131) | OUT_OF_DATE | OUT OF DATE | Cases comments: `CaseViewStore`/`JdbcCaseViewStore` say migration 089 (it is 093); `PackageSummaryResponse` priority doc omits BULK; `DocumentPackage` "V1 business semantics are IntakeBatch" | 04 C10, 12 |
-| [CL-132](#cl-132) | OUT_OF_DATE | OUT OF DATE | Review docs describe `review_tasks` as live | 05 |
-| [CL-133](#cl-133) | OUT_OF_DATE | OUT OF DATE | Export comments: `LocalFolderDeliveryAdapter` "Local development delivery destination" | 06 |
-| [CL-134](#cl-134) | OUT_OF_DATE | OUT OF DATE | Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections" | 07, 11 |
-| [CL-135](#cl-135) | OUT_OF_DATE | OUT OF DATE | `AppendixDetailAllowList` lists actions nothing writes, against its own comment | 11 |
-| [CL-136](#cl-136) | OUT_OF_DATE | OUT OF DATE | LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService` | 11 |
-| [CL-137](#cl-137) | OUT_OF_DATE | OUT OF DATE | `ReviewMode` comment "Final-approval-after-redaction is intentionally deferred" | 08 #7 |
-| [CL-138](#cl-138) | OUT_OF_DATE | OUT OF DATE | `docs/install/CASE_FIELDS.md` says platform-fields 1.1.0; pom comment too (pom is 1.3.0) | 08 #8 |
+| [CL-125](#cl-125) | OUT_OF_DATE | OUT OF DATE | `FileEncryption.java` comments: "No plain copy is ever written" and the class name `StorageEncryptionConfig` (it is `FileProtectionConfig`) **(fixed in 0143)** | X-1, 07 |
+| [CL-126](#cl-126) | OUT_OF_DATE | OUT OF DATE | `MultipartUploadContent` javadoc "local/demo only" (it is the production path) **(fixed in 0143)** | 02 O7 |
+| [CL-127](#cl-127) | OUT_OF_DATE | OUT OF DATE | `pollingTaskExecutor` javadoc "post-review continuation" **(fixed in 0143)** | 02 O8, 09 |
+| [CL-128](#cl-128) | OUT_OF_DATE | OUT OF DATE | Trigger-file doc and `WatchedFolderSettingsService` comment promise levels/types per drop (not built) **(fixed in 0143)** | 02 O6 |
+| [CL-129](#cl-129) | OUT_OF_DATE | OUT OF DATE | Pipeline "inline mode" comments after 0121 (staged only) **(fixed in 0143)** | 03 #17, 06, 12 |
+| [CL-130](#cl-130) | OUT_OF_DATE | OUT OF DATE | `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:116` comment omits VISION **(fixed in 0143)** | 03 #13, 03 #17 |
+| [CL-131](#cl-131) | OUT_OF_DATE | OUT OF DATE | Cases comments: `CaseViewStore`/`JdbcCaseViewStore` say migration 089 (it is 093); `PackageSummaryResponse` priority doc omits BULK; `DocumentPackage` "V1 business semantics are IntakeBatch" **(fixed in 0143)** | 04 C10, 12 |
+| [CL-132](#cl-132) | OUT_OF_DATE | OUT OF DATE | Review docs describe `review_tasks` as live **(partly fixed in 0143)** | 05 |
+| [CL-133](#cl-133) | OUT_OF_DATE | OUT OF DATE | Export comments: `LocalFolderDeliveryAdapter` "Local development delivery destination" **(fixed in 0143)** | 06 |
+| [CL-134](#cl-134) | OUT_OF_DATE | OUT OF DATE | Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections" **(fixed in 0143)** | 07, 11 |
+| [CL-135](#cl-135) | OUT_OF_DATE | OUT OF DATE | `AppendixDetailAllowList` lists actions nothing writes, against its own comment **(fixed in 0143)** | 11 |
+| [CL-136](#cl-136) | OUT_OF_DATE | OUT OF DATE | LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService` **(fixed in 0143)** | 11 |
+| [CL-137](#cl-137) | OUT_OF_DATE | OUT OF DATE | `ReviewMode` comment "Final-approval-after-redaction is intentionally deferred" **(fixed in 0143)** | 08 #7 |
+| [CL-138](#cl-138) | OUT_OF_DATE | OUT OF DATE | `docs/install/CASE_FIELDS.md` says platform-fields 1.1.0; pom comment too (pom is 1.3.0) **(fixed in 0143)** | 08 #8 |
 | [CL-139](#cl-139) | OUT_OF_DATE | OUT OF DATE | Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage" | 08 #9, 13b #6 |
-| [CL-140](#cl-140) | OUT_OF_DATE | OUT OF DATE | Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles | 09 |
-| [CL-141](#cl-141) | OUT_OF_DATE | OUT OF DATE | `docs/security/IDENTITY_AND_TENANCY.md` (library 0.2.0, group mapping, legacy tenant fallback) | 10 |
+| [CL-140](#cl-140) | OUT_OF_DATE | OUT OF DATE | Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles **(fixed in 0143)** | 09 |
+| [CL-141](#cl-141) | OUT_OF_DATE | OUT OF DATE | `docs/security/IDENTITY_AND_TENANCY.md` (library 0.2.0, group mapping, legacy tenant fallback) **(fixed in 0143)** | 10 |
 | [CL-142](#cl-142) | OUT_OF_DATE | OUT OF DATE | Draft start, save and discard all audited as `ENTERPRISE_IDENTITY_DRAFT_SAVED` | 10 |
-| [CL-143](#cl-143) | OUT_OF_DATE | OUT OF DATE | Database comments: watched-folder settings "no check constraint"; outbox comment names a messaging product | 12 |
+| [CL-143](#cl-143) | OUT_OF_DATE | OUT OF DATE | Database comments: watched-folder settings "no check constraint"; outbox comment names a messaging product **(fixed in 0143)** | 12 |
 | [CL-144](#cl-144) | OUT_OF_DATE | OUT OF DATE | Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc | 13a, 13b #6 |
 | [CL-145](#cl-145) | OUT_OF_DATE | OUT OF DATE | Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder | 13a, 13b #6 |
-| [CL-146](#cl-146) | OUT_OF_DATE | OUT OF DATE | Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility" | 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004 |
+| [CL-146](#cl-146) | OUT_OF_DATE | OUT OF DATE | Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility" **(fixed in 0143)** | 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004 |
 | [CL-147](#cl-147) | OUT_OF_DATE | OUT OF DATE | Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE | 01 AI reader, 01 OCR |
 | [CL-148](#cl-148) | OUT_OF_DATE | OUT OF DATE | Build, CI and project docs: root `README.md`, `docs/README.md`, `docs/continuity/CURRENT_STATE.md`, `docs/design/SECUREDOCS_UI_FRAMEWORK.md`, `docs/install/ci.md`, `docs/install/BUILD.md`, `CLAUDE.md` facts, `scripts/README.md`, `Setup-LexaVault.ps1` "Not wired yet", `test-tools/no-redacted-values/README.md`, `docs/operations/BUILD.md`, `check-product-names.sh` scope, build scripts printing platform-bom 1.1.0 | 14 #14 |
-| [CL-149](#cl-149) | OUT_OF_DATE | OUT OF DATE | Architecture docs list the empty modules | 14 #1 |
+| [CL-149](#cl-149) | OUT_OF_DATE | OUT OF DATE | Architecture docs list the empty modules **(fixed in 0143)** | 14 #1 |
 | [CL-150](#cl-150) | OUT_OF_DATE | OUT OF DATE | Vision benchmark docs: "26 documents, 108 pages" (now 30/116), usage line omits `probe` and `--root`, `Truth.TEXT_PATH_TYPES` comment | 15 #8 |
 | [CL-151](#cl-151) | OUT_OF_DATE | OUT OF DATE | `.gitleaksignore` names a removed folder (still needed for the history scan) | 14 #13 |
 | [CL-152](#cl-152) | UNKNOWN | NOT CALLED | `EntityType` values ADDRESS, MEDICAL_RECORD, IP_ADDRESS, PHONE_NUMBER, EMAIL_ADDRESS | 01 rules |
@@ -322,6 +322,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `TriggerPackageProcessingCommand.recovery` beyond the lease budget; javadoc "authorizes cleanup/replay" out of date
 - Label: OUT_OF_DATE (map kind: DOES NOTHING). Sources: 03 #16.
+- **Status 2026-11-30:** Fixed in 0143: the javadoc now says the flag only lets the dispatch lease take over an expired lease.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/DatabasePackageProcessingDispatchLease.java:63-65`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/command/TriggerPackageProcessingCommand.java:10-14`; search `recovery()` in `StagedProcessingService`: none.
 - Review 2026-11-29: the field is live: `command.recovery()` is read at `DatabasePackageProcessingDispatchLease.java:65`, `DatabasePackageProcessingDispatchLease.java:76`, `DatabasePackageProcessingDispatchLease.java:82` and in `InProcessPackageProcessingDispatcher.java:136`. Only the javadoc "authorizes cleanup/replay" (`TriggerPackageProcessingCommand.java:13-15`) is out of date. Not a removal candidate; fix the comment.
 
@@ -540,7 +541,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 04 C2, 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:333-339`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:449`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:331-337`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:449`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
 - Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (`PackageLifecycleService.java:449`, `PackageLifecycleService.java:504`, `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
 
 ### CL-045
@@ -874,7 +875,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 orchestration, 01 redaction.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:101-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:138`), see 15.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:138`), see 15.
 
 ### CL-092
 
@@ -940,7 +941,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version")
 - Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q3 19:17; 02, 04, 13a S9, CODE-003.
-- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:213-223`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:216-218` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
+- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:216-218` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
 
 ### CL-103
 
@@ -1025,7 +1026,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Audit actions retired by 0117: DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED, _LAST_KNOWN_GOOD_CHANGED, _ROLLED_BACK (also on the appendix allow-list)
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 11.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:1`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:49-50`. Existing audit rows may hold them: keep the enum values readable.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:1`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:50-51`. Existing audit rows may hold them: keep the enum values readable.
 
 ### CL-117
 
@@ -1080,84 +1081,98 @@ removed: see LV-206
 
 - Candidate: `FileEncryption.java` comments: "No plain copy is ever written" and the class name `StorageEncryptionConfig` (it is `FileProtectionConfig`)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: X-1, 07.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:40`.
+- **Status 2026-11-30:** Fixed in 0143: stored files are never plain; the comment now names the plain temp copies (X-1, task 0144) and `FileProtectionConfig`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:42`.
 
 ### CL-126
 
 - Candidate: `MultipartUploadContent` javadoc "local/demo only" (it is the production path)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O7.
+- **Status 2026-11-30:** Fixed in 0143.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:19`.
 
 ### CL-127
 
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
+- **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1544-1547`.
 
 ### CL-128
 
 - Candidate: Trigger-file doc and `WatchedFolderSettingsService` comment promise levels/types per drop (not built)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O6.
+- **Status 2026-11-30:** Fixed in 0143: the `WatchedFolderSettingsService` comment and the trigger-file doc say per-drop levels are not built.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderSettingsService.java:17`; `docs/work/watched-folder-trigger-file.md`.
 
 ### CL-129
 
 - Candidate: Pipeline "inline mode" comments after 0121 (staged only)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #17, 06, 12.
+- **Status 2026-11-30:** Fixed in 0143: `ExportJobService`, `StagedProcessingService` (the misplaced comment now describes `aiOutage`), `MasterExportCompletion`, `JdbcPackageProcessingLeaseAdapter`, `DashboardItemResponse`, `PipelineStage`, `PipelineJobStatus`, and the comments outside the changeSets of changelogs 043, 049 and 050 (checksums unchanged). Not changed: the test fixture name `INLINE_EXPORT` in `exportFixtures.ts` (a code name in tests).
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1198`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
 
 ### CL-130
 
 - Candidate: `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:116` comment omits VISION
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #13, 03 #17.
+- **Status 2026-11-30:** Fixed in 0143: the `StageJobWorkers.stopped` comment says nothing reads it (CL-012); the `hasStageJobs` comment names VISION and says the in-memory default leaves it out.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PipelineJobRepository.java:116`.
 
 ### CL-131
 
 - Candidate: Cases comments: `CaseViewStore`/`JdbcCaseViewStore` say migration 089 (it is 093); `PackageSummaryResponse` priority doc omits BULK; `DocumentPackage` "V1 business semantics are IntakeBatch"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 04 C10, 12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/CaseViewStore.java:9`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JdbcCaseViewStore.java:15`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:16-17`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:69-71`.
+- **Status 2026-11-30:** Fixed in 0143.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/CaseViewStore.java:9`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JdbcCaseViewStore.java:15`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:16-17`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:69`.
 
 ### CL-132
 
 - Candidate: Review docs describe `review_tasks` as live
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 05.
+- **Status 2026-11-30:** Partly fixed in 0143: `docs/product/REPORTING.md` corrected. Left: the `review_tasks` line of `docs/data/DATA-DICTIONARY.md` comes from the table's remarks in changelog 005; changing it needs a new remarks changeSet (a migration, ask first).
 - Evidence: `docs/data/DATA-DICTIONARY.md:78`, `docs/product/REPORTING.md:46`.
 
 ### CL-133
 
 - Candidate: Export comments: `LocalFolderDeliveryAdapter` "Local development delivery destination"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 06.
+- **Status 2026-11-30:** Fixed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:35`; it is a product destination.
 
 ### CL-134
 
 - Candidate: Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 07, 11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-147`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:211`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:33`.
+- **Status 2026-11-30:** Fixed in 0143, including the audit detail text "any investigation extension is released" (dropped; no test or reader uses it).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-145`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:209`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:33`.
 
 ### CL-135
 
 - Candidate: `AppendixDetailAllowList` lists actions nothing writes, against its own comment
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:92`.
+- **Status 2026-11-30:** Fixed in 0143: the comment now says most unwritten actions are left off and a few are listed (CL-034).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:93`.
 
 ### CL-136
 
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
+- **Status 2026-11-30:** Fixed in 0143: both codes are no longer reserved (registry flag, `docs/work/lv-error-codes.md`, `docs/api/error-codes.md`, the generated frontend file). Test `LvErrorCodeRegistryTest.reservedCodesAreTheTwoLeftOfTheThreeTheDesignNames` became `noCodeIsReserved`.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:732`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:801-804`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 
 - Candidate: `ReviewMode` comment "Final-approval-after-redaction is intentionally deferred"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #7.
+- **Status 2026-11-30:** Fixed in 0143.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/ReviewMode.java:8-9`.
 
 ### CL-138
 
 - Candidate: `docs/install/CASE_FIELDS.md` says platform-fields 1.1.0; pom comment too (pom is 1.3.0)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #8.
+- **Status 2026-11-30:** Fixed in 0143: the guide and the pom comment point to the version in `backend/pom.xml`.
 - Evidence: `docs/install/CASE_FIELDS.md:4`, `backend/pom.xml:28-30`.
 
 ### CL-139
@@ -1170,24 +1185,28 @@ removed: see LV-206
 
 - Candidate: Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 09.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:22`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:29-30`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:42-44`, `backend/securedoc-api/src/main/resources/application-local.yml:45-46`.
+- **Status 2026-11-30:** Fixed in 0143: `SchemaStep` comments, the Gemma comments in `application-local.yml` and `application-local-qwen.yml`. Not changed: the `AiRuntimeProperties` default model `qwen2.5:7b` (a code default, not a comment).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:22`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:31-32`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:44-46`, `backend/securedoc-api/src/main/resources/application-local.yml:45-46`.
 
 ### CL-141
 
 - Candidate: `docs/security/IDENTITY_AND_TENANCY.md` (library 0.2.0, group mapping, legacy tenant fallback)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 10.
-- Evidence: `docs/security/IDENTITY_AND_TENANCY.md:13`, `docs/security/IDENTITY_AND_TENANCY.md:44-47`; code refuses everyone when lookup is off (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/context/RequestContextResolver.java:245-247`).
+- **Status 2026-11-30:** Fixed in 0143: library, roles from stored grants, no fallback path, ADMIN, and a note that the lifecycle section records the R1 design.
+- Evidence: `docs/security/IDENTITY_AND_TENANCY.md:13`, `docs/security/IDENTITY_AND_TENANCY.md:41`; code refuses everyone when lookup is off (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/context/RequestContextResolver.java:245-247`).
 
 ### CL-142
 
 - Candidate: Draft start, save and discard all audited as `ENTERPRISE_IDENTITY_DRAFT_SAVED`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 10.
+- **Status 2026-11-30:** Not changed in 0143: fixing it needs two new audit actions (stored values) in the sign-in administration, a frozen area. Left for the owner.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/LoginConnectionService.java:106`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/LoginConnectionService.java:113`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/LoginConnectionService.java:131`.
 
 ### CL-143
 
 - Candidate: Database comments: watched-folder settings "no check constraint"; outbox comment names a messaging product
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 12.
+- **Status 2026-11-30:** Fixed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaWatchedFolderSettingsRepositoryAdapter.java:38`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/event/OutboxDomainEventPublisher.java:37`.
 
 ### CL-144
@@ -1206,13 +1225,15 @@ removed: see LV-206
 
 - Candidate: Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004.
-- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:82`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-23`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:738`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:557`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41-42`.
+- **Status 2026-11-30:** Fixed in 0143: `REDACTION_CATALOG.md` (opt-in kinds AI and pattern), the `SensitiveDataDetectionService`, `DetectSensitiveDataUseCase`, `PageRouter`, `PdfBoxTextExtractionAdapter`, `SensitiveCandidatePlausibilityPolicy` and `PdfBoxBurnFlatRedactionAdapter` comments, the `DocumentRedactionService` step numbers, fail-closed comment and a note on the checks the step list leaves out; test `rejectsBusinessIdentifierThatOnlyLooksLikePan` renamed (the other test name no longer exists).
+- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:82`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-25`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:744`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:563`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41`.
 
 ### CL-147
 
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:587-607`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:99-118`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
+- **Status 2026-11-30:** Not changed in 0143 (behaviour, not text; tracked in REGISTER).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:587-607`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:101-120`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 
@@ -1224,6 +1245,7 @@ removed: see LV-206
 
 - Candidate: Architecture docs list the empty modules
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 14 #1.
+- **Status 2026-11-30:** Fixed in 0143 (with CL-001).
 - Evidence: `docs/architecture/00-target-architecture.md:22-25`, `docs/architecture/01-module-boundaries.md:14`.
 
 ### CL-150

@@ -1542,8 +1542,8 @@ public class ApplicationServiceConfig {
 
 
     /**
-     * Bounded V1 executor for post-review continuation. Keeping this separate from request threads
-     * prevents the final reviewer action from waiting on redaction, verification and export.
+     * Bounded executor for polling intake: {@code PollingScheduler} runs each due source's poll here, off the
+     * scheduler thread, so one slow source does not hold up the others.
      */
     @Bean(name = "pollingTaskExecutor")
     public ThreadPoolTaskExecutor pollingTaskExecutor() {

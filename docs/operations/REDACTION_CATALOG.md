@@ -9,12 +9,12 @@ Source of truth: `RedactionCatalog` and `RegulationPack` (tasks 0062 and 0069). 
 | Credit card number | AI and pattern; with a card label, or by its shape (issuer digits and check digit) | Luhn check digit; a number that fails it and that no card label names is not a card (task 0130) | Always on (locked) |
 | Credit score | AI and pattern, with a score label | 300 to 850 | On |
 | Bank routing number | AI and pattern: Routing, ABA, RTN, or a check's bottom line | ABA checksum; a number that fails it is not a routing number unless its routing label owns it (then a person looks) | Off |
-| Bank account number | Pattern: Account, Acct, A/C, or a check's bottom line | 4 to 17 digits; none exists | Off |
-| ITIN | Pattern: ITIN label | 9NN and the issued groups | Off |
-| EIN | Pattern: EIN, FEIN, tax ID label | Issued prefixes | Off |
+| Bank account number | AI and pattern: Account, Acct, A/C, or a check's bottom line | 4 to 17 digits; none exists | Off |
+| ITIN | AI and pattern: ITIN label | 9NN and the issued groups | Off |
+| EIN | AI and pattern: EIN, FEIN, tax ID label | Issued prefixes | Off |
 | Driver's license number | AI and pattern: driver's license, DL, DL# label | Common US state formats, below | Off |
-| Passport number | Pattern: Passport label | Up to 2 letters and 6 to 9 digits | Off |
-| Card security code, PIN | Pattern: their label | 3 or 4 digits; 4 to 6 digits | Always on (locked) |
+| Passport number | AI and pattern: Passport label | Up to 2 letters and 6 to 9 digits | Off |
+| Card security code, PIN | AI and pattern: their label | 3 or 4 digits; 4 to 6 digits | Always on (locked) |
 
 Since task 0103 the AI reads every page for every enabled kind, and the patterns also find SSNs, cards, dates of birth and some opt-in kinds by their shape; a value found only by the AI goes to a person, unless its own label stands before it on its line and its kind's check supports it (task 0130). A value equal to one of the case's own field values (not marked Sensitive) is never an account, routing, licence, passport or SSN finding (task 0130).
 

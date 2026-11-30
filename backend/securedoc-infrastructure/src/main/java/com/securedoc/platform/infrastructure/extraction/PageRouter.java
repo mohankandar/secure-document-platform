@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
 
 /**
  * Task 0064: the per-page routing checks of the vision benchmark (reports 0033 and 0040), moved into the product
- * unchanged, with two additions: a visually blank page is not a page OCR failed on, and a check that fails makes the
+ * with two additions, and with three thresholds tuned since (the constants below are the source of truth): a visually blank page is not a page OCR failed on, and a check that fails makes the
  * page a hard one. Each check is something that can be measured today, without a model:
  *
  * <ol>
@@ -51,13 +51,13 @@ import java.util.regex.Pattern;
  *       words (3+ letters) that OCR also read. Below 0.5 they disagree.</li>
  *   <li><b>Pictures (photo, ID, check)</b>: the page rendered at 72 dpi, cut into 12 x 12 pixel tiles. A tile is
  *       picture-like when more than 55% of it is not white and it is either coloured (mean saturation above
- *       0.12) or mostly mid-grey (more than 45% of pixels between 60 and 200). Connected picture tiles that
+ *       0.05) or mostly mid-grey (more than 45% of pixels between 60 and 200). Connected picture tiles that
  *       cover at least 1.5% of the page are a picture region.</li>
- *   <li><b>Handwriting and signatures</b>: the page rendered at 100 dpi; ink is any pixel darker than 140.
+ *   <li><b>Handwriting and signatures</b>: the page rendered at 100 dpi; ink is any pixel darker than 170.
  *       Ink explained by typed text is removed (text-layer glyph boxes on digital pages; OCR words with
  *       confidence 0.6 or more on scans), and so are long straight lines (form lines, 40 px or more) and
  *       picture regions. What is left is grouped into regions (5 px cells, joined across 2 cells). A region of
- *       at least 60 ink pixels, 8 px high and 15 px wide is unexplained ink. It counts as a <b>signature</b>
+ *       at least 30 ink pixels, 8 px high and 15 px wide is unexplained ink. It counts as a <b>signature</b>
  *       when a typed word containing "sign" or "initial" sits on the same row to its left or just below it,
  *       and as <b>handwriting</b> otherwise.</li>
  * </ol>

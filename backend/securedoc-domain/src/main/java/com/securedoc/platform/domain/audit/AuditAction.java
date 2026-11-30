@@ -141,9 +141,8 @@ public enum AuditAction {
     AUDIT_EXPORTED,
     REPORTING_CONFIGURATION_CHANGED,
     /**
-     * A compliance report PDF was created. Written by build plan step 3 (compliance report backend); nothing writes
-     * it yet. Its detail will hold the period, the edition, and {@code fingerprint=} followed by the SHA-256 hex of
-     * the PDF. Never a value found in a document.
+     * A compliance report PDF was created ({@code ComplianceReportService}). Its detail holds the period, the
+     * edition, and {@code fingerprint=} followed by the SHA-256 hex of the PDF. Never a value found in a document.
      */
     COMPLIANCE_REPORT_CREATED,
 
@@ -208,7 +207,7 @@ public enum AuditAction {
     EXPORT_JOB_STATUS_CHANGED,
     EXPORT_JOB_RESEND_REQUESTED,
     EXPORT_JOB_IT_RETRY_REQUESTED,
-    /** A job reached the IT error queue. The notifications module (later) picks these up. */
+    /** A job reached the IT error queue. Nothing writes it (CLEANUP CL-034); IT e-mails come from the notices. */
     EXPORT_JOB_NEEDS_IT_NOTIFICATION,
     EXPORT_DESTINATION_PAUSED,
     EXPORT_DESTINATION_RESUMED,

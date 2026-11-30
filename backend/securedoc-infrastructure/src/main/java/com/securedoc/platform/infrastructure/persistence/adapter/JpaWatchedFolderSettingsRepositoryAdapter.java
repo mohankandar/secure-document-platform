@@ -35,8 +35,8 @@ public class JpaWatchedFolderSettingsRepositoryAdapter implements WatchedFolderS
     }
 
     /**
-     * Task 0023 A4: the column has no check constraint, so a value that is not a level (or null) is read as Standard,
-     * the same rule as every intake path, instead of failing every drop from the folder.
+     * Task 0023 A4: a value that is not a level (or null) is read as Standard, the same rule as every intake path,
+     * instead of failing every drop from the folder. (Changelog 042 also added a check constraint on the column.)
      */
     static SensitivityLevel storedLevel(Object stored) {
         SensitivityLevel.Received received = SensitivityLevel.fromSource(stored == null ? null : String.valueOf(stored));

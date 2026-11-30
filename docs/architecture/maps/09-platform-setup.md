@@ -30,9 +30,9 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    api and setup jars copy `backend/licence-build/<licence.build>/META-INF/platform/*` into the jar
    (`backend/securedoc-api/pom.xml:209-217`, `backend/securedoc-setup/pom.xml` resources block). Production ships no
    key file (`backend/licence-build/production/META-INF/platform/licence-build.properties:1-3`).
-2. Schema step, as the schema owner: `SchemaStep.main` (`backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:105`)
+2. Schema step, as the schema owner: `SchemaStep.main` (`backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:107`)
    → `run` (`:110`) reads `LEXAVAULT_SCHEMA_DB_*` from the environment only (`InstallDb.fromEnvironment`, `install/InstallDb.java:26-45`)
-   → `apply` (`SchemaStep.java:135`): fields Flyway run first (`:137`), `CaseFieldCarryOver.run` (`:138`), Liquibase app
+   → `apply` (`SchemaStep.java:137`): fields Flyway run first (`:139`), `CaseFieldCarryOver.run` (`:140`), Liquibase app
    changelog (`:139`, `liquibaseUpdate` `:238`), the other four Flyway runs (`:141-143`, list `:61-69`), platform table
    comments (`:144`, `:155`), and with `--runtime-user NAME` the runtime rights (`:145`, `grantRuntimeUser` `:256`).
    Launched by `scripts/Invoke-LexaVault-SchemaStep.sh:19`, `.ps1:38`, `docs/install/INSTALL.md:40`, CI `.github/workflows/ci.yml:82`.
@@ -91,7 +91,7 @@ reading `PlatformUsageMeter.recordWaiting` runs.
 
 ### F5. Page metering
 `DocumentRedactionService` calls `usageMeter.documentProcessed` before saving the document as processed
-(`application/redaction/service/DocumentRedactionService.java:520-523`) → `PlatformUsageMeter.documentProcessed`
+(`application/redaction/service/DocumentRedactionService.java:526-529`) → `PlatformUsageMeter.documentProcessed`
 (`api/licensing/PlatformUsageMeter.java:66-74`): `insert ... on conflict (document_id) do nothing` into
 `licence_metered_documents`; when the row is new, `record` (`:96-114`) appends a `UsageEntry` to the platform ledger on the
 same transaction (`TransactionConnections`, `api/licensing/TransactionConnections.java:32-48`) and sets `recorded_at`.
@@ -116,18 +116,18 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 ### F8. Upgrade of an old database
 - Identity carry-over (run on the old release, after setup, before the schema step drops the table in 062):
   `IdentityMigration` (`install/IdentityMigration.java:1-254`), via `scripts/Invoke-LexaVault-IdentityMigration.sh:14`.
-- Case fields carry-over runs inside the schema step (`SchemaStep.java:138`) → `CaseFieldCarryOver.run`
+- Case fields carry-over runs inside the schema step (`SchemaStep.java:140`) → `CaseFieldCarryOver.run`
   (`install/CaseFieldCarryOver.java:59-76`); 066 drops the old tables only after the table comment it writes (`:126`).
 
 ## Features and rules
 
 - **Schema only by the schema step** — no table is changed at start; Liquibase and Flyway are off in the app. `application.yml:14-19`, `:41-44`; `SchemaStep.java:22`. Task 0037, 0114. IN USE (install scripts, CI). Test: SchemaAtStartTest (installed app runs no schema change; local start still runs it), SchemaStepTest.startupNeverRunsFlyway.
 - **Database settings from the environment only** — `<PREFIX>_DB_URL/_USER/_PASSWORD`, URL must be `jdbc:postgresql:`, password in URL refused, errors give SQL state only. `install/InstallDb.java:26-54`. Task 0037. IN USE. Test: SchemaStepTest (missing settings named, password in URL refused, unreachable gives SQL state).
-- **Five platform Flyway runs, each with its own history table, baseline 0** — `SchemaStep.java:61-69`, `flyway` `:221-232`. Task 0037/0059/0060/0061. IN USE. Test: SchemaStepPostgresTest.aFreshDatabaseGetsEveryRun…, SchemaStepTest.thePlatformRunsHaveTheirOwnHistoryTables.
-- **Fields run before Liquibase, then case-field carry-over** — `SchemaStep.java:72`, `:137-139`. Task 0061. IN USE. Test: CaseFieldCarryOverPostgresTest.
-- **Platform table comments** — every apply runs `db/comments/platform-tables.sql`, one `COMMENT ON` per line, else fails. `SchemaStep.java:155-179`. Task 0118. IN USE. Test: DataDictionaryPostgresTest.aRerunOfTheSchemaStepChangesNoComment.
-- **Runtime user rights** — revoke all then grant exactly: platform tables narrower rights map (`SchemaStep.java:81-93`) else DML, none on Flyway histories (`:269`); LexaVault tables DML except `audit_records` select+insert (`:306`), none on Liquibase tables (`:303`, `:287`); sequences usage+select (`:294`); refuses a user that owns a table (`:262-266`, `:281-285`); role name must match `[a-z_][a-z0-9_]{0,62}` (`:95`, `:117`). Task 0054, 0114, 0051. IN USE. Test: SchemaStepPostgresTest (DML only, exact platform-core rights, never changes audit trail, licence work possible, owner refused).
-- **`customer-installed` check** — exit 0 when `idn_customer` has a row, 4 when none, 2 when tables missing. `SchemaStep.java:208-219`. Task 0037. IN USE (`scripts/Invoke-LexaVault-SchemaStep.*`). Test: SchemaStepPostgresTest.
+- **Five platform Flyway runs, each with its own history table, baseline 0** — `SchemaStep.java:63-71`, `flyway` `:223-234`. Task 0037/0059/0060/0061. IN USE. Test: SchemaStepPostgresTest.aFreshDatabaseGetsEveryRun…, SchemaStepTest.thePlatformRunsHaveTheirOwnHistoryTables.
+- **Fields run before Liquibase, then case-field carry-over** — `SchemaStep.java:74`, `:139-141`. Task 0061. IN USE. Test: CaseFieldCarryOverPostgresTest.
+- **Platform table comments** — every apply runs `db/comments/platform-tables.sql`, one `COMMENT ON` per line, else fails. `SchemaStep.java:157-181`. Task 0118. IN USE. Test: DataDictionaryPostgresTest.aRerunOfTheSchemaStepChangesNoComment.
+- **Runtime user rights** — revoke all then grant exactly: platform tables narrower rights map (`SchemaStep.java:83-95`) else DML, none on Flyway histories (`:271`); LexaVault tables DML except `audit_records` select+insert (`:308`), none on Liquibase tables (`:305`, `:289`); sequences usage+select (`:296`); refuses a user that owns a table (`:264-268`, `:283-287`); role name must match `[a-z_][a-z0-9_]{0,62}` (`:97`, `:119`). Task 0054, 0114, 0051. IN USE. Test: SchemaStepPostgresTest (DML only, exact platform-core rights, never changes audit trail, licence work possible, owner refused).
+- **`customer-installed` check** — exit 0 when `idn_customer` has a row, 4 when none, 2 when tables missing. `SchemaStep.java:210-221`. Task 0037. IN USE (`scripts/Invoke-LexaVault-SchemaStep.*`). Test: SchemaStepPostgresTest.
 - **Case-field carry-over mapping** — old identifier definitions → platform-fields specs (`CaseFieldCarryOver.spec` `:196-224`), values of business records that a case points to only (`:138-152`), a value that no longer validates is left out and counted (`:150`), conflict on main ID case-insensitivity keeps other values (`:162-169`), record id change rewrites `document_packages.business_record_id` after dropping the FK (`:170-174`; 066 re-adds it, `066-case-fields.xml:22-25`), reporting dimensions re-pointed (`:115-116`), final switched-off / required state (`:117-124`), marks table comment "moved to fld_ (066)" (`:126`). Needs exactly one customer (`:180-189`). Task 0061. IN USE. Test: CaseFieldCarryOverPostgresTest.
 - **Identity migration** — copies ACTIVE old connection (only if all matched entities agree, else conflict, exit 3) and old group grants of entities whose UUID is a slot's; aliases stored as their role, unknown roles not copied; `plan` changes nothing. `install/IdentityMigration.java:111-230`, alias `:213`, exit `:77-79`. Task 0037 step 4, 0041, 0058. IN USE (scripts). Test: IdentityMigrationPostgresTest (plan/apply/rerun, alias, conflict, kept stored connection, needs setup).
 - **Data dictionary generation and check** — reads the live schema (comments, types, defaults, PK/FK, indexes), writes `docs/data/DATA-DICTIONARY.md` and `RELATIONSHIPS.md`; `check` fails on a missing comment, a retired table without note, a note naming a non-retired table, a logical link to a missing column, a missing main table, or stale files. `install/DataDictionary.java:93-130`, `problems` `:222-249`, `stale` `:251-260`, `retiredTables` `:288-297`. Task 0118. IN USE (`.github/workflows/ci.yml:83`, `scripts/Update-LexaVault-DataDictionary.*`). Test: DataDictionaryPostgresTest.
@@ -191,7 +191,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Scheduled watched-folder scan | `WatchedFolderScheduler.scheduledScan` `:64` (`fixedDelayString` `securedoc.platform-admin.watched-folder-scan-interval-ms`) | leases, safety stop, licence stop, slowdown, scan | Spring scheduler | IN USE when enabled (see intake map) |
 | Licence reader thread | `PlatformLicence.start` `:92` | read licence every 10 s, then `recordWaiting` | `PlatformLicensingConfig.java:36-38` | IN USE |
 | `--activate-first-entity` | `FirstEntityCommand.java:29` | first entity | `scripts/Invoke-LexaVault-FirstEntity.*` | IN USE |
-| `SchemaStep apply/status/customer-installed` | `SchemaStep.java:110` | schema | scripts, CI, INSTALL.md | IN USE |
+| `SchemaStep apply/status/customer-installed` | `SchemaStep.java:112` | schema | scripts, CI, INSTALL.md | IN USE |
 | `DemoStep apply/installed` | `DemoStep.java:114` | demo entity | `Initialize-LexaVault-LocalDatabase.sh:48,70` | IN USE (dev only) |
 | `IdentityMigration plan/apply` | `IdentityMigration.java:82` | old identity rows → idn_ | `scripts/Invoke-LexaVault-IdentityMigration.*` | IN USE (upgrade only) |
 | `DataDictionary write/check` | `DataDictionary.java:93` | dictionary docs | CI, `scripts/Update-LexaVault-DataDictionary.*` | IN USE |
@@ -250,7 +250,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - `idn_customer`, `idn_entity`, idn grants/connections — platform-identity's; read by `EntitySlotStore.customers/lockCustomer` (`:63-74`), `active` (`:138-139`), `IdentityMigration` (`:126-137`), `DemoStep.customer` (`:248-267`), `SchemaStep.customerInstalled` (`:208-219`), `CaseFieldCarryOver.customer` (`:180-189`); written by platform `SlotActivation`/`PostgresEntityStore`, `PostgresLoginConnectionStore.insert` (`IdentityMigration.java:192-195`), `PostgresGroupGrantStore.add` (`:223`).
 - `lic_*` — platform-licensing (licence store, ledger, last seen); app reads via `LicenceService`, `StoredLicenceKey` (`PostgresLicenceStore`), writes the ledger via `PostgresUsageLedger`.
 - Old tables read by carry-overs: `business_identifier_definitions`, `business_record_identifiers`, `business_records`, `reporting_dimension_definitions` (updated), `document_packages` (updated) in `CaseFieldCarryOver`; `enterprise_identity_connections`, `tenant_oidc_group_grants` in `IdentityMigration`.
-- Schema step touches every table's grants (`SchemaStep.java:256-299`); `DataDictionary` reads pg catalogs only.
+- Schema step touches every table's grants (`SchemaStep.java:258-301`); `DataDictionary` reads pg catalogs only.
 - `tenant_redaction_policies` (via `TenantRedactionPolicyRepository`) — default policy saved on first activation (`EntitySlotService.java:201-203`, `:216-219`) and by the demo step (`DemoAppRecords.java:117-121`).
 - `integration_connections` — demo scanner source (`DemoAppRecords.java:124-139`); read by `PlatformHealthService.java:126,390`.
 
@@ -258,7 +258,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 - **Identity/security area:** `RequestContextResolver.verifiedSignIn` feeds `EntitySlotService` (`EntitySlotController.java:46`); `TenantBoundaryInterceptor`, `CapabilityAuthorizationInterceptor` registered here (`WebMvcConfig.java:33-34`) but belong to security; `OutboundRulesConfig` and `SecureDocumentPlatformApplication` exclusions (`SecureDocumentPlatformApplication.java:10-13`); `LexaVaultProduct.grantRole/CODE` used by `EntitySlotStore.java:86`, `IdentityMigration.java:213`. `RoleAuthorizationInterceptor`/`@RequireRole` are not registered in `WebMvcConfig` (search `RoleAuthorizationInterceptor|RequireRole` in main: only their own files) — for the security map.
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
-- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:520-523`, `ApplicationServiceConfig.java:1067`).
+- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:526-529`, `ApplicationServiceConfig.java:1067`).
 - **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
 - **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1575-1594`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:627`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).
@@ -282,12 +282,12 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **`securedoc.processing.enabled`** (`application.yml:243`) — DOES NOTHING.
 - **`export-jobs.retry-delay-ms`, `pause-after-failures`** — DOES NOTHING (own comments).
 - **Unused profiles** — `local-document-store`, `local-qwen`, infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
-- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1544-1547`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment.
+- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1544-1547`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment. **Fixed in 0143.**
 - **OUT OF DATE comments/defaults:**
-  - `SchemaStep.java:29-30` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057.
-  - `SchemaStep.java:42-44` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:278-294`).
-  - `SchemaStep.java:22` "it never runs at startup … the only place the database is changed" while the `local` profile runs Liquibase at start (`application-local.yml:15-17`, deliberate per `application.yml:14-16`).
-  - `AiRuntimeProperties.java:17` default model `qwen2.5:7b`; the shipped default is `qwen3.5:9b` (`application.yml:138`); `local-qwen` comment speaks of an accepted "Gemma local profile" (`application-local-qwen.yml:3`), and `application-local.yml:45-46` of Gemma, while local uses `qwen3.5:4b`.
+  - `SchemaStep.java:31-32` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057. Fixed in 0143.
+  - `SchemaStep.java:44-46` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:280-296`). Fixed in 0143.
+  - `SchemaStep.java:22` "it never runs at startup … the only place the database is changed" while the `local` profile runs Liquibase at start (`application-local.yml:15-17`, deliberate per `application.yml:14-16`). Fixed in 0143.
+  - `AiRuntimeProperties.java:17` default model `qwen2.5:7b`; the shipped default is `qwen3.5:9b` (`application.yml:138`); `local-qwen` comment speaks of an accepted "Gemma local profile" (`application-local-qwen.yml:3`), and `application-local.yml:45-46` of Gemma, while local uses `qwen3.5:4b`. (The Gemma comments were fixed in 0143; the code default stays.)
     - TO BUILD: the AI is the customer's choice: one OpenAI-compatible connector, one AI link plus a text model name and a vision model name (separate vision link optional), no model-specific code, no Qwen wording (owner Q1, Q15, Q18)
   - `securedoc.lifecycle.unrecorded-files-keep-hours` accepts up to 8760 h (`UnrecordedFileSweepService.java:32-33`, `application.yml:235`) — files without a record could be kept up to a year; the owner decision (29 Nov) caps copies after export at 7 days and keeps undelivered cases until the IT Admin deals with them (owner, 29 Nov). (These are orphan files, so unsure whether the decision covers them.)
   - `install/demo/signin-demo.json:5` and `install/demo/README.md:38` use provider id `demo-okta`, another company's product name, in a tracked JSON file (PUBLIC REPOSITORY RULE). Unsure: it is a placeholder id of a login system, and the guard pattern does not cover it (`scripts/ci/product-names.txt:1`). Decided: remove it from the repo; only local testing brings it in (owner, 29 Nov).

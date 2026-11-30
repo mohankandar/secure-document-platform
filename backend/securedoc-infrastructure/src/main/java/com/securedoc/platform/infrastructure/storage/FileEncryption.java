@@ -21,8 +21,9 @@ import java.util.Objects;
 
 /**
  * Task 0060: every stored file is encrypted with the customer's keys as it is written, and decrypted as it is read, in
- * memory, 64 KiB at a time. No plain copy is ever written. The development-only mode writes plain files; what is already
- * encrypted stays closed there.
+ * memory, 64 KiB at a time. Stored files are never written plain. Temporary working copies (uploads, decrypted
+ * password PDFs, OCR page images) are a separate matter: they are plain temp files (map 16, X-1). The development-only
+ * mode writes plain files; what is already encrypted stays closed there.
  */
 public final class FileEncryption {
     private final StreamCipher cipher;
@@ -37,7 +38,7 @@ public final class FileEncryption {
         return new FileEncryption(Objects.requireNonNull(cipher), Objects.requireNonNull(customer));
     }
 
-    /** LOCAL development builds only (see StorageEncryptionConfig): files are written plain and recorded as plain. */
+    /** LOCAL development builds only (see FileProtectionConfig): files are written plain and recorded as plain. */
     public static FileEncryption developmentPlain() {
         return new FileEncryption(null, null);
     }

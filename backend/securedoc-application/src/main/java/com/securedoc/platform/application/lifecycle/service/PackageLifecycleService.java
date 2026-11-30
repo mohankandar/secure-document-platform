@@ -494,7 +494,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         lifecycleRepository.save(lifecycle);
         auditService.recordSuccess(tenantId, actorId, AuditAction.RETENTION_HOLD_RELEASED,
                 "DocumentPackage", packageId.toString(), correlationId,
-                "Technical Attention retention restarted from now; any investigation extension is released");
+                "Technical Attention retention restarted from now");
     }
 
     private boolean isTerminalForPurge(PackageLifecycle lifecycle) {

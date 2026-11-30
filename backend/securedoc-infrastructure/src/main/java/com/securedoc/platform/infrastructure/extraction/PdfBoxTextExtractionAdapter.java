@@ -28,7 +28,7 @@ import java.util.TreeSet;
  * <ul>
  *   <li>Only extracts embedded/digital text (not scanned images)</li>
  *   <li>If a PDF has no embedded text, returns empty result with hasEmbeddedText=false</li>
- *   <li>Cloud OCR for scanned documents is deferred to a future unit</li>
+ *   <li>Scanned pages are read by OCR elsewhere ({@code HybridPdfTextExtractionAdapter} with Tesseract), not here</li>
  * </ul>
  *
  * <p>PDFBox types are NOT exposed outside this class.

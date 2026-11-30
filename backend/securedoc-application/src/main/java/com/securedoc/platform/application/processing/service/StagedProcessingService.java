@@ -418,7 +418,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
 
     // ------------------------------------------------------------------------------------------------- workers
 
-    /** Task 0049: true while staged work is still to be done (after a switch back to inline it is finished first). */
+    /** Task 0116: whether the AI servers are out, and since when (the AI stages wait while they are). */
     private AiServerOutage aiOutage = AiServerOutage.never();
     /** Task 0116: the stages that use the AI servers (REDACT: the final and second checks). */
     private static final Set<PipelineStage> AI_STAGES = EnumSet.of(PipelineStage.FIND, PipelineStage.VISION,

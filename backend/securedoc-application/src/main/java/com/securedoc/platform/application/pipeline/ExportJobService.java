@@ -64,8 +64,8 @@ import java.util.function.Function;
 /**
  * Runs export jobs (task 0027; task 0028 pauses destinations by evidence and gives a single failing case a long retry
  * schedule). One attempt per run: the job does the spacing between tries, not the adapter. What the export does is
- * unchanged: an EXPORT job runs {@link ExportPackageDocumentsUseCase} and then {@link MasterExportCompletion}, exactly
- * as the inline path; a SPLIT_EXPORT job sends one derived delivery.
+ * unchanged: an EXPORT job runs {@link ExportPackageDocumentsUseCase} and then {@link MasterExportCompletion}; a
+ * SPLIT_EXPORT job sends one derived delivery. Since task 0121 every export runs as a job (there is no inline mode).
  *
  * <p>On a failure, by code:
  * <ul>
@@ -1195,7 +1195,7 @@ public final class ExportJobService {
 
     /** How a case's export looks, for the "Exporting" status (task 0029): one value per case. */
     public enum CaseExportState {
-        /** No export job (inline mode, or not finished processing). */
+        /** No export job (the case has not finished processing). */
         NONE,
         /** An export job is queued or retrying on its own schedule. */
         READY,

@@ -166,8 +166,8 @@ public final class AuditService {
     }
 
     /**
-     * Strips potentially sensitive values from audit detail.
-     * Only structural/metadata information should be logged.
+     * Shortens an over-long audit detail. It does not remove values: callers must pass structural/metadata
+     * information only.
      */
     private String sanitizeDetail(String detail) {
         if (detail == null) {

@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-/** Table user_case_view (migration 089, task 0108). */
+/** Table user_case_view (migration 093, task 0108). */
 @Repository
 public class JdbcCaseViewStore implements CaseViewStore {
     private final NamedParameterJdbcTemplate jdbc;
