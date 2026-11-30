@@ -32,6 +32,24 @@ The manifests keep their own contract and member numbers, the ones printed in th
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
 
+## The 24-contract set (task 0133)
+
+```
+node test-tools\owner-run\owner-run.mjs --set real-v3
+```
+
+Drops the 24 contract folders of `C:\dev\lexavault\test-pdfs\watched-drops-real-v3` (83 PDFs, 268 pages, fictional values; each folder has its own `manifest.json` with the contract number printed in its documents) and scores them against `watched-drops-real-v3-expected.json`. Without `--set` (or with `--set run2`) the round is the same as before. `--only real-01,real-07`, `--review` / `--after --set real-v3`, `--typo` and `--no-accept` work as for run 2. Expect well over an hour: there are many scanned pages.
+
+The scorecard gets three more lines and two sections:
+
+| Line | What it means | Good |
+|---|---|---|
+| **Cases to Review** | cases where a finding or the case field check waits for a person | round-5 target: at most 2 of 24 |
+| **Controls flagged** | findings on something that must NOT be one: any finding in a control document (welcome letter, club rules and receipt), and in a document with a control value (reference number, payment references, a card already masked to the last 4 digits) a number or date finding of a kind that document holds none of, or a card number Review shows already masked | 0 |
+| **Consistency per document type** | per document type (purchase agreement, credit application, ID copy, ...) and kind: findings automatic and findings sent to a person. **Mixed** = automatic in some files of that type and sent to a person in others: the same kind of page should give the same result | none mixed |
+
+The expected values have no page numbers, so a value counts on any page of its file. The target line under the totals says whether 0 leaks and at most 2 to Review was met.
+
 ## Score again after your review
 
 ```
