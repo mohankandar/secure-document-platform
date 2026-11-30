@@ -8,7 +8,7 @@ import { STAGE_NAMES } from './words.ts';
 import {
   CASE_EXPORT_WORDS, DESTINATION_CODE_LABEL, EXPORT_STATES, RESEND_WORDS, destinationCodeLine, destinationCodeOf, destinationCodesOf, internalReasonOf, SUPPORT_EXPORT_WORDS, WAITING_WORDS, dayAndTime, destinationKind,
   destinationStateWords, exportNeedsYou, exportStateOf, exportStatusLabel, exportTone, groupCount, groupKind, isExporting,
-  itGroupTitle, jobForState, mostFrequentCode, reasonLabel, refusedHeading, refusedWhen, resendAllLabel, resendConfirmLabel,
+  itGroupTitle, jobForState, listedOfTotal, mostFrequentCode, reasonLabel, refusedHeading, refusedWhen, resendAllLabel, resendConfirmLabel,
   resendReasonLines, resendTitle, resendToast, retentionPlaceholder, retentionValueError, retryAllLabel, showWaitingNav,
   signInBody, signInTitle, supportBadgeCount, reachAlertWords, triedLine, waitingText, type ExportJobView,
   caseTile, checkStillFailing, destinationsNote, everyWords, itCasesLine, itReason, overWords, pausedBody, spanWords, waitingParts, UNTITLED_CASE,
@@ -338,4 +338,10 @@ test('0037: Support shows its red count while the "can\'t reach" alert is raised
   const tabs = readFileSync(join(here, 'support', 'SupportExport.tsx'), 'utf8');
   assert.match(tabs, /supportBadgeCount\(data, alert\)/);
   assert.doesNotMatch(tabs, /<p>\{W\.alertLine\}<\/p>/);
+});
+
+test('task 0137: a group shorter than its count says how many it shows', () => {
+  assert.equal(listedOfTotal(500, 600), 'Showing 500 of 600, oldest first');
+  assert.equal(listedOfTotal(12, 12), null);
+  assert.equal(listedOfTotal(0, 0), null);
 });
