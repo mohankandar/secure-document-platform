@@ -11,15 +11,15 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 ## 1. The whole journey in ten steps
 
 1. **TEXT job** (`SPS:614-629`): each page becomes text with word positions. Pages with real PDF text use it; scanned pages are read by **OCR** (Tesseract). Some pages are also sent to the **vision model**: pages with a picture, handwriting, low OCR confidence (< 0.85), a text layer that disagrees with the image, unreadable pages, or failed checks (`PageRouter.java:157-168`). Every scanned ID copy goes to vision because of its photo.
-2. **FIND job**, two text readers on every page, one after the other (`SDDS:493-554`):
+2. **FIND job**, two text readers on every page, one after the other (`SDDS:501-563`):
    - the **AI reader** (local language model via Ollama) is asked for the enabled kinds;
    - the **rule readers** (`LRB`, `OPT`, `LockedItemDetector`): patterns, labels and format checks.
-3. **AI results are checked** (`SDDS:741-828`): placed in the page text, format-checked (only SSN, card, date of birth, credit score have a real validator) and plausibility-checked (`SCPP`). Implausible values are dropped.
-4. **AI + rules are merged** when they cover the same characters; agreement adds +0.05 (`SDDS:974-1014`).
-5. **Extra text checks:** the OCR field guard (`OCRG`), "ITIN beats SSN", **"AI alone goes to a person" (capped at 0.75)**, and names known from the case (`SDDS:525-539`).
-6. **Findings are made** with a box from the word positions; **on OCR pages the score is lowered to the OCR word confidence** (`SDDS:1096-1104`).
-7. **VISION job + merge** (`SDDS:399-439`): signature boxes, vision-model items (kind + box only, **fixed 0.75**), page checks (`UNREAD_PAGE`), then everything is merged by box position (`VF:181-250`).
-8. **The one decision** (`SDDS:632-639`): a finding is redacted **automatically** only if the review mode is "uncertain only", the kind is not always reviewed (names), **the score is ≥ the entity's threshold (0.80 by default, `TenantRedactionPolicy:141`)** and it has a box. Everything else stays DETECTED, and one DETECTED finding sends the **whole case** to Review.
+3. **AI results are checked** (`SDDS:805-901`): placed in the page text, format-checked (only SSN, card, date of birth, credit score have a real validator) and plausibility-checked (`SCPP`). Implausible values are dropped. Task 0130: routing (ABA) and licence (state formats) are checked too; a Luhn-failing card or a business-labelled SSN that nothing calls a card/SSN is dropped.
+4. **AI + rules are merged** when they cover the same characters; agreement adds +0.05 (`SDDS:1047-1087`).
+5. **Extra text checks:** the OCR field guard (`OCRG`), "ITIN beats SSN", **"AI alone goes to a person" (capped at 0.75)**, and names known from the case (`SDDS:533-548`). Task 0130: the cap spares a value bound to its own label on its line that passes its kind's check (kept at ≥ 0.80); and a value equal to one of the case's own non-sensitive field values is not a finding of an ID-like kind (`SDDS:586-631`).
+6. **Findings are made** with a box from the word positions; **on OCR pages the score is lowered to the OCR word confidence** (`SDDS:1169-1177`).
+7. **VISION job + merge** (`SDDS:407-447`): signature boxes, vision-model items (kind + box only, **fixed 0.75**), page checks (`UNREAD_PAGE`), then everything is merged by box position (`VF:181-250`).
+8. **The one decision** (`SDDS:696-703`): a finding is redacted **automatically** only if the review mode is "uncertain only", the kind is not always reviewed (names), **the score is ≥ the entity's threshold (0.80 by default, `TenantRedactionPolicy:141`)** and it has a box. Everything else stays DETECTED, and one DETECTED finding sends the **whole case** to Review.
 9. **REDACT job** (`DRS`): black boxes are burned into a flattened image of each page, a new OCR text layer is added, then **verification** (9 refusal codes), the **final pattern check** (`FPC`: the rule readers run again on the redacted output) and the optional **second check** (off by default) run before the file is stored.
 10. **Review**: a person confirms or dismisses each item, or checks a whole page; when nothing is left, REDACT runs and the case exports.
 
@@ -30,39 +30,39 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 | Rule reader, value bound to its own label on the same line | 0.85-0.95 (e.g. licence 0.90, routing 0.95) | Yes |
 | Rule reader, shape only / label on another line / damaged | 0.60-0.80 | Mostly no |
 | AI reader + rules agree | model score (cap 0.90) + 0.05 | Yes |
-| **AI reader alone** (rules didn't find it) | **capped at 0.75** (`SDDS:556-572`, task 0103) | **Never** |
-| AI value held by plausibility check | capped at 0.75 (`SDDS:788`) | Never |
+| **AI reader alone** (rules didn't find it) | **capped at 0.75** (`SDDS:565-585`, task 0103) | **Never** | Since 0130: **bound to its own label on its line and supported by its kind's check: at least 0.80, yes** (`SDDS:855-864`).
+| AI value held by plausibility check | capped at 0.75 (`SDDS:852`) | Never |
 | **Vision model alone** | **fixed 0.75** (`VF:37`) | **Never** |
-| Any value on an OCR page | lowered to the OCR word confidence (`SDDS:1096-1104`) | Often not on noisy scans |
+| Any value on an OCR page | lowered to the OCR word confidence (`SDDS:1169-1177`) | Often not on noisy scans |
 | OCR field guard signal | 0.50, "a person should look" | Never (unless threshold ≤ 0.50: see suspects) |
 | Page check (`UNREAD_PAGE`) | 0.00 | Never |
 
-**This is the main reason for Review.** A correct, clearly labelled value found by only one reader can never be redacted automatically. Owner decision 2 (2026-11-29) says it should be, when it is bound to its own label and in a valid format.
+**This is the main reason for Review.** A correct, clearly labelled value found by only one reader can never be redacted automatically. Owner decision 2 (2026-11-29) says it should be, when it is bound to its own label and in a valid format. 0130 does this for the AI text path; vision is 0131.
 
 ## 3. The observed defects and where they come from
 
 | Defect (owner test 2026-11-29) | Mechanism (evidence) | Area |
 |---|---|---|
 | **D3** masked card "XXXX…1005" flagged by vision | Vision items carry only kind + box (`VisionPageResult.java:27`), so no value check can run; text-path masked cards are already rejected (`SCPP` `CARD_NOT_FULL_PAN`, parser) | 04 |
-| **D7** "Servicing Reference 6011…" card 60%, "Form Reference 123-45-6789" SSN 70% | Card: rules' DAMAGED branch (`LRB:693-694`) never checks for a business label; SSN: `OTHER_OWNER_LABEL` (`LRB:349-354, 492-494`). AI path would review them too (`SSN_BUSINESS_IDENTIFIER_CONTEXT`). Never-issued SSNs are not rejected | 01, 02 |
+| **D7** "Servicing Reference 6011…" card 60%, "Form Reference 123-45-6789" SSN 70% | Card: rules' DAMAGED branch (`LRB:754-758`) never checks for a business label; SSN: `OTHER_OWNER_LABEL` (`LRB:406-410, 553-555`). AI path would review them too (`SSN_BUSINESS_IDENTIFIER_CONTEXT`). Never-issued SSNs are not rejected | 01, 02 | **Fixed in 0130** (rules: no finding; AI path: rejected; never-issued SSNs contradict without an SSN label).
 | **D8** credit score found twice | Vision box + OCR guard's 0.50 row-wide box: same kind, but kept apart because one box is > 10× the other (`VF:48,213`) | 03, 04 |
 | **D10** every ID copy stopped "Page to check" | `groupIncomplete` (`VF:101-117`, task 0103): a DOB without an SSN holds the page; a licence never has an SSN. Review shows the same "could not be read" text for every page-check reason (`Review.tsx:359`, `words.ts:225`) | 04 |
-| **D10** DOB on the card 0.00-0.45 | OCR guard only matches `Label:`/`#`/`-` at line start (`OCRG:45-48`) so "DOB 01/02/1980" isn't bound; score lowered to OCR word confidence (`SDDS:1096-1104`); possible AI-path DOB check bug (bare "date", e.g. "Issue Date", in `NON_BIRTH_DATE_CONTEXT`; unconfirmed, needs a test) | 02, 03, 04 |
+| **D10** DOB on the card 0.00-0.45 | OCR guard only matches `Label:`/`#`/`-` at line start (`OCRG:45-48`) so "DOB 01/02/1980" isn't bound; score lowered to OCR word confidence (`SDDS:1169-1177`); possible AI-path DOB check bug (bare "date", e.g. "Issue Date", in `NON_BIRTH_DATE_CONTEXT`; unconfirmed, needs a test) | 02, 03, 04 |
 | **D10** bank account/routing on a licence | Vision-only items, no value or OCR-in-box check (`VF:37`, `VisionPageResult:27`); also the final check's vision re-read can report them (`FPC`) | 04, 05 |
-| **D10** "Member Number" flagged as bank account | Rules' shape-only 0.70 for an unlabelled 8-17-digit number (`OPT` `SHAPE_ONLY`) when the OCR text loses the label; **nothing compares values with the case's own fields** (owner point 6) | 01, 03 |
+| **D10** "Member Number" flagged as bank account | Rules' shape-only 0.70 for an unlabelled 8-17-digit number (`OPT` `SHAPE_ONLY`) when the OCR text loses the label; **nothing compares values with the case's own fields** (owner point 6) | 01, 03 | 0130: a case's own field values are no longer findings on the rules and AI paths (vision: 0131).
 | **D10** `UNREAD_PAGE final-check` on two ID copies | `FPC` counts every rule hit on a **fresh OCR of the redacted image** with no confidence floor and no label rule (`FPC:276-288`, `PdfBoxBurnFlatRedactionAdapter:133-136, 277-295`); which kinds fired is in the `DOCUMENT_FINAL_CHECK` audit line | 05 |
 | **D11** co-purchaser SSN/DOB in a scanned table row | OCR text reader / guard didn't bind the row label (`OCRG:45-48`); only vision found it → 0.75 | 03, 04 |
-| **D12** Indiana licence `0387-13-4909` | `plausibleLicense` tests `DATE_SHAPE` on the value **with dashes** (`OPT:647`); without dashes it fits the state formats. `REDACTION_CATALOG.md` says "dashes ignored": contradicts the code | 01 |
+| **D12** Indiana licence `0387-13-4909` | `plausibleLicense` tests `DATE_SHAPE` on the value **with dashes** (`OPT:680`); without dashes it fits the state formats. `REDACTION_CATALOG.md` says "dashes ignored": contradicts the code | 01 | **Fixed in 0130** (`OPT:691-711`); `REDACTION_CATALOG.md` corrected.
 
 ## 4. Settings that matter
 
 | Setting | Where read | Effect |
 |---|---|---|
-| Auto-redact threshold (default 0.80) | `SDDS:636` via `TenantRedactionPolicy:141` | The one automatic/Review line |
-| Review mode ("uncertain only" / review all) | `SDDS:632` | Review all = nothing automatic |
-| Enabled kinds (catalog) | `SDDS:506-514`, `RedactionCatalog` | What the AI is asked for and what is kept |
+| Auto-redact threshold (default 0.80) | `SDDS:700` via `TenantRedactionPolicy:141` | The one automatic/Review line |
+| Review mode ("uncertain only" / review all) | `SDDS:696` | Review all = nothing automatic |
+| Enabled kinds (catalog) | `SDDS:514-522`, `RedactionCatalog` | What the AI is asked for and what is kept |
 | Mask SSN last four | `SCPP`, policy stamp | Last-4-only SSN handling |
-| Vision on/off | `SDDS:259-264` | No vision jobs when off |
+| Vision on/off | `SDDS:267-272` | No vision jobs when off |
 | Second check (off by default, owner 0083) | `DRS`, `ApplicationServiceConfig:1064` | Extra AI re-read of the output |
 | `min-native-characters` | `HybridPdfTextExtractionAdapter:231` | **Not** followed by `PageRouter` (uses its own 32) |
 | `lockedItemsOn`, AI `api-key` (default provider) | — | Do nothing (see delete list) |
@@ -81,20 +81,20 @@ Verified by the design chat: ✔ (whole-repo search re-run). Others: evidence in
 
 **Duplicates** (merge, keep one)
 - Two generations of rules run side by side for SSN, DOB, card and score (`LRB` old rules vs task 0103 "by shape" rules).
-- Four business-label lists with different contents (`LRB:86-89`, `LRB:349-354`, `OPT:97-100`, `OPT:329-333`) plus the one in `SCPP`; two Luhn implementations, two ITIN checks, three OCR digit maps, several SSN label patterns, four box-overlap helpers.
+- Four business-label lists with different contents (`LRB:86-88`, `LRB:406-410`, `OPT:97-100`, `OPT:329-333`) plus the one in `SCPP`; two Luhn implementations, two ITIN checks, three OCR digit maps, several SSN label patterns, four box-overlap helpers. (0130: `LRB` and `SCPP` share one list, `BusinessIdentifierLabels`; `OPT`'s two remain.)
 - `PageRouter.MIN_NATIVE_CHARS` (32) vs the `min-native-characters` setting.
 
 **Out of date (docs/comments)**
-- `docs/operations/REDACTION_CATALOG.md` (opt-in kinds "pattern only"; "dashes ignored"); `SDDS` class comment "run in parallel"; `DetectSensitiveDataUseCase` Javadoc; `PageRouter` Javadoc numbers; `PdfBoxTextExtractionAdapter` "OCR deferred"; `DRS` step list and fail-closed comment; `SCPP` class comment.
+- `docs/operations/REDACTION_CATALOG.md` (opt-in kinds "pattern only"; "dashes ignored"); `SDDS` class comment "run in parallel"; `DetectSensitiveDataUseCase` Javadoc; `PageRouter` Javadoc numbers; `PdfBoxTextExtractionAdapter` "OCR deferred"; `DRS` step list and fail-closed comment; `SCPP` class comment. (0130: corrected.)
 
 ## 6. Suspect bugs and gaps (to fix or confirm with a test)
-1. **AI-only and vision-only caps (0.75)** block decision 2 for correct, labelled values. (Round 5: 0130, 0131.)
+1. **AI-only and vision-only caps (0.75)** block decision 2 for correct, labelled values. (Round 5: 0130, 0131.) 0130 done for the AI text path.
 2. **`groupIncomplete`** stops every ID copy (D10). (0131.)
 3. **Final check** can stop a page a person already finished, and then **fails the whole document** (LV-RED-002) instead of sending it to Review; no confidence floor or label rule on a fresh OCR. (0131.)
 4. **Verification fails the whole document** when a covered value appears elsewhere unredacted (e.g. a missed second occurrence) instead of sending it to Review.
 5. OCR guard signals (0.50) would be **redacted automatically if an admin set the threshold ≤ 0.50**.
 6. The unused review API can **confirm a finding without a box** or an unread page.
-7. Possible AI-path DOB check bug with a bare "date" nearby (needs a test).
+7. Possible AI-path DOB check bug with a bare "date" nearby (needs a test). Confirmed and fixed in 0130 (LV-011).
 8. Keep-last-four style applies only to native one-line text, never on OCR pages or vision/hand-drawn boxes.
 9. Covered values of 4-7 characters are matched as whole words anywhere in the file during verification (risk of false failures).
 10. A scanner's own text layer is trusted over OCR; OCR runs several times per scanned page (speed).

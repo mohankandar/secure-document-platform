@@ -14,6 +14,15 @@ public interface SensitiveDataValidationPort {
 
     ValidationEvidence validate(Candidate candidate);
 
+    /**
+     * Task 0130 (owner decision 2): whether a label of the value's own kind owns it on its own line, as the rule readers
+     * bind a value to its label ("SSN: 287-65-4321", "Routing number 021000021"). {@code start} and {@code end} are the
+     * value's place in {@code pageText}. The default knows no labels and says no, so nothing is raised (fail closed).
+     */
+    default boolean ownLabelOnLine(String entityType, String pageText, int start, int end) {
+        return false;
+    }
+
     record Candidate(String entityType, String matchedText, String contextText) {
         public Candidate {
             if (entityType == null || entityType.isBlank()) {
