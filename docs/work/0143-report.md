@@ -38,6 +38,11 @@ Every DEAD search was run again at `3c4530f2`. The compiler (backend `test-compi
 - **The Ubuntu scripts** (named in the task): they are CL-101, labelled CONFIG_DEPENDENT, which the task puts out of scope, and deleting files is ask-first. Question for the owner in QUEUE-C.md (recommended: delete the four dev-only scripts in a later batch; keep `Build-LexaVault-All.sh` and the install wrappers).
 
 ## Proof
+After `next` moved twice (0138, then 0137), both were merged in. The second merge conflicted in `PackageRepository` / `SpringDataDocumentPackageRepository` (0137's new methods kept, `countByTenantId` still removed) and in ten maps (0137's lines kept, this task's shifts, marks and the 55 CLEANUP status lines re-applied).
+- Final proof on the branch merged with `next` at `f91f98a5`: `mvn -o -Pdev-build verify` (PostgreSQL tests on, throwaway `lv-c-0143-pg`, removed): **BUILD SUCCESS**. Domain 139, application 483, scan bridge 144, infrastructure 267 (2 skipped), API 1079 (8 skipped): 0 failures, 0 errors. Frontend on the same head: `npm run build` passes; `test:vocabulary` 279, `test:ui-framework` 8, `test:auth` 10 pass (0137 changed only `exportRules.ts` in the frontend).
+- `check-refs.py`: 6381 references, 0 broken.
+
+Earlier proof (before the 0137 merge):
 - Backend, full reactor on the merged result (with 0138), PostgreSQL tests on (throwaway `lv-c-0143-pg`, removed): `mvn -o -Pdev-build verify` in `backend/` (reactor only, nothing installed): **BUILD SUCCESS**. Domain 139, application 483, scan bridge 144, infrastructure 267 (2 skipped), API 1073 (8 skipped): 0 failures, 0 errors.
 - Vision benchmark tool: `mvn -o -q test-compile` in `tools/vision-benchmark`: passes.
 - Frontend (before the merge; the merge changed no frontend file): `npm run build` passes; `npm run test:standalone` with `LV_E2E_PORT_BASE=15375`: auth 10, vocabulary 278, ui-framework 8, oidc-signin 237, tablet 110, a11y 450: all passed.
