@@ -1279,7 +1279,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:875-877` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:559-561`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:875-877` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
 
 ### CL-164
 

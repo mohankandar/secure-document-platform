@@ -42,7 +42,9 @@ const newNumbers = args.includes('--new-numbers');
 // in each folder and has its own expected file.
 const SETS = {
   run2: { folder: 'watched-drops-run2', prefix: /^run2-/ },
-  'real-v3': { folder: 'watched-drops-real-v3', prefix: /^$/, expected: 'watched-drops-real-v3-expected.json' },
+  // Owner 2026-11-30: the set's bank and driver's license numbers are switched on for the round, so its leaks count them.
+  'real-v3': { folder: 'watched-drops-real-v3', prefix: /^$/, expected: 'watched-drops-real-v3-expected.json',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -680,6 +682,28 @@ async function fieldCheckOf(packageId) {
   return { state: check.state, outcomes: Object.fromEntries((check.fields ?? []).map((f) => [f.key, f.outcome])) };
 }
 
+/**
+ * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
+ * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
+ */
+async function switchKindsOn(kinds) {
+  const read = async () => {
+    const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
+    if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
+    return (await res.json()).sensitiveDataPolicy;
+  };
+  const policy = await read();
+  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])];
+  const { lockedItemsOn, ...rest } = policy; // the server's to say, never sent (as the Admin screen does)
+  const res = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
+    headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...rest, enabledEntityTypes: enabled }) });
+  if (!res.ok) throw new Error(`switching on ${kinds.join(', ')} answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const on = enabledKinds();
+  const missing = kinds.filter((k) => !on.includes(k));
+  if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
+  say(`Switched on for the round's entity: ${kinds.join(', ')}`);
+}
+
 async function acceptAsProposed(drops) {
   const done = {};
   for (const d of drops.filter((x) => x.packageId)) {
@@ -761,6 +785,7 @@ async function round() {
     const end = () => { stopProcess(app.pid); removeDatabase(); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app);
+    if (SET.kindsOn) await switchKindsOn(SET.kindsOn);
     const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13));
     say(`Dropping ${drops.length} folders into the watched folder...`);
     for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.name));

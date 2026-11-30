@@ -200,7 +200,7 @@ How to read it:
 | [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | OPEN | 14 build-ci-tools | 14 #11 | `Initialize-LexaVault-LocalDatabase.sh:1` |
 | [LV-176](#lv-176) | ROUND-PROCESS names queue files that are not in the repository | low | OPEN | 14 build-ci-tools | 14 #13 | `docs/process/ROUND-PROCESS.md:11` |
 | [LV-177](#lv-177) | Vision benchmark default prompt is v1; the product uses vision-prompt-v2 | low | OPEN | 15 leftovers | 15 #2 | `VisionClient.java:35` |
-| [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | OPEN | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:208-213` |
+| [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | FIXED (0133) | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:259-264` |
 | [LV-179](#lv-179) | Benchmark records `OLLAMA_NUM_PARALLEL` from its own process, not the server's | low | OPEN | 15 leftovers | 15 #5 | `BenchmarkMain.java:107` |
 | [LV-180](#lv-180) | GPU sampler reads the first GPU only | low | OPEN | 15 leftovers | 15 #6 | `GpuSampler.java:36-41` |
 | [LV-181](#lv-181) | Three router packages in the lockfile have no integrity hash | low | OPEN | 15 leftovers | 15 #7 | `frontend/securedoc-ui/package-lock.json:870` |
@@ -538,7 +538,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 03 pipeline / 04 cases.
 - Sources: 03 S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:559-561`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`.
 - Moves PENDING_REVIEW/IN_REVIEW to APPROVED. No screen calls it; the test tools call it for PENDING_FINAL_APPROVAL, which it refuses (LV-REV-002). `UUID.fromString` on the path variable is unchecked. Real approval is `FinalDeliveryApprovalService`. Removal candidate in CLEANUP.
 
 ### LV-032
@@ -781,7 +781,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 14 build-ci-tools.
 - Sources: 14 #7, 14 #8.
-- Evidence: `test-tools/intake-paths/intake-paths.mjs:711`, `test-tools/owner-run/owner-run.mjs:173`.
+- Evidence: `test-tools/intake-paths/intake-paths.mjs:711`, `test-tools/owner-run/owner-run.mjs:224`.
 - A regression in watched-folder intake, retention purge or export retries is caught only by hand runs.
 
 ### LV-059
@@ -1833,10 +1833,11 @@ How to read it:
 
 **The "24-contract benchmark" is not in the repository**
 
-- Severity: low. Status: OPEN. Area: 15 leftovers.
+- Severity: low. Status: FIXED (0133). Area: 15 leftovers.
 - Sources: 15 #3.
-- Evidence: `test-tools/owner-run/owner-run.mjs:208-213`.
+- Evidence: `test-tools/owner-run/owner-run.mjs:259-264`.
 - The in-repo runs are smaller and different. See LV-016.
+- Fixed in task 0133: `owner-run.mjs --set real-v3` runs the 24-contract set through the product; the PDFs stay outside the repository (map 15 #3, map 14).
 
 ### LV-179
 
