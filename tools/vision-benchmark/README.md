@@ -49,7 +49,7 @@ Each sample `X.pdf` has `X.truth.json` beside it: per page, the page kind and th
 
 ```powershell
 cd tools\vision-benchmark
-.\Run-VisionBenchmark.ps1 -Generate          # part A samples (26 documents, 108 pages, fixed seed)
+.\Run-VisionBenchmark.ps1 -Generate          # part A samples (30 documents, 116 pages, fixed seed)
 .\Run-VisionBenchmark.ps1 -Set public        # part A run, about 25 minutes on an RTX 5080 laptop GPU
 .\Run-VisionBenchmark.ps1 -Set customer      # part B, same command, no code change
 ```

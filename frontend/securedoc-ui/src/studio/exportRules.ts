@@ -112,8 +112,8 @@ export function isExporting(state: ExportState): boolean {
 export const EXPORTING = 'Exporting';
 
 /**
- * Task 0036: the Cases page tile of a case. A case whose chip says "Exporting · …" counts under the Exporting tile
- * (key 'exporting'), whatever its status; any other case under the tile of its status (`stage`).
+ * Task 0036: the tile of a case. A case whose chip says "Exporting · …" gets 'exporting', whatever its status; any
+ * other case the tile of its status (`stage`). Since task 0108 the Cases page counts 'exporting' under the exported box.
  */
 export function caseTile<S extends string>(stage: S, exportState: string | null | undefined): S | 'exporting' {
   return isExporting(exportStateOf(exportState)) ? 'exporting' : stage;

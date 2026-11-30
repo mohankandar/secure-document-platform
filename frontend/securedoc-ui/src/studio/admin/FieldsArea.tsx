@@ -47,7 +47,7 @@ const blankIdentifier = (): BusinessAdminIdentifierDraft => ({
   searchMode: 'EXACT', sensitive: undefined, multiValue: false, currency: null, minValue: null, maxValue: null,
 });
 
-/** Mirrors BusinessAdminPage's client-side rules; the server remains authoritative. */
+/** The case fields' client-side rules; the server remains authoritative. */
 export function identifierIssue(list: BusinessAdminIdentifierDraft[]): string | null {
   if (list.length === 0) return 'At least one case field is required.';
   if (list.some((i) => !i.label.trim())) return 'Every case field needs a name.';
@@ -185,7 +185,7 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
       list = list.map((x, i) => (i === idx ? x : { ...x, primary: false }));
     }
     const issue = identifierIssue(list);
-    if (issue && !/^Choose exactly one Primary/.test(issue)) return issue;
+    if (issue) return issue;
     set(list);
     setEditing(null);
     return null;

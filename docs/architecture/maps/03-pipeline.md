@@ -183,14 +183,14 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 | Endpoint / job | Class:line | What it does | Who calls | Label |
 |---|---|---|---|---|
 | `POST /api/v1/packages/{id}/process` (REVIEW_SUBMIT) | `API/controller/PackageWorkflowController.java:55` | Checks the case is the caller's entity, dispatches it | UI client method `triggerProcessing` `frontend/securedoc-ui/src/api/client.ts` but no screen calls it (search `\.triggerProcessing(` in src: none); docs `docs/local-demo-end-to-end.md:194` | IN USE (API only). The client method `triggerProcessing` was removed in 0143. |
-| `POST /api/v1/packages/{id}/finalize` (PACKAGE_APPROVE_DELIVERY) | `API/controller/PackageWorkflowController.java:81` → `APP/processing/service/PackageFinalizationService.java:54` | PENDING_REVIEW/IN_REVIEW → APPROVED when all documents PROCESSED and findings settled | No screen (client method `client.ts:870` unused); test tools `test-tools/install-proof/install-proof.mjs:503`, `test-tools/owner-run/owner-run.mjs:714` call it for PENDING_FINAL_APPROVAL | OUT OF DATE / SUSPECT (S5) |
-| `GET /api/v1/export-jobs/waiting-for-you` | `API/pipeline/ExportJobController.java:43` | Waiting-for-you groups | `studio/data.ts:299` | IN USE |
+| `POST /api/v1/packages/{id}/finalize` (PACKAGE_APPROVE_DELIVERY) | `API/controller/PackageWorkflowController.java:81` → `APP/processing/service/PackageFinalizationService.java:54` | PENDING_REVIEW/IN_REVIEW → APPROVED when all documents PROCESSED and findings settled | No screen (client method `client.ts:868` unused); test tools `test-tools/install-proof/install-proof.mjs:503`, `test-tools/owner-run/owner-run.mjs:714` call it for PENDING_FINAL_APPROVAL | OUT OF DATE / SUSPECT (S5) |
+| `GET /api/v1/export-jobs/waiting-for-you` | `API/pipeline/ExportJobController.java:43` | Waiting-for-you groups | `studio/data.ts:300` | IN USE |
 | `POST /api/v1/export-jobs/resend` | `:51` | One attempt per job | `studio/CaseDrawer.tsx:327` | IN USE |
 | `POST /api/v1/export-jobs/resend-all` | `:60` | All waiting jobs of a destination | `studio/WaitingForYou.tsx` | IN USE |
-| `GET /api/v1/packages/{id}/export-jobs` | `:70` | Case export state, jobs, timings | `studio/data.ts:305` | IN USE |
-| `GET /api/v1/support/export-jobs/needs-it` | `:80` | Grouped IT queue | `studio/data.ts:312-313` | IN USE (S4) |
-| `GET /api/v1/support/export-destinations` | `:88` | Destination states | `studio/data.ts:318-319` | IN USE |
-| `GET /api/v1/support/export-destinations/alert` | `:95` | Network alert | `studio/data.ts:328` | IN USE |
+| `GET /api/v1/packages/{id}/export-jobs` | `:70` | Case export state, jobs, timings | `studio/data.ts:306` | IN USE |
+| `GET /api/v1/support/export-jobs/needs-it` | `:80` | Grouped IT queue | `studio/data.ts:313-314` | IN USE (S4) |
+| `GET /api/v1/support/export-destinations` | `:88` | Destination states | `studio/data.ts:319-320` | IN USE |
+| `GET /api/v1/support/export-destinations/alert` | `:95` | Network alert | `studio/data.ts:329` | IN USE |
 | `POST /api/v1/support/export-jobs/retry` | `:102` | IT retry of jobs | client has no method for it (search `export-jobs/retry'` in `src`: only `retry-group`); e2e only | IN USE (API only) |
 | `POST /api/v1/support/export-jobs/retry-group` | `:111` | IT retry of one group | `studio/support/SupportExport.tsx` (`retryExportGroup`) | IN USE |
 | `POST /api/v1/support/export-destinations/{id}/working` | `:129` | IT sets destination working | `SupportExport.tsx` | IN USE |
@@ -198,7 +198,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 | `GET/PUT /api/v1/business-admin/export-retention` | `API/pipeline/ExportRetentionController.java:37/44` | Retention per export destination (1-72 h) | `studio/admin/PolicyArea.tsx:404` | IN USE (retention area owns the rule) |
 | `GET /api/v1/platform-admin/queue` | `API/platform/PipelineQueueController.java:50` | Stage queues and ETA | `studio/admin/QueueSection.tsx` | IN USE |
 | `GET/PUT /api/v1/platform-admin/capacity` | `API/platform/ProcessingCapacityController.java:57/70` | Workers and IT maximums | admin screen (`client.ts:529-533`) | IN USE |
-| `GET /api/v1/operations/processing-pause` | `API/controller/ProcessingPauseController.java:39` | AI outage banner | `studio/data.ts:335` | IN USE |
+| `GET /api/v1/operations/processing-pause` | `API/controller/ProcessingPauseController.java:39` | AI outage banner | `studio/data.ts:336` | IN USE |
 | Stage workers (threads `stage-<stage>-N`) | `API/processing/StageJobWorkers.java:68-184` | Run TEXT/FIND/VISION/REDACT jobs, sweep claims, probe AI, missed gates | Spring `@PostConstruct` | IN USE |
 | Export workers (threads `export-worker-N`) | `API/processing/ExportJobWorkers.java:65-170` | Run export jobs and maintenance | Spring `@PostConstruct` | IN USE |
 | Capacity tick (every 5 s) | `API/processing/ProcessingCapacity.java:134-186` | Resize worker pools | Spring | IN USE |

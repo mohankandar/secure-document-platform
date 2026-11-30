@@ -174,19 +174,19 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-136](#cl-136) | OUT_OF_DATE | OUT OF DATE | LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService` **(fixed in 0143)** | 11 |
 | [CL-137](#cl-137) | OUT_OF_DATE | OUT OF DATE | `ReviewMode` comment "Final-approval-after-redaction is intentionally deferred" **(fixed in 0143)** | 08 #7 |
 | [CL-138](#cl-138) | OUT_OF_DATE | OUT OF DATE | `docs/install/CASE_FIELDS.md` says platform-fields 1.1.0; pom comment too (pom is 1.3.0) **(fixed in 0143)** | 08 #8 |
-| [CL-139](#cl-139) | OUT_OF_DATE | OUT OF DATE | Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage" | 08 #9, 13b #6 |
+| [CL-139](#cl-139) | OUT_OF_DATE | OUT OF DATE | Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage" **(fixed in 0143)** | 08 #9, 13b #6 |
 | [CL-140](#cl-140) | OUT_OF_DATE | OUT OF DATE | Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles **(fixed in 0143)** | 09 |
 | [CL-141](#cl-141) | OUT_OF_DATE | OUT OF DATE | `docs/security/IDENTITY_AND_TENANCY.md` (library 0.2.0, group mapping, legacy tenant fallback) **(fixed in 0143)** | 10 |
 | [CL-142](#cl-142) | OUT_OF_DATE | OUT OF DATE | Draft start, save and discard all audited as `ENTERPRISE_IDENTITY_DRAFT_SAVED` | 10 |
 | [CL-143](#cl-143) | OUT_OF_DATE | OUT OF DATE | Database comments: watched-folder settings "no check constraint"; outbox comment names a messaging product **(fixed in 0143)** | 12 |
-| [CL-144](#cl-144) | OUT_OF_DATE | OUT OF DATE | Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc | 13a, 13b #6 |
-| [CL-145](#cl-145) | OUT_OF_DATE | OUT OF DATE | Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder | 13a, 13b #6 |
+| [CL-144](#cl-144) | OUT_OF_DATE | OUT OF DATE | Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc **(fixed in 0143)** | 13a, 13b #6 |
+| [CL-145](#cl-145) | OUT_OF_DATE | OUT OF DATE | Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder **(fixed in 0143)** | 13a, 13b #6 |
 | [CL-146](#cl-146) | OUT_OF_DATE | OUT OF DATE | Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility" **(fixed in 0143)** | 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004 |
 | [CL-147](#cl-147) | OUT_OF_DATE | OUT OF DATE | Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE | 01 AI reader, 01 OCR |
-| [CL-148](#cl-148) | OUT_OF_DATE | OUT OF DATE | Build, CI and project docs: root `README.md`, `docs/README.md`, `docs/continuity/CURRENT_STATE.md`, `docs/design/SECUREDOCS_UI_FRAMEWORK.md`, `docs/install/ci.md`, `docs/install/BUILD.md`, `CLAUDE.md` facts, `scripts/README.md`, `Setup-LexaVault.ps1` "Not wired yet", `test-tools/no-redacted-values/README.md`, `docs/operations/BUILD.md`, `check-product-names.sh` scope, build scripts printing platform-bom 1.1.0 | 14 #14 |
+| [CL-148](#cl-148) | OUT_OF_DATE | OUT OF DATE | Build, CI and project docs: root `README.md`, `docs/README.md`, `docs/continuity/CURRENT_STATE.md`, `docs/design/SECUREDOCS_UI_FRAMEWORK.md`, `docs/install/ci.md`, `docs/install/BUILD.md`, `CLAUDE.md` facts, `scripts/README.md`, `Setup-LexaVault.ps1` "Not wired yet", `test-tools/no-redacted-values/README.md`, `docs/operations/BUILD.md`, `check-product-names.sh` scope, build scripts printing platform-bom 1.1.0 **(fixed in 0143)** | 14 #14 |
 | [CL-149](#cl-149) | OUT_OF_DATE | OUT OF DATE | Architecture docs list the empty modules **(fixed in 0143)** | 14 #1 |
-| [CL-150](#cl-150) | OUT_OF_DATE | OUT OF DATE | Vision benchmark docs: "26 documents, 108 pages" (now 30/116), usage line omits `probe` and `--root`, `Truth.TEXT_PATH_TYPES` comment | 15 #8 |
-| [CL-151](#cl-151) | OUT_OF_DATE | OUT OF DATE | `.gitleaksignore` names a removed folder (still needed for the history scan) | 14 #13 |
+| [CL-150](#cl-150) | OUT_OF_DATE | OUT OF DATE | Vision benchmark docs: "26 documents, 108 pages" (now 30/116), usage line omits `probe` and `--root`, `Truth.TEXT_PATH_TYPES` comment **(fixed in 0143)** | 15 #8 |
+| [CL-151](#cl-151) | OUT_OF_DATE | OUT OF DATE | `.gitleaksignore` names a removed folder (still needed for the history scan) **(fixed in 0143)** | 14 #13 |
 | [CL-152](#cl-152) | UNKNOWN | NOT CALLED | `EntityType` values ADDRESS, MEDICAL_RECORD, IP_ADDRESS, PHONE_NUMBER, EMAIL_ADDRESS | 01 rules |
 | [CL-153](#cl-153) | UNKNOWN | NOT CALLED | Error codes no path gives: LV-RED-004, LV-AUT-009, LV-CFG-008 | 11 |
 | [CL-154](#cl-154) | UNKNOWN | NOT CALLED (unsure) | `CreatePackageCommand.of(type, metadata, corr)`, `SubmitPackageCommand.of(packageId)`, `UploadDocumentCommand.of(..., content)` legacy factories | 04 C9 |
@@ -701,8 +701,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:912`, `frontend/securedoc-ui/src/api/client.ts:928`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:912`, `client.ts:928`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:910`, `frontend/securedoc-ui/src/api/client.ts:926`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:910`, `client.ts:926`).
 
 ### CL-067
 
@@ -740,7 +740,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Frontend cases screens: `caseRules.ts` `rowAction`, `nextStepText`, `RowAction`, `CAPS`; `words.ts` `NEXT_STEP`, `findingsToReview`, `ACTION_WORDS.review/approve/retry`; `exportRules.ts` `exportNextStep`, `destinationCodeLine`; `data.ts` `CASE_TILES`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 13a, IR (checked).
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:15-68`, `frontend/securedoc-ui/src/studio/words.ts:547-570`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:363`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:303`).
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:16-69`, `frontend/securedoc-ui/src/studio/words.ts:547-570`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:363`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:303`).
 - Review 2026-11-29: used by tests: `caseRules.test.ts:13-27` (rowAction, nextStepText), `exportRules.test.ts:9`, `exportRules.test.ts:183` (exportNextStep), `exportRules.test.ts:303` (CASE_TILES). No main caller.
 
 ### CL-072
@@ -799,7 +799,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Performance R1-R3 scripts (9 files incl. `Start-LexaVault-PerformanceCluster.ps1`)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #5.
-- Evidence: `scripts/Start-LexaVault-PerformanceCluster.ps1:29`, `scripts/Start-LexaVault-PerformanceCluster.ps1:216`; `scripts/README.md:29` points to a missing README.
+- Evidence: `scripts/Start-LexaVault-PerformanceCluster.ps1:29`, `scripts/Start-LexaVault-PerformanceCluster.ps1:216`; `scripts/README.md:54` points to a missing README.
 - Review 2026-11-29: scripts a person may run by hand.
 
 ### CL-080
@@ -965,7 +965,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `PackageLifecycle.extendTechnicalHold`, `apiClient.extendTechnicalHold`
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:286-291`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:137-143`); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:824`. Kept "so a caller gets a clear refusal"; with owner Q2 19:18 (no automatic deletion) the hold concept itself changes. REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:286-291`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:137-143`); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:822`. Kept "so a caller gets a clear refusal"; with owner Q2 19:18 (no automatic deletion) the hold concept itself changes. REST endpoint: check no outside caller.
 
 ### CL-107
 
@@ -1179,6 +1179,7 @@ removed: see LV-206
 
 - Candidate: Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #9, 13b #6.
+- **Status 2026-11-30:** Fixed in 0143: the dead regex branch is gone (it never matched, so nothing changes) and the comment no longer names BusinessAdminPage.
 - Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:188`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
 
 ### CL-140
@@ -1213,13 +1214,15 @@ removed: see LV-206
 
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-6`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-53`, `frontend/securedoc-ui/src/studio/data.ts:118-122`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:702-705`.
+- **Status 2026-11-30:** Fixed in 0143: `caseRules.ts` header, `caseActionRunner`, `CaseDrawer`, `data.ts` (tiles, `tileOf`, `caseActions`), `exportRules.ts`, the `studio.css` action-column comments, and the `listPackages` doc moved onto `listPackages`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:700`.
 
 ### CL-145
 
 - Candidate: Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:193`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:596`, `frontend/securedoc-ui/src/api/client.ts:1047`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
+- **Status 2026-11-30:** Fixed in 0143: `CaseFileApp`, `EntitySwitch`, the misplaced doc comments (`client.ts`, `words.ts`, `types/index.ts`), `ProblemDetail` text ("Retry is for IT Administrators"), the Reports note ("Report targets"), "entity" in `HealthArea` and `App.tsx`, the audit placeholder "Case ID", `index.html` title, the company name in an `index.css` comment, and `UI/README.md`. Three specs that check those texts changed with them (`support.spec.ts`, `reports.spec.ts`, `adminAudit.spec.ts`). Not changed: `TIME_SAVED_SETTING_IS_NEW` (removing it hides the "New" pill, a screen change) and the 720 h fixture in `adminBusiness.spec.ts` (test data).
+- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:193`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts`, `frontend/securedoc-ui/src/api/client.ts`, `frontend/securedoc-ui/src/studio/words.ts:612-616`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
 
 ### CL-146
 
@@ -1239,7 +1242,8 @@ removed: see LV-206
 
 - Candidate: Build, CI and project docs: root `README.md`, `docs/README.md`, `docs/continuity/CURRENT_STATE.md`, `docs/design/SECUREDOCS_UI_FRAMEWORK.md`, `docs/install/ci.md`, `docs/install/BUILD.md`, `CLAUDE.md` facts, `scripts/README.md`, `Setup-LexaVault.ps1` "Not wired yet", `test-tools/no-redacted-values/README.md`, `docs/operations/BUILD.md`, `check-product-names.sh` scope, build scripts printing platform-bom 1.1.0
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 14 #14.
-- Evidence: `README.md:13-14`, `README.md:30`, `docs/continuity/CURRENT_STATE.md:3`, `docs/install/ci.md:12-15`, `docs/install/BUILD.md:3`, `CLAUDE.md:102`, `scripts/Setup-LexaVault.ps1:25-30`, `scripts/ci/check-product-names.sh:22`, `Build-LexaVault-All.ps1:75`.
+- **Status 2026-11-30:** Fixed in 0143: root `README.md`, `docs/README.md`, a history note on `CURRENT_STATE.md`, `docs/install/ci.md` (version; the guard skips all of `docs/`), `docs/install/BUILD.md`, `CLAUDE.md` facts (platform-core instead of the Enterprise Identity install, CI exists, `RUN_EICAR_TESTS` not read or set, test counts dated), `scripts/README.md`, `Setup-LexaVault.ps1` list, `test-tools/no-redacted-values/README.md`, the `check-product-names.sh` header, the platform-bom version printed by both build scripts, `docs/operations/BUILD.md`, `test-tools/lexavault-acceptance/README.md`, and the qwen3.5:4b docs (current model 9b; historical records marked "at the time"). `SECUREDOCS_UI_FRAMEWORK.md` already had its history note. Not changed: the guard script still prints "SecureDocs UI Framework contract" (`Test-LexaVault-UiFramework.ps1`).
+- Evidence: `README.md:13-14`, `README.md:30`, `docs/continuity/CURRENT_STATE.md:5`, `docs/install/ci.md:12-15`, `docs/install/BUILD.md:3`, `CLAUDE.md:102`, `scripts/Setup-LexaVault.ps1:25-26`, `scripts/ci/check-product-names.sh:23`, `Build-LexaVault-All.ps1:75`.
 
 ### CL-149
 
@@ -1252,12 +1256,14 @@ removed: see LV-206
 
 - Candidate: Vision benchmark docs: "26 documents, 108 pages" (now 30/116), usage line omits `probe` and `--root`, `Truth.TEXT_PATH_TYPES` comment
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 15 #8.
+- **Status 2026-11-30:** Fixed in 0143: README count (30 documents, 116 pages, as map 15 found), the usage line names `probe` and `--root`, the `TEXT_PATH_TYPES` comment.
 - Evidence: `tools/vision-benchmark/README.md:52`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/SampleGenerator.java:174-179`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:40`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:56`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/truth/Truth.java:32-34`.
 
 ### CL-151
 
 - Candidate: `.gitleaksignore` names a removed folder (still needed for the history scan)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 14 #13.
+- **Status 2026-11-30:** Fixed in 0143: a comment says the folder is gone and why the entry stays. The entry itself stays.
 - Evidence: `.gitleaksignore` lines 6-7. Not a delete candidate; history.
 
 ### CL-152
@@ -1330,13 +1336,13 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:870-872` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:868-870` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
 
 ### CL-164
 
 - Candidate: `GET /operations/reports/export` (old CSV) and old `/operations/dashboard` (used only for sensitive search)
 - Label: UNKNOWN (map kind: NOT CALLED (product)). Sources: 11.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/OperationsController.java:120-185`; used by tests, `integration-reference/`, `test-tools/`; `frontend/securedoc-ui/src/studio/data.ts:257`. Move test tools to the tab exports first.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/OperationsController.java:120-185`; used by tests, `integration-reference/`, `test-tools/`; `frontend/securedoc-ui/src/studio/data.ts:258`. Move test tools to the tab exports first.
 
 ### CL-165
 
@@ -1420,7 +1426,7 @@ removed: see LV-206
 
 - Candidate: Frontend helpers: `humanize` x3, relative time x3, `everyText` x2, `durationText` x2 (different units), `isRecord` x2, month names x3, `STAGE_NAMES` two meanings, `ROLE_OPTIONS`/`ROLE_WORDS`, `BULK_WORDS` two meanings, capability tests spelled twice
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13a, 13b #7.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:162-168`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:11-15`, `frontend/securedoc-ui/src/studio/data.ts:74-93`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
 
 ### CL-179
 

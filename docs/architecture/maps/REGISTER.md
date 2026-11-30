@@ -76,9 +76,9 @@ How to read it:
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
-| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:702-728` |
+| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:700-726` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:126-132` |
-| [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:234` |
+| [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:235` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
 | [LV-058](#lv-058) | Export E2E, install-proof-style checks and most test tools are not in CI; most node tools need Windows PowerShell | medium | OPEN | 14 build-ci-tools | 14 #7, 14 #8 | `test-tools/intake-paths/intake-paths.mjs:711` |
 | [LV-059](#lv-059) | Sender file names and intake metadata survive the file purge with no clean-up (names can name a person) | medium | OPEN | 02 / 06 / 07 (metadata) | 02 S10, 06 S4, CODE-017 | `JpaDeliverySubmissionRepositoryAdapter.java:40` |
@@ -137,7 +137,7 @@ How to read it:
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
-| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:912` |
+| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:910` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:200-218` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
@@ -182,7 +182,7 @@ How to read it:
 | [LV-157](#lv-157) | Watched-folder settings update-then-insert can fail with a duplicate key on two saves | low | OPEN | 12 database | 12 (update-then-insert) | `JpaWatchedFolderSettingsRepositoryAdapter.java:54-76` |
 | [LV-158](#lv-158) | Moving artifacts to another storage provider by JDBC does not bump the version; an earlier JPA copy can write the old provider back | low | OPEN | 12 database | 12 (JDBC artifacts) | `JdbcProcessingStorageConfigurationRepository.java:202-205` |
 | [LV-159](#lv-159) | Retired tables still hold foreign keys to cases and tenants | low | OPEN | 12 database | 12 (retired FKs) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:51-83` |
-| [LV-160](#lv-160) | Sensitive search limited to 100 matches; Find does no sensitive search | low | OPEN | 13a frontend-cases | 13a S6 | `studio/data.ts:257` |
+| [LV-160](#lv-160) | Sensitive search limited to 100 matches; Find does no sensitive search | low | OPEN | 13a frontend-cases | 13a S6 | `studio/data.ts:258` |
 | [LV-161](#lv-161) | "Waiting since" uses the last update, so any change restarts the clock | low | OPEN | 13a frontend-cases | 13a S7 | `Desk.tsx:490` |
 | [LV-162](#lv-162) | Upload limits are copied by hand in the screen | low | OPEN | 13a frontend-cases | 13a S11 | `intakeRules.ts:6-19` |
 | [LV-163](#lv-163) | Scan Bridge first write always fails once (no token until a refusal) | low | OPEN | 13a frontend-cases | 13a S12 | `scanBridgeClient.ts:103` |
@@ -263,7 +263,7 @@ How to read it:
 
 - Severity: critical. Status: **FIXED in 0135**. Area: 05 review.
 - Sources: 05 #1, IR-1, 16 (known).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:107`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:233`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:107`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:234`.
 - `findByTenantId(tenantId, 0, 250)` loads cases of every status with no sort, then filters PENDING_REVIEW/IN_REVIEW in memory. Once an entity has more than 250 cases, a case waiting in Review may never be listed, and its files stay (cases in Review have no delete date under owner Q2). Fix: query only review statuses in SQL, ordered, with paging; test with 250+ finished cases plus one in Review.
 - **Fixed in 0135:** `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:104-107` reads `findInReview`: PENDING_REVIEW and IN_REVIEW chosen in SQL, oldest first, no cut-off (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:82-90`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:39-40`); the documents are read once (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:117-118`). The top-bar count is `totalItems` of the same answer. Test: `backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/persistence/adapter/ReviewQueueAllCasesPostgresTest.java` (300 finished cases + 1 in Review created last: listed and counted; fails with the old read). The screen side (LV-025) is not part of 0135.
 
@@ -488,7 +488,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 05 review / 13a.
 - Sources: 05 #2, 13a S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:95`, `frontend/securedoc-ui/src/studio/data.ts:233`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:95`, `frontend/securedoc-ui/src/studio/data.ts:234`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
 - `/review?case=` filters the returned items in the browser, so a case whose items sort later shows an empty list; "Redact all N like this" counts only loaded items. Fix: use the existing `packageId` scope from the screen and page properly.
 
 ### LV-026
@@ -569,7 +569,7 @@ How to read it:
 
 - Severity: medium. Status: FIXED (0132, panel and Cases row; the Review badge still counts findings only). Area: 13a frontend-cases / 08.
 - Sources: 13a S1, 08 S10, 04 S12.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:422-424`, `frontend/securedoc-ui/src/studio/data.ts:128-131`, `frontend/securedoc-ui/src/studio/caseRules.ts:139-148`, `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:83`, `frontend/securedoc-ui/src/studio/data.ts:364`.
+- Evidence: `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:422-424`, `frontend/securedoc-ui/src/studio/data.ts:129-132`, `frontend/securedoc-ui/src/studio/caseRules.ts:140-149`, `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:83`, `frontend/securedoc-ui/src/studio/data.ts:365`.
 - A case held only by its field check sits in "Needs you" with no way to Review. Fix point: `useHeldFieldChecks` in `CaseDrawer` and the badge; `/review?case=<id>` already shows the check.
 - Fixed in task 0132 for the case panel and the Cases row (map 13a, D1 path in F3). Still open: the Review nav badge counts findings only (`CaseFileApp.tsx:83`).
 
@@ -742,7 +742,7 @@ How to read it:
 
 - Severity: medium. Status: FIXED (0132). Area: 13a frontend-cases.
 - Sources: 13a S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`, `frontend/securedoc-ui/src/studio/Desk.tsx:492-496`, `frontend/securedoc-ui/src/studio/data.ts:156`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`, `frontend/securedoc-ui/src/studio/Desk.tsx:492-496`, `frontend/securedoc-ui/src/studio/data.ts:157`.
 - Identifier column fixed at 220 px (200 px under 1200 px) with tags that never shrink; documents, source, next and time columns hidden on narrow screens (studio.css lines 290, 309, 643-662).
 - Fixed in task 0132: one cell per ticked column in the View menu's order, the main ID column as wide as the longest ID (map 13a, Case row).
 
@@ -752,7 +752,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S5, 13b S15.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:702-728`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:700-726`.
 - The comment says it fetches all pages "so the counts are true". The command palette loads the same list on open. Fix: server-side counts.
 
 ### LV-055
@@ -761,7 +761,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:126-132`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:718-724`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:126-132`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:716-722`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -770,7 +770,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 05 review.
 - Sources: 05 #3.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:234`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:320-321`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:235`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:320-321`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
 - Load risk with many reviewers or big cases; not measured. Fixing LV-001 is the first step.
 
 ### LV-057
@@ -1314,7 +1314,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #14.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:912`, `frontend/securedoc-ui/src/api/client.ts:928`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:910`, `frontend/securedoc-ui/src/api/client.ts:926`.
 - Unsure whether the product promises them in the audit.
 
 ### LV-116
@@ -1702,7 +1702,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S6.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:257`, `frontend/securedoc-ui/src/studio/CommandPalette.tsx:51-53`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:258`, `frontend/securedoc-ui/src/studio/CommandPalette.tsx:51-53`.
 
 ### LV-161
 
@@ -1770,7 +1770,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13b frontend-admin.
 - Sources: 13b S6.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:454`, `frontend/securedoc-ui/src/api/client.ts:851-858`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:454`, `frontend/securedoc-ui/src/api/client.ts:849-856`.
 
 ### LV-169
 

@@ -593,8 +593,6 @@ class ApiClient {
     return response.blob();
   }
 
-  // --- Licensing (task 0057): read only ---
-
   // --- Admin, Entities (task 0058) ---
   async getEntities(): Promise<EntitySlotsOverview> {
     return this.request('/admin/entities');
@@ -700,10 +698,6 @@ class ApiClient {
     });
   }
 
-  /**
-   * Task 0111: every case the dashboard shows (the server leaves out the ones it hides), page by page, so the counts are
-   * true. Stops at 50 pages (5,000 cases); the server lists them oldest first, in an order stable across pages.
-   */
   /** Task 0108: this person's View menu choices on the Cases page, kept on the server, and what the entity offers. */
   async getCaseView(): Promise<CaseView> {
     return this.request('/me/case-view');
@@ -714,6 +708,10 @@ class ApiClient {
     return this.request('/me/case-view', { method: 'PUT', body: JSON.stringify(settings) });
   }
 
+  /**
+   * Task 0111: every case the dashboard shows (the server leaves out the ones it hides), page by page, so the counts are
+   * true. Stops at 50 pages (5,000 cases); the server lists them oldest first, in an order stable across pages.
+   */
   async listPackages(): Promise<PackageSummary[]> {
     const pageSize = 100;
     const all: PackageSummary[] = [];
@@ -1044,7 +1042,6 @@ class ApiClient {
     return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
   }
 
-  /** Task 0019 A1: how many records the full audit trail appendix would print for the period. */
   /** Task 0041: the entity's sign-in access changes (platform-identity grant history), newest first, read-only. */
   async listGrantHistory(range: { from?: string; to?: string }): Promise<GrantHistoryRow[]> {
     const params = new URLSearchParams();
@@ -1054,6 +1051,7 @@ class ApiClient {
     return this.request(`/audit-records/grant-history${query}`);
   }
 
+  /** Task 0019 A1: how many records the full audit trail appendix would print for the period. */
   async auditRecordCount(query: Record<string, string>, signal?: AbortSignal): Promise<{ count: number }> {
     const params = new URLSearchParams(query);
     return this.request(`/audit-records/count?${params.toString()}`, { cache: 'no-store', signal });

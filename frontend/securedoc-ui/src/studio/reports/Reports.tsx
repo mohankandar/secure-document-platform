@@ -456,7 +456,7 @@ function ServiceLevel({ r }: { r: OperationalReports }) {
   }
   const noDeliveries = 'No deliveries in this period';
   return (
-    <Section title="Service levels" note="Targets are set in Admin › Redaction & retention › Reporting">
+    <Section title="Service levels" note="Targets are set in Admin › Redaction & retention › Report targets">
       <div className="cf-rp-targets">
         <TargetBar label={`Delivered within ${hours(s.deliveryTargetMinutes / 60)}`} actual={s.deliveryWithinTargetRate} target={s.deliveryTargetPercent}
           detail={`${s.deliveryBreaches} of ${s.deliveryEligible} cases missed the target`} empty={s.deliveryEligible > 0 ? undefined : noDeliveries} />

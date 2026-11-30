@@ -13,6 +13,17 @@ The helpers never act on the owner's real data by default:
 
 Where the history below says `securedoc-postgres` or the default `http://localhost:8080`, that is how it was before 0136.
 
+## What is here now
+
+- `helpers/` — the database, API and policy helpers listed under "Files" below (used by `test-tools/compliance-report`).
+- `Test-HelperGuards.ps1` — proves the safe-target guards (see above).
+- `README.md` — this page.
+
+`Run-OperationalContinuityTest1.ps1` and the Playwright spec named below no longer exist; everything from
+"Operational Continuity Acceptance Test 1" down is the record of the removed runner.
+
+## History: the removed runner (before task 0117)
+
 Reusable, Kiro-free tooling for LexaVault operational-continuity acceptance testing.
 
 Currently implements **Operational Continuity Acceptance Test 1**:
@@ -31,7 +42,7 @@ package's *lease timestamp* into the past so the genuine recovery scheduler recl
 Start these before running (the harness manages only the backend jar):
 
 1. **PostgreSQL**: a throwaway container, named with `SECUREDOC_DB_CONTAINER` (no default since 0136; the protected containers are refused).
-2. **Ollama** running with the local model (e.g. `qwen3.5:4b`) — the backend preloads it on start.
+2. **Ollama** running with the local model (`qwen3.5:4b` at the time) — the backend preloads it on start.
 3. **Frontend dev server**: `cd frontend/securedoc-ui; npm run dev` → http://localhost:5173
 4. **Backend jar built**: `backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar`
 5. **Node + Playwright** installed in `frontend/securedoc-ui` (`@playwright/test`, Chromium).

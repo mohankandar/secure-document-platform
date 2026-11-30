@@ -160,9 +160,9 @@ Search used for callers: `git grep -n "<path>"` over frontend/securedoc-ui/src, 
 
 | Endpoint / job | Class:line | What | Callers | Label |
 |---|---|---|---|---|
-| POST /api/v1/packages | PackageController.java:99 | create manual case (DOCUMENT_INTAKE) | `frontend/.../api/client.ts:832`, UploadCapture.tsx:97 | IN USE |
-| POST /api/v1/packages/{id}/documents | PackageController.java:129 | upload one PDF | client.ts:842 | IN USE |
-| POST /api/v1/packages/{id}/submit | PackageController.java:159 | submit + dispatch | client.ts:867 | IN USE |
+| POST /api/v1/packages | PackageController.java:99 | create manual case (DOCUMENT_INTAKE) | `frontend/.../api/client.ts:830`, UploadCapture.tsx:97 | IN USE |
+| POST /api/v1/packages/{id}/documents | PackageController.java:129 | upload one PDF | client.ts:840 | IN USE |
+| POST /api/v1/packages/{id}/submit | PackageController.java:159 | submit + dispatch | client.ts:865 | IN USE |
 | GET /api/v1/intake/identifier-definitions | IntakeConfigurationController.java:24 | case-field definitions for the New case form (DOCUMENT_INTAKE) | client.ts:229 | IN USE |
 | POST /api/v1/external-intakes | ExternalIntakeController.java:33 | push create (machine) | customer systems; test-tools/intake-paths | IN USE |
 | POST /api/v1/external-intakes/{pkg}/documents/{doc} | ExternalIntakeController.java:45 | push document (+password) | customer systems | IN USE |

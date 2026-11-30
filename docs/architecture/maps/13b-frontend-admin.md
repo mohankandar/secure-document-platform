@@ -11,7 +11,7 @@ Inside the shell it holds:
 - **Support**: problems list and problem page (retry / close), Export (IT groups, destinations), Status (dependency checks, diagnostic bundle), and Continue manually.
 - **Help**: the error-code guide, which works even in a tab with no session.
 - **The API client** (`UI/src/api/client.ts`): every call to the backend, with the session/tenant headers.
-Nothing here decides security: every screen only hides what the server would refuse; the server checks again (`UI/src/api/tenantContext.ts:14-17`; "Each area re-checks its own capability", `UI/src/studio/data.ts:95`; `supportRules.ts:2-3`).
+Nothing here decides security: every screen only hides what the server would refuse; the server checks again (`UI/src/api/tenantContext.ts:14-17`; "Each area re-checks its own capability", `UI/src/studio/data.ts:96`; `supportRules.ts:2-3`).
 
 ## Main flows
 
@@ -41,7 +41,7 @@ Nothing here decides security: every screen only hides what the server would ref
 1. No capability of desk/intake/review/reports/support/any admin → `NoAccess` (`CaseFileApp.tsx:42`).
 2. Providers: private SWR cache, `ToastProvider`, `EntityZoneContext` (entity time zone from `/me`, task 0058).
 3. Approval link held before sign-in → navigate to `/approvals/link` once (`:64-67`).
-4. Nav counts: Cases "need you" (packages poll every 4 s, `data.ts:199-202`), Review open findings (5 s), "Waiting for you" (EXPORT_RESEND, only while a destination refused something, task 0029), Support red badge = export groups needing IT + raised reach alert (task 0037).
+4. Nav counts: Cases "need you" (packages poll every 4 s, `data.ts:200-203`), Review open findings (5 s), "Waiting for you" (EXPORT_RESEND, only while a destination refused something, task 0029), Support red badge = export groups needing IT + raised reach alert (task 0037).
 5. Ctrl/⌘ K toggles the command palette (`:90-99`). Page title = `screenTitle(path, brand)` (U026, `words.ts:34-51`).
 6. Home route by first capability (`:107`). Routes `:173-203`; legacy addresses redirect (`/administration`, `/business-admin`, `/integrations`, `/authentication-admin`, `/platform-admin`, `/audit`, `/packages/new`, `/scanner-intake`, `/packages/:id`).
 7. One `ErrorBoundary` per route (`failure.tsx:166-170`): a broken screen shows a "couldn't be loaded" card with reference; top bar keeps working.
@@ -98,7 +98,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Unsaved work asks before a switch or leaving a screen** — `pendingWork.ts`, `unsavedWork.ts`, `EntitySwitch.tsx:89`, `LeaveGuard.tsx` (F6a, task 0132). IN USE. Test: `entitySwitch.spec.ts`; `e2e-a11y/screens0132.spec.ts` "0132 D4" (Stay, Save and leave, Discard, a failed save, another card's save keeps the draft). The role-switch path has no browser test (that menu exists only in local mode).
 - **Local test-role picker only in LOCAL mode** — `AccountMenu.tsx:138`. IN USE. Test: `entitySwitch.spec.ts` ("no test-role picker outside local security mode"); `src/security/uiAuthorization.test.ts` (role list = backend roles).
 - **Role names list `ROLE_OPTIONS`** — `UI/src/security/uiAuthorization.ts:3-10`; used by AccountMenu (`:95,141`) and `auditRules.ts:390`. IN USE. DUPLICATE of `ROLE_WORDS` (`notificationRules.ts:62-64`, different words: "IT Administrator" vs "IT Admin").
-- **`canAccessSurface` / `hasCapability`** — `uiAuthorization.ts:12-28`. NOT CALLED in main code (search `git grep -w canAccessSurface`: only `uiAuthorization.test.ts`, `docs/work/ui/U018-report.md`). The real gates are `CAP`/`ADMIN_CAPS` in `UI/src/studio/data.ts:74-96` (border 13a). Test `uiAuthorization.test.ts` proves the role→surface table against the Java policy copy, but on a function screens don't use.
+- **`canAccessSurface` / `hasCapability`** — `uiAuthorization.ts:12-28`. NOT CALLED in main code (search `git grep -w canAccessSurface`: only `uiAuthorization.test.ts`, `docs/work/ui/U018-report.md`). The real gates are `CAP`/`ADMIN_CAPS` in `UI/src/studio/data.ts:75-97` (border 13a). Test `uiAuthorization.test.ts` proves the role→surface table against the Java policy copy, but on a function screens don't use.
 
 **Shell**
 - **Brand in top bar** — compact or primary logo, short name (`CaseFileApp.tsx:118-123`); accessible name "X home" (`words.ts:9-12`). IN USE. Test: `words.test.ts` (brand link name).
@@ -206,7 +206,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 | entity chooser | `UI/src/studio/EntityChooser.tsx` | OIDC, ≥2 entities, none last used | IN USE |
 | no access | `UI/src/studio/NoAccess.tsx` (App 403 / CaseFileApp no capability) | — | IN USE |
 | `/help/error-codes[/:code]` | `help/ErrorCodes.tsx` (in shell) or `help/HelpAlone.tsx` (no session) | every signed-in role | IN USE |
-| `/admin`, `/admin/:area` | `admin/Admin.tsx` areas `policy` (POLICY), `fields` (IDENTIFIERS or POLICY), `integrations` (INTEGRATIONS), `identity` (AUTH), `entities` (POLICY), `notifications` (INTEGRATIONS or POLICY), `licensing` (POLICY), `health` (TECHNICAL_ADMIN_VIEW), `audit` (AUDIT_VIEW) (`Admin.tsx:19-29`) | ADMIN_CAPS (`data.ts:96`) | IN USE |
+| `/admin`, `/admin/:area` | `admin/Admin.tsx` areas `policy` (POLICY), `fields` (IDENTIFIERS or POLICY), `integrations` (INTEGRATIONS), `identity` (AUTH), `entities` (POLICY), `notifications` (INTEGRATIONS or POLICY), `licensing` (POLICY), `health` (TECHNICAL_ADMIN_VIEW), `audit` (AUDIT_VIEW) (`Admin.tsx:19-29`) | ADMIN_CAPS (`data.ts:97`) | IN USE |
 | `/reports[?tab=]` | `reports/Reports.tsx` | REPORT_EXECUTIVE_VIEW | IN USE |
 | `/support/incidents`, `/support/incidents/:id`, `/technical-exceptions/:packageId`, `/support/export`, `/support/status` | `support/*` | TECHNICAL_EXCEPTION_VIEW | IN USE |
 | `/packages/:packageId/manual-processing` | `support/ManualCase.tsx` | MANUAL_REVIEW | IN USE |
@@ -330,21 +330,21 @@ None directly: the frontend only calls the REST API. Tables behind the endpoints
 4. DOES NOTHING: "AI fills in": removed from the screens in task 0132; the stored `extractable` value stays (CL-117). Branding `secondaryColor` and `organizationName` fields. `holdDays` in `actOnSupportIncident` body. `--brand-accent` set at runtime to a constant (`BrandingContext.tsx:43-44`) though `tokens.css:4` already has an accent token.
 5. Dead CSS (0117 leftovers): `UI/src/index.css` `.review-queue`, `.review-preview` rules (no `className` uses them; `git grep "review-queue"` hits only SWR keys), `button.small`, `--ui-sidebar-width` overrides, several empty `@media` blocks (`index.css:~205-245`). Unused classes in `admin/admin.css`: `cf-ad-expiry`, `cf-ad-readiness`, `cf-ad-readiness-meta`, `cf-ad-rowbtn`, `cf-ad-stats`, `cf-ad-tally`, `cf-ad-token`; in `studio.css`: `cf-acct-entity`, `cf-acct-plain`, `cf-group-head` (no `.ts/.tsx` contains the name; unsure only if built dynamically — no template building of `cf-ad-` names was seen). **Removed in 0143** (the `tokens.css` definition of `--ui-sidebar-width` stays).
 6. OUT OF DATE comments/text:
-   - `CaseFileApp.tsx:193` "the legacy pages stay for the legacy app (App.tsx)" — App.tsx has no legacy pages since 0117.
-   - `EntitySwitch.tsx:7` "now shown inside the account menu (UI task U002)" — it is in the top bar (`EntityMenu.tsx:9-13`, task 0058).
-   - `client.ts:703-706` (listPackages doc sits above `getCaseView`), `client.ts:1047` (auditRecordCount doc above `listGrantHistory`), `client.ts:596` "Licensing (task 0057): read only" header above Entities.
-   - `words.ts:609-614` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
-   - `types/index.ts:825` "Reports › Daily…" comment above `AutomationPeriod`; `:878` "Task 0067: the workers…" above `BulkSource`.
-   - `FieldsArea.tsx:188` regex `/^Choose exactly one Primary/` never matches (message is "Choose exactly one main ID.", `:54`).
-   - `FieldsArea.tsx:50` "Mirrors BusinessAdminPage's client-side rules" — BusinessAdminPage was removed (0117).
-   - `UI/index.html:6` `<title>SecureDoc Platform</title>` (old product name; runtime overrides it). `UI/README.md` says "Placeholder — not scaffolded yet".
-   - `ProblemDetail.tsx:145` "Retry and keeping the original are for IT Administrators" — keeping longer was removed (task 0115).
-   - `Reports.tsx:459` note "Targets are set in Admin › Redaction & retention › Reporting" — the card is "Report targets".
-   - `HealthArea.tsx:166` "for this tenant", `App.tsx:238` "Unable to enter that tenant" — vocabulary says "entity".
-   - `AuditArea.tsx:190` placeholder "Loan number or case ID" while loan numbers are refused (`auditRules.ts:62-67`), and hard-codes a field name (words.ts rule "never a hard-coded name").
-   - `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW` one-release marker.
-   - `e2e-oidc/adminBusiness.spec.ts:118,135-142` fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" — backend max is 72 h (`TenantLifecyclePolicy.java:26`).
-   - `index.css:108` comment names another company ("…-inspired visual restraint") — PUBLIC REPOSITORY RULE.
+   - `CaseFileApp.tsx:193` "the legacy pages stay for the legacy app (App.tsx)" — App.tsx has no legacy pages since 0117. **Fixed in 0143.**
+   - `EntitySwitch.tsx:7` "now shown inside the account menu (UI task U002)" — it is in the top bar (`EntityMenu.tsx:9-13`, task 0058). **Fixed in 0143.**
+   - `client.ts` (listPackages doc sits above `getCaseView`), `client.ts` (auditRecordCount doc above `listGrantHistory`), `client.ts` "Licensing (task 0057): read only" header above Entities. **Fixed in 0143.**
+   - `words.ts:612-616` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`. **Fixed in 0143.**
+   - `types/index.ts:825` "Reports › Daily…" comment above `AutomationPeriod`; `:878` "Task 0067: the workers…" above `BulkSource`. **Fixed in 0143.**
+   - `FieldsArea.tsx:188` regex `/^Choose exactly one Primary/` never matches (message is "Choose exactly one main ID.", `:54`). **Fixed in 0143.**
+   - `FieldsArea.tsx:50` "Mirrors BusinessAdminPage's client-side rules" — BusinessAdminPage was removed (0117). **Fixed in 0143.**
+   - `UI/index.html:6` `<title>SecureDoc Platform</title>` (old product name; runtime overrides it). `UI/README.md` says "Placeholder — not scaffolded yet". **Fixed in 0143.**
+   - `ProblemDetail.tsx:145` "Retry and keeping the original are for IT Administrators" — keeping longer was removed (task 0115). **Fixed in 0143.**
+   - `Reports.tsx:459` note "Targets are set in Admin › Redaction & retention › Reporting" — the card is "Report targets". **Fixed in 0143.**
+   - `HealthArea.tsx:166` "for this tenant", `App.tsx:238` "Unable to enter that tenant" — vocabulary says "entity". **Fixed in 0143.**
+   - `AuditArea.tsx:190` placeholder "Loan number or case ID" while loan numbers are refused (`auditRules.ts:62-67`), and hard-codes a field name (words.ts rule "never a hard-coded name"). **Fixed in 0143.**
+   - `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW` one-release marker. (Not changed in 0143: a screen change / test data.)
+   - `e2e-oidc/adminBusiness.spec.ts:118,135-142` fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" — backend max is 72 h (`TenantLifecyclePolicy.java:26`). (Not changed in 0143: a screen change / test data.)
+   - `index.css:108` comment names another company ("…-inspired visual restraint") — PUBLIC REPOSITORY RULE. **Fixed in 0143.**
 7. DUPLICATE helpers: `humanize` (`admin/shared.tsx:312`) vs `data.ts` `humanize` vs `words.ts` `sentenceCase`; relative time `integrationRules.ts:32 ago` vs `supportRules.ts:161 lastSeen` vs `data.ts relativeTime`; `everyText` in `integrationRules.ts:43` and `dailyRules.ts:78` (different outputs); `durationText` in `adminRules.ts:42` (units) and `platformRules.ts:49` (seconds), same name; `isRecord` in `automationRules.ts:9` and `failure.tsx:41`; month-name arrays in `licensingRules.ts`, `complianceRules.ts`, `reportRules.ts`; `STAGE_NAMES` means worker steps in `platformRules.ts:30` and case stages in `words.ts:57`; role names `ROLE_OPTIONS` vs `ROLE_WORDS`; `getOperationalReports` accepts an old `{source,outcome}` shape (`client.ts:315`) no caller sends.
 
 ## Suspect bugs, gaps and risks
@@ -353,7 +353,7 @@ None directly: the frontend only calls the REST API. Tables behind the endpoints
 - **S3 Rules-of-Hooks break in the trend chart.** `Trend` returns early `if (!points.length) return null;` (`Reports.tsx:340`) before calling `useEntityZoneSet()` (`Reports.tsx:346`). When a refresh changes the trend from empty to non-empty (or back) React throws ("Rendered more hooks…"); the card's ErrorBoundary then shows the error card. No test covers an empty→filled trend.
 - **S4 Sign-in admin hides load errors.** `IdentityArea.tsx:22` ignores `error` from `useSWR`; a failed `GET /admin/enterprise-identity` shows an empty card with no message or retry.
 - **S5 Branding changes do not show until reload.** `BrandingSection` never calls `useBranding().refreshBranding` (`git grep refreshBranding` → only BrandingContext). Admin saves, but the top bar keeps the old name/logo.
-- **S6 Direct `fetch` calls bypass the client's safety steps** (`client.ts:454,839,887,956,1063,1119`): no 401 → session-expired handling and no tenant-revision check. Mitigated because the workspace unmounts on a switch, but an expired session during an audit export or page preview shows a plain error instead of the sign-in prompt. `uploadDocument` errors lack `httpStatus` (`client.ts:851-858`).
+- **S6 Direct `fetch` calls bypass the client's safety steps** (`client.ts:454,839,887,956,1063,1119`): no 401 → session-expired handling and no tenant-revision check. Mitigated because the workspace unmounts on a switch, but an expired session during an audit export or page preview shows a plain error instead of the sign-in prompt. `uploadDocument` errors lack `httpStatus` (`client.ts:849-856`).
 - **S7 Redacted-copy keep time is capped only by the server's number.** UI max for "Keep redacted copies" is `lc.maximumRedactedCacheHours` (`PolicyArea.tsx:383`) with no 168 h client cap (originals have `?? KEEP_AT_MOST_HOURS`, `:360`). Today the backend sends 72 (`TenantLifecyclePolicy.java:26`), so it holds; the e2e fixture with 720 shows the UI would accept 30 days if a server said so. [TO BUILD: owner Q17 — redacted copies may be kept up to 7 days, so the server number rises to 168 h and a 168 h client cap is needed]
 - **S8 Audit trail shows only 50 rows**, says "export to get up to 5,000" (`AuditArea.tsx:156-158`); no paging. Gap, not a bug.
 - **S9 Tokens in sessionStorage** (`auth.ts:224-236`): readable by any script in the page (XSS impact). Standard SPA trade-off; worth stating. The refresh token is kept the same way.
@@ -362,7 +362,7 @@ None directly: the frontend only calls the REST API. Tables behind the endpoints
 - **S12 Licensing "Test environment" notice** says copies are marked "TEST – NOT FOR PRODUCTION USE" (`LicensingArea.tsx:40`). Owner decision says "no test mode in the product" (stated for the contract-number check). This is a licence kind, so probably fine; flagged as unsure.
 - **S13 ManualCase reloads the big page image after every mark** because the cache key includes `detail.regions.length` (`ManualCase.tsx:184`, `:230`). Performance only. ManualCase also does not register its drawn box as unsaved work.
 - **S14 Diagnostic bundle button needs TENANT_AUTH_MANAGE** (`SupportStatus.tsx:63`) while the comment says "for the IT Admin"; consistent only if IT Admin is the only role with that capability (unsure; see `ProductAuthorizationPolicy.java`).
-- **S15 `CommandPalette` loads the whole package list on open** (`CommandPalette.tsx:27`, `usePackages` → up to 5,000 cases) — fine for size limits stated in `client.ts:703-706`.
+- **S15 `CommandPalette` loads the whole package list on open** (`CommandPalette.tsx:27`, `usePackages` → up to 5,000 cases) — fine for size limits stated in `client.ts`.
 
 ## Tests
 Unit (node --test, `npm run test:vocabulary`/`test:auth`/`test:ui-framework`):

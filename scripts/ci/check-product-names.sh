@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Task 0042, strict since task 0045: the product-name guard (independence rule, CLAUDE.md). Fails when another
-# product's name appears in tracked code, SQL, JSON, XML, YAML, properties, scripts, styles or install guides.
+# product's name appears in tracked code, SQL, JSON, XML, YAML, properties, scripts or styles. Everything under docs/
+# is skipped, the install guides in docs/install included.
 # The names are in scripts/ci/product-names.txt (one extended regular expression); the frontend's "no other product
 # on a screen" test reads the same file.
 #

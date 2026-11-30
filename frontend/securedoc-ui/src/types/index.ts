@@ -824,7 +824,6 @@ export interface ReportFilters { from: string; to: string; sourceSystem: string;
 export interface ReportSource { key: string; name: string }
 interface UsualRange { low: number; high: number }
 
-/** Reports › Daily intake and delivery. Counts, LV codes and connection names only. */
 /** Task 0105: Reports › Automation. */
 export type AutomationPeriod = 'TODAY' | 'WEEK' | 'MONTH';
 
@@ -841,6 +840,7 @@ export interface AutomationReport {
   byVision: number;
 }
 
+/** Reports › Daily intake and delivery. Counts, LV codes and connection names only. */
 export interface DailyReport {
   generatedAt: string;
   from: string;
@@ -877,7 +877,6 @@ export interface PipelineQueue {
     oldestWaitingSeconds?: number | null; perMinute?: number | null; etaSeconds?: number | null }[];
 }
 
-/** Task 0067: the workers of the server that answered, and IT's own maximums. */
 /** Task 0079: a migration source; the times are the entity's local times. */
 export interface BulkSource {
   source: string; from: string; to: string; weekends: boolean; open: boolean;
@@ -887,6 +886,7 @@ export interface BulkSources { sources: BulkSource[] }
 
 export interface SourcePriorities { sources: Record<string, string> }
 
+/** Task 0067: the workers of the server that answered, and IT's own maximums. */
 export interface ProcessingCapacity {
   staged: boolean;
   stages: { stage: string; current: number; busy: number; lowest: number; highest: number; measured: number; maximum?: number | null; waiting: number }[];

@@ -187,7 +187,7 @@ export default function AuditArea({ caps, entityName }: { caps: string[]; entity
           <label className="cf-search" data-invalid={caseError ? true : undefined}>
             <Search size={15} aria-hidden="true" />
             <span className="cf-sr">Find a case</span>
-            <input value={caseText} placeholder="Loan number or case ID" aria-invalid={caseError ? true : undefined}
+            <input value={caseText} placeholder="Case ID" aria-invalid={caseError ? true : undefined}
               aria-describedby={caseError ? 'cf-audit-case-error' : undefined}
               onChange={(e) => { setCaseText(e.target.value); setCaseError(''); if (!e.target.value.trim()) setCaseFilter(''); }} />
           </label>
