@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { PackageSummary } from '../types';
 import {
-  CAP, SOURCE_LABEL, STAGES, caseTitle, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
-  useCaseFields, usePackages, useProcessingPause, useReviewQueue, useSensitiveMatches,
+  CAP, SOURCE_LABEL, STAGES, caseTitle, humanize, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
+  useCaseFields, useHeldFieldChecks, usePackages, useProcessingPause, useReviewQueue, useSensitiveMatches,
 } from './data';
+import { caseGridTemplates, extraColumnKeys, fontMeasure, measureColumns } from './caseColumns';
+import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName, processingPauseBanner } from './words';
 import { ExportChip, Kbd, Notice, Spinner, StageChip } from './atoms';
 import { isLvCode, lvLabel } from './lvCodes';
@@ -196,6 +198,26 @@ export default function Desk({ caps }: { caps: string[] }) {
     return { ...g, known, rows: isOpen(g.key) ? known.slice(0, shown[g.key] ?? GROUP_PAGE) : [] };
   }), [groups, seen, shown, opened, query]); // eslint-disable-line react-hooks/exhaustive-deps
   const flat = useMemo(() => listed.flatMap((g) => g.rows), [listed]);
+  // Task 0132 (D6): each ticked column is its own column; one template for every row, so the columns line up and the
+  // main ID column fits the longest main ID on the list.
+  const extras = useMemo(() => extraColumnKeys(columns, caseView.view?.options.columns), [columns, caseView.view]);
+  // Widths come from the real font, so they are measured again once the web fonts have loaded.
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) setFontsReady((n) => n + 1); });
+    return () => { live = false; };
+  }, []);
+  const gridStyle = useMemo(() => {
+    const t = caseGridTemplates(measureColumns(flat.map((p) => ({
+      id: caseTitle(p.businessIdentifiers).primary, values: columnValues(p, extras, now.getTime()),
+      source: columns.includes('source') ? sourceLabel(p.packageType) : '',
+    })), extras, fontMeasure(document)));
+    return { '--cf-case-cols': t.wide, '--cf-case-cols-mid': t.mid, '--cf-case-cols-narrow': t.narrow } as CSSProperties;
+  }, [flat, extras, columns, now, fontsReady]);
+  // Task 0132 (D1): a case whose case field check waits says "Field check" instead of a plain "Review".
+  const { data: heldChecks } = useHeldFieldChecks(caps.includes(CAP.review));
+  const fieldChecks = useMemo(() => new Set(heldChecks ?? []), [heldChecks]);
   // The pill counts only new cases that belong in what is open now.
   const waitingNew = useMemo(() => (seen ? groups.filter((g) => isOpen(g.key)).flatMap((g) => g.cases).filter((p) => !seen.has(p.packageId)) : []),
     [groups, seen, opened, query]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -263,7 +285,7 @@ export default function Desk({ caps }: { caps: string[] }) {
   const { data: pause } = useProcessingPause(caps.includes(CAP.desk));
 
   return (
-    <div className={`cf-desk${caseId ? ' has-drawer' : ''}`} data-density={viewSettings.density}>
+    <div className={`cf-desk${caseId ? ' has-drawer' : ''}`} data-density={viewSettings.density} style={gridStyle}>
       <section className="cf-desk-main" aria-labelledby="cf-desk-title">
         <header className="cf-page-head">
           <h1 id="cf-desk-title" className="cf-title">{NAV.cases}</h1>
@@ -354,7 +376,8 @@ export default function Desk({ caps }: { caps: string[] }) {
               {open && group.rows.length > 0 && (
                 <ul className="cf-cases" id={`cf-group-list-${group.key}`}>
                   {group.rows.map((pkg) => (
-                    <CaseRow key={pkg.packageId} pkg={pkg} caps={caps} columns={columns} selected={pkg.packageId === caseId}
+                    <CaseRow key={pkg.packageId} pkg={pkg} caps={caps} columns={columns} extras={extras} fieldLabel={fieldLabel}
+                      fieldCheck={fieldChecks.has(pkg.packageId) && !findings.get(pkg.packageId)?.length} selected={pkg.packageId === caseId}
                       fresh={fresh.has(pkg.packageId)} waiting={group.key === 'you' || needsYou(pkg, caps) ? waiting : null} now={now.getTime()}
                       bulk={bulk.selection && approvable.includes(pkg) ? bulk.selection : null} />
                   ))}
@@ -429,10 +452,31 @@ function StageBoxes({ counts, active, canSupport, onSelect }: {
  * One case. The whole row opens the case card; rows carry no next-step button and no next-step text (owner,
  * 2026-11-26): the card shows them. The reason a case stopped or waits and its destination stay (design chat 21:15).
  */
-function CaseRow({ pkg, caps, columns, selected, fresh, waiting, now, bulk }: {
-  pkg: PackageSummary; caps: string[]; columns: string[]; selected: boolean; fresh: boolean;
+const TIME_WORDS: Record<string, string> = { received: 'Received', uploaded: 'Uploaded' };
+
+/** The Source column's words; an unknown source type in words, as the case panel shows it. */
+function sourceLabel(packageType: string): string {
+  return SOURCE_LABEL[packageType] ?? humanize(packageType);
+}
+
+/** Task 0132 (D6): what each extra column shows for one case ("" when it has no value). */
+function columnValues(pkg: PackageSummary, extras: readonly string[], now: number): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const key of extras) {
+    if (key === 'received') values[key] = relativeTime(pkg.createdAt, now);
+    else if (key === 'uploaded') values[key] = pkg.uploadedAt ? relativeTime(pkg.uploadedAt, now) : '';
+    else values[key] = pkg.businessIdentifiers.find((i) => i.key === key && !i.primary)?.value ?? '';
+  }
+  return values;
+}
+
+function CaseRow({ pkg, caps, columns, extras, fieldLabel, fieldCheck, selected, fresh, waiting, now, bulk }: {
+  pkg: PackageSummary; caps: string[]; columns: string[]; extras: string[]; fieldLabel: (key: string) => string;
+  /** Task 0132 (D1): its case field check waits for a person. */
+  fieldCheck: boolean; selected: boolean; fresh: boolean;
   waiting: { amberMinutes: number; redMinutes: number } | null; now: number; bulk: BulkSelection | null;
 }) {
+  const values = columnValues(pkg, extras, now);
   // Task 0108: the second line shows the case fields the person chose in View > Columns (by default every displayable one).
   const title = caseTitle(pkg.businessIdentifiers.filter((i) => i.primary || columns.includes(i.key)));
   const stage = stageOf(pkg.status);
@@ -469,10 +513,21 @@ function CaseRow({ pkg, caps, columns, selected, fresh, waiting, now, bulk }: {
             {sendFailed && <span className="cf-tag" data-tag="failed">{CASE_TAGS.sendFailed}</span>}
             {pkg.newVersion && <span className="cf-tag" data-tag="version">{CASE_TAGS.newVersion}</span>}
           </span>
+          {/* Below 768 px the chosen columns go back under the ID, as one line. */}
           <span className="cf-case-secondary">{second.length ? second.join(' · ') : '—'}</span>
         </span>
+        {/* Task 0132 (D6): each ticked column in its own cell; cut only when the window is too narrow, full value on hover. */}
+        {extras.map((key) => {
+          const name = TIME_WORDS[key] ?? fieldLabel(key);
+          return (
+            <span key={key} className="cf-case-col" data-col={key} title={values[key] ? `${name}: ${values[key]}` : undefined}>
+              <span className="cf-sr">{name}: </span>{values[key] || '—'}
+            </span>
+          );
+        })}
         {/* The source slot stays when Source is not chosen, so the columns stay in line. */}
-        <span className="cf-case-source">{columns.includes('source') ? SOURCE_LABEL[pkg.packageType] ?? pkg.packageType : null}</span>
+        <span className="cf-case-source" title={columns.includes('source') ? `Source: ${sourceLabel(pkg.packageType)}` : undefined}>
+          {columns.includes('source') ? sourceLabel(pkg.packageType) : null}</span>
         <span className="cf-case-docs">{pkg.documentCount} {pkg.documentCount === 1 ? 'doc' : 'docs'}</span>
         <span className="cf-case-next" data-stage={stage}>
           {priority !== 'Normal' && priority !== 'Urgent' && <span className="cf-case-why">{priority}</span>}
@@ -481,7 +536,7 @@ function CaseRow({ pkg, caps, columns, selected, fresh, waiting, now, bulk }: {
           {destination && <span className="cf-case-to">{destination}</span>}
         </span>
         <span className="cf-case-stage">
-          {exportLabel ? <ExportChip state={exportState} /> : <StageChip stage={stage} status={pkg.status} />}
+          {exportLabel ? <ExportChip state={exportState} /> : <StageChip stage={stage} status={pkg.status} label={fieldCheck && stage === 'review' ? FIELD_CHECK_WORDS.rowStage : undefined} />}
         </span>
         <time className="cf-case-time" dateTime={pkg.updatedAt} data-wait={wait}
           title={wait ? `Waiting longer than ${hoursText(wait === 'over' ? waiting!.redMinutes : waiting!.amberMinutes)}` : undefined}>

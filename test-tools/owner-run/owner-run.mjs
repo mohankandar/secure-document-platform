@@ -11,6 +11,9 @@
  * Task 0107: --typo swaps the last two digits of the first drop's contract number (a typing mistake the case-field
  * check before export must hold); --new-numbers gives every drop a new contract number, as before 0107 (the documents
  * then never show it, so every case is held by the case-field check).
+ * Task 0133: --set real-v3 drops the 24 contract folders of watched-drops-real-v3 (their own manifests and PDFs) and scores
+ * them against watched-drops-real-v3-expected.json, with two more sections: controls flagged and consistency per
+ * document type. Without --set (or with --set run2) the round is the same as before.
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
  * LOCAL mode against it, with the real local Ollama (text model qwen3.5:9b, the pinned vision model qwen3-vl:8b-instruct).
@@ -35,6 +38,17 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
+// Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
+// in each folder and has its own expected file.
+const SETS = {
+  run2: { folder: 'watched-drops-run2', prefix: /^run2-/ },
+  // Owner 2026-11-30: the set's bank and driver's license numbers are switched on for the round, so its leaks count them.
+  'real-v3': { folder: 'watched-drops-real-v3', prefix: /^$/, expected: 'watched-drops-real-v3-expected.json',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
+};
+const setName = option('--set', 'run2');
+const SET = SETS[setName];
+if (!SET) { console.error(`STOPPED: unknown --set ${setName} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
@@ -69,6 +83,7 @@ async function until(what, check, seconds) {
 /* ---------- the expected answers ---------- */
 /** One expected value: file, page, kind, value. From expected.json (files 01-13) and long\*-expected.txt. */
 function expectedValues() {
+  if (SET.expected) return realExpected();
   const list = JSON.parse(readFileSync(join(here, 'expected.json'), 'utf8')).values.map((v) => ({ ...v }));
   const pageKinds = {};
   for (const file of readdirSync(join(testPdfs, 'long')).filter((f) => f.endsWith('-expected.txt'))) {
@@ -89,6 +104,42 @@ function expectedValues() {
   }
   return { list, pageKinds };
 }
+
+/**
+ * Task 0133: the expected answers of a set made by the design chat. Per document: its type, whether it is scanned, and
+ * [label, value] pairs; a label starting with "(control)" is a control (a value, or a whole document, that must NOT give
+ * a finding). The values carry no page, so they count on any page of their file.
+ */
+const REAL_KINDS = { SSN: 'SSN', 'Date of birth': 'DATE_OF_BIRTH', 'Bank routing number': 'BANK_ROUTING_NUMBER',
+  'Bank account number': 'BANK_ACCOUNT_NUMBER', 'Credit card number': 'CREDIT_CARD_NUMBER',
+  "Driver's license number": 'DRIVERS_LICENSE_NUMBER', 'Credit score': 'CREDIT_SCORE' };
+function realExpected() {
+  const set = JSON.parse(readFileSync(join(testPdfs, SET.expected), 'utf8'));
+  const list = [];
+  const documents = new Map();
+  for (const d of set.documents) {
+    const controls = [];
+    const kinds = new Set();
+    for (const [label, value] of d.expected) {
+      if (label.startsWith('(control)')) {
+        controls.push({ label: label.replace(/^\(control\)\s*/, ''), whole: /should produce no findings/.test(label) });
+        continue;
+      }
+      const kind = REAL_KINDS[label];
+      if (!kind) throw new Error(`${SET.expected}: unknown label "${label}" (add it to REAL_KINDS)`);
+      kinds.add(kind);
+      // A credit score is a short number: it counts only next to its label, as in expected.json.
+      list.push({ file: d.file, page: null, kind, value, ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}) });
+    }
+    documents.set(d.file, { type: d.type.replace(/\s*\((long, )?control\)$/, ''), kinds, controls });
+  }
+  return { list, pageKinds: {}, documents };
+}
+/** Kinds that are numbers or dates: in a control document, one of these that the document should not hold is flagged. */
+const NUMBER_KINDS = ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'CREDIT_CARD_NUMBER',
+  'CVV', 'PIN', 'CREDIT_SCORE', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER'];
+/** A card number the sender already masked: only the last 4 digits shown (XXXX1005, ****1005). Tested, never kept. */
+const MASKED_CARD = /^[X*•\s-]{4,}\d{4}$/i;
 
 /* ---------- reading a PDF: text layer, OCR, vision ---------- */
 let classPath;
@@ -210,19 +261,15 @@ function removeDatabase() { spawnSync('docker', ['rm', '-f', container], { stdio
  * --new-numbers; --typo changes the first one by two swapped digits.
  */
 function makeDrops(run, roundNumber) {
-  const source = join(testPdfs, 'watched-drops-run2');
+  const source = join(testPdfs, SET.folder);
   const drops = [];
   readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).sort().forEach((folder, i) => {
-    const name = folder.replace(/^run2-/, '');
+    const name = folder.replace(SET.prefix, '');
     if (only.length && !only.some((o) => name.startsWith(o))) return;
     const prepared = join(run, 'prepared', name);
     mkdirSync(prepared, { recursive: true });
     const files = readdirSync(join(source, folder)).filter((f) => f.toLowerCase().endsWith('.pdf'));
-    for (const f of files) {
-      const original = [join(testPdfs, f), join(testPdfs, 'long', f)].find((p) => existsSync(p));
-      if (!original) throw new Error(`not in the test set: ${f}`);
-      cpSync(original, join(prepared, f));
-    }
+    for (const f of files) cpSync(originalOf(folder, f), join(prepared, f));
     const hasManifest = existsSync(join(source, folder, 'manifest.json'));
     let contract = `7${roundNumber}${String(i + 1).padStart(2, '0')}`;
     let typoed = false;
@@ -240,9 +287,20 @@ function makeDrops(run, roundNumber) {
       }
       writeFileSync(join(prepared, 'manifest.json'), JSON.stringify(manifest, null, 2));
     }
-    drops.push({ name, files, hasManifest, contract, typo: typoed });
+    drops.push({ name, folder, files, hasManifest, contract, typo: typoed });
   });
   return drops;
+}
+
+/**
+ * The original of one file of a drop. Run 2's folders name files of the test set (or of long\); a set like real-v3
+ * holds its PDFs in the folder itself.
+ */
+function originalOf(folder, f) {
+  const places = SET.expected ? [join(testPdfs, SET.folder, folder, f)] : [join(testPdfs, f), join(testPdfs, 'long', f)];
+  const original = places.find((p) => existsSync(p));
+  if (!original) throw new Error(`not in the test set: ${f}`);
+  return original;
 }
 
 /** Where each drop ended: taken (a case), refused (with its code), or waiting for its manifest. */
@@ -323,9 +381,9 @@ function enabledKinds() {
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label) {
-  const { list: expected } = expectedValues();
+  const { list: expected, documents } = expectedValues();
   const kinds = enabledKinds();
-  const scored = { label, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {} };
+  const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {} };
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -341,6 +399,8 @@ async function score(run, drops, label) {
     entry.delivered = delivered.length;
     // The pages LexaVault holds as unreadable, by file (a document is matched to its file by its SHA-256).
     const fileOf = new Map(d.files.map((f) => [sha256(join(run, 'prepared', d.name, f)), f]));
+    // Task 0133: which file each finding is in (for the consistency per document type).
+    for (const f of entry.findings.list) { f.file = fileOf.get(f.checksum) ?? null; delete f.checksum; }
     const unread = new Set(rows(`select d.checksum_value, f.page_number from findings f join documents d on d.id = f.document_id
       where d.package_id = '${d.packageId}' and f.entity_type = 'UNREAD_PAGE'`).map(([sum, page]) => `${fileOf.get(sum.toLowerCase())}#${page}`));
     for (const file of d.files) {
@@ -410,7 +470,50 @@ async function score(run, drops, label) {
     filesNotDelivered: scored.files.filter((f) => !f.delivered).length,
   };
   scored.totals.automaticPercent = cases.length ? Math.round((100 * scored.totals.automatic) / cases.length) : 0;
+  // A case still in Review counts whatever holds it (a finding, a page to check, the case field check, or nothing the
+  // Review queue shows: that is listed too, as it is the case a person can't see why it waits).
+  const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
+  scored.totals.casesToReview = cases.filter(inReview).length;
+  scored.reviewWithoutReason = cases.filter((c) => inReview(c) && c.findings.toPerson === 0 && c.fieldCheck?.state !== 'HELD').map((c) => c.name);
+  if (documents) {
+    Object.assign(scored, controlsAndConsistency(cases, documents));
+    scored.totals.controlsFlagged = scored.controls.reduce((n, c) => n + c.flagged.length, 0);
+  }
   return scored;
+}
+
+/**
+ * Task 0133. (a) Controls flagged: in a document that should give no findings, every finding (pages to check apart); in
+ * a document with a control value, every number or date finding of a kind the document is not expected to hold, and a
+ * card number that Review shows already masked (last 4 digits only). (b) Consistency: per document type and kind, how
+ * many findings were automatic and how many went to a person; a type and kind that is automatic in some files and goes
+ * to a person in others is "mixed". Kinds, counts and file names only.
+ */
+function controlsAndConsistency(cases, documents) {
+  const controls = [];
+  const byType = new Map();
+  for (const c of cases) {
+    for (const file of c.files) {
+      const doc = documents.get(file);
+      if (!doc) continue;
+      const found = c.findings.list.filter((f) => f.file === file && f.kind !== 'UNREAD_PAGE');
+      for (const f of found) {
+        const key = `${doc.type}\t${f.kind}`;
+        const t = byType.get(key) ?? { type: doc.type, kind: f.kind, automatic: 0, person: 0, filesAutomatic: new Set(), filesPerson: new Set() };
+        if (f.toPerson) { t.person++; t.filesPerson.add(file); } else { t.automatic++; t.filesAutomatic.add(file); }
+        byType.set(key, t);
+      }
+      if (!doc.controls.length) continue;
+      const whole = doc.controls.some((x) => x.whole);
+      const flagged = found.filter((f) => whole || f.maskedCard || (NUMBER_KINDS.includes(f.kind) && !doc.kinds.has(f.kind)));
+      controls.push({ drop: c.name, file, type: doc.type, control: doc.controls.map((x) => x.label).join('; '),
+        flagged: flagged.map((f) => ({ kind: f.kind, page: f.page, toPerson: f.toPerson, maskedCard: f.maskedCard })) });
+    }
+  }
+  const consistency = [...byType.values()].sort((a, b) => a.type.localeCompare(b.type) || a.kind.localeCompare(b.kind))
+    .map((t) => ({ type: t.type, kind: t.kind, automatic: t.automatic, person: t.person, filesAutomatic: t.filesAutomatic.size,
+      filesPerson: t.filesPerson.size, mixed: t.filesAutomatic.size > 0 && t.filesPerson.size > 0 }));
+  return { controls, consistency };
 }
 
 /**
@@ -420,25 +523,32 @@ async function score(run, drops, label) {
 let hasPersonReason;
 async function findingsOf(packageId) {
   const waiting = new Map();
+  const masked = new Set();
   try {
     const res = await fetch(`${base}/api/v1/review-items?limit=1000&packageId=${packageId}`, { headers: {
       'X-Tenant-Id': ENTITY, 'X-Actor-Id': ACTOR, 'X-Actor-Roles': 'DOCUMENT_PROCESSOR,TENANT_IT_ADMIN' } });
-    if (res.ok) for (const item of (await res.json()).items ?? []) waiting.set(item.findingId, item.reason ?? 'no reason given');
+    if (res.ok) for (const item of (await res.json()).items ?? []) {
+      waiting.set(item.findingId, item.reason ?? 'no reason given');
+      // Task 0133: a card number the sender already masked. Only this yes/no is kept, never the text.
+      const text = item.foundText?.text;
+      if (item.entityType === 'CREDIT_CARD_NUMBER' && typeof text === 'string' && MASKED_CARD.test(text.trim())) masked.add(item.findingId);
+    }
   } catch { /* the app is gone: the list is empty */ }
   // Task 0105's own reason for a person (findings.person_reason), when the build has it; else Review's reason.
   hasPersonReason ??= sql("select count(*) from information_schema.columns where table_name = 'findings' and column_name = 'person_reason'") === '1';
   const list = rows(`select f.id::text, f.entity_type, coalesce(f.page_number::text, ''), f.status, (f.bbox_left is not null)::text,
-    ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}
+    ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}, lower(coalesce(d.checksum_value, ''))
     from findings f join documents d on d.id = f.document_id where d.package_id = '${packageId}' order by 3, 2, 1`)
-    .map(([id, kind, page, status, place, personReason]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
-      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '' }));
+    .map(([id, kind, page, status, place, personReason, checksum]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '', checksum,
+      ...(masked.has(id) ? { maskedCard: true } : {}) }));
   return { list, toPerson: list.filter((f) => f.toPerson).length };
 }
 
 /* ---------- the scorecard ---------- */
 function markdown(s, before) {
   const t = s.totals;
-  const lines = [`# Owner test round ${s.round} · ${s.label}`, '',
+  const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
     `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${TEXT_MODEL} · vision model ${VISION_MODEL} · Ollama ${s.ollama}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
@@ -451,6 +561,12 @@ function markdown(s, before) {
     `| Unread pages | ${t.unreadPages} |`,
     `| Folder drops | ${t.drops}: ${t.accepted} taken, ${t.refused} refused, ${t.waiting} waiting |`,
     `| Files not delivered (yet) | ${t.filesNotDelivered} |`];
+  if (s.controls) {
+    lines.push(`| Cases to Review (in Review before anyone touched them: a finding, a page to check, the case field check, or other) | ${t.casesToReview} of ${t.accepted} |`,
+      `| Controls flagged (should be 0) | ${t.controlsFlagged} |`,
+      `| In Review with nothing in the Review queue (should be 0) | ${s.reviewWithoutReason?.length ?? 0}${s.reviewWithoutReason?.length ? `: ${s.reviewWithoutReason.join(', ')}` : ''} |`, '',
+      `Target (round 5): 0 leaks, at most 2 of ${t.accepted} cases to Review. Here: ${t.leaks} leaks, ${t.casesToReview} to Review${t.leaks === 0 && t.casesToReview <= 2 ? ' (met)' : ' (not met)'}.`);
+  }
   if (before) {
     const b = before.totals;
     if (s.accepted) {
@@ -477,6 +593,17 @@ function markdown(s, before) {
       for (const f of changed) lines.push(`- ${f.kind}, page ${f.page ?? '?'}: ${byId.get(f.id).status} -> ${f.status}`);
       for (const f of removed) lines.push(`- removed: ${f.kind}, page ${f.page ?? '?'}`);
     }
+  }
+  if (s.controls) {
+    lines.push('', '## Controls flagged', '', 'Values or whole documents that must NOT give a finding. Kinds and pages only.', '',
+      '| Drop | File | Type | Control | Flagged (kind, page) |', '|---|---|---|---|---|',
+      ...s.controls.map((c) => `| ${c.drop} | ${c.file} | ${c.type} | ${c.control} | ${c.flagged.map((f) => `${f.kind} p${f.page ?? '?'}${f.toPerson ? ' (to a person)' : ''}${f.maskedCard ? ' (already masked)' : ''}`).join('; ') || 'none'} |`));
+    const mixed = s.consistency.filter((c) => c.mixed);
+    lines.push('', '## Consistency per document type', '',
+      'Findings per document type and kind: automatic, or sent to a person. **Mixed** = automatic in some files of the type and sent to a person in others.', '',
+      '| Document type | Kind | Automatic (files) | To a person (files) | Mixed |', '|---|---|---|---|---|',
+      ...s.consistency.map((c) => `| ${c.type} | ${c.kind} | ${c.automatic} (${c.filesAutomatic}) | ${c.person} (${c.filesPerson}) | ${c.mixed ? '**mixed**' : '-'} |`),
+      '', mixed.length ? `Mixed: ${mixed.map((c) => `${c.type} / ${c.kind}`).join('; ')}.` : 'Mixed: none.');
   }
   lines.push('', '## Intake', '', '| Drop | Files | Result | Code | Case | Status | Time |', '|---|---|---|---|---|---|---|');
   for (const d of s.drops) {
@@ -506,6 +633,11 @@ function consoleSummary(s, file) {
   say(`  Findings:          ${t.findings}; sent to a person ${t.toPerson}; without a place ${t.withoutPlace}; unread pages ${t.unreadPages}`);
   if (t.stuck) say(`  Stuck:             ${t.stuck} case(s), no change for ${STUCK_MINUTES} minutes (${s.drops.filter((d) => d.stuck).map((d) => `${d.name}: ${d.status}`).join(', ')})`);
   say(`  Intake:            ${t.accepted} taken, ${t.refused} refused, ${t.waiting} waiting`);
+  if (s.controls) {
+    say(`  To Review:         ${t.casesToReview} of ${t.accepted} cases (target: at most 2)`);
+    say(`  Controls flagged:  ${t.controlsFlagged}`);
+    say(`  Mixed (type/kind): ${s.consistency.filter((c) => c.mixed).map((c) => `${c.type} / ${c.kind}`).join('; ') || 'none'}`);
+  }
   say(`Scorecard: ${file}`);
 }
 function context() {
@@ -548,6 +680,28 @@ async function fieldCheckOf(packageId) {
   if (!res.ok) return null;
   const check = await res.json();
   return { state: check.state, outcomes: Object.fromEntries((check.fields ?? []).map((f) => [f.key, f.outcome])) };
+}
+
+/**
+ * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
+ * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
+ */
+async function switchKindsOn(kinds) {
+  const read = async () => {
+    const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
+    if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
+    return (await res.json()).sensitiveDataPolicy;
+  };
+  const policy = await read();
+  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])];
+  const { lockedItemsOn, ...rest } = policy; // the server's to say, never sent (as the Admin screen does)
+  const res = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
+    headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...rest, enabledEntityTypes: enabled }) });
+  if (!res.ok) throw new Error(`switching on ${kinds.join(', ')} answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const on = enabledKinds();
+  const missing = kinds.filter((k) => !on.includes(k));
+  if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
+  say(`Switched on for the round's entity: ${kinds.join(', ')}`);
 }
 
 async function acceptAsProposed(drops) {
@@ -603,9 +757,25 @@ async function acceptAsProposed(drops) {
   return done;
 }
 
+/**
+ * The round runs the jar in backend/securedoc-api/target, and the scorecard names this checkout's commit. A jar built
+ * before the last backend commit would score older code under a newer name (task 0133, 2026-11-30), so the round stops
+ * then. Uncommitted backend changes are not checked.
+ */
+function jarIsCurrent() {
+  const lastBackend = Number(execFileSync('git', ['-C', root, 'log', '-1', '--format=%ct', '--', 'backend', ':!backend/**/*.md'],
+    { encoding: 'utf8' }).trim());
+  const built = Math.floor(statSync(jar).mtimeMs / 1000);
+  if (lastBackend && built < lastBackend) {
+    throw new Error(`the backend jar was built ${new Date(built * 1000).toISOString()}, before the last backend commit `
+      + `(${new Date(lastBackend * 1000).toISOString()}): build it first (cd backend; mvn -Pdev-build -DskipTests package)`);
+  }
+}
+
 /* ---------- the modes ---------- */
 async function round() {
-  for (const f of [jar, join(testPdfs, 'watched-drops-run2'), join(testPdfs, 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+  for (const f of [jar, join(testPdfs, SET.folder), join(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+  jarIsCurrent();
   if (mode === 'review') {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
     try { await fetch(`${base}/actuator/health`); throw new Error('port 8080 is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1)'); } catch (e) { if (e.message.startsWith('port')) throw e; }
@@ -615,7 +785,7 @@ async function round() {
   const roundId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const run = join(workRoot, roundId);
   for (const d of ['storage', 'watched', 'prepared', 'logs', 'tmp', 'export', 'install']) mkdirSync(join(run, d), { recursive: true });
-  say(`Round ${roundId}. Run folder: ${run}`);
+  say(`Round ${roundId} (set ${setName}). Run folder: ${run}`);
   const password = randomUUID().replaceAll('-', '');
   let app; let kept = false;
   startDatabase(password);
@@ -631,6 +801,7 @@ async function round() {
     const end = () => { stopProcess(app.pid); removeDatabase(); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app);
+    if (SET.kindsOn) await switchKindsOn(SET.kindsOn);
     const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13));
     say(`Dropping ${drops.length} folders into the watched folder...`);
     for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.name));
@@ -638,7 +809,7 @@ async function round() {
     await intakeResults(run, drops);
     for (const d of drops) {
       mkdirSync(join(run, 'prepared', d.name), { recursive: true });
-      for (const f of d.files) cpSync([join(testPdfs, f), join(testPdfs, 'long', f)].find((p) => existsSync(p)), join(run, 'prepared', d.name, f));
+      for (const f of d.files) cpSync(originalOf(d.folder, f), join(run, 'prepared', d.name, f));
     }
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
@@ -655,7 +826,7 @@ async function round() {
       write(s2, s);
     }
     if (mode === 'review') {
-      writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0 }));
+      writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName }));
       kept = true;
       say('');
       say('The app stays up for the review: open http://localhost:5173 (start the screen with .\\restart-ui.cmd if it is not running).');
@@ -679,6 +850,8 @@ async function after(scoreIt) {
   }
   if (!existsSync(keptFile)) throw new Error('no round is kept for review (run one with --review first)');
   const kept = JSON.parse(readFileSync(keptFile, 'utf8'));
+  // Task 0133: the kept round is scored with its own set.
+  if (scoreIt && (kept.set ?? 'run2') !== setName) throw new Error(`the kept round used --set ${kept.set ?? 'run2'}: run --after --set ${kept.set ?? 'run2'}`);
   try {
     if (scoreIt) {
       const drops = JSON.parse(readFileSync(join(kept.run, 'drops.json'), 'utf8'));
@@ -696,8 +869,29 @@ async function after(scoreIt) {
   }
 }
 
+/**
+ * Task 0133: --rewrite <run folder> writes a round's scorecards again from its saved score-*.json (no app, no database),
+ * with this version's totals. Used when a scorecard rule is corrected after a round.
+ */
+function rewrite(run) {
+  let before = null;
+  for (const label of ['before-review', 'as-proposed', 'after-review']) {
+    const file = join(run, `score-${label}.json`);
+    if (!existsSync(file)) continue;
+    const s = JSON.parse(readFileSync(file, 'utf8'));
+    const cases = s.drops.filter((d) => d.packageId);
+    const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
+    s.totals.casesToReview = cases.filter(inReview).length;
+    s.reviewWithoutReason = cases.filter((c) => inReview(c) && c.findings.toPerson === 0 && c.fieldCheck?.state !== 'HELD').map((c) => c.name);
+    write(s, label === 'before-review' ? null : before);
+    if (label === 'before-review') before = s;
+  }
+  if (!before) throw new Error(`no score-before-review.json in ${run}`);
+}
+
 try {
-  if (mode === 'round' || mode === 'review') await round();
+  if (args.includes('--rewrite')) rewrite(resolve(option('--rewrite', '')));
+  else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
 } catch (e) {
   console.error(`STOPPED: ${e.message}`);

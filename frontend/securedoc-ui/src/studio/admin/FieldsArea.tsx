@@ -102,7 +102,8 @@ function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply
           title={canRemove ? 'Switched off, never deleted: the values stay.' : 'At least one case field is required.'}>Remove</button>}
         <span className="cf-ad-spacer" />
         <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={onClose}>Cancel</button>
-        <button type="button" className="cf-btn" data-variant="solid" data-size="sm" onClick={apply}>{isNew ? 'Add to list' : 'Apply'}</button>
+        {/* Task 0132 (D4): the button only changes the list in the card; saving is the card's Save changes. */}
+        <button type="button" className="cf-btn" data-variant="solid" data-size="sm" onClick={apply}>{isNew ? 'Add to list' : 'Apply to list'}</button>
       </>}
     >
       <div className="cf-ad-form">
@@ -119,7 +120,8 @@ function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply
             hint={sensitiveAvailable ? 'Kept encrypted, and shown only to people who work on the documents. Names and addresses are sensitive unless you decide otherwise.' : 'Needs the key service, which is not set up here.'} />
           <Toggle label="Takes several values" checked={!!d.multiValue} disabled={locked || d.primary} onChange={(multiValue) => set({ multiValue })} hint="For example two borrowers. Up to 50." />
           <Toggle label="Shown" checked={d.displayable} disabled={d.primary} onChange={(displayable) => set({ displayable })} hint="Can appear on Cases and in the case panel." />
-          <Toggle label="AI fills in" checked={d.extractable} onChange={(extractable) => set({ extractable })} hint="When the AI is on, it may suggest this value from the document for staff to confirm." />
+          {/* Task 0132 (D2): no "AI fills in" switch: nothing reads it yet (AI value suggestions are a V2 item). The stored
+              value is kept and sent back unchanged. */}
           {/* Task 0107: before export, LexaVault checks the documents show this value. A list code is never printed. */}
           <Toggle label="Printed in documents" checked={d.validationType !== 'DROPDOWN' && !d.notPrintedInDocuments} disabled={d.validationType === 'DROPDOWN'}
             onChange={(on) => set({ notPrintedInDocuments: !on })}
@@ -212,7 +214,7 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
       <div className="cf-ad-table-wrap">
         <table className="cf-ad-table">
           <thead>
-            <tr><th scope="col"><span className="cf-sr">Order</span></th><th scope="col" className="cf-ad-col-field">Field</th><th scope="col">Main ID</th><th scope="col">Required</th><th scope="col">Searchable</th><th scope="col">AI fills in</th><th scope="col">Shown</th><th scope="col"><span className="cf-sr">Edit</span></th></tr>
+            <tr><th scope="col"><span className="cf-sr">Order</span></th><th scope="col" className="cf-ad-col-field">Field</th><th scope="col">Main ID</th><th scope="col">Required</th><th scope="col">Searchable</th><th scope="col">Shown</th><th scope="col"><span className="cf-sr">Edit</span></th></tr>
           </thead>
           <tbody>
             {d.map((idf, i) => (
@@ -228,7 +230,6 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
                 <td><input type="radio" name="primary-identifier" aria-label={`Make ${fieldNameInSentence(idf.label)} the main ID`} checked={idf.primary} disabled={idf.multiValue || idf.locked || d.some((x) => x.primary && x.locked)} onChange={() => set(d.map((x, j) => (j === i ? { ...x, primary: true, required: true, displayable: true } : { ...x, primary: false })))} /></td>
                 <td><input type="checkbox" aria-label={`${idf.label}: required`} checked={idf.required} disabled={idf.primary} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)))} /></td>
                 <td><input type="checkbox" aria-label={`${idf.label}: searchable`} checked={idf.searchable} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, searchable: e.target.checked } : x)))} /></td>
-                <td><input type="checkbox" aria-label={`${idf.label}: AI fills in`} checked={idf.extractable} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, extractable: e.target.checked } : x)))} /></td>
                 <td><input type="checkbox" aria-label={`${idf.label}: shown`} checked={idf.displayable} disabled={idf.primary} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, displayable: e.target.checked } : x)))} /></td>
                 <td><button type="button" className="cf-btn" data-size="sm" onClick={() => setEditing(i)}>Edit<span className="sr-only"> {idf.label}</span></button></td>
               </tr>

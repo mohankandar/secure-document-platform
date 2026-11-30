@@ -7,7 +7,7 @@ import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewFo
 import { CAP, caseTitle, errorMessage, useFieldCheck, useHeldFieldChecks, usePackages, useReviewQueue } from './data';
 import FieldCheck from './FieldCheck';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
-import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
+import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, pageCheckLabel, pageCheckWhy, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
 import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, isAlreadyDecided, maskFoundText, nextZoom, fitWidth } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
@@ -285,7 +285,8 @@ export default function Review({ caps }: { caps: string[] }) {
 
       {checkCase && (
         <FieldCheckArea packageId={checkCase} title={titles.get(checkCase) ?? queueTitles.get(checkCase) ?? 'Case'}
-          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()} />
+          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()}
+          canEditFields={caps.includes(CAP.identifiers)} />
       )}
       {selected && held.length > 0 && (
         <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {held.map((id, n) => (
@@ -355,8 +356,8 @@ export default function Review({ caps }: { caps: string[] }) {
               </div>
             )}
 
-            {pageCheck && <p className="cf-page-unreadable"><strong>{secondCheckBanner(selected.secondCheck, selected.pageNumber) ?? UNREAD_PAGE_WORDS.label}</strong></p>}
-            <p className="cf-decision-reason">{selected.entityType === UNREAD_PAGE ? (isFinalCheck(selected.secondCheck) ? finalCheckWhy(selected.secondCheck) : selected.secondCheck ? SECOND_CHECK_WORDS.why : UNREAD_PAGE_WORDS.why) : whyAsked(selected.reason, selected.confidence, queue?.autoRedactThreshold)}</p>
+            {pageCheck && <p className="cf-page-unreadable"><strong>{secondCheckBanner(selected.secondCheck, selected.pageNumber) ?? pageCheckLabel(selected.pageCheck)}</strong></p>}
+            <p className="cf-decision-reason">{selected.entityType === UNREAD_PAGE ? (isFinalCheck(selected.secondCheck) ? finalCheckWhy(selected.secondCheck) : selected.secondCheck ? SECOND_CHECK_WORDS.why : pageCheckWhy(selected.pageCheck)) : whyAsked(selected.reason, selected.confidence, queue?.autoRedactThreshold)}</p>
 
             <dl className="cf-facts">
               <div><dt>Case</dt><dd className="cf-mono">{titles.get(selected.packageId) ?? '—'}</dd></div>
@@ -530,7 +531,7 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
   return (
     <section className="cf-viewer" aria-label={`Page ${item.pageNumber} of ${item.fileName}`}>
       <div className="cf-viewer-bar">
-        <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? UNREAD_PAGE_WORDS.label}` : ''}</span>
+        <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}</span>
         <div className="cf-viewer-tools">
           {draft && <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onDraft(null)}>Clear mark</button>}
           <div className="cf-zoom" role="group" aria-label="Zoom">
@@ -585,8 +586,10 @@ function boxStyle(box: ReviewBoundingBox): React.CSSProperties {
 }
 
 /** Task 0107: the case-field check of one held case, with links to the other held cases. */
-function FieldCheckArea({ packageId, title, others, titles, onDecided }: {
+function FieldCheckArea({ packageId, title, others, titles, onDecided, canEditFields }: {
   packageId: string; title: string; others: string[]; titles: Map<string, string>; onDecided: () => void;
+  /** Task 0132 (D1): may change case fields (Business Admin > Case fields), so the line links there. */
+  canEditFields: boolean;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
   return (
@@ -600,6 +603,13 @@ function FieldCheckArea({ packageId, title, others, titles, onDecided }: {
       {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
       {check && <FieldCheck packageId={packageId} check={check}
         onDecided={() => { void mutate(); onDecided(); }} />}
+      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
+      {check && (
+        <p className="cf-muted cf-small" data-testid="field-check-how-to-stop">
+          {canEditFields ? <>{FIELD_CHECK_WORDS.howToStop.replace(`${FIELD_CHECK_WORDS.businessAdmin}.`, '')}<Link to="/admin/fields">{FIELD_CHECK_WORDS.businessAdmin}</Link>.</>
+            : FIELD_CHECK_WORDS.howToStop}
+        </p>
+      )}
       {others.length > 0 && (
         <p className="cf-muted">Also waiting: {others.map((id, n) => (
           <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{titles.get(id) ?? 'a case'}</Link></span>

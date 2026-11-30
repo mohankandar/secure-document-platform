@@ -83,10 +83,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     + "business\\s+(?:tax\\s+)?id(?:entification)?(?:\\s+number)?|"
                     + "taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
 
-    private static final Pattern BUSINESS_IDENTIFIER_CONTEXT_PATTERN = Pattern.compile(
-            "(?i)\\b(?:contract|member|account|loan|reference|ref\\.?|form|document|invoice|order|"
-                    + "routing|phone|telephone|servicing|confirmation|reservation)\\s*"
-                    + "(?:number|no\\.?|#|id)?\\b");
+    /** Task 0130: the one shared business-label list (was its own, shorter list). */
+    private static final Pattern BUSINESS_IDENTIFIER_CONTEXT_PATTERN =
+            com.securedoc.platform.application.detection.service.BusinessIdentifierLabels.ANYWHERE;
 
     private static final Pattern SCORE_TABLE_HEADER_PATTERN = Pattern.compile(
             "(?is)\\bapplicant\\b.{0,160}\\byour\\s+credit\\s+score\\b");
@@ -142,8 +141,67 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     validateCreditCard(candidate.matchedText());
             case "DATE_OF_BIRTH", "DOB" -> validateDob(candidate.matchedText(), candidate.contextText());
             case "CREDIT_SCORE", "FICO_SCORE" -> validateCreditScore(candidate.matchedText(), candidate.contextText());
+            // Task 0130 (item 4): real checks for these kinds too, so a valid, labelled value can be supported.
+            case "BANK_ROUTING_NUMBER" -> validateRouting(candidate.matchedText(), candidate.contextText());
+            case "DRIVERS_LICENSE_NUMBER" -> OptInPatternDetector.plausibleLicense(
+                    candidate.matchedText().trim().toUpperCase(Locale.ROOT))
+                    ? ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION)
+                    // Another country's or an unusual state format: no opinion, never a reason to drop it.
+                    : ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
             default -> ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
         };
+    }
+
+    /**
+     * Task 0130 (item 4): nine digits with a valid ABA check digit are a routing number. Without one it is not, unless a
+     * routing label owns it (then a misread or a typo is possible and a person looks: no opinion).
+     */
+    private ValidationEvidence validateRouting(String raw, String contextText) {
+        String value = raw.trim();
+        String digits = value.replaceAll("[^0-9]", "");
+        if (!value.matches("[0-9 \\-]+") || digits.length() != 9) {
+            return ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
+        }
+        if (OptInPatternDetector.isAbaValid(digits)) {
+            return ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION);
+        }
+        return OptInPatternDetector.routingLabelBefore(contextText, value)
+                ? ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION)
+                : ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
+    }
+
+    /**
+     * Task 0130 (owner decision 2): the rule readers' own binding of a value to its label, on the value's line. SSN, card,
+     * date of birth and score here; the opt-in kinds in {@link OptInPatternDetector#ownLabelOnLine}.
+     */
+    @Override
+    public boolean ownLabelOnLine(String entityType, String text, int start, int end) {
+        if (entityType == null || text == null || start < 0 || end > text.length() || start >= end) return false;
+        String line = lineBefore(text, start);
+        return switch (entityType.trim().toUpperCase(Locale.ROOT)) {
+            case "SSN" -> SSN_LABEL_ANY.matcher(line).find() && ssnLabelOwns(text, start, end)
+                    && !OTHER_OWNER_LABEL.matcher(line).find();
+            case "CREDIT_CARD_NUMBER" -> (CARD_WORD_ANY.matcher(line).find() || CARD_CONTEXT_PATTERN.matcher(line).find())
+                    && !OTHER_OWNER_LABEL.matcher(line).find();
+            case "DATE_OF_BIRTH" -> BIRTH_LABEL_ANY.matcher(line).find() && birthLabelOwns(text, start, end)
+                    && !otherDateLabelOwns(text, start);
+            case "CREDIT_SCORE" -> SCORE_LABEL_ANY.matcher(line).find();
+            default -> optInPatterns.ownLabelOnLine(entityType.trim().toUpperCase(Locale.ROOT), text, start, end);
+        };
+    }
+
+    /**
+     * Task 0130 (D7, item 3): numbers the SSA never issues, and the two best-known never-valid ones (the card-sample
+     * 123-45-6789 and the 1938 wallet insert 078-05-1120). Areas 900-999 are not on this list (owner 2026-11-30): an
+     * ITIN uses them and is treated as an SSN, so a 9xx value follows the normal SSN rules.
+     */
+    static boolean neverIssuedSsn(String digits) {
+        if (digits.length() != 9) return false;
+        String area = digits.substring(0, 3);
+        String group = digits.substring(3, 5);
+        String serial = digits.substring(5);
+        return area.equals("000") || area.equals("666") || group.equals("00") || serial.equals("0000")
+                || digits.equals("123456789") || digits.equals("078051120");
     }
 
     private ValidationEvidence validateSsn(String raw, String contextText) {
@@ -168,8 +226,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         // SSN in the document, not whether SSA could historically have issued it. Synthetic/test
         // values intentionally use non-assignable ranges (for example 987-xx-xxxx) and still need
         // protection when explicitly labeled as Social Security Numbers.
-        return hasExplicitSsnContext(contextText)
-                ? ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION)
+        if (hasExplicitSsnContext(contextText)) {
+            return ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION);
+        }
+        // Task 0130 (D7): without an SSN label, a number no SSN can be ("Form Reference 123-45-6789") is not one.
+        return neverIssuedSsn(digits)
+                ? ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION)
                 : ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
     }
 
@@ -345,13 +407,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     /** Nine digits together, an SSN only next to its label. */
     private static final Pattern NINE_DIGITS = Pattern.compile("(?<![\\w-])(\\d{9})(?![\\w-])");
 
-    /** Business labels that own the value right after them on the line ("Reference no. 123-45-6789"). */
-    private static final Pattern OTHER_OWNER_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:contract|member|account|acct|loan|reference|ref|form|document|invoice|order|"
-                    + "routing|phone|telephone|fax|tel|servicing|confirmation|reservation|policy|claim|case|"
-                    + "tracking|serial|ticket|employee|student|patient|itin|ein|tin|tax\\s+id|docket|file|batch|part|"
-                    + "lot|item|sku|model|plate|licen[cs]e|permit)"
-                    + "\\.?\\s*(?:number|no\\.?|#|id|num)?[\\s:#.]*$");
+    /**
+     * Business labels that own the value right after them on the line ("Reference no. 123-45-6789"). Task 0130: the
+     * one shared list, same words and shape as before.
+     */
+    private static final Pattern OTHER_OWNER_LABEL =
+            com.securedoc.platform.application.detection.service.BusinessIdentifierLabels.OWNS_NEXT;
 
     /** Words that make a date something other than a birth date when they are its label. */
     private static final Pattern NON_BIRTH_DATE_WORDS = Pattern.compile(
@@ -488,6 +549,13 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (labelled) {
                 confidence = issuable ? 0.95 : 0.75;
             } else if (!issuable || !separated) {
+                continue;
+            } else if (otherOwner && neverIssuedSsn(digits)
+                    && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
+                // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns a number no SSN can be and no
+                // SSN wording is on its line, so it is that reference, not an SSN (was 0.70, for a person). An
+                // issued-range value under a business label still goes to a person (owner 2026-11-30, option B), as
+                // does one with SSN wording on its line ("Reference number 412-55-7531 (SSN on file)").
                 continue;
             } else if (otherOwner || spacesOnly) {
                 // "123 45 6789" without a label is often a reference written with spaces; a person decides.
@@ -690,7 +758,10 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                 confidence = 0.95;
             } else if (luhn && issuer) {
                 confidence = otherOwner ? 0.75 : COVER;
-            } else if (!luhn && issuer && cardWords && (digits.length() == 15 || digits.length() == 16)) {
+            } else if (!luhn && issuer && cardWords && !otherOwner && (digits.length() == 15 || digits.length() == 16)) {
+                // Task 0130 (D7): a damaged card needs no business label owning it ("Servicing Reference 6011...", which
+                // fails the check digit, is that reference). A check-digit-valid number keeps 0.75: it may be a card
+                // number a statement calls "Account number", and dropping it would leak it.
                 confidence = DAMAGED;
             } else {
                 continue;

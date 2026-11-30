@@ -25,12 +25,16 @@
     together hold every tenant capability. The retired ADMIN name is refused with 403. The Playwright
     UI review workflow uses the browser default role separately.
 
+.PARAMETER BaseUrl
+    Optional. The app's base URL; when given it wins over SECUREDOC_BACKEND_URL (task 0136: the
+    policy helpers always pass it).
+
 .OUTPUTS
     Parsed response object from Invoke-RestMethod.
 
 .NOTES
     Environment variables (with defaults):
-      SECUREDOC_BACKEND_URL = http://localhost:8080
+      SECUREDOC_BACKEND_URL = http://localhost:8080 (ignored when -BaseUrl is given)
       SECUREDOC_TENANT_ID   = 30216241-b724-5a3a-aef3-3034fd546d17
       SECUREDOC_ACTOR_ID    = 00000000-0000-0000-0000-000000000099
 #>
@@ -39,13 +43,14 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('GET', 'POST', 'PUT', 'DELETE')][string] $Method,
     [Parameter(Mandatory = $true)][string] $Path,
     [object] $Body,
-    [string] $Roles = 'DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEWER,TENANT_IT_ADMIN,PLATFORM_OPERATIONS_ADMIN'
+    [string] $Roles = 'DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEWER,TENANT_IT_ADMIN,PLATFORM_OPERATIONS_ADMIN',
+    [string] $BaseUrl
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$backend  = if ($env:SECUREDOC_BACKEND_URL) { $env:SECUREDOC_BACKEND_URL.TrimEnd('/') } else { 'http://localhost:8080' }
+$backend  = if ($BaseUrl) { $BaseUrl.TrimEnd('/') } elseif ($env:SECUREDOC_BACKEND_URL) { $env:SECUREDOC_BACKEND_URL.TrimEnd('/') } else { 'http://localhost:8080' }
 $tenantId = if ($env:SECUREDOC_TENANT_ID)   { $env:SECUREDOC_TENANT_ID }   else { '30216241-b724-5a3a-aef3-3034fd546d17' }
 $actorId  = if ($env:SECUREDOC_ACTOR_ID)    { $env:SECUREDOC_ACTOR_ID }    else { '00000000-0000-0000-0000-000000000099' }
 

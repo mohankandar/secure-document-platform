@@ -47,8 +47,8 @@ if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\targe
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Jar not found: $JarPath" }
 
 $Container = 'lexavault-0017-pg'
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
+. (Join-Path $helpers 'TestTargetGuard.ps1')   # task 0136: the one protected-container list
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Invoke-ComplianceReportCheck'
 
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'

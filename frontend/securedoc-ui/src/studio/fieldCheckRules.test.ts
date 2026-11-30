@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  changedValues, fieldCheckHeading, fieldHint, firstPlace, foundLine, matchPlaces, nextStepLine, outcomeLabel, pageCaption,
+  FIELD_CHECK_WORDS, changedValues, fieldCheckHeading, fieldCheckWaitingHeading, fieldHint, firstPlace, foundLine, matchPlaces, nextStepLine, outcomeLabel, pageCaption,
   type FieldCheckField,
 } from './fieldCheckRules.ts';
 
@@ -19,6 +19,24 @@ test('the heading counts the fields that need a person', () => {
   assert.equal(fieldCheckHeading([field({ outcome: 'LOOKS_ALIKE' }), field({ outcome: 'NOT_FOUND' })]),
     "2 case fields don't match the documents");
   assert.equal(fieldCheckHeading([field({})]), 'Every case field matches the documents');
+});
+
+test('task 0132 D1: the case panel names the fields that need a person, never a value', () => {
+  assert.equal(fieldCheckWaitingHeading([field({ label: 'Contract Number', outcome: 'NOT_FOUND' }), field({ label: 'Member Number' })]),
+    "Contract number doesn't match the documents");
+  assert.equal(fieldCheckWaitingHeading([field({ label: 'Contract Number', outcome: 'NOT_FOUND' }), field({ label: 'Member Number', outcome: 'LOOKS_ALIKE' })]),
+    "Contract number and member number don't match the documents");
+  assert.equal(fieldCheckWaitingHeading([field({ label: 'SSN on file', outcome: 'NOT_FOUND' })]), "SSN on file doesn't match the documents");
+  assert.equal(fieldCheckWaitingHeading(['A', 'B', 'C'].map((label) => field({ label, outcome: 'NOT_FOUND' }))),
+    "3 case fields don't match the documents");
+  assert.equal(fieldCheckWaitingHeading([field({})]), 'A case field check waits for a person');
+  const heading = fieldCheckWaitingHeading([field({ label: 'Contract Number', outcome: 'LOOKS_ALIKE', entered: '779001127116', found: '779001127161' })]);
+  assert.ok(!/\d/.test(heading), heading);
+});
+
+test("task 0132 D1: the field check says how to stop checking a field (the owner's words)", () => {
+  assert.equal(FIELD_CHECK_WORDS.howToStop, "To stop checking a field, turn off 'Printed in documents' for it in Business Admin.");
+  assert.equal(FIELD_CHECK_WORDS.rowStage, 'Field check');
 });
 
 test('each outcome has its own pill', () => {

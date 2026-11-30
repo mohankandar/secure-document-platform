@@ -4,21 +4,21 @@ Source of truth: `RedactionCatalog` and `RegulationPack` (tasks 0062 and 0069). 
 
 | Kind | Found by | Check | Off or on for a new entity |
 |---|---|---|---|
-| Social Security Number | AI and pattern, with an SSN label | A number never issued (000, 666, 9NN, group 00, serial 0000) gets less confidence, so a person looks at it | On |
+| Social Security Number | AI and pattern; with an SSN label, or by its shape in the issued ranges | A number never issued (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120): with an SSN label it is still found, with less confidence, so a person looks at it; without one it is not an SSN. Area 9NN is not on that list (owner 30 Nov: an ITIN is treated as an SSN); an unlabelled 9NN value the AI finds goes to a person. A never-issued value a business label owns ("Form Reference 123-45-6789") with no SSN wording on its line is not an SSN (task 0130); an issued-range value under a business label goes to a person (owner 30 Nov) | On |
 | Date of birth | AI and pattern, with a birth label | A real date | On |
-| Credit card number | AI and pattern, with a card label | Luhn check digit | Always on (locked) |
+| Credit card number | AI and pattern; with a card label, or by its shape (issuer digits and check digit) | Luhn check digit; a number that fails it and that no card label names is not a card (task 0130) | Always on (locked) |
 | Credit score | AI and pattern, with a score label | 300 to 850 | On |
-| Bank routing number | Pattern: Routing, ABA, RTN, or a check's bottom line | ABA checksum | Off |
+| Bank routing number | AI and pattern: Routing, ABA, RTN, or a check's bottom line | ABA checksum; a number that fails it is not a routing number unless its routing label owns it (then a person looks) | Off |
 | Bank account number | Pattern: Account, Acct, A/C, or a check's bottom line | 4 to 17 digits; none exists | Off |
 | ITIN | Pattern: ITIN label | 9NN and the issued groups | Off |
 | EIN | Pattern: EIN, FEIN, tax ID label | Issued prefixes | Off |
-| Driver's license number | Pattern: driver's license, DL, DL# label | Common US state formats, below | Off |
+| Driver's license number | AI and pattern: driver's license, DL, DL# label | Common US state formats, below | Off |
 | Passport number | Pattern: Passport label | Up to 2 letters and 6 to 9 digits | Off |
 | Card security code, PIN | Pattern: their label | 3 or 4 digits; 4 to 6 digits | Always on (locked) |
 
-A number without its label is not found by a pattern.
+Since task 0103 the AI reads every page for every enabled kind, and the patterns also find SSNs, cards, dates of birth and some opt-in kinds by their shape; a value found only by the AI goes to a person, unless its own label stands before it on its line and its kind's check supports it (task 0130). A value equal to one of the case's own field values (not marked Sensitive) is never an account, routing, licence, passport or SSN finding (task 0130).
 
-**Driver's license formats** (dashes ignored): 5 to 14 digits; a letter and 4 to 14 digits; two letters and 4 to 7 digits; two letters, 6 digits and a letter (ID); three letters and 6 digits (ND); 3 digits, two letters, 4 digits (IA); 2 digits, three letters, 5 digits (NH); 7 digits and a letter (VT). Not covered: formats that mix letters and digits freely (for example Washington), and other countries.
+**Driver's license formats** (checked on the value without its dashes; a dashed value whose three parts make a real calendar date, month-day-year, year-month-day or day-month-year, is a date and not a licence, so Indiana's NNNN-NN-NNNN is a licence, task 0130): 5 to 14 digits; a letter and 4 to 14 digits; two letters and 4 to 7 digits; two letters, 6 digits and a letter (ID); three letters and 6 digits (ND); 3 digits, two letters, 4 digits (IA); 2 digits, three letters, 5 digits (NH); 7 digits and a letter (VT). Not covered: formats that mix letters and digits freely (for example Washington), and other countries.
 
 | Pack | Kinds |
 |---|---|

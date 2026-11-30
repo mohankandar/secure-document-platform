@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
 final class OcrSensitiveFieldSafetyPolicy {
 
     private static final String DETECTOR_NAME = "ocr-sensitive-field-guard";
-    private static final String DETECTOR_VERSION = "1.4.0";
+    private static final String DETECTOR_VERSION = "1.5.0";
     private static final double LOCATED_SCORE_CONFIDENCE = 0.94;
     private static final double REVIEW_SIGNAL_CONFIDENCE = 0.50;
 
@@ -79,6 +79,15 @@ final class OcrSensitiveFieldSafetyPolicy {
                 continue;
             }
 
+            // Task 0131: a value bound to its own label on its row (any separator or none, table cells, a card's
+            // label column, the ID-card layout) is a located finding with the label evidence typed text has.
+            for (DetectedEntity bound : OcrLabelBinding.find(page, enabledTypes, today())) {
+                if (!hasNewCoverage(located, parseType(bound.entityType()), page.pageNumber(), bound.startOffset(),
+                        bound.endOffset())) {
+                    located.add(bound);
+                }
+            }
+
             Set<EntityType> unresolvedBlankLabels = new LinkedHashSet<>();
             // Task 0105: where each unresolved label stands, so its field area can be covered.
             java.util.Map<EntityType, int[]> labelPlaces = new java.util.EnumMap<>(EntityType.class);
@@ -119,7 +128,8 @@ final class OcrSensitiveFieldSafetyPolicy {
                 }
 
                 int valueStart = matcher.start(3);
-                int valueEnd = matcher.end(3);
+                // Task 0131 (D8): the value is the first words after the label, not the rest of the row.
+                int valueEnd = valueStart + valueLength(rawValue);
                 if (isAlreadyMaskedOcrArtifact(page, rawValue, valueStart, valueEnd, type)) {
                     // A pre-masked/redacted source value is already safe. OCR commonly renders a
                     // solid black rectangle as '|', '_' or a very low-confidence short token.
@@ -179,8 +189,9 @@ final class OcrSensitiveFieldSafetyPolicy {
                     }
                     unresolvedBlankLabels.remove(EntityType.CREDIT_SCORE);
                 } else if (spatial.requiresReview()) {
-                    reviewSignals.add(new ReviewSignal(
-                            EntityType.CREDIT_SCORE, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE));
+                    // Task 0131 (D8): at the unsure value's own place, so its box covers the value, not the row.
+                    reviewSignals.add(new ReviewSignal(EntityType.CREDIT_SCORE, page.pageNumber(),
+                            REVIEW_SIGNAL_CONFIDENCE, spatial.valueStart(), spatial.valueEnd(), -1, -1));
                     unresolvedBlankLabels.remove(EntityType.CREDIT_SCORE);
                 }
             }
@@ -238,6 +249,8 @@ final class OcrSensitiveFieldSafetyPolicy {
         boolean strongLabelSeen = false;
         boolean candidateSeen = false;
         boolean unresolvedCandidate = false;
+        int unsureStart = -1;
+        int unsureEnd = -1;
 
         for (int i = 0; i < tokens.size() - 1; i++) {
             OcrToken credit = tokens.get(i);
@@ -273,7 +286,7 @@ final class OcrSensitiveFieldSafetyPolicy {
                                         candidate.startOffset() + digits.end(),
                                         LOCATED_SCORE_CONFIDENCE,
                                         DETECTOR_NAME, DETECTOR_VERSION),
-                                true, true, false);
+                                true, true, false, -1, -1);
                     }
                 }
             }
@@ -285,10 +298,15 @@ final class OcrSensitiveFieldSafetyPolicy {
             // OCR ambiguity such as 76B / 7B8 / an out-of-range 3-digit token.
             if (looksLikeAmbiguousCreditScoreValue(candidate)) {
                 unresolvedCandidate = true;
+                if (unsureStart < 0) {
+                    unsureStart = candidate.startOffset();
+                    unsureEnd = candidate.endOffset();
+                }
             }
         }
 
-        return new SpatialScoreResult(null, strongLabelSeen, candidateSeen, unresolvedCandidate);
+        return new SpatialScoreResult(null, strongLabelSeen, candidateSeen, unresolvedCandidate, unsureStart,
+                unsureEnd);
     }
 
     private boolean looksLikeAmbiguousCreditScoreValue(OcrToken candidate) {
@@ -611,10 +629,38 @@ final class OcrSensitiveFieldSafetyPolicy {
     private record SpatialScoreResult(DetectedEntity locatedEntity,
                                       boolean strongLabelSeen,
                                       boolean candidateSeen,
-                                      boolean requiresReview) {
+                                      boolean requiresReview,
+                                      int valueStart,
+                                      int valueEnd) {
         static SpatialScoreResult none() {
-            return new SpatialScoreResult(null, false, false, false);
+            return new SpatialScoreResult(null, false, false, false, -1, -1);
         }
+    }
+
+    private static final Pattern WORD = Pattern.compile("\\S+");
+
+    /**
+     * Task 0131 (D8): how much of the text after a label is the value: its first word and the words right after it that
+     * carry digits or a mask ("123 45 6789", "XXXX 1005"); never the rest of the row.
+     */
+    static int valueLength(String rawValue) {
+        Matcher word = WORD.matcher(rawValue);
+        int end = 0;
+        int words = 0;
+        while (word.find()) {
+            boolean valueLike = word.group().chars()
+                    .anyMatch(c -> Character.isDigit(c) || c == 'X' || c == 'x' || c == '*');
+            if (words > 0 && (!valueLike || word.start() - end > 1)) break;
+            end = word.end();
+            words++;
+            if (!valueLike) break;
+        }
+        return end == 0 ? rawValue.length() : end;
+    }
+
+    /** Today, for the date checks of the label binding. */
+    private static java.time.LocalDate today() {
+        return java.time.LocalDate.now(java.time.ZoneOffset.UTC);
     }
 
     /**

@@ -986,7 +986,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.VisionModelPort visionModelPort,
             com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
             ProcessingLockPort processingLockPort,
-            com.securedoc.platform.application.port.out.TransactionPort transactionPort) {
+            com.securedoc.platform.application.port.out.TransactionPort transactionPort,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -998,7 +999,16 @@ public class ApplicationServiceConfig {
                 // Task 0065.
                 .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
                         artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
-                        transactionPort));
+                        transactionPort))
+                // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
+                .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
+                        .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
+                        .map(record -> caseFields.get(record, tenantId).values().stream()
+                                .filter(value -> !value.sensitive())
+                                .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
+                                .filter(java.util.Objects::nonNull)
+                                .toList())
+                        .orElse(java.util.List.of()));
     }
 
     /**

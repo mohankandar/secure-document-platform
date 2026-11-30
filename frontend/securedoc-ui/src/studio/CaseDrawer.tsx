@@ -10,7 +10,9 @@ import {
   CAP, LIFECYCLE, SOURCE_LABEL, caseActions, caseTitle, formatBytes, humanize, isReprocessing,
   errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseBatches, useCaseExport, useDerivedDeliveries, usePackage,
   useIdentifierDefinitions, usePackageLifecycle, useTechnicalException, type CaseAction, type CaseActionKind, type StageKey,
+  useFieldCheck, useHeldFieldChecks,
 } from './data';
+import { FIELD_CHECK_WORDS, fieldCheckWaitingHeading } from './fieldCheckRules';
 import { valueName } from './identity';
 import {
   CASE_EXPORT_WORDS, DESTINATION_CODE_LABEL, destinationCodeOf, exportStateOf, internalReasonOf, exportStatusLabel, isExporting, jobForState, pausedBody, pausedHeading, refusedHeading,
@@ -64,7 +66,15 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
   const title = pkg ? caseTitle(pkg.businessIdentifiers) : null;
   const reprocessing = pkg ? isReprocessing(pkg.status, life) : false;
   const stage: StageKey | null = pkg ? (exporting ? 'delivered' : reprocessing ? 'redacting' : stageOf(pkg.status)) : null;
-  const actions = pkg ? caseActions(pkg.status, caps, life, reprocessing, openFindings.length)
+  // Task 0132 (D1): a case whose case field check waits for a person says so, with a button to that check in Review.
+  const canReview = caps.includes(CAP.review);
+  const { data: heldChecks } = useHeldFieldChecks(canReview);
+  const fieldCheckHeld = Boolean(pkg && canReview && (pkg.status === 'PENDING_REVIEW' || pkg.status === 'IN_REVIEW') && heldChecks?.includes(packageId));
+  const { data: fieldCheck } = useFieldCheck(fieldCheckHeld ? packageId : undefined);
+  const fieldCheckLine = fieldCheckHeld ? fieldCheckWaitingHeading(fieldCheck?.fields ?? []) : null;
+  const openCheck: CaseAction = { kind: 'review', label: FIELD_CHECK_WORDS.openCheck, primary: true };
+  const actions = pkg ? [...caseActions(pkg.status, caps, life, reprocessing, openFindings.length),
+    ...(fieldCheckHeld && openFindings.length === 0 ? [openCheck] : [])]
     .filter(action => action.kind !== 'manual-fallback' || manualEligibility.data?.eligible === true) : [];
   // Task 0048: which processing step the case is at (Text, Find, Review, Redact, Exporting), in words.
   const step = pkg ? processingStepOf(pkg.status, pkg.documents.map(d => d.status), exporting,
@@ -107,6 +117,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
             caps={caps}
             packageId={packageId}
             openFindings={openFindings.length}
+            fieldCheckLine={fieldCheckLine}
             actions={actions}
             busy={runner.busy}
             confirming={confirming}
@@ -211,9 +222,11 @@ function Timeline({ stage, status, exporting }: { stage: StageKey; status: strin
   );
 }
 
-function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, packageId, openFindings, actions, busy, confirming, onAction, onConfirm, onCancel }: {
+function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, packageId, openFindings, fieldCheckLine, actions, busy, confirming, onAction, onConfirm, onCancel }: {
   pkg: PackageDetail; life: PackageLifecycleSummary | undefined; technical: TechnicalExceptionDetail | undefined;
   stage: StageKey; status: string; reprocessing: boolean; caps: string[]; packageId: string; openFindings: number;
+  /** Task 0132 (D1): the waiting case field check in words ("Contract number doesn't match the documents"), or null. */
+  fieldCheckLine: string | null;
   actions: CaseAction[]; busy: CaseActionKind | null; confirming: CaseActionKind | null;
   onAction: (a: CaseAction) => void; onConfirm: () => void; onCancel: () => void;
 }) {
@@ -222,9 +235,14 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
   const actionable = actions.some((a) => a.primary);
   const tone: 'mark' | 'neutral' | 'danger' | 'ok' = stage === 'stopped' ? 'danger' : stage === 'delivered' ? 'ok' : actionable ? 'mark' : 'neutral';
   const settled = stage === 'delivered' || status === 'REJECTED';
-  const heading = status === 'REJECTED' && isRejectionCode(pkg.rejectionCode) ? `Rejected: ${rejectionName(pkg.rejectionCode!).toLowerCase()}` : headingFor(stage, status, openFindings, actionable, reprocessing, life);
+  const checkOnly = fieldCheckLine !== null && openFindings === 0;
+  const heading = status === 'REJECTED' && isRejectionCode(pkg.rejectionCode) ? `Rejected: ${rejectionName(pkg.rejectionCode!).toLowerCase()}`
+    : checkOnly ? fieldCheckLine : headingFor(stage, status, openFindings, actionable, reprocessing, life);
   const waitingOn = !actionable ? waitingCopy(stage, status, caps) : null;
-  const body = bodyFor(status, info.detail, life, technical) + (waitingOn ? ` ${waitingOn}` : '');
+  // With findings open as well, the check comes after them (Review shows the findings first).
+  const afterFindings = fieldCheckLine && !checkOnly
+    ? ` ${FIELD_CHECK_WORDS.panelAfterFindings} ${/^[A-Z][a-z]/.test(fieldCheckLine) ? fieldCheckLine.charAt(0).toLowerCase() + fieldCheckLine.slice(1) : fieldCheckLine}.` : '';
+  const body = checkOnly ? FIELD_CHECK_WORDS.panelBody : bodyFor(status, info.detail, life, technical) + (waitingOn ? ` ${waitingOn}` : '') + afterFindings;
   const confirmCopy = confirming ? CONFIRM_COPY[confirming] : null;
   const title = caseTitle(pkg.businessIdentifiers);
   const primaryField = pkg.businessIdentifiers.find((i) => i.primary) ?? pkg.businessIdentifiers[0];

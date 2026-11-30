@@ -2,6 +2,17 @@
 
 > **Task 0117 (owner 2026-11-28):** the seven `Run-OperationalContinuityTest*.ps1` runners and their Playwright specs (`frontend/securedoc-ui/e2e/operational-continuity`) were removed with the old screens they drove. The `helpers/` stay (`test-tools/compliance-report` uses them). What the runners checked is listed in `docs/work/0117-report.md`; the rest of this page is kept as history.
 
+## Safe targets only (task 0136, owner C5)
+
+The helpers never act on the owner's real data by default:
+
+- **Database helpers** (`Invoke-TestDbQuery`, `Remove-TestPackage`, `Expire-PackageLease`, `Get-PackageProcessingLease`, `Wait-ForPackageState`, and `Get-LvConfig` in `Common-Config`) have **no default container**. Give a throwaway PostgreSQL container with `-Container <name>` (`-DbContainer` for `Get-LvConfig`) or `SECUREDOC_DB_CONTAINER`; with neither, they stop before any SQL runs.
+- The protected containers `securedoc-postgres`, `sdv-postgres`, `sdv-vault`, `lexa-keycloak` and `lexa-keycloak-db` are always refused (any letter case). The list and the checks are in `helpers/TestTargetGuard.ps1`, which `test-tools/compliance-report` uses too.
+- **`Set-TestReviewPolicy.ps1` and `Restore-TestReviewPolicy.ps1`** require `-BaseUrl` (the throwaway app, for example `http://localhost:18017`). There is no default and `SECUREDOC_BACKEND_URL` is not used for them, so they never change the owner's own app by mistake.
+- Proof: `powershell -NoProfile -ExecutionPolicy Bypass -File test-tools\lexavault-acceptance\Test-HelperGuards.ps1` (stubs `docker` and the HTTP calls; touches nothing real).
+
+Where the history below says `securedoc-postgres` or the default `http://localhost:8080`, that is how it was before 0136.
+
 Reusable, Kiro-free tooling for LexaVault operational-continuity acceptance testing.
 
 Currently implements **Operational Continuity Acceptance Test 1**:
@@ -19,7 +30,7 @@ package's *lease timestamp* into the past so the genuine recovery scheduler recl
 
 Start these before running (the harness manages only the backend jar):
 
-1. **PostgreSQL** container running (default name `securedoc-postgres`, port 5432).
+1. **PostgreSQL**: a throwaway container, named with `SECUREDOC_DB_CONTAINER` (no default since 0136; the protected containers are refused).
 2. **Ollama** running with the local model (e.g. `qwen3.5:4b`) — the backend preloads it on start.
 3. **Frontend dev server**: `cd frontend/securedoc-ui; npm run dev` → http://localhost:5173
 4. **Backend jar built**: `backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar`
@@ -64,7 +75,7 @@ Exit codes: `0` = PASS, `1` = FAIL, `3` = BLOCKED.
 ### Prerequisites, config, and identifiers are centralized
 
 - `helpers/Common-Config.ps1` resolves all endpoints/paths (`Get-LvConfig`), validates prerequisites
-  (`Test-LvPrerequisites`: PowerShell 5.1, Docker + `securedoc-postgres`, frontend :5173, backend
+  (`Test-LvPrerequisites`: PowerShell 5.1, Docker + the throwaway container, frontend :5173, backend
   :8080, Ollama :11434, Java 21, Tesseract from env with local fallback, jar + fixture present), and
   produces API-valid intake identifiers (`New-LvTestIdentifiers`) without rediscovering them from the
   DB — contract_number 12 digits, member_number 11 digits, service_entity in `000..005`.
@@ -84,7 +95,7 @@ All have local/demo defaults; override only if your environment differs.
 | `SECUREDOC_FRONTEND_URL` | `http://localhost:5173` |
 | `SECUREDOC_TENANT_ID` | `30216241-b724-5a3a-aef3-3034fd546d17` |
 | `SECUREDOC_ACTOR_ID` | `00000000-0000-0000-0000-000000000099` |
-| `SECUREDOC_DB_CONTAINER` | `securedoc-postgres` |
+| `SECUREDOC_DB_CONTAINER` | none: required, a throwaway container (task 0136) |
 | `SECUREDOC_DB_NAME` | `securedoc` |
 | `SECUREDOC_DB_USER` | `securedoc` |
 | `SECUREDOC_OCR_TESSERACT_PATH` | (optional) tesseract.exe path for the backend |
@@ -111,8 +122,9 @@ test-tools/lexavault-acceptance/
     Wait-ForPackageState.ps1             # poll until status/attempt_count reached (fail-fast timeout)
     Invoke-TestApi.ps1                   # REST wrapper with LOCAL identity headers
     Send-TestDocument.ps1                # PS 5.1-safe multipart PDF upload (HttpClient)
-    Set-TestReviewPolicy.ps1             # capture original policy + set ReviewMode
-    Restore-TestReviewPolicy.ps1         # restore captured policy (called in finally)
+    Set-TestReviewPolicy.ps1             # capture original policy + set ReviewMode (-BaseUrl required)
+    Restore-TestReviewPolicy.ps1         # restore captured policy (called in finally; -BaseUrl required)
+    TestTargetGuard.ps1                  # task 0136: no default container, protected names refused, -BaseUrl required
     Expire-PackageLease.ps1              # expire ONE package's lease timestamps (never attempt_count)
     Remove-TestPackage.ps1               # FK-safe delete of ONE disposable package (transactional)
 

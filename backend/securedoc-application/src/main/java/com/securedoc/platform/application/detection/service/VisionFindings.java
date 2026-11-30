@@ -17,7 +17,11 @@ import com.securedoc.platform.domain.finding.FindingPlacement.Reader;
 import com.securedoc.platform.domain.vision.PageRoute;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+
 import java.io.DataInputStream;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -46,6 +50,10 @@ public final class VisionFindings {
     private static final double OTHER_KIND_IOU = 0.5;
     /** A box far larger than the other is not the same place: it stays a finding of its own, for a person. */
     private static final double MAX_AREA_RATIO = 10;
+    /** Task 0131: the share of the smaller box inside the larger for the same value on one row. */
+    private static final double SAME_VALUE_INSIDE = 0.8;
+    /** Task 0131: a box at most this many times the other's height is on the same row. */
+    private static final double SAME_ROW_HEIGHTS = 3;
 
     private VisionFindings() {
     }
@@ -65,13 +73,30 @@ public final class VisionFindings {
 
     /** The page's vision findings, of the kinds the entity redacts; a page that needs a person says so. */
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy) {
+        return of(result, policy, null, false, LocalDate.now(ZoneOffset.UTC));
+    }
+
+    /**
+     * As {@link #of(VisionPageResult, TenantRedactionPolicy)}, with what the page's text shows inside each box (task 0131,
+     * owner decisions 2 and 4): an item whose box holds a masked value (D3) or, read clearly, no value of its kind (D10's
+     * bank numbers on a licence) is dropped; a value of its kind in its own labelled field on the row has the label
+     * evidence ({@link OcrLabelBinding#LABEL_BOUND_CONFIDENCE}); anything else keeps {@link #VISION_CONFIDENCE}. Without
+     * the page's text, or with no words in the box (handwriting, a poor scan), the item stays as the model gave it.
+     *
+     * @param page        the page's text with word places; null: none
+     * @param handwriting the page has handwriting: a box OCR reads as words is never dropped
+     */
+    static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
+                              LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
             EntityType type = type(item.kind(), policy.enabledEntityTypes());
             if (type == null) continue;
             BoundingBox box = widened(item.box());
+            Double confidence = evidence(type, box, page, handwriting, today);
+            if (confidence == null) continue;
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
-                    VISION_CONFIDENCE, item.checkLine() ? new DetectorSource("check-line", "1")
+                    confidence, item.checkLine() ? new DetectorSource("check-line", "1")
                     : new DetectorSource("vision", result.model().version()),
                     FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
                     modelBox(box, item.checkLine())));
@@ -83,6 +108,62 @@ public final class VisionFindings {
         }
         return found;
     }
+
+    /**
+     * Task 0131: the box holds, read clearly, no value of the kind, or a masked one (the final check's reading of a
+     * finished page). Words read unclearly, or none: false. Never a date exception (the page may be handwritten).
+     */
+    public static boolean holdsNoValue(EntityType type, BoundingBox box, PageText page, LocalDate today) {
+        return page != null && evidence(type, widened(box), page, true, today) == null;
+    }
+
+    /** Read words below this mean confidence are not clear enough to say a box holds no value. */
+    static final double CLEAR_WORDS = 0.6;
+
+    /** The item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). */
+    private static Double evidence(EntityType type, BoundingBox box, PageText page, boolean handwriting,
+                                   LocalDate today) {
+        if (page == null) return VISION_CONFIDENCE;
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0) return VISION_CONFIDENCE;
+        ValueShapes.Shape shape = ValueShapes.of(type, inside.text(), today);
+        if (shape == null) return VISION_CONFIDENCE;
+        return switch (shape) {
+            case MASKED -> null;
+            // Words read clearly are no handwriting in the box, whatever the page's route says (on scans every page
+            // is routed HANDWRITING for its noise). A date is a clear reading of another kind even where OCR is unsure of
+            // its words, but not on a page with handwriting, where a handwritten number can be misread as one.
+            case NONE -> inside.confidence() >= CLEAR_WORDS || (!handwriting && ValueShapes.date(inside.text()) != null)
+                    ? null : VISION_CONFIDENCE;
+            // Owner decision 2: a value in its own labelled field; DAMAGED: OCR misread a digit of it (owner asked).
+            case VALID, DAMAGED -> OcrLabelBinding.labelLeftOf(page, type, box)
+                    ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE;
+        };
+    }
+
+    /**
+     * Task 0131 (D10): whether a Social Security number may be on the page: an SSN or Social Security label in its
+     * text, or an SSN-shaped number no finding covers. Without the page's text: yes (fail closed).
+     */
+    static boolean ssnPlausible(PageText page, List<Candidate> found) {
+        if (page == null) return true;
+        String text = page.text();
+        if (SSN_LABEL.matcher(text).find()) return true;
+        java.util.regex.Matcher shape = SSN_SHAPE.matcher(text);
+        while (shape.find()) {
+            int start = shape.start();
+            int end = shape.end();
+            boolean covered = found.stream().anyMatch(c -> c.location().pageNumber() == page.pageNumber()
+                    && c.location().startOffset() < end && start < c.location().endOffset());
+            if (!covered) return true;
+        }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern SSN_LABEL = java.util.regex.Pattern.compile(
+            "(?i)\\b(?:ssn|s\\.s\\.n|ss#|social\\W{0,3}security|soc\\.?\\s*sec)\\b");
+    private static final java.util.regex.Pattern SSN_SHAPE = java.util.regex.Pattern.compile(
+            "(?<![\\d-])(?:\\d{3}[- ]\\d{2}[- ]\\d{4}|\\d{9})(?![\\d-])");
 
     /**
      * Task 0100 (R4): a page the text reader could not read (not blank). What the vision model said of it stays, and a
@@ -97,9 +178,18 @@ public final class VisionFindings {
      * page the vision model read, when one of them was found (by the model or the text) and another kind of the group
      * that the entity redacts was not, a person checks the page: the model may have missed it. Null when the group is
      * whole or absent.
+     *
+     * <p>Task 0131 (D10): a date of birth without an SSN holds the page only where an SSN may be on it
+     * ({@link #ssnPlausible}); a licence has a date of birth and never an SSN. An SSN without a date of birth holds it as
+     * before.</p>
      */
     static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
                                      AiModel model) {
+        return groupIncomplete(page, text, vision, enabled, model, true);
+    }
+
+    static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
+                                     AiModel model, boolean ssnPlausible) {
         Set<EntityType> wanted = java.util.EnumSet.noneOf(EntityType.class);
         if (enabled.contains(EntityType.SSN) || enabled.contains(EntityType.ITIN)) wanted.add(EntityType.SSN);
         if (enabled.contains(EntityType.DATE_OF_BIRTH)) wanted.add(EntityType.DATE_OF_BIRTH);
@@ -113,6 +203,7 @@ public final class VisionFindings {
             }
         }
         if (found.isEmpty() || found.containsAll(wanted)) return null;
+        if (!found.contains(EntityType.SSN) && !ssnPlausible) return null;
         return unread(page, "GROUP_INCOMPLETE", model == null ? List.of() : List.of(model));
     }
 
@@ -210,9 +301,21 @@ public final class VisionFindings {
         double shared = shared(x, y);
         double iou = shared / (areaX + areaY - shared);
         if (a.type() == b.type() || sameFamily(a.type(), b.type())) {
-            return shared / smaller >= SAME_KIND_OVERLAP && larger <= MAX_AREA_RATIO * smaller ? 1 + iou : 0;
+            if (shared / smaller >= SAME_KIND_OVERLAP && larger <= MAX_AREA_RATIO * smaller) return 1 + iou;
+            // Task 0131 (D8, owner decision 3): the same value on the same row, one box around the other however
+            // much larger, is one value: one finding.
+            return sameValueOnRow(x, y, shared, smaller) ? 1 + iou : 0;
         }
         return iou >= OTHER_KIND_IOU ? iou : 0;
+    }
+
+    /** Most of the smaller box lies in the larger, and the larger is one row high (at most a few times the smaller). */
+    private static boolean sameValueOnRow(BoundingBox x, BoundingBox y, double shared, double smaller) {
+        BoundingBox small = x.width() * x.height() <= y.width() * y.height() ? x : y;
+        BoundingBox large = small == x ? y : x;
+        double centre = small.top() + small.height() / 2;
+        return shared / smaller >= SAME_VALUE_INSIDE && large.height() <= SAME_ROW_HEIGHTS * small.height()
+                && centre >= large.top() && centre <= large.top() + large.height();
     }
 
     private static boolean sameFamily(EntityType a, EntityType b) {
@@ -233,11 +336,18 @@ public final class VisionFindings {
         return w <= 0 || h <= 0 ? 0 : w * h;
     }
 
-    /** One finding that covers both places; the first one's kind, text place and detector are kept. */
+    /**
+     * One finding that covers both places; the first one's kind, text place and detector are kept. Task 0131 (D8): when
+     * one box is far larger than the other (a row-wide box around a value's own), the tighter box is kept.
+     */
     private static Candidate union(Candidate a, Candidate b) {
         BoundingBox x = a.location().boundingBox();
         BoundingBox y = b.location().boundingBox();
-        BoundingBox both = box(Math.min(x.left(), y.left()), Math.min(x.top(), y.top()),
+        double areaX = x.width() * x.height();
+        double areaY = y.width() * y.height();
+        BoundingBox both = Math.max(areaX, areaY) > MAX_AREA_RATIO * Math.min(areaX, areaY)
+                ? (areaX <= areaY ? x : y)
+                : box(Math.min(x.left(), y.left()), Math.min(x.top(), y.top()),
                 Math.max(x.left() + x.width(), y.left() + y.width()),
                 Math.max(x.top() + x.height(), y.top() + y.height()));
         double confidence = Math.max(a.confidence(), b.confidence());

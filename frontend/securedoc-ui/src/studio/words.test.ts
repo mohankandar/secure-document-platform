@@ -333,3 +333,23 @@ test('task 0116: the Cases banner says since when processing waits for the AI se
   assert.equal(processingPauseBanner('21:40', 37), 'Processing paused since 21:40: AI server unreachable · 37 cases waiting. Cases go on by themselves when it is back.');
   assert.match(processingPauseBanner('21:40', 1), /· 1 case waiting\./);
 });
+
+test('0131: each page-check reason has its own plain sentence; an AI error code keeps the general words', async () => {
+  const { pageCheckLabel, pageCheckWhy, PAGE_CHECK_WORDS, UNREAD_PAGE_WORDS } = await import('./words.ts');
+  assert.equal(pageCheckWhy('GROUP_INCOMPLETE'),
+    'A date of birth was found but no Social Security number: check the page for one. Mark it if it is there.');
+  assert.equal(pageCheckLabel('GROUP_INCOMPLETE'), 'Check for a Social Security number');
+  const reasons = ['GROUP_INCOMPLETE', 'TEXT_NOT_READABLE', 'ITEM_NOT_PLACED', 'VISION_OFF'];
+  const whys = new Set(reasons.map((r) => pageCheckWhy(r)));
+  assert.equal(whys.size, reasons.length, 'one sentence per reason');
+  for (const r of reasons) {
+    assert.notEqual(pageCheckWhy(r), UNREAD_PAGE_WORDS.why, r);
+    assert.ok(PAGE_CHECK_WORDS[r].why.length < 260, `${r} stays short`);
+  }
+  // A page the model read is never called unreadable.
+  assert.doesNotMatch(pageCheckWhy('GROUP_INCOMPLETE'), /could not be read/);
+  assert.doesNotMatch(pageCheckLabel('GROUP_INCOMPLETE'), /Unreadable/);
+  assert.equal(pageCheckWhy('LV-AI-002'), UNREAD_PAGE_WORDS.why);
+  assert.equal(pageCheckWhy(null), UNREAD_PAGE_WORDS.why);
+  assert.equal(pageCheckLabel(undefined), UNREAD_PAGE_WORDS.label);
+});
