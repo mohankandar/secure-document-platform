@@ -192,11 +192,16 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
 
     /**
      * Task 0130 (D7, item 3): numbers the SSA never issues, and the two best-known never-valid ones (the card-sample
-     * 123-45-6789 and the 1938 wallet insert 078-05-1120).
+     * 123-45-6789 and the 1938 wallet insert 078-05-1120). Areas 900-999 are not on this list (owner 2026-11-30): an
+     * ITIN uses them and is treated as an SSN, so a 9xx value follows the normal SSN rules.
      */
     static boolean neverIssuedSsn(String digits) {
-        return digits.length() == 9 && (!isIssuable(digits.substring(0, 3), digits.substring(3, 5), digits.substring(5))
-                || digits.equals("123456789") || digits.equals("078051120"));
+        if (digits.length() != 9) return false;
+        String area = digits.substring(0, 3);
+        String group = digits.substring(3, 5);
+        String serial = digits.substring(5);
+        return area.equals("000") || area.equals("666") || group.equals("00") || serial.equals("0000")
+                || digits.equals("123456789") || digits.equals("078051120");
     }
 
     private ValidationEvidence validateSsn(String raw, String contextText) {

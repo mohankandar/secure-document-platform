@@ -36,14 +36,14 @@ The code matched the task and the map. One difference: two kinds of rule were wr
    - a birth label right before the value owns it;
    - only a strictly nearer other-date label rejects.
 
-## Tests changed because the owner's rule changed (were 0103's "a person decides")
+## Tests changed because the owner's rule changed (were 0103's "a person decides"): four
 - `SensitiveCandidatePlausibilityPolicyTest.rejectsSsnShapedBusinessReferenceWithoutSsnContext`: "Reference Number: 123-45-6789" is now rejected (was Review).
 - `OptInPatternDetectorTest$LicenseAndPassport.impossibleSsnRanges`: "Batch 412-55-7531" now gives no finding (was 0.70).
 - `DeterministicContextPrecisionTest.ssnShapedBusinessReferenceIsNotDeterministicallyDiscovered` ("Servicing Reference Number: 123-45-6789") and `.formReferenceIsNotPromotedToSsnByNearbyNegatedSsnWording` (D7's sentence): now no SSN finding (were 0.70). Their names already said "not discovered", from before 0103.
 
 Two other 0103 tests still pass unchanged: `LockedCardDetectionTest.anSsnLabelAfterItsValueStillLosesToABusinessLabelBeforeIt` (SSN wording on the line keeps it for a person) and `rejectsBusinessIdentifierThatOnlyLooksLikePan` (a Luhn-valid card is still kept).
 
-## Question for the design chat (written in QUEUE.md)
+## Question for the design chat (written in QUEUE.md); answered 30 Nov, see the follow-up below
 `LRB.validateSsn` says on purpose that synthetic SSNs in never-issued ranges (for example 987-xx-xxxx) are protected when labelled "SSN". I made a never-issued value contradict only when no SSN word is near, so a labelled one is still redacted (fail closed). D7's "Form Reference 123-45-6789" is rejected either way. If labelled never-issued values must be rejected too, it is a one-line change, but test documents with synthetic SSNs would then leak.
 
 ## Proof
@@ -68,5 +68,15 @@ Build `mvn -Pdev-build -o`, local repository `~/.m2`. Throwaway PostgreSQL `lv-0
 
 ## Shared code (C's 0131)
 Only my SDDS ranges, plus one field and setter next to `withContext` (announced in QUEUE.md and QUEUE-C.md first). Nothing in `withVision`, `createFindings`, `VF`, `OCRG` or `FPC`. For C's vision value check, the shared validator is `SensitiveDataValidationPort` (`LRB`).
+
+No other product's name or behaviour in code.
+
+## Follow-up, 30 Nov (branch `feature/0130-owner-answers`)
+- **Count:** four 0103-era tests changed, the four listed above. My chat message and the QUEUE.md note said five; that was wrong.
+- **Owner answers:** a labelled never-issued SSN stays redacted (no change). The two fail-closed choices are approved.
+- **Missed owner decision (QUEUE.md, 30 Nov 00:02), now done:** area 900-999 is not on the never-issued list, because an ITIN is treated as an SSN. In 0130, `neverIssuedSsn` used `isIssuable`, which counts 9xx as never issued, so an unlabelled 9xx value found by the AI was rejected. It now follows the normal SSN rules: no opinion, so the value goes to a person. `LRB.neverIssuedSsn` lists 000, 666, group 00, serial 0000, 123-45-6789 and 078-05-1120 itself. New test `Task0130RuleReadersTest.areas900To999AreNotNeverIssued` **failed before the fix** (CONTRADICTS) and passes after it. `912-34-5678` is removed from `neverIssuedSsnsContradictWithoutAnSsnLabel`.
+- **Not changed:** the rule readers' own 9xx handling from before 0130 (`LRB.isIssuable`: by shape only in the issued ranges, 0.75 with an SSN label; ITIN-shaped values are skipped unless labelled). A question for the owner is in QUEUE.md.
+- **Proof:** `mvn -o -Pdev-build install -pl securedoc-domain,securedoc-application,securedoc-infrastructure`: 880 tests, 0 failed (109 skipped, all Postgres classes, because no test database was set). API detection set (`DetectionScoring0130Test,*Detection*Test,DeterministicContextPrecisionTest,NoRedactedValueSavedTest,PageBatchesEqualWholeDocumentTest,DocumentContextTest`): 78, 0 failed, 1 skipped. `python docs/architecture/maps/check-refs.py .` (Python 3.12): 0 broken.
+- **Maps:** `01-rules.md` S5 note, REGISTER LV-063, `REDACTION_CATALOG.md` SSN row; LRB references after line 196 moved down 5 lines.
 
 No other product's name or behaviour in code.

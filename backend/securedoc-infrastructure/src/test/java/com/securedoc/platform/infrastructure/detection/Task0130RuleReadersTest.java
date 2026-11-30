@@ -62,11 +62,20 @@ class Task0130RuleReadersTest {
 
     @Test
     void neverIssuedSsnsContradictWithoutAnSsnLabel() {
-        for (String v : List.of("123-45-6789", "078-05-1120", "000-12-3456", "666-12-3456", "912-34-5678",
+        for (String v : List.of("123-45-6789", "078-05-1120", "000-12-3456", "666-12-3456",
                 "287-00-4321", "287-65-0000")) {
             assertEquals(ValidationOutcome.CONTRADICTS, validate("SSN", v, "Form Reference " + v), v.substring(0, 3));
         }
         assertEquals(ValidationOutcome.NOT_APPLICABLE, validate("SSN", "287-65-4321", "Notes 287-65-4321"));
+    }
+
+    @Test
+    void areas900To999AreNotNeverIssued() {
+        // Owner 2026-11-30 00:02: an ITIN is treated as an SSN, so 9xx follows the normal SSN rules: no SSN label is no
+        // reason to drop it.
+        assertEquals(ValidationOutcome.NOT_APPLICABLE, validate("SSN", "912-34-5678", "Notes 912-34-5678"));
+        assertEquals(ValidationOutcome.NOT_APPLICABLE, validate("SSN", "987-65-4320", "Form Reference 987-65-4320"));
+        assertFalse(LocalRuleBasedDetectionAdapter.neverIssuedSsn("912345678"));
     }
 
     @Test
