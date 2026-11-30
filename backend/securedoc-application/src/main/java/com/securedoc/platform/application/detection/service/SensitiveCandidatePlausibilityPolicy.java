@@ -29,7 +29,9 @@ final class SensitiveCandidatePlausibilityPolicy {
 
     private static final Pattern NON_BIRTH_DATE_CONTEXT = Pattern.compile(
             "(?i)\\b(?:(?:contract|sale|closing|effective|first\\s+payment|loan\\s+payment|"
-                    + "signature|authorization|issue|report|servicing|expiration)\\s+date|date\\s+of\\s+sale|date)\\b");
+                    + "signature|authorization|issue|report|servicing|expiration)\\s+date|date\\s+of\\s+sale|date|"
+                    // Task 0147 (D13): an ID card's own words for its other dates.
+                    + "exp|expires?|expiry|expired|expiration|iss|issued|valid\\s+(?:until|thru|through|to))\\b");
 
     private static final Pattern SSN_CONTEXT = Pattern.compile(
             "(?i)\\b(?:ssn|social\\s+security(?:\\s+number)?)\\b");

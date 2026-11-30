@@ -19,6 +19,11 @@
 #>
 [CmdletBinding()]
 param(
+    # Task 0146: the throwaway database container (default: this tool's own). Checked by the shared guard
+    # (TestTargetGuard.ps1) before anything runs: a container that holds real development data is refused.
+    [string] $Container = 'lexavault-0019-pg',
+    # Task 0146: check the target and stop (used by test-tools\lexavault-acceptance\Test-ToolGuards.ps1).
+    [switch] $TargetCheckOnly,
     [string] $JarPath,
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0019'),
     [int] $DbPort = 55419,
@@ -39,6 +44,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Task 0146: the shared guard (task 0136) keeps this tool off the containers that hold real development data.
+. (Join-Path $PSScriptRoot '..\lexavault-acceptance\helpers\TestTargetGuard.ps1')
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Invoke-PolicyEstimateCheck'
+if ($TargetCheckOnly) { Write-Output "target-ok container=$Container"; return }
+
 $here = $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
@@ -47,9 +57,6 @@ $adapterSource = Join-Path $repoRoot 'backend\securedoc-infrastructure\src\main\
 
 $catalogSource = Join-Path $repoRoot 'backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java'
 
-$Container = 'lexavault-0019-pg'
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
 
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $perfTenant = '00000000-0000-0000-0000-0000000019ff'

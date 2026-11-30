@@ -189,6 +189,8 @@ test('0039: a source saved before the cap reads as the cap; lower and missing va
 
 test('0110: the internal hosts allowed are names, as typed with commas or spaces, lower case and once each', () => {
   assert.deepEqual(hostList(' Archive.corp.local, files.local  archive.corp.local;'), ['archive.corp.local', 'files.local']);
+  // Task 0145: plain http is allowed for a host only when IT writes it so.
+  assert.deepEqual(hostList('HTTP://Legacy.corp.local archive.corp.local'), ['http://legacy.corp.local', 'archive.corp.local']);
   assert.deepEqual(hostList(''), []);
   assert.deepEqual(hostList(undefined), []);
 });

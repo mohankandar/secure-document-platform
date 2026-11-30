@@ -94,7 +94,10 @@ class LabelFreeDetectionHardSetTest {
      * there. Listed in the report as known limits; a change that finds them only helps.
      */
     private static final Set<String> KNOWN_LIMITS = Set.of(
-            "CREDIT_SCORE/NO_LABEL", "CREDIT_SCORE/FAR_LABEL");
+            "CREDIT_SCORE/NO_LABEL", "CREDIT_SCORE/FAR_LABEL",
+            // Task 0147 (owner rule, D16): a bank number needs bank words on its page; these pages have none (a bare
+            // number under a case-review heading), so they are not bank numbers by decision, not by a reader's limit.
+            "BANK_ROUTING_NUMBER/NO_LABEL", "BANK_ACCOUNT_NUMBER/NO_LABEL");
 
     private final TenantId tenantId = TenantId.of(UUID.randomUUID());
     private final List<Finding> saved = new CopyOnWriteArrayList<>();

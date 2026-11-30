@@ -32,6 +32,9 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    /** Task 0145: the only addresses open without sign-in in OIDC mode. A test keeps this list as it is. */
+    static final List<String> PUBLIC_PATHS = List.of("/actuator/health", "/actuator/health/**");
+
     private static final org.slf4j.Logger CORS_LOG = org.slf4j.LoggerFactory.getLogger("com.securedoc.platform.api.security.Cors");
     /** What a browser sends as Origin: scheme, host and port only. Anything else is not logged. */
     private static final java.util.regex.Pattern SAFE_ORIGIN =
@@ -83,10 +86,13 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Task 0145 (REGISTER LV-012): deny by default. Public: the health address, and Spring's own error
+                // dispatch (it renders the answer of a request that was already let in or refused). The browser app is
+                // served apart and signs in itself, so the server has no sign-in callback or page of its own.
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers("/api/v1/**").authenticated()
-                        .anyRequest().permitAll())
+                        .requestMatchers(PUBLIC_PATHS.toArray(String[]::new)).permitAll()
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource
                         .jwt(Customizer.withDefaults())
                         .bearerTokenResolver(new OneBearerTokenResolver())

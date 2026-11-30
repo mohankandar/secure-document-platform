@@ -27,7 +27,7 @@ Abbreviations: `API` = `backend/securedoc-api/src/main/java/com/securedoc/platfo
 | X-15 | A purge or cleanup that always fails writes a failure audit row every sweep (every 15 min) for ever | low | 11 / 07 | new (likely) |
 | X-16 | The per-node `dispatchFailures` map keeps an entry for a case whose retry later succeeds on another node | low | 03 | new |
 
-Checked and already well covered (skipped): review queue 250 (05, SUSPECTS), health 250 (09 #6), Cases list 5,000 (13a S5), review items 500 (13a S4), `X-Forwarded-Proto` (02 S13), tokens in `sessionStorage` (10 #10), outbox growth (03 S6, 12), sign-in test map (10 #13), polling without a transaction (02 S11), approve not one transaction (04 S6), connection lost update (06 S2), policy without version (08 S7), tenant-profile model pin (01 AI #7). Also checked: `oidcSecurityFilterChain` (`API/security/SecurityConfig.java:84-89`) is known from review. Today every controller maps under `/api/v1/**`, including `BrandingController` and `CaseFieldCheckController`, which use method-level paths. Actuator exposes only health. The CORS default is empty. Logs print exception types, never messages or values. Records that hold secrets override `toString` (`install/InstallDb.java:60`, `ModelServerCheck.java:34`). Content responses send `no-store`.
+Checked and already well covered (skipped): review queue 250 (05, SUSPECTS), health 250 (09 #6), Cases list 5,000 (13a S5), review items 500 (13a S4), `X-Forwarded-Proto` (02 S13), tokens in `sessionStorage` (10 #10), outbox growth (03 S6, 12), sign-in test map (10 #13), polling without a transaction (02 S11), approve not one transaction (04 S6), connection lost update (06 S2), policy without version (08 S7), tenant-profile model pin (01 AI #7). Also checked: `oidcSecurityFilterChain` (`API/security/SecurityConfig.java:87-95`) is known from review. Today every controller maps under `/api/v1/**`, including `BrandingController` and `CaseFieldCheckController`, which use method-level paths. Actuator exposes only health. The CORS default is empty. Logs print exception types, never messages or values. Records that hold secrets override `toString` (`install/InstallDb.java:60`, `ModelServerCheck.java:34`). Content responses send `no-store`.
 
 ## Findings
 
@@ -44,7 +44,7 @@ Known from review, which said copies are never swept after a crash. New facts:
 - Map 15 (`map 15-leftovers`) describes staging and delete-on-close but not the crash case, decryption, OCR or the double upload copy.
 
 ### X-2 Scan Bridge plain PDFs on the workstation (medium, checked)
-- **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are still kept (owner question).
+- **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are kept: never deleted automatically (owner 30 Nov 13:48).
 
 _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorService`; the real scanner path never writes there. The ATTENTION_REQUIRED part stands._
 - Defaults `work-path` and `problem-path` (`BR/resources/application.yml:62-63`). Scans are kept there as plain PDFs until LexaVault accepts them.
@@ -100,7 +100,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1345-1357`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1360-1372`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
 - So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:102`) protects it only against other request paths.

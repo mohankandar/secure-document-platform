@@ -337,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1442-1458`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1457-1473`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:279-281` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -404,7 +404,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Email and phone detection (kinds not in the catalog; output dropped)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 rules.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:125-127`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:48-63`; `git grep -n '"PHONE_NUMBER"\|"EMAIL_ADDRESS"' -- 'backend/*/src/main/*'` -> `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:337-338`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:348` only. Side effect: blocks a CVV hit inside a phone number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:123-125`), so not purely dead; class comment `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:23-24` out of date.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:125-127`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:48-63`; `git grep -n '"PHONE_NUMBER"\|"EMAIL_ADDRESS"' -- 'backend/*/src/main/*'` -> `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:337-338`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:360` only. Side effect: blocks a CVV hit inside a phone number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:123-125`), so not purely dead; class comment `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:23-24` out of date.
 - Review 2026-11-29: runs in main code (rules write PHONE_NUMBER/EMAIL_ADDRESS hits) but the output is dropped; one side effect (CVV inside a phone number). Removing is a code change.
 
 ### CL-025
@@ -793,7 +793,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `scripts/test-lexavault-export-e2e.sh` (never runs the install steps; no caller)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #3.
-- Evidence: PowerShell twin `scripts/Test-LexaVault-ExportE2E.ps1:97-101` runs them.
+- Evidence: PowerShell twin `scripts/Test-LexaVault-ExportE2E.ps1:107-111` runs them.
 - Review 2026-11-29: a script a person may run by hand; no caller in code is not proof it is unused.
 
 ### CL-078
@@ -877,13 +877,13 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ArtifactStorageReference.local(...)`, `PackageLifecycle.isRedactedPurgeDue/isFinalPurgeDue` (duplicate of the SQL), `ExportRetentionRepository.none()` and the other `none()` fakes, five older `PackageLifecycleService` constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:166-178`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:72-160`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1213-1216`).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:166-178`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:72-160`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1228-1231`).
 
 ### CL-091
 
 - Candidate: Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 orchestration, 01 redaction.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:137`), see 15.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:180-188`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:133-139`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:137`), see 15.
 
 ### CL-092
 
@@ -901,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1750-1769`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1765-1784`), false in `backend/securedoc-api/src/main/resources/application.yml:331-332`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -1106,7 +1106,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1537-1540`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1552-1555`.
 
 ### CL-128
 
@@ -1246,7 +1246,7 @@ removed: see LV-206
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
 - **Status 2026-11-30:** Not changed in 0143 (behaviour, not text; tracked in REGISTER).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:101-120`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:208-240`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 
@@ -1310,7 +1310,7 @@ removed: see LV-206
 
 - Candidate: Old review-task API: `ReviewController`, `FindingReviewController`, `ReviewWorkflowService`, `FindingReviewService`, seven commands, seven use cases, `ReviewTask*` domain/persistence, events, beans, frontend client methods, table `review_tasks`, LV-REV-005
 - Label: UNKNOWN (map kind: NOT CALLED (screens)). Sources: 05, 01 orchestration, 13b #1, 12.
-- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1084-1105`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
+- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1099-1120`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
 
 ### CL-158
 
@@ -1376,19 +1376,19 @@ removed: see LV-206
 
 - Candidate: Two generations of rules for SSN, DOB, card and score run side by side (`detectSsns` vs `detectSsnsByShape` etc.)
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 rules.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:536`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:610`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:721`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:789` vs `:842`, `:351`, `:885`, `:961`. Label rules can disagree; merging changes detection and needs the benchmark.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:541`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:615`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:753`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:821` vs `:874`, `:351`, `:917`, `:993`. Label rules can disagree; merging changes detection and needs the benchmark.
 
 ### CL-169
 
 - Candidate: Four business-label lists with different contents, two Luhn, two ITIN checks, three OCR digit maps, several SSN/DOB label patterns (0130: one shared business-label list, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BusinessIdentifierLabels.java`, for the rule readers and the AI-path check; `OptInPatternDetector`'s two lists remain: there a label competes as one kind among others.)
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 rules.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:87-89`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:417-421`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:97-100`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:329-333`, Luhn `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:1094` and `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:773`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:87-89`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:422-426`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:100-103`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:341-345`, Luhn `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:1126` and `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:785`.
 
 ### CL-170
 
 - Candidate: Box-overlap and clamping helpers in four classes; dark-pixel test in two
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:333-337`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:186-194`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:365-369`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:186-194`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
 
 ### CL-171
 

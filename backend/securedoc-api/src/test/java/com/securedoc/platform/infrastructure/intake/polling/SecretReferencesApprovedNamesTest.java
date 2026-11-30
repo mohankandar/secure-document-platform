@@ -36,6 +36,17 @@ import static org.mockito.Mockito.*;
 /** Hardening: secret references limited to approved names. */
 class SecretReferencesApprovedNamesTest {
 
+    /** Task 0145: the stubbed client connects nowhere, but the address rule now resolves every name: a public answer. */
+    @org.junit.jupiter.api.BeforeEach
+    void publicNames() {
+        HttpPollingSourceAdapter.resolver = host -> java.util.List.of(java.net.InetAddress.getByName("93.184.216.34"));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void systemNames() {
+        HttpPollingSourceAdapter.resolver = com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
+    }
+
     private static final TenantId ENTITY = TenantId.generate();
     private static final TenantId OTHER = TenantId.generate();
     private static final String VALUE = "value-that-must-never-show-0109";
@@ -178,6 +189,6 @@ class SecretReferencesApprovedNamesTest {
                 IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.API_KEY, null,
                 "https://source.example.test", null, reference, 30, 0, 24, 10, 10_000_000L, 100,
                 IntegrationPollingScheduleType.INTERVAL, 15, null, null, 100,
-                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client: these names are not resolved
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client; the names resolve to a public address (publicNames)
     }
 }

@@ -551,7 +551,7 @@ class ProfileDestinationDeliveryTest {
                 IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS, null, local(archive.address()), null,
                 "env:LEXAVAULT_SECRET_" + tenant.value().toString().replace("-", "").toUpperCase() + "_STORE", 5, retries, 24, 10, 10_000_000L, 100,
                 IntegrationAcknowledgementMode.SUBMISSION_ACK, true, Instant.now()).withDestination(d)
-                .withAllowedHosts(java.util.Set.of("localhost"));
+                .withAllowedHosts(java.util.Set.of("http://localhost")); // task 0145: the local test server is plain http
     }
 
     private void set(DestinationSettings d) {

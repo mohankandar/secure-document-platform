@@ -133,15 +133,18 @@ class IntegrationConnectionServiceTest {
         }
         assertTrue(repository.findByTenantId(tenantA).isEmpty());
 
+        // Task 0145: a listed host still needs https, unless IT wrote it as http://host.
+        assertThrows(ValidationException.class, () -> service.create(tenantA, actor, correlation,
+                polling("Source", "http://localhost:8080", Set.of(" LocalHost "))), "listed, but plain http not allowed");
         var allowed = service.create(tenantA, actor, correlation,
-                polling("Source", "http://localhost:8080", Set.of(" LocalHost ")));
-        assertEquals(Set.of("localhost"), allowed.allowedHosts());
-        assertEquals(Set.of("localhost"), service.update(tenantA, allowed.id(), actor, correlation,
+                polling("Source", "http://localhost:8080", Set.of(" HTTP://LocalHost ")));
+        assertEquals(Set.of("http://localhost"), allowed.allowedHosts());
+        assertEquals(Set.of("http://localhost"), service.update(tenantA, allowed.id(), actor, correlation,
                 polling("Source", "http://localhost:9090", null)).allowedHosts(), "null keeps the stored hosts");
         assertThrows(ValidationException.class, () -> service.update(tenantA, allowed.id(), actor, correlation,
                 polling("Source", "http://localhost:9090", Set.of())), "emptied: refused again");
 
-        for (Set<String> bad : List.of(Set.of("127.0.0.1"), Set.of("http://host"), Set.of("host:80"), Set.of("host/x"))) {
+        for (Set<String> bad : List.of(Set.of("127.0.0.1"), Set.of("http://127.0.0.1"), Set.of("https://host"), Set.of("host:80"), Set.of("http://host/x"))) {
             var refused = assertThrows(ValidationException.class,
                     () -> service.create(tenantA, actor, correlation, polling("Other", "https://example.test", bad)));
             assertTrue(refused.getMessage().startsWith("allowedHosts: "), refused.getMessage());
