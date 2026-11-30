@@ -153,7 +153,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-115](#cl-115) | SUPERSEDED | OUT OF DATE | Document Intelligence tables retired by task 0117: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` (and their FKs and lookup index) | 12, 15 #9 |
 | [CL-116](#cl-116) | SUPERSEDED | DOES NOTHING | Audit actions retired by 0117: DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED, _LAST_KNOWN_GOOD_CHANGED, _ROLLED_BACK (also on the appendix allow-list) | 11 |
 | [CL-117](#cl-117) | SUPERSEDED | DOES NOTHING | "AI fills in" / `extractable` switch and column for case fields | 08 #3, 13b #4 |
-| [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (**0139:** gone from the code, defaults and scripts; left: `application-local-qwen.yml` (owner step), the 023 seed text, docs) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
+| [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (**0139:** gone from the code, defaults and scripts; left: the 023 seed text (cleared by migration 098), docs; `application-local-qwen.yml` removed with the owner's word) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
 | [CL-119](#cl-119) | SUPERSEDED | OUT OF DATE | `demo-okta` provider id and "Northwind" fake company names | 09 (demo-okta), 15 #10 |
 | [CL-120](#cl-120) | SUPERSEDED | OUT OF DATE | `<title>SecureDoc Platform</title>` and `index.css:139` comment naming another company | 13b #6 |
 | [CL-121](#cl-121) | SUPERSEDED | OUT OF DATE | Test fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" | 13b #6 |
@@ -885,7 +885,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Unused profiles `local-document-store`, `local-qwen`, infrastructure `local-demo`, and `demo` in `CorsConfig`
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED). Sources: 09.
 - Evidence: No start script or doc activates them (map 09 search). Profiles are a supported setting, so only the owner can retire them.
-- **0139:** `local-qwen` (`backend/securedoc-api/src/main/resources/application-local-qwen.yml:6`) is to be removed (owner step listed in QUEUE-A; the owner said yes; the session could not delete files).
+- **0139:** `local-qwen` (`application-local-qwen.yml`) removed with the owner's word (30 Nov).
 
 ### CL-098
 
@@ -1147,7 +1147,7 @@ removed: see LV-206
 - Candidate: Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 09.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:22`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:29-30`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:42-44`, `backend/securedoc-api/src/main/resources/application-local.yml:45-46`.
-- **0139:** the Gemma comment in `application-local.yml` is replaced (lines 45-46 now name the settings file); `application-local-qwen.yml:3` keeps one until that file is removed (owner step).
+- **0139:** the Gemma comment in `application-local.yml` is replaced (lines 45-46 now name the settings file); the `local-qwen` file that kept one is removed (owner, 30 Nov).
 
 ### CL-141
 

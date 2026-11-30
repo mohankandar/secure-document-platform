@@ -236,7 +236,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:363`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
 | Profile `local-document-store` | `application-local-document-store.yml` | no script or test names it (search `local-document-store` outside the file: none) | delivery = document-store | NOT CALLED |
-| Profile `local-qwen` | `application-local-qwen.yml` | none (search `local-qwen`: only its own comment) | sets a model name (`application-local-qwen.yml:6`); **0139:** the only model name left in the product resources; to be removed (owner step, QUEUE-A; this session could not delete files) | NOT CALLED / DOES NOTHING |
+| Profile `local-qwen` | removed in 0139 (owner, 30 Nov) | none | the file named a model; deleted with the owner's word |
 | Profile `local-demo` | `backend/securedoc-infrastructure/src/main/resources/application-local-demo.yml` | none (search `profiles.active=.*local-demo`: none) | dev DB + Liquibase | NOT CALLED |
 | Profile `demo` | `CorsConfig.java:15` `@Profile({"local","demo"})` | no `application-demo.yml`, no script activates `demo` | | DOES NOTHING for `demo` |
 | Kubernetes block | `application.yml:332-341` | Spring | liveness/readiness only on k8s | IN USE |
@@ -281,13 +281,13 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1747-1757`) and `ProcessingWorker` bean (`:1759-1766`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
 - **`securedoc.processing.enabled`** (`application.yml:241`) — DOES NOTHING.
 - **`export-jobs.retry-delay-ms`, `pause-after-failures`** — DOES NOTHING (own comments).
-- **Unused profiles** — `local-document-store`, `local-qwen`, infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
+- **Unused profiles** — `local-document-store` (`local-qwen` removed in 0139), infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
 - **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1534-1537`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment.
 - **OUT OF DATE comments/defaults:**
   - `SchemaStep.java:29-30` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057.
   - `SchemaStep.java:42-44` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:278-294`).
   - `SchemaStep.java:22` "it never runs at startup … the only place the database is changed" while the `local` profile runs Liquibase at start (`application-local.yml:15-17`, deliberate per `application.yml:17-19`).
-  - Before 0139 `AiRuntimeProperties` defaulted to one model and `application.yml` shipped another. **0139:** no model default anywhere (`AiRuntimeProperties.java:23-25`, `application.yml:141-144`); `local-qwen` (`application-local-qwen.yml:3`) still speaks of a "Gemma local profile" until it is removed (owner step).
+  - Before 0139 `AiRuntimeProperties` defaulted to one model and `application.yml` shipped another. **0139:** no model default anywhere (`AiRuntimeProperties.java:23-25`, `application.yml:141-144`); `local-qwen` removed (owner, 30 Nov).yml:3`) still speaks of a "Gemma local profile" until it is removed (owner step).
     - **0139:** done (owner Q1, Q15, Q18).
   - `securedoc.lifecycle.unrecorded-files-keep-hours` accepts up to 8760 h (`UnrecordedFileSweepService.java:32-33`, `application.yml:233`) — files without a record could be kept up to a year; the owner decision (29 Nov) caps copies after export at 7 days and keeps undelivered cases until the IT Admin deals with them (owner, 29 Nov). (These are orphan files, so unsure whether the decision covers them.)
   - `install/demo/signin-demo.json:5` and `install/demo/README.md:38` use provider id `demo-okta`, another company's product name, in a tracked JSON file (PUBLIC REPOSITORY RULE). Unsure: it is a placeholder id of a login system, and the guard pattern does not cover it (`scripts/ci/product-names.txt:1`). Decided: remove it from the repo; only local testing brings it in (owner, 29 Nov).
@@ -350,7 +350,7 @@ api/identity: FirstEntityCommand 64, EntitySlotController 92, EntitySlotService 
 application/licensing: IntakeLicence 27, LicenseEnforcementException 38, UsageMeter 18.
 domain/licensing/LicenseValidationStatus 15; domain/tenant: Capability 52, CapabilityStatus 19, Tenant 127, TenantCapabilityProfile 100, TenantStatus 19.
 infrastructure: config/InfrastructureConfig 15, secrets/IntegrationSecrets 61, identity/EntitySlotStore 153.
-Resources: securedoc-api application.yml 343, application-local.yml 116, application-local-document-store.yml 8, application-local-qwen.yml 6, application-oidc-local.yml 8; securedoc-infrastructure application-local-demo.yml 24; db/changelog/060-licence-usage.xml 32.
+Resources: securedoc-api application.yml 343, application-local.yml 116, application-local-document-store.yml 8, application-oidc-local.yml 8; securedoc-infrastructure application-local-demo.yml 24; db/changelog/060-licence-usage.xml 32.
 Modules: backend/securedoc-setup/pom.xml 81 (the module has no source of its own); backend/licence-build dev licence-build.properties 3, dev licence-keys.json 11, production licence-build.properties 3.
 Install inputs and scripts: install/demo/README.md 62, development-trusted-keys.json 11, licence-demo.json 46, product-roles-development.json 18, role-mapping-lexavault-demo.csv 14, signin-demo.json 13; install/product-roles.json 18; scripts/ci/check-product-names.sh 50, scripts/ci/product-names.txt 1; scripts/Invoke-LexaVault-FirstEntity.sh 17, .ps1 26; scripts/Initialize-LexaVault-LocalDatabase.sh 70.
 Read in part, as borders: TenantRepository, TenantContextService, CapabilityEnforcementService, RoleAuthorizationInterceptor (head), EraseLogWorkGate (constructor), UnrecordedFileSweepService (range), RequestContextResolver (demo ids), ProcessingWorker (head), DocumentRedactionService (meter call), backend/pom.xml and securedoc-api/pom.xml (licence build).
