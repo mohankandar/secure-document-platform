@@ -1,0 +1,276 @@
+# Map: Frontend — the daily screens (Cases, case panel, New case, Review, Find, routing)
+_Built from commit 336cdc2 by a line-by-line read. Update this file in the same commit as any change to this area._
+
+All paths are relative to `/tmp/sdp`. `UI/` below means `frontend/securedoc-ui/src/`. Every backend path is under `/api/v1` (the client's base URL; client internals belong to map 13b).
+
+## What this area does (plain English, 5-15 lines)
+This is the part of the web app that business staff use every day.
+- **Cases** (the start page `/`) lists the entity's open work in three groups: *Needs you*, *In progress* and *Exported today*, with six stage boxes (counts) above, a filter box, and a **View** menu (sort, order, columns, density) that is saved on the server per person.
+- Clicking a row opens the **case panel** (a drawer beside the list, address `/case/<id>`): stage strip, the next step and its buttons (Approve, Retry, Continue manually, Process again, Reject, Resend), priority, AI instructions, documents, batch history, deliveries, keeping/deleting dates and case details.
+- **New case** (`/intake`) asks for the entity's case fields, sensitivity and priority, then takes PDFs by upload or a scan through the local Scanner Bridge.
+- **Review** (`/review`) is the one queue where a person decides findings (Redact / Keep visible / Redact all like this), checks unreadable pages by drawing boxes, and decides the **case field check** (FieldCheck) before export.
+- **Waiting for you** (`/waiting`) lists cases a destination refused, with Resend.
+- **Find** (Ctrl/Cmd K) is a pop-up that jumps to a case or an action.
+- Keyboard: J/K move through cases or findings, R/V/Shift R decide in Review, "/" focuses the Cases filter, Esc closes.
+The screen only hides buttons the server would refuse; the server checks every rule again.
+
+## Main flows (numbered steps per flow: what calls what, in order, file:line)
+
+### F1. Sign-in to workspace and routing
+1. `UI/main.tsx:12` takes an approval-link token out of the address (`approvalLinkStore.ts:25-30`); `main.tsx:17-22` shows the static error-code guide alone when there is no session, else `<App/>`.
+2. `UI/App.tsx:71-155` (OIDC) or `:157-169` (local mode) loads `GET /me` (and tenant choices). Sign-in, chooser and no-access screens are map 13b.
+3. `App.tsx:282` mounts `CaseFileApp` keyed by the selected organization, so a switch unmounts everything (and its SWR cache, `CaseFileApp.tsx:39,47`).
+4. `CaseFileApp.tsx:41` shows NoAccess when the person holds none of DASHBOARD_ACCESS, DOCUMENT_INTAKE, MANUAL_REVIEW, REPORT_EXECUTIVE_VIEW, TECHNICAL_EXCEPTION_VIEW or an admin capability.
+5. `CaseFileApp.tsx:107` picks the home page by capability (`/` → `/review` → `/intake` → `/reports` → `/admin` → `/support/incidents`).
+6. Routes `CaseFileApp.tsx:173-203` (table in "Screens" below). Every route is inside one `ErrorBoundary` keyed by path (`:172`, `failure.tsx:166`).
+7. `CaseFileApp.tsx:64-67`: a held approval link opened before sign-in is shown once (`/approvals/link`).
+8. Top-bar counts: Cases badge = cases that `needsYou` (`CaseFileApp.tsx:77`, `data.ts:99`); Review badge = `queue.totalItems` (`:78`), **field checks are not counted**; Waiting badge (`:82-84`); Support badge (`:85-88`, map 13b).
+
+### F2. Cases list (Desk)
+1. `Desk.tsx:120` `usePackages(true)` → `data.ts:199` → `apiClient.listPackages()` = `GET /packages?dashboard=true&offset=N&limit=100`, up to 50 pages / 5,000 cases (`api/client.ts:718-729`); refreshed every 4 s (`data.ts:202`).
+2. `Desk.tsx:123-124` loads the review queue (`GET /review-items?limit=500`, `client.ts:881`, `data.ts:231-235`) to give the case panel its open findings.
+3. `Desk.tsx:139` `useCaseView` → `GET /me/case-view` (`caseView.ts:41-50`, `client.ts:709`). Until it answers, the default view is used (`caseView.ts:31,49`).
+4. Counts per stage box: `Desk.tsx:129-136` with `boxOf` (`Desk.tsx:38-46`): REJECTED/CANCELLED never counted (`:28,39`); an exporting case counts as *Exported* (`:41`); an exported case counts only if updated today (`:42`); unknown status counts as *Redacting* (`:44`).
+5. Filtering: text filter matches non-sensitive identifier values in the browser, plus server matches of sensitive values (`Desk.tsx:161-163`, `useSensitiveMatches` `data.ts:248-260` → `GET /operations/dashboard?search=…&limit=100`, only after 400 ms, 2+ characters, and only when a sensitive+searchable field exists and the person holds DOCUMENT_INTAKE).
+6. Sort: Needs-you first, then the View-menu comparator (`Desk.tsx:164-169`, `caseView.ts:75-91`).
+7. Groups: `Desk.tsx:160-182`: from a report link `?code=LV-…` one group of all cases with that stop code (`:172`); a chosen stage box one group (`:173`); else *Needs you*, *In progress* (with "oldest started …"), *Exported today* (`:177-181`). `groupOf` (`:52-58`) drops stopped cases (IT works them in Support).
+8. Paging: 25 rows per group, "Show more" adds 25 (`Desk.tsx:33,193-197,363-368`). *In progress* and *Exported today* start collapsed (`:185-186`); a filter text opens all.
+9. New cases never jump in: cases first seen after the page opened wait behind the "N new cases · Show" pill (`Desk.tsx:154-158,200-213,320-326`).
+10. Rows: `CaseRow` `Desk.tsx:432-495` (see Features).
+11. Opening a case: row link `/case/<id>` (`Desk.tsx:463`) → same `Desk` route renders `CaseDrawer` (`:378-380`). A click on empty page space closes it (`:244-255`).
+12. Processing pause banner: `GET /operations/processing-pause` every 30 s (`Desk.tsx:263,277-279`, `data.ts:333-337`).
+13. Bulk approval only when the Approval box is chosen (`Desk.tsx:189-190,328`, F7).
+
+### F3. Case panel (CaseDrawer)
+1. `CaseDrawer.tsx:37` `GET /packages/<id>` every 3 s (`data.ts:205-209`).
+2. `:45` `GET /packages/<id>/lifecycle` every 5 s (DASHBOARD_ACCESS).
+3. `:56` `GET /packages/<id>/export-jobs` every 5 s; the panel waits for it before drawing the stage strip (`:62,87-89`, Task 0049).
+4. FAILED only: `GET /packages/<id>/manual-fallback/eligibility` (MANUAL_REVIEW, `:41-44`) and `GET /technical-exceptions/<id>` (TECHNICAL_EXCEPTION_VIEW, `:46`).
+5. Actions from `caseActions` (`data.ts:123-146`) filtered by manual eligibility (`CaseDrawer.tsx:67-68`); run by `useCaseActionRunner` (`caseActionRunner.ts:24-54`): Approve → `POST /packages/<id>/approve-delivery`; Process again → `POST /packages/<id>/reprocess`; Retry → `POST /technical-exceptions/<id>/retry`; Continue manually → `POST /packages/<id>/manual-fallback/start` then navigates to `/packages/<id>/manual-processing` (map 13b, ManualCase). Review → link `/review?case=<id>` (`CaseDrawer.tsx:257`). Approve, Process again, Retry, Continue manually ask first in place (`CONFIRM_COPY`, `caseActionRunner.ts:9-14`, `CaseDrawer.tsx:113,243-253`).
+6. While exporting the next step is `ExportStep` (`CaseDrawer.tsx:98-99,291-370`); "Resend this case" → `POST /export-jobs/resend` (`client.ts:736`).
+7. Reject (review or approval step) → `RejectCase` → `POST /packages/<id>/<review|approval>/reject` (`RejectCase.tsx:26`, `client.ts:816`).
+8. Priority (reviewer) → `PUT /packages/<id>/priority` (`CasePriority.tsx:19`). Instructions for the AI (reviewer, only if the entity switched it on) → `GET`/`PUT /packages/<id>/instructions` (`CaseInstructions.tsx:13,22`).
+9. History (from the 2nd batch) → `GET /packages/<id>/batches` every 15 s; "Link as new version" → `POST /packages/<id>/documents/<docId>/link-as-version` (`CaseDrawer.tsx:551-609`).
+10. Deliveries (approver, after an export) → `GET /packages/<id>/derived-deliveries` every 8 s; Send now/Send again → `POST /packages/<id>/derived-deliveries/<id>/send` (`CaseDrawer.tsx:484-548`).
+11. Keeping and deleting (`CaseDrawer.tsx:611-651`), Case details with Technical details (`:163-182`).
+12. Esc closes (`Desk.tsx:225`); X button `CaseDrawer.tsx:81`.
+**D1 path:** a case held only by its case-field check is PENDING_REVIEW/IN_REVIEW on the server (`backend/securedoc-application/.../casefields/check/CaseFieldCheckDecisions.java:121,285`). The panel never asks for field checks (no `useHeldFieldChecks`/`useFieldCheck` in `CaseDrawer.tsx`), so with 0 open findings `caseActions` adds no Review button (`data.ts:130`) and the heading reads "No open findings in the current queue" (`CaseDrawer.tsx:406`). See Suspect S1.
+
+### F4. New case by upload
+1. `Intake.tsx:37` `GET /intake/identifier-definitions` (`data.ts:238-242`); `:46` `GET /intake/case-instructions`.
+2. Fields drawn by `CaseFieldInput` (`components/CaseFieldInput.tsx:58-90`), validated live by `identity.ts:98-118`; values normalised by `canonicalIdentity` (`identity.ts:120-127`).
+3. Files added (`UploadCapture.tsx:55-70`), each inspected in the browser: PDF name/type/header, 50 MB, page count ≤ 500 (`UploadCapture.tsx:20-30`, `intakeRules.ts:16-91`); more than 50 files blocks (`intakeRules.ts:38-42`).
+4. Create case: `POST /packages` with `{packageType: MANUAL_UPLOAD, businessIdentifiers, sensitivityLevel, priority, caseInstructions}` (`UploadCapture.tsx:97`), then `POST /packages/<id>/documents` per file (`:107`, `client.ts:839`), then `POST /packages/<id>/submit` (`:121`). A failed file can be retried; the draft case id is kept (`:94-100,115-119`).
+5. Result screen "Case opened" with "Follow this case" (`Intake.tsx:247-271`).
+
+### F5. New case by scan (Scanner Bridge, local)
+1. `ScanCapture.tsx:17` polls `GET <bridge>/scanner-status` every 5 s (`data.ts:262-264`); bridge base URL `VITE_SCAN_BRIDGE_BASE_URL` or `http://127.0.0.1:10090/api/v1` (`api/scanBridgeClient.ts:121`).
+2. `:18-22` polls `GET <bridge>/scan-sessions/current` every 1.5 s while a session exists.
+3. Start → `POST <bridge>/scan-sessions` with identity, sensitivity, priority, sensitive field keys (`ScanCapture.tsx:50-54`, `scanBridgeClient.ts:211-214`). Identity is locked while a session exists (`ScanCapture.tsx:28-32`, `Intake.tsx:75-85`).
+4. Simulator only: Feed a PDF → `POST <bridge>/scan-sessions/<id>/simulator-pdf` (`ScanCapture.tsx:56-60`).
+   - TO BUILD: the product build ships no simulator; in the local build simulated cases show a visible "Simulated scan" tag (owner Q8)
+5. Create case → `POST <bridge>/scan-sessions/<id>/submit` (`:62-68`); Cancel → `POST …/cancel` (`:70-74`).
+6. Mutating calls carry `X-LexaVault-Bridge-Token`; on `BRIDGE_REQUEST_TOKEN_INVALID` the client reads `GET <bridge>/configuration` once and retries (`scanBridgeClient.ts:138-205`). The result screen names the entity only when `GET /packages/<id>` shows the case is in it (`Intake.tsx:251-252`, `intakeRules.ts:108-110`).
+
+### F6. Review (findings, page checks, case field check)
+1. `Review.tsx:41` queue `GET /review-items?limit=500` every 5 s; `:42` packages for case titles; `:44` held field checks `GET /case-field-checks/held` every 10 s (`data.ts:364-368`).
+2. `?case=<id>` filters to one case (`Review.tsx:38,73-76`).
+3. Page image: `GET /review-items/<findingId>/page-preview` (blob, timeout) (`Review.tsx:456`, `client.ts:887-914`).
+4. Redact → `POST /review-items/<id>/confirm` with optional drawn box; Keep visible → `POST /review-items/<id>/dismiss`; a page to check → `POST /review-items/<id>/page-checked` with boxes (`Review.tsx:121-158`, `client.ts:916-942`). A finding with no place needs a drawn box first (`Review.tsx:127-130,248`).
+5. Redact all like this: one `confirm` call per finding of the same type in the same case; unplaced ones skipped (`Review.tsx:164-195`, `reviewRules.ts:46-57`).
+6. 409 `REVIEW_ALREADY_DECIDED` → removed from the queue, fixed message, move to next (`Review.tsx:148-151,107-114`, `reviewRules.ts:119-123`).
+7. `processingResumed` in an answer → toast "fully reviewed and back in processing" (`Review.tsx:116-119,144`).
+8. Case field check: shown when the queue is empty (or the filtered case has no findings) and a case is held (`Review.tsx:245-246,286-289`); `FieldCheckArea` → `GET /packages/<id>/case-field-check` (`data.ts:371-376`) → `FieldCheck` (F6b). With findings showing, a notice links the held cases (`Review.tsx:290-294`).
+**F6b. FieldCheck** (`FieldCheck.tsx:20-127`): table of case fields (entered vs found, outcome pill); Save sends only changed, correctable, non-hidden values (`fieldCheckRules.ts:110-120`); a reason is required for Save and Keep (`FieldCheck.tsx:35-36`); `POST /packages/<id>/case-field-check/decision` (`client.ts:450`). Answer `MOVE_NEEDED` opens the "belongs to another open case" dialog and re-sends with `confirmMove: true` (`FieldCheck.tsx:43-46,121-122,129-140`). The redacted page beside it: `GET /packages/<id>/case-field-check/page?documentId=&page=` (`FieldCheck.tsx:147-148`, `client.ts:455-464`).
+
+### F7. Bulk approval (Cases › Approval box)
+1. `useBulkApprove` → `POST /bulk-approval/offer` with the waiting ids (`BulkApprove.tsx:15-28`, `client.ts:806`).
+2. Own reviewed cases cannot be ticked; maximum from the server (`bulkApproveRules.ts:22-31`).
+3. Approve selected → confirm dialog → `POST /bulk-approval` (`BulkApprove.tsx:40-55`, `client.ts:811`); one line per failed case with its LV code.
+
+### F8. Waiting for you (refused exports)
+`WaitingForYou.tsx:23` `GET /export-jobs/waiting-for-you` every 10 s; one group per destination; "Resend all N" → `POST /export-jobs/resend-all` (`:119`); each row opens the case (`:98`); case names via `GET /packages/<id>` once per row (`useCaseBrief`, `data.ts:340-344`).
+
+### F9. Find (command palette)
+`CaseFileApp.tsx:90-99` Ctrl/Cmd K toggles `CommandPalette` (`CommandPalette.tsx:19-130`): actions by capability (New case upload/scan, Review queue, Go to Cases) and up to 5 (8 with a query) cases from the same `packages` list, matching non-sensitive identifier values only (`:48-50`). Enter runs, arrows move, Esc closes (`:71-80`).
+
+### F10. Approval link
+`ApprovalLink.tsx:16-95`: token from the address or session storage; `POST /approvals/link/open` then `POST /approvals/link/decide` (`client.ts:645-651`). Only PACKAGE_APPROVE_DELIVERY may use it (`:24,58`).
+
+## Features and rules (one entry each)
+- **Needs you** — a case needs the person when it waits at a step they can do: review (MANUAL_REVIEW), approval (PACKAGE_APPROVE_DELIVERY), or a refused export (EXPORT_RESEND). Stopped cases never count (owner 2026-11-27 22:00). `UI/studio/data.ts:99-108`, `exportRules.ts:161-163`. Task 0029, 0108. IN USE (Desk, top bar). Test: e2e `cases0108b.spec.ts` "Stopped counts for everyone and is never a list"; no unit test of `needsYou`.
+- **Six stage boxes** — New, Redacting, Review, Approval, Exported (today, including exporting), Stopped; Stopped is a link to Support for IT, a static note for others. `Desk.tsx:22-24,38-46,390-426`. Task 0108. IN USE. Test: `cases0108b.spec.ts` (box lists its cases; Stopped), `exportRules.test.ts` "0036" (source-text check that exporting counts in Exported).
+- **Final cases hidden** — REJECTED and CANCELLED never on Cases; older exported cases only in Find/Reports. `Desk.tsx:27-28,42`. Owner 2026-11-27 21:57. IN USE. Test: `cases0111.spec.ts` "a cancelled case …".
+- **Report link `?code=`** — Reports opens Cases with one LV stop code; shows every case with it. `Desk.tsx:113-118,172,285-289`. Task 0081. IN USE (from Reports, map 13b).
+- **`?stage=` address** — opens a stage box; `exporting` maps to Exported; `stopped` ignored. `Desk.tsx:101-105`. IN USE (search: callers in Reports/Support links, unsure which; `git grep "stage="` in `UI/studio`).
+- **Groups, 25 per page, Show more** — `Desk.tsx:33,177-197`. Task 0111/0108. IN USE. Test: `cases0111.spec.ts`, `cases0108b.spec.ts` (400+ cases).
+- **New-case pill** — new cases wait; Show adds and highlights them for 2 s. `Desk.tsx:153-213`. Task 0108. IN USE. Test: `cases0108b.spec.ts` "new cases wait behind the pill".
+- **Filter box with fitted placeholder** — placeholder built from configured field labels, longest that fits. `Desk.tsx:76-99`, `words.ts:374-419`. U019. IN USE. Test: `words.test.ts` (placeholder tests), `cases0108b.spec.ts` "0108 defect 2: one focus ring".
+- **Sensitive value search through the server** — `data.ts:248-260`. Task 0061. IN USE. Test: `e2e-oidc/caseFields.spec.ts` "Cases hides a sensitive value and finds it by the whole value".
+- **View menu (sort, order, columns, density)** — saved at once with `PUT /me/case-view`, optimistic, rolled back on error with "Your view couldn't be saved". Sorts: Received, Waiting longest, Priority, `field:<primaryKey>`; columns: displayable field keys + received, uploaded, source (server `CaseViewService.java:95-106`). Default columns = all offered except Uploaded (`caseView.ts:97-99`). Choosing a sort resets order to asc (`CaseViewMenu.tsx:66`). `caseView.ts`, `CaseViewMenu.tsx`. Task 0108. IN USE. Test: `cases0108.spec.ts` (sort kept on server; density and columns; view that cannot load). **D5** (see Suspect S2).
+- **Sort comparator** — empty field value last; ties by received then id. `caseView.ts:75-91`. IN USE. Test: `cases0108.spec.ts` "sort re-orders".
+- **Case row** — main ID (mono), tags Urgent / Send failed / New version, second line = displayable chosen fields + "received …" + "uploaded …", source slot, document count, reason (LV title) and destination, stage or export chip, time (waited time for Needs-you rows, amber/red by the entity's thresholds, default 240/480 min). No button and no next-step text on rows (owner 2026-11-26). `Desk.tsx:432-495`, `caseRules.ts:57-68`, `data.ts:153-158`, `caseView.ts:29`. Tasks 0038, 0108, 0124. IN USE. Test: `cases0108b.spec.ts` "tags after the name, waiting time turns amber then red, rows carry no button"; `e2e-oidc/caseRows.spec.ts`; `caseRules.test.ts` (rowReason, rowDestination). **D6** (see Suspect S3).
+- **Waiting thresholds** — from `GET /me/case-view` `waiting` (Business Admin setting); default 240/480 min. `caseView.ts:26,29`, `Desk.tsx:141,447`. IN USE.
+- **J/K, "/", Esc on Cases** — only while focus is in `.cf-cases`; never in text fields or dialogs. `Desk.tsx:215-241`, `shortcuts.ts:9-11`. U027/U028. IN USE. Test: `shortcuts.spec.ts` "J and K work …", "do nothing outside".
+- **Review keys R, V, J/K, arrows, Shift R, Esc** — only inside queue, viewer, decision panel. `Review.tsx:197-217`, `shortcuts.ts:10`. U027. IN USE. Test: `shortcuts.spec.ts`, `keyboard.spec.ts`.
+- **Ctrl/Cmd K** — page-wide. `CaseFileApp.tsx:90-99`. IN USE. Test: `screens.spec.ts` "find a case or action".
+- **Arrow keys in radio/tab groups** — `arrowKeys.ts:7-19`. Task 0089. IN USE (Intake method tabs `Intake.tsx:164`, admin). Test: `keyboard0089.spec.ts` "New case: the capture tabs take the arrow keys".
+- **Case panel next step and actions** — `data.ts:123-146`, `CaseDrawer.tsx:214-285,399-419`. Reprocess only on COMPLETED with `canReprocess`. IN USE. Test: `keyboard.spec.ts` "approve …", `caseRows.spec.ts` "Approve from the case card", `cases0108b.spec.ts` "one case in each state".
+- **Start a new case for a rejected case** — opens `/intake?id=<primary>` (DOCUMENT_INTAKE). `CaseDrawer.tsx:231,273-282`, `intakeRules.ts:94-97`. U003/U005. IN USE. Test: `newCase.spec.ts` "?id= fills the primary identifier", `intakeRules.test.ts`.
+- **Processing step chip (Text/Find/Review/Redact/Exporting)** — `caseRules.ts:131-150`, `CaseDrawer.tsx:70-71,92-96`. Task 0048. IN USE. Test: `caseRules.test.ts` "processing step".
+- **Export step in the panel** — Waiting for you / paused / needs IT / ready, with Resend this case (EXPORT_RESEND). `CaseDrawer.tsx:291-370`, `exportRules.ts:273-284,319-322,377-389`. Task 0029/0030/0036. IN USE. Test: `e2e-oidc/exports.spec.ts` (case panel states), `exportRules.test.ts`.
+- **Reject case** — fixed reasons LV-REV-010..014; review step needs MANUAL_REVIEW, approval step PACKAGE_APPROVE_DELIVERY. `RejectCase.tsx`, `rejectRules.ts:4,27-31`. Task 0071. IN USE. Test: `rejectRules.test.ts` (reasons = server enum, read from backend source), `caseRows.spec.ts` "task 0071 …", `keyboard0089.spec.ts`.
+- **Priority** — Urgent/Normal/Low; Bulk shown disabled. `CasePriority.tsx`, `words.ts:596-603`. Task 0073/0079. IN USE. Test: `sensitivity.spec.ts` "a reviewer changes the priority"; `words.test.ts` "task 0079".
+- **Instructions for the AI** — only where the entity switched them on; max 2,000 characters. `CaseInstructions.tsx`, `Intake.tsx:46-47,145-151`, `words.ts:296-304`. Task 0065. IN USE. Test: `sensitivity.spec.ts` "task 0065".
+- **Sensitivity line** — read-only; the case level as sent; document level shown only when different. `CaseDrawer.tsx:135-137,461`, `words.ts:553-593`. Task 0021/0022. IN USE. Test: `sensitivity.spec.ts`, `words.test.ts` "0021…".
+- **Signature removed line** — `CaseDrawer.tsx:138`, `words.ts:582`. Task 0050. IN USE. Test: `exports.spec.ts` "a signature removed …".
+- **History and Link as new version** — shown from the 2nd batch; "New version" badge when the latest batch brought a version. `CaseDrawer.tsx:551-609`, `batchRules.ts`. Task 0104/0124. IN USE. Test: `batchRules.test.ts`. No e2e test found (search `git grep -n "link-as-version" frontend/securedoc-ui/e2e*`: none).
+  - TO BUILD: no batches or versions, so History and "Link as new version" go with the 0104/0124 removal task, done only with the owner's OK (owner Q3, Q10)
+- **Deliveries (split documents)** — never the file name; Send now (PENDING/RETRY_PENDING), Send again asks first (DELIVERED). `CaseDrawer.tsx:484-548`, `caseRules.ts:93-112`. Task 0023 B4 / 0117(a). IN USE. Test: `caseRules.test.ts`, `sensitivity.spec.ts` "0117 (a)".
+- **Keeping and deleting** — redacted copy, kept original, hold "at most 7 days after the failure", files-deleted line with reason. `CaseDrawer.tsx:611-651`, `caseRules.ts:153-167`. Task 0115; owner retention rule (7 days; since 29 Nov an undelivered case is never deleted automatically, and exported copies are kept up to the Business Admin's time, max 7 days (owner, 29 Nov)). IN USE. Test: `caseRules.test.ts` "task 0115".
+  - TO BUILD: an undelivered case is never deleted automatically; it waits for the IT Admin and the IT e-mails stay as reminders; task 0115's 7-day stop is removed (owner Q2)
+- **Upload checks before sending** — PDF only, 50 MB, 500 pages, 50 files; numbers repeated from the server ("change both together"). `intakeRules.ts:6-91`. Task 0038, U005. IN USE. Test: `intakeRules.test.ts`, `newCase.spec.ts`.
+- **Field input types** — address (5 parts), dropdown (code order or admin order once named), date, date-time (with this computer's offset), email, number, money, multi-value (up to 50 rows), length stop. `components/CaseFieldInput.tsx`, `identity.ts`, `intakeRules.ts:113-127`. Task 0061/0111/0113. IN USE. Test: `caseFields.spec.ts`, `intakeRules.test.ts`, `keyboard0089.spec.ts` "New case: every kind of field".
+- **Sensitivity and Priority on New case** — Standard / Normal by default; Normal is not sent. `Intake.tsx:43-44,63-67,212-245`. IN USE. Test: `sensitivity.spec.ts`, `proof0023.spec.ts`.
+- **Found text masking in the queue** — last 4 only from 8 characters; fixed-width mask. Owner 2026-11-18. `reviewRules.ts:22-30`. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`.
+- **Redact all like this** — same type, same case, one call each, unplaced skipped (case waits for them, Task 0100 R8). `reviewRules.ts:46-108`. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`, `tablet.spec.ts`.
+- **Page to check (UNREAD_PAGE)** — several boxes, a tick "I have reviewed this page" needed; Keep visible not offered. `Review.tsx:79-80,123-126,375-395`, `words.ts:160,224-232`. Task 0064/0074. IN USE. Test: `review.spec.ts` "task 0074", `keyboard0089.spec.ts`.
+- **Second check and final check banners** — `words.ts:234-316`, `Review.tsx:358-373`. Task 0083 (second check, off by default per owner), 0099, 0119. IN USE. Test: `words.test.ts` "task 0099", "task 0119"; `review.spec.ts` "task 0083".
+- **Why asked** — names the entity's auto-redaction threshold from the queue answer. `words.ts:329-343`. U004. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`.
+- **Zoom** — 50…300 %, Fit = viewer width up to 150 %. `reviewRules.ts:132-150`. U020. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts` "zoom".
+- **Page image handling** — object URL made/revoked in one effect; failed page says so with Try again. `pageImage.tsx`. Task 0101. IN USE. Test: `review.spec.ts` "0101 …".
+- **Case field check (FieldCheck)** — before export; Save corrected values or Keep as entered; reason required; never corrected by LexaVault; move to another open case after a confirm. `FieldCheck.tsx`, `fieldCheckRules.ts`. Task 0107 (owner-approved screen); one case per contract (0104; replaced: every scan or upload is its own case (owner, 29 Nov)). IN USE (Review). Test: `fieldCheckRules.test.ts` (words, changed values, places). **No e2e test** (search `git grep -n "case-field-check" frontend/securedoc-ui/e2e*`: none).
+  - TO BUILD: cases are never joined, so the "move to another open case" choice goes (owner Q3)
+- **Bulk approval** — `BulkApprove.tsx`, `bulkApproveRules.ts`. Task 0076. IN USE. Test: `bulkApproveRules.test.ts`, `caseRows.spec.ts` "task 0076 …", `keyboard0089.spec.ts`.
+- **Unsaved work guard** — Review marks, FieldCheck edits/reason, New case values and unsent files register so an entity switch asks first. `unsavedWork.ts`, `api/pendingWork.ts`; read by `EntitySwitch.tsx:89` (13b). IN USE. Test: `keyboard0089.spec.ts` "switcher with unsaved work".
+- **Answer shape checks** — every hook checks the answer; a wrong shape is a "couldn't load" card. `failure.tsx:34-46`, `data.ts:196-376`. IN USE. Test: `errorStates.spec.ts` "Cases with an answer of the wrong shape".
+- **Toasts** — at most 3, 4.2 s. `toast.tsx`. IN USE.
+- **Page titles** — `words.ts:34-51`, `CaseFileApp.tsx:101-105`. U026. IN USE. Test: `words.test.ts` "U026".
+- **Waiting for you nav only when something waits** — `exportRules.ts:214-216`, `CaseFileApp.tsx:84`. Task 0029. IN USE. Test: `exportRules.test.ts`, `exports.spec.ts`.
+
+## Screens, API endpoints and jobs
+Routes (`UI/studio/CaseFileApp.tsx:173-203`):
+| Route | Component | Capability | Label |
+|---|---|---|---|
+| `/`, `/case/:caseId` | `Desk` (+`CaseDrawer`) | DASHBOARD_ACCESS | IN USE |
+| `/intake` (`?via=upload|scan`, `?id=`/`?for=`) | `Intake` | DOCUMENT_INTAKE | IN USE |
+| `/review` (`?case=`) | `Review` | MANUAL_REVIEW | IN USE |
+| `/waiting` | `WaitingForYou` | EXPORT_RESEND (+desk) | IN USE |
+| `/approvals/link/*` | `ApprovalLink` | any (checks PACKAGE_APPROVE_DELIVERY inside) | IN USE |
+| `/packages/new` → `/intake?via=upload`; `/scanner-intake` → `/intake?via=scan`; `/packages/:caseId` → `/case/:caseId` | redirects | — | IN USE only for old bookmarks (search `git grep -n "'/packages/new'\|/scanner-intake" frontend/securedoc-ui/src`: only the routes) |
+| `/administration`, `/business-admin`, `/integrations`, `/authentication-admin`, `/platform-admin`, `/audit` | redirects to `/admin/...` | — | old addresses (13b) |
+| `/reports`, `/admin`, `/admin/:area`, `/support/*`, `/technical-exceptions/:id`, `/packages/:id/manual-processing`, `/help*` | 13b screens | — | border |
+| `*` | → home | — | IN USE |
+
+Backend endpoints called from these screens (via `UI/api/client.ts` unless noted):
+| Endpoint | Client method (client.ts line) | Called from | Label |
+|---|---|---|---|
+| GET `/packages?dashboard=true&offset&limit=100` | `listPackages` 718 | `data.ts:199` (Desk, top bar, Review titles, Find) | IN USE |
+| GET `/packages/{id}` | `getPackage` 785 | `data.ts:205,340`; `Intake.tsx:252` | IN USE |
+| GET `/packages/{id}/lifecycle` | 797 | `data.ts:211` | IN USE |
+| GET `/packages/{id}/derived-deliveries` | 426 | `data.ts:219` | IN USE |
+| POST `/packages/{id}/derived-deliveries/{d}/send` | 466 | `CaseDrawer.tsx:496` | IN USE |
+| GET `/packages/{id}/batches` | 431 | `data.ts:357` | IN USE |
+| POST `/packages/{id}/documents/{doc}/link-as-version` | 436 | `CaseDrawer.tsx:567` | IN USE |
+| GET `/packages/{id}/export-jobs` | 744 | `data.ts:303` | IN USE |
+| POST `/export-jobs/resend` | 736 | `CaseDrawer.tsx:309` | IN USE |
+| GET `/export-jobs/waiting-for-you` | 732 | `data.ts:296` | IN USE |
+| POST `/export-jobs/resend-all` | 740 | `WaitingForYou.tsx:119` | IN USE |
+| GET `/technical-exceptions/{id}` / POST `…/retry` | 657 / 661 | `data.ts:225`, `caseActionRunner.ts:38` | IN USE |
+| GET `/packages/{id}/manual-fallback/eligibility`, POST `…/start` | 944 / 948 | `CaseDrawer.tsx:43`, `caseActionRunner.ts:39` | IN USE |
+| POST `/packages/{id}/approve-delivery` | 820 | `caseActionRunner.ts:36` | IN USE |
+| POST `/packages/{id}/reprocess` | 801 | `caseActionRunner.ts:37` | IN USE |
+| POST `/packages/{id}/{review|approval}/reject` | 816 | `RejectCase.tsx:26` | IN USE |
+| PUT `/packages/{id}/priority` | 505 | `CasePriority.tsx:19` | IN USE |
+| GET/PUT `/packages/{id}/instructions`; GET `/intake/case-instructions` | 497/501/493 | `CaseInstructions.tsx`, `Intake.tsx:46` | IN USE |
+| GET/PUT `/me/case-view` | 709 / 714 | `caseView.ts:43,45` | IN USE |
+| GET `/operations/processing-pause` | 761 | `data.ts:333` | IN USE |
+| GET `/operations/dashboard?search=&limit=100` | `getOperationsDashboard` 298 | `data.ts:257` (sensitive search) | IN USE |
+| GET `/review-items?limit=500` | 881 | `data.ts:233` | IN USE |
+| GET `/review-items/{f}/page-preview` | 887 | `Review.tsx:456` | IN USE |
+| POST `/review-items/{f}/confirm` / `/dismiss` / `/page-checked` | 916 / 932 / 928 | `Review.tsx:136-140,177` | IN USE |
+| GET `/case-field-checks/held` | 441 | `data.ts:364` | IN USE |
+| GET `/packages/{id}/case-field-check`; POST `…/decision`; GET `…/page` | 446 / 450 / 455 | `data.ts:371`, `FieldCheck.tsx:40,148` | IN USE |
+| GET `/intake/identifier-definitions` | 229 | `data.ts:238` | IN USE |
+| POST `/packages`; POST `/packages/{id}/documents`; POST `/packages/{id}/submit` | 832 / 839 / 867 | `UploadCapture.tsx:97,107,121` | IN USE |
+| POST `/bulk-approval/offer`, POST `/bulk-approval` | 806 / 811 | `BulkApprove.tsx:17,45` | IN USE |
+| POST `/approvals/link/open`, `/approvals/link/decide` | 645 / 649 | `ApprovalLink.tsx:34,43` | IN USE |
+| Scanner Bridge (local) GET `/scanner-status`, GET `/scan-sessions/current`, POST `/scan-sessions`, POST `…/{s}/submit`, `…/{s}/cancel`, `…/{s}/simulator-pdf`, GET `/configuration` | `scanBridgeClient.ts:207-226` | `data.ts:263`, `ScanCapture.tsx` | IN USE |
+| Scanner Bridge GET `/scan-sessions/{id}`, GET `/delivery-items`, POST `/delivery-items/{id}/retry` | `scanBridgeClient.ts:216,219,220` | nothing (search below) | NOT CALLED |
+| POST `/packages/{id}/process`, `/finalize`, `/technical-hold` | `triggerProcessing` 871, `finalizePackage` 875, `extendTechnicalHold` 825 | nothing in `UI/` (also listed in `docs/work/0117-report.md:45`) | NOT CALLED |
+
+No background jobs in this area; only SWR polling (intervals in the table rows above: packages 4 s, package 3 s, lifecycle 5 s, export 5 s, queue 5 s, held checks 10 s, waiting 10 s, batches 15 s, deliveries 8 s, pause 30 s, scanner 5 s, scan session 1.5 s).
+
+## Settings and switches
+- **Case view (sort, order, columns, density)** — stored server-side per person (`/me/case-view`, changelog `backend/securedoc-infrastructure/src/main/resources/db/changelog/093-user-case-view.xml`); read `Desk.tsx:139-151`, `CaseViewMenu.tsx`. IN USE.
+- **Waiting thresholds (amber/red minutes)** — entity Business Admin setting, delivered in `/me/case-view` `waiting`; read `Desk.tsx:141,447`. IN USE.
+- **Case instructions enabled** — entity switch (Admin, 13b); read `Intake.tsx:46-47`, `CaseInstructions.tsx:16`. IN USE.
+- **Bulk approval enabled/maximum** — server (`/bulk-approval/offer`); read `BulkApprove.tsx:19`. IN USE.
+- **Auto-redaction threshold** — from the queue answer `autoRedactThreshold`; read `Review.tsx:359`, `words.ts:333`. IN USE.
+- **`VITE_SCAN_BRIDGE_BASE_URL`** — build env; `scanBridgeClient.ts:121`. IN USE.
+- **Upload limits** — hard-coded copies of server limits `intakeRules.ts:16-19` ("change both together"). IN USE; risk of drift (no automatic check; search `git grep -n "MAX_UPLOAD_MB\|max-file-size" backend frontend` shows the YAML and this file only — unsure whether a test ties them).
+- **`DEFAULT_WAITING` 240/480** — fallback when an older server sends no `waiting` (`caseView.ts:29`). IN USE.
+- **Session storage `lexavault.approval-link`** — `approvalLinkStore.ts:4`. IN USE.
+
+## Database tables used
+None directly (browser code). Server tables behind the endpoints are in the backend maps. The only table named in this area's comments is the user case-view store (`093-user-case-view.xml`), read and written through `/me/case-view`.
+
+## Borders
+- **To map 13b (API client internals, sign-in, theme, build):** `api/client.ts` `request()`, `baseHeaders`, tenant revision, `beginWrite` (used by `uploadDocument` `client.ts:842`); `api/auth.ts`, `api/config.ts`, `api/tenantContext.ts`; `App.tsx` sign-in branches; `SignIn.tsx`, `EntityChooser.tsx`, `EntityMenu.tsx`, `EntitySwitch.tsx` (reads `hasPendingWork`), `AccountMenu.tsx`, `NoAccess.tsx`; `branding/*`, `theme.ts`, `tokens.css`, `index.css`, most of `studio.css`; Admin (`admin/*`, including `admin/shared.tsx` `ConfirmDialog`/`Sheet`/`when` used by `RejectCase`, `BulkApprove`, `CaseDrawer`, `FieldCheck`, `Review`, `WaitingForYou`, `ApprovalLink`), Reports (`reports/*`, links into Cases with `?code=`), Support (`support/*`; `canContinueManually` from `support/supportRules.ts` is used by `data.ts:137`, `caseRules.ts:82`; `technicalProblemText`/`technicalReasonCode` used by `CaseDrawer.tsx:430,441`; ManualCase is the target of Continue manually), Help (`help/*`, `lvCodes.ts`, `lvErrorCodes.generated.ts`: codes shown on rows and in the panel), `entityZone.ts`, `userName.ts`, `compliance/*`, `admin/notificationRules.ts` (`approvalToken`, `DECLINE_REASONS` used by ApprovalLink).
+- **Shared word/rule files with 13b:** `words.ts` (policy, bulk-source, columns-admin words at `words.ts:452-509,605-645` are Admin's), `exportRules.ts` (Support and retention parts at `exportRules.ts:324-365,427-615` are Support/Admin's).
+- **To backend:** every endpoint in the table above. Detection classes behind findings: see detection map. Case field check server: `backend/securedoc-application/.../casefields/check/*`. Case view server: `backend/securedoc-application/.../caseview/CaseViewService.java`, `backend/securedoc-api/.../controller/CaseViewController.java`.
+- **To the Scanner Bridge (separate local service):** `backend/securedoc-scan-bridge/.../api/ScanBridgeController.java`.
+
+## Delete / clean-up candidates
+- `caseRules.ts:15-68` `rowAction`, `nextStepText`, `RowAction`, `CAPS` — NOT CALLED (rows carry no button and no next-step text since 0108). Search `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'`: only their definitions. Only `caseRules.test.ts:13-61` uses them. Also OUT OF DATE header comment `caseRules.ts:1-6` ("the one action a row offers").
+- `words.ts:514-531` `NEXT_STEP`, `findingsToReview` — used only by the dead `nextStepText`; `ACTION_WORDS.review/approve/retry` (`words.ts:535-537`) used only by dead `rowAction`. NOT CALLED.
+- `exportRules.ts:150-158` `exportNextStep` — NOT CALLED (search: definition only).
+- `data.ts:47-48` `CASE_TILES` — NOT CALLED in main code; only a source-text assertion in `exportRules.test.ts:303`. Its comment (7 tiles with Exporting) is OUT OF DATE vs the six boxes (`Desk.tsx:22-24`). Same for comments `data.ts:50-53` and `exportRules.ts:114-117` ("counts under the Exporting tile") vs `Desk.tsx:41`.
+- `words.ts:88-89` `CASE_GROUPS.stopped`, `CASE_GROUPS.delivered` — DOES NOTHING (search `git grep -nE "CASE_GROUPS\.(stopped|delivered)\b"`: none).
+- `exportRules.ts:198` `WAITING_WORDS.nav` — DOES NOTHING (nav uses `NAV.waiting`, `CaseFileApp.tsx:138`).
+- `exportRules.ts:121` `EXPORTED` only used inside the same file; fine. `exportRules.ts:363` `destinationCodeLine` — NOT CALLED in main (search: definition only).
+- `caseActionRunner.ts:9-14` `CONFIRM_COPY[*].confirm` — DOES NOTHING: the confirm button is always "Confirm" (`CaseDrawer.tsx:249`).
+- `scanBridgeClient.ts:216,219,220` `getSession`, `listDeliveryItems`, `retryDelivery` — NOT CALLED (search `git grep -nE "getSession|listDeliveryItems|retryDelivery" frontend/securedoc-ui/src`: definitions only). `getConfiguration` (`:208`) NOT CALLED directly (the token refresh calls `refreshConfigurationToken` itself).
+- `client.ts:871,875,825` `triggerProcessing`, `finalizePackage`, `extendTechnicalHold` — NOT CALLED (also `docs/work/0117-report.md:45`).
+- `studio.css:270-274` `.cf-group-head` rules — NOT CALLED (search `git grep -n cf-group-head frontend/securedoc-ui/src -- '*.tsx'`: none). `studio.css:306-307` `.cf-case-act` now only used by `support/SupportList.tsx:215`.
+- DUPLICATE: `humanize` in `data.ts:162-168` and `admin/shared.tsx:304`. DUPLICATE name: `BULK_WORDS` in `words.ts:605` (migration source) and `bulkApproveRules.ts:7` (bulk approval) — different meanings, same name.
+- DUPLICATE: "same rules" capability tests are spelled twice: `caseRules.ts:11-15 CAPS` vs `data.ts:74-93 CAP`; `rejectRules.ts:28-29` hard-codes capability strings instead of `CAP`.
+- OUT OF DATE comments: `CaseFileApp.tsx:188` ("the legacy pages stay for the legacy app (App.tsx)") vs 0117 / `App.tsx:278`; `caseActionRunner.ts:8,21-22` and `CaseDrawer.tsx:47` ("the same … as the action button on the Cases row") — rows have no button; `data.ts:118-122` ("Mirrors the real PackageDetailPage", which no longer exists: `git grep PackageDetailPage frontend` finds only this comment); `studio.css:280,287` ("a separate action column … the action column is 170"); `client.ts:703-706` orphaned doc comment for `listPackages` sits above `getCaseView`.
+
+## Suspect bugs, gaps and risks
+- **S1 (D1) Case panel hides a waiting field check.** A case held only by its case-field check is PENDING_REVIEW/IN_REVIEW (`CaseFieldCheckDecisions.java:121,285`). The panel never loads field-check state: `caseActions` offers Review only with open findings (`data.ts:128-131`), the heading says "No open findings in the current queue" (`CaseDrawer.tsx:404-406`), and the step chip says Review/Redact from findings only (`caseRules.ts:139-148`). The row is in *Needs you* (`data.ts:103`) but the panel gives no way to Review. Also the Review nav badge counts findings only (`CaseFileApp.tsx:78`). Fix point: use `useHeldFieldChecks` (`data.ts:364`) in `CaseDrawer` and the badge; `/review?case=<id>` already shows the check (`Review.tsx:245`).
+- **S2 (D5) View menu misaligned.** `.cf-desk-tools` wraps (`studio.css:244` `flex-wrap: wrap`; `:920` `justify-content: flex-start`); the filter has `margin-left: auto` (`:923`) but the View wrapper's `margin-left:auto` (`:887`) is overridden to `0` (`:924`). When the row wraps (long "Needs you N · sorted by …" heading, or the 400 px case panel narrowing the list, `studio.css:326-328`), View drops to the start of a new line under the heading instead of beside the filter, and its panel opens with `right: 0` (`:889`), so a 260 px panel anchored to a left-edge button extends to the left of the list. Not verified in a browser (likely mechanism; read-only brief).
+- **S3 (D6) Cases list cuts contract numbers and hides chosen columns.** The identifier column is fixed at 220 px (`studio.css:290`; 200 px under 1200 px, `:643`) and the main ID is one line with ellipsis (`:309`) next to tags that never shrink (`.cf-tag { flex: none }`, `:943`), so long numbers (and any number with Urgent/Send failed/New version) are cut. All chosen columns go into one ellipsised second line in the same 220 px cell (`Desk.tsx:437,448-452,472`; `studio.css:310`); in Compact they sit beside the ID in that cell (`studio.css:902`). Column order chosen is ignored (always display order, then received, then uploaded). Documents column hidden under 1200 px (`studio.css:644`); source, next and time hidden under 768 px (`studio.css:662`). A chosen field that is not `displayable` would also be dropped by `caseTitle` (`data.ts:156`), though the server only offers displayable ones (`CaseViewService.java:102`).
+- **S4 Review queue capped at 500.** `listReviewItems(500)` (`data.ts:233`). The badge shows the true total (`CaseFileApp.tsx:78`) but a case whose findings fall beyond the first 500 gets no findings in its panel (`Desk.tsx:124,379`), so it shows "No open findings" and no Review button (same symptom as S1).
+- **S5 Case list capped at 5,000.** `client.ts:718-729` stops at 50 pages; counts and groups are then wrong without a warning (Task 0111 comment `client.ts:703-706` says "so the counts are true").
+- **S6 Sensitive search limited to 100 matches** (`data.ts:257`) and Find (palette) does no sensitive search at all (`CommandPalette.tsx:48-50`), so Find cannot find a case by a sensitive value that the Cases filter can.
+- **S7 Waited time uses last update.** "Waiting since" and the amber/red colours use `updatedAt` (`Desk.tsx:446,488`, sort `caseView.ts:85`); any change (for example a priority change, `CasePriority.tsx`) restarts the clock. Unsure whether the server's `updatedAt` changes on priority edits.
+- **S8 Conflicting words after files are deleted.** `caseRules.ts:157` (NOT_DELIVERED_IN_TIME) says "Send it again to process it." while the panel body for the same case says "Processing again and resending need its files, so they are not offered." (`CaseDrawer.tsx:378`). Owner rule was: undelivered case's files deleted 7 days after first failure; since 29 Nov an undelivered case is never deleted automatically (owner, 29 Nov). One of the two is OUT OF DATE (probably the first means "the source sends it again"; unsure). [MOOT: owner Q2 — undelivered cases are no longer deleted, so this state no longer arises]
+- **S9 "Link as new version" vs owner decision.** Owner said "every scan joins the open case as a new version, no operator pick"; replaced: every scan or upload is its own case, no versions (owner, 29 Nov). The panel offers a person a pick for POSSIBLE_VERSION files (`batchRules.ts:69-86`, `CaseDrawer.tsx:592-597`, Task 0124). It is for same-name, different-bytes files from any source, so maybe compatible; flag for owner (unsure). [MOOT: owner Q3, Q10 — no versions, so the pick goes with the removal task]
+- **S10 Result says "Case opened" for every upload** (`Intake.tsx:256`). Under 0104 a later arrival for a contract joins the open case; whether manual `POST /packages` joins an open case is unsure (backend intake map: `CaseBatchIntake.java:36`). If it does, the words mislead. [MOOT: owner Q3 — every upload is its own case, so "Case opened" is right]
+- **S11 Upload limits copied by hand** (`intakeRules.ts:6-19`): drift risk; no test reads the server value (unsure, see Settings).
+- **S12 Scan Bridge first write always fails once.** `browserRequestToken` starts null (`scanBridgeClient.ts:124`) and nothing reads `/configuration` up front, so the first mutating call is refused and retried after a token refresh (`:185-188`). Works, but each first start costs an extra refused request; a bridge that answers with a different error code on a missing token would fail outright.
+- **S13 Bulk selection vs paging:** `approvable` uses every case in the group (`Desk.tsx:189`) while only 25 rows are drawn (`:196`); hidden cases cannot be ticked but `keepSelectable` keeps them selected after refresh only if ticked before. Low risk.
+- **S14 Local-only filter on hidden rows:** a text filter opens all groups (`Desk.tsx:186`) but paging still limits each to 25, so "No case matches" is not shown while matches exist below "Show more" — correct; noted only.
+
+## Tests
+Unit (node `--test`, in `npm run test:vocabulary`, `package.json:13`; part of `test:standalone` `:16`):
+- `UI/studio/caseRules.test.ts` — rowAction/nextStepText (dead code), delivery names never file names, rowReason/rowDestination, processing step, deliverySendAction, files-deleted line.
+- `UI/studio/reviewRules.test.ts` — bulk plan, masking, why-asked, zoom/Fit, already-decided (409 + code only), unplaced note.
+- `UI/studio/intakeRules.test.ts` — limits line, refusals, PDF header, page count fail-closed, `?id=`/`?for=`, scanner name, result words, code order, length stop, dropdown names.
+- `UI/studio/batchRules.test.ts` — possible versions, batch heading/summary, history threshold, New version badge.
+- `UI/studio/bulkApproveRules.test.ts` — own case blocked, maximum, result lines.
+- `UI/studio/fieldCheckRules.test.ts` — heading, pills, hints, found line, next step, changed values (never hidden/uncorrectable), first/next match, caption names the redacted copy.
+- `UI/studio/rejectRules.test.ts` — reasons equal the backend enum (reads Java source), who may reject, row reason.
+- `UI/studio/words.test.ts` — vocabulary, placeholders, page titles, sensitivity, final/second check, pause banner; some source-text assertions on `Desk.tsx`/`data.ts` (`:152-156`).
+- `UI/studio/exportRules.test.ts` — export words/states (backend enum read from Java), product-name rule, timings, Cases tile source-text checks (`:292-313`).
+Playwright a11y (`e2e-a11y`, `test:a11y`): `cases0108.spec.ts` (View menu), `cases0108b.spec.ts` (volume, boxes, tags, pill, card), `cases0111.spec.ts` (counts, cancelled, row opens), `keyboard.spec.ts`, `keyboard0089.spec.ts`, `shortcuts.spec.ts`, `screens.spec.ts` (axe scans of Cases, panel, Find, New case, Review, Approval link), `states0089.spec.ts`, `reflow.spec.ts`; proofs (`proof*.spec.ts`) run only with env flags (`playwright.a11y.config.ts:19`).
+Playwright with mocked OIDC (`e2e-oidc`, `test:oidc-signin`): `caseRows.spec.ts`, `caseFields.spec.ts`, `newCase.spec.ts`, `review.spec.ts`, `sensitivity.spec.ts`, `exports.spec.ts`, `errorStates.spec.ts`, `notifications.spec.ts` (approval link).
+Tablet (`e2e-tablet/tablet.spec.ts`, `test:tablet`): Cases, panel, Review, Waiting for you by touch.
+Export end-to-end (`e2e-export/export.e2e.spec.ts`, separate config, real stack): export scenarios; not in `test:standalone`.
+**Important behaviour with no test:** the FieldCheck screen and its Review placement (no e2e, harness does not mock `/case-field-checks`); D1 (panel with a held field check); the Review badge not counting field checks; D5/D6 layout (proofs check chips on one line, `exports.spec.ts` "status chips stay on one line", but nothing checks the ID or chosen columns are whole); Link as new version (unit only); the 500-item queue and 5,000-case caps; `needsYou` has no unit test; Scanner Bridge token refresh.
+
+## Files read (every main file, with line count)
+`UI/App.tsx` 289 (routing part; sign-in branches are 13b's) · `UI/main.tsx` 25 · `UI/studio/CaseFileApp.tsx` 216 · `UI/studio/Desk.tsx` 495 · `UI/studio/caseView.ts` 99 · `UI/studio/CaseViewMenu.tsx` 109 · `UI/studio/data.ts` 376 · `UI/studio/CaseDrawer.tsx` 683 · `UI/studio/caseActionRunner.ts` 54 · `UI/studio/CasePriority.tsx` 38 · `UI/studio/CaseInstructions.tsx` 41 · `UI/studio/RejectCase.tsx` 57 · `UI/studio/rejectRules.ts` 31 · `UI/studio/atoms.tsx` 46 · `UI/studio/toast.tsx` 34 · `UI/studio/pageImage.tsx` 40 · `UI/studio/Review.tsx` 610 · `UI/studio/reviewRules.ts` 150 · `UI/studio/FieldCheck.tsx` 175 · `UI/studio/fieldCheckRules.ts` 147 · `UI/components/CaseFieldInput.tsx` 90 · `UI/studio/Intake.tsx` 271 · `UI/studio/intakeRules.ts` 127 · `UI/studio/UploadCapture.tsx` 232 · `UI/studio/ScanCapture.tsx` 182 · `UI/api/scanBridgeClient.ts` 226 · `UI/studio/identity.ts` 145 · `UI/studio/CommandPalette.tsx` 130 · `UI/studio/BulkApprove.tsx` 76 · `UI/studio/bulkApproveRules.ts` 37 · `UI/studio/ApprovalLink.tsx` 95 · `UI/studio/approvalLinkStore.ts` 30 · `UI/studio/batchRules.ts` 88 · `UI/studio/caseRules.ts` 167 · `UI/studio/WaitingForYou.tsx` 148 · `UI/studio/failure.tsx` 170 · `UI/studio/words.ts` 720 · `UI/studio/exportRules.ts` 615 · `UI/studio/shortcuts.ts` 11 · `UI/studio/arrowKeys.ts` 19 · `UI/studio/unsavedWork.ts` 10 · `UI/api/pendingWork.ts` 30 · `UI/studio/EntityZoneContext.ts` 15 · `UI/studio/help/LvCodeLink.tsx` 19.
+Partly read: `UI/studio/studio.css` 1053 (lines 150-345, 630-700, 860-960: buttons, Desk, rows, drawer, responsive, View menu, Cases at volume; the rest is 13b's theme) · `UI/api/client.ts` 1131 (the methods listed above, lines 225-320, 420-510, 640-665, 700-960; internals are 13b's) · `UI/types/index.ts` 1299 (PackageSummary/PackageDetail 215-256 only).
+Main files read in full: 44.

@@ -2,6 +2,9 @@
 
 These instructions apply to every session in this repository. The owner (Kr) makes the business decisions and approves every merge. Claude writes the code.
 
+- Before changing code, read `docs/architecture/maps/README.md` and the map for your area. Update that map in the same commit as the change. A change that leaves its map wrong is not finished.
+- Commits and PRs carry no AI attribution lines (no Co-Authored-By: Claude or similar, no 'Generated with' lines).
+
 ## What this repository is
 
 LexaVault (`secure-document-platform`) takes in PDF documents, finds sensitive information, redacts it permanently, verifies the result and delivers it. It is a document processor, not a document store. Java 21, Spring Boot, a multi-module Maven backend under `backend/`, and a React, TypeScript and Vite frontend under `frontend/securedoc-ui/`.

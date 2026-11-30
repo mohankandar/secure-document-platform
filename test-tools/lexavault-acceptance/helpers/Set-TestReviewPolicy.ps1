@@ -16,6 +16,10 @@
 .PARAMETER TargetReviewMode
     'REVIEW_ALL' or 'UNCERTAIN_ONLY'.
 
+.PARAMETER BaseUrl
+    The throwaway app to change (for example http://localhost:18017). Required, with no default and no
+    environment fallback, so the owner's own app is never changed by mistake (task 0136).
+
 .OUTPUTS
     PSCustomObject snapshot of the ORIGINAL policy (before the change), with fields:
       enabledEntityTypes (string[]), autoRedactThreshold (double), reviewMode (string),
@@ -24,11 +28,14 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('REVIEW_ALL', 'UNCERTAIN_ONLY')][string] $TargetReviewMode
+    [Parameter(Mandatory = $true)][ValidateSet('REVIEW_ALL', 'UNCERTAIN_ONLY')][string] $TargetReviewMode,
+    [string] $BaseUrl
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$BaseUrl = Resolve-LvTestBaseUrl -BaseUrl $BaseUrl -Caller 'Set-TestReviewPolicy'
 $invokeApi = Join-Path $PSScriptRoot 'Invoke-TestApi.ps1'
 
 # StrictMode-safe property reader: returns $null when a property is absent instead of throwing.
@@ -39,7 +46,7 @@ function Get-Prop([object] $obj, [string] $name) {
     return $p.Value
 }
 
-$config = & $invokeApi -Method GET -Path '/api/v1/business-admin/configuration'
+$config = & $invokeApi -Method GET -Path '/api/v1/business-admin/configuration' -BaseUrl $BaseUrl
 $policy = Get-Prop $config 'sensitiveDataPolicy'
 if ($null -eq $policy) {
     throw "Set-TestReviewPolicy: unable to read current sensitiveDataPolicy from /business-admin/configuration."
@@ -67,7 +74,7 @@ $body = @{
     maskSsnLastFour     = $original.maskSsnLastFour
 }
 
-$updated = & $invokeApi -Method PUT -Path '/api/v1/business-admin/sensitive-data-policy' -Body $body
+$updated = & $invokeApi -Method PUT -Path '/api/v1/business-admin/sensitive-data-policy' -Body $body -BaseUrl $BaseUrl
 $applied = Get-Prop (Get-Prop $updated 'sensitiveDataPolicy') 'reviewMode'
 if ($applied -ne $TargetReviewMode) {
     throw "Set-TestReviewPolicy: expected reviewMode=$TargetReviewMode but API reports '$applied'."
