@@ -36,15 +36,15 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 | id | label | kind | candidate | sources |
 |---|---|---|---|---|
-| [CL-001](#cl-001) | DEAD | NOT CALLED | Empty Maven modules `securedoc-agent`, `securedoc-redaction` (`RedactionModule`), `securedoc-test-support` | 03 #1, 14 #1, 01 redaction |
-| [CL-002](#cl-002) | DEAD | NOT CALLED | `AiModule` marker class | 01 AI reader |
-| [CL-003](#cl-003) | DEAD | NOT CALLED | `DOM/workflow`: `WorkflowStateMachine`, `WorkflowTimeline`, `TimelineEntry` | 03 #3, IR (checked) |
-| [CL-004](#cl-004) | DEAD | NOT CALLED | `ProcessingPolicyDefaults` (unused copy of the 0.80 threshold) | 01 orchestration, 08 #2, IR (checked) |
+| [CL-001](#cl-001) | DEAD | NOT CALLED | Empty Maven modules `securedoc-agent`, `securedoc-redaction` (`RedactionModule`), `securedoc-test-support` **(removed in 0143)** | 03 #1, 14 #1, 01 redaction |
+| [CL-002](#cl-002) | DEAD | NOT CALLED | `AiModule` marker class **(removed in 0143)** | 01 AI reader |
+| [CL-003](#cl-003) | DEAD | NOT CALLED | `DOM/workflow`: `WorkflowStateMachine`, `WorkflowTimeline`, `TimelineEntry` **(removed in 0143)** | 03 #3, IR (checked) |
+| [CL-004](#cl-004) | DEAD | NOT CALLED | `ProcessingPolicyDefaults` (unused copy of the 0.80 threshold) **(removed in 0143)** | 01 orchestration, 08 #2, IR (checked) |
 | [CL-005](#cl-005) | DOES_NOTHING | NOT CALLED | `PackageVaultedEvent` (never created) | 03 #5, IR (checked) |
 | [CL-006](#cl-006) | DOES_NOTHING | NOT CALLED | `FailDocumentProcessingUseCase` / `DocumentProcessingService.execute(FailDocumentProcessingCommand)` / `FailDocumentProcessingCommand` | 03 #6, IR (checked) |
 | [CL-007](#cl-007) | TEST_ONLY | NOT CALLED | `ExportDestinationStateRepository.recordTransientFailure` / `resetFailures` and ADD_FAILURE_SQL / PAUSE_SQL | 03 #7, 06, IR (checked) |
 | [CL-008](#cl-008) | TEST_ONLY | NOT CALLED | `PipelineJobRepository.countOpenByDestination` (replaced by `countOpenByDestinationAndStatus`) | 03 #8, IR (checked) |
-| [CL-009](#cl-009) | DEAD | NOT CALLED | `ExportJobService.hasOpenJobs`, `StagedProcessingService.hasOpenJobs`, repo `hasOpenStageJobs` / `hasOpenExportJobs` (inline switch-back leftover) | 03 #9, 06 |
+| [CL-009](#cl-009) | DEAD | NOT CALLED | `ExportJobService.hasOpenJobs`, `StagedProcessingService.hasOpenJobs`, repo `hasOpenStageJobs` / `hasOpenExportJobs` (inline switch-back leftover) **(removed in 0143)** | 03 #9, 06 |
 | [CL-010](#cl-010) | STORED_VALUE | DOES NOTHING | `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts) | 03 #11 |
 | [CL-011](#cl-011) | CONTRACT | DOES NOTHING | `ProcessingCapacity.staged` and `!staged` branches; `Queue.staged` / `Capacity.staged` response fields (always true since 0121) | 03 #12 |
 | [CL-012](#cl-012) | DOES_NOTHING | DOES NOTHING | `StageJobWorkers.running/stopped`, `ExportJobWorkers.running/stopped` (written, never read) | 03 #13, 06 |
@@ -52,59 +52,59 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-014](#cl-014) | OUT_OF_DATE | DOES NOTHING | `TriggerPackageProcessingCommand.recovery` beyond the lease budget; javadoc "authorizes cleanup/replay" out of date | 03 #16 |
 | [CL-015](#cl-015) | CONTRACT | DOES NOTHING | Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures` | 03 #10, 06, 09 |
 | [CL-016](#cl-016) | CONTRACT | DOES NOTHING | `securedoc.processing.enabled` setting | 09 |
-| [CL-017](#cl-017) | DEAD | NOT CALLED | `LocalWatchedFolderSourceAdapter.stringList` | 02 D1, IR (checked) |
+| [CL-017](#cl-017) | DEAD | NOT CALLED | `LocalWatchedFolderSourceAdapter.stringList` **(removed in 0143)** | 02 D1, IR (checked) |
 | [CL-018](#cl-018) | TEST_ONLY | NOT CALLED | `ExternalIntake.create(...)` (tests only) | 02 D2 |
 | [CL-019](#cl-019) | CONFIG_DEPENDENT | NOT CALLED | `DetectSensitiveDataResult.requiresRedaction` / `overallDecision` / `findingsByType` in the live flow; `PolicyDecision` computed but unused | 01 orchestration |
-| [CL-020](#cl-020) | DEAD | NOT CALLED | `FindingReviewCommand` | 01 orchestration, 05 |
-| [CL-021](#cl-021) | DEAD | NOT CALLED | `Finding.updateLocation`, `Finding.isActionable`, `EvidenceRecord.hasReason` | 01 orchestration |
+| [CL-020](#cl-020) | DEAD | NOT CALLED | `FindingReviewCommand` **(removed in 0143)** | 01 orchestration, 05 |
+| [CL-021](#cl-021) | DEAD | NOT CALLED | `Finding.updateLocation`, `Finding.isActionable`, `EvidenceRecord.hasReason` **(removed in 0143)** | 01 orchestration |
 | [CL-022](#cl-022) | STORED_VALUE | DOES NOTHING | `FindingPlacement.How.GENEROUS_COVER` (never produced) | 01 orchestration |
-| [CL-023](#cl-023) | DEAD | NOT CALLED | `OllamaSensitiveContentAnalysisAdapter.formatRate` | 01 AI reader |
+| [CL-023](#cl-023) | DEAD | NOT CALLED | `OllamaSensitiveContentAnalysisAdapter.formatRate` **(removed in 0143)** | 01 AI reader |
 | [CL-024](#cl-024) | DOES_NOTHING | DOES NOTHING | Email and phone detection (kinds not in the catalog; output dropped) | 01 rules |
 | [CL-025](#cl-025) | CONTRACT | NOT CALLED | `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment) | 01 rules |
 | [CL-026](#cl-026) | STORED_VALUE | DOES NOTHING | `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date) | 01 rules, 08 #4 |
-| [CL-027](#cl-027) | DEAD | DOES NOTHING | OCR guard patterns `FULL_SSN`, `DOB`, `FULL_PAN` | 01 OCR |
+| [CL-027](#cl-027) | DEAD | DOES NOTHING | OCR guard patterns `FULL_SSN`, `DOB`, `FULL_PAN` **(removed in 0143)** | 01 OCR |
 | [CL-028](#cl-028) | DOES_NOTHING | DOES NOTHING | `WordRow` block/paragraph/line/word fields (only in `toString`) | 01 OCR |
-| [CL-029](#cl-029) | DEAD | NOT CALLED (main) | Two `OcrProcessingException` constructors `(code, retryable, msg)` and `(code, retryable, msg, cause)` | 01 OCR |
+| [CL-029](#cl-029) | DEAD | NOT CALLED (main) | Two `OcrProcessingException` constructors `(code, retryable, msg)` and `(code, retryable, msg, cause)` **(removed in 0143)** | 01 OCR |
 | [CL-030](#cl-030) | DOES_NOTHING | DOES NOTHING | `VerificationResult.hasExtractableText` / `failureReason` (set, never read) | 01 redaction |
 | [CL-031](#cl-031) | TEST_ONLY | NOT CALLED | `RedactionOptions.SEARCHABLE` | 01 redaction |
 | [CL-032](#cl-032) | DOES_NOTHING | DOES NOTHING | Outbox: `OutboxDomainEventPublisher`, `outbox_events`, entity and repo, its two indexes, and the seven detection/redaction events written to it | 03 #4, 12, 15 #3, 01 redaction, 01 DETECTION-MAP |
 | [CL-033](#cl-033) | STORED_VALUE | NOT CALLED | `markInvestigationHold` beyond the 0115 leftovers: `ProcessingIncidentStatus.ESCALATED` and event ESCALATED (no writer) | 11 |
 | [CL-034](#cl-034) | STORED_VALUE | NOT CALLED | 23 audit actions never written (PACKAGE_VAULTED, FINDING_DETECTED/REDACTED/OVERRIDDEN, REVIEW_REJECTED/ESCALATED, VAULT_ENTRY_SEALED, ACCESS_REVOKED, TENANT_*, CAPABILITY_CHANGED, POLICY_*, LICENSE_* ...) | 11, 07 (RETENTION_HOLD_EXTENDED) |
 | [CL-035](#cl-035) | STORED_VALUE | DOES NOTHING | `AuditOutcome.PARTIAL` | 11 |
-| [CL-036](#cl-036) | DEAD | NOT CALLED | `AuditService.recordFailureIndependently` | 11, IR (checked) |
-| [CL-037](#cl-037) | DEAD | NOT CALLED | `SpringDataAuditRecordRepository.findByTenantIdOrderByOccurredAtDesc` | 11 |
+| [CL-036](#cl-036) | DEAD | NOT CALLED | `AuditService.recordFailureIndependently` **(removed in 0143)** | 11, IR (checked) |
+| [CL-037](#cl-037) | DEAD | NOT CALLED | `SpringDataAuditRecordRepository.findByTenantIdOrderByOccurredAtDesc` **(removed in 0143)** | 11 |
 | [CL-038](#cl-038) | TEST_ONLY | NOT CALLED | `PersonFacingStateException` and its handler | 11, IR (checked) |
 | [CL-039](#cl-039) | DOES_NOTHING | DOES NOTHING | `NotificationsProperties.checkIntervalMs` (getter unread) | 11 |
-| [CL-040](#cl-040) | DEAD | NOT CALLED | `Checksum.md5` | 07 |
+| [CL-040](#cl-040) | DEAD | NOT CALLED | `Checksum.md5` **(removed in 0143)** | 07 |
 | [CL-041](#cl-041) | TEST_ONLY | NOT CALLED | `Artifact.markFailed` | 07 |
 | [CL-042](#cl-042) | STORED_VALUE | DOES NOTHING | Artifact types OCR_TEXT, THUMBNAIL, EXTRACTED_DATA, ANNOTATED (never created) | 07 |
 | [CL-043](#cl-043) | TEST_ONLY | NOT CALLED | `ProcessingStorageConfigurationRepository.providerHasArtifactReferences` | 07, IR (checked) |
 | [CL-044](#cl-044) | STORED_VALUE | NOT CALLED | `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places) | 04 C2, 07 |
 | [CL-045](#cl-045) | TEST_ONLY | NOT CALLED | `PackageLifecycle.nextExportCycle()` (no-arg) and `recordSuccessfulExport(int, Instant, policy)` (3-arg) | 04 C6 |
-| [CL-046](#cl-046) | DEAD | NOT CALLED | `PackageRepository.countByTenantId` | 04 C7, 12 |
+| [CL-046](#cl-046) | DEAD | NOT CALLED | `PackageRepository.countByTenantId` **(removed in 0143)** | 04 C7, 12 |
 | [CL-047](#cl-047) | STORED_VALUE | DOES NOTHING | `DocumentType` WORD/SPREADSHEET/TEXT/EMAIL/IMAGE/OTHER (upload accepts PDF only) | 04 C11 |
-| [CL-048](#cl-048) | DEAD | NOT CALLED | Domain policy model: `Policy`, `PolicyVersion`, `PolicyRule`, `PolicyDecisionRecord`, `PolicyEvaluator`, ids `PolicyId`, `PolicyVersionId`; `PolicyDecision.FLAG/INDETERMINATE` | 08 #1, 10 |
+| [CL-048](#cl-048) | DEAD | NOT CALLED | Domain policy model: `Policy`, `PolicyVersion`, `PolicyRule`, `PolicyDecisionRecord`, `PolicyEvaluator`, ids `PolicyId`, `PolicyVersionId`; `PolicyDecision.FLAG/INDETERMINATE` **(removed in 0143)** | 08 #1, 10 |
 | [CL-049](#cl-049) | TEST_ONLY | NOT CALLED | Tenant lifecycle and capability editing: `Tenant.create/activate/suspend/deactivate/updateCapabilityProfile`, `TenantCapabilityProfile.empty/defaultProfile/withCapability/...`, `TenantRepository.findBySlug` | 09, 12 |
 | [CL-050](#cl-050) | STORED_VALUE | DOES NOTHING | Tenant capabilities other than DOCUMENT_UPLOAD (stored, never checked; four never used), `CapabilityStatus.TRIAL/PENDING_CONFIGURATION` | 09, 10 |
 | [CL-051](#cl-051) | DOES_NOTHING | DOES NOTHING | `LicenseValidationStatus.NOT_ENFORCED, UNSUPPORTED_SCHEMA, MALFORMED` and codes `LICENSE_UNSUPPORTED_SCHEMA`, `LICENSE_MALFORMED` | 09 |
 | [CL-052](#cl-052) | CONTRACT | DOES NOTHING | `SecurityProperties.Oidc.browserClientId` (getter unused) | 10 |
-| [CL-053](#cl-053) | DEAD | NOT CALLED | `AuthenticatedPrincipal.toTenantContext` and record `TenantContext` | 10, IR (checked) |
+| [CL-053](#cl-053) | DEAD | NOT CALLED | `AuthenticatedPrincipal.toTenantContext` and record `TenantContext` **(removed in 0143)** | 10, IR (checked) |
 | [CL-054](#cl-054) | DOES_NOTHING | NOT CALLED | `RequireRole` + `RoleAuthorizationInterceptor` (a `@Component`, not registered) | 10, IR (checked), ChatGPT section 6 |
 | [CL-055](#cl-055) | STORED_VALUE | NOT CALLED | Retired tables `tenant_license_records`, `tenant_license_assignments`, `enterprise_identity_connection_history` | 10, 12, 15 #9 |
 | [CL-056](#cl-056) | CONFIG_DEPENDENT | NOT CALLED | Legacy vault: `app/vault/**`, `dom/vault/**`, `VaultService`, `ArtifactAccessService`, `VaultEntryController`, `ArtifactAccessRequestController`, vault/access persistence and tables, download chain (`DownloadArtifactUseCase` etc.), `RetentionPolicy.indefinite()`, frontend types `AccessRequestResult`/`VaultEntryResult`, `downloadRedactedArtifact` | 07, 10, 12, 15 #2, 13b #1-#2 |
-| [CL-057](#cl-057) | DEAD | NOT CALLED | Unused repository methods: `AccessRequestRepository.findByVaultEntryIdAndTenantId/findByStatusAndTenantId`, `ReviewTaskRepository.findByStatusAndTenantId`, `VaultEntryRepository.findBy{Artifact,Package,Document}IdAndTenantId`, `SpringDataDeliverySubmissionDocumentRepository.deleteBySubmissionId`, `SpringDataTenantCapabilityRepository.deleteByTenantId`, `TenantMapper.toEntity/toCapabilityEntities` | 12, 06 |
+| [CL-057](#cl-057) | DEAD | NOT CALLED | Unused repository methods: `AccessRequestRepository.findByVaultEntryIdAndTenantId/findByStatusAndTenantId`, `ReviewTaskRepository.findByStatusAndTenantId`, `VaultEntryRepository.findBy{Artifact,Package,Document}IdAndTenantId`, `SpringDataDeliverySubmissionDocumentRepository.deleteBySubmissionId`, `SpringDataTenantCapabilityRepository.deleteByTenantId`, `TenantMapper.toEntity/toCapabilityEntities` **(removed in 0143)** | 12, 06 |
 | [CL-058](#cl-058) | STORED_VALUE | NOT CALLED | Indexes no query uses: `idx_outbox_events_*`, `idx_integration_connections_tenant_health`, `idx_polling_runs_tenant_status`, `idx_review_tasks_status`, vault/access-request indexes, document-intelligence lookup index; likely also `idx_findings_entity_type`, `idx_watched_folder_leases_expiry` | 12 |
 | [CL-059](#cl-059) | DOES_NOTHING | DOES NOTHING | Write-only tables `delivery_attempts`, `derived_delivery_attempts`; column `document_packages.dashboard_hidden_by` | 06, 12 |
 | [CL-060](#cl-060) | STORED_VALUE | DOES NOTHING | `IntegrationHealthStatus.UNAVAILABLE`, `IntegrationAcknowledgementMode.HTTP_SUCCESS` | 06 |
 | [CL-061](#cl-061) | CONTRACT | DOES NOTHING | `enabled` in PUT `/integrations/{id}` (kept from the stored flag) | 06 |
 | [CL-062](#cl-062) | CONTRACT | DOES NOTHING | Connection `retryMaxAttempts` for deliveries (always one try in job mode); inline retry loops `deliverBatch` / `withRetry` | 06 |
 | [CL-063](#cl-063) | DOES_NOTHING | DOES NOTHING | `DerivedDestinationDeliveryPort.DeliveryReceipt.location` (set, never read) | 06 |
-| [CL-064](#cl-064) | DEAD | NOT CALLED | `DerivedDeliveryService.listAttention` | 06 |
-| [CL-065](#cl-065) | DEAD | NOT CALLED | `ReviewTask.reject/escalate/addComment/cancel/isComplete` (not called even by the old API) | 05 |
+| [CL-064](#cl-064) | DEAD | NOT CALLED | `DerivedDeliveryService.listAttention` **(removed in 0143)** | 06 |
+| [CL-065](#cl-065) | DEAD | NOT CALLED | `ReviewTask.reject/escalate/addComment/cancel/isComplete` (not called even by the old API) **(removed in 0143)** | 05 |
 | [CL-066](#cl-066) | CONTRACT | DOES NOTHING | Confirm/dismiss `reason` and task `comment` (sanitised, never stored) | 05 |
-| [CL-067](#cl-067) | DEAD | NOT CALLED (main) | `ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks | 05 |
-| [CL-068](#cl-068) | DEAD | NOT CALLED | Value-object methods `FileName.extension/baseName`, `MimeType.png/jpeg/type/subtype` (`MimeType.plainText` tests only) | 15 #6 |
-| [CL-069](#cl-069) | DEAD | NOT CALLED | Benchmark dead bits: `PageSpec.isRaster`, `VisionClient.promptTemplate()`, `VisionClient(Ollama)` constructor, empty dummy `Text` (`promptSha256`/`prompt(...)` test-only) | 15 #7 |
+| [CL-067](#cl-067) | DEAD | NOT CALLED (main) | `ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks **(fixed in 0143)** | 05 |
+| [CL-068](#cl-068) | DEAD | NOT CALLED | Value-object methods `FileName.extension/baseName`, `MimeType.png/jpeg/type/subtype` (`MimeType.plainText` tests only) **(removed in 0143)** | 15 #6 |
+| [CL-069](#cl-069) | DEAD | NOT CALLED | Benchmark dead bits: `PageSpec.isRaster`, `VisionClient.promptTemplate()`, `VisionClient(Ollama)` constructor, empty dummy `Text` (`promptSha256`/`prompt(...)` test-only) **(removed in 0143)** | 15 #7 |
 | [CL-070](#cl-070) | DEAD | NOT CALLED | `integration-reference/case-file/**` (46-50 files, old prototype copy, cannot build) | 08 #11, 15 #1 |
 | [CL-071](#cl-071) | TEST_ONLY | NOT CALLED | Frontend cases screens: `caseRules.ts` `rowAction`, `nextStepText`, `RowAction`, `CAPS`; `words.ts` `NEXT_STEP`, `findingsToReview`, `ACTION_WORDS.review/approve/retry`; `exportRules.ts` `exportNextStep`, `destinationCodeLine`; `data.ts` `CASE_TILES` | 13a, IR (checked) |
 | [CL-072](#cl-072) | DOES_NOTHING | DOES NOTHING | `CASE_GROUPS.stopped/delivered`, `WAITING_WORDS.nav`, `CONFIRM_COPY[*].confirm` | 13a |
@@ -226,20 +226,23 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Empty Maven modules `securedoc-agent`, `securedoc-redaction` (`RedactionModule`), `securedoc-test-support`
 - Label: DEAD (map kind: NOT CALLED). Sources: 03 #1, 14 #1, 01 redaction.
-- Evidence: `backend/securedoc-agent/src/main/java/com/securedoc/platform/agent/AgentModule.java:3-5`, `backend/securedoc-redaction/src/main/java/com/securedoc/platform/redaction/RedactionModule.java:3-4`; `git grep -n "<artifactId>securedoc-\(agent\|redaction\|test-support\)</artifactId>" -- '*pom.xml'` -> own poms and the module list `backend/pom.xml:18-20` only. Architecture docs still list them.
+- **Status 2026-11-30:** Removed in 0143: the three modules and their module lines in `backend/pom.xml`; architecture docs updated (CL-149).
+- Evidence: `backend/securedoc-agent/src/main/java/com/securedoc/platform/agent/AgentModule.java`, `backend/securedoc-redaction/src/main/java/com/securedoc/platform/redaction/RedactionModule.java`; `git grep -n "<artifactId>securedoc-\(agent\|redaction\|test-support\)</artifactId>" -- '*pom.xml'` -> own poms and the module list `backend/pom.xml:18` only. Architecture docs still list them. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE 'securedoc-(agent|redaction|test-support)' -- . ':!docs'` -> own poms and `backend/pom.xml` module list only; no script, workflow or test names them.
 
 ### CL-002
 
 - Candidate: `AiModule` marker class
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 AI reader.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/AiModule.java:4-9`; `git grep -n AiModule -- backend tools` -> only the file.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/AiModule.java`; `git grep -n AiModule -- backend tools` -> only the file. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n AiModule -- . ':!docs'` -> its own file only; not used as a scan base.
 
 ### CL-003
 
 - Candidate: `DOM/workflow`: `WorkflowStateMachine`, `WorkflowTimeline`, `TimelineEntry`
 - Label: DEAD (map kind: NOT CALLED). Sources: 03 #3, IR (checked).
+- **Status 2026-11-30:** Removed in 0143 (the whole `domain/workflow` folder).
 - Evidence: Whole-repo search `WorkflowStateMachine|WorkflowTimeline|TimelineEntry` outside that folder: no hit, no tests.
 - Review 2026-11-29: kept DEAD. `git grep -nE 'WorkflowStateMachine|WorkflowTimeline|TimelineEntry' -- . ':!docs' ':!<domain/workflow>'` -> none (main, tests, frontend).
 
@@ -247,6 +250,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ProcessingPolicyDefaults` (unused copy of the 0.80 threshold)
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 orchestration, 08 #2, IR (checked).
+- **Status 2026-11-30:** Removed in 0143.
 - Evidence: `git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` -> only its own file; real value `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:141`.
 - Review 2026-11-29: kept DEAD. `git grep -n ProcessingPolicyDefaults -- . ':!docs'` -> its own file only.
 
@@ -275,22 +279,23 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PipelineJobRepository.countOpenByDestination` (replaced by `countOpenByDestinationAndStatus`)
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 03 #8, IR (checked).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:675-684`; `git grep -n "countOpenByDestination("` -> interface and implementation only.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:668-677`; `git grep -n "countOpenByDestination("` -> interface and implementation only.
 - Review 2026-11-29: `git grep -n 'countOpenByDestination('` -> port, adapter, fake and test callers `JdbcExportFollowupsPostgresTest.java:215-218`.
 
 ### CL-009
 
 - Candidate: `ExportJobService.hasOpenJobs`, `StagedProcessingService.hasOpenJobs`, repo `hasOpenStageJobs` / `hasOpenExportJobs` (inline switch-back leftover)
 - Label: DEAD (map kind: NOT CALLED). Sources: 03 #9, 06.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:154-155`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:448`; search `hasOpenJobs()` -> definitions only.
+- **Status 2026-11-30:** Removed in 0143: both `hasOpenJobs()` and `hasOpenExportJobs` (port default and JDBC). `hasOpenStageJobs` stays: since the map was made `VisionMigrationPostgresTest.java:47` calls it (TEST_ONLY now).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java`; search `hasOpenJobs()` -> definitions only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n 'hasOpenJobs()'` -> the two definitions only; `hasOpenStageJobs`/`hasOpenExportJobs` are called only from them; no test calls any of the four.
 
 ### CL-010
 
 - Candidate: `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 03 #11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:904-905`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
-- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:905` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:900-901`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
+- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:901` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
 
 ### CL-011
 
@@ -338,7 +343,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `LocalWatchedFolderSourceAdapter.stringList`
 - Label: DEAD (map kind: NOT CALLED). Sources: 02 D1, IR (checked).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:378-381`; `git grep -n "stringList("` -> declaration only.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java`; `git grep -n "stringList("` -> declaration only. **Removed in 0143.**
 
 ### CL-018
 
@@ -351,13 +357,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DetectSensitiveDataResult.requiresRedaction` / `overallDecision` / `findingsByType` in the live flow; `PolicyDecision` computed but unused
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED). Sources: 01 orchestration.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:708` drops the return; only reader is the legacy worker (`backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorkCoordinator.java:123-130`). Goes with the legacy worker.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:704` drops the return; only reader is the legacy worker (`backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorkCoordinator.java:123-130`). Goes with the legacy worker.
 - Review 2026-11-29: read in main code by the legacy worker (`ProcessingWorkCoordinator.java:129`), which runs with a supported setting (CL-094). Goes with CL-094.
 
 ### CL-020
 
 - Candidate: `FindingReviewCommand`
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 orchestration, 05.
+- **Status 2026-11-30:** Removed in 0143.
 - Evidence: `git grep -n "\bFindingReviewCommand\b"` -> only its own file. Duplicate of Confirm/Dismiss commands.
 - Review 2026-11-29: kept DEAD. `git grep -n '\bFindingReviewCommand\b' -- . ':!docs'` -> its own file only.
 
@@ -365,7 +372,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `Finding.updateLocation`, `Finding.isActionable`, `EvidenceRecord.hasReason`
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 orchestration.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/Finding.java:220-224`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/Finding.java:276-278`; `git grep -n "\.updateLocation(\|\.isActionable(\|\.hasReason("` -> no hits outside the domain files.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/Finding.java`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/Finding.java`; `git grep -n "\.updateLocation(\|\.isActionable(\|\.hasReason("` -> no hits outside the domain files. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE 'updateLocation\(|isActionable\(|hasReason\(' -- . ':!docs'` -> the three definitions only (no tests).
 
 ### CL-022
@@ -379,7 +387,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `OllamaSensitiveContentAnalysisAdapter.formatRate`
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 AI reader.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:605-609`; `git grep -n formatRate -- backend` -> definition only.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java`; `git grep -n formatRate -- backend` -> definition only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n formatRate -- . ':!docs'` -> definition only.
 
 ### CL-024
@@ -407,8 +416,9 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: OCR guard patterns `FULL_SSN`, `DOB`, `FULL_PAN`
 - Label: DEAD (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:51-54`; only the declarations.
-- Review 2026-11-29: kept DEAD. Private constants; `grep -n 'FULL_SSN\|FULL_PAN\|\bDOB\b' OcrSensitiveFieldSafetyPolicy.java` -> declarations `OcrSensitiveFieldSafetyPolicy.java:51-54` only; private, so no outside reader or reflection.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java`; only the declarations. **Removed in 0143.**
+- Review 2026-11-29: kept DEAD. Private constants; `grep -n 'FULL_SSN\|FULL_PAN\|\bDOB\b' OcrSensitiveFieldSafetyPolicy.java` -> declarations `OcrSensitiveFieldSafetyPolicy.java` only; private, so no outside reader or reflection. **Removed in 0143.**
 
 ### CL-028
 
@@ -421,7 +431,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Two `OcrProcessingException` constructors `(code, retryable, msg)` and `(code, retryable, msg, cause)`
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java:9-16`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:109`); no subclass calls `super`.
 
 ### CL-030
@@ -470,14 +481,16 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `AuditService.recordFailureIndependently`
 - Label: DEAD (map kind: NOT CALLED). Sources: 11, IR (checked).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:127-132`; definition only.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java`; definition only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n recordFailureIndependently` -> definition only.
 
 ### CL-037
 
 - Candidate: `SpringDataAuditRecordRepository.findByTenantIdOrderByOccurredAtDesc`
 - Label: DEAD (map kind: NOT CALLED). Sources: 11.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataAuditRecordRepository.java:14`. Spring Data derives the query from the name; no caller.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataAuditRecordRepository.java`. Spring Data derives the query from the name; no caller. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n findByTenantIdOrderByOccurredAtDesc` -> declaration only. Spring Data reads the name to build the query, but nothing looks the method up, so removal cannot break a caller.
 
 ### CL-038
@@ -498,7 +511,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `Checksum.md5`
 - Label: DEAD (map kind: NOT CALLED). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/Checksum.java:26-28`; search: none.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/Checksum.java`; search: none. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n 'md5('` -> the definition; the other hits are SQL `md5()` in tests and a script, not this method.
 
 ### CL-041
@@ -540,7 +554,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageRepository.countByTenantId`
 - Label: DEAD (map kind: NOT CALLED). Sources: 04 C7, 12.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:111-114`; no caller outside the adapter.
+- **Status 2026-11-30:** Removed in 0143: port, JPA adapter, Spring Data method, and the override in 22 test fakes.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java`; no caller outside the adapter. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n '\.countByTenantId('` -> the adapter's own call to Spring Data only; test hits are fakes overriding the port, not callers.
 
 ### CL-047
@@ -554,6 +569,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Domain policy model: `Policy`, `PolicyVersion`, `PolicyRule`, `PolicyDecisionRecord`, `PolicyEvaluator`, ids `PolicyId`, `PolicyVersionId`; `PolicyDecision.FLAG/INDETERMINATE`
 - Label: DEAD (map kind: NOT CALLED). Sources: 08 #1, 10.
+- **Status 2026-11-30:** Removed in 0143: the six domain policy classes, `PolicyId`, `PolicyVersionId`, and `PolicyDecision.FLAG`/`INDETERMINATE` (`REDACT`, `REVIEW`, `ALLOW` stay; the detection result uses them).
 - Evidence: `git grep -nE 'PolicyEvaluator|PolicyVersionId|PolicyDecisionRecord|PolicyRule\b|PolicyVersion\b'` outside `domain/policy` -> only the id classes. Wildcard imports not searched exhaustively.
 - Review 2026-11-29: kept DEAD. `git grep -nE 'PolicyEvaluator|PolicyVersionId|PolicyDecisionRecord|PolicyRule\b|PolicyVersion\b|\bPolicyId\b|domain\.policy\.(Policy;|\*)' -- . ':!docs'` outside `domain/policy` and the two id files -> none; no test imports `domain.policy`. FLAG/INDETERMINATE: no column holds a PolicyDecision.
 
@@ -589,7 +605,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `AuthenticatedPrincipal.toTenantContext` and record `TenantContext`
 - Label: DEAD (map kind: NOT CALLED). Sources: 10, IR (checked).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/context/AuthenticatedPrincipal.java:40-42`; search -> definitions only.
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/context/AuthenticatedPrincipal.java`; search -> definitions only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE 'toTenantContext|\bTenantContext\b'` -> the two definitions only (no tests).
 
 ### CL-054
@@ -617,8 +634,9 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Unused repository methods: `AccessRequestRepository.findByVaultEntryIdAndTenantId/findByStatusAndTenantId`, `ReviewTaskRepository.findByStatusAndTenantId`, `VaultEntryRepository.findBy{Artifact,Package,Document}IdAndTenantId`, `SpringDataDeliverySubmissionDocumentRepository.deleteBySubmissionId`, `SpringDataTenantCapabilityRepository.deleteByTenantId`, `TenantMapper.toEntity/toCapabilityEntities`
 - Label: DEAD (map kind: NOT CALLED). Sources: 12, 06.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaAccessRequestRepositoryAdapter.java:54-79`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaReviewTaskRepositoryAdapter.java:58-64`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaVaultEntryRepositoryAdapter.java:46-66`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/mapper/TenantMapper.java:44-68`; search `git grep -n "\b<name>\b" -- backend frontend` -> interface, adapter and fakes only.
-- Review 2026-11-29: kept DEAD. Per name `git grep -nE '<name>' -- backend frontend` -> interface, adapter and Spring Data declaration only (e.g. `deleteBySubmissionId` -> `SpringDataDeliverySubmissionDocumentRepository.java:7` only); no test caller.
+- **Status 2026-11-30:** Removed in 0143: every method listed, with its adapter and Spring Data declaration.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaAccessRequestRepositoryAdapter.java:54-63`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaReviewTaskRepositoryAdapter.java:58`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaVaultEntryRepositoryAdapter.java:46`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/mapper/TenantMapper.java`; search `git grep -n "\b<name>\b" -- backend frontend` -> interface, adapter and fakes only. **Removed in 0143.**
+- Review 2026-11-29: kept DEAD. Per name `git grep -nE '<name>' -- backend frontend` -> interface, adapter and Spring Data declaration only (e.g. `deleteBySubmissionId` -> `SpringDataDeliverySubmissionDocumentRepository.java` only); no test caller. **Removed in 0143.**
 
 ### CL-058
 
@@ -659,21 +677,23 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DerivedDestinationDeliveryPort.DeliveryReceipt.location` (set, never read)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:108`.
 - Review 2026-11-29: set in main code, never read. Removing is a code change.
 
 ### CL-064
 
 - Candidate: `DerivedDeliveryService.listAttention`
 - Label: DEAD (map kind: NOT CALLED). Sources: 06.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:48`; search `\.listAttention(` -> only the query's method (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/DerivedDeliveryController.java:28`).
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java`; search `\.listAttention(` -> only the query's method (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/DerivedDeliveryController.java:28`). **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n listAttention` -> the controller calls `DerivedDeliveryAttentionQuery.listAttention` (`DerivedDeliveryController.java:28`), not this one; `DerivedDeliveryService.listAttention` has no caller in main or tests.
 
 ### CL-065
 
 - Candidate: `ReviewTask.reject/escalate/addComment/cancel/isComplete` (not called even by the old API)
 - Label: DEAD (map kind: NOT CALLED). Sources: 05.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/review/ReviewTask.java:96-135`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/review/ReviewTask.java:171`; `git grep -n -e "\.escalate(" -e "\.addComment(" ...` -> none.
+- **Status 2026-11-30:** Removed in 0143 (the `ReviewStatus`/`ReviewAction` values stay: stored values, not in scope).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/review/ReviewTask.java`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/review/ReviewTask.java`; `git grep -n -e "\.escalate(" -e "\.addComment(" ...` -> none. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE '\.reject\(|\.escalate\(|\.addComment\(|\.cancel\(|\.isComplete\(\)' -- backend` -> only calls on other classes (packages, futures).
 
 ### CL-066
@@ -687,22 +707,25 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 05.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ReviewPageRenderPort.java:18-20`; the only adapter overrides it (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/review/PdfBoxReviewPageRenderAdapter.java:40`). A trap for a future adapter: masks silently dropped.
+- **Status 2026-11-30:** Fixed in 0143: the default body is gone; the 3-argument `render` is abstract, so an adapter that drops masks no longer compiles.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ReviewPageRenderPort.java:18-19`; the only adapter overrides it (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/review/PdfBoxReviewPageRenderAdapter.java:40`). A trap for a future adapter: masks silently dropped.
 - Review 2026-11-29: kept DEAD. The 3-arg method is called, but the default body never runs: the adapter and the only test fake (`ReviewPagePreviewServiceTest.java:111`) both override it.
 
 ### CL-068
 
 - Candidate: Value-object methods `FileName.extension/baseName`, `MimeType.png/jpeg/type/subtype` (`MimeType.plainText` tests only)
 - Label: DEAD (map kind: NOT CALLED). Sources: 15 #6.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/FileName.java:35`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/FileName.java:46`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/MimeType.java:29-45`.
+- **Status 2026-11-30:** Removed in 0143 (`MimeType.plainText` stays: tests use it).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/FileName.java`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/FileName.java`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vo/MimeType.java:29-30`. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -nE '\.extension\(\)|\.baseName\(\)|MimeType\.(png|jpeg)\(|\.subtype\(\)' -- backend tools` -> none.
 
 ### CL-069
 
 - Candidate: Benchmark dead bits: `PageSpec.isRaster`, `VisionClient.promptTemplate()`, `VisionClient(Ollama)` constructor, empty dummy `Text` (`promptSha256`/`prompt(...)` test-only)
 - Label: DEAD (map kind: NOT CALLED). Sources: 15 #7.
-- Evidence: `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/PageSpec.java:111`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/PageSpec.java:327-330`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/vision/VisionClient.java:68`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/vision/VisionClient.java:92`; `git grep -nF isRaster(` -> definition only.
-- Review 2026-11-29: kept DEAD. `git grep -nE 'isRaster\(|promptTemplate\('` -> definitions only; `new VisionClient(` calls (main and tests) all use the 3-arg form. The empty dummy `Text` is skipped by `PageSpec.java:329` (a one-line code change, removed with the rest).
+- **Status 2026-11-30:** Removed in 0143.
+- Evidence: `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/PageSpec.java`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/PageSpec.java:323-325`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/vision/VisionClient.java`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/vision/VisionClient.java`; `git grep -nF isRaster(` -> definition only. **Removed in 0143.**
+- Review 2026-11-29: kept DEAD. `git grep -nE 'isRaster\(|promptTemplate\('` -> definitions only; `new VisionClient(` calls (main and tests) all use the 3-arg form. The empty dummy `Text` is skipped by `PageSpec.java:324` (a one-line code change, removed with the rest).
 
 ### CL-070
 
@@ -1077,7 +1100,7 @@ removed: see LV-206
 
 - Candidate: Pipeline "inline mode" comments after 0121 (staged only)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #17, 06, 12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:154`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1203`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1198`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
 
 ### CL-130
 
@@ -1107,7 +1130,7 @@ removed: see LV-206
 
 - Candidate: Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 07, 11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:177`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-147`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:211`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:33`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151-153`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-147`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:211`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:33`.
 
 ### CL-135
 
@@ -1119,7 +1142,7 @@ removed: see LV-206
 
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:737`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:806-809`; also `docs/work/lv-error-codes.md`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:732`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:801-804`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 
@@ -1131,7 +1154,7 @@ removed: see LV-206
 
 - Candidate: `docs/install/CASE_FIELDS.md` says platform-fields 1.1.0; pom comment too (pom is 1.3.0)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #8.
-- Evidence: `docs/install/CASE_FIELDS.md:4`, `backend/pom.xml:31-33`.
+- Evidence: `docs/install/CASE_FIELDS.md:4`, `backend/pom.xml:28-30`.
 
 ### CL-139
 
@@ -1197,7 +1220,7 @@ removed: see LV-206
 
 - Candidate: Architecture docs list the empty modules
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 14 #1.
-- Evidence: `docs/architecture/00-target-architecture.md:22-26`, `docs/architecture/01-module-boundaries.md:14`.
+- Evidence: `docs/architecture/00-target-architecture.md:22-25`, `docs/architecture/01-module-boundaries.md:14`.
 
 ### CL-150
 
@@ -1341,13 +1364,13 @@ removed: see LV-206
 
 - Candidate: Stage list `('TEXT','FIND','REDACT')` in the lease adapter omits VISION, unlike the repository's list
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 03 #18.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:122-123`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:571-577`. Harmless today.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:122-123`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:564-570`. Harmless today.
 
 ### CL-174
 
 - Candidate: Two stored-copy checksum checks
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 06.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/export/service/PackageDocumentExportService.java:282-307`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:59-81`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/export/service/PackageDocumentExportService.java:282-307`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:58-80`.
 
 ### CL-175
 

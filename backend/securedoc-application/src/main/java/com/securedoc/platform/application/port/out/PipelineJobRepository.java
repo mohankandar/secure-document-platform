@@ -132,13 +132,8 @@ public interface PipelineJobRepository {
         return List.of();
     }
 
-    /** Task 0049: true while any TEXT, FIND or REDACT job of any case is still to be done. */
+    /** Task 0049: true while any TEXT, FIND, VISION or REDACT job of any case is still to be done. */
     default boolean hasOpenStageJobs() {
-        return false;
-    }
-
-    /** Task 0052: true while any EXPORT or SPLIT_EXPORT job of any case is still to be done (not DONE or STOPPED). */
-    default boolean hasOpenExportJobs() {
         return false;
     }
 

@@ -74,13 +74,13 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-6 Export attention lists stop at 500 (medium, checked)
 
 _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
-- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:100`) is used by `waitingForYou` (`:264`), `needsIt` and `needsItGroups` (`:282-287`), and `retryGroup` (`:403-405`). `retryGroup` filters destination and code in memory after the cap.
+- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:100`) is used by `waitingForYou` (`:259`), `needsIt` and `needsItGroups` (`:277-282`), and `retryGroup` (`:398-400`). `retryGroup` filters destination and code in memory after the cap.
 - SQL: `ORDER BY updated_at, queue_seq LIMIT :limit` (`INF/pipeline/JdbcPipelineJobRepository.java:343-344`).
 - When a destination is down for a day, more than 500 jobs is likely. Group counts are then too low and "Retry group" retries only the part it saw. Nothing on screen says the list is cut.
 - Not in map 06.
 
 ### X-7 SUBMITTED recovery reads 100 unordered rows (low, checked)
-- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:124-125`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
+- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:119-120`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
 - The other two recovery queries filter in SQL (`INF/processing/JdbcPackageProcessingLeaseAdapter.java:126-149`).
 - On a busy node with more than 100 SUBMITTED cases, an orphan may not be seen until the queue drains.
 

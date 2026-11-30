@@ -188,12 +188,12 @@ See the big table under "Main flows". Columns of note:
 
 - **NOT CALLED repository methods** (search `git grep -n "\b<name>\b" -- backend frontend`, only the interface, the adapter and test fakes hit):
   - `TenantRepository.findBySlug` / `SpringDataTenantRepository.findBySlug` (`SpringDataTenantRepository.java:11`, `JpaTenantRepositoryAdapter.java:34-38`).
-  - `PackageRepository.countByTenantId` / `SpringDataDocumentPackageRepository.countByTenantId` (`SpringDataDocumentPackageRepository.java:48`, `JpaPackageRepositoryAdapter.java:111-114`).
-  - `AccessRequestRepository.findByVaultEntryIdAndTenantId`, `findByStatusAndTenantId` (`JpaAccessRequestRepositoryAdapter.java:54-79`, `SpringDataAccessRequestRepository.java:16,18`).
-  - `ReviewTaskRepository.findByStatusAndTenantId` (`JpaReviewTaskRepositoryAdapter.java:58-64`, `SpringDataReviewTaskRepository.java:16`).
-  - `VaultEntryRepository.findByArtifactIdAndTenantId`, `findByPackageIdAndTenantId`, `findByDocumentIdAndTenantId` (`JpaVaultEntryRepositoryAdapter.java:46-66`; vault services call only `findByIdAndTenantId` and `findByDocumentIdAndArtifactTypeAndTenantId`, `VaultService.java:120,169`, `ArtifactAccessService.java:61`).
+  - `PackageRepository.countByTenantId` / `SpringDataDocumentPackageRepository.countByTenantId` (`SpringDataDocumentPackageRepository.java`, `JpaPackageRepositoryAdapter.java`). **Removed in 0143.**
+  - `AccessRequestRepository.findByVaultEntryIdAndTenantId`, `findByStatusAndTenantId` (`JpaAccessRequestRepositoryAdapter.java:54-63`, `SpringDataAccessRequestRepository.java`). **Removed in 0143.**
+  - `ReviewTaskRepository.findByStatusAndTenantId` (`JpaReviewTaskRepositoryAdapter.java:58`, `SpringDataReviewTaskRepository.java`). **Removed in 0143.**
+  - `VaultEntryRepository.findByArtifactIdAndTenantId`, `findByPackageIdAndTenantId`, `findByDocumentIdAndTenantId` (`JpaVaultEntryRepositoryAdapter.java:46`; vault services call only `findByIdAndTenantId` and `findByDocumentIdAndArtifactTypeAndTenantId`, `VaultService.java:120,169`, `ArtifactAccessService.java:61`).
   - `SpringDataDeliverySubmissionDocumentRepository.deleteBySubmissionId` (`:7`), `SpringDataTenantCapabilityRepository.deleteByTenantId` (`:13`).
-  - `TenantMapper.toEntity`, `TenantMapper.toCapabilityEntities` (`PERS/mapper/TenantMapper.java:44-68`): no caller anywhere.
+  - `TenantMapper.toEntity`, `TenantMapper.toCapabilityEntities` (`PERS/mapper/TenantMapper.java`): no caller anywhere. **Removed in 0143.**
   - `DownloadArtifactUseCase` implemented by `VaultService` has no caller (search `DownloadArtifactUseCase`: only its interface and `VaultService`).
 - **NOT CALLED tables**: `tenant_license_records`, `tenant_license_assignments`, `enterprise_identity_connection_history` (comments say retired, `CL/090` L698, L927, L934).
 - **OUT OF DATE (retired by 0117)**: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` — owner decision: drop in a clean-up pass (`CL/096` L14).

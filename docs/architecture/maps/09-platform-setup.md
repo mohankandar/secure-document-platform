@@ -26,7 +26,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Main flows
 
 ### F1. Fresh installation (production)
-1. Build: the parent pom picks `licence.build` = `production` unless `-Pdev-build` (`backend/pom.xml:37`, `:81-83`). The
+1. Build: the parent pom picks `licence.build` = `production` unless `-Pdev-build` (`backend/pom.xml:34`, `:78-80`). The
    api and setup jars copy `backend/licence-build/<licence.build>/META-INF/platform/*` into the jar
    (`backend/securedoc-api/pom.xml:209-217`, `backend/securedoc-setup/pom.xml` resources block). Production ships no
    key file (`backend/licence-build/production/META-INF/platform/licence-build.properties:1-3`).
@@ -240,7 +240,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Profile `local-demo` | `backend/securedoc-infrastructure/src/main/resources/application-local-demo.yml` | none (search `profiles.active=.*local-demo`: none) | dev DB + Liquibase | NOT CALLED |
 | Profile `demo` | `CorsConfig.java:15` `@Profile({"local","demo"})` | no `application-demo.yml`, no script activates `demo` | | DOES NOTHING for `demo` |
 | Kubernetes block | `application.yml:334-343` | Spring | liveness/readiness only on k8s | IN USE |
-| `-Pdev-build` / `licence.build` | `backend/pom.xml:37`, `:81-83` | api and setup poms | which licence keys the jar trusts | IN USE |
+| `-Pdev-build` / `licence.build` | `backend/pom.xml:34`, `:78-80` | api and setup poms | which licence keys the jar trusts | IN USE |
 
 ## Database tables used
 

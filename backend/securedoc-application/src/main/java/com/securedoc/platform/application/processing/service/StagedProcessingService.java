@@ -445,10 +445,6 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return aiOutage.pausedSince();
     }
 
-    public boolean hasOpenJobs() {
-        return jobs.hasOpenStageJobs();
-    }
-
     /** The next due job of one stage, claimed with a new claim number. */
     public Optional<PipelineJob> claimNext(PipelineStage stage, String owner) {
         if (!STAGES.contains(stage)) throw new IllegalArgumentException("Not a staged processing stage: " + stage);

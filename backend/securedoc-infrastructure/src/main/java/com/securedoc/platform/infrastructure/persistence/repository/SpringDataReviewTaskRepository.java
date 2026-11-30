@@ -13,7 +13,5 @@ public interface SpringDataReviewTaskRepository extends JpaRepository<ReviewTask
 
     List<ReviewTaskEntity> findByPackageIdAndTenantId(UUID packageId, UUID tenantId);
 
-    List<ReviewTaskEntity> findByStatusAndTenantId(String status, UUID tenantId);
-
     Optional<ReviewTaskEntity> findFirstByPackageIdAndTenantIdAndStatusIn(UUID packageId, UUID tenantId, List<String> statuses);
 }

@@ -61,8 +61,6 @@ public interface PackageRepository {
         return List.of();
     }
 
-    long countByTenantId(TenantId tenantId);
-
     Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint);
 
     /**

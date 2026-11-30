@@ -368,7 +368,6 @@ class LabelFreeDetectionHardSetTest {
             return pkg.id().equals(id) ? Optional.of(pkg) : Optional.empty();
         }
         @Override public List<DocumentPackage> findByTenantId(TenantId tenant, int offset, int limit) { return List.of(pkg); }
-        @Override public long countByTenantId(TenantId tenant) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenant, String fingerprint) {
             return Optional.empty();
         }

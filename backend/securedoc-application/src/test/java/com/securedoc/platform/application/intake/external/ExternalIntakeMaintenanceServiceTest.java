@@ -113,7 +113,6 @@ class ExternalIntakeMaintenanceServiceTest {
         public void save(DocumentPackage p) { pkg = p; }
         public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId tenant) { return pkg.id().equals(id) && pkg.tenantId().equals(tenant) ? Optional.of(pkg) : Optional.empty(); }
         public List<DocumentPackage> findByTenantId(TenantId tenant, int offset, int limit) { return List.of(); }
-        public long countByTenantId(TenantId tenant) { return 1; }
         public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenant, String fingerprint) { return Optional.empty(); }
         public List<DocumentPackage> findByStatus(PackageStatus status, int limit) { return List.of(); }
     }

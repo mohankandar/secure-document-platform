@@ -123,14 +123,6 @@ public final class AuditService {
                 AuditOutcome.DENIED, correlationId, detail));
     }
 
-    /** As {@link #recordDeniedIndependently}, for a failed action. */
-    public void recordFailureIndependently(TenantId tenantId, ActorId actorId, AuditAction action,
-                                           String resourceType, String resourceId,
-                                           CorrelationId correlationId, String detail) {
-        auditPort.recordIndependently(build(tenantId, actorId, action, resourceType, resourceId, null,
-                AuditOutcome.FAILURE, correlationId, detail));
-    }
-
     /** What an unknown sensitivity level was sent for (task 0021). */
     public enum SensitivityScope { CASE, DOCUMENT }
 

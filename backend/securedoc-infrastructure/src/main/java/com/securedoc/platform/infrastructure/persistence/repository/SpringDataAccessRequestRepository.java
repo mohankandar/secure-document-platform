@@ -13,10 +13,6 @@ public interface SpringDataAccessRequestRepository extends JpaRepository<AccessR
 
     List<AccessRequestEntity> findByTenantId(UUID tenantId);
 
-    List<AccessRequestEntity> findByVaultEntryIdAndTenantId(UUID vaultEntryId, UUID tenantId);
-
-    List<AccessRequestEntity> findByStatusAndTenantId(String status, UUID tenantId);
-
     List<AccessRequestEntity> findByArtifactIdAndRequestedByAndStatusAndTenantId(
             UUID artifactId, UUID requestedBy, String status, UUID tenantId);
 }

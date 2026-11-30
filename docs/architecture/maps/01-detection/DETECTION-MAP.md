@@ -72,11 +72,11 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 Verified by the design chat: ✔ (whole-repo search re-run). Others: evidence in the area file.
 
 **Not called / does nothing**
-- ✔ `AiModule`, ✔ `RedactionModule` (empty `securedoc-redaction` module), ✔ `ProcessingPolicyDefaults` (unused copy of 0.80), ✔ `FindingReviewCommand`, ✔ `FindingPlacement.How.GENEROUS_COVER` (never produced), ✔ `Finding.updateLocation`, `Finding.isActionable`, ✔ `formatRate`.
+- ✔ `AiModule`, ✔ `RedactionModule` (empty `securedoc-redaction` module), ✔ `ProcessingPolicyDefaults` (unused copy of 0.80), ✔ `FindingReviewCommand`, ✔ `FindingPlacement.How.GENEROUS_COVER` (never produced), ✔ `Finding.updateLocation`, `Finding.isActionable`, ✔ `formatRate`. **Removed in 0143** (all except `GENEROUS_COVER`, a stored value).
 - ✔ **Seven detection/redaction events** are written to `outbox_events` and **nothing ever reads them** (the repository has no reader; the table only grows).
 - `ProcessingWorkCoordinator` + `ProcessingWorker` (worker disabled, `pollAndProcess` never called; also bypasses the staged review stop).
 - `FindingReviewService` + `FindingReviewController` (`/api/v1/findings/{id}/confirm|dismiss|bounding-box`): **no screen calls it**; duplicates the review service the UI uses and is weaker (can confirm without a box).
-- `DetectSensitiveDataResult` decision fields; `SensitiveContentAnalysisPort.analyze(List)`, `v1Defaults`, `AnalysisPolicy.secondCheck()`; `nodeSnapshots`; old constructors and 7-argument `run()` overloads in `FPC`/`SecondCheck`/`DRS`; `ResilientOcrPort` secondary failover; two `OcrProcessingException` constructors; `VerificationResult.hasExtractableText/failureReason`; `OCRG` patterns `FULL_SSN`, `DOB`, `FULL_PAN`.
+- `DetectSensitiveDataResult` decision fields; `SensitiveContentAnalysisPort.analyze(List)`, `v1Defaults`, `AnalysisPolicy.secondCheck()`; `nodeSnapshots`; old constructors and 7-argument `run()` overloads in `FPC`/`SecondCheck`/`DRS`; `ResilientOcrPort` secondary failover; two `OcrProcessingException` constructors (removed in 0143); `VerificationResult.hasExtractableText/failureReason`; `OCRG` patterns `FULL_SSN`, `DOB`, `FULL_PAN` (removed in 0143).
 - Email and phone detection (kinds not in the catalog; output dropped); `EntityType` values ADDRESS, MEDICAL_RECORD, IP_ADDRESS, PHONE_NUMBER, EMAIL_ADDRESS; `DetectionMethod.PATTERN`; `lockedItemsOn`.
 - `LocalHeuristicSensitiveContentAnalysisAdapter` (dev fallback, out of date, no test); `SensitiveContentPromptBuilder.build()` (long prompt used only by the non-default OpenAI adapter, says different things than `buildCompact`).
 

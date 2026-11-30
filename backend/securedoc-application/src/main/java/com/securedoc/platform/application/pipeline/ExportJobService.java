@@ -151,11 +151,6 @@ public final class ExportJobService {
 
     // ---------------------------------------------------------------- workers
 
-    /** Task 0052: true while any export job is still to be done (after a switch back to inline it is finished). */
-    public boolean hasOpenJobs() {
-        return jobs.hasOpenExportJobs();
-    }
-
     /** Claims the next due export job for this worker, if there is one. */
     public Optional<PipelineJob> claimNext(String owner) {
         return jobs.claimNext(EXPORT_STAGES, owner, settings.claimLease(), settings.workersPerDestination());

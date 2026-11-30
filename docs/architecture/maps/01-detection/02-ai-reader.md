@@ -115,8 +115,8 @@ Paths are relative to `/tmp/sdp`. `B/` = `backend/`. `AI/` = `backend/securedoc-
 - **Typed values at 0.85-1.0 auto-redacted:** consistent with AI + rule agreement: max + 0.05 (`:996-1001`), AI SUPPORTS up to 0.95 (`DS/FindingEvidenceConfidencePolicy.java:20`), and the merged detector name is not an AI name, so the 0.75 cap does not apply.
 
 ### Delete / clean-up candidates
-- `AiModule` (`B/securedoc-ai/src/main/java/com/securedoc/platform/ai/AiModule.java:4-9`) — NOT CALLED. `git grep -n AiModule -- backend tools` finds only the file.
-- `OllamaSensitiveContentAnalysisAdapter.formatRate` (`AI/OllamaSensitiveContentAnalysisAdapter.java:605-609`) — NOT CALLED. `git grep -n formatRate -- backend` finds only the definition.
+- `AiModule` (`B/securedoc-ai/src/main/java/com/securedoc/platform/ai/AiModule.java`) — NOT CALLED. `git grep -n AiModule -- backend tools` finds only the file. **Removed in 0143.**
+- `OllamaSensitiveContentAnalysisAdapter.formatRate` (`AI/OllamaSensitiveContentAnalysisAdapter.java`) — NOT CALLED. `git grep -n formatRate -- backend` finds only the definition. **Removed in 0143.**
 - `OllamaInferencePoolSensitiveContentAnalysisAdapter.nodeSnapshots` (:239-241) + `NodeSnapshot` — NOT CALLED in main (only `OllamaInferencePoolTest`).
 - `SensitiveContentAnalysisPort.analyze(List<PageContent>)` and `AnalysisPolicy.v1Defaults()` (`SensitiveContentAnalysisPort.java:41-43, 119-121`) — NOT CALLED in main (`git grep -n "v1Defaults\|.analyze(List.of"` main: only the port; tests e.g. `CreditCardPrecisionTest` use it).
 - `AnalysisPolicy.secondCheck()` (`SensitiveContentAnalysisPort.java:85-87`) — NOT CALLED in main; used only in `SecondCheckRedactionTest:174`.

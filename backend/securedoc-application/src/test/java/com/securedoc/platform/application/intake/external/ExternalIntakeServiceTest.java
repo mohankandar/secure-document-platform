@@ -841,7 +841,6 @@ class ExternalIntakeServiceTest {
         public void save(DocumentPackage p) { values.put(p.id().value(), p); }
         public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId t) { return Optional.ofNullable(values.get(id.value())).filter(p -> p.tenantId().equals(t)); }
         public List<DocumentPackage> findByTenantId(TenantId t, int o, int l) { return List.of(); }
-        public long countByTenantId(TenantId t) { return values.size(); }
         public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) { return Optional.empty(); }
         public List<DocumentPackage> findByStatus(PackageStatus s, int l) { return List.of(); }
     }

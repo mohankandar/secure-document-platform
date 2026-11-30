@@ -45,8 +45,6 @@ public interface SpringDataDocumentPackageRepository extends JpaRepository<Docum
     /** Task 0111: cases still at the given status, not hidden, opened before the cut-off (all entities), oldest first. */
     List<DocumentPackageEntity> findByStatusAndCreatedAtBeforeAndDashboardHiddenAtIsNullOrderByCreatedAtAsc(String status, java.time.Instant before, Pageable pageable);
 
-    long countByTenantId(UUID tenantId);
-
     Optional<DocumentPackageEntity> findByTenantIdAndIntakeFingerprint(UUID tenantId, String intakeFingerprint);
 
     List<DocumentPackageEntity> findByStatus(String status, Pageable pageable);

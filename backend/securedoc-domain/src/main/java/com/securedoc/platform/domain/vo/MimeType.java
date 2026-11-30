@@ -26,24 +26,8 @@ public record MimeType(String value) {
         return new MimeType("application/pdf");
     }
 
-    public static MimeType png() {
-        return new MimeType("image/png");
-    }
-
-    public static MimeType jpeg() {
-        return new MimeType("image/jpeg");
-    }
-
     public static MimeType plainText() {
         return new MimeType("text/plain");
-    }
-
-    public String type() {
-        return value.substring(0, value.indexOf('/'));
-    }
-
-    public String subtype() {
-        return value.substring(value.indexOf('/') + 1);
     }
 
     public boolean isImage() {

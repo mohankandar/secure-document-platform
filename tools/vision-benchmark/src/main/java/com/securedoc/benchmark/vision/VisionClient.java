@@ -65,10 +65,6 @@ public final class VisionClient {
     private final String promptVersion;
     private final Map<String, BoxConvention> boxOverrides;
 
-    public VisionClient(Ollama ollama) {
-        this(ollama, DEFAULT_PROMPT, Map.of());
-    }
-
     /**
      * @param promptVersion {@code v1}, {@code v2}, ... ({@code src/main/resources/vision-prompt-<version>.txt})
      * @param boxOverrides  box convention per model name, where the model's trained convention is not the default
@@ -87,10 +83,6 @@ public final class VisionClient {
     /** The name recorded with results, for example {@code vision-prompt-v2}. */
     public static String promptName(String version) {
         return "vision-prompt-" + version;
-    }
-
-    public static String promptTemplate() {
-        return template(DEFAULT_PROMPT);
     }
 
     /** One version's prompt template, line ends normalised to \n. An unknown version is refused. */
