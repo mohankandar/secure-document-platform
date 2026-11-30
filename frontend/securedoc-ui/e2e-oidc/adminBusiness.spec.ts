@@ -186,7 +186,7 @@ test('Case fields: names as configured, headings over their columns, rules spell
   await page.getByRole('navigation', { name: 'Administration areas' }).getByRole('link', { name: /Case fields/ }).click();
   const card = page.getByRole('region', { name: 'Case fields' });
   const table = card.getByRole('table');
-  for (const h of ['Field', 'Main ID', 'Required', 'Searchable', 'AI fills in', 'Shown']) await expect(table.getByRole('columnheader', { name: h, exact: true })).toBeVisible();
+  for (const h of ['Field', 'Main ID', 'Required', 'Searchable', 'Shown']) await expect(table.getByRole('columnheader', { name: h, exact: true })).toBeVisible();
   // Shown as configured, not in capitals.
   const cell = table.getByRole('rowheader').first();
   await expect(cell.locator('.cf-ad-cell-title')).toHaveCSS('text-transform', 'none');

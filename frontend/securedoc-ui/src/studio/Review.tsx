@@ -285,7 +285,8 @@ export default function Review({ caps }: { caps: string[] }) {
 
       {checkCase && (
         <FieldCheckArea packageId={checkCase} title={titles.get(checkCase) ?? queueTitles.get(checkCase) ?? 'Case'}
-          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()} />
+          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()}
+          canEditFields={caps.includes(CAP.identifiers)} />
       )}
       {selected && held.length > 0 && (
         <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {held.map((id, n) => (
@@ -585,8 +586,10 @@ function boxStyle(box: ReviewBoundingBox): React.CSSProperties {
 }
 
 /** Task 0107: the case-field check of one held case, with links to the other held cases. */
-function FieldCheckArea({ packageId, title, others, titles, onDecided }: {
+function FieldCheckArea({ packageId, title, others, titles, onDecided, canEditFields }: {
   packageId: string; title: string; others: string[]; titles: Map<string, string>; onDecided: () => void;
+  /** Task 0132 (D1): may change case fields (Business Admin > Case fields), so the line links there. */
+  canEditFields: boolean;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
   return (
@@ -600,6 +603,13 @@ function FieldCheckArea({ packageId, title, others, titles, onDecided }: {
       {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
       {check && <FieldCheck packageId={packageId} check={check}
         onDecided={() => { void mutate(); onDecided(); }} />}
+      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
+      {check && (
+        <p className="cf-muted cf-small" data-testid="field-check-how-to-stop">
+          {canEditFields ? <>{FIELD_CHECK_WORDS.howToStop.replace(`${FIELD_CHECK_WORDS.businessAdmin}.`, '')}<Link to="/admin/fields">{FIELD_CHECK_WORDS.businessAdmin}</Link>.</>
+            : FIELD_CHECK_WORDS.howToStop}
+        </p>
+      )}
       {others.length > 0 && (
         <p className="cf-muted">Also waiting: {others.map((id, n) => (
           <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{titles.get(id) ?? 'a case'}</Link></span>

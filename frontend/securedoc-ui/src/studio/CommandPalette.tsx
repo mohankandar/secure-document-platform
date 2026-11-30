@@ -4,6 +4,7 @@ import { ArrowRight, FileStack, Inbox, ScanLine, Search, Upload } from 'lucide-r
 import { CAP, caseTitle, stageOf, useCaseFields, usePackages } from './data';
 import { NAV, caseSearchPlaceholder } from './words';
 import { StageChip } from './atoms';
+import { useLeaveGuard } from './LeaveGuard';
 
 interface Command {
   id: string;
@@ -18,6 +19,8 @@ interface Command {
 
 export default function CommandPalette({ open, onClose, caps }: { open: boolean; onClose: () => void; caps: string[] }) {
   const navigate = useNavigate();
+  // Task 0132 (D4): leaving a screen with unsaved changes asks first.
+  const leave = useLeaveGuard();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -33,7 +36,7 @@ export default function CommandPalette({ open, onClose, caps }: { open: boolean;
   }, [open]);
 
   const commands = useMemo<Command[]>(() => {
-    const go = (path: string) => () => { navigate(path); onClose(); };
+    const go = (path: string) => () => { onClose(); leave(() => navigate(path)); };
     const actions: Command[] = [];
     if (caps.includes(CAP.intake)) {
       actions.push({ id: 'upload', group: 'Actions', label: 'New case from PDFs', hint: 'Upload', icon: <Upload size={16} />, run: go('/intake?via=upload') });
@@ -62,7 +65,7 @@ export default function CommandPalette({ open, onClose, caps }: { open: boolean;
       });
 
     return [...matchedActions, ...cases];
-  }, [caps, navigate, onClose, packages, query]);
+  }, [caps, leave, navigate, onClose, packages, query]);
 
   useEffect(() => { setActive(0); }, [query]);
 

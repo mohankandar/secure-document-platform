@@ -199,7 +199,7 @@ test.describe('0061 Case fields', () => {
     await expectWalk(page);
     await tabTo(page, /^Required when a case is created/, 30);
     await page.keyboard.press('Space');
-    await tabTo(page, /^Apply$/, 30);
+    await tabTo(page, /^Apply to list$/, 30); // task 0132 (D4): the button was "Apply"
     await page.keyboard.press('Enter');
     await expect(open(page)).toHaveCount(0);
     expect(await focusName(page)).toBe('Edit Branch');

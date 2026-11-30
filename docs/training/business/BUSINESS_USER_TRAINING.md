@@ -196,7 +196,7 @@ Changes reach new cases only, and each is in the audit trail.
 
 ![A case field](../assets/case-fields.png)
 
-Exactly one field is the **Main ID**. A field has a type (text, numbers, money, date, list, address and so on), and can be **Required**, **Searchable** (found by the whole value, its beginning or any part), **Sensitive**, **Takes several values**, **Shown**, **AI fills in**.
+Exactly one field is the **Main ID**. A field has a type (text, numbers, money, date, list, address and so on), and can be **Required**, **Searchable** (found by the whole value, its beginning or any part), **Sensitive**, **Takes several values**, **Shown**. (AI value suggestions come in a later version.)
 
 - **Sensitive** values are kept encrypted and shown only on the case, to Processors and Supervisors. It needs the key service.
 - Once a field has values its type, Sensitive, Main ID and several-values can't change: add a new field.
