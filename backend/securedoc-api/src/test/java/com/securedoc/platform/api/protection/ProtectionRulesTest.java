@@ -206,7 +206,8 @@ class ProtectionRulesTest {
         }
         assertTrue(found.containsAll(ScheduledWorkGate.ALWAYS), "named as they are: " + found);
         // Task 0111: EmptyCaseExpiryScheduler (12th) changes cases, so it is gated like the others.
-        assertEquals(12, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
+        // Task 0144: WorkFolderConfig.sweep (13th) only deletes old working copies, so it always runs (ALWAYS).
+        assertEquals(13, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
 
         AtomicInteger ran = new AtomicInteger();
         AtomicBoolean open = new AtomicBoolean();

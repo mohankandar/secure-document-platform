@@ -131,7 +131,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | `documentContext` + PERSON_NAME enabled | `TRP` | `DocumentContext.java:70-72` via `SDDS:223,247,383` | known-names pass | IN USE (other area) |
 | Page batch size/overlap (default 20/2) and several pages per AI request | `PageBatchSettings.java:13` | `SPS:150-165,324,333` | batch jobs; overlap set to 0 with one page per request | IN USE |
 | `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` | **Removed in 0143.**
-| `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:323-324` | `Cfg:1765` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
+| `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:331-332` | `Cfg:1765` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
 | `secondCheck` | `TRP` | not read in detection (only admin, compliance and history) | n/a here | not in this area |
 
 ### Connections to the observed defects
