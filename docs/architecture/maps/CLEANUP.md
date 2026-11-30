@@ -1004,7 +1004,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: "AI fills in" / `extractable` switch and column for case fields
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 08 #3, 13b #4.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:44`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:122`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:215`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:231`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:40`, `backend/securedoc-api/src/main/java/com/securedoc/install/CaseFieldCarryOver.java:89`, DTOs `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/IdentifierDefinitionResponse.java:12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateBusinessIdentifiersRequest.java:14`. Owner decision (V2): remove from screens. DTO fields are an API contract.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:44` (draft default; the switch and column are gone since 0132), `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:40`, `backend/securedoc-api/src/main/java/com/securedoc/install/CaseFieldCarryOver.java:89`, DTOs `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/IdentifierDefinitionResponse.java:12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateBusinessIdentifiersRequest.java:14`. Owner decision (V2): remove from screens. DTO fields are an API contract.
+- Task 0132 (owner D2): the switch and the column are removed from the screens. The stored value, its API fields and the carry-over stay until the owner decides on the clean-up.
 
 ### CL-118
 
@@ -1136,7 +1137,7 @@ removed: see LV-206
 
 - Candidate: Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #9, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:186`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:188`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
 
 ### CL-140
 
@@ -1166,13 +1167,13 @@ removed: see LV-206
 
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-6`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:47`, `frontend/securedoc-ui/src/studio/data.ts:50-53`, `frontend/securedoc-ui/src/studio/data.ts:118-122`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:703-706`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-6`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-53`, `frontend/securedoc-ui/src/studio/data.ts:118-122`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:703-706`.
 
 ### CL-145
 
 - Candidate: Frontend admin comments and text: `CaseFileApp` legacy pages, `EntitySwitch` U002, misplaced doc comments, `ProblemDetail` keep-longer text, Reports card name, "tenant" wording, audit placeholder "Loan number", one-release marker, `UI/README.md` placeholder
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:188`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:597`, `frontend/securedoc-ui/src/api/client.ts:1104`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
+- Evidence: `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:193`, `frontend/securedoc-ui/src/studio/EntitySwitch.tsx:7`, `frontend/securedoc-ui/src/api/client.ts:597`, `frontend/securedoc-ui/src/api/client.ts:1104`, `frontend/securedoc-ui/src/studio/words.ts:609-614`, `frontend/securedoc-ui/src/studio/support/ProblemDetail.tsx:145`, `frontend/securedoc-ui/src/studio/reports/Reports.tsx:459`, `frontend/securedoc-ui/src/studio/admin/HealthArea.tsx:166`, `frontend/securedoc-ui/src/studio/admin/AuditArea.tsx:190`, `frontend/securedoc-ui/src/studio/reports/timeSavedRules.ts:12`.
 
 ### CL-146
 
@@ -1370,7 +1371,7 @@ removed: see LV-206
 
 - Candidate: Frontend helpers: `humanize` x3, relative time x3, `everyText` x2, `durationText` x2 (different units), `isRecord` x2, month names x3, `STAGE_NAMES` two meanings, `ROLE_OPTIONS`/`ROLE_WORDS`, `BULK_WORDS` two meanings, capability tests spelled twice
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13a, 13b #7.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:162-168`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:304`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:11-15`, `frontend/securedoc-ui/src/studio/data.ts:74-93`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:162-168`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:11-15`, `frontend/securedoc-ui/src/studio/data.ts:74-93`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
 
 ### CL-179
 
