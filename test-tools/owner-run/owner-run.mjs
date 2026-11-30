@@ -757,9 +757,25 @@ async function acceptAsProposed(drops) {
   return done;
 }
 
+/**
+ * The round runs the jar in backend/securedoc-api/target, and the scorecard names this checkout's commit. A jar built
+ * before the last backend commit would score older code under a newer name (task 0133, 2026-11-30), so the round stops
+ * then. Uncommitted backend changes are not checked.
+ */
+function jarIsCurrent() {
+  const lastBackend = Number(execFileSync('git', ['-C', root, 'log', '-1', '--format=%ct', '--', 'backend', ':!backend/**/*.md'],
+    { encoding: 'utf8' }).trim());
+  const built = Math.floor(statSync(jar).mtimeMs / 1000);
+  if (lastBackend && built < lastBackend) {
+    throw new Error(`the backend jar was built ${new Date(built * 1000).toISOString()}, before the last backend commit `
+      + `(${new Date(lastBackend * 1000).toISOString()}): build it first (cd backend; mvn -Pdev-build -DskipTests package)`);
+  }
+}
+
 /* ---------- the modes ---------- */
 async function round() {
   for (const f of [jar, join(testPdfs, SET.folder), join(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+  jarIsCurrent();
   if (mode === 'review') {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
     try { await fetch(`${base}/actuator/health`); throw new Error('port 8080 is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1)'); } catch (e) { if (e.message.startsWith('port')) throw e; }

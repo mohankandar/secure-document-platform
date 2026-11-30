@@ -1,4 +1,4 @@
-﻿# Report 0132: owner-test screen defects D1, D2, D4, D5, D6
+# Report 0132: owner-test screen defects D1, D2, D4, D5, D6
 
 Date: 2026-11-30
 Branch: `feature/0132-owner-test-screens`, from `next` at `82ef979` (0134 code maps in), latest `next` (`451791b`: 0130, 0131, 0135, 0136) merged in. Round 5.
