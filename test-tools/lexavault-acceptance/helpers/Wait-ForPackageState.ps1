@@ -29,6 +29,10 @@
 
 .OUTPUTS
     The final lease/status PSCustomObject (from Get-PackageProcessingLease.ps1) once satisfied.
+
+.PARAMETER Container
+    The throwaway PostgreSQL container (or SECUREDOC_DB_CONTAINER). Required; protected containers are
+    refused before the first poll (task 0136).
 #>
 [CmdletBinding()]
 param(
@@ -36,11 +40,14 @@ param(
     [string[]] $ExpectedStatuses = @(),
     [int] $MinAttemptCount = 0,
     [int] $TimeoutSeconds = 120,
-    [int] $PollIntervalSeconds = 3
+    [int] $PollIntervalSeconds = 3,
+    [string] $Container
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$Container = Resolve-LvTestDbContainer -Container $Container -Caller 'Wait-ForPackageState'
 $getLease = Join-Path $PSScriptRoot 'Get-PackageProcessingLease.ps1'
 
 # Normalize the (possibly empty) status list into a real array for StrictMode-safe .Count/-contains.
@@ -52,7 +59,7 @@ $attempts = 0
 
 while ((Get-Date) -lt $deadline) {
     $attempts++
-    $last = & $getLease -PackageId $PackageId
+    $last = & $getLease -PackageId $PackageId -Container $Container
 
     if ($null -ne $last) {
         $statusOk = ($expected.Count -eq 0) -or ($expected -contains $last.status)

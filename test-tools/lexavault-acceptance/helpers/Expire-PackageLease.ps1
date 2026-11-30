@@ -21,16 +21,24 @@
 .PARAMETER PackageId
     The disposable package id whose lease should be expired.
 
+.PARAMETER Container
+    The throwaway PostgreSQL container (or SECUREDOC_DB_CONTAINER). Required; protected containers are
+    refused (task 0136).
+
 .OUTPUTS
     Number of lease rows updated (0 or 1).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string] $PackageId
+    [Parameter(Mandatory = $true)][string] $PackageId,
+    [string] $Container
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$Container = Resolve-LvTestDbContainer -Container $Container -Caller 'Expire-PackageLease'
 
 if ($PackageId -notmatch '^[0-9a-fA-F-]{36}$') {
     throw "Expire-PackageLease: PackageId '$PackageId' is not a valid UUID."
@@ -48,7 +56,7 @@ SELECT COUNT(*) FROM package_processing_leases
 WHERE package_id = '$PackageId' AND lease_expires_at <= clock_timestamp();
 "@
 
-$result = @(& $runQuery -Sql $sql)
+$result = @(& $runQuery -Sql $sql -Container $Container)
 # The last emitted tuple is the COUNT.
 $count = 0
 if ($result.Count -gt 0) {

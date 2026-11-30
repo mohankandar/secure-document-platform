@@ -48,7 +48,11 @@ function Get-LvEnvOrDefault {
 #>
 function Get-LvConfig {
     [CmdletBinding()]
-    param()
+    param([string] $DbContainer)
+
+    # Task 0136: no default container; a missing or protected name stops here, before anything runs.
+    . (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+    $container = Resolve-LvTestDbContainer -Container $DbContainer -Caller 'Get-LvConfig'
 
     # Resolve the repo root relative to this helpers directory (…/test-tools/lexavault-acceptance/helpers).
     $toolRoot = Split-Path -Parent $PSScriptRoot
@@ -69,7 +73,7 @@ function Get-LvConfig {
         TenantId     = Get-LvEnvOrDefault 'SECUREDOC_TENANT_ID' '30216241-b724-5a3a-aef3-3034fd546d17'
         ActorId      = Get-LvEnvOrDefault 'SECUREDOC_ACTOR_ID'  '00000000-0000-0000-0000-000000000099'
 
-        DbContainer  = Get-LvEnvOrDefault 'SECUREDOC_DB_CONTAINER' 'securedoc-postgres'
+        DbContainer  = $container
         DbName       = Get-LvEnvOrDefault 'SECUREDOC_DB_NAME'      'securedoc'
         DbUser       = Get-LvEnvOrDefault 'SECUREDOC_DB_USER'      'securedoc'
 
@@ -133,7 +137,7 @@ function Test-LvPrerequisites {
     try {
         docker version 1>$null 2>$null
         if ($LASTEXITCODE -eq 0) {
-            $ping = @(& (Join-Path $PSScriptRoot 'Invoke-TestDbQuery.ps1') -Sql 'SELECT 1;')
+            $ping = @(& (Join-Path $PSScriptRoot 'Invoke-TestDbQuery.ps1') -Sql 'SELECT 1;' -Container $Config.DbContainer)
             $dockerOk = ($ping.Count -ge 1)
             $dockerDetail = "container '$($Config.DbContainer)' db '$($Config.DbName)' reachable"
         }

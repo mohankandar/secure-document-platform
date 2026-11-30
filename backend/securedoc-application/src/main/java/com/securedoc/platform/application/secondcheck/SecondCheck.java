@@ -253,6 +253,18 @@ public final class SecondCheck {
     static Set<String> readImage(PageImagePort images, VisionModelPort visionModel, int number, String text,
                                  TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
                                  List<Finding> dismissed, Set<AiModel> models) {
+        return readImage(images, visionModel, number, text, null, policy, finished, targets, dismissed, models);
+    }
+
+    /**
+     * Task 0131 (item 7, the final check): with the finished page's words, an item whose box clearly holds no value of
+     * its kind, or a masked one, is no hit, as in detection ({@link VisionFindings#holdsNoValue}).
+     */
+    static Set<String> readImage(PageImagePort images, VisionModelPort visionModel, int number, String text,
+                                 com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
+                                 TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
+                                 List<Finding> dismissed, Set<AiModel> models) {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         PageImagePort.PageImage image;
         try (InputStream in = finished.open()) {
             image = images.render(in, number, VisionModelPort.IMAGE_LONG_SIDE);
@@ -290,6 +302,7 @@ public final class SecondCheck {
                     ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
+            if (words != null && VisionFindings.holdsNoValue(type, item.box(), words, today)) continue;
             if (pixels == null) pixels = decode(image);
             if (pixels == null) return Set.of(UNREAD);
             if (black(pixels, item.box()) < COVERED) found.add(CODES.get(item.kind()));

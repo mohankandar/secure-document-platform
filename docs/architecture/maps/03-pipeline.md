@@ -94,7 +94,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 8. Missed gates (server died after a save): `StagedProcessingService.runMissedGates` `:976` with `WAITING_FOR_GATE_SQL` `INF/pipeline/JdbcPipelineJobRepository.java:523-538`.
 
 ### Flow D: continuation after Review / final approval
-1. Review decisions dispatch again: `APP/review/service/FocusedReviewService.java:304`, `APP/casefields/check/CaseFieldCheckDecisions.java:290`
+1. Review decisions dispatch again: `APP/review/service/FocusedReviewService.java:307`, `APP/casefields/check/CaseFieldCheckDecisions.java:290`
    (moves the case back to PROCESSING first `:284`), final approval `APP/lifecycle/service/FinalDeliveryApprovalService.java:53`, manual fallback `APP/manual/service/ManualFallbackService.java:285`.
 2. `plan` status PENDING_REVIEW/IN_REVIEW → `continueAfterReview` `StagedProcessingService.java:373`: refuses while a finding still waits (LV-REV-003, `:378-386`); queues REDACT with `again=true` (`:388-391`, `queue` `:398`).
 3. `plan` status PROCESSING → (rewinds a case left half-done by an old inline run if it has no stage jobs `:263`,
@@ -263,7 +263,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 - **Incidents / Support**: `ProcessingIncidentService.recordFailure/recordRecoveryExhausted/recordNothingPlanned/markProcessingCompleted` (`StagedProcessingService.java:777`, `ExportJobService.java:943`, `:1043`, `MasterExportCompletion.java:63`). Domain `DOM/processing/ProcessingIncident*.java` and `INF/persistence/.../JpaProcessingIncidentRepositoryAdapter.java` belong to the incidents area (read, not mapped here).
 - **Storage**: `StoragePort.storeForPackage/retrieve/delete` (`PageBatchFiles.java:82`, `StagedProcessingService.java:803`); `ProcessingStorageNodeReadiness` gates dispatch (`CFG:1578`); task 0125 settling `INF/storage/LocalFileStorageAdapter.java:172-185`. `API/storage/*`, `ProcessingStorage*` classes belong to the storage area.
 - **Priorities / Bulk / intake**: `BulkSourceService.openWindows/openSources` (`ProcessingCapacity.java:164-166`, `PipelineQueueController.java:66`); `RejectCaseService` removes stage jobs `APP/review/service/RejectCaseService.java:70`.
-- **Review**: `APP/review/service/ReviewWorkflowService.java` (found by the "workflow" keyword) belongs to the review area; review continuations dispatch at `APP/review/service/FocusedReviewService.java:304`.
+- **Review**: `APP/review/service/ReviewWorkflowService.java` (found by the "workflow" keyword) belongs to the review area; review continuations dispatch at `APP/review/service/FocusedReviewService.java:307`.
 - **Notifications**: destination states shown `API/notifications/OperationalNotices.java:147`.
 - **Domain events** are published by many services (list in Delete candidates) into the outbox only.
 

@@ -17,9 +17,9 @@ class DeterministicContextPrecisionTest {
         var output = detector.detect(List.of(new PageInput(1,
                 "Servicing Reference Number: 123-45-6789")));
 
-        // Task 0103 (was: not found): a value in the SSN ranges the document names otherwise goes to a person, never covered.
-        assertThat(output.entities()).filteredOn(entity -> entity.entityType().equals("SSN"))
-                .allMatch(entity -> entity.confidence() < 0.80).isNotEmpty();
+        // Task 0130 (D7, owner 2026-11-29; task 0103 sent it to a person): a business label owns it and no SSN wording
+        // is on its line, so it is not an SSN.
+        assertThat(output.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
     }
 
     @Test
@@ -44,8 +44,8 @@ class DeterministicContextPrecisionTest {
                 "Form Reference: 123-45-6789. This is a synthetic document reference in this notice, "
                         + "not a Social Security Number.")));
 
-        assertThat(output.entities()).filteredOn(entity -> entity.entityType().equals("SSN"))
-                .allMatch(entity -> entity.confidence() < 0.80).isNotEmpty();
+        // Task 0130 (D7: the owner's precision page): the business label owns it; the SSN wording is not on its line.
+        assertThat(output.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
     }
 
     @Test

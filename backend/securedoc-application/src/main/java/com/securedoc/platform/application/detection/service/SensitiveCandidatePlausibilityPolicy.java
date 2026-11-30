@@ -57,10 +57,8 @@ final class SensitiveCandidatePlausibilityPolicy {
             "(?i)(?:range\\s+of\\s+scores|scores?\\s+range|range\\s+from|low\\s+of\\s+300|"
                     + "high\\s+of\\s+850|300\\s*(?:to|-)\\s*850|example|illustrative)");
 
-    private static final Pattern BUSINESS_IDENTIFIER_CONTEXT = Pattern.compile(
-            "(?i)\\b(?:contract|member|account|loan|reference|ref\\.?|form|document|invoice|order|"
-                    + "routing|phone|telephone|servicing|confirmation|reservation)\\s*"
-                    + "(?:number|no\\.?|#|id)?\\b");
+    /** Task 0130: the one shared business-label list (was its own, shorter list). */
+    private static final Pattern BUSINESS_IDENTIFIER_CONTEXT = BusinessIdentifierLabels.ANYWHERE;
 
     private static final List<DateTimeFormatter> DOB_FORMATTERS = List.of(
             strict("M/d/uuuu"),
@@ -88,7 +86,11 @@ final class SensitiveCandidatePlausibilityPolicy {
             case CREDIT_CARD_NUMBER -> evaluateCreditCard(value, context, deterministicValidation);
             case CREDIT_SCORE -> evaluateCreditScore(value, context);
             case PERSON_NAME -> evaluateName(value);
-            case BANK_ROUTING_NUMBER, BANK_ACCOUNT_NUMBER, ITIN, EIN, DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, CVV, PIN ->
+            // Task 0130 (item 4): a routing number whose check digit fails, with no routing label owning it, is not one
+            // (the validator says CONTRADICTS only then).
+            case BANK_ROUTING_NUMBER -> deterministicValidation == ValidationOutcome.CONTRADICTS
+                    ? Evaluation.reject("ROUTING_CHECKSUM") : evaluateShape(type, value);
+            case BANK_ACCOUNT_NUMBER, ITIN, EIN, DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, CVV, PIN ->
                     evaluateShape(type, value);
             default -> Evaluation.accept();
         };
@@ -128,9 +130,17 @@ final class SensitiveCandidatePlausibilityPolicy {
             return Evaluation.reject("DOB_VALUE_NOT_DATE");
         }
         int birthGap = nearestContextGap(BIRTH_CONTEXT, value, context);
-        int nonBirthDateGap = nearestContextGap(NON_BIRTH_DATE_CONTEXT, value, context);
-        if (nonBirthDateGap >= 0 && nonBirthDateGap <= 60
-                && (birthGap < 0 || nonBirthDateGap <= birthGap)) {
+        // Task 0130 (item 7): the bare "date" of a birth label ("Birth Date", "Date of Birth") is that label's own
+        // word, not another date's label; and only a nearer other-date label owns the value (a tie does not).
+        String otherDates = withoutBirthLabels(context);
+        int nonBirthDateGap = nearestContextGap(NON_BIRTH_DATE_CONTEXT, value, otherDates);
+        // A birth label right before the value, with no other date label between, owns it; a label after the value
+        // ("DOB: 01/02/1980 Issue Date ...") starts the next field.
+        int birthBefore = precedingGap(BIRTH_CONTEXT, value, context);
+        int otherBefore = precedingGap(NON_BIRTH_DATE_CONTEXT, value, otherDates);
+        boolean birthOwns = birthBefore >= 0 && birthBefore <= 40 && (otherBefore < 0 || birthBefore < otherBefore);
+        if (!birthOwns && nonBirthDateGap >= 0 && nonBirthDateGap <= 60
+                && (birthGap < 0 || nonBirthDateGap < birthGap)) {
             // The document names the date as another date ("First Payment Date"): clearly something else.
             return Evaluation.reject("DOB_CONTEXT_NOT_BIRTH");
         }
@@ -139,6 +149,30 @@ final class SensitiveCandidatePlausibilityPolicy {
             return Evaluation.review("DOB_NO_BIRTH_LABEL");
         }
         return Evaluation.accept();
+    }
+
+    /** The context with every birth label blanked out (same length, so every place stays where it was). */
+    private static String withoutBirthLabels(String context) {
+        StringBuilder out = new StringBuilder(context);
+        var m = BIRTH_CONTEXT.matcher(context);
+        while (m.find()) {
+            for (int i = m.start(); i < m.end(); i++) out.setCharAt(i, ' ');
+        }
+        return out.toString();
+    }
+
+    /** Task 0130: the gap from the nearest label that stands before the value (-1 when none does). */
+    private int precedingGap(Pattern labelPattern, String value, String context) {
+        if (value == null || value.isBlank() || context == null || context.isBlank()) return -1;
+        int nearest = Integer.MAX_VALUE;
+        int valueStart = context.indexOf(value);
+        while (valueStart >= 0) {
+            var labels = labelPattern.matcher(context);
+            labels.region(0, valueStart);
+            while (labels.find()) nearest = Math.min(nearest, valueStart - labels.end());
+            valueStart = context.indexOf(value, valueStart + 1);
+        }
+        return nearest == Integer.MAX_VALUE ? -1 : nearest;
     }
 
     private Evaluation evaluateSsn(String value,
@@ -182,6 +216,12 @@ final class SensitiveCandidatePlausibilityPolicy {
         if (deterministicValidation == ValidationOutcome.CONTRADICTS) {
             return Evaluation.reject("SSN_INVALID_STRUCTURE");
         }
+        // Task 0130 (D7, item 3): a business label right before the value ("Form Reference 123-45-6789") and no SSN
+        // label near it: the page says it is that reference, so it is not an SSN (task 0103 sent it to a person).
+        int businessBefore = precedingGap(BUSINESS_IDENTIFIER_CONTEXT, value, context);
+        if (!explicitSsnContext && businessBefore >= 0 && businessBefore <= 40) {
+            return Evaluation.reject("SSN_BUSINESS_IDENTIFIER_CONTEXT");
+        }
         if (businessIdentifierContext
                 && (!explicitSsnContext || businessIdentifierGap < ssnGap)) {
             return Evaluation.review("SSN_BUSINESS_IDENTIFIER_CONTEXT");
@@ -211,6 +251,11 @@ final class SensitiveCandidatePlausibilityPolicy {
         int businessIdentifierGap = nearestContextGap(BUSINESS_IDENTIFIER_CONTEXT, value, context);
         boolean cardContext = cardGap >= 0 && cardGap <= 100;
         boolean businessIdentifierContext = businessIdentifierGap >= 0 && businessIdentifierGap <= 80;
+        if (deterministicValidation == ValidationOutcome.CONTRADICTS && !cardContext) {
+            // Task 0130 (D7, item 3): the check digit fails and nothing calls it a card: not a card number
+            // ("Servicing Reference 6011223344556678"; task 0103 sent it to a person).
+            return Evaluation.reject("CARD_LUHN_NO_CARD_LABEL");
+        }
         if (businessIdentifierContext && (!cardContext || businessIdentifierGap < cardGap)) {
             return Evaluation.review("CARD_BUSINESS_IDENTIFIER_CONTEXT");
         }

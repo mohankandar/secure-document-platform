@@ -129,7 +129,7 @@ TO BUILD: undelivered alerts grouped per problem (one immediate alert per proble
 | `/api/v1/platform/processing-storage` (+ `/providers`, `/test`, `/activate-default`, `/activate-tenant/{t}`, `DELETE /tenant-overrides/{t}`, `/retire`) (PLATFORM_OPERATIONS) | `api/controller/ProcessingStorageController.java:23-122` | manage storage providers; each audited (`PROCESSING_STORAGE_*`) | Platform console (other area) | IN USE |
 | Job: storage heartbeat + probe (5 s) | `api/storage/ProcessingStorageNodeMonitor.java:35-50`; probe `inf/storage/ProcessingStorageFilesystemProbe.java:18-53` | node row + per-provider HEALTHY/UNHEALTHY | Spring scheduler (never gated) | IN USE |
 | Startup: LOCAL storage bootstrap | `api/storage/ProcessingStorageLocalBootstrap.java:38-50` | seeds a local provider in `local` profile | ApplicationReadyEvent | IN USE (LOCAL) |
-| Readiness per tenant | `api/storage/ProcessingStorageNodeReadiness.java:30-42` | this server may process for tenant | `api/config/ApplicationServiceConfig.java:1578` | IN USE |
+| Readiness per tenant | `api/storage/ProcessingStorageNodeReadiness.java:30-42` | this server may process for tenant | `api/config/ApplicationServiceConfig.java:1588` | IN USE |
 | `POST /api/v1/vault/entries` | `api/controller/VaultEntryController.java:40-67` | register vault entry | nothing in UI; LOCAL only | delete candidate |
 | `/api/v1/artifact-access-requests` (POST, GET, GET/{id}, /approve, /deny) | `api/controller/ArtifactAccessRequestController.java` | legacy access requests | nothing in UI; LOCAL only | delete candidate |
 | Command-line: `--erase-replay`, `--erase-log-seal` | `EraseLogWorkGate.java:32-34`; scripts `scripts/Invoke-LexaVault-EraseReplay.{ps1,sh}` | replay/seal; such a process takes no work | IT | IN USE (border: install) |
@@ -145,8 +145,8 @@ TO BUILD: undelivered alerts grouped per problem (one immediate alert per proble
 | master / split export retention hours | `export_retention_periods` | `ExportRetentionService.java:162-170`, `DUE_SPLIT_COPIES_SQL` | Task 0028 | IN USE |
 | `securedoc.lifecycle.purge-scheduler-enabled` (default true) | `application.yml:233` | `RetentionPurgeScheduler.java:25` | false = nothing is ever deleted automatically | IN USE (see Suspect) |
 | `securedoc.lifecycle.purge-interval-ms` (900000) | `application.yml:234` | `RetentionPurgeScheduler.java:43` | sweep interval | IN USE |
-| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:236` | `ApplicationServiceConfig.java:1251`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
-| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:302` | `ApplicationServiceConfig.java:1240-1244` | finished-job clean-up | IN USE |
+| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:236` | `ApplicationServiceConfig.java:1261`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
+| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:302` | `ApplicationServiceConfig.java:1250-1254` | finished-job clean-up | IN USE |
 | `securedoc.storage.local.root-path` (`./securedoc-storage`) | `inf/storage/LocalStorageProperties.java:5-8` | legacy `local` references `LocalFileStorageAdapter.java:157-160`, `StoredFileErasure.java:305-307`, LOCAL bootstrap | pre-028 files + local dev root | IN USE (legacy) |
 | `securedoc.storage.file-protection` | decided in `LocalProtectionDefaults.java:36` (setting it has no effect, `:19`) | `FileProtectionConfig.java:49-51` | plain vs encrypted | IN USE (internal) |
 | `platform.erase-log.enabled` / `.keyed` / `.location` / `.backup-retention-days` (35) | platform-core | `EraseLogRulesConfig.java:17-25`, `LocalProtectionDefaults.java:38-41`, `ApplicationServiceConfig.java:623` | erase log rules | IN USE |
@@ -194,7 +194,7 @@ TO BUILD: undelivered alerts grouped per problem (one immediate alert per proble
 - **`ProcessingStorageConfigurationRepository.providerHasArtifactReferences`** `inf/storage/JdbcProcessingStorageConfigurationRepository.java:183-190` — NOT CALLED (search: only port + impl).
 - **`PackageLifecycle.isRedactedPurgeDue` / `isFinalPurgeDue`** `:208-220` — main code uses the SQL instead (`SpringDataPackageLifecycleRepository.java:17-21`); tests only. DUPLICATE of the SQL rules (must be kept in step by hand).
 - **`PackageLifecycleRepository.findPurgedCompletedExportsNeedingDashboardHide`** `app/port/out/PackageLifecycleRepository.java:22-26` — @Deprecated compatibility hook for fakes.
-- **`PackageLifecycleService` constructors** — five overloaded constructors `:73-161` exist for older tests; production uses the 13-argument one (`ApplicationServiceConfig.java:1210-1214`).
+- **`PackageLifecycleService` constructors** — five overloaded constructors `:73-161` exist for older tests; production uses the 13-argument one (`ApplicationServiceConfig.java:1220-1224`).
 - **`FileEncryption` comment** names `StorageEncryptionConfig` `inf/storage/FileEncryption.java:40`; no such class (it is `FileProtectionConfig`). OUT OF DATE comment.
 - **`UpdateLifecyclePolicyRequest`** fine; **`ExportRetentionRepository.none()` / `SplitCopyRetentionPort.none()` / `UndeliveredExports.none()` / `ExportCopyRetention.none()`** — test/unit-fake defaults only.
 
