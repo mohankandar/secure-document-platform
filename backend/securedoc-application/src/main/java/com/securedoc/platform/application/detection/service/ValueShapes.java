@@ -90,12 +90,15 @@ public final class ValueShapes {
         }
         if (digits.isEmpty()) return Shape.NONE;
         // "4243/1970": the day and month misread, the year still there.
-        Matcher year = YEAR.matcher(t);
+        // Task 0147 (D13): OCR's letters for digits read as digits, so "2O31" is a year too.
+        Matcher year = YEAR.matcher(t.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1'));
         if (year.find()) {
             int y = Integer.parseInt(year.group());
             if (y <= today.getYear() && y >= today.getYear() - 120 && digits.length() >= 6 && digits.length() <= 9) {
                 return Shape.DAMAGED;
             }
+            // Task 0147 (D13): a year in the future is an expiry date's, never a birth date's, damaged or not.
+            if (y > today.getYear()) return Shape.NONE;
         }
         return digits.length() >= 6 && digits.length() <= 8 ? Shape.DAMAGED : Shape.NONE;
     }

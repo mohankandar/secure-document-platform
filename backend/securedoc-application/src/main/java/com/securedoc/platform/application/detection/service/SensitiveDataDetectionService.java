@@ -330,7 +330,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int unlocated = results.stream().mapToInt(PageBatchFindings.Result::unlocatedSemantic).max().orElse(0);
                 List<AiModel> textModels = results.stream().flatMap(r -> r.models().stream()).distinct().toList();
                 AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
-                        textModels, null);
+                        textModels, null, ownValuesOf(command, document));
                 result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
             }
             if (context != null) context.discard(document);
@@ -393,7 +393,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
                         found.findings().stream().map(PageBatchFindings.Candidate::of).toList(), pagesRead,
-                        found.models(), pagesByNumber);
+                        found.models(), pagesByNumber, ownValuesOf(command, document));
         return complete(command, document, tenantPolicy, all, found.unlocatedSemantic(), startedNanos, correlationId);
     }
 
@@ -414,7 +414,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private AllFindings withVision(Document document, TenantRedactionPolicy policy,
                                    List<PageBatchFindings.Candidate> text, Map<Integer, VisionPageResult> pagesRead,
-                                   List<AiModel> textModels, Map<Integer, PageText> pageTexts) {
+                                   List<AiModel> textModels, Map<Integer, PageText> pageTexts, Set<String> ownValues) {
         List<PageRoute> routes = vision == null ? List.of() : routesOf(document, policy);
         List<PageBatchFindings.Candidate> others = new ArrayList<>();
         Map<Integer, String> notRead = new java.util.TreeMap<>();
@@ -440,8 +440,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
-            List<PageBatchFindings.Candidate> read = VisionFindings.of(result, policy, page,
-                    route.reasons().contains(PageRoute.Reason.HANDWRITING), today);
+            List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
+                    page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
             if (result.read()) {
                 PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,
@@ -653,25 +653,41 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
      * spaces ignored, at least 4 characters) is never a finding of an ID-like kind, on the rules and the AI paths. A
-     * Sensitive field's value is not among them, so it is still found. The vision path is task 0131's.
+     * Sensitive field's value is not among them, so it is still found. Task 0147 (D14, D15): matched loosely in the page
+     * text ({@link CaseValuePlaces}); the vision path and the final check use the same places. Task 0147 (D16): a bank
+     * number with no bank words on its page is dropped too.
      */
     private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,
                                                              Map<Integer, PageText> pages, Set<String> ownValues) {
-        if (ownValues.isEmpty()) return entities;
         List<DetectedEntity> out = new ArrayList<>(entities.size());
         int dropped = 0;
+        int noBank = 0;
+        Map<Integer, List<int[]>> places = new java.util.HashMap<>();
+        Map<Integer, Boolean> bank = new java.util.HashMap<>();
         for (DetectedEntity e : entities) {
             PageText page = pages.get(e.pageNumber());
             EntityType type = parseEntityType(e.entityType());
-            if (page != null && ID_LIKE.contains(type) && e.startOffset() >= 0 && e.endOffset() <= page.text().length()
-                    && e.startOffset() < e.endOffset()
-                    && ownValues.contains(CaseOwnValues.normalized(page.text().substring(e.startOffset(), e.endOffset())))) {
+            // Task 0147 (D14, D15): the case's own value wherever OCR put it (split, one character off), not only an
+            // exact span; an ID-like finding over it is dropped.
+            if (page != null && ID_LIKE.contains(type) && !ownValues.isEmpty() && e.startOffset() < e.endOffset()
+                    && CaseValuePlaces.overlaps(places.computeIfAbsent(e.pageNumber(),
+                            n -> CaseValuePlaces.in(page.text(), ownValues)), e.startOffset(), e.endOffset())) {
                 dropped++;
+                continue;
+            }
+            // Task 0147 (D16): a bank number needs bank words on its page (the rules readers check this themselves;
+            // here for the AI's).
+            if (page != null && BankContext.bankKind(type)
+                    && (!bank.computeIfAbsent(e.pageNumber(), n -> BankContext.present(page.text()))
+                    || BankContext.phoneLike(page.text(), e.startOffset(), e.endOffset()))) {
+                noBank++;
                 continue;
             }
             out.add(e);
         }
-        if (dropped > 0) log.info("CASE_OWN_VALUES_NOT_FOUND dropped={}", dropped); // a count only, never a value
+        if (dropped > 0 || noBank > 0) {
+            log.info("CASE_OWN_VALUES_NOT_FOUND dropped={} noBankContext={}", dropped, noBank); // counts only, never a value
+        }
         return out;
     }
 

@@ -69,6 +69,27 @@ public final class FinalPatternCheck {
      * are also read by the vision model in the finished file, when the entity's vision switch is on. OCR can misread
      * handwriting, so the pattern search alone can't see what is left there.
      */
+    /**
+     * Task 0147 (owner, D14, D15): the case's own field values (normalized, as {@code CaseOwnValues.normalized}); an
+     * ID-like hit over one of them, matched loosely, is the case's own number, not a value left behind. Null: not wired.
+     */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<String>> ownValues;
+
+    public FinalPatternCheck withOwnCaseValues(java.util.function.BiFunction<TenantId, DocumentId, Set<String>> values) {
+        this.ownValues = java.util.Objects.requireNonNull(values);
+        return this;
+    }
+
+    private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
+        if (ownValues == null) return Set.of();
+        try {
+            Set<String> values = ownValues.apply(tenantId, documentId);
+            return values == null ? Set.of() : values;
+        } catch (RuntimeException unreadable) {
+            return Set.of(); // nothing is dropped
+        }
+    }
+
     public FinalPatternCheck withVision(com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes,
                                         com.securedoc.platform.application.port.out.PageImagePort pageImages,
                                         com.securedoc.platform.application.port.out.VisionModelPort model) {
@@ -85,11 +106,12 @@ public final class FinalPatternCheck {
      */
     private Set<String> readFinishedPage(TextExtractionPort.PageText words, TenantRedactionPolicy policy, SecondCheck.Finished finished,
                                          List<RedactionTarget> targets, List<Finding> dismissed,
-                                         Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
+                                         Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                                         Set<String> own) {
         try {
             return SecondCheck.readImage(images, SecondCheck.sharing(vision, readings), words.pageNumber(), words.text(),
                     words, policy, finished,
-                    targets, dismissed, new LinkedHashSet<>());
+                    targets, dismissed, new LinkedHashSet<>(), own);
         } catch (RuntimeException notAsked) {
             if (Thread.currentThread().isInterrupted()) throw notAsked;
             // The model could not be asked: the page is not delivered on the text search alone.
@@ -191,7 +213,7 @@ public final class FinalPatternCheck {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
         // (a) Every page's stored text.
-        Map<Integer, Set<String>> hits = search(stored, policy, targets, dismissed, kept);
+        Map<Integer, Set<String>> hits = search(stored, policy, targets, dismissed, kept, ownValuesOf(tenantId, documentId));
 
         // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them.
         Set<Integer> pictures = picturePages(tenantId, documentId);
@@ -210,17 +232,18 @@ public final class FinalPatternCheck {
             } catch (IOException e) {
                 throw new IllegalStateException("The finished file could not be read for the final check");
             }
-            search(read, policy, targets, dismissed, kept)
+            search(read, policy, targets, dismissed, kept, ownValuesOf(tenantId, documentId))
                     .forEach((page, kinds) -> hits.computeIfAbsent(page, p -> new LinkedHashSet<>()).addAll(kinds));
             boolean vision = this.vision != null && policy.vision().enabled();
             for (TextExtractionPort.PageText page : read) {
                 if (!vision || !pictures.contains(page.pageNumber())) continue;
                 visionPages++;
+                Set<String> own = ownValuesOf(tenantId, documentId);
                 Set<String> seen = readFinishedPage(page, policy, finished, targets,
-                        dismissed, readings);
+                        dismissed, readings, own);
                 // The model now and then gives an answer that can't be used (seen on handwritten pages); asked once more.
                 if (seen.equals(Set.of(SecondCheck.UNREAD_CODE))) {
-                    seen = readFinishedPage(page, policy, finished, targets, dismissed, null);
+                    seen = readFinishedPage(page, policy, finished, targets, dismissed, null, own);
                 }
                 if (!seen.isEmpty()) hits.computeIfAbsent(page.pageNumber(), p -> new LinkedHashSet<>()).addAll(seen);
             }
@@ -257,12 +280,18 @@ public final class FinalPatternCheck {
         return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size());
     }
 
+    /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
+    private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+
     /** Less than this much stored text: the page is a picture in the finished file (a redacted page is one). */
     private static final int LITTLE_TEXT = 20;
 
     /** The pattern rules on these pages: the kinds still found per page, less what is kept on purpose. */
     private Map<Integer, Set<String>> search(List<TextExtractionPort.PageText> pages, TenantRedactionPolicy policy,
-                                             List<RedactionTarget> targets, List<Finding> dismissed, Set<String> kept) {
+                                             List<RedactionTarget> targets, List<Finding> dismissed, Set<String> kept,
+                                             Set<String> own) {
+        Map<Integer, List<int[]>> ownPlaces = new java.util.HashMap<>();
         Map<Integer, TextExtractionPort.PageText> byNumber = new LinkedHashMap<>();
         List<SensitiveDataDetectionPort.PageInput> inputs = new ArrayList<>();
         for (TextExtractionPort.PageText page : pages) {
@@ -285,6 +314,11 @@ public final class FinalPatternCheck {
             TextExtractionPort.PageText page = byNumber.get(hit.pageNumber());
             if (page == null || hit.startOffset() < 0 || hit.endOffset() > page.text().length()) continue;
             String value = page.text().substring(hit.startOffset(), hit.endOffset());
+            // Task 0147 (D14, D15): the case's own number, wherever OCR put it, is not a value left behind.
+            if (ID_LIKE.contains(type) && !own.isEmpty() && com.securedoc.platform.application.detection.service
+                    .CaseValuePlaces.overlaps(ownPlaces.computeIfAbsent(hit.pageNumber(), n -> com.securedoc.platform
+                            .application.detection.service.CaseValuePlaces.in(page.text(), own)),
+                            hit.startOffset(), hit.endOffset())) continue;
             // Task 0131 (D10 final-check): the format rules of detection; a date of birth in the future, a card that
             // fails Luhn or is masked, a routing number that fails its checksum is no value left behind.
             if (!ValueShapes.validOrUnchecked(type, value, today)) continue;

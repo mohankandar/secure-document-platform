@@ -72,7 +72,7 @@ public final class OcrLabelBinding {
     }
 
     /** The text read inside a box, its word count and their mean confidence. In memory only. */
-    record BoxText(String text, int words, double confidence) {
+    public record BoxText(String text, int words, double confidence) {
         @Override
         public String toString() {
             return "BoxText[words=" + words + "]";
@@ -269,7 +269,7 @@ public final class OcrLabelBinding {
     // ------------------------------------------------------------------------------------- what stands inside a box
 
     /** The words whose centre lies inside {@code box}, in reading order, joined; no words: empty text. */
-    static BoxText textIn(PageText page, BoundingBox box) {
+    public static BoxText textIn(PageText page, BoundingBox box) {
         List<Word> inside = new ArrayList<>();
         for (Word w : words(page)) {
             double cx = w.left() + w.width() / 2;
@@ -295,6 +295,13 @@ public final class OcrLabelBinding {
      * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
      * box's value is in its own labelled field.
      */
+    /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
+    static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        return words(page).stream().anyMatch(w -> sameRow(w, probe) && w.right() <= box.left() + 0.002
+                && box.left() - w.right() <= 0.15 && NOT_BIRTH.contains(w.norm()));
+    }
+
     static boolean labelLeftOf(PageText page, EntityType type, BoundingBox box) {
         List<Word> words = words(page);
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);

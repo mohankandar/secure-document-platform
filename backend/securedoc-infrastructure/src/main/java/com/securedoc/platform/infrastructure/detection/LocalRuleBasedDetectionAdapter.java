@@ -357,6 +357,11 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (dobGap < 0 || dobGap > DOB_CONTEXT_MAX_GAP) {
                 continue;
             }
+            // Task 0147 (D13): a date in the future, or one an expiry or issue word owns ("EXP 03/17/2031"), is never a
+            // date of birth, however near a DOB label it stands.
+            if (futureDate(matcher.group(1)) || otherDateLabelOwns(text, matcher.start(1))) {
+                continue;
+            }
 
             int competingDateLabelGap = nearestContextGap(
                     NON_BIRTH_DATE_LABEL_PATTERN, text, matcher.start(1), matcher.end(1), 180);
@@ -427,7 +432,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     + "signed|contract|servicing|processing|statement|opened|since|dated|as\\s+of|period|from|"
                     + "through|thru|filed|recorded|received|posted|maturity|hired|employed|start(?:ed)?|ended|"
                     + "end|purchase[d]?|delivery|shipped|order(?:ed)?|revised|rev\\.?|printed|updated|created|"
-                    + "modified|deadline|appointment|hearing|invoice|transaction|valid|death|died|deceased|"
+                    + "modified|deadline|appointment|hearing|invoice|transaction|valid|death|died|deceased|iss|"
                     + "fecha\\s+de\\s+(?:emisi[oó]n|vencimiento|pago|firma))(?![a-z])");
 
     /** Birth labels, also old, short and Spanish ones. */
@@ -641,6 +646,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             int e = like.end();
             if (results.stream().anyMatch(r -> "DATE_OF_BIRTH".equals(r.entityType()) && r.pageNumber() == pageNumber
                     && r.startOffset() < e && s < r.endOffset())) continue;
+            // Task 0147 (D13): a real date is not damage (the date rules above decided it: a future one, an expiry
+            // date, is never a birth date); nor a date with a year in the future, nor one an expiry or issue word owns.
+            if (realOrFutureDate(like.group()) || otherDateLabelOwns(text, s)) continue;
             String before = lineBefore(text, s);
             Matcher label = BIRTH_LABEL_ANY.matcher(before);
             int lastEnd = -1;
@@ -648,6 +656,30 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (lastEnd < 0 || before.length() - lastEnd > 25) continue;
             addLines(results, "DATE_OF_BIRTH", pageNumber, text, s, e, DAMAGED, DETECTOR_NAME, DETECTOR_VERSION);
         }
+    }
+
+    /** Task 0147 (D13): a date (any common shape) or a 4-digit year after today. */
+    private static boolean futureDate(String raw) {
+        String[] parts = raw.split("[/.\\-\\s]+");
+        if (parts.length == 3) {
+            LocalDate date = numericDate(digitsOf(parts[0]), digitsOf(parts[1]), digitsOf(parts[2]));
+            if (date != null) return date.isAfter(LocalDate.now());
+        }
+        Matcher year = Pattern.compile("(?<!\\d)(\\d{4})(?!\\d)").matcher(digitsOf(raw).length() == raw.length() ? "" : raw);
+        while (year.find()) {
+            if (Integer.parseInt(year.group(1)) > LocalDate.now().getYear()) return true;
+        }
+        return false;
+    }
+
+    /** Task 0147 (D13): "03/17/2031" is a real date, "O3/17/2O31" has a future year: neither is a damaged birth date. */
+    private static boolean realOrFutureDate(String raw) {
+        String[] parts = raw.split("[/.-]");
+        if (parts.length != 3) return false;
+        String first = digitsOf(parts[0]), second = digitsOf(parts[1]), year = digitsOf(parts[2]);
+        if (first.isEmpty() || second.isEmpty() || year.isEmpty()) return false;
+        if (numericDate(first, second, year) != null) return true;
+        return year.length() == 4 && Integer.parseInt(year) > LocalDate.now().getYear();
     }
 
     private void dobCandidate(String text, int pageNumber, int start, int end, LocalDate date, int misreads,

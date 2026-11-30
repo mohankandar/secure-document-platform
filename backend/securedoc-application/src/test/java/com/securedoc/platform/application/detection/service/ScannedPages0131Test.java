@@ -118,6 +118,40 @@ class ScannedPages0131Test {
         assertTrue(ValueShapes.validOrUnchecked(EntityType.SSN, "987-65-4320", TODAY), "the final check counts it");
     }
 
+    /** Task 0147 (D13): a vision "date of birth" over an expiry date is never one; the real one beside it still is. */
+    @Test
+    void anExpiryDateIsNeverADateOfBirthOnTheVisionPath() {
+        PageText card = new Page(1).row(0.40, "DOB", 0.40, "03/17/1980", 0.46).row(0.60, "EXP", 0.40, "03/17/2031", 0.46)
+                .build();
+        assertTrue(of(card, item(Kind.DATE_OF_BIRTH, 0.455, 0.596, 0.09, 0.02)).isEmpty(), "the expiry date");
+        assertEquals(1, of(card, item(Kind.DATE_OF_BIRTH, 0.455, 0.396, 0.09, 0.02)).size(), "the birth date");
+        // Read unclearly, a future date is still no birth date; a past one beside "ISS" neither.
+        PageText unclear = new Page(1).confidence(0.2).row(0.60, "03/17/2031", 0.46).build();
+        assertTrue(of(unclear, item(Kind.DATE_OF_BIRTH, 0.455, 0.596, 0.09, 0.02)).isEmpty());
+        PageText issued = new Page(1).row(0.60, "ISS", 0.40, "03/17/2021", 0.46).build();
+        assertTrue(of(issued, item(Kind.DATE_OF_BIRTH, 0.455, 0.596, 0.09, 0.02)).isEmpty());
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.DATE_OF_BIRTH, "O3/17/2O31", TODAY),
+                "a damaged date with a future year");
+    }
+
+    /** Task 0147 (D14 to D16): no bank words, no bank number; the case's own value is never an ID-like finding. */
+    @Test
+    void bankContextAndTheCasesOwnValuesOnTheVisionPath() {
+        PageText id = new Page(1).row(0.068, "Member", 0.10, "Number", 0.16, "148936221", 0.232, "30", 0.32).build();
+        List<Candidate> account = of(id, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
+        assertEquals(1, account.size(), "the model's item, before the rule");
+        assertTrue(VisionFindings.notOwnNorWithoutBank(account, id, Set.of()).isEmpty(), "no bank words on the page");
+        PageText bank = new Page(1).row(0.068, "Savings", 0.10, "Account", 0.16, "148936221", 0.232).build();
+        List<Candidate> onBank = of(bank, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(onBank, bank, Set.of()).size(), "bank words: kept");
+        assertTrue(VisionFindings.notOwnNorWithoutBank(onBank, bank, Set.of("148936221")).isEmpty(),
+                "the case's own value: dropped");
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(onBank, bank, Set.of("93170012131")).size(),
+                "another case value: kept");
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(onBank, null, Set.of("148936221")).size(),
+                "no words known: kept (fail closed)");
+    }
+
     @Test
     void proseAndInvalidValuesAreNeverBound() {
         PageText prose = new Page(1).row(0.2, "Your", 0.1, "Social", 0.15, "Security", 0.2, "number", 0.26, "and", 0.32,
