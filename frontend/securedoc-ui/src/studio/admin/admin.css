@@ -58,6 +58,7 @@
 .cf-ad-card-body { display: flex; flex-direction: column; gap: 18px; }
 .cf-ad-card-foot { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cf-ad-dirty { flex: none; padding: 2px 8px; border-radius: 4px; background: var(--cf-mark-soft); color: var(--cf-ink); font-size: 12px; font-weight: 500; }
+.cf-ad-unsaved { margin: 0 auto 0 0; padding: 6px 10px; border-radius: 6px; background: var(--cf-mark-soft); color: var(--cf-ink); font-size: 13px; font-weight: 500; }
 
 .cf-ad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
 .cf-ad-number input { height: 36px; font-size: 14px; font-variant-numeric: tabular-nums; }

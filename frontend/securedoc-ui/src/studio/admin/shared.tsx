@@ -53,28 +53,34 @@ export function SettingsCard<T>({ title, help, description, value, children, onS
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState<T>(value);
-  const [baseline, setBaseline] = useState<T>(value);
+  // Task 0132 (D4): the draft follows the saved value only when its content changes. A new object with the same content
+  // (another card saved, or a card that builds its value on every render) no longer throws away unsaved changes.
+  const [baseline, setBaseline] = useState(() => JSON.stringify(value));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (value !== baseline) {
-    setBaseline(value);
+  const saved = JSON.stringify(value);
+  if (saved !== baseline) {
+    setBaseline(saved);
     setDraft(value);
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+  const dirty = JSON.stringify(draft) !== saved;
   const blocked = invalid?.(draft) ?? false;
-  useUnsavedWork(dirty || saving);
+  // Task 0132 (D4): leaving the screen with unsaved changes asks first, and can save them with this card's own save.
+  useUnsavedWork(dirty || saving, dirty && !blocked ? save : undefined);
 
   function reset() { setDraft(value); setError(null); }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     try {
       await onSave(draft);
       toast(savedMessage);
+      return true;
     } catch (e) {
       setError(errorMessage(e, 'The change could not be saved.'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -91,8 +97,10 @@ export function SettingsCard<T>({ title, help, description, value, children, onS
       </header>
       <div className="cf-ad-card-body">{children(draft, setDraft)}</div>
       {error && <Notice tone="danger">{error}</Notice>}
-      <footer className="cf-ad-card-foot">
-        {footer ? footer({ draft, dirty, saving, save, reset }) : (
+      <footer className="cf-ad-card-foot" data-dirty={dirty || undefined}>
+        {/* Task 0132 (D4): said next to Save changes, not only as the tag at the top. */}
+        {dirty && <p className="cf-ad-unsaved">Unsaved changes: nothing is saved until you choose Save changes.</p>}
+        {footer ? footer({ draft, dirty, saving, save: async () => { await save(); }, reset }) : (
           <>
             <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" disabled={!dirty || saving} onClick={reset}>Reset</button>
             <button type="button" className="cf-btn" data-variant="solid" data-size="sm" disabled={!dirty || saving || blocked} onClick={save}>

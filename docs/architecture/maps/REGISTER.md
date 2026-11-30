@@ -56,8 +56,8 @@ How to read it:
 | [LV-031](#lv-031) | Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it | medium | OPEN | 03 pipeline / 04 cases | 03 S5 | `PackageFinalizationService.java:54-115` |
 | [LV-032](#lv-032) | Lease renewals share a 2-thread timer pool with the sweeps; a slow sweep can let good claims expire | medium | OPEN | 03 pipeline | 03 S7, IR-17 | `StageJobWorkers.java:69-73` |
 | [LV-033](#lv-033) | `POST /api/v1/packages` accepts `packageType=API_SUBMISSION` from a person, which skips the readable-PDF and 500-page checks and empty-case expiry | medium | OPEN | 04 cases | 04 S2, IR-13 | `PackageController.java:108-113` |
-| [LV-034](#lv-034) | Case panel hides a waiting case-field check: no Review action, "No open findings", badge counts findings only (owner defect D1) | medium | OPEN | 13a frontend-cases / 08 | 13a S1, 08 S10, 04 S12 | `CaseDrawer.tsx:404-406` |
-| [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | OPEN | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:60-63` |
+| [LV-034](#lv-034) | Case panel hides a waiting case-field check: no Review action, "No open findings", badge counts findings only (owner defect D1) | medium | FIXED (0132, panel and Cases row; the Review badge still counts findings only) | 13a frontend-cases / 08 | 13a S1, 08 S10, 04 S12 | `CaseDrawer.tsx:422-424` |
+| [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
 | [LV-036](#lv-036) | Reports trend chart calls a hook after an early return and crashes when the trend goes from empty to filled | medium | OPEN | 13b frontend-admin | 13b S3, IR-16 | `Reports.tsx:340` |
 | [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | OPEN | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
 | [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-125` |
@@ -75,7 +75,7 @@ How to read it:
 | [LV-050](#lv-050) | Support search on the main id does not exclude sensitive values and does not escape `%`/`_` | medium | OPEN | 11 operations | 11 #9 | `JdbcSupportIncidentSearchRepository.java:90-93` |
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
-| [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | OPEN | 13a frontend-cases | 13a S3 | `Desk.tsx:437` |
+| [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
 | [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:703-729` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:131-137` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:234` |
@@ -107,7 +107,7 @@ How to read it:
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | TO BUILD (owner Q15 20:52) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `TextModelStartCheck.java:14-57` |
 | [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | TO BUILD (owner Q1 19:04) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:138` |
-| [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | UNVERIFIED | 13a frontend-cases | 13a S2 | `Desk.tsx:437` |
+| [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `JdbcUndeliveredExports.java:34-40` |
 | [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:322-335` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:194-206` |
@@ -131,7 +131,7 @@ How to read it:
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
 | [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:198-216` |
-| [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:163` |
+| [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:165` |
 | [LV-110](#lv-110) | Priority can be changed on closed cases | low | OPEN | 04 cases | 04 S11 | `CasePriorityService.java:66-76` |
 | [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:316-329` |
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
@@ -183,11 +183,11 @@ How to read it:
 | [LV-158](#lv-158) | Moving artifacts to another storage provider by JDBC does not bump the version; an earlier JPA copy can write the old provider back | low | OPEN | 12 database | 12 (JDBC artifacts) | `JdbcProcessingStorageConfigurationRepository.java:202-205` |
 | [LV-159](#lv-159) | Retired tables still hold foreign keys to cases and tenants | low | OPEN | 12 database | 12 (retired FKs) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:51-83` |
 | [LV-160](#lv-160) | Sensitive search limited to 100 matches; Find does no sensitive search | low | OPEN | 13a frontend-cases | 13a S6 | `studio/data.ts:257` |
-| [LV-161](#lv-161) | "Waiting since" uses the last update, so any change restarts the clock | low | OPEN | 13a frontend-cases | 13a S7 | `Desk.tsx:446` |
+| [LV-161](#lv-161) | "Waiting since" uses the last update, so any change restarts the clock | low | OPEN | 13a frontend-cases | 13a S7 | `Desk.tsx:490` |
 | [LV-162](#lv-162) | Upload limits are copied by hand in the screen | low | OPEN | 13a frontend-cases | 13a S11 | `intakeRules.ts:6-19` |
 | [LV-163](#lv-163) | Scan Bridge first write always fails once (no token until a refusal) | low | OPEN | 13a frontend-cases | 13a S12 | `scanBridgeClient.ts:124` |
-| [LV-164](#lv-164) | Bulk selection counts every case in the group while only 25 rows are drawn | low | OPEN | 13a frontend-cases | 13a S13 | `Desk.tsx:189` |
-| [LV-165](#lv-165) | "Apply" closes the sheet and looks like saving (owner defect D2) | low | OPEN | 13b frontend-admin | 13b S2 | `FieldsArea.tsx:179-190` |
+| [LV-164](#lv-164) | Bulk selection counts every case in the group while only 25 rows are drawn | low | OPEN | 13a frontend-cases | 13a S13 | `Desk.tsx:191` |
+| [LV-165](#lv-165) | "Apply" closes the sheet and looks like saving (owner defect D2) | low | FIXED (0132) | 13b frontend-admin | 13b S2 | `FieldsArea.tsx:181-192` |
 | [LV-166](#lv-166) | Sign-in admin ignores load errors and shows an empty card | low | OPEN | 13b frontend-admin | 13b S4 | `IdentityArea.tsx:22` |
 | [LV-167](#lv-167) | Branding changes do not show until reload | low | OPEN | 13b frontend-admin | 13b S5 | `BrandingContext.tsx:1` |
 | [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:455` |
@@ -214,7 +214,7 @@ How to read it:
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
 | [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:353-356` |
-| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:358-358` |
+| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:359-359` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `OllamaVisionModelAdapter.java:208-222` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:187-190` |
@@ -487,7 +487,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 05 review / 13a.
 - Sources: 05 #2, 13a S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:95`, `frontend/securedoc-ui/src/studio/data.ts:233`, `frontend/securedoc-ui/src/studio/Desk.tsx:124`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:95`, `frontend/securedoc-ui/src/studio/data.ts:233`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
 - `/review?case=` filters the returned items in the browser, so a case whose items sort later shows an empty list; "Redact all N like this" counts only loaded items. Fix: use the existing `packageId` scope from the screen and page properly.
 
 ### LV-026
@@ -566,19 +566,21 @@ How to read it:
 
 **Case panel hides a waiting case-field check: no Review action, "No open findings", badge counts findings only (owner defect D1)**
 
-- Severity: medium. Status: OPEN. Area: 13a frontend-cases / 08.
+- Severity: medium. Status: FIXED (0132, panel and Cases row; the Review badge still counts findings only). Area: 13a frontend-cases / 08.
 - Sources: 13a S1, 08 S10, 04 S12.
-- Evidence: `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:404-406`, `frontend/securedoc-ui/src/studio/data.ts:128-131`, `frontend/securedoc-ui/src/studio/caseRules.ts:139-148`, `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:78`, `frontend/securedoc-ui/src/studio/data.ts:364`.
+- Evidence: `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:422-424`, `frontend/securedoc-ui/src/studio/data.ts:128-131`, `frontend/securedoc-ui/src/studio/caseRules.ts:139-148`, `frontend/securedoc-ui/src/studio/CaseFileApp.tsx:83`, `frontend/securedoc-ui/src/studio/data.ts:364`.
 - A case held only by its field check sits in "Needs you" with no way to Review. Fix point: `useHeldFieldChecks` in `CaseDrawer` and the badge; `/review?case=<id>` already shows the check.
+- Fixed in task 0132 for the case panel and the Cases row (map 13a, D1 path in F3). Still open: the Review nav badge counts findings only (`CaseFileApp.tsx:83`).
 
 ### LV-035
 
 **Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4)**
 
-- Severity: medium. Status: OPEN. Area: 13b frontend-admin / 08.
+- Severity: medium. Status: FIXED (0132; sheets still close without asking, browser Back does not ask). Area: 13b frontend-admin / 08.
 - Sources: 08 S1, 13b S1, IR-15.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:60-63`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:368`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:511`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:574`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:272-274`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-9`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:62-66`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:368`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:511`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:574`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:273-275`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-10`.
 - `SettingsCard` resets the draft whenever `value` is a new object; Lifecycle and Reporting cards pass a new literal on every render; every save replaces the whole cached configuration. No `beforeunload` or route blocker anywhere. Fix: compare by content or memoise, and warn on leave.
+- Fixed in task 0132: `SettingsCard` keeps the draft unless the saved content changes, and leaving a screen asks Save / Discard / Stay (map 13b F6, F6a). Still open: sheets close on Esc/Close/Cancel without asking; browser Back does not ask.
 
 ### LV-036
 
@@ -737,10 +739,11 @@ How to read it:
 
 **Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6)**
 
-- Severity: medium. Status: OPEN. Area: 13a frontend-cases.
+- Severity: medium. Status: FIXED (0132). Area: 13a frontend-cases.
 - Sources: 13a S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:437`, `frontend/securedoc-ui/src/studio/Desk.tsx:448-452`, `frontend/securedoc-ui/src/studio/data.ts:156`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`, `frontend/securedoc-ui/src/studio/Desk.tsx:492-496`, `frontend/securedoc-ui/src/studio/data.ts:156`.
 - Identifier column fixed at 220 px (200 px under 1200 px) with tags that never shrink; documents, source, next and time columns hidden on narrow screens (studio.css lines 290, 309, 643-662).
+- Fixed in task 0132: one cell per ticked column in the View menu's order, the main ID column as wide as the longest ID (map 13a, Case row).
 
 ### LV-054
 
@@ -849,7 +852,7 @@ How to read it:
 **Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages**
 
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
-- Task 0131: in detection the OCR words inside each vision box are checked (`VF.evidence`, `ValueShapes`): a masked value or, read clearly, no value of the kind drops the item; a valid or damaged value in its own labelled field gets 0.90. The final check's vision reading uses the same rule (`VisionFindings.holdsNoValue`). Still open: the second check's own vision reading.
+- Task 0131: in detection the OCR words inside each vision box are checked (`VF.evidence`, `ValueShapes`): a masked value or, read clearly, no value of the kind drops the item; a valid or damaged value in its own labelled field gets 0.90 (damaged values: owner decision 2026-11-29 22:35, "yes to item 5", in line with owner decision 2: clearly labelled sensitive values are redacted automatically). The final check's vision reading uses the same rule (`VisionFindings.holdsNoValue`). Still open: the second check's own vision reading.
 - Sources: 01 rules S7, 01 OCR S1, 01 redaction S4.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:75-110`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:300-309`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1225-1244`.
 - Causes D3 (masked card) and the invented bank numbers in D10; conflicts with owner decision 4. The OCR text and places for the same page are available but not passed in.
@@ -1038,10 +1041,11 @@ How to read it:
 
 **View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5)**
 
-- Severity: medium. Status: UNVERIFIED. Area: 13a frontend-cases.
+- Severity: medium. Status: FIXED (0132; cause was different). Area: 13a frontend-cases.
 - Sources: 13a S2.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:437`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`.
 - Likely mechanism from the CSS (`flex-wrap`, View's `margin-left:auto` overridden to 0, panel `right: 0`; studio.css lines 244, 887-924); not checked in a browser.
+- Fixed in task 0132. Checked in a browser: the cause was the page-wide `input { width: 100% }` rule (`src/index.css:55-61`), not the toolbar wrapping (map 13a S2).
 
 ### LV-086
 
@@ -1257,7 +1261,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 04 cases.
 - Sources: 04 S10.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:163`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/operations/JpaOperationsReadAdapter.java:823-827`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:165`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/operations/JpaOperationsReadAdapter.java:823-827`.
 
 ### LV-110
 
@@ -1697,7 +1701,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S6.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:257`, `frontend/securedoc-ui/src/studio/CommandPalette.tsx:48-50`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:257`, `frontend/securedoc-ui/src/studio/CommandPalette.tsx:51-53`.
 
 ### LV-161
 
@@ -1705,7 +1709,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S7.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:446`, `frontend/securedoc-ui/src/studio/Desk.tsx:488`, `frontend/securedoc-ui/src/studio/caseView.ts:85`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:490`, `frontend/securedoc-ui/src/studio/Desk.tsx:543`, `frontend/securedoc-ui/src/studio/caseView.ts:85`.
 
 ### LV-162
 
@@ -1730,16 +1734,17 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S13.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:189`, `frontend/securedoc-ui/src/studio/Desk.tsx:196`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:191`, `frontend/securedoc-ui/src/studio/Desk.tsx:198`.
 
 ### LV-165
 
 **"Apply" closes the sheet and looks like saving (owner defect D2)**
 
-- Severity: low. Status: OPEN. Area: 13b frontend-admin.
+- Severity: low. Status: FIXED (0132). Area: 13b frontend-admin.
 - Sources: 13b S2.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:179-190`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:84`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:181-192`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:90`.
 - With the drafts bug this is how case-field changes get lost.
+- Fixed in task 0132: "Apply to list", and the card says its changes are not saved yet (map 13b S2).
 
 ### LV-166
 
@@ -1973,7 +1978,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:358-358`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
+- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:359-359`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
 
 ### LV-193
 

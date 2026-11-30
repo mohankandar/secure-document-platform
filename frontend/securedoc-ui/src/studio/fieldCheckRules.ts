@@ -52,7 +52,30 @@ export const FIELD_CHECK_WORDS = {
   queueTitle: 'Case field checks',
   decidedGoesOn: 'Saved. The case moves on to its next step.',
   decidedWaits: 'Saved. The case goes on once its findings are decided.',
+  // Task 0132 (D1): how an admin stops checking a field (on the check itself), the case panel's words and the Cases row.
+  howToStop: "To stop checking a field, turn off 'Printed in documents' for it in Business Admin.",
+  businessAdmin: 'Business Admin',
+  openCheck: 'Open the case field check',
+  rowStage: 'Field check',
+  panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
+  panelAfterFindings: 'Then the case field check:',
 } as const;
+
+/**
+ * Task 0132 (D1): the case panel's heading for a case whose field check waits: the fields concerned by name
+ * ("Contract number doesn't match the documents", "Contract number and member number don't match the documents"), or
+ * the count from three fields on. Never a value.
+ */
+export function fieldCheckWaitingHeading(fields: Pick<FieldCheckField, 'label' | 'outcome'>[]): string {
+  const open = fields.filter((f) => needsPerson(f.outcome)).map((f) => f.label.trim()).filter(Boolean);
+  if (open.length === 0) return 'A case field check waits for a person';
+  if (open.length > 2) return fieldCheckHeading(fields);
+  const names = open.map((n, i) => (i === 0 ? sentenceStart(n) : inSentence(n)));
+  return open.length === 1 ? `${names[0]} doesn't match the documents` : `${names[0]} and ${names[1]} don't match the documents`;
+}
+/** "Contract Number" in a sentence is "contract number"; a word in capitals (an acronym, "SSN") keeps them. */
+const inSentence = (name: string) => name.split(/\s+/).map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(' ');
+const sentenceStart = (name: string) => { const s = inSentence(name); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 /** "1 case field doesn't match the documents". */
 export function fieldCheckHeading(fields: Pick<FieldCheckField, 'outcome'>[]): string {

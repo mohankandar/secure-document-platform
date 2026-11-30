@@ -29,6 +29,7 @@ import { CaseProblem, IncidentProblem } from './support/ProblemDetail';
 import ManualCase from './support/ManualCase';
 import ErrorCodes from './help/ErrorCodes';
 import { HELP_PATH } from './help/guideRules';
+import LeaveGuard, { useLeaveGuard } from './LeaveGuard';
 import './studio.css';
 
 const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
@@ -47,7 +48,10 @@ export default function CaseFileApp({ me, onSignOut, localMode, selectedRole, on
       <SWRConfig value={{ provider: () => swrCache }}>
         <ToastProvider>
           <EntityZoneContext.Provider value={me.timeZone ?? null}>
-            <Workspace me={me} caps={caps} onSignOut={onSignOut} localMode={localMode} selectedRole={selectedRole} onRoleChange={onRoleChange} tenantSwitch={tenantSwitch} />
+            {/* Task 0132 (D4): leaving a screen with unsaved changes asks first. */}
+            <LeaveGuard>
+              <Workspace me={me} caps={caps} onSignOut={onSignOut} localMode={localMode} selectedRole={selectedRole} onRoleChange={onRoleChange} tenantSwitch={tenantSwitch} />
+            </LeaveGuard>
           </EntityZoneContext.Provider>
         </ToastProvider>
       </SWRConfig>
@@ -59,6 +63,7 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
   const { branding } = useBranding();
   const location = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const leave = useLeaveGuard();
   // Task 0059: a link opened before sign-in (which lands on the start page) is shown once, right after it.
   const navigate = useNavigate();
   useEffect(() => {
@@ -163,8 +168,8 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
         </button>
 
         <EntityMenu name={me.tenantName} tenantSwitch={localMode ? undefined : tenantSwitch} />
-        <AccountMenu me={me} onSignOut={onSignOut} localMode={localMode}
-          selectedRole={selectedRole} onRoleChange={onRoleChange} />
+        <AccountMenu me={me} onSignOut={() => leave(onSignOut)} localMode={localMode}
+          selectedRole={selectedRole} onRoleChange={(role) => leave(() => onRoleChange(role))} />
       </header>
 
       <main className="cf-main" id="cf-main">
