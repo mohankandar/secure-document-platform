@@ -75,7 +75,7 @@ How to read it:
 | [LV-050](#lv-050) | Support search on the main id does not exclude sensitive values and does not escape `%`/`_` | medium | OPEN | 11 operations | 11 #9 | `JdbcSupportIncidentSearchRepository.java:90-93` |
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
-| [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:468` |
+| [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
 | [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:703-729` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:131-137` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:234` |
@@ -107,7 +107,7 @@ How to read it:
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | TO BUILD (owner Q15 20:52) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `TextModelStartCheck.java:14-57` |
 | [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | TO BUILD (owner Q1 19:04) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:138` |
-| [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:468` |
+| [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `JdbcUndeliveredExports.java:34-40` |
 | [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:322-335` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:194-206` |
@@ -183,7 +183,7 @@ How to read it:
 | [LV-158](#lv-158) | Moving artifacts to another storage provider by JDBC does not bump the version; an earlier JPA copy can write the old provider back | low | OPEN | 12 database | 12 (JDBC artifacts) | `JdbcProcessingStorageConfigurationRepository.java:202-205` |
 | [LV-159](#lv-159) | Retired tables still hold foreign keys to cases and tenants | low | OPEN | 12 database | 12 (retired FKs) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:51-83` |
 | [LV-160](#lv-160) | Sensitive search limited to 100 matches; Find does no sensitive search | low | OPEN | 13a frontend-cases | 13a S6 | `studio/data.ts:257` |
-| [LV-161](#lv-161) | "Waiting since" uses the last update, so any change restarts the clock | low | OPEN | 13a frontend-cases | 13a S7 | `Desk.tsx:477` |
+| [LV-161](#lv-161) | "Waiting since" uses the last update, so any change restarts the clock | low | OPEN | 13a frontend-cases | 13a S7 | `Desk.tsx:490` |
 | [LV-162](#lv-162) | Upload limits are copied by hand in the screen | low | OPEN | 13a frontend-cases | 13a S11 | `intakeRules.ts:6-19` |
 | [LV-163](#lv-163) | Scan Bridge first write always fails once (no token until a refusal) | low | OPEN | 13a frontend-cases | 13a S12 | `scanBridgeClient.ts:124` |
 | [LV-164](#lv-164) | Bulk selection counts every case in the group while only 25 rows are drawn | low | OPEN | 13a frontend-cases | 13a S13 | `Desk.tsx:191` |
@@ -741,7 +741,7 @@ How to read it:
 
 - Severity: medium. Status: FIXED (0132). Area: 13a frontend-cases.
 - Sources: 13a S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:468`, `frontend/securedoc-ui/src/studio/Desk.tsx:479-483`, `frontend/securedoc-ui/src/studio/data.ts:156`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`, `frontend/securedoc-ui/src/studio/Desk.tsx:492-496`, `frontend/securedoc-ui/src/studio/data.ts:156`.
 - Identifier column fixed at 220 px (200 px under 1200 px) with tags that never shrink; documents, source, next and time columns hidden on narrow screens (studio.css lines 290, 309, 643-662).
 - Fixed in task 0132: one cell per ticked column in the View menu's order, the main ID column as wide as the longest ID (map 13a, Case row).
 
@@ -1043,7 +1043,7 @@ How to read it:
 
 - Severity: medium. Status: FIXED (0132; cause was different). Area: 13a frontend-cases.
 - Sources: 13a S2.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:468`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:481`.
 - Likely mechanism from the CSS (`flex-wrap`, View's `margin-left:auto` overridden to 0, panel `right: 0`; studio.css lines 244, 887-924); not checked in a browser.
 - Fixed in task 0132. Checked in a browser: the cause was the page-wide `input { width: 100% }` rule (`src/index.css:55-61`), not the toolbar wrapping (map 13a S2).
 
@@ -1709,7 +1709,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S7.
-- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:477`, `frontend/securedoc-ui/src/studio/Desk.tsx:529`, `frontend/securedoc-ui/src/studio/caseView.ts:85`.
+- Evidence: `frontend/securedoc-ui/src/studio/Desk.tsx:490`, `frontend/securedoc-ui/src/studio/Desk.tsx:543`, `frontend/securedoc-ui/src/studio/caseView.ts:85`.
 
 ### LV-162
 

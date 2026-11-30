@@ -3,10 +3,10 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { PackageSummary } from '../types';
 import {
-  CAP, SOURCE_LABEL, STAGES, caseTitle, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
+  CAP, SOURCE_LABEL, STAGES, caseTitle, humanize, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
   useCaseFields, useHeldFieldChecks, usePackages, useProcessingPause, useReviewQueue, useSensitiveMatches,
 } from './data';
-import { caseGridTemplates, extraColumnKeys, measureColumns } from './caseColumns';
+import { caseGridTemplates, extraColumnKeys, fontMeasure, measureColumns } from './caseColumns';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName, processingPauseBanner } from './words';
 import { ExportChip, Kbd, Notice, Spinner, StageChip } from './atoms';
@@ -201,12 +201,20 @@ export default function Desk({ caps }: { caps: string[] }) {
   // Task 0132 (D6): each ticked column is its own column; one template for every row, so the columns line up and the
   // main ID column fits the longest main ID on the list.
   const extras = useMemo(() => extraColumnKeys(columns, caseView.view?.options.columns), [columns, caseView.view]);
+  // Widths come from the real font, so they are measured again once the web fonts have loaded.
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) setFontsReady((n) => n + 1); });
+    return () => { live = false; };
+  }, []);
   const gridStyle = useMemo(() => {
     const t = caseGridTemplates(measureColumns(flat.map((p) => ({
       id: caseTitle(p.businessIdentifiers).primary, values: columnValues(p, extras, now.getTime()),
-    })), extras));
+      source: columns.includes('source') ? sourceLabel(p.packageType) : '',
+    })), extras, fontMeasure(document)));
     return { '--cf-case-cols': t.wide, '--cf-case-cols-mid': t.mid, '--cf-case-cols-narrow': t.narrow } as CSSProperties;
-  }, [flat, extras, now]);
+  }, [flat, extras, columns, now, fontsReady]);
   // Task 0132 (D1): a case whose case field check waits says "Field check" instead of a plain "Review".
   const { data: heldChecks } = useHeldFieldChecks(caps.includes(CAP.review));
   const fieldChecks = useMemo(() => new Set(heldChecks ?? []), [heldChecks]);
@@ -446,6 +454,11 @@ function StageBoxes({ counts, active, canSupport, onSelect }: {
  */
 const TIME_WORDS: Record<string, string> = { received: 'Received', uploaded: 'Uploaded' };
 
+/** The Source column's words; an unknown source type in words, as the case panel shows it. */
+function sourceLabel(packageType: string): string {
+  return SOURCE_LABEL[packageType] ?? humanize(packageType);
+}
+
 /** Task 0132 (D6): what each extra column shows for one case ("" when it has no value). */
 function columnValues(pkg: PackageSummary, extras: readonly string[], now: number): Record<string, string> {
   const values: Record<string, string> = {};
@@ -513,7 +526,8 @@ function CaseRow({ pkg, caps, columns, extras, fieldLabel, fieldCheck, selected,
           );
         })}
         {/* The source slot stays when Source is not chosen, so the columns stay in line. */}
-        <span className="cf-case-source">{columns.includes('source') ? SOURCE_LABEL[pkg.packageType] ?? pkg.packageType : null}</span>
+        <span className="cf-case-source" title={columns.includes('source') ? `Source: ${sourceLabel(pkg.packageType)}` : undefined}>
+          {columns.includes('source') ? sourceLabel(pkg.packageType) : null}</span>
         <span className="cf-case-docs">{pkg.documentCount} {pkg.documentCount === 1 ? 'doc' : 'docs'}</span>
         <span className="cf-case-next" data-stage={stage}>
           {priority !== 'Normal' && priority !== 'Urgent' && <span className="cf-case-why">{priority}</span>}

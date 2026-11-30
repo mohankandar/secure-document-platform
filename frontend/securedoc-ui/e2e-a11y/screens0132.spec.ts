@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { REVIEW_CASE } from './harness';
 import { adminFields, answer, openAt } from './states0089';
@@ -9,7 +10,7 @@ import { scan } from './scan';
  * Task 0132: the owner's test defects D1, D2, D4, D5, D6 (queue\DEFECTS-2026-11-29.md), in light and dark (the two
  * projects of this suite) and at the iPad widths. P0132_PROOF=1 also writes the report's pictures to docs/work/0132-proof.
  */
-const PROOF = process.env.P0132_PROOF ? join(__dirname, '..', '..', '..', 'docs', 'work', '0132-proof') : null;
+const PROOF = process.env.P0132_PROOF ? fileURLToPath(new URL('../../../docs/work/0132-proof', import.meta.url)) : null;
 async function proof(page: Page, name: string) {
   if (!PROOF) return;
   mkdirSync(PROOF, { recursive: true });
@@ -228,6 +229,15 @@ for (const [label, size] of [['desktop', { width: 1440, height: 900 }], ['1280',
       // The columns line up from row to row.
       const lefts = await page.locator('.cf-case-col[data-col="member_number"]').evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left)));
       expect(new Set(lefts).size).toBe(1);
+      // Where the window has room (everything but iPad portrait), no ticked column is cut: each value fits its cell.
+      if (size.width >= 1024) {
+        const cutCols = await page.locator('a.cf-case').evaluateAll((rows) => rows.flatMap((r) =>
+          [...r.querySelectorAll<HTMLElement>('.cf-case-col, .cf-case-source')]
+            .filter((c) => c.offsetParent !== null && c.scrollWidth > c.clientWidth + 1)
+            .map((c) => `${c.dataset.col ?? 'source'}: ${c.textContent}`)));
+        expect(cutCols).toEqual([]);
+        await expect(row.locator('.cf-case-source')).toHaveText('Watched Folder');
+      }
       // Compact only makes rows shorter: the same cells are shown.
       if (density === 'compact') expect((await row.boundingBox())!.height).toBeLessThan(56);
       await proof(page, `d6-${label.replace(' ', '-')}-${density}`);
