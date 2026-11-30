@@ -1,0 +1,378 @@
+# Map: Frontend — admin, platform, reports, support and the app shell (13b)
+_Built from commit 336cdc2 by a line-by-line read. Update this file in the same commit as any change to this area._
+
+All paths below are relative to `/tmp/sdp`. `UI/` stands for `frontend/securedoc-ui/`.
+
+## What this area does (plain English, 5-15 lines)
+This is the part of the web screens that is not case work. It signs people in through the organisation's login system (OIDC with PKCE), lets them pick or switch an entity, and draws the shell around every screen: the top bar with the brand, the navigation, the entity name/switch, the "Find a case or action" box, and the account menu (theme Light/Dark/System, Help: error codes, Sign out, and in local test mode a role picker).
+Inside the shell it holds:
+- **Admin**: Redaction & retention (sensitive data presets, keeping and deleting, report targets, export retention, Cases page timings), Case fields, Integrations (receiving, document store, sending by barcode, routing rules, watched folder level, source priority, Bulk migration), Sign-in (test and change the login system), Entities, Notifications (mail account, which messages), Licensing (read-only), Platform operations (health, queue, workers, processing storage, branding, usage data) and Audit trail (records, export, grant history, compliance report full edition).
+- **Reports**: three tabs (Overview, Daily intake and delivery, Operations), CSV export, "What LexaVault did for you", Automation, compliance report summary edition.
+- **Support**: problems list and problem page (retry / close), Export (IT groups, destinations), Status (dependency checks, diagnostic bundle), and Continue manually.
+- **Help**: the error-code guide, which works even in a tab with no session.
+- **The API client** (`UI/src/api/client.ts`): every call to the backend, with the session/tenant headers.
+Nothing here decides security: every screen only hides what the server would refuse; the server checks again (`UI/src/api/tenantContext.ts:14-17`; "Each area re-checks its own capability", `UI/src/studio/data.ts:95`; `supportRules.ts:2-3`).
+
+## Main flows
+
+### F1. Page load, sign-in and entering an entity (OIDC mode)
+1. `UI/src/main.tsx:12` `takeApprovalLinkFromAddress()` moves an approval-link token out of the address into sessionStorage (`UI/src/studio/approvalLinkStore.ts:25-30`), so it is never a referrer to the login system.
+2. `UI/src/main.tsx:17` if the address is `/help/error-codes…` and there is no token and not local mode, render `HelpAlone` (static guide, no API call) instead of `App`.
+3. `UI/src/App.tsx:71-155` (effect): `handleOidcCallback()` (`UI/src/api/auth.ts:72`) exchanges `?code` once (single-flight, StrictMode safe, `auth.ts:81-89`), checks `state` and PKCE verifier (`auth.ts:105-108`), stores tokens in **sessionStorage** (`auth.ts:224-236`), strips the query (`auth.ts:146`).
+4. `App.tsx:88` `apiClient.getAvailableOidcTenants()` → `GET /api/v1/me/tenants`. 0 choices → NoOrganizationError → NoAccess. 1 choice → selected. Several → the one with `lastUsed` (task 0058, `App.tsx:101-110`) else the chooser (`EntityChooser`).
+5. `App.tsx:121` `getCurrentUser()` → `GET /api/v1/me`; a 403 on the "last used" entity falls back to the chooser (`App.tsx:122-128`). On success roles and capabilities are stored in module memory (`UI/src/api/config.ts:7-16`).
+6. Errors: 403 → `NoAccess` with the server's LV code, else LV-AUT-002 (`App.tsx:140-146`, `UI/src/studio/lvCodes.ts:75-80`); 401 → session cleared, "expired" message; other → "Sign-in could not be completed".
+7. Choosing in the chooser / switching later: `enterTenant` (`App.tsx:188-216`): `GET /me` with `X-Selected-Tenant-Id` (asks without changing), then `POST /me/entity` (records the switch, task 0058) — only then `setSelectedOidcTenant` (bumps a revision and fires `lexavault:tenant-context-changed`, `tenantContext.ts:20-32`), re-reads `/me`, navigates to `/`. A refused/unrecordable switch changes nothing.
+8. `App.tsx:276-288` renders `BrandingProvider` → `CaseFileApp`, both **keyed by tenant**, so a switch unmounts the whole workspace and its private SWR cache (`CaseFileApp.tsx:39,47`).
+
+### F2. Local security mode (developer / test)
+- `UI/src/api/auth.ts:1`: mode = `VITE_SECURITY_MODE`, else **LOCAL in `vite dev`**, OIDC in a build.
+- `UI/src/api/config.ts:19-26`: LOCAL sends `X-Tenant-Id` (fixed `30216241-…`), `X-Actor-Id` (fixed), `X-Actor-Roles` = the role chosen in the account menu's "Test role · local only" (`AccountMenu.tsx:138-149`). `App.tsx:157-173` re-reads `/me` when the role changes (`handleRoleChange`, `App.tsx:171`). The server decides whether header identity is accepted.
+
+### F3. Every API request (`UI/src/api/client.ts:95-145`)
+1. Non-GET requests are counted as "writes in flight" (`client.ts:96-100`, `pendingWork.ts:11-20`).
+2. Headers: JSON, identity (Bearer token after a refresh when within 60 s of expiry, `auth.ts:157-178`; `X-Selected-Tenant-Id`), new `X-Correlation-Id` (`config.ts:24-40`).
+3. If the tenant selection or its revision changed while the token was refreshed, the request is aborted before send, and its answer is dropped if it changed during the request or the body read (`client.ts:105-117,139-141`).
+4. 401 in OIDC → `expireOidcSession()` → App shows "Your organization session has expired" (`client.ts:121-123`, `App.tsx:59-69`).
+5. Errors are thrown as `{...body, httpStatus, httpStatusText}`; JSON is returned parsed; anything else returns the raw `Response` (used for blobs).
+6. Six methods call `fetch` directly and skip steps 1(partly), 3 and 4: `getFieldCheckPage` 455, `uploadDocument` 839 (counts the write itself), `getReviewPagePreview` 887, `getManualFallbackPagePreview` 956, `downloadRedactedArtifact` 1063, `exportAuditRecords` 1119.
+
+### F4. The shell (`UI/src/studio/CaseFileApp.tsx`)
+1. No capability of desk/intake/review/reports/support/any admin → `NoAccess` (`CaseFileApp.tsx:41`).
+2. Providers: private SWR cache, `ToastProvider`, `EntityZoneContext` (entity time zone from `/me`, task 0058).
+3. Approval link held before sign-in → navigate to `/approvals/link` once (`:64-67`).
+4. Nav counts: Cases "need you" (packages poll every 4 s, `data.ts:199-202`), Review open findings (5 s), "Waiting for you" (EXPORT_RESEND, only while a destination refused something, task 0029), Support red badge = export groups needing IT + raised reach alert (task 0037).
+5. Ctrl/⌘ K toggles the command palette (`:90-99`). Page title = `screenTitle(path, brand)` (U026, `words.ts:34-51`).
+6. Home route by first capability (`:107`). Routes `:173-203`; legacy addresses redirect (`/administration`, `/business-admin`, `/integrations`, `/authentication-admin`, `/platform-admin`, `/audit`, `/packages/new`, `/scanner-intake`, `/packages/:id`).
+7. One `ErrorBoundary` per route (`failure.tsx:166-170`): a broken screen shows a "couldn't be loaded" card with reference; top bar keeps working.
+
+### F5. Entity switch in the top bar (`EntityMenu.tsx`, `EntitySwitch.tsx`)
+1. On mount `actions.list()` (App's `listSwitchableTenants`, `App.tsx:176-180`): fewer than 2 entities → plain name.
+2. Opening the menu re-reads the list. Choosing: if `hasPendingWork()` (a write in flight, or a screen registered unsaved work through `useUnsavedWork`) → "Stay / Switch anyway" alertdialog (`EntityMenu.tsx:97-106`); else `enter()` (F1 step 7). Refused → "Could not switch to X. You are still in Y."
+
+### F6. Admin settings card save (`UI/src/studio/admin/shared.tsx:37-104` `SettingsCard`)
+1. The card keeps a `draft` and a `baseline`. **Whenever the `value` prop is a new object, the draft is replaced by it** (`shared.tsx:60-63`).
+2. Dirty = JSON of draft ≠ value; dirty or saving registers unsaved work (only consulted by the entity switch).
+3. Save → card's `onSave` (client checks, then API) → toast; error shown in the card.
+4. PolicyArea and FieldsArea feed every card from the one `GET /business-admin/configuration` answer (`useBusinessAdmin`, `shared.tsx:14-16`) and write back with `mutate(next, {revalidate:false})` (`PolicyArea.tsx:574`, `FieldsArea.tsx:289,303`).
+
+### F7. Case field edit: Apply, then Save (D2/D4) (`UI/src/studio/admin/FieldsArea.tsx`)
+1. Edit or "Add case field" opens `IdentifierEditor` in a Sheet (`:85-171`); its text says "Changes wait in the Case fields card. Nothing is saved until you choose Save changes there." (`:99`).
+2. "Apply"/"Add to list" (`:105`) runs `identifierIssue` (`:51-70`) on the whole list and, if fine, puts the field into the card draft and closes the sheet (`:179-190`).
+3. Only the card's "Save changes" calls `PUT /business-admin/identifiers` (`:286-290`), with "000 = Club" lines turned into codes + names (`:72-78`, task 0113).
+4. Leaving the Admin tab, closing the sheet (Esc/Close/Cancel) or a re-render that hands the card a new `value` loses the staged change with no warning (see Suspects S1, S2).
+
+### F8. Reports (`UI/src/studio/reports/Reports.tsx`)
+1. Tab from `?tab=` (`dailyRules.ts:23`); default period Today for Daily, 30 days otherwise; periods are days of the entity's zone (`dailyRules.ts:30-45`, task 0058).
+2. Overview/Operations: `GET /operations/reports?from&to&sourceSystem&level`; Daily: `GET /operations/reports/daily`. Shape checked (`Reports.tsx:218-224`, `dailyRules.ts:117-121`).
+3. Cards: What LexaVault did for you + Automation (only with REPORT_EXECUTIVE_VIEW), headline, trend (keyboard chart, U027), service levels; Operations (REPORT_OPERATIONAL_VIEW): own-entity queue, pipeline (links to `/?stage=`), backlog, retention, timing, breakdowns.
+4. Export CSV (REPORT_EXPORT): `GET /operations/reports/{tab}/export` (`Reports.tsx:74-91`).
+5. Compliance report button (COMPLIANCE_REPORT_SUMMARY) → `POST /compliance-reports`.
+
+### F9. Support problem → action (`UI/src/studio/support/ProblemDetail.tsx`)
+1. From Support row: `GET /support/incidents/{id}[?tenantId]`; from a stopped case: `GET /technical-exceptions/{packageId}` then its incident.
+2. `problemActions` (`supportRules.ts:475-484`): Retry needs TECHNICAL_RETRY and (with an incident) package status FAILED; "Close the problem" actions need TECHNICAL_HOLD_MANAGE; nothing for another organisation.
+3. Confirm → `POST /support/incidents/{id}/actions` `{action, holdDays}` or, without an incident, `POST /technical-exceptions/{id}/retry`.
+
+### F10. Approval link (task 0059) (`UI/src/studio/ApprovalLink.tsx`)
+Token taken from path into sessionStorage (`approvalLinkStore.ts`), address replaced by `/approvals/link`; only a person with PACKAGE_APPROVE_DELIVERY is asked (`ApprovalLink.tsx:24`); `POST /approvals/link/open` (decides nothing), then `POST /approvals/link/decide` with token in the body, a decline needs a reason code (`notificationRules.ts:85-90`).
+
+## Features and rules
+(Labels: IN USE / NOT CALLED / DOES NOTHING / DUPLICATE / OUT OF DATE / SUSPECT.)
+
+**Sign-in and session**
+- **OIDC Authorization Code + PKCE (S256)** — `UI/src/api/auth.ts:280-299`; `prompt=login&max_age=0` when "Sign in with a different account" after a refusal (`App.tsx:262`). IN USE. Test: `e2e-oidc/signinRace.spec.ts` (StrictMode, one/two/no entity, refused /me), `e2e-oidc/idpErrorConsole.spec.ts`.
+- **IdP error body never logged** — only an OAuth `error` word matching `^[a-z_]{1,64}$`, else "unknown". `auth.ts:23-30`. Task 0023 B6. IN USE. Test: `idpErrorConsole.spec.ts` (3 tests: exchange refused JSON/non-JSON, refresh refused).
+- **Token refresh 60 s before expiry, single-flight; network failure keeps the session; 400/401 ends it** — `auth.ts:157-222`. IN USE. No unit test; covered in e2e only indirectly (`idpErrorConsole.spec.ts` refresh case).
+- **Tokens kept in sessionStorage** (`securedoc.oidc.*` keys) — `auth.ts:2-8,224-236`. IN USE. See S9.
+- **Signed-in name on NoAccess, display only** — `auth.ts:346-358`, `NoAccess.tsx:26`. Task 0026. IN USE. Test: `e2e-oidc/errorStates.spec.ts` ("shown to the person only: never in the console or sent").
+- **Land on the entity used last** — `App.tsx:101-110`. Task 0058. IN USE. Test: `e2e-oidc/entitySwitch.spec.ts` (lands on last, refused last → chooser, not-in-choices never entered).
+- **Switch is recorded first; unrecordable switch not made** — `App.tsx:188-196`. Task 0058. IN USE. Test: `entitySwitch.spec.ts` ("every choice and switch is recorded first").
+- **Stale tenant answers dropped** — `client.ts:105-117,139-141`; revision `tenantContext.ts:6-7,26-31`. IN USE. Test: `entitySwitch.spec.ts` ("a request still in flight during the switch is discarded").
+- **Unsaved work asks before a switch** — `pendingWork.ts`, `unsavedWork.ts`, `EntitySwitch.tsx:89`. IN USE (only the switch reads it). Test: `entitySwitch.spec.ts`.
+- **Local test-role picker only in LOCAL mode** — `AccountMenu.tsx:138`. IN USE. Test: `entitySwitch.spec.ts` ("no test-role picker outside local security mode"); `src/security/uiAuthorization.test.ts` (role list = backend roles).
+- **Role names list `ROLE_OPTIONS`** — `UI/src/security/uiAuthorization.ts:3-10`; used by AccountMenu (`:95,141`) and `auditRules.ts:390`. IN USE. DUPLICATE of `ROLE_WORDS` (`notificationRules.ts:62-64`, different words: "IT Administrator" vs "IT Admin").
+- **`canAccessSurface` / `hasCapability`** — `uiAuthorization.ts:12-28`. NOT CALLED in main code (search `git grep -w canAccessSurface`: only `uiAuthorization.test.ts`, `docs/work/ui/U018-report.md`). The real gates are `CAP`/`ADMIN_CAPS` in `UI/src/studio/data.ts:74-96` (border 13a). Test `uiAuthorization.test.ts` proves the role→surface table against the Java policy copy, but on a function screens don't use.
+
+**Shell**
+- **Brand in top bar** — compact or primary logo, short name (`CaseFileApp.tsx:113-118`); accessible name "X home" (`words.ts:9-12`). IN USE. Test: `words.test.ts` (brand link name).
+- **Page titles per screen** — `words.ts:31-51`; `ADMIN_TITLES` lacks `entities` and `licensing` (those tabs read "Admin · LexaVault"). U026. IN USE. Test: `words.test.ts` ("every screen has its own page title").
+- **Theme Light/Dark/System** — `UI/src/studio/theme.ts` (localStorage `lexavault.theme`, `data-theme` and `color-scheme` on `<html>`, meta theme-color; "System" removes the key and follows the OS). Loaded before sign-in by SignIn/EntityChooser/NoAccess/HelpAlone (tasks 0022 A3, 0023 A2). IN USE. Test: `e2e-a11y/proof0022.spec.ts`, `proof0023.spec.ts`, `proof.spec.ts`, `shortcuts.spec.ts` (theme seen). No unit test.
+- **Account menu keyboard (real menu)** — `AccountMenu.tsx:63-93`. IN USE. Test: `e2e-a11y/keyboard*.spec.ts`, `screens.spec.ts` ("account menu").
+- **Initials and second name line** — `UI/src/studio/userName.ts`. U020. IN USE. Test: `userName.test.ts` (5 tests).
+- **Display name "J. Park"** — `AccountMenu.tsx:191-196` `displayName`. IN USE. No test found.
+- **Command palette** — `UI/src/studio/CommandPalette.tsx`: actions by capability + up to 5/8 cases matched on non-sensitive identifier values. IN USE. Test: `e2e-a11y/screens.spec.ts` ("find a case or action").
+- **Single-key shortcut zones** — `UI/src/studio/shortcuts.ts:9-11` (read by 13a's Desk/Review). U027. IN USE. Test: `e2e-a11y/shortcuts.spec.ts`.
+- **Arrow keys in radio/tab groups** — `UI/src/studio/arrowKeys.ts`. Task 0089. IN USE (Policy, Audit, Reports, Support). Test: `e2e-a11y/keyboard0089.spec.ts`.
+- **Toasts (max 3, 4.2 s, polite live region)** — `UI/src/studio/toast.tsx:15-18`. IN USE. No unit test.
+- **Answer-shape checks and the "couldn't load" card** — `UI/src/studio/failure.tsx:38-46,113-145`; reference `ui-xxxxxxxx` for browser-found failures. IN USE. Test: `e2e-oidc/errorStates.spec.ts` (wrong shape on Reports, Admin policy, Cases; card failing while drawing).
+- **Branding provider** — `UI/src/branding/BrandingContext.tsx`: `GET /branding/current`; sets page title, favicon, `--brand-secondary`; accent fixed `#315CF4` (task 0038, `:18-19`). IN USE. See D-list (secondary colour, organisation name, refresh).
+- **LV error codes on screen** — `UI/src/studio/lvCodes.ts` over the generated registry `UI/src/studio/lvErrorCodes.generated.ts` (165 codes, written by backend `LvErrorCodeFrontendFileTest`, header lines 1-3). Task 0025, 0026. IN USE. Test: `lvCodes.test.ts` (lookup, fallback LV-SYS-001, label format, errorText, no-access title, counts 165).
+- **Error code guide (Help › Error codes)** — `UI/src/studio/help/ErrorCodes.tsx`, `guideRules.ts`, `LvCodeLink.tsx` (opens in a new tab, `rel=noopener`), `HelpAlone.tsx` (no session). Task 0082, 0117. IN USE. Test: `guideRules.test.ts` (6 incl. "no screen shows a code without the link"), `e2e-oidc/errorCodes.spec.ts` (7), `e2e-a11y/guides0095.spec.ts`.
+- **Vocabulary module `words.ts`** — one name per stage/place/sensitive type/level/priority; LV-based problem words (`problemReason`, `:682-686`). IN USE. Test: `words.test.ts` (catalog kinds read from backend `RedactionCatalog.java`; names, placeholders, page titles, levels, LV codes, Bulk, final check 0099/0119, pause banner 0116).
+- **Time zone of the entity** — `UI/src/studio/entityZone.ts`, `EntityZoneContext.ts`. Task 0058. IN USE. Test: `entityZone.test.ts` (DST midnights, calendar days, fallback); `e2e-oidc/adminEntities.spec.ts` (Reports and compliance report use the entity zone).
+- **Product-name guard** — `scripts/ci/check-product-names.sh` (task 0042/0045) reads `scripts/ci/product-names.txt`; run in CI job `product-names` (`.github/workflows/ci.yml:182-188`). The screens' "no other product" checks read the same file: `UI/src/studio/exportRules.test.ts:157-160`, `UI/src/studio/reports/dailyRules.test.ts:75`. IN USE. See S11 (names it does not catch).
+- **Vocabulary/words test suite** — `package.json` script `test:vocabulary` runs 30 `*.test.ts` files with `node --experimental-strip-types --test` (`UI/package.json:13`); CI leg "auth, vocabulary, ui-framework, oidc-signin" (`.github/workflows/ci.yml:99-102`).
+- **UI framework guardrails** — `UI/src/security/uiFrameworkContract.test.ts`: raw hex colours only in `tokens.css`; tokens.css imported before index.css; breakpoint set 640/768/900/1024/1200/1280/1400; root/`scripts/testing` script copies identical; build script runs `test:ui-framework`. Task 0117. IN USE.
+- **E2E port allocation** — `UI/e2ePorts.ts`, test `src/security/e2ePorts.test.ts` (4 suites take ports from it, no reuse). Task 0068.
+
+**Admin — Redaction & retention (`PolicyArea.tsx`)**
+- **Presets Strict/Balanced/Light/Custom** — `policyRules.ts:49-86` ported from server `PolicyPreset.of` (task 0016); owner wording 2026-11-20 (`:66`). IN USE. Test: `policyRules.test.ts` (18), `e2e-oidc/adminSafePolicy.spec.ts` (19).
+- **Preview estimate (300 ms debounce, one job, latest wins) and confirm step when fewer findings would go to a person** — `policyRules.ts:100-280`, `PolicyArea.tsx:57-71,242-355`; `GET /business-admin/sensitive-data-policy/estimate`. Task 0019 B2 / 0020 A1 / U023. IN USE. Test: same two.
+- **Regulation packs; locked kinds (card number, CVV, PIN) always on; Keep last 4** — `PolicyArea.tsx:148-212`, `policyRules.ts:31-47`. Task 0062. `lockedItemsOn` never sent (`client.ts:257-261`). IN USE. Test: `adminSafePolicy.spec.ts` ("task 0062").
+- **Switches: searchable redacted pages (0044, default on), vision + threshold (0064, default on 85%), final-check re-read (0119, default on), second check (0083, default off — `secondCheckEnabled === true`, `PolicyArea.tsx:221`), document context / people on every page (0065, default off; warns if Person name off)** — `PolicyArea.tsx:213-223`. IN USE. Matches owner decision "second check off by default". Test: `adminSafePolicy.spec.ts` (vision), others no direct test found.
+- **Keeping and deleting** — originals max = server `maximumOriginalRetentionHours` else 168 h; stopped cases 72–168 h; redacted copies max = server `maximumRedactedCacheHours`; supervisor approval switch (`PolicyArea.tsx:357-394`, `adminRules.ts:131-140`). Task 0115 (owner rule 2026-11-27; changed: both copies after export up to the Business Admin's time, max 7 days, and undelivered cases are never deleted automatically (owner, 29 Nov)). IN USE. Test: `adminRules.test.ts` ("no keep period goes above 7 days"), `e2e-oidc/adminBusiness.spec.ts` (see OUT OF DATE note T1).
+  - TO BUILD: once a case is exported, the original and the redacted copy are both kept for the Business Admin's keep time (default 24 h), never more than 7 days for either (owner Q2, Q17)
+  - TO BUILD: an undelivered case is never deleted automatically; it waits for the IT Admin and the IT e-mails stay as reminders; task 0115's 7-day stop is removed (owner Q2)
+- **Keeping exported copies per destination** — `PolicyArea.tsx:403-460`; `GET/PUT /business-admin/export-retention`. Task 0029. IN USE. Test: `e2e-oidc/exports.spec.ts` (13a/ export area; it holds `export-retention` checks).
+- **Report targets + minutes per page + breakdown dimensions (only fields with 1–100 values, not sensitive, single value)** — `PolicyArea.tsx:463-569`, `timeSavedRules.ts:14-91`. Task 0020, U024. IN USE. Test: `timeSavedRules.test.ts`, `adminBusiness.spec.ts` (U024).
+- **"New" pill on Time saved estimate** — `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW = true`, "one-release marker". OUT OF DATE candidate (comment asks to remove next release).
+- **Cases page settings (amber/red wait, empty-case expiry)** — `PolicyArea.tsx:593-628`; `GET/PUT /business-admin/case-page-settings`. Task 0108/0111. IN USE. Test: `e2e-a11y/cases0108*.spec.ts` (13a border).
+
+**Admin — Case fields (`FieldsArea.tsx`)**
+- **Field kinds incl. "Numbers only"/"Letters and numbers" as type + pattern** — `FieldsArea.tsx:11-38`, `adminRules.ts:77-83`. Task 0061. IN USE. Test: `adminRules.test.ts`, `e2e-oidc/caseFields.spec.ts`.
+- **Sensitive (needs key service), several values (≤50), locked when values exist, switched-off fields can be switched on** — `FieldsArea.tsx:112-121,243-252`. Task 0061. IN USE. Test: `caseFields.spec.ts` ("Admin sets up every type…").
+- **Display names "000 = Club"** — `adminRules.ts:115-129`, `FieldsArea.tsx:72-78,272-274`. Task 0113. IN USE. Test: `adminRules.test.ts`.
+- **"Printed in documents" switch (contract-number check before export)** — `FieldsArea.tsx:124-126`, sends `notPrintedInDocuments`. Task 0107. IN USE (matches owner decision). No e2e found for the switch itself.
+- **"AI fills in" switch (column + toggle)** — `FieldsArea.tsx:122,215,231`, field `extractable`. **DOES NOTHING**: no frontend code reads `extractable` for behaviour (`git grep -n extractable -- UI/src` → only types `:45,158` and admin); in backend main it is stored and echoed only (`CaseFieldSettings.java:126,155,199`, `BusinessAdminController.java:74`, `IntakeConfigurationController.java:29`, `CaseFieldCarryOver.java:108`; no reader acting on it). OUT OF DATE vs owner decision ("to be removed from screens, V2"). Test: `adminBusiness.spec.ts:189` still asserts the column header.
+- **Client-side list checks `identifierIssue`** — `FieldsArea.tsx:51-70` (mirrors server). IN USE. No unit test (only e2e).
+- **Columns on Cases (allowed/default)** — `FieldsArea.tsx:296-320`; `PUT /business-admin/dashboard-columns`. IN USE. Test: `adminBusiness.spec.ts`.
+
+**Admin — Integrations (`IntegrationsArea.tsx`, `RoutingRules.tsx`, `SourceBulk.tsx`, `DestinationFields.tsx`)**
+- **Views Receiving / Document store / By barcode / All** and one status line per connection — `integrationRules.ts:22-27,102-120`. U008. IN USE. Test: `integrationRules.test.ts` (15), `e2e-oidc/adminIntegrations.spec.ts` (11).
+- **3-step editor with method → purpose/provider/ack** — `IntegrationsArea.tsx:55-77,540-758`. IN USE. Test: `adminIntegrations.spec.ts`.
+- **Test before save (`POST /integrations/test-draft`) vs test saved (`…/test-connection`)** — `IntegrationsArea.tsx:585-608`; cloud-metadata addresses always refused text (`integrationRules.ts:89-91`). IN USE. Test: `adminIntegrations.spec.ts` ("Edit a saved connection…").
+- **Allowed internal hosts (task 0110)** — `IntegrationsArea.tsx:670-673`, `integrationRules.ts:287-289`. IN USE. No e2e found.
+- **Source limits capped at case limits (50 files, 500 pages)** — `integrationRules.ts:267-276`. Task 0039. IN USE. Test: `adminIntegrations.spec.ts` ("0039").
+- **Destination profiles (task 0087)** — `DestinationFields.tsx`, `destinationRules.ts`; `GET /integrations/destination-profiles`. IN USE. Test: `destinationRules.test.ts` (5), `adminIntegrations.spec.ts` ("0087").
+- **Watched folder: level for every file (default Standard), Check now** — `IntegrationsArea.tsx:311-350,384-429`; `GET/PUT /platform-admin/watched-folder/settings`, `POST /platform-admin/watched-folder/scan`. Tasks 0021, 0023 A4, U019. IN USE. Test: `adminIntegrations.spec.ts`.
+- **Source default priority** — `IntegrationsArea.tsx:353-381`; `GET /source-priorities`, `PUT /source-priorities/{source}`. Task 0073. IN USE. No dedicated e2e found.
+- **Bulk migration window** — `SourceBulk.tsx` (polls 60 s); `GET/PUT/DELETE /bulk-sources`. Task 0079. IN USE. Test: `words.test.ts` (Bulk words). No e2e found.
+- **Routing rules (sending by barcode)** — `RoutingRules.tsx`; `/business-admin/routing-rules[...]`. IN USE. Test: `adminIntegrations.spec.ts`.
+  - TO BUILD: routing rules need a Business Admin permission instead of IT; the picker lists only active connections IT made; rules using a switched-off destination are flagged to the Business Admin (owner Q14)
+- **Failed barcode files and Retry** — `IntegrationsArea.tsx:484-529`; `GET /derived-deliveries/attention`, `POST /derived-deliveries/{id}/technical-retry`. IN USE. Test: `adminIntegrations.spec.ts`.
+
+**Admin — Sign-in (`IdentityArea.tsx`)**
+- **Read-only test** (`POST /admin/enterprise-identity/test-sign-in`, task 0054) and **draft → save → test (optional pasted token, cleared immediately) → switch → roll back**, each step sends only the version seen (task 0058) — `IdentityArea.tsx:28-33,90-198`, `client.ts:181-198`. Switch disabled unless `matchesSettings`. IN USE. Test: `signInRules.test.ts` (2), `e2e-oidc/adminSignIn.spec.ts` (6).
+
+**Admin — Entities (`EntitiesArea.tsx`)**
+- **Activate (name), rename, suspend/resume, time zone; never suspend the entity you are in** — `entityRules.ts:25-35`, `EntitiesArea.tsx`; `/admin/entities/...`. Task 0058. IN USE. Test: `entityRules.test.ts` (3), `e2e-oidc/adminEntities.spec.ts` (8).
+
+**Admin — Notifications (`NotificationsArea.tsx`)**
+- **IT part (mail account, technical messages, last 10) for TENANT_INTEGRATION_MANAGE; business part for TENANT_POLICY_MANAGE** — `NotificationsArea.tsx:19-26`. Secret is named (`env:`/`file:` + entity prefix), never typed or sent back (`notificationRules.ts:25-58`). Test message only with saved settings. Task 0059. IN USE. Test: `notificationRules.test.ts` (6), `e2e-oidc/notifications.spec.ts` (9).
+
+**Admin — Licensing (`LicensingArea.tsx`)** — read-only `GET /licensing`; title says whether new cases are taken in (`licensingRules.ts:43-50`). Task 0057. IN USE. Test: `licensingRules.test.ts` (4). No e2e found.
+
+**Admin — Platform operations (`HealthArea.tsx` + sections)**
+- **Overview: services, watched folder, technical incidents; sub-sections only with PLATFORM_OPERATIONS** — `HealthArea.tsx:23-48`. IN USE. Test: `platformRules.test.ts` (13), `e2e-oidc/adminPlatform.spec.ts` (4).
+- **Queue and ETA** — `QueueSection.tsx` (polls 10 s; `own` variant for Reports). Task 0078/0081. IN USE. Test: `platformRules.test.ts`, `reportTabs.spec.ts`.
+- **Workers / maximums 1–64** — `CapacitySection.tsx`; `GET/PUT /platform-admin/capacity`. Task 0067. IN USE. Test: `platformRules.test.ts`.
+- **Processing storage: add → test from every server → make default / give to a customer / stop using** — `StorageSection.tsx`, `platformRules.ts:167-244`. U010. IN USE. Test: `platformRules.test.ts`, `adminPlatform.spec.ts`.
+- **Branding for everyone or one customer** — `BrandingSection.tsx`; PNG/WebP, 512 KB / 128 KB. IN USE. Test: `adminPlatform.spec.ts`.
+- **Usage data (read-only)** — `TelemetrySection.tsx`. U010. IN USE. Test: `platformRules.test.ts`, `adminPlatform.spec.ts`.
+
+**Admin — Audit trail (`AuditArea.tsx`, `auditRules.ts`)**
+- **Rows as sentences; type chips → server categories; periods; person filter by recorded name (0019 A2); case search only by case id (records hold no loan number)** — `auditRules.ts:28-67,77-108,143-332`. U011, task 0016. IN USE. Test: `auditRules.test.ts` (19), `e2e-oidc/adminAudit.spec.ts` (5).
+- **Export CSV/JSON (up to 5,000)** — `AuditArea.tsx:135-153`; `GET /audit-records/export`. IN USE. Test: `adminAudit.spec.ts`.
+- **Sign-in access changes (grant history, read-only)** — `AuditArea.tsx:300-335`; `GET /audit-records/grant-history`. Task 0041. IN USE. Test: `adminAudit.spec.ts`.
+- **Compliance report** — `UI/src/studio/compliance/ComplianceReport.tsx`, `complianceRules.ts`: summary edition on Reports (COMPLIANCE_REPORT_SUMMARY), full on Audit (COMPLIANCE_REPORT_FULL); periods copy server `CompliancePeriod.java`; record count for full edition (`GET /audit-records/count`, 0019 A1); safe file name from Content-Disposition. U022. IN USE. Test: `complianceRules.test.ts` (14), `e2e-oidc/complianceReport.spec.ts` (9).
+
+**Reports**
+- **Three tabs, shared filters, keyboard tabs** — `Reports.tsx:93-104`, `dailyRules.ts:17-25`. Task 0081. Test: `dailyRules.test.ts` (8), `e2e-oidc/reportTabs.spec.ts` (9).
+- **Daily intake and delivery** — `DailyTab.tsx`; counts link only where the reader may open them (desk / resend / technical view). Task 0081/0124/0115. Test: same + `dailyRules.test.ts` wording test ("never … another product", reads product-names.txt).
+- **Service levels: neutral "nothing to measure" instead of red 0%** — `Reports.tsx:416-433`. Owner answer to U006 2026-11-18. Test: `reportRules.test.ts` (6), `e2e-oidc/reports.spec.ts` (18).
+- **What LexaVault did for you / Review time saved** — `Reports.tsx:268-333`, `timeSavedRules.ts`. Task 0020, U024. Test: `timeSavedRules.test.ts`, `reports.spec.ts`.
+- **Automation card (own Today/Week/Month, ignores the page filters)** — `AutomationCard.tsx`, `automationRules.ts`. Task 0105. Test: `automationRules.test.ts` (4), `reports.spec.ts` ("task 0105").
+
+**Support**
+- **Support list: Open/Resolved/All chips on the latest 100, one search box (UUID = incident, else main ID), More filters, LV-code reason filter that fans out one request per reason code** — `SupportList.tsx`, `supportRules.ts:64-172`. U012, task 0025. Polls 15 s. IN USE. Test: `supportRules.test.ts` (9), `e2e-oidc/support.spec.ts` (6).
+- **Problem page** — `ProblemDetail.tsx`, `supportRules.ts:174-484`. Task 0115: no keep-longer actions; only three close actions (`supportRules.ts:487-491`). IN USE. Test: same.
+- **Support › Export (IT groups, destinations, reach alert)** — `SupportExport.tsx` (rules in 13a's `exportRules.ts`). Task 0029/0036/0037. IN USE. Test: `e2e-oidc/exports.spec.ts`, `e2e-export/export.e2e.spec.ts` (border).
+- **Support › Status + diagnostic bundle (bundle button only with TENANT_AUTH_MANAGE)** — `SupportStatus.tsx:63`, `statusRules.ts`. Task 0057. Polls 30 s. IN USE. Test: `statusRules.test.ts` (2), `errorCodes.spec.ts` ("Support › Status: every code links").
+- **Continue manually** — `UI/src/studio/support/ManualCase.tsx`: add/remove marks one by one, tick "I checked every page", submit → approval. U012 finding 9; U021 touch note. Route only with MANUAL_REVIEW (`CaseFileApp.tsx:195`). IN USE. Test: `support.spec.ts` (Processor/Supervisor), `e2e-a11y/screens.spec.ts`.
+
+## Screens, API endpoints and jobs
+
+### Screens (route → component → who sees it)
+| Route | Component | Gate | Label |
+|---|---|---|---|
+| (before session) sign-in / verifying / switching | `UI/src/studio/SignIn.tsx` via `App.tsx:218-265` | none | IN USE |
+| entity chooser | `UI/src/studio/EntityChooser.tsx` | OIDC, ≥2 entities, none last used | IN USE |
+| no access | `UI/src/studio/NoAccess.tsx` (App 403 / CaseFileApp no capability) | — | IN USE |
+| `/help/error-codes[/:code]` | `help/ErrorCodes.tsx` (in shell) or `help/HelpAlone.tsx` (no session) | every signed-in role | IN USE |
+| `/admin`, `/admin/:area` | `admin/Admin.tsx` areas `policy` (POLICY), `fields` (IDENTIFIERS or POLICY), `integrations` (INTEGRATIONS), `identity` (AUTH), `entities` (POLICY), `notifications` (INTEGRATIONS or POLICY), `licensing` (POLICY), `health` (TECHNICAL_ADMIN_VIEW), `audit` (AUDIT_VIEW) (`Admin.tsx:19-29`) | ADMIN_CAPS (`data.ts:96`) | IN USE |
+| `/reports[?tab=]` | `reports/Reports.tsx` | REPORT_EXECUTIVE_VIEW | IN USE |
+| `/support/incidents`, `/support/incidents/:id`, `/technical-exceptions/:packageId`, `/support/export`, `/support/status` | `support/*` | TECHNICAL_EXCEPTION_VIEW | IN USE |
+| `/packages/:packageId/manual-processing` | `support/ManualCase.tsx` | MANUAL_REVIEW | IN USE |
+| `/approvals/link/*` | `ApprovalLink.tsx` | any signed-in (page itself needs PACKAGE_APPROVE_DELIVERY) | IN USE |
+Border (13a): `/`, `/case/:caseId`, `/intake`, `/review`, `/waiting`.
+
+### API client functions (`UI/src/api/client.ts`) → endpoint → backend → screen
+Search used for "screen": `git grep -lw <name> -- UI/src ':!UI/src/api/client.ts'`. Every path was matched against the backend `@…Mapping` annotations; all exist (controller file given).
+
+| Line | Function | Endpoint | Backend | Used by |
+|---|---|---|---|---|
+|147|getAvailableOidcTenants|GET /me/tenants|OidcTenantDiscoveryController:79|App.tsx|
+|151|getCurrentUser|GET /me|CurrentUserController:32|App.tsx|
+|159|getCurrentUserForTenant|GET /me (+X-Selected-Tenant-Id)|same|App.tsx|
+|167|enteredEntity|POST /me/entity|EnteredEntityController:38|App.tsx|
+|172|getEnterpriseIdentityOverview|GET /admin/enterprise-identity|EnterpriseIdentityAdminController:54|IdentityArea|
+|177|testSignInConnection|POST …/test-sign-in|…:67|IdentityArea|
+|182|signInStep (private)|—|—|helpers below|
+|186-198|start/save/test/activate/discardSignInDraft, rollBackSignIn|POST/PUT …/draft, …/draft/test-sign-in, …/draft/activate, …/draft/discard, …/rollback|…:91,98,112,119,105,127|IdentityArea|
+|202|getCurrentBranding|GET /branding/current|BrandingController:31|BrandingContext|
+|206-222|getBrandingOverview, getTenantBranding, updateDeploymentBranding, updateTenantBranding, clearTenantBranding|/platform/branding[...]|BrandingController:37-74|BrandingSection|
+|229|listIdentifierDefinitions|GET /intake/identifier-definitions|IntakeConfigurationController:24|data.ts (13a)|
+|236|getBusinessAdminConfiguration|GET /business-admin/configuration|BusinessAdminController:56|admin/shared.tsx|
+|240|updateBusinessIdentifiers|PUT /business-admin/identifiers|:63|FieldsArea|
+|247|updateDashboardColumns|PUT /business-admin/dashboard-columns|:90|FieldsArea|
+|256|updateSensitiveDataPolicy|PUT /business-admin/sensitive-data-policy|:107|PolicyArea|
+|265|sensitiveDataPolicyEstimate|GET …/sensitive-data-policy/estimate|PolicyEstimateController:35|PolicyArea|
+|270|updateLifecyclePolicy|PUT /business-admin/lifecycle-policy|:140|PolicyArea|
+|277|updateReportingConfiguration|PUT /business-admin/reporting-configuration|:152|PolicyArea|
+|298|getOperationsDashboard|GET /operations/dashboard|OperationsController:59|data.ts (13a)|
+|316|getOperationalReports|GET /operations/reports|OperationsController:101|Reports|
+|323|getReportSources|GET /operations/reports/sources|ReportTabsController:57|Reports|
+|328|getAutomationReport|GET /operations/reports/automation|AutomationReportController:27|AutomationCard|
+|332|getDailyReport|GET /operations/reports/daily|ReportTabsController:64|Reports|
+|338|getReportQueue|GET /operations/reports/queue|ReportTabsController:74|QueueSection (own)|
+|342|exportReportTab|GET /operations/reports/{overview,daily,operations}/export|ReportTabsController:80,93,106|Reports|
+|350-393|list/create/update/setEnabled IntegrationConnection, getPollingConnectionStatus, testPollingConnection, runPollingNow, listDestinationProfiles, testDraftConnection, testDocumentStoreConnection, testDerivedConnection|/integrations[...]|IntegrationConnectionController, PollingIntegrationController, DocumentStoreIntegrationController, DerivedIntegrationController|IntegrationsArea|
+|397-413|list/create/update/delete RoutingRule, listRoutingDestinations|/business-admin/routing-rules[...]|RoutingRuleController:25-33|RoutingRules|
+|418,422|get/saveCasePageSettings|GET/PUT /business-admin/case-page-settings|CasePageSettingsController:45,53|PolicyArea|
+|426|listDerivedDeliveries|GET /packages/{id}/derived-deliveries|DerivedDeliveryController:23|data.ts (13a)|
+|431|getCaseBatches|GET /packages/{id}/batches|CaseBatchHistoryController:79|data.ts (13a)|
+|436|linkAsVersion|POST /packages/{id}/documents/{doc}/link-as-version|CaseBatchHistoryController:61|CaseDrawer (13a)|
+|441-455|listHeldFieldChecks, getFieldCheck, decideFieldCheck, getFieldCheckPage|/case-field-checks/held, /packages/{id}/case-field-check[...]|CaseFieldCheckController:81-141|data.ts, FieldCheck (13a)|
+|466|sendDerivedDelivery|POST /packages/{id}/derived-deliveries/{d}/send|DerivedDeliveryController:25|CaseDrawer (13a)|
+|470,474|listDerivedDeliveryAttention, retryDerivedDelivery|/derived-deliveries/attention, …/technical-retry|DerivedDeliveryController:27,29|IntegrationsArea|
+|480,484|getPlatformAdminOverview, runPlatformHealthCheck|/platform-admin/overview, /health-check|PlatformAdminController:39,46|HealthArea, IntegrationsArea|
+|488|getPipelineQueue|GET /platform-admin/queue|PipelineQueueController:50|QueueSection|
+|493-501|caseInstructionsSetting, caseInstructions, changeCaseInstructions|/intake/case-instructions, /packages/{id}/instructions|CaseInstructionsController:47-62|Intake, CaseInstructions (13a)|
+|505|changeCasePriority|PUT /packages/{id}/priority|CasePriorityController:57|CasePriority (13a)|
+|509-517|getBulkSources, markBulkSource, unmarkBulkSource|/bulk-sources[...]|CasePriorityController:97-126|SourceBulk|
+|521,525|getSourcePriorities, changeSourcePriority|/source-priorities[...]|CasePriorityController:66,76|IntegrationsArea|
+|529,533|getProcessingCapacity, changeProcessingMaximums|/platform-admin/capacity|ProcessingCapacityController:57,70|CapacitySection|
+|537|getProductTelemetryStatus|GET /platform/product-telemetry/status|ProductTelemetryController:23|TelemetrySection|
+|542-551|get/updateWatchedFolderSettings, scanPlatformWatchedFolder|/platform-admin/watched-folder/...|PlatformAdminController:57-76|IntegrationsArea|
+|557-581|processing storage (7 functions)|/platform/processing-storage[...]|ProcessingStorageController:40-112|StorageSection|
+|587,592|getSupportStatus, downloadDiagnosticBundle|/support/status, /support/diagnostic-bundle|SupportStatusController:53,62|SupportStatus|
+|600-620|getEntities, activate/rename/suspend/resume/setEntityTimeZone|/admin/entities[...]|EntitySlotController:42-77|EntitiesArea|
+|625-641|getNotificationsIt, saveNotificationMail, sendNotificationTest, getNotificationsBusiness, saveNotificationEvent|/admin/notifications/...|NotificationSettingsController:36-69|NotificationsArea|
+|645,649|openApprovalLink, decideApprovalLink|POST /approvals/link/open, /decide|ApprovalLinkController:47,53|ApprovalLink|
+|653|getLicensing|GET /licensing|LicensingController:51|LicensingArea|
+|657,661|getTechnicalException, retryTechnicalException|/technical-exceptions/{id}[/retry]|TechnicalExceptionController:48,65|ProblemDetail, data.ts, caseActionRunner (13a)|
+|665-696|searchSupportIncidents, getSupportIncident, actOnSupportIncident|/support/incidents[...]|SupportIncidentController:52,80,91|SupportList, ProblemDetail|
+|709,714|getCaseView, saveCaseView|/me/case-view|CaseViewController:33,41|caseView.ts (13a)|
+|718|listPackages|GET /packages?dashboard=true (100/page, ≤50 pages)|PackageController:275|data.ts (13a)|
+|732-783|export jobs, needs-it, destinations, alert, processing-pause, retry-group, working, check, export-retention|/export-jobs/..., /support/export-*, /operations/processing-pause, /business-admin/export-retention|ExportJobController:43-147, ProcessingPauseController:39, ExportRetentionController:37,44|data.ts, CaseDrawer, WaitingForYou (13a); SupportExport, PolicyArea|
+|785-821|getPackage, getPackageLifecycle, reprocessPackage, bulkApprovalOffer, bulkApprove, rejectCase, approvePackageDelivery|/packages/... , /bulk-approval[...]|PackageController, PackageLifecycleController, BulkApprovalController, RejectCaseController|13a screens|
+|825|**extendTechnicalHold**|POST /packages/{id}/technical-hold|PackageLifecycleController:91|**NOT CALLED**|
+|832-867|createPackage, uploadDocument, submitPackage|/packages, /documents, /submit|PackageController:99-159|UploadCapture (13a)|
+|871|**triggerProcessing**|POST /packages/{id}/process|PackageWorkflowController:55|**NOT CALLED**|
+|875|**finalizePackage**|POST /packages/{id}/finalize|PackageWorkflowController:81|**NOT CALLED**|
+|881-932|listReviewItems, getReviewPagePreview, confirmReviewItem, checkReviewPage, dismissReviewItem|/review-items/...|FocusedReviewController, ReviewPageCheckController:43|Review, data.ts (13a)|
+|944|getManualFallbackEligibility|GET …/manual-fallback/eligibility|ManualFallbackController:67|CaseDrawer (13a)|
+|948|startManualFallback|POST …/manual-fallback/start|:82|caseActionRunner (13a)|
+|952-1002|getManualFallback, page preview, add/remove region, submit|/packages/{id}/manual-fallback/...|ManualFallbackController:93-147|ManualCase|
+|1011-1029|**createReviewTask, assignReviewTask, startReviewTask, completeReviewTask**|/review-tasks[...]|ReviewController:54-108|**NOT CALLED** ("Legacy review endpoints (not used by the V1 workbench)", `client.ts:1009`)|
+|1036-1050|**confirmFinding, dismissFinding, updateFindingBoundingBox**|/findings/{id}/...|FindingReviewController:47-89|**NOT CALLED**|
+|1063|**downloadRedactedArtifact**|GET /documents/{id}/artifacts/redacted/content|ArtifactDownloadController:18|**NOT CALLED**|
+|1082|listAuditRecords|GET /audit-records|AuditController:93|AuditArea|
+|1097|createComplianceReport|POST /compliance-reports|ComplianceReportController:63|ComplianceReport|
+|1106|listGrantHistory|GET /audit-records/grant-history|GrantHistoryController:57|AuditArea|
+|1114|auditRecordCount|GET /audit-records/count|AuditRecordCountController:38|ComplianceReport|
+|1119|exportAuditRecords|GET /audit-records/export|AuditController:115|AuditArea|
+NOT CALLED evidence: `git grep -lw <name>` finds only `client.ts`, `integration-reference/case-file/src/api/client.ts` (an old copy), backend controllers/tests and `docs/work/0117-report.md:45` (which records these 11 as "nothing has called since before 0117").
+
+### Polling "jobs" in this area (SWR refreshInterval)
+SourceBulk 60 s (`SourceBulk.tsx:13`), CapacitySection 10 s (`:15`), QueueSection 10 s (`:12`), SupportList 15 s (`SupportList.tsx:91`), SupportStatus 30 s (`:25`); badges in the shell use 13a hooks (`data.ts` 4 s/5 s/15 s).
+
+## Settings and switches
+| Name | Stored | Read | Effect | Label |
+|---|---|---|---|---|
+| `VITE_SECURITY_MODE` | build env | `auth.ts:1` | LOCAL (default in dev) vs OIDC | IN USE |
+| `VITE_OIDC_ISSUER/CLIENT_ID/SCOPE/REDIRECT_URI` | build env (`UI/.env.oidc-demo.example`) | `auth.ts:301-311` | OIDC endpoints | IN USE |
+| sessionStorage `securedoc.oidc.*`, `lexavault.oidc.selected-tenant` | browser tab | `auth.ts`, `tenantContext.ts` | session and entity hint | IN USE (DUPLICATE key constant: `auth.ts:7` and `tenantContext.ts:3`) |
+| sessionStorage `lexavault.approval-link` | tab | `approvalLinkStore.ts:4` | held approval token | IN USE |
+| localStorage `lexavault.theme` | browser | `theme.ts:7` | theme | IN USE |
+| Branding `secondaryColor` | DB via BrandingController | `BrandingContext.tsx:45` → `--brand-secondary` → `--purple` (`index.css:99`) | **DOES NOTHING** on Case File screens: `var(--purple)`/`var(--brand-secondary)` used nowhere else (`grep -rn "var(--purple)\|var(--brand-secondary)" UI/src --include=*.css` → only the definition). Hint "Used sparingly on older screens" (`BrandingSection.tsx:112`) is OUT OF DATE (older screens removed, 0117). |
+| Branding `organizationName` | DB | only the BrandingSection preview (`BrandingSection.tsx:127,140`) | **DOES NOTHING** in the shell: `git grep organizationName -- UI/src` finds no reader outside types/BrandingContext fallback/BrandingSection; its hint "Shown in the account menu, above the entity switch" (`BrandingSection.tsx:99`) is OUT OF DATE. |
+| Branding `applicationName/shortName/pageTitle/logos/favicon` | DB | BrandingContext, CaseFileApp:102-118 | IN USE (SignIn/EntityChooser/NoAccess/HelpAlone always say "LexaVault", they load before branding) |
+| Case field `extractable` ("AI fills in") | DB | none acting | DOES NOTHING (see Features) |
+| Case field `notPrintedInDocuments` | DB | backend check before export | IN USE |
+| Policy `secondCheckEnabled` | DB | `PolicyArea.tsx:221` | default off when absent | IN USE |
+| `TIME_SAVED_SETTING_IS_NEW` | code const | `PolicyArea.tsx:493` | "New" pill | OUT OF DATE candidate |
+| Support action `holdDays` | sent in body (`ProblemDetail.tsx:74`) | — | always undefined: `MORE_ACTIONS` has no `holdDays` since task 0115 (`supportRules.ts:487-491`) | DOES NOTHING |
+
+## Database tables used
+None directly: the frontend only calls the REST API. Tables behind the endpoints are mapped by the backend areas.
+
+## Borders
+- **13a (Cases, case panel, New case, Review)**: `UI/src/studio/Desk.tsx`, `CaseDrawer.tsx`, `CaseViewMenu.tsx`, `caseView.ts`, `CaseInstructions.tsx`, `CasePriority.tsx`, `BulkApprove.tsx`, `bulkApproveRules.ts`, `RejectCase.tsx`, `rejectRules.ts`, `caseActionRunner.ts`, `caseRules.ts`, `batchRules.ts`, `FieldCheck.tsx`, `fieldCheckRules.ts`, `Intake.tsx`, `intakeRules.ts`, `UploadCapture.tsx`, `ScanCapture.tsx`, `Review.tsx`, `reviewRules.ts`, `pageImage.tsx`, `WaitingForYou.tsx`, `exportRules.ts`, `data.ts`, `UI/src/api/scanBridgeClient.ts`. Shared pieces I read but 13a uses: `UI/src/components/CaseFieldInput.tsx` (only user: `Intake.tsx:206`), `UI/src/studio/identity.ts` (case-field value rules; users Intake/CaseFieldInput/FieldsArea patterns).
+- I receive from 13a: `CAP`, `ADMIN_CAPS`, `usePackages`, `useExport*` hooks, `errorMessage`, `humanize`, `caseTitle` (`data.ts`), export words (`exportRules.ts`, used by SupportExport, PolicyArea retention, IdentityArea `dayAndTime`), `CONFIRM_COPY` (`caseActionRunner.ts`, used by `ProblemDetail.tsx:67`), `PREVIEW_PIXELS_PER_CSS_PIXEL`, `nextZoom` (`reviewRules.ts`), `PageFailed`, `useObjectUrl` (`pageImage.tsx`) for ManualCase.
+- I hand to 13a: the shell (`CaseFileApp.tsx`), `apiClient`, `failure.tsx`, `atoms.tsx`, `toast`, `words.ts`, `lvCodes`, `help/LvCodeLink`, `admin/shared.tsx` (`when`, `ConfirmDialog`, `Sheet`, `TextField`... used by ApprovalLink, Support, and 13a screens), `useUnsavedWork`, `shortcuts.ts`.
+- Backend: every endpoint above (controllers named). `lvErrorCodes.generated.ts` is written by backend test `LvErrorCodeFrontendFileTest` (header `:1-3`). `policyCapabilities.test.ts` reads `backend/securedoc-api/.../ProductAuthorizationPolicy.java`; `words.test.ts:18` reads `backend/securedoc-domain/.../RedactionCatalog.java`.
+- Detection: sensitive type names and second/final-check words only (`words.ts:122-316`) — see detection map.
+- Old copy: `integration-reference/case-file/` (46 files) is a pre-0117 copy of these screens (`diff` of `client.ts` shows it lacks tenant-revision checks). Not mapped here.
+- CI / scripts: `scripts/ci/check-product-names.sh`, `.github/workflows/ci.yml:88-128,182-188`, `Build-LexaVault-All.ps1` (runs `test:ui-framework`).
+
+## Delete / clean-up candidates
+1. NOT CALLED client methods (11): `extendTechnicalHold` 825, `triggerProcessing` 871, `finalizePackage` 875, `createReviewTask` 1011, `assignReviewTask` 1018, `startReviewTask` 1025, `completeReviewTask` 1029, `confirmFinding` 1036, `dismissFinding` 1043, `updateFindingBoundingBox` 1050, `downloadRedactedArtifact` 1063 (search above; also listed in `docs/work/0117-report.md:45`). Their types `ReviewTaskResult` stay used only by these.
+2. NOT CALLED types: `AccessRequestResult` `types/index.ts:297`, `VaultEntryResult` `:309` (`git grep -lw` → only `types/index.ts`).
+3. NOT CALLED helpers: `canAccessSurface`/`hasCapability` (`uiAuthorization.ts:12-28`, tests only); `getCurrentCapabilities`, `hasCurrentCapability` (`config.ts:15-16`, `git grep -w` → only config.ts and the integration-reference copy); `clearSelectedOidcTenant` (`tenantContext.ts:34`, only its definition); `browserTimeZone` (`complianceRules.ts:82`, only its definition); `DEFAULT_ACTOR_ROLES` only used inside config.ts.
+4. DOES NOTHING: "AI fills in" switch and column (`FieldsArea.tsx:122,215,231`) — remove per owner (V2). Branding `secondaryColor` and `organizationName` fields. `holdDays` in `actOnSupportIncident` body. `--brand-accent` set at runtime to a constant (`BrandingContext.tsx:43-44`) though `tokens.css:4` already has an accent token.
+5. Dead CSS (0117 leftovers): `UI/src/index.css` `.review-queue`, `.review-preview` rules (no `className` uses them; `git grep "review-queue"` hits only SWR keys), `button.small`, `--ui-sidebar-width` overrides, several empty `@media` blocks (`index.css:~205-245`). Unused classes in `admin/admin.css`: `cf-ad-expiry`, `cf-ad-readiness`, `cf-ad-readiness-meta`, `cf-ad-rowbtn`, `cf-ad-stats`, `cf-ad-tally`, `cf-ad-token`; in `studio.css`: `cf-acct-entity`, `cf-acct-plain`, `cf-group-head` (no `.ts/.tsx` contains the name; unsure only if built dynamically — no template building of `cf-ad-` names was seen).
+6. OUT OF DATE comments/text:
+   - `CaseFileApp.tsx:188` "the legacy pages stay for the legacy app (App.tsx)" — App.tsx has no legacy pages since 0117.
+   - `EntitySwitch.tsx:7` "now shown inside the account menu (UI task U002)" — it is in the top bar (`EntityMenu.tsx:9-13`, task 0058).
+   - `client.ts:704-707` (listPackages doc sits above `getCaseView`), `client.ts:1104` (auditRecordCount doc above `listGrantHistory`), `client.ts:597` "Licensing (task 0057): read only" header above Entities.
+   - `words.ts:576-581` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
+   - `types/index.ts:835` "Reports › Daily…" comment above `AutomationPeriod`; `:888` "Task 0067: the workers…" above `BulkSource`.
+   - `FieldsArea.tsx:186` regex `/^Choose exactly one Primary/` never matches (message is "Choose exactly one main ID.", `:54`).
+   - `FieldsArea.tsx:50` "Mirrors BusinessAdminPage's client-side rules" — BusinessAdminPage was removed (0117).
+   - `UI/index.html:6` `<title>SecureDoc Platform</title>` (old product name; runtime overrides it). `UI/README.md` says "Placeholder — not scaffolded yet".
+   - `ProblemDetail.tsx:145` "Retry and keeping the original are for IT Administrators" — keeping longer was removed (task 0115).
+   - `Reports.tsx:459` note "Targets are set in Admin › Redaction & retention › Reporting" — the card is "Report targets".
+   - `HealthArea.tsx:166` "for this tenant", `App.tsx:238` "Unable to enter that tenant" — vocabulary says "entity".
+   - `AuditArea.tsx:190` placeholder "Loan number or case ID" while loan numbers are refused (`auditRules.ts:62-67`), and hard-codes a field name (words.ts rule "never a hard-coded name").
+   - `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW` one-release marker.
+   - `e2e-oidc/adminBusiness.spec.ts:118,135-142` fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" — backend max is 72 h (`TenantLifecyclePolicy.java:26`).
+   - `index.css:139` comment names another company ("…-inspired visual restraint") — PUBLIC REPOSITORY RULE.
+7. DUPLICATE helpers: `humanize` (`admin/shared.tsx:304`) vs `data.ts` `humanize` vs `words.ts` `sentenceCase`; relative time `integrationRules.ts:32 ago` vs `supportRules.ts:161 lastSeen` vs `data.ts relativeTime`; `everyText` in `integrationRules.ts:43` and `dailyRules.ts:78` (different outputs); `durationText` in `adminRules.ts:42` (units) and `platformRules.ts:49` (seconds), same name; `isRecord` in `automationRules.ts:9` and `failure.tsx:41`; month-name arrays in `licensingRules.ts`, `complianceRules.ts`, `reportRules.ts`; `STAGE_NAMES` means worker steps in `platformRules.ts:30` and case stages in `words.ts:57`; role names `ROLE_OPTIONS` vs `ROLE_WORDS`; `getOperationalReports` accepts an old `{source,outcome}` shape (`client.ts:316`) no caller sends.
+
+## Suspect bugs, gaps and risks
+- **S1 (D4) Unsaved Admin edits are thrown away without warning, also by re-renders.** `SettingsCard` replaces the draft whenever `value` is a new object (`shared.tsx:60-63`). `LifecycleCard` passes a new object literal on every render (`PolicyArea.tsx:368`), `ReportingCard` too (`PolicyArea.tsx:511`). So any re-render of PolicyArea (saving another card → `mutate` at `:574`; the shell re-rendering Admin when its 4 s packages poll or other badge data change for a person who also has case/support capabilities, `CaseFileApp.tsx:75-88` → route element `:179`) wipes typed changes in those two cards. In FieldsArea, saving "Columns on Cases" returns a new configuration, so `editable` (`FieldsArea.tsx:272`) is recomputed and the Case fields draft is reset. There is also no warning on leaving the tab/route or closing the browser: `git grep -n "beforeunload\|useBlocker" UI/src` → nothing; `useUnsavedWork` is only read by the entity switch (`EntitySwitch.tsx:89`). Sheets close on Esc/Close/Cancel with no "discard changes?" (`shared.tsx:190-224`, `FieldsArea.tsx:98`, `IntegrationsArea.tsx:619-624`).
+- **S2 (D2) "Apply" looks like saving.** After Apply/"Add to list" the sheet closes (`FieldsArea.tsx:179-190`); the only signal is the "Unsaved" tag (`shared.tsx:84`) and the sheet's description. With S1 this is how case-field changes get lost.
+- **S3 Rules-of-Hooks break in the trend chart.** `Trend` returns early `if (!points.length) return null;` (`Reports.tsx:340`) before calling `useEntityZoneSet()` (`Reports.tsx:346`). When a refresh changes the trend from empty to non-empty (or back) React throws ("Rendered more hooks…"); the card's ErrorBoundary then shows the error card. No test covers an empty→filled trend.
+- **S4 Sign-in admin hides load errors.** `IdentityArea.tsx:22` ignores `error` from `useSWR`; a failed `GET /admin/enterprise-identity` shows an empty card with no message or retry.
+- **S5 Branding changes do not show until reload.** `BrandingSection` never calls `useBranding().refreshBranding` (`git grep refreshBranding` → only BrandingContext). Admin saves, but the top bar keeps the old name/logo.
+- **S6 Direct `fetch` calls bypass the client's safety steps** (`client.ts:455,839,887,956,1063,1119`): no 401 → session-expired handling and no tenant-revision check. Mitigated because the workspace unmounts on a switch, but an expired session during an audit export or page preview shows a plain error instead of the sign-in prompt. `uploadDocument` errors lack `httpStatus` (`client.ts:852-859`).
+- **S7 Redacted-copy keep time is capped only by the server's number.** UI max for "Keep redacted copies" is `lc.maximumRedactedCacheHours` (`PolicyArea.tsx:383`) with no 168 h client cap (originals have `?? KEEP_AT_MOST_HOURS`, `:360`). Today the backend sends 72 (`TenantLifecyclePolicy.java:26`), so it holds; the e2e fixture with 720 shows the UI would accept 30 days if a server said so. [TO BUILD: owner Q17 — redacted copies may be kept up to 7 days, so the server number rises to 168 h and a 168 h client cap is needed]
+- **S8 Audit trail shows only 50 rows**, says "export to get up to 5,000" (`AuditArea.tsx:156-158`); no paging. Gap, not a bug.
+- **S9 Tokens in sessionStorage** (`auth.ts:224-236`): readable by any script in the page (XSS impact). Standard SPA trade-off; worth stating. The refresh token is kept the same way.
+- **S10 `signInStep`/draft check allows `http://`** (`signInRules.ts:18` regex `^https?:`) while its message says "starting with https://". Server decides; unsure whether http issuers are refused there.
+- **S11 Other companies' names in screen code not caught by the guard**: mail account option "Microsoft 365 … Exchange" (`NotificationsArea.tsx:85`, `helpTexts.ts:124`, test `notificationRules.test.ts:7`), product names in `platformRules.ts:102-112` (PostgreSQL, Tesseract, Ollama, OpenAI-compatible, vLLM), `index.css:139` comment. Product-name guard pattern finds 0 hits in `UI/src` (`grep -E "$(head -1 scripts/ci/product-names.txt)"`). Unsure whether integration-target names are allowed under the PUBLIC REPOSITORY RULE; owner to decide. Decided: other companies' names are removed; outside tools are named only where a customer chooses them in settings, elsewhere generic words (owner, 29 Nov). [TO BUILD: owner Q4]
+- **S12 Licensing "Test environment" notice** says copies are marked "TEST – NOT FOR PRODUCTION USE" (`LicensingArea.tsx:40`). Owner decision says "no test mode in the product" (stated for the contract-number check). This is a licence kind, so probably fine; flagged as unsure.
+- **S13 ManualCase reloads the big page image after every mark** because the cache key includes `detail.regions.length` (`ManualCase.tsx:184`, `:230`). Performance only. ManualCase also does not register its drawn box as unsaved work.
+- **S14 Diagnostic bundle button needs TENANT_AUTH_MANAGE** (`SupportStatus.tsx:63`) while the comment says "for the IT Admin"; consistent only if IT Admin is the only role with that capability (unsure; see `ProductAuthorizationPolicy.java`).
+- **S15 `CommandPalette` loads the whole package list on open** (`CommandPalette.tsx:24`, `usePackages` → up to 5,000 cases) — fine for size limits stated in `client.ts:704-707`.
+
+## Tests
+Unit (node --test, `npm run test:vocabulary`/`test:auth`/`test:ui-framework`):
+- `UI/src/security/uiAuthorization.test.ts` — role list equals backend roles; each role's surfaces (on a function screens don't use).
+- `UI/src/security/policyCapabilities.test.ts` — e2e capability copy equals `ProductAuthorizationPolicy.java`.
+- `UI/src/security/uiFrameworkContract.test.ts` — CSS colour/breakpoint/token-order rules, script copies, build wiring.
+- `UI/src/security/e2ePorts.test.ts` — port shift and per-suite ports.
+- `words.test.ts` (vocabulary, titles, levels, LV words), `lvCodes.test.ts`, `help/guideRules.test.ts`, `userName.test.ts`, `entityZone.test.ts`.
+- Admin: `adminRules.test.ts` (6), `auditRules.test.ts` (19), `destinationRules.test.ts` (5), `entityRules.test.ts` (3), `integrationRules.test.ts` (15), `licensingRules.test.ts` (4), `notificationRules.test.ts` (6), `platformRules.test.ts` (13), `policyRules.test.ts` (18), `signInRules.test.ts` (2).
+- Reports: `reportRules.test.ts` (6), `timeSavedRules.test.ts` (8), `dailyRules.test.ts` (8, incl. product-names wording), `automationRules.test.ts` (4).
+- Support: `statusRules.test.ts` (2), `supportRules.test.ts` (9). Compliance: `complianceRules.test.ts` (14).
+Playwright (mocked API) `e2e-oidc/`: `adminAudit` (5), `adminBusiness` (9), `adminEntities` (8), `adminIntegrations` (11), `adminPlatform` (4), `adminSafePolicy` (19), `adminSignIn` (6), `caseFields` (5, Admin part), `complianceReport` (9), `entitySwitch` (12), `errorCodes` (7), `errorStates` (6), `idpErrorConsole` (3), `notifications` (9), `reportTabs` (9), `reports` (18), `signinRace` (4), `support` (6). Accessibility `e2e-a11y/`: `screens.spec.ts` (sign-in, chooser, no access, account menu, palette, Reports, Continue manually…), `keyboard*.spec.ts`, `shortcuts.spec.ts`, `helpTip.spec.ts`, `guides0095.spec.ts`, `reflow.spec.ts`, `states0089*.ts`, `proof*.spec.ts`. Tablet: `e2e-tablet/tablet.spec.ts`.
+Important behaviour with **no test found**: SettingsCard draft reset on re-render / cross-card save (S1); leaving Admin with unsaved changes; trend chart empty→filled (S3); IdentityArea load error (S4); branding refresh after save (S5); token refresh timing (`auth.ts:157-222`) as a unit; `identifierIssue` as a unit; theme preference as a unit; Licensing and Source priority/Bulk on screen (e2e).
+
+## Files read (main files, with line counts)
+Line-by-line: `UI/src/main.tsx` (25), `App.tsx` (289), `api/auth.ts` (358), `api/client.ts` (1131), `api/config.ts` (48), `api/pendingWork.ts` (30), `api/tenantContext.ts` (38), `branding/BrandingContext.tsx` (60), `components/CaseFieldInput.tsx` (90), `fonts.ts` (11), `security/uiAuthorization.ts` (28), `types/index.ts` (1299), `studio/CaseFileApp.tsx` (216), `AccountMenu.tsx` (205), `CommandPalette.tsx` (130), `EntityChooser.tsx` (40), `EntityMenu.tsx` (130), `EntitySwitch.tsx` (96), `EntityZoneContext.ts` (15), `entityZone.ts` (63), `NoAccess.tsx` (45), `SignIn.tsx` (41), `theme.ts` (90), `toast.tsx` (34), `userName.ts` (20), `shortcuts.ts` (11), `arrowKeys.ts` (19), `atoms.tsx` (46), `failure.tsx` (170), `unsavedWork.ts` (10), `identity.ts` (145), `lvCodes.ts` (80), `words.ts` (720), `ApprovalLink.tsx` (95), `approvalLinkStore.ts` (30), `help/ErrorCodes.tsx` (94), `help/HelpAlone.tsx` (35), `help/LvCodeLink.tsx` (19), `help/guideRules.ts` (64), `help/help.css` (27), `admin/Admin.tsx` (78), `AuditArea.tsx` (362), `BrandingSection.tsx` (231), `CapacitySection.tsx` (105), `DestinationFields.tsx` (58), `EntitiesArea.tsx` (140), `FieldsArea.tsx` (323), `HealthArea.tsx` (188), `HelpTip.tsx` (55), `IdentityArea.tsx` (198), `IntegrationsArea.tsx` (759), `LicensingArea.tsx` (87), `NotificationsArea.tsx` (230), `PolicyArea.tsx` (628), `QueueSection.tsx` (51), `RoutingRules.tsx` (162), `SourceBulk.tsx` (59), `StorageSection.tsx` (285), `TelemetrySection.tsx` (58), `adminRules.ts` (140), `auditRules.ts` (406), `destinationRules.ts` (75), `entityRules.ts` (48), `helpTexts.ts` (136), `integrationRules.ts` (289), `licensingRules.ts` (90), `notificationRules.ts` (99), `platformRules.ts` (287), `policyRules.ts` (280), `shared.tsx` (310), `signInRules.ts` (30), `compliance/ComplianceReport.tsx` (220), `complianceRules.ts` (204), `reports/AutomationCard.tsx` (40), `DailyTab.tsx` (171), `Reports.tsx` (595), `automationRules.ts` (33), `dailyRules.ts` (121), `reportRules.ts` (60), `timeSavedRules.ts` (123), `support/ManualCase.tsx` (339), `ProblemDetail.tsx` (178), `SupportExport.tsx` (200), `SupportList.tsx` (228), `SupportStatus.tsx` (110), `statusRules.ts` (46), `supportRules.ts` (508), `UI/vite.config.ts` (18), `UI/vite.export-e2e.config.ts` (20), `UI/package.json` (36), `UI/index.html` (12), `UI/tsconfig.json` (30), `UI/README.md` (19), `UI/.env.oidc-demo.example` (5), `scripts/ci/check-product-names.sh` (50), `UI/src/index.css` (251).
+Read in part: `UI/src/studio/lvErrorCodes.generated.ts` (402; generated registry — structure, header and exports read, 165 entries counted, not every entry), `UI/src/studio/data.ts` (376; lines 1-120 and 195-240 for CAP/ADMIN_CAPS and hooks — owned by 13a).
+Scanned for unused selectors only (not read line by line): `UI/src/studio/studio.css` (1053), `admin/admin.css` (574), `reports/reports.css` (188), `support/support.css` (181), `compliance/compliance.css` (69), `UI/src/tokens.css` (207).
+Test files: titles read for every test file listed under Tests; `uiAuthorization.test.ts`, `policyCapabilities.test.ts`, `uiFrameworkContract.test.ts`, `e2ePorts.test.ts` read in full.
