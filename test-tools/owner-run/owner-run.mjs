@@ -468,7 +468,11 @@ async function score(run, drops, label) {
     filesNotDelivered: scored.files.filter((f) => !f.delivered).length,
   };
   scored.totals.automaticPercent = cases.length ? Math.round((100 * scored.totals.automatic) / cases.length) : 0;
-  scored.totals.casesToReview = cases.filter((c) => c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD').length;
+  // A case still in Review counts whatever holds it (a finding, a page to check, the case field check, or nothing the
+  // Review queue shows: that is listed too, as it is the case a person can't see why it waits).
+  const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
+  scored.totals.casesToReview = cases.filter(inReview).length;
+  scored.reviewWithoutReason = cases.filter((c) => inReview(c) && c.findings.toPerson === 0 && c.fieldCheck?.state !== 'HELD').map((c) => c.name);
   if (documents) {
     Object.assign(scored, controlsAndConsistency(cases, documents));
     scored.totals.controlsFlagged = scored.controls.reduce((n, c) => n + c.flagged.length, 0);
@@ -556,8 +560,9 @@ function markdown(s, before) {
     `| Folder drops | ${t.drops}: ${t.accepted} taken, ${t.refused} refused, ${t.waiting} waiting |`,
     `| Files not delivered (yet) | ${t.filesNotDelivered} |`];
   if (s.controls) {
-    lines.push(`| Cases to Review (a finding or a case field check waits for a person) | ${t.casesToReview} of ${t.accepted} |`,
-      `| Controls flagged (should be 0) | ${t.controlsFlagged} |`, '',
+    lines.push(`| Cases to Review (in Review before anyone touched them: a finding, a page to check, the case field check, or other) | ${t.casesToReview} of ${t.accepted} |`,
+      `| Controls flagged (should be 0) | ${t.controlsFlagged} |`,
+      `| In Review with nothing in the Review queue (should be 0) | ${s.reviewWithoutReason?.length ?? 0}${s.reviewWithoutReason?.length ? `: ${s.reviewWithoutReason.join(', ')}` : ''} |`, '',
       `Target (round 5): 0 leaks, at most 2 of ${t.accepted} cases to Review. Here: ${t.leaks} leaks, ${t.casesToReview} to Review${t.leaks === 0 && t.casesToReview <= 2 ? ' (met)' : ' (not met)'}.`);
   }
   if (before) {
@@ -823,8 +828,29 @@ async function after(scoreIt) {
   }
 }
 
+/**
+ * Task 0133: --rewrite <run folder> writes a round's scorecards again from its saved score-*.json (no app, no database),
+ * with this version's totals. Used when a scorecard rule is corrected after a round.
+ */
+function rewrite(run) {
+  let before = null;
+  for (const label of ['before-review', 'as-proposed', 'after-review']) {
+    const file = join(run, `score-${label}.json`);
+    if (!existsSync(file)) continue;
+    const s = JSON.parse(readFileSync(file, 'utf8'));
+    const cases = s.drops.filter((d) => d.packageId);
+    const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
+    s.totals.casesToReview = cases.filter(inReview).length;
+    s.reviewWithoutReason = cases.filter((c) => inReview(c) && c.findings.toPerson === 0 && c.fieldCheck?.state !== 'HELD').map((c) => c.name);
+    write(s, label === 'before-review' ? null : before);
+    if (label === 'before-review') before = s;
+  }
+  if (!before) throw new Error(`no score-before-review.json in ${run}`);
+}
+
 try {
-  if (mode === 'round' || mode === 'review') await round();
+  if (args.includes('--rewrite')) rewrite(resolve(option('--rewrite', '')));
+  else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
 } catch (e) {
   console.error(`STOPPED: ${e.message}`);
