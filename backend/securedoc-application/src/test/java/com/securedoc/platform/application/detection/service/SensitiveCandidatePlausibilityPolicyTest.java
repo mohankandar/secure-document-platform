@@ -141,7 +141,7 @@ class SensitiveCandidatePlausibilityPolicyTest {
     }
 
     @Test
-    void rejectsBusinessIdentifierThatOnlyLooksLikePan() {
+    void sendsBusinessIdentifierThatOnlyLooksLikePanToAPerson() {
         var result = evaluate(EntityType.CREDIT_CARD_NUMBER, "4111111111111111",
                 "Contract Number: 4111111111111111", ValidationOutcome.SUPPORTS);
 

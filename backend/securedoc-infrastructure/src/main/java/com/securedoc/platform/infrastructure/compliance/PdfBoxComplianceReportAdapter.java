@@ -30,7 +30,7 @@ import java.util.Map;
 
 /**
  * Lays out the compliance report with PDFBox on US Letter (task 0017 B3), following the design canvas: a cover, the
- * four sections, and in the full edition the appendix. IBM Plex Sans and Mono are embedded (subset) from
+ * five sections, and in the full edition the appendix. IBM Plex Sans and Mono are embedded (subset) from
  * {@code /fonts/ibm-plex/} on the classpath; nothing is loaded from the internet. The document is built in memory
  * (with a temp-file-only stream cache for large appendices) and returned as bytes; it is never stored.
  *

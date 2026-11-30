@@ -36,13 +36,13 @@ Commit `336cdc2`. All paths are relative to `/tmp/sdp`. Short names used below:
 The live product path is staged only. `TPPS` no longer calls detection itself (search `git grep -n "detect" TPPS`: only `hasDetectedFindings`). `SPS.execute` → `plan` (`SPS:238-240`, task 0121).
 
 1. **Case start**: `SPS.start` queues one TEXT job per document (`SPS:281-291`). Big documents get one job per page batch (`SPS:318-327`, task 0049).
-2. **TEXT job** (`SPS:614-629`): reads the text (`startAndRead`, `SPS:682-701`). Then `queueFind` (`SPS:330-346`):
+2. **TEXT job** (`SPS:610-625`): reads the text (`startAndRead`, `SPS:678-697`). Then `queueFind` (`SPS:330-346`):
    - asks `detectSensitiveData.pagesForVision` (`SDDS:267-272`). This returns nothing when vision is off for the entity (`policy.vision().enabled()`).
    - queues the FIND job(s). If any page needs vision, the search becomes a single batch (`SPS:336-339`) so that text and vision results are gathered together.
    - queues one VISION job per routed page (`SPS:341-345`).
-3. **FIND job** (`SPS:704-717`): for a whole document it calls `SDDS.execute` → `doDetection` (`SDDS:219-231`, `365-382`). For a batch it calls `SDDS.detectBatch` (`SDDS:238-259`), which saves candidates to a FINDINGS_BATCH file and decides nothing. Before a batch, `prepareFind` → `SDDS.prepareBatch` builds the document's known-names context outside the transaction (`SPS:524-538`, `SDDS:212-216`, task 0065).
-4. **VISION job** (`SPS:720-730`): the page is read before the transaction starts (`SPS:544-560`). `SDDS.saveVisionPage` saves a VISION_PAGE file (`SDDS:281-287`).
-5. **Gathering**: the last FIND or VISION job of the document (`lastOfItsStage` under the case-gate lock, `SPS:659-674`) calls `SDDS.completeFromBatches` (`SPS:732-737`, `SDDS:295-341`). That method:
+3. **FIND job** (`SPS:700-713`): for a whole document it calls `SDDS.execute` → `doDetection` (`SDDS:219-231`, `365-382`). For a batch it calls `SDDS.detectBatch` (`SDDS:238-259`), which saves candidates to a FINDINGS_BATCH file and decides nothing. Before a batch, `prepareFind` → `SDDS.prepareBatch` builds the document's known-names context outside the transaction (`SPS:520-534`, `SDDS:212-216`, task 0065).
+4. **VISION job** (`SPS:716-726`): the page is read before the transaction starts (`SPS:540-556`). `SDDS.saveVisionPage` saves a VISION_PAGE file (`SDDS:281-287`).
+5. **Gathering**: the last FIND or VISION job of the document (`lastOfItsStage` under the case-gate lock, `SPS:655-670`) calls `SDDS.completeFromBatches` (`SPS:728-733`, `SDDS:295-341`). That method:
    - checks that every page is covered (`SDDS:343-350`).
    - loads the batch files and the vision files (`SDDS:304-313`).
    - compares the policy stamp. If the stamp changed (enabled kinds, maskSsnLastFour, or the context setting; `SDDS:358-366`), it searches the whole document again (`SDDS:316-320`).
@@ -68,26 +68,26 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
    - the style is set. Anything the vision path touched is REMOVE_FULLY (`SDDS:715-717`, task 0064).
    - **auto-confirm test** (`SDDS:718-725`).
    - everything is saved (`SDDS:727-729`). The document moves to REDACTING whatever the result (`SDDS:741-742`). Events and an audit record are written (`SDDS:758-780`).
-9. **Case gate** (`SPS:826-901`). After every job, if no document is still UPLOADED, EXTRACTING or DETECTING:
-   - if any finding is DETECTED (`TPPS:164-168`, `SPS:864-865`), REDACT is first run on every document (a trial run for documents with open items, task 0119, `SPS:913-931`, `740-747`). Then `completeStagedPackageIfReady` moves the case PROCESSING → PENDING_REVIEW (`TPPS:203-213`).
-   - otherwise each REDACTING document gets its REDACT job (`SPS:875-896`).
-10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:921,929,936`, used in `src/studio/Review.tsx`).
+9. **Case gate** (`SPS:822-897`). After every job, if no document is still UPLOADED, EXTRACTING or DETECTING:
+   - if any finding is DETECTED (`TPPS:164-168`, `SPS:860-861`), REDACT is first run on every document (a trial run for documents with open items, task 0119, `SPS:909-927`, `740-747`). Then `completeStagedPackageIfReady` moves the case PROCESSING → PENDING_REVIEW (`TPPS:203-213`).
+   - otherwise each REDACTING document gets its REDACT job (`SPS:871-892`).
+10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:914,929,936`, used in `src/studio/Review.tsx`).
     - Confirm needs a box (`FocRS:210-213`).
     - An UNREAD_PAGE can only be decided by "page checked" (`FocRS:198-201`, `245-283`, via `ReviewPageCheckController:156-177`). Each box drawn becomes a CONFIRMED finding (confidence 1.0). The page item is DISMISSED.
     - When nothing is left DETECTED, the case resumes (`FocRS:289-`). Then `SPS.continueAfterReview` queues REDACT (`SPS:373-392`).
-11. **REDACTED**: `DocumentRedactionService.java:525-527` calls `finding.markRedacted` on every CONFIRMED finding after the redacted file is stored.
+11. **REDACTED**: `DocumentRedactionService.java:528-530` calls `finding.markRedacted` on every CONFIRMED finding after the redacted file is stored.
 
 Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 'backend/*/src/main/*'`):
 - DETECTED is set when a finding is created (`Finding:57`).
 - CONFIRMED is set automatically at `SDDS:724`, or by a person at `FocRS:213`, `FocRS:277` (drawn box), `FRS:65` and `ManualFallbackService.java:209`.
 - DISMISSED is set at `FocRS:214` and `FocRS:282`, and by `FRS:84`.
-- REDACTED is set at `DocumentRedactionService.java:526`.
+- REDACTED is set at `DocumentRedactionService.java:529`.
 - OVERRIDDEN is set only by `ManualFallbackService.java:236`.
 
 ### Rules and decisions
 
 - **Auto-confirm (the 0.80 comparison).** A finding is redacted with no person only when all of these hold: review mode is UNCERTAIN_ONLY, the kind is not always-reviewed, score ≥ the entity's `autoRedactThreshold`, and there is a box. Code: `SDDS:718-725` (the compare is `finding.confidence().value() >= tenantPolicy.autoRedactThreshold()` at `SDDS:722`). The default 0.80 comes from `TRP:141`. Admins may set 0.50-0.99 (`BusinessAdminConfigurationService.java:49-50,254`). Presets: Balanced 0.80, Light 0.70 (`PolicyPreset.java:24-25`). Label: IN USE (every FIND). Test: `LabelFreeDetectionHardSetTest.everyFindingIsAboveOrBelowTheThresholdAsItsStatusSays`; `OptInPatternKindsDetectionTest.switchedOnFindingsHaveBoxesAndFollowTheConfidenceRule` and `.reviewEverythingModeSendsTheNewKindsToAPersonToo`.
-- **Placement does not decide routing.** The placement "reason" (`forPerson(... reason)`, `FPl:354-356`) is recorded only. The decision above never reads `placement()`. Search: `git grep -n "placement()" -- 'backend/*/src/main/*'` finds only merges, persistence, and `DocumentRedactionService.java:193,828` (`placedBy`). So "goes to a person" in placement comments is true only because of score or missing box. Label: DOES NOTHING for routing (kept for queries). See Suspect S1.
+- **Placement does not decide routing.** The placement "reason" (`forPerson(... reason)`, `FPl:354-356`) is recorded only. The decision above never reads `placement()`. Search: `git grep -n "placement()" -- 'backend/*/src/main/*'` finds only merges, persistence, and `DocumentRedactionService.java:196,828` (`placedBy`). So "goes to a person" in placement comments is true only because of score or missing box. Label: DOES NOTHING for routing (kept for queries). See Suspect S1.
 - **Always reviewed kinds (names).** Kinds with `DetectionMethod.AI` are never auto-confirmed (`SDDS:721`, `RedactionCatalog.java:69,97-99`). Task 0072. Label: IN USE. Test: `OptInPatternKindsDetectionTest.aNameIsFoundInEveryPlaceAndAlwaysGoesToAPerson`.
 - **AI is a second reader for every enabled kind.** The AI is asked for the enabled kinds that are in `askedOfAi` (`SDDS:534-540`). Task 0103 (replaces 0043). Label: IN USE. Test: no direct unit test found.
 - **Agreement merge, text readers (AI + rules + OCR guard).** Same page, same kind, overlapping character range: one finding. The span is the union. The score is the higher one, +0.05 if the detector names differ. The name becomes "a+b", version "merged-v1" (`SDDS:1069-1109`, `1053-1070`). Label: IN USE. Test: no unit test of `mergeEvidence` found (search `git grep -n "merged-v1\|AGREEMENT" -- 'backend/*/src/test/*'`: none). Covered indirectly by `LabelFreeDetectionHardSetTest`.
@@ -113,8 +113,8 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 - **Policy change between batches.** The whole document is searched again under one policy (`SDDS:316-320`). Label: IN USE. Test: `PageBatchesEqualWholeDocumentTest.aPolicyChangedBetweenTheBatchesDecidesForTheWholeDocument`, `VisionDetectionTest.aPolicyChangedMeanwhileAsksTheModelNothingAgain`.
 - **Every finding has a placement.** The fallback is built from origin and box (`FP:312-325`, `SDDS:711-712`). Task 0105. Label: IN USE. Test: `PageBatchPlacement0105Test`, `FindingPlacement0105Test`.
 - **OCR unsure field placement.** The value's own words, else the field area right of or below the label (max 45% of the page wide, 1.8× the label height), else no place (`FP:266-309`). Task 0105 steps 2b-2d. Label: IN USE. Test: `FindingPlacementSteps0105Test.anUnsureOcrFieldIsPlacedAtItsValueElseBesideItsLabelElseNotAtAll`, `.theFieldAreaIsRightOfTheLabelOrBelowItAtTheRightEdge`.
-- **Case goes to Review if any finding is DETECTED.** `TPPS:164-168,203-213`, `SPS:864-872`. Before that, every document's REDACT run happens once so final-check items join the same review (`SPS:907-931`, task 0119). Label: IN USE. Test: `StagedPipelinePostgresTest.aFindingForAPersonSendsTheCaseToReviewAndTheReviewersContinueQueuesRedact`, `.aSecondCheckThatFindsSomethingSendsTheCaseToReviewAndRedactsAgainAfterIt`.
-- **Vision jobs and the text search are gathered together.** The last FIND or VISION job gathers (`SPS:671-674,732-737`). Task 0064. Label: IN USE. Test: `StagedPipelinePostgresTest.routedPagesAreTheirOwnJobsAndTheLastSearchOrVisionJobGathersTheDocument`, `VisionDetectionTest.jobsAndTheWholeDocumentGiveTheSameFindingsAndEveryFindingSaysWhereItCameFrom`.
+- **Case goes to Review if any finding is DETECTED.** `TPPS:164-168,203-213`, `SPS:860-868`. Before that, every document's REDACT run happens once so final-check items join the same review (`SPS:903-927`, task 0119). Label: IN USE. Test: `StagedPipelinePostgresTest.aFindingForAPersonSendsTheCaseToReviewAndTheReviewersContinueQueuesRedact`, `.aSecondCheckThatFindsSomethingSendsTheCaseToReviewAndRedactsAgainAfterIt`.
+- **Vision jobs and the text search are gathered together.** The last FIND or VISION job gathers (`SPS:667-670,732-737`). Task 0064. Label: IN USE. Test: `StagedPipelinePostgresTest.routedPagesAreTheirOwnJobsAndTheLastSearchOrVisionJobGathersTheDocument`, `VisionDetectionTest.jobsAndTheWholeDocumentGiveTheSameFindingsAndEveryFindingSaysWhereItCameFrom`.
 - **Review: confirm needs a box; UNREAD_PAGE only via page check.** `FocRS:198-213,248-286`. Task 0074 / 0105. Label: IN USE. Test: `ReviewPageCheckTest` (case goes on only when both pages are checked; audited; no way around the confirmation; only an UNREAD_PAGE and only while the case waits; a second checker is refused), `UnplacedFindingHoldsTheCaseTest` (redact without a place is refused; a person's place lets the case go on).
 
 ### Settings and switches read here
@@ -130,7 +130,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | `vision().ocrThreshold` (default 0.85) | `VisionSettings.java:13` | `SDDS:483` (routing pages that have no stored route) | which pages go to vision | IN USE |
 | `documentContext` + PERSON_NAME enabled | `TRP` | `DocumentContext.java:70-72` via `SDDS:215,247,383` | known-names pass | IN USE (other area) |
 | Page batch size/overlap (default 20/2) and several pages per AI request | `PageBatchSettings.java:13` | `SPS:150-165,324,333` | batch jobs; overlap set to 0 with one page per request | IN USE |
-| `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java:10` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` |
+| `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` | **Removed in 0143.**
 | `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:321-322` | `Cfg:1770` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
 | `secondCheck` | `TRP` | not read in detection (only admin, compliance and history) | n/a here | not in this area |
 
@@ -144,34 +144,34 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
   2. DOB scored 0.00-0.45: on an OCR page the score is the lower of the reader's score and the average OCR word confidence (`SDDS:1198-1212`, `FLM:85-99`). Poor OCR on the card's DOB pulls it below 0.80, down to 0.
   3. Vision bank/routing numbers on a licence: accepted as findings without a document-type or label check (`VF:92-102`). At 0.75 they go to Review.
   4. "Member Number 34393009454" as a bank account at 0.70: the value comes from the rules/OCR reader (other area). Orchestration never removes the case's own field values. `loadDetecting` reads the package only for its status (`SDDS:510-515`). No case-field or identifier data reaches `findOnPages` (search: `git grep -n -i "casefield\|identifier" -- backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection` finds only plausibility-policy SSN labels). Owner point 6 is not done.
-  5. UNREAD_PAGE `final-check` comes from `FinalPatternCheck.java:48` during the REDACT trial run (`SPS:744`). It is not in this area.
+  5. UNREAD_PAGE `final-check` comes from `FinalPatternCheck.java:48` during the REDACT trial run (`SPS:740`). It is not in this area.
 - **D11** (co-purchaser SSN/DOB in a table row found only by vision at 0.75). OCR text missed it, so there is no text candidate to merge with. The vision candidate stays alone at the fixed 0.75 (`VF:41`), below 0.80, so it goes to Review. Nothing in this area lifts a vision-only finding: no row label, no OCR text check. Owner point 7 is not done here.
 - **D12** (Indiana licence rejected by `OptInPatternDetector.plausibleLicense`): not in this area.
 - **Typed values auto-redacted (works)**: AI+rules agreement gives max+0.05 (`SDDS:1092-1096`). The PDF text has a box (`SDDS:1189-1194`). Score ≥ 0.80 → CONFIRMED (`SDDS:720-725`).
 
 ### Delete / clean-up candidates
 
-- **`ProcessingPolicyDefaults`**: NOT CALLED. `git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` (whole repo) finds only `ProcessingPolicyDefaults.java` itself. DUPLICATE of the 0.80 at `TRP:141` (also `TRP:149`).
+- **`ProcessingPolicyDefaults`**: NOT CALLED. `git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` (whole repo) finds only `ProcessingPolicyDefaults.java` itself. DUPLICATE of the 0.80 at `TRP:141` (also `TRP:149`). **Removed in 0143.**
 - **`ProcessingWorkCoordinator` (+ `ProcessingWorker`)**: NOT CALLED in practice.
   - The worker bean needs `securedoc.worker.enabled=true` (`Cfg:1769-1775`). It is `false` in `application.yml:321-322`, and no other config sets it (`git grep -n "securedoc.worker.enabled"` finds only `Cfg:1770`).
   - `pollAndProcess` has no caller (`git grep -n "pollAndProcess"` finds only `ProcessingWorker.java:28,51` and `docs/work/0022-failure-inventory.md:501`, which calls it a "dead path").
   - No tests (search `git grep -l "ProcessingWorkCoordinator\|ProcessingWorker" -- '*Test*.java'`: none).
   - It is also OUT OF DATE: it calls `execute` inline and redacts only on `requiresRedaction` (`PWC:119-138`), which bypasses the staged gate and the task-0119 review stop.
-- **`DetectSensitiveDataResult.requiresRedaction` / `overallDecision` / `findingsByType`**: DOES NOTHING in the live flow. `SPS:708` drops the return value. The only reader is `PWC:123-130` (dead). Search: `git grep -n "DetectSensitiveDataResult\|overallDecision()\|requiresRedaction()" -- 'backend/*/src/main/*'`.
+- **`DetectSensitiveDataResult.requiresRedaction` / `overallDecision` / `findingsByType`**: DOES NOTHING in the live flow. `SPS:704` drops the return value. The only reader is `PWC:123-130` (dead). Search: `git grep -n "DetectSensitiveDataResult\|overallDecision()\|requiresRedaction()" -- 'backend/*/src/main/*'`.
 - **`FindingReviewService` + `FindingReviewController` (`/api/v1/findings/{id}/confirm|dismiss|bounding-box`)**:
-  - Reachable by API, but no UI screen calls them. `client.ts:1036-1060` defines `confirmFinding`, `dismissFinding` and `updateFindingBoundingBox`, but no file in `frontend/securedoc-ui/src` other than `client.ts` uses them (`grep -rn "confirmFinding\|dismissFinding\|updateFindingBoundingBox" src`). No scripts or test-tools call them.
+  - Reachable by API, but no UI screen calls them. `client.ts` defines `confirmFinding`, `dismissFinding` and `updateFindingBoundingBox`, but no file in `frontend/securedoc-ui/src` other than `client.ts` uses them (`grep -rn "confirmFinding\|dismissFinding\|updateFindingBoundingBox" src`). No scripts or test-tools call them. The three client methods were removed in 0143; the endpoints stay.
   - Tests: only `AuthorizationEndpointContractTest:25-27` (capability annotations).
   - DUPLICATE of `FocRS.execute` (`FocRS:180-236`), which the UI uses. It is weaker than that one; see S2.
-- **`FindingReviewCommand`**: NOT CALLED. `git grep -n "\bFindingReviewCommand\b"` finds only its own file.
+- **`FindingReviewCommand`**: NOT CALLED. `git grep -n "\bFindingReviewCommand\b"` finds only its own file. **Removed in 0143.**
 - **`Finding.updateLocation` (`Finding:220-224`), `Finding.isActionable` (`Finding:276-278`), `EvidenceRecord.hasReason`**: NOT CALLED in main or test (`git grep -n "\.updateLocation(\|\.isActionable(\|\.hasReason("`: no hits outside the domain files).
 - **`FindingPlacement.How.GENEROUS_COVER` (`FPl:52`)**: DOES NOTHING. Nothing produces it. `git grep -n "GENEROUS_COVER"` finds only the enum and the column comment in `090-schema-comments.xml:157`.
 - **The `SDDS` constructors without checksum/vision (`SDDS:127-161`) and the `vision == null` branches (`SDDS:384-385, 1237-1241`)**: production always wires both (`Cfg:992-1002`). These are test-only paths (unsure whether any test still uses them; `git grep "new SensitiveDataDetectionService"` in main finds only `Cfg:992`).
-- **Class comment "Deterministic recognizers run in parallel" (`SDDS:82`)**: OUT OF DATE. The calls are sequential (`SDDS:541-547`).
-- **`DetectSensitiveDataUseCase` javadoc "Reads the EXTRACTED_TEXT artifact, runs deterministic detection rules"** (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`): OUT OF DATE. It now reads the original PDF's positional text (`SDDS:1229-1249`) and runs the AI too.
+- **Class comment "Deterministic recognizers run in parallel" (`SDDS:82`)**: OUT OF DATE. The calls are sequential (`SDDS:541-547`). **Fixed in 0143.**
+- **`DetectSensitiveDataUseCase` javadoc "Reads the EXTRACTED_TEXT artifact, runs deterministic detection rules"** (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`): OUT OF DATE. It now reads the original PDF's positional text (`SDDS:1229-1249`) and runs the AI too. **Fixed in 0143.**
 
 ### Suspect bugs or gaps
 
-- **S1. OCR "unsure field" signals can be auto-redacted at a low threshold.** They are meant to always go to a person ("It still goes to a person", `FP:262-264`; "force Manual Review", `OcrSensitiveFieldSafetyPolicy.java:198-201`). But only their score decides: they are fixed at 0.50 (`OcrSensitiveFieldSafetyPolicy.java:41`), and most get a box (`FP:266-280`). An admin may set the threshold to 0.50 (`BusinessAdminConfigurationService.java:49`), and then `SDDS:722` auto-confirms them. The same happens at the Light preset (0.70) to AI-alone (0.75), plausibility-hold (0.75) and every vision-only finding (0.75). The placement reason is never read for routing.
+- **S1. OCR "unsure field" signals can be auto-redacted at a low threshold.** They are meant to always go to a person ("It still goes to a person", `FP:262-264`; "force Manual Review", `OcrSensitiveFieldSafetyPolicy.java:194-197`). But only their score decides: they are fixed at 0.50 (`OcrSensitiveFieldSafetyPolicy.java:41`), and most get a box (`FP:266-280`). An admin may set the threshold to 0.50 (`BusinessAdminConfigurationService.java:49`), and then `SDDS:722` auto-confirms them. The same happens at the Light preset (0.70) to AI-alone (0.75), plausibility-hold (0.75) and every vision-only finding (0.75). The placement reason is never read for routing.
 - **S2. `FindingReviewService.confirm` has none of the Review safeguards.** It does not require a box (compare `FocRS:210-212`), does not refuse UNREAD_PAGE (compare `FocRS:198-201`), does not use the decide-once save (`FocRS:175-177` vs `FRS:66,85`), and does not resume the case. An API caller with a review task could confirm an unlocated finding or a page check through `/api/v1/findings/{id}/confirm` (`FindingReviewController:47-66`).
 - **S3. GROUP_INCOMPLETE ignores the document type** (`VF:186-208`). Every ID card or licence page sends the case to Review (D10). It conflicts with the owner target of at most 1-2 of 24 cases to Review, and with owner point 5 (known ID-card layout). **0131: fixed** (LV-070).
 - **S4. Box-only text candidates on pages two batches share are not merged.** OCR field-area review signals have text offsets 0,0 and a box. `PBF.Candidate.unlocated()` is false (it has a box). `samePlace` compares character ranges (`PBF:48-52`), and [0,0) never overlaps [0,0). So the same signal from two batches is kept twice. `VisionFindings.merge` only merges `others` into the text list (`VF:272-287`), never text with text. This happens only when the batches share pages (overlap > 0 and several pages per AI request, `SPS:160-164`). It is not covered by `PageBatchesEqualWholeDocumentTest` (that test uses real PDF text and does not prove OCR guard signals; unsure).
@@ -206,7 +206,7 @@ Main code (read in full unless noted):
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FindingReviewController.java` (113)
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/ReviewPageCheckController.java` (83)
 - `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/`: Finding.java (279), FindingLocation.java (93), FindingOrigin.java (69), FindingPlacement.java (108), FindingStatus.java (22), DetectionPath.java (13), DetectorSource.java (33), EvidenceRecord.java (34), AiModel.java (53)
-- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:975-1002,1750-1776`, `application.yml:235-250,318-323`, `DocumentRedactionService.java:510-530`, `frontend/securedoc-ui/src/api/client.ts:915-940,1030-1060`
+- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:975-1002,1750-1776`, `application.yml:235-250,318-323`, `DocumentRedactionService.java:513-533`, `frontend/securedoc-ui/src/api/client.ts:908-933,1030-1060`
 
 Tests (class name and what each asserts, read at that level):
 - `VisionFindingsTest` (220): box merge rules, area-ratio guard, unlocated never merged, vision-only below threshold, unread pages, group incomplete, file round trip

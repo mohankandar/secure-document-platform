@@ -93,47 +93,6 @@ public final class ReviewTask {
         updatedAt = Instant.now();
     }
 
-    public void reject(ActorId reviewerId, String comment) {
-        Objects.requireNonNull(reviewerId, "ReviewerId must not be null");
-        if (status != ReviewStatus.IN_PROGRESS) {
-            throw new IllegalStateException("Cannot reject task in status: " + status);
-        }
-        this.status = ReviewStatus.REJECTED;
-        feedback.add(FeedbackRecord.create(reviewerId, ReviewAction.REJECT, comment));
-        updatedAt = Instant.now();
-    }
-
-    public void escalate(ActorId reviewerId, String reason) {
-        Objects.requireNonNull(reviewerId, "ReviewerId must not be null");
-        Objects.requireNonNull(reason, "Escalation reason must not be null");
-        if (status != ReviewStatus.IN_PROGRESS && status != ReviewStatus.ASSIGNED) {
-            throw new IllegalStateException("Cannot escalate task in status: " + status);
-        }
-        this.status = ReviewStatus.ESCALATED;
-        feedback.add(FeedbackRecord.create(reviewerId, ReviewAction.ESCALATE, reason));
-        updatedAt = Instant.now();
-    }
-
-    public void addComment(ActorId reviewerId, String comment) {
-        Objects.requireNonNull(reviewerId, "ReviewerId must not be null");
-        Objects.requireNonNull(comment, "Comment must not be null");
-        if (status == ReviewStatus.CANCELLED) {
-            throw new IllegalStateException("Cannot add comments to cancelled task");
-        }
-        feedback.add(FeedbackRecord.create(reviewerId, ReviewAction.COMMENT, comment));
-        updatedAt = Instant.now();
-    }
-
-    public void cancel(ActorId actorId) {
-        Objects.requireNonNull(actorId, "ActorId must not be null");
-        if (status == ReviewStatus.APPROVED || status == ReviewStatus.REJECTED) {
-            throw new IllegalStateException("Cannot cancel completed task in status: " + status);
-        }
-        this.status = ReviewStatus.CANCELLED;
-        feedback.add(FeedbackRecord.create(actorId, ReviewAction.CANCEL, null));
-        updatedAt = Instant.now();
-    }
-
     // --- Accessors ---
 
     public ReviewTaskId id() {
@@ -166,9 +125,5 @@ public final class ReviewTask {
 
     public Instant updatedAt() {
         return updatedAt;
-    }
-
-    public boolean isComplete() {
-        return status == ReviewStatus.APPROVED || status == ReviewStatus.REJECTED;
     }
 }

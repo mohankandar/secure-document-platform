@@ -108,11 +108,6 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
                 .toList();
     }
 
-    @Override
-    public long countByTenantId(TenantId tenantId) {
-        return packageRepo.countByTenantId(tenantId.value());
-    }
-
 
     @Override
     public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) {

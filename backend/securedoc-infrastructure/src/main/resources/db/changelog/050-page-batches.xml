@@ -6,7 +6,7 @@
     <!--
         Task 0049 (staged pipeline P2 part 2, owner approved one migration): the page batch size and overlap of an
         entity's sensitive-data policy. Existing policies get the defaults (20 pages, 2 shared with the next batch).
-        Used only with pipeline-mode staged. The job's page range columns exist since 049.
+        Used by the staged pipeline (the only pipeline since task 0121). The job's page range columns exist since 049.
     -->
     <changeSet id="050-01-page-batches" author="lexavault">
         <addColumn tableName="tenant_redaction_policies">

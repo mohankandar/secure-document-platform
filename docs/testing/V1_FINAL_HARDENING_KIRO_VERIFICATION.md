@@ -11,7 +11,7 @@ ChatGPT is the developer/architecture owner. Kiro is the independent local revie
 3. Polling run-level `documentsRetrieved` retains already successful receipts when a later document in the same source package fails; source ACK remains after final durable `ACCEPTED_FOR_PROCESSING` only.
 4. SDV static authorization contract covers Test Connection; focused SDV adapter/export-service behavior tests pass.
 5. Requirement 4 marker detector/PDF builder/HTTP receipt/FILE_SHARE durability regression tests pass.
-6. Requirement 5 accepted promotion is real: default `local` + default local launcher select `qwen3.5:4b`; `gemma3:12b` remains explicitly selectable and there is no silent fallback.
+6. Requirement 5 accepted promotion is real: default `local` + default local launcher select `qwen3.5:4b` (at the time; now `qwen3.5:9b`); `gemma3:12b` remains explicitly selectable and there is no silent fallback.
 
 ## Build / stack
 

@@ -1,8 +1,8 @@
 package com.securedoc.platform.domain.pipeline;
 
 /**
- * The stages of the staged pipeline (design: docs/work/staged-pipeline-design.md, section 3). Task 0027 (P1) uses only
- * {@link #EXPORT} and {@link #SPLIT_EXPORT}; the others are for P2.
+ * The stages of the staged pipeline (design: docs/work/staged-pipeline-design.md, section 3). All are in use since
+ * task 0121 (staged only).
  */
 public enum PipelineStage {
     TEXT,

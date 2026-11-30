@@ -8,7 +8,7 @@
         pipeline_jobs is built for every stage but used only for EXPORT and SPLIT_EXPORT in P1.
         export_destination_states holds each export destination's state (no row = WORKING).
         No content in any column: codes, ids and times only.
-        With securedoc.processing.export-mode=inline (the default) both tables stay empty.
+        (Written for task 0027, when an inline export mode was the default. Since task 0121 every export is a job.)
     -->
     <changeSet id="043-01-pipeline-jobs" author="lexavault">
         <createTable tableName="pipeline_jobs">

@@ -14,7 +14,7 @@ import java.util.Objects;
 
 /**
  * The sensitivity level each watched folder gives the files it picks up (task 0021). Tenant IT sets it; the default
- * is Standard. It is a default: a later trigger-file mapping may give a drop its own level instead.
+ * is Standard. Every drop from the folder gets this level (a per-drop level from a trigger file is not built).
  */
 public final class WatchedFolderSettingsService {
 

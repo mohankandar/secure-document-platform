@@ -82,8 +82,6 @@ public interface PackageRepository {
         return all.subList(Math.min(from, all.size()), Math.min(all.size(), from + Math.max(1, limit)));
     }
 
-    long countByTenantId(TenantId tenantId);
-
     Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint);
 
     /**

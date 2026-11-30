@@ -39,7 +39,7 @@ public class StageJobWorkers {
     /** Missed gates are looked for every this many poll intervals. */
     static final int OPEN_JOBS_CHECK_POLLS = 10;
     private volatile boolean running;
-    /** Task 0064: a check for open jobs that was under way when the server stopped starts no worker any more. */
+    /** Task 0064: set when the workers stop. Nothing reads it yet (CLEANUP CL-012), so it does not stop a late start. */
     private boolean stopped;
     private final ProcessingCapacity capacity;
     private final List<ElasticWorkers> workers = new ArrayList<>();

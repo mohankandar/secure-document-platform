@@ -42,8 +42,8 @@ securedoc:
     actor-id: "00000000-0000-0000-0000-000000000099"
 
   ai:
-    # Requirement 5 accepted LOCAL/demo reference model. Gemma3:12b remains explicitly selectable
-    # through SECUREDOC_AI_MODEL on larger hardware; there is no silent fallback.
+    # LOCAL/demo model when SECUREDOC_AI_MODEL is not set (the start script sets it; the shipped default in
+    # application.yml is qwen3.5:9b). Any other model is chosen with SECUREDOC_AI_MODEL; there is no silent fallback.
     model: ${SECUREDOC_AI_MODEL:${SECUREDOC_AI_OLLAMA_MODEL:qwen3.5:4b}}
     timeout-seconds: ${SECUREDOC_AI_TIMEOUT_SECONDS:180}
     parallelism: ${SECUREDOC_AI_PARALLELISM:2}

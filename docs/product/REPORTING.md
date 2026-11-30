@@ -43,7 +43,7 @@ Today, Yesterday, 7 days, 30 days, Custom (from and to). Days are in the entity'
 - **Review handling:** structured `REVIEW_STARTED` until `REVIEW_APPROVED` / `REVIEW_REJECTED`.
 - **Current backlog:** point-in-time count of non-terminal packages matching current source/outcome filters.
 - **Backlog aging:** current open work grouped into `<1h`, `1–4h`, `4–24h`, `1–3d`, `>3d`.
-- **Straight-through delivery:** delivered package has no structured `review_tasks` record.
+- **Straight-through delivery:** a delivered case no person acted on (the "Cases handled without a person" count of Time saved). The old `review_tasks` table is not used for this; no V1 flow writes it.
 - **Reprocessed packages:** packages with a structured `PACKAGE_REPROCESS_REQUESTED` audit event in the selected period.
 - **Retention overdue:** scheduled deletion timestamp is before report generation and matching purge timestamp is absent.
 

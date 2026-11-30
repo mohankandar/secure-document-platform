@@ -602,12 +602,6 @@ public final class OllamaSensitiveContentAnalysisAdapter implements SensitiveCon
         return nanos / 1_000_000L;
     }
 
-    private String formatRate(long tokens, long durationNanos) {
-        if (tokens <= 0 || durationNanos <= 0) return "0.0";
-        double rate = tokens / (durationNanos / 1_000_000_000.0d);
-        return String.format(java.util.Locale.ROOT, "%.1f", rate);
-    }
-
     private TechnicalDependencyException technical(TechnicalFailureCode code, boolean retryable,
                                                     String safeMessage, Throwable cause) {
         return new TechnicalDependencyException(TechnicalDependency.AI, code, retryable, safeMessage, cause);

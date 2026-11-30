@@ -1,6 +1,6 @@
 # Case File frontend integration — functional gap register
 
-> **Closed by task 0117 (2026-11-28).** The old screens are removed; the Case File screens are the only screens. LV-FG-001 to 005 are present in the Case File screens (support incidents list and detail, technical issue detail and recovery, manual fallback, branding, support-only access); LV-FG-006 to 008 were met by the work since (real API, OIDC, the test suites in CI). What the old screens had and the Case File screens do not is listed in `docs/work/0117-report.md` ("removed on purpose, owner 2026-11-28"). Kept as history.
+> **Closed by task 0117 (2026-11-28).** The old screens are removed; the Case File screens are the only screens. LV-FG-001 to 005 are present in the Case File screens (support incidents list and detail, technical issue detail and recovery, manual fallback, branding, support-only access); LV-FG-006 to 008 were met by the work since (real API, OIDC, the test suites in CI). What the old screens had and the Case File screens do not is listed in `docs/work/0117-report.md` ("removed on purpose, owner 2026-11-28"). Kept as history. The old prototype copy `integration-reference/case-file/` was removed in task 0143 (owner 2026-11-30); it is in git history.
 
 Baseline: production `main` at `1b69432`; approved prototype `984604a`.
 Integration branch: `ui/lexavault-casefile-integration-review`.

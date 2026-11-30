@@ -6,15 +6,6 @@ import com.securedoc.platform.application.exception.TechnicalFailureCode;
 
 /** Typed runtime failure raised when a page that requires OCR cannot be safely recognized. */
 public class OcrProcessingException extends TechnicalDependencyException {
-    public OcrProcessingException(TechnicalFailureCode code, boolean retryable, String safeMessage) {
-        super(TechnicalDependency.OCR, code, retryable, safeMessage);
-    }
-
-    public OcrProcessingException(TechnicalFailureCode code, boolean retryable,
-                                  String safeMessage, Throwable cause) {
-        super(TechnicalDependency.OCR, code, retryable, safeMessage, cause);
-    }
-
     /** Task 0025: a page-level cause with its own LexaVault code (for example a page too poor to read, LV-PRC-003). */
     public OcrProcessingException(TechnicalFailureCode code, boolean retryable, String safeMessage,
                                   com.securedoc.platform.domain.error.LvErrorCode lvCode) {

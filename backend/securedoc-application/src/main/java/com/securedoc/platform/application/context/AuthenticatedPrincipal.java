@@ -36,8 +36,4 @@ public record AuthenticatedPrincipal(
     public boolean hasRole(String role) {
         return roles.contains(role);
     }
-
-    public TenantContext toTenantContext(String tenantSlug) {
-        return TenantContext.of(tenantId, tenantSlug);
-    }
 }

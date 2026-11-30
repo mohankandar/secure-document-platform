@@ -108,10 +108,6 @@ final class PageSpec {
         };
     }
 
-    static boolean isRaster(El el) {
-        return el instanceof Hand || el instanceof Sig || el instanceof Card || el instanceof Photo;
-    }
-
     // --- drawing ---------------------------------------------------------------------------------
 
     static final String TYPED_FONT = "Arial";
@@ -324,7 +320,6 @@ final class PageSpec {
                 new Text(x + 345 * u, y + 88 * u, 11 * u, true, "$", null),
                 new Text(x + 380 * u, y + 118 * u, 7 * u, false, "DOLLARS", null),
                 new Text(x + 14 * u, y + 150 * u, 7 * u, false, "MEMO", null),
-                new Text(x + 10 * u, y + 30 * u, 1, false, "", null),
         };
         for (Text t : typed) {
             if (!t.text().isEmpty()) {

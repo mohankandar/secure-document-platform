@@ -16,7 +16,7 @@ import java.util.Objects;
  * Copies multipart content to a temp file so openStream() can be called multiple times.
  * Temp file is cleaned up via close().
  *
- * <p>This is local/demo only. Production may use a more robust approach.
+ * <p>This is the production upload path (New case upload and the push API).
  */
 public final class MultipartUploadContent implements UploadContent, AutoCloseable {
 

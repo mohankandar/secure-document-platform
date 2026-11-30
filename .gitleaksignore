@@ -3,7 +3,8 @@
 87a3801c105d2a5c267f2df3e6c4af06013fa92c:backend/securedoc-api/src/test/java/com/securedoc/install/NotificationsAppPostgresTest.java:generic-api-key:69
 # A marker text a test checks is never shown.
 2ac511089e950898084482824fb3ad04e3654dc7:backend/securedoc-api/src/test/java/com/securedoc/platform/api/identity/OidcDiscoveryTesterTest.java:generic-api-key:22
-# A container name.
+# A container name (the folder test-tools/phase1-shared-issuer was removed in task 0058; the entry stays while the
+# history scan covers that commit).
 12aea8a05bbb60a30e123914236654c7da2b163e:test-tools/phase1-shared-issuer/Phase1-Common.ps1:generic-api-key:15
 # A local test login system's audience and client names.
 49a8a70e8d34cae6fe4ea4b733f5467a444fcad1:docs/work/0003-report.md:generic-api-key:50

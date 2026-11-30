@@ -19,15 +19,16 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * LexaVault's schema step (task 0037 step 3). It is the only place the database is changed, and it never runs at
- * startup. Run it as the schema owner, before setup and before starting a new release:
+ * LexaVault's schema step (task 0037 step 3). In an installed product it is the only place the database is changed;
+ * the app never changes it at startup (the {@code local} development profile is the one exception: it runs the
+ * Liquibase changelog at start). Run it as the schema owner, before setup and before starting a new release:
  *
  * <ol>
  *   <li>the app's own tables: the Liquibase master changelog ({@value #CHANGELOG}, history table
  *       {@code databasechangelog});</li>
  *   <li>platform-identity: Flyway run {@code classpath:db/platform/identity}, history table {@code idn_schema_history};</li>
  *   <li>platform-licensing: Flyway run {@code classpath:db/platform/licensing}, history table {@code lic_schema_history}
- *       (the setup command stores the licence there; LexaVault's own use of it comes with task 0038);</li>
+ *       (the setup command stores the licence there; LexaVault reads it since task 0057);</li>
  *   <li>platform-notifications (task 0059): Flyway run {@code classpath:db/platform/notifications}, history table
  *       {@code notif_schema_history};</li>
  *   <li>platform-erase-log (task 0060): Flyway run {@code classpath:db/platform/erase-log}, history table
@@ -41,7 +42,7 @@ import java.util.regex.Pattern;
  * <pre>
  * schema-step apply [--runtime-user NAME]   run the six steps; with --runtime-user, give that user exactly the rights
  *                                           platform-core lists on the idn_, lic_, notif_, erl_ and fld_ tables, taking away any other
- *                                           right it has on them
+ *                                           right it has on them, and its rights on LexaVault's own tables (task 0114)
  * schema-step status                        print each step's version
  * schema-step customer-installed            exit 0 when setup has stored a customer, 4 when not (for the local start)
  * </pre>
