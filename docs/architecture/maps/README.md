@@ -10,7 +10,7 @@ Maps made from integration branch commit `336cdc2` (29 Nov 2026).
 2. **When you change code:** update the map in the same commit. That means the flow, the rule, the file:line, the test and the label. A change that leaves the map wrong is not finished.
 3. **When you find something the map got wrong:** fix the map in the same commit as your work, and say so in your report.
 4. **Clean-up candidates are only marked.** Nothing in CLEANUP.md is removed without the owner's OK.
-5. **Check the references.** After editing a map, run `python3 docs/architecture/maps/check-refs.py .` from the repo root. It must report 0 broken references. "0 broken" only means every line number is inside its file, not that it is the right line, so check the place you cite.
+5. **Check the references.** After editing a map, run `python docs/architecture/maps/check-refs.py .` from the repo root (`python3` on Linux or macOS). It must report 0 broken references. "0 broken" only means every line number is inside its file, not that it is the right line, so check the place you cite.
 6. **Decisions beat descriptions.** Where code and an owner decision differ, the map says "TO BUILD: … (owner Qn)". Fix toward the decision, never toward the old behaviour.
 
 ## Labels

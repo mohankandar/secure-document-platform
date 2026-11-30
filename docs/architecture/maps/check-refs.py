@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check every file:line reference in the code maps against the repository.
 
-Usage: python3 check-refs.py <repo-root> [maps-dir]
+Usage: python check-refs.py <repo-root> [maps-dir]   (python3 on Linux or macOS)
 Prints each broken reference (file not found, or line past the end of the file)
 and exits 1 if any are broken; exits 2 if <repo-root> is not a git checkout.
 Run it whenever a map changes.
