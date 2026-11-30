@@ -1,12 +1,20 @@
 // Task 0085, step 1: how well the local model tells the type of a document from the text of its beginning. All documents are
 // invented here, in three sets with other layouts: A (the prompt is tuned on it), B (held out, but written before the
 // prompt) and C (written after the prompt was frozen). Numbers and types only.
-//   SET=A|B|C [OLLAMA=http://localhost:11434] [MODEL=qwen3.5:9b] [SAMPLES=C:/dev/benchmark-samples/public] node measure.mjs
+//   SET=A|B|C [SECUREDOC_AI_BASE_URL=<AI link>] [SECUREDOC_AI_MODEL=<text model>] [SAMPLES=C:/dev/benchmark-samples/public] node measure.mjs
+// Task 0139: the AI link and the text model come from SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL or from
+// lexavault-ai.properties at the repository root (../lib/ai-settings.mjs); no model is named here. The request uses the
+// OpenAI-compatible chat format (/v1/chat/completions), as the app does. How long the model stays loaded and its context
+// length (keep_alive, num_ctx before) are the AI server's own settings now, and "think" is no longer sent.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiSettings, chat, jsonSchemaFormat, requireSetting } from '../lib/ai-settings.mjs';
 
 const SET = process.env.SET ?? 'A';
+const AI = aiSettings();
+const AI_LINK = AI.baseUrl || 'http://localhost:11434';
+const MODEL = requireSetting(AI.model, 'text model', 'SECUREDOC_AI_MODEL');
 const here = dirname(fileURLToPath(import.meta.url));
 const PROMPT = readFileSync(join(here, 'prompt-v1.txt'), 'utf8').replace(/\r\n/g, '\n').trim();
 const TYPES = ['LOAN_APPLICATION', 'DEED', 'W2', 'PAY_STUB', 'BANK_STATEMENT', 'CREDIT_REPORT', 'PROMISSORY_NOTE', 'CLOSING_DISCLOSURE',
@@ -127,8 +135,8 @@ for (const type of TYPES) {
 }
 const schema = { type: 'object', additionalProperties: false, properties: { type: { type: 'string', enum: TYPES }, confidence: { type: 'number', minimum: 0, maximum: 1 } }, required: ['type', 'confidence'] };
 async function ask(text) {
-  const r = await (await fetch(`${process.env.OLLAMA ?? 'http://localhost:11434'}/api/chat`, { method: 'POST', body: JSON.stringify({ model: process.env.MODEL ?? 'qwen3.5:9b', stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature: 0, num_ctx: 8192, num_predict: 100 }, messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: `<DOCUMENT>\n${text.slice(0, 4000)}\n</DOCUMENT>` }] }) })).json();
-  try { const a = JSON.parse(r.message.content); return TYPES.includes(a.type) ? a : { type: 'UNREAD', confidence: 0 }; } catch { return { type: 'UNREAD', confidence: 0 }; }
+  try { const r = await chat(AI_LINK, { model: MODEL, temperature: 0, max_tokens: 100, response_format: jsonSchemaFormat(schema), messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: `<DOCUMENT>\n${text.slice(0, 4000)}\n</DOCUMENT>` }] }, { apiKey: AI.apiKey });
+    const a = JSON.parse(r.content); return TYPES.includes(a.type) ? a : { type: 'UNREAD', confidence: 0 }; } catch { return { type: 'UNREAD', confidence: 0 }; }
 }
 await ask('warm up');
 const started = Date.now();

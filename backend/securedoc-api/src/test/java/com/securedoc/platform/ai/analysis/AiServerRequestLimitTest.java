@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Task 0049, step 3: requests at once per AI server. */
 class AiServerRequestLimitTest {
-    private static final URI ONE = URI.create("http://ai-one:11434/api/chat");
-    private static final URI OTHER = URI.create("http://ai-two:11434/api/chat");
+    private static final URI ONE = URI.create("http://ai-one:8000/v1/chat/completions");
+    private static final URI OTHER = URI.create("http://ai-two:8000/v1/chat/completions");
 
     @AfterEach
     void off() {

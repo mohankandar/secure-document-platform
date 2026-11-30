@@ -224,7 +224,9 @@ public final class SecondCheck {
                     List.of(new SensitiveContentAnalysisPort.PageContent(page.pageNumber(), page.text())),
                     SensitiveContentAnalysisPort.AnalysisPolicy.ofSecondCheck()));
         } catch (TechnicalDependencyException failure) {
-            if (failure.failureCode() == TechnicalFailureCode.AI_INVALID_RESPONSE) return Set.of(UNREAD);
+            // Task 0139: no AI set up is a page a person checks too.
+            if (failure.failureCode() == TechnicalFailureCode.AI_INVALID_RESPONSE
+                    || failure.failureCode() == TechnicalFailureCode.AI_NOT_CONFIGURED) return Set.of(UNREAD);
             throw failure;
         }
         models.addAll(output.models());
@@ -276,7 +278,10 @@ public final class SecondCheck {
         }
         VisionPageResult result = visionModel.read(image, number);
         if (!result.read()) {
-            if (LvErrorCode.AI_005.code().equals(result.code())) return Set.of(UNREAD);
+            // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
+            if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
+                return Set.of(UNREAD);
+            }
             throw new TechnicalDependencyException(TechnicalDependency.AI, failure(result.code()), false,
                     "The second check's vision model could not be asked");
         }

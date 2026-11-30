@@ -1,6 +1,0 @@
-# Requirement 5 controlled alternative-model benchmark overlay.
-# Activate together with local: --spring.profiles.active=local,local-qwen
-# This overlay changes only the selected model; everything else comes from the local profile.
-securedoc:
-  ai:
-    model: ${SECUREDOC_AI_MODEL:qwen3.5:4b}

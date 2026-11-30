@@ -75,8 +75,12 @@ final class Probe {
         String set = opts.getOrDefault("set", "public");
         Ollama ollama = new Ollama(opts.getOrDefault("ollama", "http://localhost:11434"));
         String prompt = opts.getOrDefault("prompt", VisionClient.DEFAULT_PROMPT);
-        VisionClient client = new VisionClient(ollama, prompt, BenchmarkMain.boxOverrides(opts.get("boxes")));
-        List<String> models = List.of(opts.getOrDefault("models", "qwen3-vl:8b-instruct").split(","));
+        VisionClient client = new VisionClient(ollama, prompt, VisionClient.BoxConvention.forScale(opts.get("box-scale")),
+                BenchmarkMain.boxOverrides(opts.get("boxes")));
+        // Task 0139: the models are given; none is named here.
+        String given = opts.get("models");
+        if (given == null || given.isBlank()) throw new IllegalArgumentException("missing --models (the vision models to probe)");
+        List<String> models = List.of(given.split(","));
 
         ProbeResults out = new ProbeResults();
         out.date = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
@@ -97,10 +101,10 @@ final class Probe {
             out.ollamaVersion = p.info.version();
             for (String m : ollama.loadedVram().keySet()) ollama.unload(m);
             ollama.load(model);
-            BenchmarkMain.warmUp(client, model, p.info.thinks());
+            BenchmarkMain.warmUp(client, model);
             p.vramMiB = ollama.loadedVram().getOrDefault(model, 0L) / (1024 * 1024);
             try (GpuSampler gpu = new GpuSampler()) {
-                p.concurrency = BenchmarkMain.concurrency(client, model, p.info.thinks(), pages);
+                p.concurrency = BenchmarkMain.concurrency(client, model, pages);
                 p.gpuPeakMiB = gpu.peakMiB();
             }
             ollama.unload(model);
@@ -123,14 +127,14 @@ final class Probe {
         CoResident c = new CoResident();
         c.textModel = textModel;
         c.visionModel = visionModel;
-        boolean thinks = ollama.modelInfo(visionModel).thinks();
+        ollama.modelInfo(visionModel); // refuses a model the server does not have
         byte[] textPage = typedPage(samples);
         TextPathRunner text = new TextPathRunner(ollama.baseUrl(), textModel);
 
         for (String m : ollama.loadedVram().keySet()) ollama.unload(m);
         ollama.load(textModel);
         ollama.load(visionModel);
-        BenchmarkMain.warmUp(client, visionModel, thinks);
+        BenchmarkMain.warmUp(client, visionModel);
         text.run(textPage, 1); // untimed warm-up of the text model and the extraction code
         Map<String, Long> vram = ollama.loadedVram();
         vram.forEach((k, v) -> c.vramMiB.put(k, v / (1024 * 1024)));
@@ -141,13 +145,13 @@ final class Probe {
         try (GpuSampler gpu = new GpuSampler()) {
             for (int i = 0; i < rounds; i++) {
                 double tAlone = text.run(textPage, 1).totalSeconds();
-                double vAlone = client.ask(visionModel, thinks, BenchmarkMain.marked(pages.get(i % pages.size()), 7000 + i), 1).seconds();
+                double vAlone = client.ask(visionModel, BenchmarkMain.marked(pages.get(i % pages.size()), 7000 + i), 1).seconds();
                 BufferedImage image = BenchmarkMain.marked(pages.get((i + 1) % pages.size()), 8000 + i);
                 long start = System.nanoTime();
                 CompletableFuture<Double> t = CompletableFuture.supplyAsync(() -> text.run(textPage, 1).totalSeconds());
                 CompletableFuture<Double> v = CompletableFuture.supplyAsync(() -> {
                     try {
-                        return client.ask(visionModel, thinks, image, 1).seconds();
+                        return client.ask(visionModel, image, 1).seconds();
                     } catch (Exception e) {
                         return Double.NaN;
                     }

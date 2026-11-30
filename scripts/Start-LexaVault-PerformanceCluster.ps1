@@ -26,13 +26,22 @@ if ($Ports.Count -lt 2) { throw "Performance cluster requires at least two backe
 if (($Ports | Sort-Object -Unique).Count -ne $Ports.Count) { throw "Ports must be unique." }
 if (@($Ports | Where-Object { $_ -lt 1024 -or $_ -gt 65535 }).Count -gt 0) { throw "Ports must be between 1024 and 65535." }
 
-$Model = if ($AiModel) { $AiModel } elseif ($env:SECUREDOC_AI_MODEL) { $env:SECUREDOC_AI_MODEL } elseif ($env:SECUREDOC_AI_OLLAMA_MODEL) { $env:SECUREDOC_AI_OLLAMA_MODEL } else { "qwen3.5:4b" }
+# Task 0139: the product names no model, and neither does this script. The model comes from -AiModel,
+# SECUREDOC_AI_MODEL or lexavault-ai.properties at the repository root (not committed); the link from SECUREDOC_AI_BASE_URL
+# or that file, else http://localhost:11434. The app gets the SECUREDOC_AI_* names of the one AI connector.
+. (Join-Path $PSScriptRoot "lib\LexaVault-AiSettings.ps1")
+$AiSettings = Get-LexaVaultAiSettings -Model $AiModel
+$Model = Assert-LexaVaultAiModel $AiSettings.Model 'text model' '-AiModel'
+$AiLink = $AiSettings.BaseUrl
+$VisionModel = $AiSettings.VisionModel
 . (Join-Path $PSScriptRoot "LexaVault-OllamaParallel.ps1")
 $AiRequestsAtOnce = Get-LexaVaultAiRequestsAtOnce
-$AiKeepAlive = if ($env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE) { $env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE } else { "30m" }
+# How long the model stays loaded (keep_alive before) is the AI server's own setting now (for a local Ollama:
+# OLLAMA_KEEP_ALIVE before it starts).
 $AiParallelism = if ($env:SECUREDOC_AI_PARALLELISM) { $env:SECUREDOC_AI_PARALLELISM } else { "2" }
-$AiPageBatchSize = if ($env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE) { $env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE } elseif ($Model -eq "qwen3.5:4b") { "4" } else { "2" }
-$AiPageBatchMaxCharacters = if ($env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS) { $env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS } else { "14000" }
+# The page batch is a setting, not a rule per model: SECUREDOC_AI_PAGE_BATCH_SIZE, else 2 (the app's local default).
+$AiPageBatchSize = if ($env:SECUREDOC_AI_PAGE_BATCH_SIZE) { $env:SECUREDOC_AI_PAGE_BATCH_SIZE } else { "2" }
+$AiPageBatchMaxCharacters = if ($env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS) { $env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS } else { "14000" }
 
 function Test-TcpPort {
     param([string]$HostName, [int]$Port, [int]$TimeoutMs = 750)
@@ -105,7 +114,7 @@ Write-Host "AI batch:      parallelism=$AiParallelism / pages=$AiPageBatchSize /
 Write-Host ""
 
 Require-Command "java"
-Require-Command "ollama"
+if ((Get-LexaVaultAiServerRoot $AiLink) -match '^https?://(localhost|127\.0\.0\.1):11434$') { Require-Command "ollama" }
 $tesseractExe = Resolve-Tesseract
 if (-not $tesseractExe) { throw "Tesseract OCR was not found." }
 
@@ -136,8 +145,14 @@ if (-not (Test-TcpPort -HostName "127.0.0.1" -Port 5432)) {
 }
 Write-Host "PostgreSQL ready on localhost:5432." -ForegroundColor Green
 
-# Ollama. This R3 local cluster deliberately shares one measured GPU endpoint so app-tier scaling and AI saturation are visible separately.
-if (-not (Test-TcpPort -HostName "127.0.0.1" -Port 11434)) {
+# The AI server. A local Ollama on the default link is started when it is not running (development only); any other
+# link must be up already. This R3 local cluster deliberately shares one measured GPU endpoint so app-tier scaling and AI saturation are visible separately.
+$aiUri = [Uri](Get-LexaVaultAiServerRoot $AiLink)
+$aiIsLocalDefault = ($aiUri.Host -in @('localhost', '127.0.0.1')) -and $aiUri.Port -eq 11434
+if (-not $aiIsLocalDefault) {
+    Write-Host "AI server: $AiLink (not started here)"
+}
+elseif (-not (Test-TcpPort -HostName "127.0.0.1" -Port 11434)) {
     Write-Host "Starting Ollama..."
     Start-LexaVaultOllama -RequestsAtOnce $AiRequestsAtOnce | Out-Null
     $deadline = (Get-Date).AddSeconds(30)
@@ -148,24 +163,28 @@ else {
     Write-RunningOllamaParallel -RequestsAtOnce $AiRequestsAtOnce
 }
 
-$tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -Method Get -TimeoutSec 5
-$modelNames = @($tags.models | ForEach-Object { $_.name })
+# The AI server's model list (GET /v1/models, the OpenAI-compatible format the app uses).
+$modelNames = Get-LexaVaultAiServerModels $AiLink
 if ($modelNames -notcontains $Model) {
-    if ($PullModelIfMissing) {
+    if ($PullModelIfMissing -and $aiIsLocalDefault) {
         & ollama pull $Model
-        if ($LASTEXITCODE -ne 0) { throw "Failed to pull Ollama model $Model." }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to pull model $Model into the local Ollama." }
     }
     else {
-        throw "Required Ollama model '$Model' is not installed."
+        throw "The AI server at $AiLink does not offer the model '$Model'."
     }
 }
 
 if (-not $SkipAiWarmup) {
-    Write-Host "Warming Ollama model $Model..."
-    $body = @{ model=$Model; prompt=""; stream=$false; keep_alive=$AiKeepAlive } | ConvertTo-Json -Compress
-    Invoke-RestMethod -Uri "http://localhost:11434/api/generate" -Method Post -ContentType "application/json" -Body $body -TimeoutSec 300 | Out-Null
+    # One short chat call loads the model (the format the app uses); the server keeps it loaded by its own setting.
+    Write-Host "Warming AI model $Model..."
+    $body = @{ model = $Model; stream = $false; max_tokens = 1; messages = @(@{ role = 'user'; content = 'ready?' }) } | ConvertTo-Json -Compress -Depth 4
+    Invoke-RestMethod -Uri "$(Get-LexaVaultAiServerRoot $AiLink)/v1/chat/completions" -Method Post -ContentType "application/json" -Body $body -TimeoutSec 300 | Out-Null
 }
-Write-Host "Ollama ready: $Model" -ForegroundColor Green
+Write-Host "AI server ready: $AiLink / $Model" -ForegroundColor Green
+$aiLinkEscaped = $AiLink.Replace("'", "''")
+$modelEscaped = $Model.Replace("'", "''")
+$visionModelLine = if ($VisionModel) { '$env:SECUREDOC_AI_VISION_MODEL = ''' + $VisionModel.Replace("'", "''") + "'" } else { "# no vision model named: pages routed to vision go to a person" }
 
 $nodes = New-Object System.Collections.Generic.List[object]
 $jarEscaped = $apiJar.FullName.Replace("'", "''")
@@ -200,16 +219,16 @@ Set-Location -LiteralPath '$backendEscaped'
 `$env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
 `$env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
 `$env:SECUREDOC_LIFECYCLE_PURGE_SCHEDULER_ENABLED = 'false'
-`$env:SECUREDOC_AI_PROVIDER = 'ollama'
-`$env:SECUREDOC_AI_OLLAMA_BASE_URL = 'http://localhost:11434'
-`$env:SECUREDOC_AI_OLLAMA_MODEL = '$Model'
-`$env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE = '$AiKeepAlive'
+`$env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+`$env:SECUREDOC_AI_BASE_URL = '$aiLinkEscaped'
+`$env:SECUREDOC_AI_MODEL = '$modelEscaped'
+$visionModelLine
 `$env:SECUREDOC_AI_REQUESTS_AT_ONCE = '$AiRequestsAtOnce'
 `$env:SECUREDOC_AI_PARALLELISM = '$AiParallelism'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE = '$AiPageBatchSize'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS = '$AiPageBatchMaxCharacters'
+`$env:SECUREDOC_AI_PAGE_BATCH_SIZE = '$AiPageBatchSize'
+`$env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS = '$AiPageBatchMaxCharacters'
 `$env:SECUREDOC_AI_POOL_ENABLED = 'false'
-`$env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+`$env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
 `$env:SECUREDOC_LOG_DIR = '$logDirEscaped'
 `$env:SECUREDOC_LOGGING_CONFIG = 'classpath:logback-json-rolling.xml'
 `$env:SECUREDOC_LOG_LEVEL_APP = '$LogLevel'
@@ -242,15 +261,16 @@ java -jar '$jarEscaped' --spring.profiles.active=local --spring.main.banner-mode
 $manifest = [ordered]@{
     startedAt = (Get-Date).ToString("o")
     model = $Model
+    visionModel = $VisionModel
     aiParallelism = [int]$AiParallelism
     aiPageBatchSize = [int]$AiPageBatchSize
     aiPageBatchMaxCharacters = [int]$AiPageBatchMaxCharacters
-    sharedAiEndpoint = "http://localhost:11434"
+    sharedAiEndpoint = $AiLink
     sharedStorageRoot = $SharedStorageRoot
     sharedDeliveryRoot = $SharedDeliveryRoot
     sharedWatchedRoot = $SharedWatchedRoot
     nodes = $nodes.ToArray()
-    note = "R3 local performance cluster. Three app nodes share PostgreSQL, storage and one measured local Ollama GPU endpoint. Watched-folder scheduling and lifecycle purge are disabled to reduce benchmark noise."
+    note = "R3 local performance cluster. Three app nodes share PostgreSQL, storage and one measured AI server endpoint. Watched-folder scheduling and lifecycle purge are disabled to reduce benchmark noise."
 }
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ManifestPath -Encoding UTF8
 

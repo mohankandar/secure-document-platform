@@ -203,7 +203,7 @@ class PdfBoxComplianceReportAdapterTest {
                 new ComplianceReportContent.Reading(List.of(
                         new ComplianceReportContent.CountRow("Read as text", 55, "92%"),
                         new ComplianceReportContent.CountRow("Read by the vision model", 5, "8%")),
-                        List.of(new ComplianceReportContent.ModelRow("qwen3-vl:8b-instruct", "vision-prompt-v2", digest, 3)),
+                        List.of(new ComplianceReportContent.ModelRow("vision-model", "vision-prompt-v2", digest, 3)),
                         "Note."));
         byte[] pdf = adapter.render(withReading, FINGERPRINT);
         writeSample("summary-page-reading", pdf);
@@ -213,7 +213,7 @@ class PdfBoxComplianceReportAdapterTest {
             assertTrue(all.contains("Read by the vision model 5 8%"));
             assertTrue(all.replaceAll("\\s+", "").contains(digest), "the whole digest is printed");
         }
-        assertTrue(withReading.canonicalText().contains("reading.model=qwen3-vl:8b-instruct|vision-prompt-v2|" + digest + "|3"));
+        assertTrue(withReading.canonicalText().contains("reading.model=vision-model|vision-prompt-v2|" + digest + "|3"));
         assertFalse(base.canonicalText().contains("reading."), "nothing recorded: the report is as before");
         try (PDDocument doc = Loader.loadPDF(adapter.render(base, FINGERPRINT))) {
             assertFalse(text(doc, 1, doc.getNumberOfPages()).contains("How pages were read"));

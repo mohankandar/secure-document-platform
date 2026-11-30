@@ -2,7 +2,8 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipFrontendAuth,
     [switch]$RequireLocalRuntime,
-    [string]$ExpectedAiModel = "qwen3.5:4b",
+    # Task 0139: no model is named here. Empty: SECUREDOC_AI_MODEL, else lexavault-ai.properties at the repository root.
+    [string]$ExpectedAiModel = "",
     [int]$ExpectedLiquibaseChangesets = 76,
     [string]$OutputRoot = ".\release-readiness-results"
 )
@@ -10,6 +11,9 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $PSScriptRoot "lib\LexaVault-AiSettings.ps1")
+$AiSettings = Get-LexaVaultAiSettings -Model $ExpectedAiModel
+$ExpectedAiModel = $AiSettings.Model
 $BackendDir = Join-Path $ProjectRoot "backend"
 $FrontendDir = Join-Path $ProjectRoot "frontend\securedoc-ui"
 $ChangelogDir = Join-Path $BackendDir "securedoc-infrastructure\src\main\resources\db\changelog"
@@ -117,13 +121,16 @@ catch {
 # Frozen performance profile/source invariants.
 $launcherPath = Join-Path $ProjectRoot "Start-LexaVault-Local.ps1"
 $launcherText = if (Test-Path $launcherPath) { Get-Content -LiteralPath $launcherPath -Raw } else { "" }
-$batchInvariant = $launcherText.Contains('elseif ($Model -eq "qwen3.5:4b")') -and $launcherText.Contains('$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE') -and $launcherText.Contains('"4"')
-Add-Check -Name "Accepted LOCAL Qwen page-batch override retained" -Passed $batchInvariant -Detail "expected qwen3.5:4b launcher override to page batch 4"
+# Task 0139: the launcher names no model and has no rule per model. It reads its models from lexavault-ai.properties
+# (securedoc.ai.model) and hands the page batch to the app as SECUREDOC_AI_PAGE_BATCH_SIZE (a setting, default 2).
+$batchInvariant = $launcherText.Contains('lexavault-ai.properties') -and $launcherText.Contains('securedoc.ai.model') `
+    -and $launcherText.Contains('$env:SECUREDOC_AI_PAGE_BATCH_SIZE') -and $launcherText.Contains('throw "No text model is named')
+Add-Check -Name "LOCAL launcher reads its model from lexavault-ai.properties and names none" -Passed $batchInvariant -Detail "expected Start-LexaVault-Local.ps1 to read securedoc.ai.model from lexavault-ai.properties, to stop when no text model is named (no built-in model), and to pass SECUREDOC_AI_PAGE_BATCH_SIZE to the app"
 
 $appLocal = Join-Path $BackendDir "securedoc-api\src\main\resources\application-local.yml"
 $appLocalText = if (Test-Path $appLocal) { Get-Content -LiteralPath $appLocal -Raw } else { "" }
 $parallelismInvariant = $appLocalText.Contains('parallelism: ${SECUREDOC_AI_PARALLELISM:2}')
-$charCapInvariant = $appLocalText.Contains('ollama-page-batch-max-characters: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS:14000}')
+$charCapInvariant = $appLocalText.Contains('page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}')
 Add-Check -Name "Accepted LOCAL AI parallelism retained" -Passed $parallelismInvariant -Detail "expected default parallelism 2"
 Add-Check -Name "Accepted LOCAL AI batch character ceiling retained" -Passed $charCapInvariant -Detail "expected 14000 characters"
 
@@ -279,9 +286,10 @@ if ($RequireLocalRuntime) {
     Add-Check -Name "Unprovisioned tenant fails closed" -Passed ($crossTenantStatus -eq 403) -Detail ("httpStatus=" + $crossTenantStatus)
 
     try {
-        $tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -Method Get -TimeoutSec 5
-        $models = @($tags.models | ForEach-Object { $_.name })
-        Add-Check -Name "LOCAL reference AI model installed" -Passed ($models -contains $ExpectedAiModel) -Detail ("expected=" + $ExpectedAiModel + "; installed=" + ($models -join ","))
+        # Task 0139: the AI server's model list in the OpenAI-compatible format (GET /v1/models).
+        if (-not $ExpectedAiModel) { throw "No AI model is named (-ExpectedAiModel, SECUREDOC_AI_MODEL or securedoc.ai.model in lexavault-ai.properties)." }
+        $models = Get-LexaVaultAiServerModels $AiSettings.BaseUrl
+        Add-Check -Name "LOCAL reference AI model installed" -Passed ($models -contains $ExpectedAiModel) -Detail ("link=" + $AiSettings.BaseUrl + "; expected=" + $ExpectedAiModel + "; installed=" + ($models -join ","))
     }
     catch { Add-Check -Name "LOCAL reference AI model installed" -Passed $false -Detail $_.Exception.Message }
 

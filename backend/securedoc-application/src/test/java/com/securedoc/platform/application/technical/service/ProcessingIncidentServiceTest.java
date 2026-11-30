@@ -25,7 +25,7 @@ class ProcessingIncidentServiceTest {
     void recordsAiFailureAsGenericStructuredIncidentWithSafeFingerprintAndHistory() {
         InMemoryRepository repository = new InMemoryRepository();
         ProcessingIncidentService service = new ProcessingIncidentService(repository,
-                (tenantId, packageId) -> Map.of("applicationVersion", "0.1.0", "aiProvider", "ollama", "aiModel", "qwen3.5:4b"));
+                (tenantId, packageId) -> Map.of("applicationVersion", "0.1.0", "aiProvider", "ai", "aiModel", "text-model"));
         TenantId tenantId = TenantId.generate();
         PackageId packageId = PackageId.generate();
         DocumentId documentId = DocumentId.generate();
@@ -44,7 +44,7 @@ class ProcessingIncidentServiceTest {
         assertEquals("DEPENDENCY_RESPONSE_ERROR", incident.failureCategory());
         assertTrue(incident.retryable());
         assertEquals(2, incident.attempts());
-        assertEquals("qwen3.5:4b", incident.processingFingerprint().get("aiModel"));
+        assertEquals("text-model", incident.processingFingerprint().get("aiModel"));
         assertFalse(incident.safeMetadata().toString().contains("123-45"));
         assertEquals(1, repository.events.size());
         assertEquals(ProcessingIncidentEventType.FAILURE_RECORDED, repository.events.get(0).eventType());
@@ -55,7 +55,7 @@ class ProcessingIncidentServiceTest {
     void dropsUnsafeMetadataKeysBeforePersistence() {
         InMemoryRepository repository = new InMemoryRepository();
         ProcessingIncidentService service = new ProcessingIncidentService(repository,
-                (tenantId, packageId) -> Map.of("aiModel", "qwen3.5:4b", "rawPrompt", "must never persist"));
+                (tenantId, packageId) -> Map.of("aiModel", "text-model", "rawPrompt", "must never persist"));
         TenantId tenantId = TenantId.generate();
         PackageId packageId = PackageId.generate();
         ProcessingIncident incident = service.recordFailure(tenantId, packageId, DocumentId.generate(),

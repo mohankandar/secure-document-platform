@@ -6,7 +6,7 @@ import { E2E_PORTS } from './e2ePorts';
  *
  * Not part of test:standalone or the normal build. Run it through scripts/Test-LexaVault-ExportE2E.ps1, which starts
  * a throwaway PostgreSQL container, sets the LEXAVAULT_E2E_* variables and removes the container afterwards. The
- * tests start and stop the backend jar themselves (e2e-export/stack.ts); this config starts the mock Ollama
+ * tests start and stop the backend jar themselves (e2e-export/stack.ts); this config starts the mock AI server
  * (global setup) and a Vite dev server in LOCAL mode with the Case File UI, sending /api to that backend.
  * Every test is tagged @e2e-export.
  */

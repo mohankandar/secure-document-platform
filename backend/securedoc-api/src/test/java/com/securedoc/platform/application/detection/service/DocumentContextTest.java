@@ -314,7 +314,8 @@ class DocumentContextTest {
     /**
      * The measurement, with the real model and the product's own code: {@code LEXAVAULT_CONTEXT_PAGES} is a folder outside the
      * repository of JSON files ({@code pages}: texts; {@code wanted}: "page:name", or none when nobody knows), and
-     * {@code LEXAVAULT_CONTEXT_OUT} where the numbers go. Off, then on. Counts and times only.
+     * {@code LEXAVAULT_CONTEXT_OUT} where the numbers go; the AI is named by {@code SECUREDOC_AI_BASE_URL} and
+     * {@code SECUREDOC_AI_MODEL}. Off, then on. Counts and times only.
      */
     @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "LEXAVAULT_CONTEXT_PAGES", matches = ".+")
@@ -332,9 +333,11 @@ class DocumentContextTest {
                     json.path("wanted").forEach(w -> wanted.add(w.asString()));
                     run.texts = pages;
                     long[] summaryMillis = {0};
-                    var real = new com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter("http://localhost:11434",
-                            "qwen3.5:9b", java.time.Duration.ofSeconds(120), 1, 2, java.time.Duration.ofMillis(500), "10m", true, false,
-                            8192, 2048, 2, 14_000);
+                    // Task 0139: the AI link and text model the app reads (SECUREDOC_AI_BASE_URL, SECUREDOC_AI_MODEL).
+                    var real = new com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                            System.getenv("SECUREDOC_AI_BASE_URL"), System.getenv("SECUREDOC_AI_MODEL"),
+                            System.getenv().getOrDefault("SECUREDOC_AI_API_KEY", ""), java.time.Duration.ofSeconds(120), 1, 2,
+                            java.time.Duration.ofMillis(500), true, 2048, 2, 14_000);
                     run.ai = request -> {
                         long from = System.nanoTime();
                         AnalysisOutput answer = real.analyze(request);

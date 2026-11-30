@@ -56,7 +56,7 @@ try {
     cwd: join(out, 'work'),
     env: { ...process.env, SPRING_DATASOURCE_URL: db.url, SPRING_DATASOURCE_USERNAME: db.user, SPRING_DATASOURCE_PASSWORD: db.password,
       SPRING_LIQUIBASE_ENABLED: 'false', SERVER_PORT: String(port), SECUREDOC_AI_PROVIDER: 'heuristic',
-      SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
+      SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false', PLATFORM_TENANT_CONFIG: `optional:file:${join(out, 'work', 'platform-tenant.properties')}`,
       SECUREDOC_STORAGE_LOCAL_ROOT_PATH: join(out, 'storage'), SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(out, 'export'),
       PLATFORM_ERASELOG_LOCATION: join(out, 'erase-log') } });

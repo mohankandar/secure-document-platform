@@ -38,14 +38,14 @@ class SensitiveContentResponseParserDropCountTest {
         logger.addAppender(logs);
         List<?> accepted;
         try {
-            accepted = parser.parse(answer, List.of(new PageContent(1, pageText)), "ollama", "m", "a", "1");
+            accepted = parser.parse(answer, List.of(new PageContent(1, pageText)), "ai", "m", "a", "1");
         } finally {
             logger.detachAppender(logs);
         }
 
         assertEquals(1, accepted.size());
         List<String> lines = logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
-        assertEquals(List.of("AI_FINDINGS_DROPPED provider=ollama model=m pages=1 received=6 accepted=1 "
+        assertEquals(List.of("AI_FINDINGS_DROPPED provider=ai model=m pages=1 received=6 accepted=1 "
                 + "pageNotInBatch=1 unknownType=1 blankText=1 confidenceOutOfRange=1 textNotOnPage=1"), lines);
         String all = String.join("\n", lines);
         for (String content : List.of("123", "6789", "Smith", "MAIDEN", "Applicant")) {

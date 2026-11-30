@@ -114,7 +114,7 @@ public final class SensitiveContentPromptBuilder {
     }
 
     /**
-     * Compact extraction prompt for local Ollama inference. It keeps the same policy semantics
+     * Compact extraction prompt (the one connector uses it, task 0139). It keeps the same policy semantics
      * and precision exclusions as {@link #build(AnalysisPolicy)} while reducing repeated prompt
      * tokens when many pages are analyzed.
      */

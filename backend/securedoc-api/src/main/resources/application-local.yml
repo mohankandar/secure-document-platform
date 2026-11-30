@@ -42,25 +42,17 @@ securedoc:
     actor-id: "00000000-0000-0000-0000-000000000099"
 
   ai:
-    # LOCAL/demo model when SECUREDOC_AI_MODEL is not set (the start script sets it; the shipped default in
-    # application.yml is qwen3.5:9b). Any other model is chosen with SECUREDOC_AI_MODEL; there is no silent fallback.
-    model: ${SECUREDOC_AI_MODEL:${SECUREDOC_AI_OLLAMA_MODEL:qwen3.5:4b}}
+    # Task 0139: local development names its models in lexavault-ai.properties (not committed; see the README), or
+    # SECUREDOC_AI_* variables. Two moderate pages per AI call by default here.
     timeout-seconds: ${SECUREDOC_AI_TIMEOUT_SECONDS:180}
     parallelism: ${SECUREDOC_AI_PARALLELISM:2}
     page-max-attempts: ${SECUREDOC_AI_PAGE_MAX_ATTEMPTS:2}
     page-retry-backoff-ms: ${SECUREDOC_AI_PAGE_RETRY_BACKOFF_MS:500}
-    # Keep the model resident, constrain output, disable unnecessary reasoning, and batch two
-    # moderate pages per Ollama call by default. The standard LOCAL launcher may apply a measured
-    # model-specific batch override for the qwen3.5:4b reference profile.
-    ollama-keep-alive: ${SECUREDOC_AI_OLLAMA_KEEP_ALIVE:30m}
-    ollama-structured-output: ${SECUREDOC_AI_OLLAMA_STRUCTURED_OUTPUT:true}
-    ollama-thinking-enabled: ${SECUREDOC_AI_OLLAMA_THINKING_ENABLED:false}
-    ollama-context-window-tokens: ${SECUREDOC_AI_OLLAMA_CONTEXT_WINDOW_TOKENS:8192}
-    ollama-max-output-tokens: ${SECUREDOC_AI_OLLAMA_MAX_OUTPUT_TOKENS:2048}
-    ollama-page-batch-size: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE:2}
-    ollama-page-batch-max-characters: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS:14000}
-    # Production inference pool. Disabled preserves the single-endpoint behavior.
-    # Entries may be comma-separated URLs or stableId=URL (for example ai-1=http://ai01:11434).
+    structured-output: ${SECUREDOC_AI_STRUCTURED_OUTPUT:true}
+    max-output-tokens: ${SECUREDOC_AI_MAX_OUTPUT_TOKENS:2048}
+    page-batch-size: ${SECUREDOC_AI_PAGE_BATCH_SIZE:2}
+    page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}
+    # Production server pool. Disabled: the one AI link.
     pool-enabled: ${SECUREDOC_AI_POOL_ENABLED:false}
     pool-node-urls: ${SECUREDOC_AI_POOL_NODE_URLS:}
     pool-max-concurrent-per-node: ${SECUREDOC_AI_POOL_MAX_CONCURRENT_PER_NODE:1}
@@ -69,10 +61,10 @@ securedoc:
     pool-health-check-interval-ms: ${SECUREDOC_AI_POOL_HEALTH_CHECK_INTERVAL_MS:5000}
     pool-circuit-open-ms: ${SECUREDOC_AI_POOL_CIRCUIT_OPEN_MS:10000}
     pool-queue-wait-ms: ${SECUREDOC_AI_POOL_QUEUE_WAIT_MS:5000}
-    # Direct Spring startup also preloads the selected local model; fail closed if the configured model cannot be loaded.
-    ollama-preload-enabled: ${SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED:true}
-    ollama-preload-fail-on-error: ${SECUREDOC_AI_OLLAMA_PRELOAD_FAIL_ON_ERROR:true}
-    ollama-preload-timeout-seconds: ${SECUREDOC_AI_OLLAMA_PRELOAD_TIMEOUT_SECONDS:300}
+    # Direct Spring startup also warms the selected model; fail closed if it cannot answer.
+    warmup-enabled: ${SECUREDOC_AI_WARMUP_ENABLED:true}
+    warmup-fail-on-error: ${SECUREDOC_AI_WARMUP_FAIL_ON_ERROR:true}
+    warmup-timeout-seconds: ${SECUREDOC_AI_WARMUP_TIMEOUT_SECONDS:300}
 
   delivery:
     type: local

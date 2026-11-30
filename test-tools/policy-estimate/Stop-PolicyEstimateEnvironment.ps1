@@ -3,7 +3,7 @@
     Task 0020 A4: stops what Invoke-PolicyEstimateCheck.ps1 -KeepRunning left running.
 
 .DESCRIPTION
-    Reads keep-running.json from -RunRoot, stops the backend and mock Ollama processes it names, and removes the
+    Reads keep-running.json from -RunRoot, stops the backend and stand-in AI server processes it names, and removes the
     throwaway container lexavault-0019-pg. Refuses any other container name, and never touches the containers named
     in CLAUDE.md.
 #>
@@ -20,4 +20,4 @@ foreach ($id in @($state.appPid, $state.ollamaPid)) {
 }
 docker rm -f $state.container | Out-Null
 Remove-Item -LiteralPath $stateFile
-Write-Host "Stopped the backend and mock Ollama; removed $($state.container)."
+Write-Host "Stopped the backend and stand-in AI server; removed $($state.container)."

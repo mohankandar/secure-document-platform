@@ -1,6 +1,6 @@
 param(
     [int]$Port = 11435,
-    [string]$Model = "qwen3.5:4b",
+    [string]$Model = "text-model",
     [ValidateSet("SUCCESS", "HTTP503", "DELAY", "WRONG_MODEL")]
     [string]$Mode = "SUCCESS",
     [int]$DelaySeconds = 15
@@ -8,8 +8,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# R3: the mock accepts each connection on an independent worker so /api/tags remains
-# responsive while a DELAY /api/chat request is in flight. This makes saturation tests
+# Task 0139: a mock AI server in the connector's format (/v1/models, /v1/chat/completions).
+# R3: the mock accepts each connection on an independent worker so /v1/models remains
+# responsive while a DELAY chat request is in flight. This makes saturation tests
 # model independent inference capacity instead of a single-threaded test-server artifact.
 $source = @'
 using System;
@@ -19,7 +20,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-public sealed class LexaVaultMockOllamaServer
+public sealed class LexaVaultMockAiServer
 {
     private readonly int port;
     private readonly string model;
@@ -29,7 +30,7 @@ public sealed class LexaVaultMockOllamaServer
     private Thread acceptThread;
     private volatile bool stopping;
 
-    public LexaVaultMockOllamaServer(int port, string model, string mode, int delaySeconds)
+    public LexaVaultMockAiServer(int port, string model, string mode, int delaySeconds)
     {
         this.port = port;
         this.model = model;
@@ -43,7 +44,7 @@ public sealed class LexaVaultMockOllamaServer
         listener.Start();
         acceptThread = new Thread(AcceptLoop);
         acceptThread.IsBackground = true;
-        acceptThread.Name = "LexaVault-Mock-Ollama-Accept";
+        acceptThread.Name = "LexaVault-Mock-Ai-Accept";
         acceptThread.Start();
     }
 
@@ -90,15 +91,15 @@ public sealed class LexaVaultMockOllamaServer
                     return;
                 }
 
-                if (request.Path == "/api/tags")
+                if (request.Path == "/v1/models")
                 {
                     string reportedModel = mode == "WRONG_MODEL" ? "lexavault-wrong-model" : model;
-                    string body = "{\"models\":[{\"name\":\"" + JsonEscape(reportedModel) + "\",\"model\":\"" + JsonEscape(reportedModel) + "\"}]}";
+                    string body = "{\"data\":[{\"id\":\"" + JsonEscape(reportedModel) + "\"}]}";
                     Send(stream, 200, "OK", body);
                     return;
                 }
 
-                if (request.Path == "/api/chat")
+                if (request.Path == "/v1/chat/completions")
                 {
                     if (mode == "HTTP503")
                     {
@@ -114,7 +115,7 @@ public sealed class LexaVaultMockOllamaServer
                     {
                         Thread.Sleep(TimeSpan.FromSeconds(delaySeconds));
                     }
-                    Send(stream, 200, "OK", "{\"message\":{\"content\":\"{\\\"findings\\\":[]}\"},\"done_reason\":\"stop\"}");
+                    Send(stream, 200, "OK", "{\"choices\":[{\"message\":{\"content\":\"{\\\"findings\\\":[]}\"},\"finish_reason\":\"stop\"}]}");
                     return;
                 }
 
@@ -189,10 +190,10 @@ public sealed class LexaVaultMockOllamaServer
 '@
 
 Add-Type -TypeDefinition $source -Language CSharp
-$server = New-Object LexaVaultMockOllamaServer($Port, $Model, $Mode, $DelaySeconds)
+$server = New-Object LexaVaultMockAiServer($Port, $Model, $Mode, $DelaySeconds)
 $server.Start()
 
-Write-Host "LexaVault mock Ollama node listening on http://127.0.0.1:$Port"
+Write-Host "LexaVault mock AI server listening on http://127.0.0.1:$Port"
 Write-Host "Mode=$Mode Model=$Model. Concurrent health probes enabled. Press Ctrl+C to stop."
 
 try {
