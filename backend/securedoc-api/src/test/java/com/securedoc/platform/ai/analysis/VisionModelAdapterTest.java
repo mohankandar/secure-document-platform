@@ -47,14 +47,24 @@ class VisionModelAdapterTest {
     private final List<String> answers = new CopyOnWriteArrayList<>();
     private String finishReason = "stop";
 
+    /**
+     * A limit no test reaches on a busy machine (a full build with three sessions): only the timeout test uses a short
+     * one. Before, 5 s; a page "not read" under load failed a test that is not about time (B, 30 Nov).
+     */
+    private static final Duration ENOUGH = Duration.ofSeconds(30);
+
     @BeforeEach
     void start() throws Exception {
+        // The AI request limit is static and shared by every test in this JVM: an application-context test turns
+        // learning on (with its database store) and leaves it on, and a test server may get an earlier test's port and
+        // so its learned state. These tests are about the adapter, not the limit: none, fresh (B, 30 Nov).
+        AiServerRequestLimit.set(0);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(threads);
         server.createContext("/v1/chat/completions", exchange -> {
             if (lateAnswers.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
                 try {
-                    Thread.sleep(2_000);
+                    Thread.sleep(8_000);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -84,7 +94,7 @@ class VisionModelAdapterTest {
     @Test
     void anAnswerLaterThanTheLimitIsNotRead() {
         lateAnswers.set(1);
-        VisionModelAdapter quick = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(1), false);
+        VisionModelAdapter quick = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(3), false);
         assertNotRead(quick.read(IMAGE, 1), "LV-AI-002", "TIMEOUT");
         assertTrue(quick.read(IMAGE, 1).read(), "the next page is asked as usual");
     }
@@ -105,7 +115,7 @@ class VisionModelAdapterTest {
     void theSecondChecksPromptsAreTheMeasuredOnes() throws Exception {
         assertEquals("7a454303cc58", sha(SensitiveContentPromptBuilder.secondCheck())); // task 0140: v2 (untrusted page)
         assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
-        VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(10), false,
+        VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", ENOUGH, false,
                 VisionModelAdapter.SECOND_CHECK_VERSION);
         assertEquals(new AiModel(MODEL, "second-check-vision-v1", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
@@ -156,7 +166,7 @@ class VisionModelAdapterTest {
     /** Task 0139: a key, when set, is sent as a bearer token. */
     @Test
     void aKeyIsSentAsABearerToken() {
-        assertTrue(new VisionModelAdapter(link(), MODEL, "test-key", Duration.ofSeconds(5), false).read(IMAGE, 1).read());
+        assertTrue(new VisionModelAdapter(link(), MODEL, "test-key", ENOUGH, false).read(IMAGE, 1).read());
         assertEquals(List.of("Bearer test-key"), authorizations);
     }
 
@@ -225,7 +235,9 @@ class VisionModelAdapterTest {
                 "{\"type\": \"SSN\", \"box\": [\"a\", 2, 3, 4]}", "7")) {
             answer = "{\"items\": [" + item + "]}";
             VisionPageResult result = adapter().read(IMAGE, 1);
-            assertTrue(result.read() && result.incomplete() && result.items().isEmpty(), item);
+            assertTrue(result.read() && result.incomplete() && result.items().isEmpty(), item + " -> read=" + result.read()
+                    + " code=" + result.code() + " reason=" + result.reason() + " incomplete=" + result.incomplete()
+                    + " items=" + result.items().size());
         }
     }
 
@@ -235,7 +247,7 @@ class VisionModelAdapterTest {
         // A documentation address (RFC 5737): never local, and nothing answers there.
         assertNotRead(new VisionModelAdapter("http://203.0.113.7:8000", MODEL, "", Duration.ofSeconds(5), true)
                 .read(IMAGE, 1), "LV-AI-006", "SERVER_NOT_LOCAL");
-        assertTrue(new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(5), true).read(IMAGE, 1).read(),
+        assertTrue(new VisionModelAdapter(link(), MODEL, "", ENOUGH, true).read(IMAGE, 1).read(),
                 "a local server is asked with the option on");
     }
 
@@ -255,7 +267,7 @@ class VisionModelAdapterTest {
     }
 
     private static VisionModelAdapter adapter(String url) {
-        return new VisionModelAdapter(url, MODEL, "", Duration.ofSeconds(5), false);
+        return new VisionModelAdapter(url, MODEL, "", ENOUGH, false);
     }
 
     private static void send(com.sun.net.httpserver.HttpExchange exchange, int status, String body)

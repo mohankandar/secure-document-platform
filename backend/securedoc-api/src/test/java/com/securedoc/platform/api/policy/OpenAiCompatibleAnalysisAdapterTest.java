@@ -36,6 +36,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OpenAiCompatibleAnalysisAdapterTest {
 
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
+
     private HttpServer server;
     private ExecutorService executor;
 
@@ -67,7 +78,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
                         "http://localhost:" + server.getAddress().getPort(),
                         "text-model",
                         "deployment-secret",
-                        Duration.ofSeconds(5), 1, 1, Duration.ZERO);
+                        Duration.ofSeconds(30), 1, 1, Duration.ZERO);
 
         AnalysisOutput output = adapter.analyze(new AnalysisRequest(
                 TenantId.of(UUID.fromString("00000000-0000-0000-0000-000000000001")),
@@ -110,7 +121,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
                         "http://localhost:" + server.getAddress().getPort(),
                         "text-model",
                         "",
-                        Duration.ofSeconds(5), 1, 2, Duration.ZERO);
+                        Duration.ofSeconds(30), 1, 2, Duration.ZERO);
 
         adapter.analyze(List.of(new PageContent(1, "PAGE_ONE")));
 
@@ -130,7 +141,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
                         "http://localhost:" + server.getAddress().getPort(),
                         "text-model",
                         "",
-                        Duration.ofSeconds(5), 1, 2, Duration.ZERO);
+                        Duration.ofSeconds(30), 1, 2, Duration.ZERO);
         ResilientSensitiveContentAnalysisPort resilient = new ResilientSensitiveContentAnalysisPort(
                 adapter, null, new SelectiveRetryExecutor(2, Duration.ZERO));
 

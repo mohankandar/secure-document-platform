@@ -587,7 +587,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Tenant lifecycle and capability editing: `Tenant.create/activate/suspend/deactivate/updateCapabilityProfile`, `TenantCapabilityProfile.empty/defaultProfile/withCapability/...`, `TenantRepository.findBySlug`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 09, 12.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/tenant/Tenant.java:33-88`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/tenant/TenantCapabilityProfile.java:25-77`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantRepositoryAdapter.java:34-38`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataTenantRepository.java:11`; entity status goes through `EntitySlotStore.mirror`.
-- Review 2026-11-29: `Tenant.create` / `activate` are called by tests (`OidcTenantDiscoveryControllerTest.java:44-47` and others), `TenantCapabilityProfile.defaultProfile` by `NoRedactedValueSavedTest.java:223`, `findBySlug` by fakes and tests. `deactivate`, `updateCapabilityProfile`, `withCapability` have no caller at all.
+- Review 2026-11-29: `Tenant.create` / `activate` are called by tests (`OidcTenantDiscoveryControllerTest.java:44-47` and others), `TenantCapabilityProfile.defaultProfile` by `NoRedactedValueSavedTest.java:234`, `findBySlug` by fakes and tests. `deactivate`, `updateCapabilityProfile`, `withCapability` have no caller at all.
 
 ### CL-050
 
