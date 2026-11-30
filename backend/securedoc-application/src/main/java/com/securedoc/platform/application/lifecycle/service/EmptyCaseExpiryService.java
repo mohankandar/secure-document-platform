@@ -63,29 +63,59 @@ public final class EmptyCaseExpiryService {
     /** The shortest time of any entity now. */
     public Duration after() { return shortest.get(); }
 
-    /** Closes up to {@code limit} empty cases that are past their entity's time; returns how many were closed. */
+    /** Task 0137: how many pages of candidates one run reads at most (each {@code limit} cases); reaching it is logged. */
+    static final int RUN_PAGES = 20;
+
+    /**
+     * Closes up to {@code limit} empty cases that are past their entity's time; returns how many were closed. Task 0137
+     * (LV-023): "no documents" and "not an API submission" are chosen in SQL, and the run pages past cases skipped for
+     * their entity's later cut-off, so they never stop the cases behind them.
+     */
     public int expireDue(Instant now, int limit, ActorId actor, CorrelationId correlationId) {
         Duration first = shortest.get();
         checkPositive(first);
+        int pageSize = Math.max(1, limit);
         Map<TenantId, Duration> byTenant = new HashMap<>();
+        java.util.Set<com.securedoc.platform.domain.identity.PackageId> seen = new java.util.HashSet<>();
         int closed = 0;
-        for (DocumentPackage pkg : packages.findEmptyCasesCreatedBefore(now.minus(first), limit)) {
-            Duration after = byTenant.computeIfAbsent(pkg.tenantId(), afterFor);
-            // Fail closed: an entity whose time cannot be read is left alone.
-            if (after == null || after.isNegative() || after.isZero()) continue;
-            Instant cutoff = now.minus(after);
-            // Checked again here: the list is only a candidate list (a document may have arrived since).
-            if (pkg.status() != PackageStatus.CREATED || pkg.documentCount() > 0
-                    || pkg.packageType() == PackageType.API_SUBMISSION || !pkg.createdAt().isBefore(cutoff)) {
-                continue;
+        int notYet = 0;
+        boolean pagesLeft = false;
+        DocumentPackage cursor = null;
+        run:
+        for (int page = 0; page < RUN_PAGES; page++) {
+            java.util.List<DocumentPackage> candidates = packages.findEmptyCasesCreatedBeforeAfter(now.minus(first), cursor,
+                    pageSize);
+            boolean anyNew = false;
+            for (DocumentPackage pkg : candidates) {
+                cursor = pkg;
+                if (!seen.add(pkg.id())) continue;
+                anyNew = true;
+                if (closed >= limit) break run;
+                Duration after = byTenant.computeIfAbsent(pkg.tenantId(), afterFor);
+                // Fail closed: an entity whose time cannot be read is left alone.
+                if (after == null || after.isNegative() || after.isZero()) { notYet++; continue; }
+                Instant cutoff = now.minus(after);
+                // Checked again here: the list is only a candidate list (a document may have arrived since).
+                if (pkg.status() != PackageStatus.CREATED || pkg.documentCount() > 0
+                        || pkg.packageType() == PackageType.API_SUBMISSION || !pkg.createdAt().isBefore(cutoff)) {
+                    notYet++;
+                    continue;
+                }
+                pkg.cancel();
+                packages.save(pkg);
+                dashboard.hide(pkg.id(), pkg.tenantId(), actor, now);
+                audit.recordSuccess(pkg.tenantId(), actor, AuditAction.PACKAGE_CANCELLED,
+                        "DocumentPackage", pkg.id().toString(), correlationId,
+                        "Case closed as expired: no documents " + after.toDays() + " days after it was opened");
+                closed++;
             }
-            pkg.cancel();
-            packages.save(pkg);
-            dashboard.hide(pkg.id(), pkg.tenantId(), actor, now);
-            audit.recordSuccess(pkg.tenantId(), actor, AuditAction.PACKAGE_CANCELLED,
-                    "DocumentPackage", pkg.id().toString(), correlationId,
-                    "Case closed as expired: no documents " + after.toDays() + " days after it was opened");
-            closed++;
+            if (candidates.size() < pageSize || !anyNew) break;
+            if (page == RUN_PAGES - 1) pagesLeft = true;
+        }
+        org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EmptyCaseExpiryService.class);
+        if (notYet > 0) log.info("EMPTY_CASES_SKIPPED closed={} notYetDue={}", closed, notYet);
+        if (pagesLeft && closed < limit) {
+            log.warn("EMPTY_CASES_PAGES_REACHED pages={} casesPerPage={}; the rest is read next run", RUN_PAGES, pageSize);
         }
         return closed;
     }

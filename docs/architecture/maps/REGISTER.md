@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 8 | 3 | 0 | 3 | 1 | 3 | 4 | 22 |
-| medium | 58 | 3 | 1 | 0 | 0 | 3 | 1 | 66 |
-| low | 113 | 9 | 10 | 0 | 0 | 9 | 1 | 142 |
-| **total** | 179 | 15 | 11 | 3 | 1 | 15 | 7 | **231** |
+| high | 7 | 3 | 0 | 3 | 1 | 3 | 5 | 22 |
+| medium | 49 | 3 | 0 | 0 | 0 | 3 | 11 | 66 |
+| low | 112 | 9 | 10 | 0 | 0 | 9 | 3 | 143 |
+| **total** | 168 | 15 | 10 | 3 | 1 | 15 | 20 | **232** |
 
 ## Summary
 
@@ -25,7 +25,7 @@ How to read it:
 |---|---|---|---|---|---|---|
 | [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
 | [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | OPEN | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:21-25` |
-| [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | OPEN | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
+| [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | OPEN | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:66-68` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
@@ -35,18 +35,18 @@ How to read it:
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:681` |
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:29-31` |
 | [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | OPEN | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:86-89` |
-| [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | TO BUILD (owner Q2 19:18) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycleService.java:297` |
+| [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | TO BUILD (owner Q2 19:18) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycleService.java:295` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | TO BUILD (owner Q6 19:19) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
 | [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:416-448` |
-| [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:704` |
+| [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:726` |
 | [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:59` |
 | [LV-019](#lv-019) | PDF resource exhaustion: file size alone does not bound page dimensions, decompression or render time | high | RELEASE GATE | 01 detection / 02 intake | ARCH-005 | `PdfBoxBurnFlatRedactionAdapter.java:122-140` |
 | [LV-020](#lv-020) | Manual New case never joins the contract's open case | high | MOOT (owner Q3 19:17) | 02 intake / 04 cases | 02 S1, 04 S1, IR-4 (part) | `CreatePackageService.java:98-160` |
 | [LV-021](#lv-021) | A case that never reaches COMPLETED blocks its contract for ever; held files sit in a hidden holding case with no expiry | high | MOOT (owner Q3 19:17) | 02 intake | 02 S2, OWNER Q7 | `DocumentPackage.java:213-223` |
 | [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `JdbcUndeliveredExports.java:26` |
-| [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | OPEN | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
-| [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | OPEN | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:100` |
+| [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | FIXED (0137) | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
+| [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | FIXED (0137) | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:101` |
 | [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | OPEN | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:95` |
 | [LV-026](#lv-026) | The old review-task API is live and bypasses the V1 review rules (confirm without a box, confirm an unread page, no decide-once, no resume) | medium | OPEN | 05 review / 01 detection | 05 #5, 01 orchestration S2, 01 DETECTION-MAP #6 | `FindingReviewService.java:66` |
 | [LV-027](#lv-027) | "Manual fallback active" is read from the audit trail; a later normal review counts as fallback, and a failed audit write leaves the case stuck | medium | OPEN | 05 review | 05 #8, CODE-019 | `ManualFallbackPagePreviewService.java:111-115` |
@@ -77,7 +77,7 @@ How to read it:
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
 | [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:703-729` |
-| [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:131-137` |
+| [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:140-146` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:234` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
 | [LV-058](#lv-058) | Export E2E, install-proof-style checks and most test tools are not in CI; most node tools need Windows PowerShell | medium | OPEN | 14 build-ci-tools | 14 #7, 14 #8 | `test-tools/intake-paths/intake-paths.mjs:711` |
@@ -102,14 +102,14 @@ How to read it:
 | [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:467-474` |
 | [LV-078](#lv-078) | The trial-file check before review swallows every runtime failure as "nothing to review" | medium | OPEN | 01 detection | CODE-002, 05 #12 (part), 01 redaction S5 (part) | `DocumentRedactionService.java:210-218` |
 | [LV-079](#lv-079) | Routing reads the redacted file: a covered marker is lost, and substring matching lets a short marker value match inside other text | medium | OPEN | 01 detection / 06 export | 01 redaction S12 | `PdfRoutingMarkerDetectionAdapter.java:103-113` |
-| [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:302` |
+| [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:306` |
 | [LV-081](#lv-081) | Code still joins, holds and versions cases (batches, holding cases, version recognition, "Link as new version", 409 on a reused source id) | high | TO BUILD (owner Q3 19:17) | 02 intake / 04 cases | CODE-003, DOC-002, IR-27, 13a S9, 02 O5 | `DocumentPackage.java:209-223` |
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | TO BUILD (owner Q15 20:52) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `TextModelStartCheck.java:14-57` |
 | [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | TO BUILD (owner Q1 19:04) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:138` |
 | [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `JdbcUndeliveredExports.java:34-40` |
-| [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:322-335` |
+| [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:378-391` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:194-206` |
 | [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | OPEN | 02 intake | X-3 | `HttpPollingSourceAdapter.java:44` |
 | [LV-090](#lv-090) | The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more | low | OPEN | 02 intake / 10 | IR-28, X-14 | `PdfBoxDecryptionAdapter.java:39` |
@@ -119,14 +119,14 @@ How to read it:
 | [LV-094](#lv-094) | Manifest entries with the same base name in different sub-folders get the same file name and ids | low | OPEN | 02 intake | 02 S9 | `WatchedFolderIntakeService.java:236-238` |
 | [LV-095](#lv-095) | WIA helper output is read only after exit; bridge allows up to 1000 pages while the case limit is 500 | low | OPEN | 02 intake | 02 S16 | `WindowsWiaScannerClient.java:181-190` |
 | [LV-096](#lv-096) | Intake cleanup and held-batch join retry the same first N rows; permanent failures block the rest | low | OPEN | 02 intake | X-8 | `SpringDataExternalIntakeRepository.java:23` |
-| [LV-097](#lv-097) | Stage jobs that hit LV-PRC-008 show in the export IT queue with destination "none" and can be retried from it | low | OPEN | 03 pipeline | 03 S1 | `ExportJobService.java:281-283` |
+| [LV-097](#lv-097) | Stage jobs that hit LV-PRC-008 show in the export IT queue with destination "none" and can be retried from it | low | OPEN | 03 pipeline | 03 S1 | `ExportJobService.java:290-292` |
 | [LV-098](#lv-098) | AI outage state is per-server memory; with several servers the banner depends on which answers | low | OPEN | 03 pipeline | 03 S8 | `AiServerOutage.java:30` |
 | [LV-099](#lv-099) | The document processing lock uses the server clock, unlike every other lease | low | OPEN | 03 pipeline | 03 S9 | `DatabaseProcessingLockAdapter.java:31` |
 | [LV-100](#lv-100) | Vision fallback re-reads a page inside the step transaction, holding a DB connection during a model call | low | OPEN | 03 pipeline | 03 S11 | `StagedProcessingService.java:723-724` |
 | [LV-101](#lv-101) | SUBMITTED recovery reads 100 unordered rows and filters live leases in memory | low | OPEN | 03 pipeline | X-7 | `PackageProcessingRecoveryScheduler.java:95-109` |
 | [LV-102](#lv-102) | The per-node `dispatchFailures` map keeps entries whose retry succeeded on another node; attempts are counted per node | low | OPEN | 03 pipeline | X-16 | `InProcessPackageProcessingDispatcher.java:49` |
 | [LV-103](#lv-103) | `outbox_events` is written on every domain event and never read or deleted | low | OPEN | 03 / 12 / 01 | 03 S6, 12 (outbox), 01 DETECTION-MAP #12 | `OutboxDomainEventPublisher.java:54-68` |
-| [LV-104](#lv-104) | A purge or clean-up that always fails writes a failure audit row every sweep for ever | low | OPEN | 11 / 07 | X-15 | `PackageLifecycleService.java:314` |
+| [LV-104](#lv-104) | A purge or clean-up that always fails writes a failure audit row every sweep for ever | low | OPEN | 11 / 07 | X-15 | `PackageLifecycleService.java:470-480` |
 | [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:43` |
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
@@ -229,7 +229,7 @@ How to read it:
 | [LV-204](#lv-204) | Undelivered-case mails repeat daily and every 12 h per entity and send "Recovered" messages | low | TO BUILD (owner Q12 19:25) | 11 / 07 | 07 #5, 11 #15, IR-29 | `LexaVaultEvents.java:65-69` |
 | [LV-205](#lv-205) | The compliance report still hides rejected cases (`SHOW_REJECTED_ROWS = false`) | low | TO BUILD (owner Q13 19:26) | 11 operations | IR-29, 11 cleanup (SHOW_REJECTED_ROWS) | `ComplianceReportService.java:78` |
 | [LV-206](#lv-206) | Routing-rule endpoints need the IT permission `TENANT_INTEGRATION_MANAGE` and the screen sits under Admin > Integrations | low | TO BUILD (owner Q14 19:26) | 06 export | IR-29, 06 cleanup (routing rules ownership) | `RoutingRuleController.java:25-27` |
-| [LV-207](#lv-207) | With two or more destinations, pausing one writes only an audit row, no notification | low | TO BUILD (owner Q11 19:22) | 06 export | 06 S10 (b), IR-29 | `ExportJobService.java:864-874` |
+| [LV-207](#lv-207) | With two or more destinations, pausing one writes only an audit row, no notification | low | TO BUILD (owner Q11 19:22) | 06 export | 06 S10 (b), IR-29 | `ExportJobService.java:886-896` |
 | [LV-208](#lv-208) | Redacted copy is capped at 72 h and the original at 168 h; the screen has no 168 h cap for redacted copies | low | TO BUILD (owner Q17 20:52) | 07 / 13b | IR-25, 13b S7, 13b cleanup (e2e fixture 720 h) | `TenantLifecyclePolicy.java:20-27` |
 | [LV-209](#lv-209) | "Northwind" fake company names and the `demo-okta` provider id are tracked in the repo | low | TO BUILD (owner Q4 20:52) | 09 / 15 / 13b | 15 #10, 09 cleanup (demo-okta), 14 #4 (part: demo sign-in in the package), DOC-003, IR-19 | `install/demo/signin-demo.json:5` |
 | [LV-210](#lv-210) | 17 change sets in 9 changelog files carry `author="openai"` | low | TO BUILD (owner Q4 19:29-19:34) | 12 database | 12 (public repository), 10 #14 (part), IR-23 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/011-dashboard-reporting-indexes.xml:7` |
@@ -249,10 +249,10 @@ How to read it:
 | [LV-224](#lv-224) | Version recognition on a source id skips every other rule, so a rescan never becomes a possible version | low | MOOT (owner Q3 19:17) | 02 intake | 02 S6 | `DocumentVersionRecognition.java:111-115` |
 | [LV-225](#lv-225) | Reject can throw a server error when the batch's export cycles are used up | low | MOOT (owner Q3 19:17) | 04 cases | 04 S7 | `RejectCaseService.java:66` |
 | [LV-226](#lv-226) | Upload result says "Case opened" even when it may join an open case | low | MOOT (owner Q3 19:17) | 13a frontend-cases | 13a S10 | `Intake.tsx:256` |
-| [LV-227](#lv-227) | `stopUndeliveredAtKeepLimit` can turn a REJECTED case into FAILED | low | MOOT (owner Q2 19:18) | 07 retention | 07 #12 | `PackageLifecycleService.java:448-449` |
+| [LV-227](#lv-227) | `stopUndeliveredAtKeepLimit` can turn a REJECTED case into FAILED | low | MOOT (owner Q2 19:18) | 07 retention | 07 #12 | `PackageLifecycleService.java:529-530` |
 | [LV-228](#lv-228) | "Day 1" of the undelivered mail is derived from the hold, not stored | low | MOOT (owner Q12 19:25) | 07 retention | 07 #6 | `JdbcUndeliveredExports.java:55-56` |
 | [LV-229](#lv-229) | Migration 097 set stopped holds to now + 7 days, not first failure + 7 days | low | MOOT (owner Q2 19:18) | 12 database | 12 (097 hold times) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/097-keep-at-most-7-days.xml:47-55` |
-| [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:797` |
+| [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:819` |
 | [LV-231](#lv-231) | Tablet test "Waiting for you (Supervisor)" fails at random under load (tap on the sidebar link, page still loading after 15 s) | low | OPEN | 13a / 14 | 0132 report (proof) | `tablet.spec.ts:650` |
 | [LV-232](#lv-232) | 9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path | high | FIXED (0138) | 01 detection | 01 rules S5, QUEUE-A proposal 30 Nov | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:885` |
 
@@ -281,10 +281,11 @@ How to read it:
 
 **Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere**
 
-- Severity: high. Status: OPEN. Area: 07 retention.
+- Severity: high. Status: FIXED (0137). Area: 07 retention.
 - Sources: X-4.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataPackageLifecycleRepository.java:17-20`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:300-324`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:361`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataPackageLifecycleRepository.java:17-20`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:445-495`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:416`.
 - Skipped cases (not terminal, export job open) and failing cases are not changed, so they stay at the front of the queue. Under owner Q2 undelivered cases now wait for IT with open export jobs, which makes 100 such cases likely. Delivered cases behind them are then never purged and the 7-day cap on exported copies breaks silently. Fix: filter in SQL and move past failures.
+- **Fixed in 0137:** the case status is chosen in SQL (`findDueRedactedAfter` / `findDueFinalAfter`); each purge step pages past rows it skips for an open export job, until 100 are purged or none are left (20 pages at most, logged); a failing row backs off (15 min doubling to 24 h, in memory per server, no schema change); skips are counted in one log line. Test: `CapsHideWorkPostgresTest` (150 skipped-but-due cases ahead of a purgeable one, for both steps). `stopUndeliveredAtKeepLimit` untouched (LV-013).
 
 ### LV-004
 
@@ -376,7 +377,7 @@ How to read it:
 
 - Severity: high. Status: TO BUILD (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 07 retention / 06 / 03.
 - Sources: IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:297`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:423-461`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:20-58`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:385-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:121-125`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:295`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:504-542`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:20-58`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:385-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:121-125`.
 - Every purge sweep calls `stopUndeliveredAtKeepLimit`, fails the case and lets the final purge delete its files; Admin still offers "Keep stopped cases for"; Support refuses "preserve" with "kept at most 7 days"; IT mails say files are deleted within 24 hours; the case panel says "Send it again" while the body says files are gone. Remove the stop, the setting, the refusal text and the deletion mails (alerts move to LV-204). Removal code is listed in CLEANUP.
 
 ### LV-014
@@ -414,7 +415,7 @@ How to read it:
 
 - Severity: high. Status: IDEA. Area: 06 export.
 - Sources: ARCH-003.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:704`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:61-62`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:726`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:61-62`.
 - Use destination idempotency keys or reconciliation, and test a failure at every send/commit boundary. Related to the direct split-send race (06 S6) and owner Q16 (double-delivery risk handled in V2).
 - Owner Q16 (20:52): the risk of a double delivery when a case waiting for IT is resent is accepted for V1 and handled in V2.
 
@@ -462,26 +463,28 @@ How to read it:
 
 - Severity: high. Status: MOOT (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 03 / 06 / 07.
 - Sources: 03 S3, 06 S1, IR-4 (part).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:26`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:777-796`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:324`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:26`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:799-818`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:306`.
 - Undelivered cases now wait for IT; nothing should stop them. Keep LV-003 (X-4) in mind: these open jobs are what can block it.
 
 ### LV-023
 
 **Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good**
 
-- Severity: medium. Status: OPEN. Area: 04 cases / 07 retention.
+- Severity: medium. Status: FIXED (0137). Area: 04 cases / 07 retention.
 - Sources: X-5, 12 (empty-case expiry can starve).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:93-100`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/EmptyCaseExpiryScheduler.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:72-81`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:93-100`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/EmptyCaseExpiryScheduler.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:74-121`.
 - Abandoned New cases with files are never submitted, never expired and never get a delete time, so their originals stay for ever. Fix: filter in SQL, and decide what happens to an abandoned case with files.
+- **Fixed in 0137:** "no documents" and "not API_SUBMISSION" are in the SQL, and the run pages past cases not yet due for their entity. Test: `CapsHideWorkPostgresTest`. Still open (not this task): what happens to an abandoned case **with** files (it never gets a delete time; 07 #1).
 
 ### LV-024
 
 **Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs**
 
-- Severity: medium. Status: OPEN. Area: 06 export / 03 pipeline.
+- Severity: medium. Status: FIXED (0137). Area: 06 export / 03 pipeline.
 - Sources: X-6, 03 S10.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:100`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:264`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:282-287`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:403-405`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:343-344`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:101`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:267-287`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:299-330`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:421-439`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:343-344`.
 - When a destination is down for a day, more than 500 jobs is likely; counts are too low and a group retry covers only part, with no sign on screen. `retryGroup` filters destination and code after the cap. Fix: count and retry in SQL.
+- **Fixed in 0137:** totals, counts per code, IT counts and first failed at come from one SQL count per (destination, code); each group lists at most 500 of its own jobs and the screens say "Showing 500 of N, oldest first"; Retry group reads every NEEDS_IT job of the destination and code. Test: `CapsHideWorkPostgresTest` (600 jobs).
 
 ### LV-025
 
@@ -561,7 +564,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 04 cases.
 - Sources: 04 S2, IR-13.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageController.java:108-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:134-147`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:79`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageController.java:108-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:134-147`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:100`.
 - Only FOLDER and SCANNER are refused. An unknown value makes `PackageType.valueOf` throw. Fix: a person may create MANUAL_UPLOAD only; apply the page check to every type not already checked.
 
 ### LV-034
@@ -617,7 +620,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 06 export.
 - Sources: 06 S5.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:328-334`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:771`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:328-334`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:793`.
 - ACCEPTED (and BUSY) map to DLV-002 rate-limited, so `slowDown` runs on every pending delivery.
 
 ### LV-040
@@ -626,7 +629,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 06 export.
 - Sources: 06 S6, CODE-012.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/DerivedDeliveryController.java:25-30`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:704`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/DerivedDeliveryController.java:25-30`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:726`.
 - Two attempts can run at once (one then fails on `uk_derived_delivery_attempt`), a failed direct send does not move the job, and a NEEDS_IT job is cleared only by an IT retry. Fix: route direct sends through the job claim. See also LV-017.
 
 ### LV-041
@@ -762,7 +765,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:131-137`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:719-725`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:140-146`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:719-725`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -999,7 +1002,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 07 retention / 06 export.
 - Sources: 07 #2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:324`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:15-18`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:66-67`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:306`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:302`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:15-18`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:66-67`.
 - Final purge skips any case with an open export job, and NEEDS_IT / WAITING_FOR_YOU count as open. Once a case is exported, owner Q2 19:06 and Q17 20:52 cap both copies at 7 days. Decide whether a delivered case with one stuck split part counts as exported (cap applies to what was delivered) or as undelivered (waits for IT).
 
 ### LV-081
@@ -1055,7 +1058,7 @@ How to read it:
 
 - Severity: medium. Status: MOOT (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 03 / 07.
 - Sources: 03 S4, 07 #7.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:34-40`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:447-452`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:61-62`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:34-40`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:528-533`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:61-62`.
 - The keep-limit stop is removed.
 
 ### LV-087
@@ -1064,7 +1067,7 @@ How to read it:
 
 - Severity: medium. Status: MOOT after LV-081 (live until built). Area: 07 / 04.
 - Sources: X-9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:322-335`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:194-205`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:378-391`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:194-205`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`.
 - No next batch under independent cases; disappears with the batch removal. Until then the race exists.
 - Review 2 (29 Nov): the current code still does this until the Q3 removal (LV-081) is built. Keep it tracked, and test it in that task.
 
@@ -1155,7 +1158,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 03 pipeline.
 - Sources: 03 S1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:281-283`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:340-346`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:380`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:290-292`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:340-376`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:401`.
 - The stage worker then finds the case FAILED and stops. Misleading card, no data loss.
 
 ### LV-098
@@ -1218,7 +1221,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 11 / 07.
 - Sources: X-15.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:314`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:137-142`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:470-480`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:137-142`.
 - About 96 rows a day per stuck case into an append-only table. Likely.
 
 ### LV-105
@@ -2113,7 +2116,7 @@ How to read it:
 
 - Severity: low. Status: TO BUILD (owner Q11 19:22: IT is notified when a destination pauses). Area: 06 export.
 - Sources: 06 S10 (b), IR-29.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:864-874`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:967-977`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:886-896`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:989-999`.
 - New behaviour.
 
 ### LV-208
@@ -2294,7 +2297,7 @@ How to read it:
 
 - Severity: low. Status: MOOT (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 07 retention.
 - Sources: 07 #12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:448-449`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:529-530`.
 - Stop removed.
 
 ### LV-228
@@ -2320,7 +2323,7 @@ How to read it:
 
 - Severity: low. Status: MOOT (owner Q11 19:22: refused documents stay in Waiting for you; unknown failures stay in the IT queue). Area: 03 / 06.
 - Sources: 03 owner-rule check, 06 S10 (a), 06 S10 (c).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:797`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:802`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:819`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:824`.
 - Confirmed as built.
 
 ### LV-231

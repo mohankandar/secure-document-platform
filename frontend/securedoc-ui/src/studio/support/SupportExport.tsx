@@ -9,7 +9,7 @@ import { useToast } from '../toast';
 import {
   SUPPORT_EXPORT_WORDS as W, DESTINATION_CODE_LABEL, checkStillFailing, destinationCodesOf, destinationKind, destinationLabel, destinationStateWords, destinationsNote,
   isSignInGroup, itCasesLine, itGroupTitle, itReason, reachAlertWords, reasonLabel, retryAllLabel, signInBody, signInTitle, supportBadgeCount, triedLine, waitingParts,
-  type DestinationView, type ExportTimings, type ItGroup,
+  listedOfTotal, type DestinationView, type ExportTimings, type ItGroup,
 } from '../exportRules';
 import { LvCodeLink, LvText } from '../help/LvCodeLink';
 import './support.css';
@@ -128,6 +128,7 @@ function ItCard({ group, now, canRetry, waiting, destinationAnswers, timings, on
   }
 
   const codes = destinationCodesOf(group.jobs ?? []);
+  const shown = listedOfTotal((group.jobs ?? []).length, group.count);
   return (
     <article className="cf-sx-it" aria-label={title} data-testid="it-group">
       <div className="cf-sx-it-text">
@@ -137,6 +138,7 @@ function ItCard({ group, now, canRetry, waiting, destinationAnswers, timings, on
           {signIn ? signInBody(Math.max(waiting, group.count)) : tried}
           {!signIn && casesLine && <>{tried ? ' ' : ''}<span data-testid="it-cases">{casesLine}</span></>}
         </p>
+        {shown && <p className="cf-muted cf-small" data-testid="it-shown">{shown}</p>}
         {codes.length > 0 && (
           <TechnicalDetails>
             <ul className="cf-sx-codes" data-testid="it-destination-codes">

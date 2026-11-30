@@ -165,7 +165,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-127](#cl-127) | OUT_OF_DATE | OUT OF DATE | `pollingTaskExecutor` javadoc "post-review continuation" | 02 O8, 09 |
 | [CL-128](#cl-128) | OUT_OF_DATE | OUT OF DATE | Trigger-file doc and `WatchedFolderSettingsService` comment promise levels/types per drop (not built) | 02 O6 |
 | [CL-129](#cl-129) | OUT_OF_DATE | OUT OF DATE | Pipeline "inline mode" comments after 0121 (staged only) | 03 #17, 06, 12 |
-| [CL-130](#cl-130) | OUT_OF_DATE | OUT OF DATE | `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:116` comment omits VISION | 03 #13, 03 #17 |
+| [CL-130](#cl-130) | OUT_OF_DATE | OUT OF DATE | `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:156` comment omits VISION | 03 #13, 03 #17 |
 | [CL-131](#cl-131) | OUT_OF_DATE | OUT OF DATE | Cases comments: `CaseViewStore`/`JdbcCaseViewStore` say migration 089 (it is 093); `PackageSummaryResponse` priority doc omits BULK; `DocumentPackage` "V1 business semantics are IntakeBatch" | 04 C10, 12 |
 | [CL-132](#cl-132) | OUT_OF_DATE | OUT OF DATE | Review docs describe `review_tasks` as live | 05 |
 | [CL-133](#cl-133) | OUT_OF_DATE | OUT OF DATE | Export comments: `LocalFolderDeliveryAdapter` "Local development delivery destination" | 06 |
@@ -275,14 +275,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PipelineJobRepository.countOpenByDestination` (replaced by `countOpenByDestinationAndStatus`)
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 03 #8, IR (checked).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:675-684`; `git grep -n "countOpenByDestination("` -> interface and implementation only.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:705-714`; `git grep -n "countOpenByDestination("` -> interface and implementation only.
 - Review 2026-11-29: `git grep -n 'countOpenByDestination('` -> port, adapter, fake and test callers `JdbcExportFollowupsPostgresTest.java:215-218`.
 
 ### CL-009
 
 - Candidate: `ExportJobService.hasOpenJobs`, `StagedProcessingService.hasOpenJobs`, repo `hasOpenStageJobs` / `hasOpenExportJobs` (inline switch-back leftover)
 - Label: DEAD (map kind: NOT CALLED). Sources: 03 #9, 06.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:154-155`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:448`; search `hasOpenJobs()` -> definitions only.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:155-156`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:448`; search `hasOpenJobs()` -> definitions only.
 - Review 2026-11-29: kept DEAD. `git grep -n 'hasOpenJobs()'` -> the two definitions only; `hasOpenStageJobs`/`hasOpenExportJobs` are called only from them; no test calls any of the four.
 
 ### CL-010
@@ -526,8 +526,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 04 C2, 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:333-339`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:449`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
-- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (`PackageLifecycleService.java:449`, `PackageLifecycleService.java:504`, `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:333-339`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:530`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
+- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (`PackageLifecycleService.java:530`, `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
 
 ### CL-045
 
@@ -540,7 +540,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageRepository.countByTenantId`
 - Label: DEAD (map kind: NOT CALLED). Sources: 04 C7, 12.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:111-114`; no caller outside the adapter.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:66`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:111-114`; no caller outside the adapter.
 - Review 2026-11-29: kept DEAD. `git grep -n '\.countByTenantId('` -> the adapter's own call to Spring Data only; test hits are fakes overriding the port, not callers.
 
 ### CL-047
@@ -715,8 +715,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Frontend cases screens: `caseRules.ts` `rowAction`, `nextStepText`, `RowAction`, `CAPS`; `words.ts` `NEXT_STEP`, `findingsToReview`, `ACTION_WORDS.review/approve/retry`; `exportRules.ts` `exportNextStep`, `destinationCodeLine`; `data.ts` `CASE_TILES`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 13a, IR (checked).
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:15-68`, `frontend/securedoc-ui/src/studio/words.ts:547-570`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:363`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:303`).
-- Review 2026-11-29: used by tests: `caseRules.test.ts:13-27` (rowAction, nextStepText), `exportRules.test.ts:9`, `exportRules.test.ts:183` (exportNextStep), `exportRules.test.ts:303` (CASE_TILES). No main caller.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:15-68`, `frontend/securedoc-ui/src/studio/words.ts:547-570`, `frontend/securedoc-ui/src/studio/exportRules.ts:150-158`, `frontend/securedoc-ui/src/studio/exportRules.ts:371`, `frontend/securedoc-ui/src/studio/data.ts:47-48`; `git grep -nE "rowAction|nextStepText" frontend/securedoc-ui/src ':!*.test.ts'` -> definitions only. Remove the matching tests (`frontend/securedoc-ui/src/studio/caseRules.test.ts:13-61`, `frontend/securedoc-ui/src/studio/exportRules.test.ts:311`).
+- Review 2026-11-29: used by tests: `caseRules.test.ts:13-27` (rowAction, nextStepText), `exportRules.test.ts:9`, `exportRules.test.ts:183` (exportNextStep), `exportRules.test.ts:311` (CASE_TILES). No main caller.
 
 ### CL-072
 
@@ -805,7 +805,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageLifecycleRepository.findPurgedCompletedExportsNeedingDashboardHide` (@Deprecated default for fakes)
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 04 C8, 07.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PackageLifecycleRepository.java:22-26`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PackageLifecycleRepository.java:44-48`.
 
 ### CL-085
 
@@ -931,7 +931,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Task 0115 automatic stop and deletion of undelivered cases: `PackageLifecycleService.stopUndeliveredAtKeepLimit`, `UndeliveredExports`/`JdbcUndeliveredExports` stop and deletion-soon SQL, the `never_exported_hold_hours` setting and its Admin field, the Support refusal text, the UNDELIVERED_DELETION_SOON event
 - Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q2 19:18; IR-5, 06 (PackageLifecycleService comment 3-7 days), 03 owner-rule.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:297`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:416-461`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:20-58`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/UndeliveredExports.java:1-39`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:385-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:121-125`. Undelivered cases now wait for IT. Keep the queries that grouped alerts still need (owner Q12).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:295`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:497-542`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcUndeliveredExports.java:20-58`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/UndeliveredExports.java:1-39`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:385-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:72-74`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/LexaVaultEvents.java:121-125`. Undelivered cases now wait for IT. Keep the queries that grouped alerts still need (owner Q12).
 
 ### CL-106
 
@@ -949,7 +949,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Support action RELEASE_HOLD (no screen offers it) and its audit text "any investigation extension is released"
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 07, 11.
-- Evidence: `frontend/securedoc-ui/src/studio/support/supportRules.ts:487-490`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:496-497`. Backend accepts it. REST contract: check outside callers.
+- Evidence: `frontend/securedoc-ui/src/studio/support/supportRules.ts:487-490`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:577-578`. Backend accepts it. REST contract: check outside callers.
 
 ### CL-109
 
@@ -1077,13 +1077,13 @@ removed: see LV-206
 
 - Candidate: Pipeline "inline mode" comments after 0121 (staged only)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #17, 06, 12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:154`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1203`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:155`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1225`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
 
 ### CL-130
 
-- Candidate: `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:116` comment omits VISION
+- Candidate: `StageJobWorkers.java:42` comment describes behaviour no code does; `PipelineJobRepository.java:156` comment omits VISION
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #13, 03 #17.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PipelineJobRepository.java:116`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PipelineJobRepository.java:156`.
 
 ### CL-131
 
@@ -1119,7 +1119,7 @@ removed: see LV-206
 
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:737`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:806-809`; also `docs/work/lv-error-codes.md`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:759`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:828-831`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 
@@ -1341,7 +1341,7 @@ removed: see LV-206
 
 - Candidate: Stage list `('TEXT','FIND','REDACT')` in the lease adapter omits VISION, unlike the repository's list
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 03 #18.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:122-123`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:571-577`. Harmless today.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:122-123`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:601-607`. Harmless today.
 
 ### CL-174
 

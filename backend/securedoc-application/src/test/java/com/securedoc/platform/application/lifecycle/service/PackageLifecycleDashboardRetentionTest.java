@@ -184,8 +184,12 @@ class PackageLifecycleDashboardRetentionTest {
                 "final lifecycle state must stay retryable when Dashboard visibility persistence fails");
 
         visibility.fail = false;
+        // Task 0137 (X-15): a failing row backs off; it is not tried again before the back-off ends.
+        assertEquals(0, service.execute(new PurgeDueRetentionCommand(
+                dueAt.plusSeconds(1), 100, actorId, CorrelationId.generate())).packagesFullyPurged());
+        assertEquals(1, visibility.attempts, "not tried again while backing off");
         var retry = service.execute(new PurgeDueRetentionCommand(
-                dueAt.plusSeconds(1), 100, actorId, CorrelationId.generate()));
+                dueAt.plus(PackageLifecycleService.FIRST_BACK_OFF), 100, actorId, CorrelationId.generate()));
 
         assertEquals(1, retry.packagesFullyPurged());
         assertEquals(2, visibility.attempts);
@@ -409,7 +413,9 @@ class PackageLifecycleDashboardRetentionTest {
                 && r.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.FAILURE && r.detail().contains("code=LV-SYS-014")));
         erasure.refuse = null;
 
-        var result = service.execute(new PurgeDueRetentionCommand(dueAt, 100, actorId, CorrelationId.generate()));
+        // Task 0137 (X-15): tried again once the failing row's back-off has ended.
+        var result = service.execute(new PurgeDueRetentionCommand(dueAt.plus(PackageLifecycleService.FIRST_BACK_OFF), 100,
+                actorId, CorrelationId.generate()));
 
         assertEquals(1, result.packagesFullyPurged());
         assertTrue(erasure.asked.contains("CASE retention-case"), "the whole case as one entry: " + erasure.asked);
