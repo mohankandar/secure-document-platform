@@ -54,6 +54,10 @@ const SETS = {
   // Owner 2026-11-30: the set's bank and driver's license numbers are switched on for the round, so its leaks count them.
   'real-v3': { folder: 'watched-drops-real-v3', prefix: /^$/, expected: 'watched-drops-real-v3-expected.json',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
+  // Round 6 (owner 2026-11-30): the owner's v4 set, same layout and kinds as real-v3; its expected values are kept in the
+  // queue folder beside test-pdfs (queue	est-sets).
+  'real-v4': { folder: 'watched-drops-real-v4', prefix: /^$/, expected: '../queue/test-sets/watched-drops-real-v4-expected.json',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -195,7 +199,7 @@ async function vision(png) {
       messages: [{ role: 'user', content: [
         { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
         { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
-    { apiKey: AI.apiKey }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
+    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
     writeFileSync(cache, answer.content);
   }
   const text = readFileSync(cache, 'utf8');
@@ -252,7 +256,8 @@ function startApp(password, run) {
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
       SECUREDOC_AI_BASE_URL: AI.baseUrl, SECUREDOC_AI_VISION_BASE_URL: AI.visionBaseUrl, SECUREDOC_AI_MODEL: AI.model, SECUREDOC_AI_VISION_MODEL: AI.visionModel,
-      ...(AI.apiKey ? { SECUREDOC_AI_API_KEY: AI.apiKey } : {}), SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
+      ...(AI.apiKey ? { SECUREDOC_AI_API_KEY: AI.apiKey } : {}), SECUREDOC_AI_REASONING_EFFORT: AI.reasoningEffort,
+      SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '2000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
       SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),
       SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl') },
@@ -567,7 +572,7 @@ async function findingsOf(packageId) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
@@ -675,7 +680,7 @@ async function aiServer() {
     try { offered = await listModels(AI.visionBaseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the vision AI server at ${AI.visionBaseUrl} is not reachable (${e.message})`); }
   }
   if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
-  return { textModel: AI.model, visionModel: AI.visionModel, aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
+  return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort, aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.

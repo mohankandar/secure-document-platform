@@ -50,6 +50,8 @@ securedoc:
     page-retry-backoff-ms: ${SECUREDOC_AI_PAGE_RETRY_BACKOFF_MS:500}
     structured-output: ${SECUREDOC_AI_STRUCTURED_OUTPUT:true}
     max-output-tokens: ${SECUREDOC_AI_MAX_OUTPUT_TOKENS:2048}
+    # Task 0149: local runs turn a thinking model's thinking off, as before task 0139.
+    reasoning-effort: ${SECUREDOC_AI_REASONING_EFFORT:none}
     page-batch-size: ${SECUREDOC_AI_PAGE_BATCH_SIZE:2}
     page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}
     # Production server pool. Disabled: the one AI link.

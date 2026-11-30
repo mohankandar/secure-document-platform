@@ -42,6 +42,8 @@ export function aiSettings(overrides = {}, env = process.env, file = AI_SETTINGS
     visionModel: first(overrides.visionModel, env.SECUREDOC_AI_VISION_MODEL, f['securedoc.ai.vision.model']),
     visionBaseUrl: first(overrides.visionBaseUrl, env.SECUREDOC_AI_VISION_BASE_URL, f['securedoc.ai.vision.base-url'], baseUrl),
     apiKey: first(env.SECUREDOC_AI_API_KEY),
+    // Task 0149: the standard reasoning_effort; local runs turn a thinking model's thinking off ("none"), as before 0139.
+    reasoningEffort: first(overrides.reasoningEffort, env.SECUREDOC_AI_REASONING_EFFORT, f['securedoc.ai.reasoning-effort'], 'none'),
     file,
   };
 }
@@ -73,11 +75,12 @@ export function serverRoot(baseUrl) {
  * One chat call in the OpenAI-compatible format. `body` holds model, messages and any of temperature, max_tokens,
  * response_format, seed. Returns the answer text, whether it was cut short (finish_reason "length") and the token counts.
  */
-export async function chat(baseUrl, body, { apiKey = '', signal } = {}) {
+export async function chat(baseUrl, body, { apiKey = '', signal, reasoningEffort = '' } = {}) {
   const res = await fetch(chatUrl(baseUrl), {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
-    body: JSON.stringify({ stream: false, ...body }),
+    // Task 0149: sent when set, as the app does.
+    body: JSON.stringify({ stream: false, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}), ...body }),
   });
   if (!res.ok) throw new Error(`AI server answered HTTP ${res.status}`);
   const r = await res.json();
