@@ -106,6 +106,14 @@ securedoc:
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
     node-id: ${SECUREDOC_NODE_ID:unknown}
+  # Task 0144 (REGISTER LV-002): every working copy of customer content (PDF staging, PDFBox scratch, decrypted copies,
+  # OCR page images, upload and polling copies, Tomcat's upload parts) goes here, never to the OS temp folder. Put it
+  # inside the protected storage area; the app makes it readable by its own account only. Each server uses its own
+  # subfolder and empties it at start; every sweep-interval-ms anything older than max-age-hours is deleted.
+  work-folder:
+    path: ${SECUREDOC_WORK_FOLDER:${securedoc.storage.local.root-path:./securedoc-storage}/.work}
+    max-age-hours: ${SECUREDOC_WORK_FOLDER_MAX_AGE_HOURS:12}
+    sweep-interval-ms: ${SECUREDOC_WORK_FOLDER_SWEEP_INTERVAL_MS:900000}
   demo:
     tenant-id: "30216241-b724-5a3a-aef3-3034fd546d17"
     actor-id: "00000000-0000-0000-0000-000000000099"
@@ -179,6 +187,10 @@ securedoc:
     pool-health-check-interval-ms: ${SECUREDOC_AI_POOL_HEALTH_CHECK_INTERVAL_MS:5000}
     pool-circuit-open-ms: ${SECUREDOC_AI_POOL_CIRCUIT_OPEN_MS:10000}
     pool-queue-wait-ms: ${SECUREDOC_AI_POOL_QUEUE_WAIT_MS:5000}
+    # Task 0140 (prompt injection): the AI's "nothing found" on a page with at least this many characters of text, or
+    # with words written to a model ("ignore the previous instructions"), sends the page to a person. 0: only the words.
+    empty-answer:
+      long-page-characters: ${SECUREDOC_AI_EMPTY_ANSWER_LONG_PAGE_CHARACTERS:8000}
     # Optional warm-up of the default text model at start (one one-word request per server; no customer content).
     warmup-enabled: ${SECUREDOC_AI_WARMUP_ENABLED:false}
     warmup-fail-on-error: ${SECUREDOC_AI_WARMUP_FAIL_ON_ERROR:false}

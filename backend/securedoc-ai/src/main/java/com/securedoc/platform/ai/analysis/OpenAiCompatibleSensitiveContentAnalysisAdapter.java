@@ -50,7 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleSensitiveContentAnalysisAdapter.class);
-    private static final String VERSION = "1.4.0"; // 1.4.0: task 0103 (every kind, no label needed)
+    private static final String VERSION = "1.5.0"; // 1.5.0: task 0140 (the page is untrusted data); 1.4.0: task 0103
     /** Recorded with the findings and in the logs: the connector, never a product or a model family. */
     static final String PROVIDER = "ai";
     private static final int MAX_BATCH_SIZE = 8;
@@ -446,7 +446,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         StringBuilder builder = new StringBuilder("Analyze each page independently. Every finding must include its pageNumber.\n");
         for (PageContent page : pages) {
             builder.append("<PAGE number=\"").append(page.pageNumber()).append("\">\n")
-                    .append(page.text())
+                    .append(SensitiveContentPromptBuilder.pageText(page.text()))
                     .append("\n</PAGE>\n");
         }
         return builder.toString();

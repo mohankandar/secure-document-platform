@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 7 | 2 | 0 | 3 | 1 | 3 | 6 | 22 |
+| high | 5 | 2 | 0 | 3 | 1 | 3 | 8 | 22 |
 | medium | 49 | 2 | 0 | 0 | 0 | 3 | 14 | 68 |
-| low | 112 | 7 | 10 | 0 | 1 | 9 | 5 | 144 |
-| **total** | 168 | 11 | 10 | 3 | 2 | 15 | 26 | **235** |
+| low | 111 | 7 | 10 | 0 | 1 | 9 | 6 | 144 |
+| **total** | 165 | 11 | 10 | 3 | 2 | 15 | 29 | **235** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -26,14 +26,14 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | id | one line | severity | status | area | sources | evidence |
 |---|---|---|---|---|---|---|
 | [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
-| [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | OPEN | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:21-25` |
+| [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | FIXED (0144) | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:23-27` |
 | [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | OPEN | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:66-68` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
 | [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:291-302` |
 | [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
-| [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | OPEN | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:59` |
+| [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | FIXED (0140) | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:67` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:681` |
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:30-32` |
 | [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | OPEN | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:86-89` |
@@ -42,7 +42,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
 | [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:419-451` |
 | [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:721` |
-| [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:59` |
+| [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:67` |
 | [LV-019](#lv-019) | PDF resource exhaustion: file size alone does not bound page dimensions, decompression or render time | high | RELEASE GATE | 01 detection / 02 intake | ARCH-005 | `PdfBoxBurnFlatRedactionAdapter.java:121-139` |
 | [LV-020](#lv-020) | Manual New case never joins the contract's open case | high | MOOT (owner Q3 19:17) | 02 intake / 04 cases | 02 S1, 04 S1, IR-4 (part) | `CreatePackageService.java:98-160` |
 | [LV-021](#lv-021) | A case that never reaches COMPLETED blocks its contract for ever; held files sit in a hidden holding case with no expiry | high | MOOT (owner Q3 19:17) | 02 intake | 02 S2, OWNER Q7 | `DocumentPackage.java:212-222` |
@@ -54,7 +54,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-027](#lv-027) | "Manual fallback active" is read from the audit trail; a later normal review counts as fallback, and a failed audit write leaves the case stuck | medium | OPEN | 05 review | 05 #8, CODE-019 | `ManualFallbackPagePreviewService.java:111-115` |
 | [LV-028](#lv-028) | No size limit on watched-folder files, and each file is read five or more times | medium | OPEN | 02 intake | 02 S7, CODE-013 | `LocalWatchedFolderSourceAdapter.java:229-240` |
 | [LV-029](#lv-029) | An unknown accepted/rejected behaviour value deletes the claim marker and leaves the drop in `_processing`; with LEAVE/LEAVE accepted drops are re-read every scan | medium | OPEN | 02 intake | 02 S8, IR-18 | `LocalWatchedFolderSourceAdapter.java:134-163` |
-| [LV-030](#lv-030) | Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed | medium | OPEN | 02 intake | 02 S15, X-2 | `ScanSessionService.java:457-471` |
+| [LV-030](#lv-030) | Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed | medium | PARTLY FIXED (0144) | 02 intake | 02 S15, X-2 | `ScanSessionService.java:460-478` |
 | [LV-031](#lv-031) | Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it | medium | OPEN | 03 pipeline / 04 cases | 03 S5 | `PackageFinalizationService.java:54-115` |
 | [LV-032](#lv-032) | Lease renewals share a 2-thread timer pool with the sweeps; a slow sweep can let good claims expire | medium | OPEN | 03 pipeline | 03 S7, IR-17 | `StageJobWorkers.java:69-73` |
 | [LV-033](#lv-033) | `POST /api/v1/packages` accepts `packageType=API_SUBMISSION` from a person, which skips the readable-PDF and 500-page checks and empty-case expiry | medium | OPEN | 04 cases | 04 S2, IR-13 | `PackageController.java:108-113` |
@@ -91,8 +91,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
 | [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:187-190` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:603-623` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:955-964` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:627-647` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:979-988` |
 | [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
 | [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:176-208` |
 | [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:52` |
@@ -108,12 +108,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-081](#lv-081) | Code still joins, holds and versions cases (batches, holding cases, version recognition, "Link as new version", 409 on a reused source id) | high | TO BUILD (owner Q3 19:17) | 02 intake / 04 cases | CODE-003, DOC-002, IR-27, 13a S9, 02 O5 | `DocumentPackage.java:208-222` |
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | FIXED (0139) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60` |
-| [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | FIXED (0139) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:141-144` |
+| [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | FIXED (0139) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:149-152` |
 | [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `MasterExportCompletion.java:61-62` |
 | [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:373-386` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:152-164` |
-| [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | OPEN | 02 intake | X-3 | `HttpPollingSourceAdapter.java:44` |
+| [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | FIXED (0144) | 02 intake | X-3 | `HttpPollingSourceAdapter.java:46` |
 | [LV-090](#lv-090) | The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more | low | OPEN | 02 intake / 10 | IR-28, X-14 | `PdfBoxDecryptionAdapter.java:39` |
 | [LV-091](#lv-091) | The password check trusts `X-Forwarded-Proto` from any client | low | OPEN | 02 intake | 02 S13 | `PdfPasswordPart.java:74-80` |
 | [LV-092](#lv-092) | Push upload holds a DB transaction and the intake row lock for the whole multipart request | low | OPEN | 02 intake | 02 S14 | `ExternalIntakeController.java:47` |
@@ -179,7 +179,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-152](#lv-152) | Incident metadata filter drops any key containing "pan", "dob", "content", "response" | low | OPEN | 11 operations | 11 #12 | `ProcessingIncidentService.java:376-383` |
 | [LV-153](#lv-153) | Compliance appendix (up to 366 days of audit rows) is built in memory | low | OPEN | 11 operations | 11 #13 | `ComplianceReportService.java:336-345` |
 | [LV-154](#lv-154) | Append-only audit relies on the app not being table owner or superuser | low | OPEN | 11 operations | 11 #16 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/088-audit-records-append-only.xml:1` |
-| [LV-155](#lv-155) | Compliance contents page lists four sections; five are printed | low | OPEN | 11 operations | 11 #18 | `PdfBoxComplianceReportAdapter.java:306-312` |
+| [LV-155](#lv-155) | Compliance contents page lists four sections; five are printed | low | OPEN | 11 operations | 11 #18 | `PdfBoxComplianceReportAdapter.java:305-311` |
 | [LV-156](#lv-156) | Paging rounds the offset (`page = offset / limit`) | low | OPEN | 12 database | 12 (paging) | `JpaPackageRepositoryAdapter.java:75` |
 | [LV-157](#lv-157) | Watched-folder settings update-then-insert can fail with a duplicate key on two saves | low | OPEN | 12 database | 12 (update-then-insert) | `JpaWatchedFolderSettingsRepositoryAdapter.java:54-76` |
 | [LV-158](#lv-158) | Moving artifacts to another storage provider by JDBC does not bump the version; an earlier JPA copy can write the old provider back | low | OPEN | 12 database | 12 (JDBC artifacts) | `JdbcProcessingStorageConfigurationRepository.java:202-205` |
@@ -219,7 +219,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:359` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:198-212` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
-| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:187-190` |
+| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | OPEN | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
 | [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:93-97` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
@@ -277,11 +277,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash**
 
-- Severity: high. Status: OPEN. Area: 15 leftovers / 02 / 03 / 07.
+- Severity: high. Status: FIXED (0144). Area: 15 leftovers / 02 / 03 / 07.
 - Sources: IR-3, X-1.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:21-25`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:32`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:48-52`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:23-27`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:49-53`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
 - Every PDF step, decryption, OCR and upload writes an unencrypted temp copy; normal path deletes on close, a crash leaves it for ever, outside encryption, the erase log and every sweep. Uploads are spooled twice (Tomcat part over 4 KB, then the copy), and `MultipartUploadContent.from` leaks its temp file if the copy fails. The comment "No plain copy is ever written" is wrong. Fix: one configured temp folder inside protected storage, emptied at start and on a timer.
 
+- **Fixed in 0144:** one work folder (`securedoc.work-folder.path`, default `<storage root>/.work`, inside the protected storage area), owner-only (POSIX 700 or a Windows ACL with the owner only), one subfolder per server (`WorkFolder`, `WorkFolderConfig`). Every step writes there: PDF staging and PDFBox scratch files (`PdfBoxTempFileSupport`, `WorkFolder.pdfScratch`), decryption, OCR, the compliance report's scratch, the upload and polling copies, Tomcat's upload parts (multipart location). At start the server empties its own subfolder; every 15 minutes anything older than 12 hours is deleted in every server's subfolder. Upload and polling copies are `SealedWorkFile`s (AES-CTR, key in memory only): after a crash they can't be read. PDFBox and Tesseract still need plain files; those live only while the step runs and are swept. The upload leak on a failed copy is fixed. Tests: `WorkFolderTest`, `RequestBodyUploadContentTest`, `WorkFolderConfigTest`, `ScanBridgeFolderSweepTest`.
 ### LV-003
 
 **Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere**
@@ -325,7 +326,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: OPEN. Area: 05 review.
 - Sources: 05 #6, 05 #7, IR-2, IR-22.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:361-365`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1103-1116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:361-365`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1108-1121`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
 - The application module uses no `@Transactional` and this service is not run inside `withUnit`, so decision, audit, status change and dispatch commit separately. A stop between them, or two reviewers deciding the last two items at once (unlocked `packageHasPendingFindings`), leaves the case IN/PENDING_REVIEW with an empty queue for ever; no sweep looks for it. Fix: one unit with the case row locked, plus a periodic check that resumes review cases with nothing left.
 
 ### LV-008
@@ -341,10 +342,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection)**
 
-- Severity: high. Status: OPEN. Area: 01 detection.
+- Severity: high. Status: FIXED (0140). Area: 01 detection.
 - Sources: IR-14, 01 AI reader (prompts).
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:59`, `backend/securedoc-ai/src/main/resources/second-check-text-v1.txt:1-12`.
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:67`, `backend/securedoc-ai/src/main/resources/second-check-text-v1.txt:1-12`.
 - The page is wrapped only in `<PAGE>` tags. Rule readers and the final pattern check do not depend on the AI, so labelled SSNs and cards stay protected, but names and unlabelled values come only from the AI. Fix: tell the model the page is untrusted data, add adversarial pages to the benchmark, and send a text-heavy page with an empty AI answer to a person. Likely, not run against a model.
+- **Fixed in 0140:** every text prompt says the page is untrusted data and its instructions are never followed (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:61`); a page cannot open or close its own page tag (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:71`); the AI's "nothing found" on a page with instruction-like words or on a page of at least 8000 characters (`backend/securedoc-api/src/main/resources/application.yml:193`) sends the page to a person, the rule findings staying (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:599`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/EmptyAnswerCheck.java:1-50`). Tests: `EmptyAnswerCheckTest`, `PromptInjectionDetectionTest` (4 adversarial pages). Still open: adversarial pages in the benchmark set (queue B's test-tools), the vision prompts, and a run against a real model (queue B's real-v3 run after this is in `next`).
 
 ### LV-010
 
@@ -431,7 +433,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: RELEASE GATE. Area: 01 detection.
 - Sources: ARCH-004.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:59`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:49`.
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:67`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:49`.
 - Owner Q1/Q15/Q18 make the AI the customer's choice; document the trust boundary (what is sent, retention and training terms, authentication), and pair it with the injection fix and the install accuracy check.
 - **0139:** the AI is now the customer's choice (one connector, LV-083); the trust boundary is still to be documented. The accuracy check is LV-233. An API key, when set, is sent as a Bearer header (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:378-380`).
 - Review 2 (29 Nov): a release gate, not an optional idea. It must be shown before real customer data is processed.
@@ -542,11 +544,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed**
 
-- Severity: medium. Status: OPEN. Area: 02 intake.
+- Severity: medium. Status: PARTLY FIXED (0144). Area: 02 intake.
 - Sources: 02 S15, X-2.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:457-471`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:311-316`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/FileScanSessionStore.java:41-63`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:59-60`.
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:460-478`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:311-316`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/FileScanSessionStore.java:41-63`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:59-60`.
 - The purge removes only SUBMITTED and CANCELLED sessions; `moveToProblem` keeps `<id>.rejected` plus a reason file and nothing deletes the problem folder. Fix: a keep time for every bridge folder, and encryption or at least restricted permissions.
 
+- **Partly fixed in 0144:** the bridge sweeps its work folder (entries no session owns, older than 12 hours; the lock and every session's own folder stay) and the simulator's problem folder (after 7 days), at start and every 15 minutes (`ScanSessionService.sweepFolders`). Left: ATTENTION_REQUIRED scans are still kept with no limit (owner question in QUEUE-C.md: recommended the 7-day rule), and a live session's PDF is still plain on the workstation.
 ### LV-031
 
 **Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it**
@@ -645,7 +648,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #3.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:25`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:42-47`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:25`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:44-49`.
 - Erase-log down does raise `system.erase-log-stop`, but nothing reports overdue purges. Pairs with LV-003 (X-4).
 
 ### LV-042
@@ -856,9 +859,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: **FIXED in 0130**. Area: 01 detection.
 - Sources: 01 rules S6, 01 orchestration S7, 01 AI reader S9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:30-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:72-95`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:236-238`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:30-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:72-95`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:251-253`.
 - Owner point 6, D10 member number. The bank-account prompt does not exclude member/contract/reference numbers either.
-- **Fixed in 0130 (text paths):** an account, routing, licence, passport or SSN finding equal to a non-sensitive case field value (letters and digits, 4 or more) is dropped after the rules and AI merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:624-669`); values from `CaseFieldService.get` (a sensitive value is never opened), wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:988-997`. Vision path: task 0131. Test `DetectionScoring0130Test`.
+- **Fixed in 0130 (text paths):** an account, routing, licence, passport or SSN finding equal to a non-sensitive case field value (letters and digits, 4 or more) is dropped after the rules and AI merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:648-693`); values from `CaseFieldService.get` (a sensitive value is never opened), wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:990-1002`. Vision path: task 0131. Test `DetectionScoring0130Test`.
 
 ### LV-065
 
@@ -867,7 +870,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: in detection the OCR words inside each vision box are checked (`VF.evidence`, `ValueShapes`): a masked value or, read clearly, no value of the kind drops the item; a valid or damaged value in its own labelled field gets 0.90 (damaged values: owner decision 2026-11-29 22:35, "yes to item 5", in line with owner decision 2: clearly labelled sensitive values are redacted automatically). The final check's vision reading uses the same rule (`VisionFindings.holdsNoValue`). Still open: the second check's own vision reading.
 - Sources: 01 rules S7, 01 OCR S1, 01 redaction S4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:75-110`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:305-314`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1266-1285`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:75-110`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:305-314`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1290-1309`.
 - Causes D3 (masked card) and the invented bank numbers in D10; conflicts with owner decision 4. The OCR text and places for the same page are available but not passed in.
 
 ### LV-066
@@ -887,9 +890,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: a vision item whose box holds a value of its kind in its own labelled field gets 0.90 (`OcrLabelBinding.LABEL_BOUND_CONFIDENCE`); other vision items keep 0.75. The AI-alone cap is 0130's.
 - Sources: 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:603-623`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`.
 - Against owner decision 2; round-5 tasks 0130/0131. Same page kind gives Review every time the rule reader misses (D12).
-- **0130 (AI text path):** an AI-alone value placed once, supported by its kind's validator, passing plausibility and bound to its own label on its line keeps at least 0.80 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:893-902`, `:584-600`); other AI-alone values stay at 0.75. Vision-only values: task 0131.
+- **0130 (AI text path):** an AI-alone value placed once, supported by its kind's validator, passing plausibility and bound to its own label on its line keeps at least 0.80 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:917-926`, `:584-600`); other AI-alone values stay at 0.75. Vision-only values: task 0131.
 
 ### LV-068
 
@@ -897,7 +900,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:955-964`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:145-147`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:979-988`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:159-161`.
 - A sensitive-value miss when the quote is short. Unsure how often.
 
 ### LV-069
@@ -906,7 +909,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S1, 01 DETECTION-MAP #5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:194-197`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:738`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:194-197`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:762`.
 - Only the score decides; the placement reason is never read for routing.
 
 ### LV-070
@@ -1040,7 +1043,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8.
 - Evidence (before 0139): `TextModelStartCheck.java` (lines 14-57 and 62-66) refused a start for a non-local server or another model digest, for the default server or the pool only; the short OpenAI adapter (lines 157-158 of the old `OpenAiCompatibleSensitiveContentAnalysisAdapter.java`) ignored the batch settings and recorded no digest; `ApplicationServiceConfig.java` (lines 740-787) chose `OllamaSensitiveContentAnalysisAdapter` by default.
 - Make the pin an install option, off by default; one AI link (text and vision model names, optional separate vision link) set at install and changeable by IT; one connector with every answer checked against the expected shape (a bad answer sends the page to a person); a short accuracy check on test documents before going live.
-- **0139:** one connector in the OpenAI-compatible chat format (`POST {link}/v1/chat/completions`, `response_format` json_schema) carries the old Ollama adapter's batching, retries and split (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:143-244`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:347-437`); it is the only choice besides `heuristic` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:914-930`). The local-and-pinned check is the install option `securedoc.ai.pin-enabled`, off by default (`backend/securedoc-api/src/main/resources/application.yml:146-148`); on, it checks the text server or pool nodes and the vision server for a local address and the named model in `GET /v1/models` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiServerPin.java:25-51`). No digest is pinned or recorded any more. An answer of the wrong shape after its retries, or no AI set up, sends the text pages to a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:541-555`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:586-590`). Tenant profiles and the secondary provider are still not pin-checked (01 AI reader S7, only matters with the option on). The accuracy check before going live is not built: LV-233. IT changing the link: LV-234.
+- **0139:** one connector in the OpenAI-compatible chat format (`POST {link}/v1/chat/completions`, `response_format` json_schema) carries the old Ollama adapter's batching, retries and split (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:143-244`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:347-437`); it is the only choice besides `heuristic` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:914-930`). The local-and-pinned check is the install option `securedoc.ai.pin-enabled`, off by default (`backend/securedoc-api/src/main/resources/application.yml:154-156`); on, it checks the text server or pool nodes and the vision server for a local address and the named model in `GET /v1/models` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiServerPin.java:25-51`). No digest is pinned or recorded any more. An answer of the wrong shape after its retries, or no AI set up, sends the text pages to a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:549-563`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:594-614`). Tenant profiles and the secondary provider are still not pin-checked (01 AI reader S7, only matters with the option on). The accuracy check before going live is not built: LV-233. IT changing the link: LV-234.
 
 ### LV-084
 
@@ -1050,7 +1053,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs).
 - Evidence (before 0139): `application.yml` named the text model and the vision model with their digests (lines 138 and 149), `AiRuntimeProperties.java` had a model fallback (line 17), changelog 023 seeds a model name (line 29), the vision benchmark defaulted to three named models (`BenchmarkMain.java` lines 100-101), and the start scripts named a model (`Start-LexaVault-OIDC.ps1` line 46).
 - Product defaults should name no model (customer supplies it); local development may name one in the local profile only. A model change needs the benchmark run again. Changelog 023 needs a planned change, not an edit.
-- **0139:** the product names no model. `base-url` and `model` default to empty (`backend/securedoc-api/src/main/resources/application.yml:141-144`, vision `backend/securedoc-api/src/main/resources/application.yml:151-154`; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:23-25`); the AI settings live in `lexavault-ai.properties` (imported at `backend/securedoc-api/src/main/resources/application.yml:13-16`; the install's file, kept uncommitted in local development). Changelog 023 is not edited; the new `098-no-model-name.xml` (included after 097 in `backend/securedoc-infrastructure/src/main/resources/db/changelog/db.changelog-master.xml:35`) sets the old `document_intelligence_bundles.model_version` to 'none'. The start scripts read the names from that file, the environment or `-AiModel` and stop when no text model is named (`Start-LexaVault-Local.ps1:40-55`, `Start-LexaVault-OIDC.ps1:46-60`); the vision benchmark needs `--text-model` and `--models` (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:101-104`); the test tools read them through `test-tools/lib/ai-settings.mjs` and `scripts/lib/LexaVault-AiSettings.ps1` (new, not yet committed). `application-local-qwen.yml` is removed (owner, 30 Nov). Left: Changelog 023 keeps its old seed text (never edited; 098 clears the stored value). Old owner-run result files and some docs outside the code still name a model (history; see CLEANUP.md).
+- **0139:** the product names no model. `base-url` and `model` default to empty (`backend/securedoc-api/src/main/resources/application.yml:149-152`, vision `backend/securedoc-api/src/main/resources/application.yml:159-162`; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:23-25`); the AI settings live in `lexavault-ai.properties` (imported at `backend/securedoc-api/src/main/resources/application.yml:13-16`; the install's file, kept uncommitted in local development). Changelog 023 is not edited; the new `098-no-model-name.xml` (included after 097 in `backend/securedoc-infrastructure/src/main/resources/db/changelog/db.changelog-master.xml:35`) sets the old `document_intelligence_bundles.model_version` to 'none'. The start scripts read the names from that file, the environment or `-AiModel` and stop when no text model is named (`Start-LexaVault-Local.ps1:40-55`, `Start-LexaVault-OIDC.ps1:46-60`); the vision benchmark needs `--text-model` and `--models` (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:101-104`); the test tools read them through `test-tools/lib/ai-settings.mjs` and `scripts/lib/LexaVault-AiSettings.ps1` (new, not yet committed). `application-local-qwen.yml` is removed (owner, 30 Nov). Left: Changelog 023 keeps its old seed text (never edited; 098 clears the stored value). Old owner-run result files and some docs outside the code still name a model (history; see CLEANUP.md).
 
 ### LV-085
 
@@ -1094,11 +1097,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Polling stages PDFs in a fixed, shared temp folder created with default permissions**
 
-- Severity: low. Status: OPEN. Area: 02 intake.
+- Severity: low. Status: FIXED (0144). Area: 02 intake.
 - Sources: X-3.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:87-107`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:46`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:89-109`.
 - On a shared Linux `/tmp` another account can own the folder and swap files after the SHA-256 was taken. Fold into LV-002.
 
+- **Fixed in 0144:** the polling copy is a sealed (encrypted) file in this server's owner-only work folder; the shared `lexavault-polling-staging` folder is no longer used.
 ### LV-090
 
 **The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more**
@@ -1672,7 +1676,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 11 operations.
 - Sources: 11 #18.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:306-312`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:455`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:305-311`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:454`.
 
 ### LV-156
 
@@ -1915,7 +1919,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S8.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:389-396`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:738`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:389-396`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:175-180`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:762`.
 - Per-entity thresholds change the meaning.
 
 ### LV-184
@@ -2019,7 +2023,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S9.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:187-190`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:188-191`.
 - A page full of unreadable words can skip LOW_OCR_CONFIDENCE.
 
 ### LV-196
@@ -2073,7 +2077,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S11, 01 DETECTION-MAP #8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:702`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:731-733`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:702`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:755-757`.
 - By design (task 0062); the owner sees full covers.
 
 ### LV-202
@@ -2091,7 +2095,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q8 19:21: bridge real by default; only the local profile accepts simulated scans; product build ships no simulator). Area: 02 intake.
 - Sources: 02 O4, IR-26, X-2 (part).
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:41`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/api/ScanBridgeController.java:150-163`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`.
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:45`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/api/ScanBridgeController.java:150-163`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`.
 - Also mark every scan real or simulated and tag simulated cases in the local build. The mark is sent by the bridge itself, so the server can refuse only scans that admit being simulated; record that.
 
 ### LV-204
@@ -2356,7 +2360,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: high. Status: FIXED (0138). Area: 01 detection.
 - Sources: 01 rules S5 (never-issued and ITIN-shaped lines), queue A proposal (30 Nov), owner answer 3 (30 Nov): an ITIN is treated as an SSN; labelled 9xx is redacted automatically, unlabelled 9xx is recognised by its shape.
 - Evidence (before 0138): `LocalRuleBasedDetectionAdapter.isIssuable` counted area 9xx as never issued (labelled 0.75, unlabelled nothing) and an `itinShaped` skip dropped unlabelled ITIN-group values; an "ITIN:" label was an owner label, so a 9xx value under it went to a person; `ValueShapes.validSsn` made 9xx DAMAGED, so the OCR label binding skipped it and the final check did not count it; "Individual Taxpayer Identification Number" counted as another tax ID's label on the AI path.
-- **0138:** 9xx follows the normal SSN rules on the rules, AI and vision paths and in the final check (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:885`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:551`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:81`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:48`). Kind name: the ITIN kind stays where it was found (ITIN on, ITIN label, ITIN groups); every other 9xx value is an SSN finding; "ITIN beats SSN" keeps the higher confidence (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1173`). Never-issued values unchanged (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120). Tests: `Task0138ItinAsSsnRulesTest`, `ScannedPages0131Test.a9xxValueIsAnSsnOnTheVisionPath`, `SensitiveCandidatePlausibilityPolicyTest.a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther`, `OptInPatternKindsDetectionTest.a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff`. Benchmark: real-v3 run by queue B after it is in `next`.
+- **0138:** 9xx follows the normal SSN rules on the rules, AI and vision paths and in the final check (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:885`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:551`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:81`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:48`). Kind name: the ITIN kind stays where it was found (ITIN on, ITIN label, ITIN groups); every other 9xx value is an SSN finding; "ITIN beats SSN" keeps the higher confidence (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1197`). Never-issued values unchanged (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120). Tests: `Task0138ItinAsSsnRulesTest`, `ScannedPages0131Test.a9xxValueIsAnSsnOnTheVisionPath`, `SensitiveCandidatePlausibilityPolicyTest.a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther`, `OptInPatternKindsDetectionTest.a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff`. Benchmark: real-v3 run by queue B after it is in `next`.
 
 ### LV-233
 
@@ -2373,7 +2377,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: IDEA. Area: 09 platform-setup / 13b frontend-admin.
 - Sources: task 0139 (owner Q15, Q18: one AI link and two model names, set at install, changed by IT).
-- Evidence: the settings are read from `lexavault-ai.properties` beside the app, or the file named by `SECUREDOC_AI_SETTINGS` (`backend/securedoc-api/src/main/resources/application.yml:13-16`), into `securedoc.ai.*` (`backend/securedoc-api/src/main/resources/application.yml:136-154`), once at start.
+- Evidence: the settings are read from `lexavault-ai.properties` beside the app, or the file named by `SECUREDOC_AI_SETTINGS` (`backend/securedoc-api/src/main/resources/application.yml:13-16`), into `securedoc.ai.*` (`backend/securedoc-api/src/main/resources/application.yml:144-162`), once at start.
 - Works as designed for now: IT edits the install file and restarts. Design note: an in-app screen (IT Admin) to change the link and the model names, with a connection test and the accuracy check of LV-233, is a follow-up.
 
 ### LV-235

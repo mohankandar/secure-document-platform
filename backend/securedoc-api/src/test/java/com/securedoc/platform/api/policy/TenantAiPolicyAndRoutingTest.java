@@ -51,10 +51,10 @@ class TenantAiPolicyAndRoutingTest {
     void thePromptsOfTheOtherKindsAreUnchangedAndNamesHaveTheirOwn() throws Exception {
         SensitiveContentPromptBuilder builder = new SensitiveContentPromptBuilder();
         AnalysisPolicy four = AnalysisPolicy.v1Defaults();
-        // Task 0103: both prompts changed (every kind, no label needed); the prompt version is 1.4.0 and the gate is the benchmark.
-        assertEquals("6b092f11af0bc8237c66fd661b91881ba97b3bdb6447367bef8bf3db716373b6", sha(builder.buildCompact(four)));
-        assertEquals("863481dd96d0315ba44565602f9364c2983739b51878c3c58dccd670b053adbe", sha(builder.build(four)));
-        assertEquals("5c1cc58ac9eaf55ed266eb80a7a6c84d49f5946e337b6fc4c2a77d1e5df9a4a3", sha(builder.buildNames()), "a change of the names prompt needs a new version and the gate");
+        // Task 0103: both prompts changed (every kind, no label needed). Task 0140: the untrusted-page sentence; version 1.5.0, names name2; the gate is the benchmark.
+        assertEquals("633856a781902207e0c381f4cf80434ff0a91558c33fb71d3be71146129a59e9", sha(builder.buildCompact(four)));
+        assertEquals("78eaffca6cce9e7595179dfe254bbaa105ae407e9962619a027c80a64742706a", sha(builder.build(four)));
+        assertEquals("87ee0fdd4ecb59c3aa9b73a032a744b9f32e1939d868b245773034e2f5e8a228", sha(builder.buildNames()), "a change of the names prompt needs a new version and the gate");
         assertTrue((SensitiveContentPromptBuilder.NAMES_VERSION + ";validation=NOT_APPLICABLE;plausibility=PASS").length() <= 50,
                 "findings.detector_version");
         java.util.Set<EntityType> five = java.util.EnumSet.copyOf(four.enabledEntityTypes());

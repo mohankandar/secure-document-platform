@@ -200,6 +200,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0140: when the AI's "nothing found" on a page is not believed. */
+    private EmptyAnswerCheck emptyAnswerCheck = EmptyAnswerCheck.defaults();
+
+    public SensitiveDataDetectionService withEmptyAnswerCheck(EmptyAnswerCheck check) {
+        this.emptyAnswerCheck = Objects.requireNonNull(check);
+        return this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
@@ -586,6 +594,22 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (aiNotRead != null) {
             for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
                 if (!page.text().isBlank()) findings.add(pageForAPerson(document, page.pageNumber(), aiNotRead));
+            }
+        } else if (hasTextBearingPage && !semanticTypes.isEmpty()) {
+            // Task 0140 (LV-009): "nothing found" on a long page or a page with words written to a model goes to a
+            // person; the page may have told the model to find nothing.
+            Set<Integer> answered = new java.util.HashSet<>();
+            semanticOutput.findings().forEach(f -> answered.add(f.pageNumber()));
+            int suspicious = 0;
+            for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
+                if (page.text().isBlank() || answered.contains(page.pageNumber())) continue;
+                String why = emptyAnswerCheck.reason(page.text());
+                if (why == null) continue;
+                findings.add(pageForAPerson(document, page.pageNumber(), why));
+                suspicious++;
+            }
+            if (suspicious > 0) {
+                log.warn("AI_EMPTY_ANSWER_TO_PERSON document={} pages={}", command.documentId(), suspicious);
             }
         }
 

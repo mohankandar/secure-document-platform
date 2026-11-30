@@ -3,6 +3,7 @@ package com.securedoc.platform.infrastructure.ocr;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
+import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -29,7 +30,7 @@ public class TesseractOcrAdapter implements OcrPort {
     private static final Logger log = LoggerFactory.getLogger(TesseractOcrAdapter.class);
 
     private final TesseractOcrProperties properties;
-    /** Test seam: where the per-page temp folder is created (null = the system temp folder). */
+    /** Test seam: where the per-page temp folder is created (null = the work folder, task 0144). */
     private Path tempRoot;
 
     public TesseractOcrAdapter(TesseractOcrProperties properties) {
@@ -45,7 +46,7 @@ public class TesseractOcrAdapter implements OcrPort {
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
-                    ? Files.createTempDirectory("securedoc-ocr-")
+                    ? WorkFolder.newDirectory("securedoc-ocr-")
                     : Files.createTempDirectory(tempRoot, "securedoc-ocr-");
             Path imagePath = tempDir.resolve("page.png");
             Path outputBase = tempDir.resolve("result");
