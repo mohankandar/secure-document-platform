@@ -79,7 +79,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
         assertEquals(1, output.findings().get(0).pageNumber());
         assertEquals("718", output.findings().get(0).matchedText());
         assertEquals("ai:text-model", output.findings().get(0).analyzerName());
-        assertEquals(List.of(new AiModel("text-model", "text-1.4.0", AiModel.NO_DIGEST)), output.models());
+        assertEquals(List.of(new AiModel("text-model", "text-1.5.0", AiModel.NO_DIGEST)), output.models());
         assertEquals("/v1/chat/completions", path.get());
         assertEquals("Bearer deployment-secret", authorization.get());
         assertTrue(requestBody.get().contains("\"response_format\":{\"type\":\"json_schema\",\"json_schema\":"

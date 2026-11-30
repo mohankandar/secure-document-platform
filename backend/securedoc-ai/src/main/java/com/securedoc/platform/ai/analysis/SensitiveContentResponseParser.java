@@ -192,7 +192,10 @@ final class SensitiveContentResponseParser {
     /** What the model is sent: the sentences, numbered from 1. */
     static String knownNames(List<PageContent> sentences) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < sentences.size(); i++) out.append(i + 1).append(". ").append(sentences.get(i).text()).append('\n');
+        for (int i = 0; i < sentences.size(); i++) {
+            // Task 0140: page text in a prompt never holds a page tag of its own.
+            out.append(i + 1).append(". ").append(SensitiveContentPromptBuilder.pageText(sentences.get(i).text())).append('\n');
+        }
         return out.toString();
     }
 

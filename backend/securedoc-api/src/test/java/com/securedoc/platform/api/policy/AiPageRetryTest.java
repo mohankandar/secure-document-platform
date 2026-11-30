@@ -84,7 +84,7 @@ class AiPageRetryTest {
         assertEquals(2, requests.get());
         assertEquals(List.of("ROUTING_NUMBER"), output.findings().stream().map(f -> f.entityType()).toList());
         assertEquals(1, output.findings().get(0).pageNumber());
-        assertEquals("text-second-check-text-v1", output.models().get(0).version());
+        assertEquals("text-second-check-text-v2", output.models().get(0).version());
         assertEquals(0, bodies.stream().filter(b -> !b.contains("Find personal and financial identifiers")).count());
         assertEquals(0, bodies.stream().filter(b -> !b.contains("\"properties\":{\"kind\":")).count(), "kind first");
     }
@@ -102,7 +102,7 @@ class AiPageRetryTest {
                 .SensitiveContentAnalysisPort.AnalysisPolicy.Ask.SUMMARY, "HOPE\nBANKS, called Banks"));
         assertEquals(List.of("SUMMARY_PERSON:Hope Banks", "SUMMARY_ALSO_CALLED:Banks"), output.findings().stream()
                 .map(f -> f.entityType() + ":" + f.matchedText()).toList());
-        assertEquals("text-document-summary-v1", output.models().get(0).version());
+        assertEquals("text-document-summary-v2", output.models().get(0).version());
         assertEquals(1, bodies.size());
         assertEquals(true, bodies.get(0).contains("\"properties\":{\"kind\":"), "in the measured order");
     }
@@ -123,7 +123,7 @@ class AiPageRetryTest {
                 .SensitiveContentAnalysisPort.AnalysisPolicy.Ask.KNOWN_NAMES, sentences));
         assertEquals(2, requests.get());
         assertEquals(List.of(2, 3, 12), output.findings().stream().map(f -> f.pageNumber()).toList());
-        assertEquals("text-known-names-v1", output.models().get(0).version());
+        assertEquals("text-known-names-v2", output.models().get(0).version());
     }
 
     private static com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.AnalysisRequest request(

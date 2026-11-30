@@ -187,6 +187,10 @@ securedoc:
     pool-health-check-interval-ms: ${SECUREDOC_AI_POOL_HEALTH_CHECK_INTERVAL_MS:5000}
     pool-circuit-open-ms: ${SECUREDOC_AI_POOL_CIRCUIT_OPEN_MS:10000}
     pool-queue-wait-ms: ${SECUREDOC_AI_POOL_QUEUE_WAIT_MS:5000}
+    # Task 0140 (prompt injection): the AI's "nothing found" on a page with at least this many characters of text, or
+    # with words written to a model ("ignore the previous instructions"), sends the page to a person. 0: only the words.
+    empty-answer:
+      long-page-characters: ${SECUREDOC_AI_EMPTY_ANSWER_LONG_PAGE_CHARACTERS:8000}
     # Optional warm-up of the default text model at start (one one-word request per server; no customer content).
     warmup-enabled: ${SECUREDOC_AI_WARMUP_ENABLED:false}
     warmup-fail-on-error: ${SECUREDOC_AI_WARMUP_FAIL_ON_ERROR:false}
