@@ -9,7 +9,7 @@ param(
     [string]$LogLevel = "DEBUG",
     [switch]$EnableRollingFileLog,
     # Start the backend with the AI model off: the existing provider setting (securedoc.ai.provider) is set to
-    # "heuristic", the built-in rules-only reader, so Ollama is neither needed nor called. LOCAL testing only.
+    # "heuristic", the built-in rules-only reader, so no AI server is needed or called. LOCAL testing only.
     [switch]$AiOff
 )
 
@@ -37,27 +37,45 @@ if ($scannerModeCandidate -notin @("SIMULATOR", "PHYSICAL")) {
     throw "Scanner mode must be SIMULATOR, PHYSICAL, or PRINTER."
 }
 $EffectiveScannerMode = $scannerModeCandidate
-$Model = if ($AiModel) { $AiModel } elseif ($env:SECUREDOC_AI_MODEL) { $env:SECUREDOC_AI_MODEL } elseif ($env:SECUREDOC_AI_OLLAMA_MODEL) { $env:SECUREDOC_AI_OLLAMA_MODEL } else { "qwen3.5:9b" }
+# Task 0139: the product names no model. Local development names its models in lexavault-ai.properties at the
+# repository root (not committed; see README.md, "AI settings"), or with -AiModel / SECUREDOC_AI_* variables.
+$AiSettingsFile = Join-Path $ProjectRoot "lexavault-ai.properties"
+$AiSettings = @{}
+if (Test-Path $AiSettingsFile) {
+    foreach ($line in Get-Content -LiteralPath $AiSettingsFile) {
+        if ($line -match '^\s*([A-Za-z0-9.\-]+)\s*[=:]\s*(.*?)\s*$' -and -not $line.TrimStart().StartsWith("#")) {
+            $AiSettings[$Matches[1]] = $Matches[2]
+        }
+    }
+}
+$Model = if ($AiModel) { $AiModel } elseif ($env:SECUREDOC_AI_MODEL) { $env:SECUREDOC_AI_MODEL } elseif ($AiSettings["securedoc.ai.model"]) { $AiSettings["securedoc.ai.model"] } else { "" }
+$AiBaseUrl = if ($env:SECUREDOC_AI_BASE_URL) { $env:SECUREDOC_AI_BASE_URL } elseif ($AiSettings["securedoc.ai.base-url"]) { $AiSettings["securedoc.ai.base-url"] } else { "http://localhost:11434" }
+if (-not $AiOff -and -not $Model) {
+    throw "No text model is named. Set securedoc.ai.model in $AiSettingsFile (see README.md, 'AI settings'), pass -AiModel, or use -AiOff."
+}
 . (Join-Path $PSScriptRoot "scripts\LexaVault-OllamaParallel.ps1")
 $AiRequestsAtOnce = Get-LexaVaultAiRequestsAtOnce
-$AiKeepAlive = if ($env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE) { $env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE } else { "30m" }
+# Task 0139: how long a model stays loaded and its context length are the local AI server's own settings now (the chat
+# format carries neither); the server this script starts gets them, so local runs behave as before.
+$AiKeepAlive = if ($env:OLLAMA_KEEP_ALIVE) { $env:OLLAMA_KEEP_ALIVE } else { "30m" }
+$AiContextLength = if ($env:OLLAMA_CONTEXT_LENGTH) { $env:OLLAMA_CONTEXT_LENGTH } else { "8192" }
 $aiParallelismText = if ($env:SECUREDOC_AI_PARALLELISM) { $env:SECUREDOC_AI_PARALLELISM } else { "2" }
 $AiParallelism = 0
-# Task 0111: the vision model that reads routed pages must be pulled too (same default as application.yml).
-$VisionModel = if ($env:SECUREDOC_AI_VISION_MODEL) { $env:SECUREDOC_AI_VISION_MODEL } else { "qwen3-vl:8b-instruct" }
+# Task 0111: the vision model that reads routed pages must be pulled too. Task 0139: named locally, like the text model.
+$VisionModel = if ($env:SECUREDOC_AI_VISION_MODEL) { $env:SECUREDOC_AI_VISION_MODEL } elseif ($AiSettings["securedoc.ai.vision.model"]) { $AiSettings["securedoc.ai.vision.model"] } else { "" }
 if (-not [int]::TryParse($aiParallelismText, [ref]$AiParallelism) -or $AiParallelism -lt 1 -or $AiParallelism -gt 16) {
     throw "SECUREDOC_AI_PARALLELISM must be an integer between 1 and 16."
 }
-# Task 0111: batch size 2 unless set (the validated setting for the default text model).
-$aiPageBatchSizeText = if ($env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE) { $env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE } else { "2" }
+# Task 0111: batch size 2 unless set (the validated local setting).
+$aiPageBatchSizeText = if ($env:SECUREDOC_AI_PAGE_BATCH_SIZE) { $env:SECUREDOC_AI_PAGE_BATCH_SIZE } else { "2" }
 $AiPageBatchSize = 0
 if (-not [int]::TryParse($aiPageBatchSizeText, [ref]$AiPageBatchSize) -or $AiPageBatchSize -lt 1 -or $AiPageBatchSize -gt 8) {
-    throw "SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE must be an integer between 1 and 8."
+    throw "SECUREDOC_AI_PAGE_BATCH_SIZE must be an integer between 1 and 8."
 }
-$aiPageBatchMaxCharactersText = if ($env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS) { $env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS } else { "14000" }
+$aiPageBatchMaxCharactersText = if ($env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS) { $env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS } else { "14000" }
 $AiPageBatchMaxCharacters = 0
 if (-not [int]::TryParse($aiPageBatchMaxCharactersText, [ref]$AiPageBatchMaxCharacters) -or $AiPageBatchMaxCharacters -lt 1000 -or $AiPageBatchMaxCharacters -gt 200000) {
-    throw "SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS must be an integer between 1000 and 200000."
+    throw "SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS must be an integer between 1000 and 200000."
 }
 if ($EnableRollingFileLog -and $LoggingFormat -ne "Json") {
     throw "-EnableRollingFileLog requires -LoggingFormat Json."
@@ -72,17 +90,10 @@ else {
     "classpath:logback-json.xml"
 }
 $BannerMode = if ($LoggingFormat -eq "Json") { "off" } else { "console" }
-$AiProvider = if ($AiOff) { "heuristic" } else { "ollama" }
-# Task 0110 (hardening): the text model is pinned by digest, as the vision model is. A model without an approved digest
-# here (or in SECUREDOC_AI_MODEL_DIGEST) is not started; a change of model means the model, its digest and a benchmark.
-$ApprovedTextModelDigests = @{
-    "qwen3.5:9b" = "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90"
-}
-$TextModelDigest = if ($env:SECUREDOC_AI_MODEL_DIGEST) { $env:SECUREDOC_AI_MODEL_DIGEST } elseif ($ApprovedTextModelDigests.ContainsKey($Model)) { $ApprovedTextModelDigests[$Model] } else { "" }
-if (-not $AiOff -and -not $TextModelDigest) {
-    throw "The text model $Model has no approved digest. Use -AiModel qwen3.5:9b, or set SECUREDOC_AI_MODEL_DIGEST to its 64-character digest after its benchmark."
-}
-$AiSummary = if ($AiOff) { "off (heuristic reader, no Ollama)" } else { "Ollama / $Model" }
+# Task 0139: one connector, the OpenAI-compatible chat format; the "local and pinned" check is an install option
+# (SECUREDOC_AI_PIN_ENABLED), off by default.
+$AiProvider = if ($AiOff) { "heuristic" } else { "openai-compatible" }
+$AiSummary = if ($AiOff) { "off (heuristic reader, no AI server)" } else { "$AiBaseUrl / $Model" + $(if ($VisionModel) { " / vision $VisionModel" } else { " / no vision model (routed pages go to a person)" }) }
 
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WatchedIntakeDir | Out-Null
@@ -235,14 +246,16 @@ else {
 
 # Ollama (skipped with -AiOff)
 if ($AiOff) {
-    Write-Host "AI is off: Ollama is not checked, started or warmed up." -ForegroundColor Yellow
+    Write-Host "AI is off: the AI server is not checked, started or warmed up." -ForegroundColor Yellow
 }
 elseif (Test-TcpPort -HostName "localhost" -Port 11434) {
     Write-Host "Ollama already available on localhost:11434." -ForegroundColor Green
     Write-RunningOllamaParallel -RequestsAtOnce $AiRequestsAtOnce
 }
 else {
-    Write-Host "Starting Ollama..."
+    Write-Host "Starting Ollama (context length $AiContextLength, keep-alive $AiKeepAlive)..."
+    $env:OLLAMA_CONTEXT_LENGTH = $AiContextLength
+    $env:OLLAMA_KEEP_ALIVE = $AiKeepAlive
     $ollamaProcess = Start-LexaVaultOllama -RequestsAtOnce $AiRequestsAtOnce
     Set-Content -Path (Join-Path $RunDir "ollama.pid") -Value $ollamaProcess.Id
     Set-Content -Path (Join-Path $RunDir "ollama-started-by-script") -Value "true"
@@ -250,8 +263,8 @@ else {
 }
 
 if (-not $AiOff) {
-    $tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -Method Get -TimeoutSec 5
-    $modelNames = @($tags.models | ForEach-Object { $_.name })
+    $tags = Invoke-RestMethod -Uri "$($AiBaseUrl.TrimEnd('/'))/v1/models" -Method Get -TimeoutSec 5
+    $modelNames = @($tags.data | ForEach-Object { $_.id })
 
     if ($modelNames -notcontains $Model) {
         if ($PullModelIfMissing) {
@@ -264,14 +277,8 @@ if (-not $AiOff) {
         }
     }
     Write-Host "Ollama model $Model is installed." -ForegroundColor Green
-    $tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -Method Get -TimeoutSec 5
-    $installedDigest = @($tags.models | Where-Object { $_.name -eq $Model } | ForEach-Object { $_.digest }) | Select-Object -First 1
-    if (("$installedDigest" -replace "^sha256:", "").ToLowerInvariant() -ne $TextModelDigest.ToLowerInvariant()) {
-        throw "The installed text model $Model is not the approved one (digest differs). Pull the approved model again (ollama pull $Model)."
-    }
-    Write-Host "Ollama model $Model is the approved one (digest checked)." -ForegroundColor Green
 
-    if ($modelNames -notcontains $VisionModel) {
+    if ($VisionModel -and $modelNames -notcontains $VisionModel) {
         if ($PullModelIfMissing) {
             Write-Host "Pulling vision model $VisionModel ..."
             & ollama pull $VisionModel
@@ -281,22 +288,23 @@ if (-not $AiOff) {
             throw "Required Ollama vision model '$VisionModel' is not installed. Run 'ollama pull $VisionModel'."
         }
     }
-    Write-Host "Ollama vision model $VisionModel is installed." -ForegroundColor Green
+    if ($VisionModel) { Write-Host "Ollama vision model $VisionModel is installed." -ForegroundColor Green }
 
     if (-not $SkipAiWarmup) {
-        Write-Host "Preloading Ollama model $Model (keep_alive=$AiKeepAlive)..."
-        $warmupBody = @{ model = $Model; prompt = ""; stream = $false; keep_alive = $AiKeepAlive } | ConvertTo-Json -Compress
+        # Task 0139: through the connector's own format, one one-word request.
+        Write-Host "Warming model $Model..."
+        $warmupBody = @{ model = $Model; stream = $false; max_tokens = 1; messages = @(@{ role = "user"; content = "ok" }) } | ConvertTo-Json -Compress -Depth 5
         try {
-            Invoke-RestMethod -Uri "http://localhost:11434/api/generate" -Method Post `
+            Invoke-RestMethod -Uri "$($AiBaseUrl.TrimEnd('/'))/v1/chat/completions" -Method Post `
                 -ContentType "application/json" -Body $warmupBody -TimeoutSec 300 | Out-Null
-            Write-Host "Ollama model $Model is warm and resident." -ForegroundColor Green
+            Write-Host "Model $Model is warm." -ForegroundColor Green
         }
         catch {
-            throw "Ollama model warmup failed for '$Model': $($_.Exception.Message)"
+            throw "Model warm-up failed for '$Model': $($_.Exception.Message)"
         }
     }
     else {
-        Write-Host "Skipping Ollama model warmup by request." -ForegroundColor Yellow
+        Write-Host "Skipping model warm-up by request." -ForegroundColor Yellow
     }
 }
 
@@ -340,16 +348,16 @@ Set-Location -LiteralPath '$backendDirEscaped'
 `$env:PATH = '$effectivePath'
 `$env:TESSDATA_PREFIX = '$tessdataPrefix'
 `$env:SECUREDOC_AI_PROVIDER = '$AiProvider'
-`$env:SECUREDOC_AI_OLLAMA_BASE_URL = 'http://localhost:11434'
-`$env:SECUREDOC_AI_OLLAMA_MODEL = '$Model'
-`$env:SECUREDOC_AI_MODEL_DIGEST = '$TextModelDigest'
-`$env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE = '$AiKeepAlive'
+`$env:SECUREDOC_AI_SETTINGS = '$($AiSettingsFile.Replace("'", "''"))'
+`$env:SECUREDOC_AI_BASE_URL = '$AiBaseUrl'
+`$env:SECUREDOC_AI_MODEL = '$Model'
+`$env:SECUREDOC_AI_VISION_MODEL = '$VisionModel'
 `$env:SECUREDOC_AI_PARALLELISM = '$AiParallelism'
 `$env:SECUREDOC_AI_REQUESTS_AT_ONCE = '$AiRequestsAtOnce'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE = '$AiPageBatchSize'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS = '$AiPageBatchMaxCharacters'
-# This launcher already performs (or explicitly skips) warmup above; prevent a duplicate in-app preload.
-`$env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+`$env:SECUREDOC_AI_PAGE_BATCH_SIZE = '$AiPageBatchSize'
+`$env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS = '$AiPageBatchMaxCharacters'
+# This launcher already performs (or explicitly skips) the warm-up above; prevent a duplicate one in the app.
+`$env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
 `$env:SECUREDOC_LOGGING_CONFIG = '$LoggingConfig'
 `$env:SECUREDOC_LOG_LEVEL_APP = '$LogLevel'
 java -jar '$jarPathEscaped' --spring.profiles.active=local --spring.main.banner-mode=$BannerMode

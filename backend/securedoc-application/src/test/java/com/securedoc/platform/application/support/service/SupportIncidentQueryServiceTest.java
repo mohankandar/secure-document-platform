@@ -68,7 +68,7 @@ class SupportIncidentQueryServiceTest {
                 UUID.randomUUID(), tenant, PackageId.generate(), DocumentId.generate(),
                 ProcessingStage.AI_ANALYSIS, "AI", "DEPENDENCY_RESPONSE_ERROR", "AI_INVALID_RESPONSE",
                 false, 2, CorrelationId.generate(), status, continuity, outcome,
-                "Document processing failed", Map.of("aiModel", "qwen3.5:4b"), Map.of(),
+                "Document processing failed", Map.of("aiModel", "text-model"), Map.of(),
                 Instant.now(), Instant.now(), null);
     }
 }

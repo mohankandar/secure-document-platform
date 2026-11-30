@@ -10,7 +10,10 @@ spring:
     name: securedoc-platform
   config:
     # Task 0057: setup's platform-tenant.properties (platform.licensing.tenant-id), beside the app unless named.
-    import: "${PLATFORM_TENANT_CONFIG:optional:file:./platform-tenant.properties}"
+    # Task 0139: the AI settings (link, model names, key), beside the app unless named: set at install, changed by IT.
+    import:
+      - "${PLATFORM_TENANT_CONFIG:optional:file:./platform-tenant.properties}"
+      - "optional:file:${SECUREDOC_AI_SETTINGS:./lexavault-ai.properties}"
   # Task 0114: an installed LexaVault changes no table at start: the schema step does that, with the owner account
   # (docs/install/SCHEMA_STEP.md), and the everyday account could not. Spring's default would run Liquibase. The local
   # development start turns it on (application-local.yml).
@@ -138,30 +141,30 @@ securedoc:
     storage-required: ${SECUREDOC_MONITORING_STORAGE_REQUIRED:true}
     model-server-required: ${SECUREDOC_MONITORING_MODEL_SERVER_REQUIRED:false}
   ai:
-    # AI-first discovery is part of the active V1 pipeline. Use "heuristic" only as an
-    # explicit development fallback when no local model is available.
-    provider: ${SECUREDOC_AI_PROVIDER:ollama}
-    # Generic provider/model settings. Legacy OLLAMA_* env names remain supported as fallback.
-    base-url: ${SECUREDOC_AI_BASE_URL:${SECUREDOC_AI_OLLAMA_BASE_URL:http://localhost:11434}}
-    model: ${SECUREDOC_AI_MODEL:${SECUREDOC_AI_OLLAMA_MODEL:qwen3.5:9b}}
-    # Task 0110: the text model is pinned by digest and local only, as the vision model is. With the Ollama provider the
-    # start is refused when the server is not local (LV-AI-006) or its copy of the model has another digest (LV-AI-008).
-    model-digest: ${SECUREDOC_AI_MODEL_DIGEST:56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90}
+    # Task 0139 (owner Q1, Q15, Q18): one AI connector, the OpenAI-compatible chat format ({link}/v1/chat/completions),
+    # for text and images. One AI link and two model names, set at install (lexavault-ai.properties or these
+    # variables). The product names no model: with no link or no text model the app starts, the AI is "not
+    # configured", and the pages that need it go to a person. "heuristic" (rules only) is for tests and tools.
+    # Server tuning (context length, how long a model stays loaded) is set on the AI server itself.
+    provider: ${SECUREDOC_AI_PROVIDER:openai-compatible}
+    base-url: ${SECUREDOC_AI_BASE_URL:}
+    model: ${SECUREDOC_AI_MODEL:}
     api-key: ${SECUREDOC_AI_API_KEY:}
     timeout-seconds: ${SECUREDOC_AI_TIMEOUT_SECONDS:60}
-    # Task 0064: the vision model that reads routed pages. Local Ollama only: a server outside this machine or its
-    # private network is never asked. Pinned by digest: the server's model must have exactly this digest, or it is not
-    # used (LV-AI-008) and the pages go to a person. A change of model means the model, its digest and a new benchmark.
+    # Task 0110, an install option since task 0139 (off by default): on, every AI server must be on this machine or a
+    # private network (LV-AI-006) and must offer the named model (LV-AI-008), or the start is refused.
+    pin-enabled: ${SECUREDOC_AI_PIN_ENABLED:false}
+    # Task 0064: the vision model that reads routed pages, through the same connector. Its link is the AI link unless it
+    # has its own. No vision model: the routed pages go to a person.
     vision:
-      base-url: ${SECUREDOC_AI_VISION_BASE_URL:${SECUREDOC_AI_BASE_URL:${SECUREDOC_AI_OLLAMA_BASE_URL:http://localhost:11434}}}
-      model: ${SECUREDOC_AI_VISION_MODEL:qwen3-vl:8b-instruct}
-      model-digest: ${SECUREDOC_AI_VISION_MODEL_DIGEST:70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb}
+      base-url: ${SECUREDOC_AI_VISION_BASE_URL:}
+      model: ${SECUREDOC_AI_VISION_MODEL:}
       timeout-seconds: ${SECUREDOC_AI_VISION_TIMEOUT_SECONDS:180}
     # Page-level execution is bounded and configurable. Transient failures retry only the
     # affected page; successful pages are not replayed.
     parallelism: ${SECUREDOC_AI_PARALLELISM:2}
     # Task 0049: IT's own maximum of requests at once per AI server, with pipeline-mode staged (1 to 64; empty: none). The
-    # start scripts give Ollama the same number (OLLAMA_NUM_PARALLEL). Task 0067: below it the number is learned: one more
+    # local start scripts give the AI server the same number. Task 0067: below it the number is learned: one more
     # at a time while requests wait, one less when the server refuses or only queues; tried again after recheck-ms.
     requests-at-once: ${SECUREDOC_AI_REQUESTS_AT_ONCE:}
     learn:
@@ -169,18 +172,13 @@ securedoc:
       recheck-ms: ${SECUREDOC_AI_LEARN_RECHECK_MS:3600000}
     page-max-attempts: ${SECUREDOC_AI_PAGE_MAX_ATTEMPTS:2}
     page-retry-backoff-ms: ${SECUREDOC_AI_PAGE_RETRY_BACKOFF_MS:500}
-    # Requirement 5 Ollama inference tuning. These are deployment/profile settings; tenant profiles
-    # may override them when a tenant uses an explicitly assigned Ollama profile.
-    ollama-keep-alive: ${SECUREDOC_AI_OLLAMA_KEEP_ALIVE:5m}
-    ollama-structured-output: ${SECUREDOC_AI_OLLAMA_STRUCTURED_OUTPUT:true}
-    ollama-thinking-enabled: ${SECUREDOC_AI_OLLAMA_THINKING_ENABLED:false}
-    # 0 keeps the model/provider default outside explicitly tuned profiles.
-    ollama-context-window-tokens: ${SECUREDOC_AI_OLLAMA_CONTEXT_WINDOW_TOKENS:0}
-    ollama-max-output-tokens: ${SECUREDOC_AI_OLLAMA_MAX_OUTPUT_TOKENS:0}
-    ollama-page-batch-size: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE:1}
-    ollama-page-batch-max-characters: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS:14000}
-    # Production inference pool. Disabled preserves the single-endpoint behavior.
-    # Entries may be comma-separated URLs or stableId=URL (for example ai-1=http://ai01:11434).
+    # Ask for the answer's JSON shape (response_format json_schema); 0 output tokens: the server's default.
+    structured-output: ${SECUREDOC_AI_STRUCTURED_OUTPUT:true}
+    max-output-tokens: ${SECUREDOC_AI_MAX_OUTPUT_TOKENS:0}
+    page-batch-size: ${SECUREDOC_AI_PAGE_BATCH_SIZE:1}
+    page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}
+    # Production server pool. Disabled: the one AI link.
+    # Entries may be comma-separated links or stableId=link (for example ai-1=http://ai01:8000).
     pool-enabled: ${SECUREDOC_AI_POOL_ENABLED:false}
     pool-node-urls: ${SECUREDOC_AI_POOL_NODE_URLS:}
     pool-max-concurrent-per-node: ${SECUREDOC_AI_POOL_MAX_CONCURRENT_PER_NODE:1}
@@ -189,15 +187,15 @@ securedoc:
     pool-health-check-interval-ms: ${SECUREDOC_AI_POOL_HEALTH_CHECK_INTERVAL_MS:5000}
     pool-circuit-open-ms: ${SECUREDOC_AI_POOL_CIRCUIT_OPEN_MS:10000}
     pool-queue-wait-ms: ${SECUREDOC_AI_POOL_QUEUE_WAIT_MS:5000}
-    # Optional startup preload for the default Ollama model. Disabled in secure base config; explicit local/demo profiles enable it.
-    ollama-preload-enabled: ${SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED:false}
-    ollama-preload-fail-on-error: ${SECUREDOC_AI_OLLAMA_PRELOAD_FAIL_ON_ERROR:false}
-    ollama-preload-timeout-seconds: ${SECUREDOC_AI_OLLAMA_PRELOAD_TIMEOUT_SECONDS:300}
+    # Optional warm-up of the default text model at start (one one-word request per server; no customer content).
+    warmup-enabled: ${SECUREDOC_AI_WARMUP_ENABLED:false}
+    warmup-fail-on-error: ${SECUREDOC_AI_WARMUP_FAIL_ON_ERROR:false}
+    warmup-timeout-seconds: ${SECUREDOC_AI_WARMUP_TIMEOUT_SECONDS:300}
     # Set true in multi-tenant deployments where each tenant must use an explicitly assigned AI endpoint.
     require-tenant-profile: ${SECUREDOC_AI_REQUIRE_TENANT_PROFILE:false}
     secondary-enabled: ${SECUREDOC_AI_SECONDARY_ENABLED:false}
-    secondary-provider: ${SECUREDOC_AI_SECONDARY_PROVIDER:ollama}
-    secondary-base-url: ${SECUREDOC_AI_SECONDARY_BASE_URL:http://localhost:11434}
+    secondary-provider: ${SECUREDOC_AI_SECONDARY_PROVIDER:openai-compatible}
+    secondary-base-url: ${SECUREDOC_AI_SECONDARY_BASE_URL:}
     secondary-model: ${SECUREDOC_AI_SECONDARY_MODEL:}
     secondary-api-key: ${SECUREDOC_AI_SECONDARY_API_KEY:}
     secondary-timeout-seconds: ${SECUREDOC_AI_SECONDARY_TIMEOUT_SECONDS:60}

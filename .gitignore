@@ -79,3 +79,6 @@ docs/work/compare/
 
 # Task 0017 compliance report samples (end-to-end script output)
 test-tools/compliance-report/output/
+
+# Task 0139: local AI settings (link, model names); never committed.
+lexavault-ai.properties

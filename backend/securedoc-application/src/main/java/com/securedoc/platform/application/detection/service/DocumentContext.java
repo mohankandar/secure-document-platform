@@ -159,9 +159,17 @@ public final class DocumentContext {
         String beginning = beginning(document);
         String text = (instructed.isBlank() ? "" : "Instructions for this case:\n" + instructed + "\n\n") + beginning;
         if (text.isBlank()) return KnownNames.NONE;
-        var output = ai.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(document.tenantId(),
-                List.of(new SensitiveContentAnalysisPort.PageContent(1, text)),
-                AnalysisPolicy.of(AnalysisPolicy.Ask.SUMMARY)));
+        SensitiveContentAnalysisPort.AnalysisOutput output;
+        try {
+            output = ai.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(document.tenantId(),
+                    List.of(new SensitiveContentAnalysisPort.PageContent(1, text)),
+                    AnalysisPolicy.of(AnalysisPolicy.Ask.SUMMARY)));
+        } catch (com.securedoc.platform.application.exception.TechnicalDependencyException failure) {
+            // Task 0139: no AI set up, or an answer of the wrong shape: no names are known; the page reading itself
+            // then sends its pages to a person, or asks for names as usual.
+            if (SensitiveDataDetectionService.aiPagesForAPerson(failure) == null) throw failure;
+            return KnownNames.NONE;
+        }
         List<String> full = new ArrayList<>();
         List<String> other = new ArrayList<>();
         output.findings().forEach(f -> {

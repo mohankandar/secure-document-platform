@@ -43,36 +43,33 @@ class MonitoringChecksTest {
     void theModelServerIsWorkingDownOrHavingProblems() throws Exception {
         AtomicReference<String> seenKey = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/tags", x -> {
-            seenKey.set(x.getRequestHeaders().getFirst("Authorization"));
-            byte[] body = "{\"models\":[{\"name\":\"qwen:4b\"}]}".getBytes(StandardCharsets.UTF_8);
-            x.sendResponseHeaders(200, body.length);
-            x.getResponseBody().write(body);
-            x.close();
-        });
+        // Task 0139: only the OpenAI-compatible list of models ({@code data[].id}) is read.
         server.createContext("/v1/models", x -> {
-            byte[] body = "{\"data\":[{\"id\":\"qwen:4b\"}]}".getBytes(StandardCharsets.UTF_8);
+            seenKey.set(x.getRequestHeaders().getFirst("Authorization"));
+            byte[] body = "{\"object\":\"list\",\"data\":[{\"id\":\"text-model\"}]}".getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(200, body.length);
             x.getResponseBody().write(body);
             x.close();
         });
         server.start();
         try {
-            URI up = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/tags");
+            URI up = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/models");
+            URI otherShape = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/tags");
             URI missing = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/nothing-here");
-            assertEquals(CheckState.WORKING, check("qwen:4b", up).check().state());
+            assertEquals(CheckState.WORKING, check("text-model", up).check().state());
             assertEquals("Bearer key-that-is-never-shown", seenKey.get());
-            assertEquals(CheckState.WORKING, check("qwen:4b", URI.create(up.toString().replace("/api/tags", "/v1/models"))).check().state());
+            assertEquals(CheckState.WORKING, check("", up).check().state(), "no model named: the list answering is enough");
             Verdict noModel = check("other:1b", up).check();
             assertEquals(CheckState.DOWN, noModel.state());
             assertEquals("LV-AI-004", noModel.code().code());
             assertEquals(MonitoringCode.MON_HTTP_UNEXPECTED_ANSWER, check("", missing).check().code());
-            assertEquals(CheckState.HAVING_PROBLEMS, check("qwen:4b", up, missing).check().state());
+            assertEquals(CheckState.HAVING_PROBLEMS, check("text-model", up, missing).check().state());
+            assertEquals(CheckState.DOWN, check("text-model", otherShape).check().state(), "only /v1/models is read");
         } finally {
             server.stop(0);
         }
-        URI gone = URI.create("http://user:secret@127.0.0.1:" + server.getAddress().getPort() + "/api/tags?key=secret");
-        Verdict down = check("qwen:4b", gone).check();
+        URI gone = URI.create("http://user:secret@127.0.0.1:" + server.getAddress().getPort() + "/v1/models?key=secret");
+        Verdict down = check("text-model", gone).check();
         assertEquals(CheckState.DOWN, down.state());
         assertFalse((down.details() + down.toString()).contains("secret"), "no user part, query or key");
     }
@@ -80,13 +77,17 @@ class MonitoringChecksTest {
     @Test
     void theModelServersAreTheConfiguredOnes() {
         AiRuntimeProperties ai = new AiRuntimeProperties();
-        ai.setProvider("ollama");
         ai.setModel("m");
-        ai.setBaseUrl("http://ai:11434/");
-        assertEquals("http://ai:11434/api/tags", MonitoringConfig.servers(ai).get(0).models().toString());
-        ai.setProvider("openai-compatible");
+        ai.setBaseUrl("http://ai:8000/");
+        assertEquals("http://ai:8000/v1/models", MonitoringConfig.servers(ai).get(0).models().toString());
         ai.setBaseUrl("http://ai:8000/v1");
         assertEquals("http://ai:8000/v1/models", MonitoringConfig.servers(ai).get(0).models().toString());
+        ai.setBaseUrl("http://ai:8000/v1/chat/completions");
+        assertEquals("http://ai:8000/v1/models", MonitoringConfig.servers(ai).get(0).models().toString());
+        ai.setPoolEnabled(true);
+        ai.setPoolNodeUrls("a=http://ai-a:8000,b=http://ai-b:8000/v1");
+        assertEquals(List.of("http://ai-a:8000/v1/models", "http://ai-b:8000/v1/models"),
+                MonitoringConfig.servers(ai).stream().map(s -> s.models().toString()).toList());
     }
 
     @Test

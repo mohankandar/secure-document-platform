@@ -12,18 +12,18 @@ class AiPoolLoggingTest {
     @Test
     void aPoolErrorNeverEchoesTheRawEntryOrAPassword() {
         for (String configured : new String[]{
-                "admin:s3cret@ai-east:11434",
-                "gpu=ftp://admin:s3cret@ai-east:11434",
-                "gpu=http://admin:s3cret@bad host:11434",
+                "admin:s3cret@ai-east:8000",
+                "gpu=ftp://admin:s3cret@ai-east:8000",
+                "gpu=http://admin:s3cret@bad host:8000",
                 "bad id s3cret=http://ai:1"}) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                    () -> OllamaInferencePoolConfiguration.parse(configured));
+                    () -> AiServerPoolConfiguration.parse(configured));
             assertFalse(error.getMessage().contains("s3cret"), error.getMessage());
             assertFalse(error.getMessage().contains("admin"), error.getMessage());
         }
         IllegalArgumentException scheme = assertThrows(IllegalArgumentException.class,
-                () -> OllamaInferencePoolConfiguration.parse("gpu=ftp://admin:s3cret@ai-east:11434/x"));
-        assertEquals("AI pool node URL for node gpu must be an absolute http/https URL: ftp://ai-east:11434/x",
+                () -> AiServerPoolConfiguration.parse("gpu=ftp://admin:s3cret@ai-east:8000/x"));
+        assertEquals("AI pool node URL for node gpu must be an absolute http/https URL: ftp://ai-east:8000/x",
                 scheme.getMessage());
     }
 }

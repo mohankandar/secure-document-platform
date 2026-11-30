@@ -5,7 +5,7 @@
  *   profile (test-tools/export-e2e/application-export-e2e.yml: shortened timings, never the defaults).
  * - A THROWAWAY PostgreSQL container started by scripts/Test-LexaVault-ExportE2E.ps1 (its name, port and generated
  *   password come in through the environment; the password is never printed or written to a file).
- * - A mock Ollama that finds nothing (e2e-export/global-setup.ts), so a case finishes without review.
+ * - A mock AI server that finds nothing (e2e-export/global-setup.ts), so a case finishes without review.
  * - The folder destination: <run>/out/<tenant>/<case>/cycle-<n>/<document>/<file>. "Down" for one entity puts a plain
  *   file where its folder was (the adapter creates missing folders, so only a file in the way makes it unreachable);
  *   "up" puts the folder back.
@@ -84,10 +84,10 @@ export async function startApp(): Promise<void> {
       SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: env('LEXAVAULT_E2E_DB_PASSWORD'),
       SERVER_PORT: String(APP_PORT),
-      SECUREDOC_AI_PROVIDER: 'ollama',
-      SECUREDOC_AI_OLLAMA_BASE_URL: `http://127.0.0.1:${E2E_PORTS.exportOllama}`,
-      SECUREDOC_AI_MODEL: 'qwen3.5:9b',
-      SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false',
+      SECUREDOC_AI_PROVIDER: 'openai-compatible',
+      SECUREDOC_AI_BASE_URL: `http://127.0.0.1:${E2E_PORTS.exportAi}`,
+      SECUREDOC_AI_MODEL: 'text-model',
+      SECUREDOC_AI_WARMUP_ENABLED: 'false',
       SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false',
       SECUREDOC_LOGGING_CONFIG: 'classpath:logback-json-rolling.xml',

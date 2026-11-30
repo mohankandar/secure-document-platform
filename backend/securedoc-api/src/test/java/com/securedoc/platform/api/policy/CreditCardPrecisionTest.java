@@ -1,6 +1,6 @@
 package com.securedoc.platform.api.policy;
 
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.AnalysisOutput;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.PageContent;
 import com.sun.net.httpserver.HttpExchange;
@@ -85,10 +85,11 @@ class CreditCardPrecisionTest {
                 "adapter shape guardrail must not replace downstream deterministic Luhn evidence");
     }
 
-    private OllamaSensitiveContentAnalysisAdapter adapter() {
-        return new OllamaSensitiveContentAnalysisAdapter(
+    private OpenAiCompatibleSensitiveContentAnalysisAdapter adapter() {
+        return new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
+                "",
                 Duration.ofSeconds(5),
                 1,
                 1,
@@ -99,7 +100,7 @@ class CreditCardPrecisionTest {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         serverExecutor = Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
-        server.createContext("/api/chat", exchange -> sendModelResponse(exchange, modelContent));
+        server.createContext("/v1/chat/completions", exchange -> sendModelResponse(exchange, modelContent));
         server.start();
     }
 
@@ -109,7 +110,7 @@ class CreditCardPrecisionTest {
                 .replace("\"", "\\\"")
                 .replace("\r", "")
                 .replace("\n", "\\n");
-        String envelope = "{\"message\":{\"content\":\"" + escaped + "\"}}";
+        String envelope = "{\"choices\":[{\"message\":{\"content\":\"" + escaped + "\"},\"finish_reason\":\"stop\"}]}";
         byte[] bytes = envelope.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, bytes.length);

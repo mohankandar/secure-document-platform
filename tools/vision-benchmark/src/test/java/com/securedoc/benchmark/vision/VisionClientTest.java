@@ -52,10 +52,13 @@ class VisionClientTest {
     }
 
     @Test
-    void eachModelGetsItsOwnBoxConventionAndTheSamePrompt() {
-        assertEquals(VisionClient.BoxConvention.PER_MILLE, VisionClient.BoxConvention.forModel("qwen3-vl:8b"));
-        assertEquals(VisionClient.BoxConvention.PIXELS, VisionClient.BoxConvention.forModel("qwen2.5vl:7b"));
-        assertEquals(VisionClient.BoxConvention.PIXELS, VisionClient.BoxConvention.forModel("llama3.2-vision:11b"));
+    void theBoxScaleIsAnOptionNotAModelNameAndThePromptIsTheSame() {
+        // Task 0139: --box-scale 1000|pixels|1, default 1000 as the product asks; no rule per model name.
+        assertEquals(VisionClient.BoxConvention.PER_MILLE, VisionClient.BoxConvention.forScale(null));
+        assertEquals(VisionClient.BoxConvention.PER_MILLE, VisionClient.BoxConvention.forScale("1000"));
+        assertEquals(VisionClient.BoxConvention.PIXELS, VisionClient.BoxConvention.forScale("pixels"));
+        assertEquals(VisionClient.BoxConvention.UNIT, VisionClient.BoxConvention.forScale("1"));
+        assertThrows(IllegalArgumentException.class, () -> VisionClient.BoxConvention.forScale("per-model"));
         String a = VisionClient.prompt(VisionClient.BoxConvention.PIXELS, 1082, 1400);
         String b = VisionClient.prompt(VisionClient.BoxConvention.PER_MILLE, 1082, 1400);
         assertTrue(a.contains("1082 pixels wide and 1400 pixels high"));
@@ -89,7 +92,8 @@ class VisionClientTest {
     void unknownPromptVersionsAreRefused() {
         assertThrows(IllegalArgumentException.class, () -> VisionClient.template("v99"));
         assertThrows(IllegalArgumentException.class, () -> VisionClient.template("../logback"));
-        assertThrows(IllegalArgumentException.class, () -> new VisionClient(new Ollama("http://localhost:11434"), "v99", java.util.Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new VisionClient(new Ollama("http://localhost:11434"), "v99",
+                VisionClient.BoxConvention.PER_MILLE, java.util.Map.of()));
     }
 
     @Test
@@ -97,12 +101,32 @@ class VisionClientTest {
         var parsed = VisionClient.parse("{\"items\":[{\"type\":\"SSN\",\"box\":[0.1,0.2,0.3,0.25]}]}",
                 VisionClient.BoxConvention.UNIT, 1000, 500, 1, "m");
         assertArrayEquals(new double[]{0.1, 0.2, 0.2, 0.05}, parsed.items().get(0).box(), 1e-9);
-        var client = new VisionClient(new Ollama("http://localhost:11434"), "v2",
-                java.util.Map.of("gemma3:12b", VisionClient.BoxConvention.PER_MILLE));
-        assertEquals(VisionClient.BoxConvention.PER_MILLE, client.convention("gemma3:12b"));
-        assertEquals(VisionClient.BoxConvention.PER_MILLE, client.convention("qwen3-vl:8b-instruct"));
-        assertEquals(VisionClient.BoxConvention.PIXELS, client.convention("granite3.2-vision:2b"));
+        // The --box-scale default for every model, and a --boxes override for one named model.
+        var client = new VisionClient(new Ollama("http://localhost:11434"), "v2", VisionClient.BoxConvention.PIXELS,
+                java.util.Map.of("model-b", VisionClient.BoxConvention.PER_MILLE));
+        assertEquals(VisionClient.BoxConvention.PER_MILLE, client.convention("model-b"));
+        assertEquals(VisionClient.BoxConvention.PIXELS, client.convention("model-a"));
+        assertEquals(VisionClient.BoxConvention.PER_MILLE,
+                new VisionClient(new Ollama("http://localhost:11434"), "v2", VisionClient.BoxConvention.PER_MILLE, java.util.Map.of()).convention("model-a"));
         assertTrue(VisionClient.prompt("v2", VisionClient.BoxConvention.UNIT, 10, 10).contains("fractions from 0 to 1"));
+    }
+
+    @Test
+    void theRequestIsInTheOpenAiCompatibleChatFormat() {
+        var image = new java.awt.image.BufferedImage(20, 10, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var body = VisionClient.request("vision-model", "v2", VisionClient.BoxConvention.PER_MILLE, image, new byte[]{1, 2, 3});
+        assertEquals("/v1/chat/completions", VisionClient.CHAT_PATH);
+        assertEquals("vision-model", body.path("model").asText());
+        assertFalse(body.path("stream").asBoolean(true));
+        assertEquals(0, body.path("temperature").asInt(-1));
+        assertEquals(1024, body.path("max_tokens").asInt());
+        for (String serverSetting : List.of("keep_alive", "options", "think", "format")) assertFalse(body.has(serverSetting), serverSetting);
+        var content = body.path("messages").path(0).path("content");
+        assertEquals("user", body.path("messages").path(0).path("role").asText());
+        assertEquals("text", content.path(0).path("type").asText());
+        assertTrue(content.path(0).path("text").asText().contains("0 to 1000 scale"));
+        assertEquals("image_url", content.path(1).path("type").asText());
+        assertEquals("data:image/png;base64,AQID", content.path(1).path("image_url").path("url").asText());
     }
 
     @Test

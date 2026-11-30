@@ -6,7 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.StackTraceElementProxy;
 import ch.qos.logback.core.read.ListAppender;
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.detection.service.SensitiveDataDetectionService;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
@@ -61,8 +61,6 @@ import org.slf4j.LoggerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
@@ -91,7 +89,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Task 0015, A6 (in the JVM): known fake values go through detection with the rule-based detector
- * and the real Ollama adapter (answering from a local stub server). No saved finding, finding row,
+ * and the real AI connector (answering from a local stub server). No saved finding, finding row,
  * audit record, event or log line may hold a value in full, as digits only, or its last 4.
  */
 class NoRedactedValueSavedTest {
@@ -184,17 +182,22 @@ class NoRedactedValueSavedTest {
 
         SensitiveDataDetectionService service = service();
         Fixture fixture = fixture();
-        RuntimeException failure = assertThrows(RuntimeException.class, () -> service.execute(
-                DetectSensitiveDataCommand.of(fixture.document.id(), fixture.pkg.id(), tenantId,
-                        CorrelationId.generate())));
+        // Task 0139 (owner): an unusable answer no longer fails the document: its text pages go to a person, and the
+        // rule findings stay. Still nothing of the answer is echoed anywhere.
+        service.execute(DetectSensitiveDataCommand.of(fixture.document.id(), fixture.pkg.id(), tenantId,
+                CorrelationId.generate()));
 
-        StringWriter trace = new StringWriter();
-        failure.printStackTrace(new PrintWriter(trace));
-        assertNoValueIn("exception chain", List.of(trace.toString()));
+        assertNoValueIn("saved finding", savedFindings.stream().map(NoRedactedValueSavedTest::dump).toList());
         assertNoValueIn("audit record", auditRecords.stream().map(NoRedactedValueSavedTest::dump).toList());
         assertNoValueIn("domain event", events.stream().map(NoRedactedValueSavedTest::dump).toList());
         assertNoValueIn("log line", logs.list.stream().map(NoRedactedValueSavedTest::render).toList());
-        assertTrue(savedFindings.isEmpty());
+        List<Finding> unread = savedFindings.stream()
+                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE).toList();
+        assertFalse(unread.isEmpty(), "the page goes to a person");
+        assertTrue(unread.stream().allMatch(f -> "ai-page-check".equals(f.detectorSource().detectorName())
+                && "AI_ANSWER_NOT_USABLE".equals(f.placement().reason())));
+        assertTrue(savedFindings.stream().anyMatch(f -> f.entityType() == EntityType.SSN),
+                "the rule reader's SSN stays");
     }
 
     /**
@@ -350,8 +353,8 @@ class NoRedactedValueSavedTest {
 
     private SensitiveDataDetectionService service() {
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
-        OllamaSensitiveContentAnalysisAdapter ai = new OllamaSensitiveContentAnalysisAdapter(
-                "http://localhost:" + server.getAddress().getPort(), "test-model",
+        OpenAiCompatibleSensitiveContentAnalysisAdapter ai = new OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                "http://localhost:" + server.getAddress().getPort(), "test-model", "",
                 Duration.ofSeconds(5), 1, 1, Duration.ZERO);
         return new SensitiveDataDetectionService(
                 new Documents(), new Packages(), new Artifacts(), new Storage(),
@@ -500,11 +503,11 @@ class NoRedactedValueSavedTest {
 
     private void startServer(String aiAnswer) throws IOException {
         String escaped = aiAnswer.replace("\\", "\\\\").replace("\"", "\\\"");
-        String envelope = "{\"message\":{\"content\":\"" + escaped + "\"},\"done_reason\":\"stop\"}";
+        String envelope = "{\"choices\":[{\"message\":{\"content\":\"" + escaped + "\"},\"finish_reason\":\"stop\"}]}";
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         serverExecutor = Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
-        server.createContext("/api/chat", exchange -> send(exchange, envelope));
+        server.createContext("/v1/chat/completions", exchange -> send(exchange, envelope));
         server.start();
     }
 

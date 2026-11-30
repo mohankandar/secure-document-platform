@@ -3,8 +3,8 @@ package com.securedoc.platform.application.redaction;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionOptions;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
-import com.securedoc.platform.ai.analysis.OllamaVisionModelAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.VisionModelAdapter;
 import com.securedoc.platform.application.secondcheck.SecondCheck;
 import com.securedoc.platform.domain.business.PageBatchSettings;
 import com.securedoc.platform.domain.business.RedactionCatalog;
@@ -40,8 +40,9 @@ import java.util.Set;
  * Task 0083, not a test of the build: makes finished files of the benchmark's synthetic samples with the product's own
  * redaction, with one item per document left visible on purpose, for test-tools/second-check/measure.mjs. Runs only with
  * LEXAVAULT_SECOND_CHECK_SAMPLES (the samples) and LEXAVAULT_SECOND_CHECK_OUT (a folder outside the repository). The page
- * texts and images written there hold fake values. With LEXAVAULT_SECOND_CHECK_VISION_DIGEST (the approved vision model's
- * digest) the product's own check also runs on each file with the real models, and prints kinds and pages only.
+ * texts and images written there hold fake values. With the AI settings the app reads (task 0139: SECUREDOC_AI_BASE_URL,
+ * SECUREDOC_AI_MODEL, SECUREDOC_AI_VISION_MODEL, optional SECUREDOC_AI_API_KEY) the product's own check also runs on each
+ * file with the real models, and prints kinds and pages only.
  */
 @EnabledIfEnvironmentVariable(named = "LEXAVAULT_SECOND_CHECK_SAMPLES", matches = ".+")
 class SecondCheckSamplesTest {
@@ -56,17 +57,22 @@ class SecondCheckSamplesTest {
         var redaction = new PdfBoxBurnFlatRedactionAdapter(ocr);
         var extraction = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(), ocr, ocrProperties);
         var images = new PdfPageImageAdapter();
-        String digest = System.getenv("LEXAVAULT_SECOND_CHECK_VISION_DIGEST");
+        String link = System.getenv("SECUREDOC_AI_BASE_URL");
+        String textModel = System.getenv("SECUREDOC_AI_MODEL");
+        String visionModel = System.getenv("SECUREDOC_AI_VISION_MODEL");
+        String key = System.getenv().getOrDefault("SECUREDOC_AI_API_KEY", "");
+        boolean models = link != null && !link.isBlank() && textModel != null && !textModel.isBlank()
+                && visionModel != null && !visionModel.isBlank();
         TenantId tenant = TenantId.generate();
         // Every kind on, as in the measurement. The settings of the local profile.
         TenantRedactionPolicy policy = new TenantRedactionPolicy(tenant, RedactionCatalog.kinds(), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true,
                 VisionSettings.DEFAULTS, true);
-        SecondCheck check = digest == null ? null : new SecondCheck(extraction,
-                new OllamaSensitiveContentAnalysisAdapter("http://localhost:11434", "qwen3.5:9b", Duration.ofSeconds(120),
-                        1, 2, Duration.ofMillis(500), "10m", true, false, 8192, 2048, 2, 14_000), images,
-                new OllamaVisionModelAdapter("http://localhost:11434", "qwen3-vl:8b-instruct", digest,
-                        Duration.ofSeconds(120), "10m", OllamaVisionModelAdapter.SECOND_CHECK_VERSION));
+        SecondCheck check = !models ? null : new SecondCheck(extraction,
+                new OpenAiCompatibleSensitiveContentAnalysisAdapter(link, textModel, key, Duration.ofSeconds(120),
+                        1, 2, Duration.ofMillis(500), true, 2048, 2, 14_000), images,
+                new VisionModelAdapter(link, visionModel, key, Duration.ofSeconds(120), false,
+                        VisionModelAdapter.SECOND_CHECK_VERSION));
         int caught = 0;
         int left1 = 0;
         int flaggedOther = 0;

@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,51 +23,50 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Task 0064: the vision model is local, pinned by digest, and anything unclear is a page that was not read. */
-class OllamaVisionModelAdapterTest {
-    private static final String MODEL = "vl:8b";
-    private static final String DIGEST = "ab".repeat(32);
+/**
+ * Task 0064, task 0139: the vision model is asked through the one connector's format (OpenAI-compatible chat, the page
+ * image as an {@code image_url} data link), local only when the pin option is on, and anything unclear is a page that
+ * was not read.
+ */
+class VisionModelAdapterTest {
+    private static final String MODEL = "vision-model";
     private static final PageImage IMAGE = new PageImage(new byte[]{1, 2, 3}, 10, 14);
 
     private HttpServer server;
-    private final List<String> digests = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.ExecutorService threads = java.util.concurrent.Executors.newCachedThreadPool();
-    /** The model list is late (6 s, the limit is 5 s) this many times. */
-    private final AtomicInteger lateTags = new AtomicInteger();
-    private final AtomicInteger tagsAsked = new AtomicInteger();
+    /** The answer is late (2 s, the limit is 1 s) this many times. */
+    private final AtomicInteger lateAnswers = new AtomicInteger();
     private final List<String> asked = new CopyOnWriteArrayList<>();
+    private final List<String> paths = new CopyOnWriteArrayList<>();
+    private final List<String> authorizations = new CopyOnWriteArrayList<>();
     private final List<Integer> statuses = new ArrayList<>();
     private String answer = "{\"items\": []}";
     /** Task 0119: answers given in turn before {@link #answer}. */
     private final List<String> answers = new CopyOnWriteArrayList<>();
-    private String doneReason = "stop";
+    private String finishReason = "stop";
 
     @BeforeEach
     void start() throws Exception {
-        digests.add(DIGEST);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(threads);
-        server.createContext("/api/tags", exchange -> {
-            if (lateTags.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+        server.createContext("/v1/chat/completions", exchange -> {
+            if (lateAnswers.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
                 try {
-                    Thread.sleep(6_000);
+                    Thread.sleep(2_000);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             }
-            String digest = digests.get(Math.min(tagsAsked.getAndIncrement(), digests.size() - 1));
-            String body = digest.isEmpty() ? "{\"models\":[]}" : "{\"models\":[{\"name\":\"other:1\",\"digest\":\"00\"},"
-                    + "{\"name\":\"" + MODEL + "\",\"digest\":\"" + digest + "\"}]}";
-            send(exchange, 200, body);
-        });
-        server.createContext("/api/chat", exchange -> {
+            paths.add(exchange.getRequestURI().getPath());
+            String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            authorizations.add(authorization == null ? "" : authorization);
             asked.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             int status = statuses.isEmpty() ? 200 : statuses.remove(0);
-            send(exchange, status, "{\"done\":true,\"done_reason\":\"" + doneReason + "\",\"message\":{\"content\":"
-                    + quoted(answers.isEmpty() ? answer : answers.remove(0)) + "}}");
+            send(exchange, status, "{\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":"
+                    + quoted(answers.isEmpty() ? answer : answers.remove(0)) + "},\"finish_reason\":\"" + finishReason
+                    + "\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}");
         });
         server.start();
     }
@@ -77,34 +77,37 @@ class OllamaVisionModelAdapterTest {
         threads.shutdownNow();
     }
 
-    /** Task 0080. */
+    /**
+     * Task 0080, task 0139: an answer later than the limit is a page that was not read (LV-AI-002). (Before task 0139 a
+     * late model list was asked once more; the connector asks for no model list.)
+     */
     @Test
-    void aModelListThatIsLateOnceIsAskedOnceMore() {
-        lateTags.set(1);
-        assertTrue(adapter().read(IMAGE, 1).read());
-        lateTags.set(2);
-        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-002", "TIMEOUT");
+    void anAnswerLaterThanTheLimitIsNotRead() {
+        lateAnswers.set(1);
+        VisionModelAdapter quick = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(1), false);
+        assertNotRead(quick.read(IMAGE, 1), "LV-AI-002", "TIMEOUT");
+        assertTrue(quick.read(IMAGE, 1).read(), "the next page is asked as usual");
     }
 
     @Test
     void thePromptIsTheBenchmarkedPromptV2() throws Exception {
-        try (InputStream in = OllamaVisionModelAdapter.class.getResourceAsStream("/vision-prompt-v2.txt")) {
+        try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v2.txt")) {
             assertNotNull(in);
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
             assertEquals("dffdfc6fff2ecc967bcc08011aa5ddd7db3ac99fc9fbbc8e25f2bb5a77021337", HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
         }
-        assertFalse(OllamaVisionModelAdapter.prompt().contains("{COORDINATES}"));
+        assertFalse(VisionModelAdapter.prompt().contains("{COORDINATES}"));
     }
 
     /** Task 0083 (BL7): any change of a prompt is a new version, with a new measurement. */
     @Test
     void theSecondChecksPromptsAreTheMeasuredOnes() throws Exception {
         assertEquals("70e021bcffc6", sha(SensitiveContentPromptBuilder.secondCheck()));
-        assertEquals("4d5391968aba", sha(OllamaVisionModelAdapter.prompt(OllamaVisionModelAdapter.SECOND_CHECK_VERSION)));
-        OllamaVisionModelAdapter check = new OllamaVisionModelAdapter("http://127.0.0.1:" + server.getAddress().getPort(),
-                MODEL, DIGEST, Duration.ofSeconds(10), null, OllamaVisionModelAdapter.SECOND_CHECK_VERSION);
-        assertEquals(new AiModel(MODEL, "second-check-vision-v1", DIGEST), check.read(IMAGE, 1).model());
+        assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+        VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(10), false,
+                VisionModelAdapter.SECOND_CHECK_VERSION);
+        assertEquals(new AiModel(MODEL, "second-check-vision-v1", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
     }
 
@@ -120,6 +123,7 @@ class OllamaVisionModelAdapterTest {
                 .digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 12);
     }
 
+    /** Task 0139: the chat format, the image as a data link, 0 to 1000 boxes, the model recorded with no digest. */
     @Test
     void kindsAndBoxesAreKeptAndTheModelIsRecorded() {
         answer = "Here: {\"items\": [{\"type\": \"ssn\", \"box\": [100, 200, 300, 220], \"value\": \"123-45-6789\"}]} done";
@@ -130,42 +134,62 @@ class OllamaVisionModelAdapterTest {
         assertEquals(1, result.items().size());
         assertEquals(VisionPageResult.Kind.SSN, result.items().get(0).kind());
         assertEquals(0.1, result.items().get(0).box().left(), 1e-9);
+        assertEquals(0.2, result.items().get(0).box().top(), 1e-9);
+        assertEquals(0.2, result.items().get(0).box().width(), 1e-9);
         assertEquals(0.02, result.items().get(0).box().height(), 1e-9);
-        assertEquals(new AiModel(MODEL, "vision-prompt-v2", DIGEST), result.model());
+        assertEquals(new AiModel(MODEL, "vision-prompt-v2", AiModel.NO_DIGEST), result.model(),
+                "the chat format states no digest");
         assertFalse(result.toString().contains("6789"), "a value the model wrote is dropped");
-        assertTrue(asked.get(0).contains("\"temperature\":0"));
+
+        assertEquals(List.of("/v1/chat/completions"), paths);
+        String request = asked.get(0);
+        assertTrue(request.contains("\"temperature\":0"));
+        assertTrue(request.contains("\"model\":\"" + MODEL + "\""));
+        assertTrue(request.contains("\"type\":\"image_url\""));
+        assertTrue(request.contains("\"url\":\"data:image/png;base64,"
+                + Base64.getEncoder().encodeToString(IMAGE.png()) + "\""), "the page image as a data link");
+        assertFalse(request.contains("\"images\""), "no server-specific image field");
+        assertFalse(request.contains("keep_alive"), "no server tuning in the request");
+        assertEquals(List.of(""), authorizations, "no key set, none sent");
+    }
+
+    /** Task 0139: a key, when set, is sent as a bearer token. */
+    @Test
+    void aKeyIsSentAsABearerToken() {
+        assertTrue(new VisionModelAdapter(link(), MODEL, "test-key", Duration.ofSeconds(5), false).read(IMAGE, 1).read());
+        assertEquals(List.of("Bearer test-key"), authorizations);
+    }
+
+    /** Task 0139: no link or no vision model set: every page goes to a person, and nothing is sent. */
+    @Test
+    void withoutALinkOrAModelEveryPageGoesToAPerson() {
+        for (String[] setting : new String[][]{{null, MODEL}, {"", MODEL}, {" ", MODEL}, {link(), null}, {link(), ""}}) {
+            VisionModelAdapter none = new VisionModelAdapter(setting[0], setting[1], "", Duration.ofSeconds(1), true);
+            assertFalse(none.configured());
+            assertNotRead(none.read(IMAGE, 3), "LV-AI-006", "AI_NOT_CONFIGURED");
+        }
+        assertTrue(asked.isEmpty());
+        assertTrue(adapter().configured());
     }
 
     @Test
-    void anotherDigestIsRefusedWithItsCodeAndNothingIsSent() {
-        digests.set(0, "cd".repeat(32));
-        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-008", "MODEL_DIGEST_MISMATCH");
-        assertTrue(asked.isEmpty(), "the page image never reaches a model that is not the approved one");
-    }
-
-    @Test
-    void aModelExchangedWhileItAnsweredIsRefused() {
-        digests.add("cd".repeat(32));
-        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-008", "MODEL_DIGEST_MISMATCH");
-    }
-
-    @Test
-    void noModelNoServerAndABadAnswerAreNotRead() {
-        digests.set(0, "");
-        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-004", "MODEL_NOT_INSTALLED");
-        digests.set(0, DIGEST);
+    void aRefusalNoServerAndABadAnswerAreNotRead() {
+        statuses.add(404);
+        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-004", "HTTP_404");
         for (String bad : List.of("", "no json", "[1]", "{\"items\": {}}", "{\"items\": [")) {
             answer = bad;
             assertNotRead(adapter().read(IMAGE, 1), "LV-AI-005", "ANSWER_NOT_READABLE");
         }
         answer = "{\"items\": []}";
-        doneReason = "length";
+        finishReason = "length";
         assertNotRead(adapter().read(IMAGE, 1), "LV-AI-005", "ANSWER_CUT_SHORT");
-        doneReason = "stop";
+        finishReason = "stop";
         statuses.addAll(List.of(500, 500));
         assertNotRead(adapter().read(IMAGE, 1), "LV-AI-001", "HTTP_500");
         statuses.add(503);
         assertTrue(adapter().read(IMAGE, 1).read(), "one passing failure is tried again");
+        statuses.addAll(List.of(429, 429));
+        assertNotRead(adapter().read(IMAGE, 1), "LV-AI-003", "HTTP_429");
         int port = server.getAddress().getPort();
         server.stop(0);
         assertNotRead(adapter("http://127.0.0.1:" + port).read(IMAGE, 1), "LV-AI-001", "NOT_AVAILABLE");
@@ -179,8 +203,9 @@ class OllamaVisionModelAdapterTest {
         VisionPageResult result = adapter().read(IMAGE, 5);
         assertTrue(result.read() && result.items().isEmpty() && !result.incomplete());
         assertEquals(2, asked.size());
-        assertFalse(asked.get(0).contains("\"format\""), "the first asking is the benchmarked one");
-        assertTrue(asked.get(1).contains("\"format\"") && asked.get(1).contains("\"items\""));
+        assertFalse(asked.get(0).contains("\"response_format\""), "the first asking is the benchmarked one");
+        assertTrue(asked.get(1).contains("\"response_format\"") && asked.get(1).contains("\"json_schema\"")
+                && asked.get(1).contains("\"items\""));
 
         asked.clear();
         answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220]}]}";
@@ -204,19 +229,14 @@ class OllamaVisionModelAdapterTest {
         }
     }
 
+    /** Task 0139: with the pin option on (local only), a server on the internet is never asked. */
     @Test
-    void aServerOnTheInternetIsNeverAsked() {
+    void localOnlyNeverAsksAServerOnTheInternet() {
         // A documentation address (RFC 5737): never local, and nothing answers there.
-        assertNotRead(adapter("http://203.0.113.7:11434").read(IMAGE, 1), "LV-AI-006", "SERVER_NOT_LOCAL");
-    }
-
-    @Test
-    void withoutADigestThereIsNoVisionModel() {
-        for (String bad : new String[]{null, "", "latest", "abc"}) {
-            assertThrows(IllegalArgumentException.class, () -> new OllamaVisionModelAdapter("http://localhost:1", MODEL,
-                    bad, Duration.ofSeconds(1), "5m"));
-        }
-        new OllamaVisionModelAdapter("http://localhost:1", MODEL, "sha256:" + DIGEST, Duration.ofSeconds(1), null);
+        assertNotRead(new VisionModelAdapter("http://203.0.113.7:8000", MODEL, "", Duration.ofSeconds(5), true)
+                .read(IMAGE, 1), "LV-AI-006", "SERVER_NOT_LOCAL");
+        assertTrue(new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(5), true).read(IMAGE, 1).read(),
+                "a local server is asked with the option on");
     }
 
     private static void assertNotRead(VisionPageResult result, String code, String reason) {
@@ -226,12 +246,16 @@ class OllamaVisionModelAdapterTest {
         assertTrue(result.items().isEmpty());
     }
 
-    private OllamaVisionModelAdapter adapter() {
-        return adapter("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+    private String link() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    private static OllamaVisionModelAdapter adapter(String url) {
-        return new OllamaVisionModelAdapter(url, MODEL, DIGEST, Duration.ofSeconds(5), "5m");
+    private VisionModelAdapter adapter() {
+        return adapter(link() + "/");
+    }
+
+    private static VisionModelAdapter adapter(String url) {
+        return new VisionModelAdapter(url, MODEL, "", Duration.ofSeconds(5), false);
     }
 
     private static void send(com.sun.net.httpserver.HttpExchange exchange, int status, String body)

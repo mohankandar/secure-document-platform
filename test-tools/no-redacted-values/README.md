@@ -15,7 +15,7 @@ What it does:
    its own container at the end. The password is generated per run and not printed. Then it runs
    the install steps against it (`Initialize-LexaVaultDatabase` in `scripts/lib/LexaVaultTools.ps1`,
    task 0037): the schema step (every migration), setup with the demo files, and the demo step.
-2. Starts `Start-FakeValueOllama.ps1` on `127.0.0.1:11499`: a mock Ollama whose answer names the
+2. Starts `Start-FakeValueOllama.ps1` on `127.0.0.1:11499`: a stand-in AI server whose answer names the
    fake values, so the AI path carries them.
 3. Starts the built backend jar (LOCAL profile) on port 18015 against that database, which the
    install steps have already brought up to date.

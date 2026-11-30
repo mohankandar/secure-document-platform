@@ -110,15 +110,11 @@ public final class ModelServerCheck implements DependencyCheck {
         }
     }
 
-    /** Ollama lists {@code models[].name}, an OpenAI-compatible server {@code data[].id}. */
+    /** Task 0139: the OpenAI-compatible list of models, {@code data[].id}. */
     private static boolean hasModel(String body, String model) {
         if (model == null || model.isBlank()) return true;
         try {
             JsonNode root = JsonMapper.builderWithJackson2Defaults().build().readTree(body);
-            for (JsonNode m : root.path("models")) {
-                if (Objects.equals(model, m.path("name").asString("")) || Objects.equals(model, m.path("model").asString(""))
-                        || Objects.equals(model + ":latest", m.path("name").asString(""))) return true;
-            }
             for (JsonNode m : root.path("data")) if (Objects.equals(model, m.path("id").asString(""))) return true;
             return false;
         } catch (RuntimeException notTheList) {

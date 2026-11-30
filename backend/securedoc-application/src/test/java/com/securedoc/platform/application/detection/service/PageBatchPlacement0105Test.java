@@ -24,7 +24,7 @@ class PageBatchPlacement0105Test {
         var placed = FindingPlacement.automatic(FindingPlacement.Reader.FORM_FIELD, FindingPlacement.Method.AI_MODEL,
                 FindingPlacement.How.MATCHED_WORDS);
         var a = new PageBatchFindings.Candidate(EntityType.SSN, FindingLocation.withBounds(1, 3, 14,
-                FindingLocation.BoundingBox.of(0.1, 0.1, 0.2, 0.02)), 0.9, DetectorSource.of("ollama:x", "1"),
+                FindingLocation.BoundingBox.of(0.1, 0.1, 0.2, 0.02)), 0.9, DetectorSource.of("ai:x", "1"),
                 FindingOrigin.of(DetectionPath.TEXT, List.of()), placed);
         var b = new PageBatchFindings.Candidate(EntityType.SSN, FindingLocation.unlocated(2), 0.5,
                 DetectorSource.of("x", "1"), FindingOrigin.of(DetectionPath.TEXT, List.of()));

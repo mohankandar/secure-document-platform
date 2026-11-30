@@ -29,22 +29,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * Task 0064: the local vision model on Ollama, asked exactly as in the benchmark (reports 0033 and 0040): one page
- * image, prompt v2, temperature 0, boxes on a 0 to 1000 scale.
+ * Task 0064: the vision model, asked exactly as in the benchmark (reports 0033 and 0040): one page image, prompt v2,
+ * temperature 0, boxes on a 0 to 1000 scale. Task 0139: through the one connector's format, the OpenAI-compatible chat
+ * format ({@code /v1/chat/completions}, the image as an {@code image_url} data link); the product names no model.
  *
  * <ul>
- *   <li><b>Local only.</b> A server whose address is not on this machine or a private network is never asked.</li>
- *   <li><b>Pinned by digest.</b> The server's digest of the model must be the approved one, before and after each page;
- *       otherwise the model is not used (LV-AI-008).</li>
+ *   <li><b>Local only, when the install says so</b> (task 0139: the pin option, off by default). Then a server whose
+ *       address is not on this machine or a private network is never asked (LV-AI-006).</li>
+ *   <li><b>Not set up.</b> No link or no vision model: every page is a page that was not read (it goes to a person).</li>
  *   <li><b>No value is kept.</b> The answer is parsed in memory to kinds and boxes and dropped; it is never logged.</li>
  *   <li><b>Fail closed.</b> Anything unclear is a page that was not read (it goes to a person).</li>
  * </ul>
  */
-public final class OllamaVisionModelAdapter implements VisionModelPort {
-    private static final Logger log = LoggerFactory.getLogger(OllamaVisionModelAdapter.class);
+public final class VisionModelAdapter implements VisionModelPort {
+    private static final Logger log = LoggerFactory.getLogger(VisionModelAdapter.class);
 
     public static final String PROMPT_VERSION = "vision-prompt-v2";
     /** Task 0083: the second check's own prompt, asked of the same model. */
@@ -52,54 +52,51 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
             + "width and height, with the origin at the top left.";
     private static final double SCALE = 1000;
-    private static final int CONTEXT_TOKENS = 8192;
     private static final int ANSWER_TOKENS = 2048;
     private static final int ATTEMPTS = 2;
 
     private final String promptVersion;
     private final String prompt;
     private final String model;
-    private final String digest;
+    private final String apiKey;
     private final Duration timeout;
-    private final String keepAlive;
+    private final boolean localOnly;
     private final String host;
     private final URI chat;
     private final HttpClient http;
     private final ObjectMapper json;
-    private final OllamaModelDigests digests;
 
-    public OllamaVisionModelAdapter(String baseUrl, String model, String digest, Duration timeout, String keepAlive) {
-        this(baseUrl, model, digest, timeout, keepAlive, PROMPT_VERSION);
+    public VisionModelAdapter(String baseUrl, String model, String apiKey, Duration timeout, boolean localOnly) {
+        this(baseUrl, model, apiKey, timeout, localOnly, PROMPT_VERSION);
     }
 
-    public OllamaVisionModelAdapter(String baseUrl, String model, String digest, Duration timeout, String keepAlive,
-                                    String promptVersion) {
+    /** A blank link or model is allowed: the vision model is then not set up and every page goes to a person. */
+    public VisionModelAdapter(String baseUrl, String model, String apiKey, Duration timeout, boolean localOnly,
+                              String promptVersion) {
         this.promptVersion = promptVersion;
         this.prompt = prompt(promptVersion);
-        String base = Objects.requireNonNull(baseUrl, "baseUrl").trim().replaceAll("/+$", "");
-        if (model == null || model.isBlank()) throw new IllegalArgumentException("The vision model must be named");
-        String pinned = digest == null ? "" : digest.trim().toLowerCase(Locale.ROOT).replaceFirst("^sha256:", "");
-        if (!pinned.matches("[0-9a-f]{64}")) {
-            throw new IllegalArgumentException("The vision model's digest must be its 64 hexadecimal characters");
-        }
-        this.model = model.trim();
-        this.digest = pinned;
+        boolean configured = baseUrl != null && !baseUrl.isBlank() && model != null && !model.isBlank();
+        this.model = model == null ? "" : model.trim();
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.timeout = Objects.requireNonNull(timeout, "timeout");
-        this.keepAlive = keepAlive == null || keepAlive.isBlank() ? "5m" : keepAlive.trim();
-        this.chat = URI.create(base + "/api/chat");
-        this.host = chat.getHost();
+        this.localOnly = localOnly;
+        this.chat = configured ? OpenAiCompatibleSensitiveContentAnalysisAdapter.resolveChatEndpoint(baseUrl) : null;
+        this.host = chat == null ? null : chat.getHost();
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         this.json = JsonMapper.builderWithJackson2Defaults().build();
-        this.digests = new OllamaModelDigests(base, http, json);
+    }
+
+    /** Whether a link and a vision model are set. */
+    public boolean configured() {
+        return chat != null;
     }
 
     @Override
     public VisionPageResult read(PageImage image, int page) {
         try {
-            if (!local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
-            VisionPageResult refused = refuseUnlessApproved(page);
-            if (refused != null) return refused;
+            if (chat == null) return notRead(page, LvErrorCode.AI_006, "AI_NOT_CONFIGURED");
+            if (localOnly && !local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
             VisionPageResult result = ask(image, page, false);
             if (!result.read() && "ANSWER_NOT_READABLE".equals(result.reason())) {
                 // Task 0119: on a page with nothing to find the model can answer in words ("There are none.") instead
@@ -107,14 +104,12 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
                 // again, so a readable answer is never changed (the shape alone was seen to find less).
                 result = ask(image, page, true);
             }
-            // The model must be the approved one when the answer is used, not only when it was asked.
-            refused = result.read() ? refuseUnlessApproved(page) : null;
-            if (refused == null && !result.read()) {
+            if (!result.read()) {
                 // Codes only: no value and no answer text.
                 log.warn("VISION_PAGE_NOT_READ page={} code={} reasonCode={} prompt={}", page, result.code(),
                         result.reason(), promptVersion);
             }
-            return refused == null ? result : refused;
+            return result;
         } catch (HttpTimeoutException e) {
             return notRead(page, LvErrorCode.AI_002, "TIMEOUT");
         } catch (IOException e) {
@@ -123,17 +118,6 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Vision page reading was interrupted");
         }
-    }
-
-    private VisionPageResult refuseUnlessApproved(int page) throws IOException, InterruptedException {
-        Optional<String> installed = digests.of(model);
-        if (installed.isEmpty()) return notRead(page, LvErrorCode.AI_004, "MODEL_NOT_INSTALLED");
-        if (!installed.get().equals(digest)) {
-            log.error("VISION_MODEL_REFUSED code={} reasonCode=MODEL_DIGEST_MISMATCH model={} approved={} installed={}",
-                    LvErrorCode.AI_008.code(), model, digest, AiModel.of(model, promptVersion, installed.get()).digest());
-            return notRead(page, LvErrorCode.AI_008, "MODEL_DIGEST_MISMATCH");
-        }
-        return null;
     }
 
     private static VisionPageResult notRead(int page, LvErrorCode code, String reason) {
@@ -151,13 +135,18 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
-        body.put("keep_alive", keepAlive);
-        body.put("messages", List.of(Map.of("role", "user", "content", prompt,
-                "images", List.of(Base64.getEncoder().encodeToString(image.png())))));
-        if (shaped) body.put("format", ANSWER_SHAPE);
-        body.put("options", Map.of("temperature", 0, "num_ctx", CONTEXT_TOKENS, "num_predict", ANSWER_TOKENS));
-        HttpRequest request = HttpRequest.newBuilder(chat).timeout(timeout).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
+        body.put("temperature", 0);
+        body.put("max_tokens", ANSWER_TOKENS);
+        body.put("messages", List.of(Map.of("role", "user", "content", List.of(
+                Map.of("type", "text", "text", prompt),
+                Map.of("type", "image_url", "image_url", Map.of("url",
+                        "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png())))))));
+        if (shaped) body.put("response_format", Map.of("type", "json_schema", "json_schema",
+                Map.of("name", "answer", "schema", ANSWER_SHAPE)));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(chat).timeout(timeout)
+                .header("Content-Type", "application/json");
+        if (!apiKey.isBlank()) builder.header("Authorization", "Bearer " + apiKey);
+        HttpRequest request = builder.POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
         for (int attempt = 1; ; attempt++) {
             HttpResponse<byte[]> response;
             try {
@@ -181,10 +170,11 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
     private VisionPageResult answer(byte[] body, int page) {
         try {
             JsonNode envelope = json.readTree(body);
-            if (!envelope.path("done").asBoolean(false) || "length".equals(envelope.path("done_reason").asString(""))) {
+            JsonNode choice = envelope.path("choices").path(0);
+            if (choice.isMissingNode() || "length".equals(choice.path("finish_reason").asString(""))) {
                 return notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT");
             }
-            return parse(envelope.path("message").path("content").asString(""), page);
+            return parse(choice.path("message").path("content").asString(""), page);
         } catch (JacksonException | IllegalArgumentException notAnAnswer) {
             return notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE");
         }
@@ -210,7 +200,7 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
             if (item == null) incomplete = true;
             else if (!found.contains(item)) found.add(item);
         }
-        return VisionPageResult.read(page, AiModel.of(model, promptVersion, digest), found, incomplete);
+        return VisionPageResult.read(page, AiModel.of(model, promptVersion, null), found, incomplete);
     }
 
     private static VisionPageResult.Item item(JsonNode node) {
@@ -247,7 +237,7 @@ public final class OllamaVisionModelAdapter implements VisionModelPort {
     }
 
     static String prompt(String version) {
-        try (InputStream in = OllamaVisionModelAdapter.class.getResourceAsStream("/" + version + ".txt")) {
+        try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/" + version + ".txt")) {
             if (in == null) throw new IllegalStateException(version + " is missing");
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n")
                     .replace("{COORDINATES}", COORDINATES);

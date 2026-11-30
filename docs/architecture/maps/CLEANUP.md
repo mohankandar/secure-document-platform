@@ -58,7 +58,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-020](#cl-020) | DEAD | NOT CALLED | `FindingReviewCommand` **(removed in 0143)** | 01 orchestration, 05 |
 | [CL-021](#cl-021) | DEAD | NOT CALLED | `Finding.updateLocation`, `Finding.isActionable`, `EvidenceRecord.hasReason` **(removed in 0143)** | 01 orchestration |
 | [CL-022](#cl-022) | STORED_VALUE | DOES NOTHING | `FindingPlacement.How.GENEROUS_COVER` (never produced) | 01 orchestration |
-| [CL-023](#cl-023) | DEAD | NOT CALLED | `OllamaSensitiveContentAnalysisAdapter.formatRate` **(removed in 0143)** | 01 AI reader |
+| [CL-023](#cl-023) | DEAD | NOT CALLED | `OllamaSensitiveContentAnalysisAdapter.formatRate` **(removed in 0143; 0139: its class is gone too)** | 01 AI reader |
 | [CL-024](#cl-024) | DOES_NOTHING | DOES NOTHING | Email and phone detection (kinds not in the catalog; output dropped) | 01 rules |
 | [CL-025](#cl-025) | CONTRACT | NOT CALLED | `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment) | 01 rules |
 | [CL-026](#cl-026) | STORED_VALUE | DOES NOTHING | `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date) | 01 rules, 08 #4 |
@@ -115,7 +115,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-077](#cl-077) | UNKNOWN | NOT CALLED | `scripts/test-lexavault-export-e2e.sh` (never runs the install steps; no caller) | 14 #3 |
 | [CL-078](#cl-078) | UNKNOWN | NOT CALLED | `Invoke-LexaVault-FinalReleasePreflight.ps1` (always fails: 76 change sets expected, 140 exist) | 14 #4 |
 | [CL-079](#cl-079) | UNKNOWN | NOT CALLED | Performance R1-R3 scripts (9 files incl. `Start-LexaVault-PerformanceCluster.ps1`) | 14 #5 |
-| [CL-080](#cl-080) | UNKNOWN | NOT CALLED | `Test-LexaVault-R1D.ps1`, `Test-Security-Deps.ps1` (checks Jackson 2), `Simulate-LexaVault-Scan.ps1`, `stop-scanner-bridge.cmd`, `Start-Mock-Ollama-Node.ps1` | 14 #6, 14 #7 |
+| [CL-080](#cl-080) | UNKNOWN | NOT CALLED | `Test-LexaVault-R1D.ps1`, `Test-Security-Deps.ps1` (checks Jackson 2), `Simulate-LexaVault-Scan.ps1`, `stop-scanner-bridge.cmd`, `Start-Mock-AiServer.ps1` (was `Start-Mock-Ollama-Node.ps1`, renamed in 0139) | 14 #6, 14 #7 |
 | [CL-081](#cl-081) | UNKNOWN | NOT CALLED | `Stage-GoldenPath-WatchedIntake.ps1` + `test-data/golden-path-watched-intake-template` (expects retired Document Intelligence and old duplicate handling) | 14 #8 |
 | [CL-082](#cl-082) | UNKNOWN | NOT CALLED | `scripts/testing/Create-DerivedRoutingFixture.py`, `DerivedRoutingMockDestination.py` | 14 #11 |
 | [CL-083](#cl-083) | TEST_ONLY | NOT CALLED (main) | `TechnicalFailureCode.publicCode()` (duplicate of `LvErrorCodes.forTechnicalFailure`) | 11 |
@@ -127,7 +127,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-089](#cl-089) | TEST_ONLY | NOT CALLED (main) | `StagedProcessingSettings` worker counts | 03 #15 |
 | [CL-090](#cl-090) | TEST_ONLY | NOT CALLED (main) | `ArtifactStorageReference.local(...)`, `PackageLifecycle.isRedactedPurgeDue/isFinalPurgeDue` (duplicate of the SQL), `ExportRetentionRepository.none()` and the other `none()` fakes, five older `PackageLifecycleService` constructors | 07 |
 | [CL-091](#cl-091) | TEST_ONLY | NOT CALLED (main) | Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults | 01 orchestration, 01 redaction |
-| [CL-092](#cl-092) | TEST_ONLY | NOT CALLED (main) | AI reader overloads: `SensitiveContentAnalysisPort.analyze(List<PageContent>)`, `AnalysisPolicy.v1Defaults()`, `AnalysisPolicy.secondCheck()`, `TenantRoutingSensitiveContentAnalysisPort` 2-arg and Ollama 3/6-arg constructors, `nodeSnapshots`/`NodeSnapshot`, `OllamaVisionModelAdapter.prompt()` | 01 AI reader, 01 OCR |
+| [CL-092](#cl-092) | TEST_ONLY | NOT CALLED (main) | AI reader overloads: `SensitiveContentAnalysisPort.analyze(List<PageContent>)`, `AnalysisPolicy.v1Defaults()`, `AnalysisPolicy.secondCheck()`, `TenantRoutingSensitiveContentAnalysisPort` 2-arg and the connector's 3/7-arg constructors (0139; were Ollama 3/6-arg), `nodeSnapshots`/`NodeSnapshot`, `VisionModelAdapter.prompt()` | 01 AI reader, 01 OCR |
 | [CL-093](#cl-093) | TEST_ONLY | NOT CALLED (main) | Review leftovers: `ListReviewItemsQuery.execute(TenantId, int)` default; `ReviewQueueResult` 2-arg and `ReviewItemSummary` 11-arg constructors | 05 |
 | [CL-094](#cl-094) | CONFIG_DEPENDENT | NOT CALLED (default config) | Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export | 03 #2, 09, 01 orchestration, 01 redaction |
 | [CL-095](#cl-095) | CONFIG_DEPENDENT | NOT CALLED (default config) | `LocalHeuristicSensitiveContentAnalysisAdapter` (dev fallback, knows only SSN/DOB/card/score) and the `api-key` setting (read only by the OpenAI adapter) | 01 AI reader |
@@ -153,7 +153,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-115](#cl-115) | SUPERSEDED | OUT OF DATE | Document Intelligence tables retired by task 0117: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` (and their FKs and lookup index) | 12, 15 #9 |
 | [CL-116](#cl-116) | SUPERSEDED | DOES NOTHING | Audit actions retired by 0117: DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED, _LAST_KNOWN_GOOD_CHANGED, _ROLLED_BACK (also on the appendix allow-list) | 11 |
 | [CL-117](#cl-117) | SUPERSEDED | DOES NOTHING | "AI fills in" / `extractable` switch and column for case fields | 08 #3, 13b #4 |
-| [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (`AiRuntimeProperties` fallback `qwen2.5:7b`, `application-local-qwen.yml`, `local-qwen` profile, performance/mock/preflight scripts, docs naming `qwen3.5:4b`) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
+| [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (**0139:** gone from the code, defaults and scripts; left: the 023 seed text (cleared by migration 098), docs; `application-local-qwen.yml` removed with the owner's word) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
 | [CL-119](#cl-119) | SUPERSEDED | OUT OF DATE | `demo-okta` provider id and "Northwind" fake company names | 09 (demo-okta), 15 #10 |
 | [CL-120](#cl-120) | SUPERSEDED | OUT OF DATE | `<title>SecureDoc Platform</title>` and `index.css:108` comment naming another company | 13b #6 |
 | [CL-121](#cl-121) | SUPERSEDED | OUT OF DATE | Test fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days" | 13b #6 |
@@ -330,15 +330,15 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1449-1465`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
-- Review 2026-11-29: config keys in `application.yml:277-279` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1439-1455`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Review 2026-11-29: config keys in `application.yml:275-277` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
 
 - Candidate: `securedoc.processing.enabled` setting
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 09.
-- Evidence: `backend/securedoc-api/src/main/resources/application.yml:251`; no reader (map 09 search).
-- Review 2026-11-29: config key in `application.yml:243` with no reader (`git grep -nE 'processing\.enabled|PROCESSING_ENABLED' -- . ':!docs'` -> none); an install may set it. Retire with docs.
+- Evidence: `backend/securedoc-api/src/main/resources/application.yml:249`; no reader (map 09 search).
+- Review 2026-11-29: config key in `application.yml:241` with no reader (`git grep -nE 'processing\.enabled|PROCESSING_ENABLED' -- . ':!docs'` -> none); an install may set it. Retire with docs.
 
 ### CL-017
 
@@ -388,9 +388,10 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `OllamaSensitiveContentAnalysisAdapter.formatRate`
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 AI reader.
-- **Status 2026-11-30:** Removed in 0143.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java`; `git grep -n formatRate -- backend` -> definition only. **Removed in 0143.**
+- **Status 2026-11-30:** Removed in 0143. **0139:** the whole class is gone (its logic is in `OpenAiCompatibleSensitiveContentAnalysisAdapter`).
+- Evidence (before 0139 and 0143): the method was defined in `OllamaSensitiveContentAnalysisAdapter.java` (lines 605-609); `git grep -n formatRate -- backend` -> definition only. **Removed in 0143.**
 - Review 2026-11-29: kept DEAD. `git grep -n formatRate -- . ':!docs'` -> definition only.
+- **0139:** done. `OllamaSensitiveContentAnalysisAdapter` was removed and the one connector has no `formatRate` (`git grep -n formatRate -- backend` -> nothing).
 
 ### CL-024
 
@@ -448,7 +449,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `RedactionOptions.SEARCHABLE`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 01 redaction.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:57`; search -> declaration only.
-- Review 2026-11-29: `git grep -n SEARCHABLE -- backend` -> declaration plus tests `SearchableRedactedPagesTest.java:115`, `SecondCheckSamplesTest.java:105`, `SearchableRedactionTimingTest.java:66`.
+- Review 2026-11-29: `git grep -n SEARCHABLE -- backend` -> declaration plus tests `SearchableRedactedPagesTest.java:115`, `SecondCheckSamplesTest.java:111`, `SearchableRedactionTimingTest.java:66`.
 
 ### CL-032
 
@@ -579,7 +580,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Tenant lifecycle and capability editing: `Tenant.create/activate/suspend/deactivate/updateCapabilityProfile`, `TenantCapabilityProfile.empty/defaultProfile/withCapability/...`, `TenantRepository.findBySlug`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 09, 12.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/tenant/Tenant.java:33-88`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/tenant/TenantCapabilityProfile.java:25-77`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantRepositoryAdapter.java:34-38`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataTenantRepository.java:11`; entity status goes through `EntitySlotStore.mirror`.
-- Review 2026-11-29: `Tenant.create` / `activate` are called by tests (`OidcTenantDiscoveryControllerTest.java:44-47` and others), `TenantCapabilityProfile.defaultProfile` by `NoRedactedValueSavedTest.java:220`, `findBySlug` by fakes and tests. `deactivate`, `updateCapabilityProfile`, `withCapability` have no caller at all.
+- Review 2026-11-29: `Tenant.create` / `activate` are called by tests (`OidcTenantDiscoveryControllerTest.java:44-47` and others), `TenantCapabilityProfile.defaultProfile` by `NoRedactedValueSavedTest.java:223`, `findBySlug` by fakes and tests. `deactivate`, `updateCapabilityProfile`, `withCapability` have no caller at all.
 
 ### CL-050
 
@@ -592,15 +593,15 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `LicenseValidationStatus.NOT_ENFORCED, UNSUPPORTED_SCHEMA, MALFORMED` and codes `LICENSE_UNSUPPORTED_SCHEMA`, `LICENSE_MALFORMED`
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 09.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/licensing/LicenseValidationStatus.java:5`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/licensing/LicenseValidationStatus.java:12-13`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:383-384`; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformLicence.java:151-196` produces the others only.
-- Review 2026-11-29: named in main code (`LvErrorCodes.java:317`, `LvErrorCodes.java:319`, `LvErrorCodes.java:383`) but never produced. Removing is a code change.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/licensing/LicenseValidationStatus.java:5`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/licensing/LicenseValidationStatus.java:12-13`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:384-385`; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformLicence.java:151-196` produces the others only.
+- Review 2026-11-29: named in main code (`LvErrorCodes.java:318`, `LvErrorCodes.java:320`, `LvErrorCodes.java:384`) but never produced. Removing is a code change.
 
 ### CL-052
 
 - Candidate: `SecurityProperties.Oidc.browserClientId` (getter unused)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 10.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/SecurityProperties.java:1` (map 10 search). Config key: remove from docs too.
-- Review 2026-11-29: config key `securedoc.security.oidc.browser-client-id`, set by the script a person runs: `Start-LexaVault-OIDC.ps1:326`. Getter unused, key live.
+- Review 2026-11-29: config key `securedoc.security.oidc.browser-client-id`, set by the script a person runs: `Start-LexaVault-OIDC.ps1:343`. Getter unused, key live.
 
 ### CL-053
 
@@ -792,19 +793,19 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `Invoke-LexaVault-FinalReleasePreflight.ps1` (always fails: 76 change sets expected, 140 exist)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #4.
-- Evidence: `scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:6`, `scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:118-121`; referenced only in scripts/README.
+- Evidence: `scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:7`; referenced only in scripts/README. **0139:** its model check now reads `lexavault-ai.properties` (`scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:122-128`); the change-set count still fails.
 - Review 2026-11-29: a script a person may run by hand (named in `scripts/README.md`).
 
 ### CL-079
 
 - Candidate: Performance R1-R3 scripts (9 files incl. `Start-LexaVault-PerformanceCluster.ps1`)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #5.
-- Evidence: `scripts/Start-LexaVault-PerformanceCluster.ps1:29`, `scripts/Start-LexaVault-PerformanceCluster.ps1:216`; `scripts/README.md:54` points to a missing README.
+- Evidence: `scripts/Start-LexaVault-PerformanceCluster.ps1:235`; `scripts/README.md:54` names an R3 README that is not in the repository. **0139:** the cluster script names no model (`scripts/Start-LexaVault-PerformanceCluster.ps1:29-36`).
 - Review 2026-11-29: scripts a person may run by hand.
 
 ### CL-080
 
-- Candidate: `Test-LexaVault-R1D.ps1`, `Test-Security-Deps.ps1` (checks Jackson 2), `Simulate-LexaVault-Scan.ps1`, `stop-scanner-bridge.cmd`, `Start-Mock-Ollama-Node.ps1`
+- Candidate: `Test-LexaVault-R1D.ps1`, `Test-Security-Deps.ps1` (checks Jackson 2), `Simulate-LexaVault-Scan.ps1`, `stop-scanner-bridge.cmd`, `Start-Mock-AiServer.ps1` (was `Start-Mock-Ollama-Node.ps1`; task 0139 renamed it and moved it to the connector's format, `Start-Mock-AiServer.ps1:3`; two docs still name the old file)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 14 #6, 14 #7.
 - Evidence: `Test-Security-Deps.ps1:22`; no caller (map 14 search).
 - Review 2026-11-29: root scripts a person may run by hand.
@@ -827,7 +828,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `TechnicalFailureCode.publicCode()` (duplicate of `LvErrorCodes.forTechnicalFailure`)
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:64-66`; one test.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:66-68`; one test.
 
 ### CL-084
 
@@ -869,19 +870,19 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ArtifactStorageReference.local(...)`, `PackageLifecycle.isRedactedPurgeDue/isFinalPurgeDue` (duplicate of the SQL), `ExportRetentionRepository.none()` and the other `none()` fakes, five older `PackageLifecycleService` constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:208-220`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:73-161`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1220-1224`).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:208-220`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:73-161`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1209-1213`).
 
 ### CL-091
 
 - Candidate: Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 orchestration, 01 redaction.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:138`), see 15.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:158-166`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:130-136`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:137`), see 15.
 
 ### CL-092
 
-- Candidate: AI reader overloads: `SensitiveContentAnalysisPort.analyze(List<PageContent>)`, `AnalysisPolicy.v1Defaults()`, `AnalysisPolicy.secondCheck()`, `TenantRoutingSensitiveContentAnalysisPort` 2-arg and Ollama 3/6-arg constructors, `nodeSnapshots`/`NodeSnapshot`, `OllamaVisionModelAdapter.prompt()`
+- Candidate: AI reader overloads: `SensitiveContentAnalysisPort.analyze(List<PageContent>)`, `AnalysisPolicy.v1Defaults()`, `AnalysisPolicy.secondCheck()`, `TenantRoutingSensitiveContentAnalysisPort` 2-arg and the connector's 3/7-arg constructors (0139; were Ollama 3/6-arg), `nodeSnapshots`/`NodeSnapshot`, `VisionModelAdapter.prompt()` (0139; was `OllamaVisionModelAdapter.prompt()`)
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 AI reader, 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:41-43`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:85-87`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:119-121`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:73-86`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaInferencePoolSensitiveContentAnalysisAdapter.java:239-241`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaVisionModelAdapter.java:245-247`; tests and the benchmark only. Owner Q18 replaces the Ollama code anyway.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:41-43`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:85-87`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/SensitiveContentAnalysisPort.java:119-121`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:74-86`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiServerPoolSensitiveContentAnalysisAdapter.java:239-241`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:235-237`; tests only (the benchmark now uses the 11-arg constructor). Owner Q18 replaced the Ollama code in 0139; these overloads moved over with it.
 
 ### CL-093
 
@@ -893,25 +894,26 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1757-1776`), false in `backend/securedoc-api/src/main/resources/application.yml:329-330`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1747-1766`), false in `backend/securedoc-api/src/main/resources/application.yml:327-328`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
-- Candidate: `LocalHeuristicSensitiveContentAnalysisAdapter` (dev fallback, knows only SSN/DOB/card/score) and the `api-key` setting (read only by the OpenAI adapter)
+- Candidate: `LocalHeuristicSensitiveContentAnalysisAdapter` (dev fallback, knows only SSN/DOB/card/score) and the `api-key` setting (read only by the OpenAI adapter; **0139:** now read by the one connector, so only the heuristic adapter is left here)
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 01 AI reader.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/LocalHeuristicSensitiveContentAnalysisAdapter.java:54-66`; `git grep -n LocalHeuristic -- backend/*/src/test` -> none. Selected by provider name. Owner Q18: one OpenAI-compatible connector replaces the Ollama-only code, which decides both.
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/LocalHeuristicSensitiveContentAnalysisAdapter.java:54-66`; `git grep -n LocalHeuristic -- backend/*/src/test` -> none. Selected by provider name. Owner Q18: one OpenAI-compatible connector replaces the Ollama-only code, which decides both. **0139:** done for `api-key`; the heuristic adapter stays as the `heuristic` provider for tests and tools (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:922-927`).
 
 ### CL-096
 
 - Candidate: `SensitiveContentPromptBuilder.build()` long prompt, used only by the non-default OpenAI adapter; says different things than `buildCompact`
 - Label: CONFIG_DEPENDENT (map kind: DUPLICATE). Sources: 01 AI reader.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:67-228`. Decide under owner Q18 (one connector, one prompt).
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:67-228`. Decide under owner Q18 (one connector, one prompt). **0139:** the one connector uses `buildCompact`; `build()` is now called by tests only (`TenantAiPolicyAndRoutingTest`), so it is TEST_ONLY in main code.
 
 ### CL-097
 
 - Candidate: Unused profiles `local-document-store`, `local-qwen`, infrastructure `local-demo`, and `demo` in `CorsConfig`
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED). Sources: 09.
 - Evidence: No start script or doc activates them (map 09 search). Profiles are a supported setting, so only the owner can retire them.
+- **0139:** `local-qwen` (`application-local-qwen.yml`) removed with the owner's word (30 Nov).
 
 ### CL-098
 
@@ -1039,13 +1041,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Qwen model names in defaults, scripts and docs (`AiRuntimeProperties` fallback `qwen2.5:7b`, `application-local-qwen.yml`, `local-qwen` profile, performance/mock/preflight scripts, docs naming `qwen3.5:4b`)
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:17`, `backend/securedoc-api/src/main/resources/application-local-qwen.yml:3`, `Start-Mock-Ollama-Node.ps1:3`, `scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:5`; `git grep -l qwen3.5:4b -- docs ':!docs/work'`. Owner Q1 19:04: remove all Qwen wording; the product names no model.
+- Evidence (before 0139): the `AiRuntimeProperties` fallback (line 19), `application-local-qwen.yml` (line 3), the mock's default model (`Start-Mock-Ollama-Node.ps1` line 3) and the preflight's default model (`Invoke-LexaVault-FinalReleasePreflight.ps1` line 5); `git grep -l qwen3.5:4b -- docs ':!docs/work'`. Owner Q1 19:4: remove all Qwen wording; the product names no model.
+- **0139:** the product names no model: no fallback (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:23-25`), the mock uses a placeholder (`Start-Mock-AiServer.ps1:3`), the preflight takes the model from `lexavault-ai.properties` (`scripts/Invoke-LexaVault-FinalReleasePreflight.ps1:5-6`). Left: `application-local-qwen.yml` is to be removed (owner step, QUEUE-A); changelog 023 keeps its seed text (never edited; 098 clears the stored value); old owner-run result files (history) and docs outside the code (`docs/operations/LOCAL_AI_SETUP.md`, `AI_PROVIDER_CONFIGURATION.md`, `LOCAL_RUN.md`, `PROCESSING_LOGS.md` and others) still name models.
 
 ### CL-119
 
 - Candidate: `demo-okta` provider id and "Northwind" fake company names
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 09 (demo-okta), 15 #10.
-- Evidence: `install/demo/signin-demo.json:5`, `install/demo/README.md:38`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:224`. Owner Q4 20:52: local testing only, removed from the repo.
+- Evidence: `install/demo/signin-demo.json:5`, `install/demo/README.md:38`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:222`. Owner Q4 20:52: local testing only, removed from the repo.
 
 ### CL-120
 
@@ -1074,7 +1077,7 @@ removed: see LV-206
 
 - Candidate: `test-tools/lexavault-acceptance/` helpers (runner removed by 0117) except `Invoke-TestApi.ps1` and `Send-TestDocument.ps1`; README body
 - Label: SUPERSEDED (NOT DELETABLE) (map kind: OUT OF DATE). Sources: 14 #9, 14 docs.
-- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:76`, `test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:52`; README describes the removed runner. Owner C5 19:10: throwaway container default and refusal of protected containers if kept: done in 0136 (no default container, protected ones refused; REGISTER LV-015).
+- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:81`, `test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:52`; README describes the removed runner. Owner C5 19:10: throwaway container default and refusal of protected containers if kept: done in 0136 (no default container, protected ones refused; REGISTER LV-015).
 - Review 2026-11-29: NOT DELETABLE: owner C5 keeps the helpers, made safe (throwaway container default, refuse protected containers). Only the README body is out of date.
 
 ### CL-125
@@ -1096,7 +1099,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1544-1547`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1534-1537`.
 
 ### CL-128
 
@@ -1186,8 +1189,8 @@ removed: see LV-206
 
 - Candidate: Setup comments: `SchemaStep` (task 0038, `--runtime-user`, "never runs at startup"); `AiRuntimeProperties` / Gemma comments in local profiles
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 09.
-- **Status 2026-11-30:** Fixed in 0143: `SchemaStep` comments, the Gemma comments in `application-local.yml` and `application-local-qwen.yml`. Not changed: the `AiRuntimeProperties` default model `qwen2.5:7b` (a code default, not a comment).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:22`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:31-32`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:44-46`, `backend/securedoc-api/src/main/resources/application-local.yml:45-46`.
+- **Status 2026-11-30:** Fixed in 0143: the `SchemaStep` comments and the Gemma comments in `application-local.yml` and `application-local-qwen.yml`. 0143 left the `AiRuntimeProperties` default model `qwen2.5:7b` (a code default, not a comment); **0139:** that default is gone (no model is named anywhere), the AI comment in `application-local.yml` now names the settings file (lines 45-46), and `application-local-qwen.yml` is removed (owner, 30 Nov).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:22`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:30-31`, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:43-45`, `backend/securedoc-api/src/main/resources/application-local.yml:45-46`.
 
 ### CL-141
 
@@ -1236,7 +1239,7 @@ removed: see LV-206
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
 - **Status 2026-11-30:** Not changed in 0143 (behaviour, not text; tracked in REGISTER).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:587-607`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:101-120`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:603-623`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:101-120`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:176-208`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 
@@ -1257,7 +1260,7 @@ removed: see LV-206
 - Candidate: Vision benchmark docs: "26 documents, 108 pages" (now 30/116), usage line omits `probe` and `--root`, `Truth.TEXT_PATH_TYPES` comment
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 15 #8.
 - **Status 2026-11-30:** Fixed in 0143: README count (30 documents, 116 pages, as map 15 found), the usage line names `probe` and `--root`, the `TEXT_PATH_TYPES` comment.
-- Evidence: `tools/vision-benchmark/README.md:52`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/SampleGenerator.java:174-179`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:40`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:56`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/truth/Truth.java:32-34`.
+- Evidence: `tools/vision-benchmark/README.md:52`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/samples/SampleGenerator.java:174-179`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:40`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:57`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/truth/Truth.java:32-34`.
 
 ### CL-151
 
@@ -1300,7 +1303,7 @@ removed: see LV-206
 
 - Candidate: Old review-task API: `ReviewController`, `FindingReviewController`, `ReviewWorkflowService`, `FindingReviewService`, seven commands, seven use cases, `ReviewTask*` domain/persistence, events, beans, frontend client methods, table `review_tasks`, LV-REV-005
 - Label: UNKNOWN (map kind: NOT CALLED (screens)). Sources: 05, 01 orchestration, 13b #1, 12.
-- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1090-1111`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
+- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1079-1100`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
 
 ### CL-158
 
@@ -1324,7 +1327,7 @@ removed: see LV-206
 
 - Candidate: `POST /api/v1/intake/watched-folder/scan` = `POST /api/v1/platform-admin/watched-folder/scan`
 - Label: UNKNOWN (map kind: DUPLICATE). Sources: 02 D5.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/WatchedFolderIntakeController.java:32-37`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminController.java:57-62`; only `test-tools/intake-paths/intake-paths.mjs:640` uses the first.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/WatchedFolderIntakeController.java:32-37`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminController.java:57-62`; only `test-tools/intake-paths/intake-paths.mjs:639` uses the first.
 
 ### CL-162
 
@@ -1336,7 +1339,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:868-870` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:502-503`, `test-tools/owner-run/owner-run.mjs:713-715`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:868-870` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:514-515`, `test-tools/owner-run/owner-run.mjs:742-744`), so fix those first. Register: LV-031.
 
 ### CL-164
 
@@ -1348,13 +1351,13 @@ removed: see LV-206
 
 - Candidate: `TechnicalExceptionItem` "TECHNICAL_FAILURE" path and audit-based problem detail (for incidents before changelog 021)
 - Label: UNKNOWN (map kind: IN USE (legacy data)). Sources: 11.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformHealthService.java:145-194`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalExceptionQueryService.java:102-179`. Candidate once no pre-021 data exists.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformHealthService.java:146-195`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalExceptionQueryService.java:102-179`. Candidate once no pre-021 data exists.
 
 ### CL-166
 
 - Candidate: `Set-TestReviewPolicy.ps1` (targeted the running app by default; `-BaseUrl` required since 0136)
 - Label: UNKNOWN (map kind: NOT CALLED). Sources: 15 #11, 15 #8.
-- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:69`, `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:73`. Keep only with a throwaway-stack guard (owner C5): done in 0136 (`test-tools/lexavault-acceptance/helpers/Set-TestReviewPolicy.ps1:37-38`, REGISTER LV-015).
+- Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:74`, `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:78`. Keep only with a throwaway-stack guard (owner C5): done in 0136 (`test-tools/lexavault-acceptance/helpers/Set-TestReviewPolicy.ps1:37-38`, REGISTER LV-015).
 
 ### CL-167
 
@@ -1408,13 +1411,13 @@ removed: see LV-206
 
 - Candidate: Capability list, entity-row creation, "one customer" lookups, "product licensed" rule, inactive-entity refusal, telemetry event list, demo ids
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 09.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:114-116`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:117-119`.
 
 ### CL-176
 
 - Candidate: Audit sentences and sensitive-type names copied between Java and the screen; dashboard system columns; business-impact rule; model-server probing; MDC key lists
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AuditSentences.java:1`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/operations/service/DashboardColumnConfigurationService.java:25-34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/operations/JpaOperationsReadAdapter.java:708-715`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentQueryService.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/support/JdbcSupportIncidentSearchRepository.java:132-135`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformHealthService.java:211-305`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/monitoring/ModelServerCheck.java:71-127`. No test keeps the copies equal.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AuditSentences.java:1`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/operations/service/DashboardColumnConfigurationService.java:25-34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/operations/JpaOperationsReadAdapter.java:708-715`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentQueryService.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/support/JdbcSupportIncidentSearchRepository.java:132-135`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformHealthService.java:216-275`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/monitoring/ModelServerCheck.java:71-123`. No test keeps the copies equal.
 
 ### CL-177
 
@@ -1450,10 +1453,10 @@ removed: see LV-206
 
 - Candidate: `unrecorded-files-keep-hours` accepts up to 8760 h
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:243`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:241`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
 
 ### CL-183
 
 - Candidate: `TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE`, its LV-RED-002 mapping and its taxonomy sentence
 - Label: SUPERSEDED (map kind: NOT CALLED). Sources: 01 (task 0131).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:60`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:270`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalFailureTaxonomy.java:69`. Task 0131 (owner) sends a value left on a finished page back to a person instead of failing the document, so nothing throws it. Search: `git grep -n REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -- backend/*/src/main` → only these three. Incidents already stored may carry the code: keep the taxonomy sentence until they age out.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/exception/TechnicalFailureCode.java:62`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:271`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/TechnicalFailureTaxonomy.java:70`. Task 0131 (owner) sends a value left on a finished page back to a person instead of failing the document, so nothing throws it. Search: `git grep -n REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -- backend/*/src/main` → only these three. Incidents already stored may carry the code: keep the taxonomy sentence until they age out.

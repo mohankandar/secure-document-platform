@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /**
  * Task 0064 (model governance BL7): the AI model that took part in a finding.
  *
- * @param name    the model's name, for example {@code qwen3-vl:8b-instruct}
+ * @param name    the model's name, as the AI server names it
  * @param version the version of the prompt it was asked with, for example {@code vision-prompt-v2}
  * @param digest  the model's digest as its server states it; {@link #NO_DIGEST} where the server states none
  */

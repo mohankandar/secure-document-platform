@@ -36,7 +36,7 @@ class TenantAiPolicyAndRoutingTest {
     }
 
     @Test
-    void compactOllamaPromptContainsOnlyTenantEnabledCategories() {
+    void compactPromptContainsOnlyTenantEnabledCategories() {
         SensitiveContentPromptBuilder builder = new SensitiveContentPromptBuilder();
         String prompt = builder.buildCompact(new AnalysisPolicy(Set.of(EntityType.CREDIT_SCORE), true));
 
@@ -68,7 +68,7 @@ class TenantAiPolicyAndRoutingTest {
     }
 
     @Test
-    void qwenPromptCarriesCompactPrecisionGuardrails() {
+    void compactPromptCarriesPrecisionGuardrails() {
         SensitiveContentPromptBuilder builder = new SensitiveContentPromptBuilder();
         String prompt = builder.buildCompact(new AnalysisPolicy(Set.of(
                 EntityType.SSN, EntityType.DATE_OF_BIRTH,

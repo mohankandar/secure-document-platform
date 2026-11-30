@@ -58,6 +58,11 @@ function Get-LvConfig {
     $toolRoot = Split-Path -Parent $PSScriptRoot
     $repoRoot = (Resolve-Path (Join-Path $toolRoot '..\..')).Path
 
+    # Task 0139: the AI link as the app gets it (SECUREDOC_AI_BASE_URL, else lexavault-ai.properties, else
+    # http://localhost:11434); see scripts\lib\LexaVault-AiSettings.ps1.
+    . (Join-Path $repoRoot 'scripts\lib\LexaVault-AiSettings.ps1')
+    $aiLink = (Get-LexaVaultAiSettings).BaseUrl
+
     [PSCustomObject]@{
         RepoRoot     = $repoRoot
         ToolRoot     = $toolRoot
@@ -68,7 +73,7 @@ function Get-LvConfig {
 
         BackendUrl   = (Get-LvEnvOrDefault 'SECUREDOC_BACKEND_URL'  'http://localhost:8080').TrimEnd('/')
         FrontendUrl  = (Get-LvEnvOrDefault 'SECUREDOC_FRONTEND_URL' 'http://localhost:5173').TrimEnd('/')
-        OllamaUrl    = (Get-LvEnvOrDefault 'SECUREDOC_OLLAMA_URL'   'http://localhost:11434').TrimEnd('/')
+        AiUrl        = (Get-LexaVaultAiServerRoot $aiLink)
 
         TenantId     = Get-LvEnvOrDefault 'SECUREDOC_TENANT_ID' '30216241-b724-5a3a-aef3-3034fd546d17'
         ActorId      = Get-LvEnvOrDefault 'SECUREDOC_ACTOR_ID'  '00000000-0000-0000-0000-000000000099'
@@ -107,7 +112,7 @@ function Test-LvHttpUp {
 
 .PARAMETER RequireBackendUp
     When set, a reachable backend is required (default: not required, because the orchestrator
-    starts the backend itself). Frontend/Ollama/DB/Java/jar are always required.
+    starts the backend itself). Frontend/AI server/DB/Java/jar are always required.
 
 .OUTPUTS
     PSCustomObject with .ok (bool), .checks (array), and .failures (string[]). Throws only if
@@ -148,9 +153,9 @@ function Test-LvPrerequisites {
     $feOk = Test-LvHttpUp -Url $Config.FrontendUrl
     Add-Check 'Frontend reachable' $feOk $Config.FrontendUrl
 
-    # Ollama :11434
-    $ollamaOk = Test-LvHttpUp -Url "$($Config.OllamaUrl)/api/tags"
-    Add-Check 'Ollama reachable' $ollamaOk "$($Config.OllamaUrl)/api/tags"
+    # The AI server (task 0139: the OpenAI-compatible model list)
+    $aiOk = Test-LvHttpUp -Url "$($Config.AiUrl)/v1/models"
+    Add-Check 'AI server reachable' $aiOk "$($Config.AiUrl)/v1/models"
 
     # Java 21 on PATH. `java -version` writes to stderr; under StrictMode + ErrorActionPreference=Stop
     # a merged native-stderr stream would surface as a terminating NativeCommandError, so relax the

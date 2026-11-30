@@ -1,7 +1,7 @@
 package com.securedoc.benchmark.textpath;
 
 import com.securedoc.benchmark.score.Prediction;
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.detection.service.SensitiveDataDetectionService;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
@@ -55,8 +55,9 @@ import java.util.stream.IntStream;
 /**
  * Runs the product's text path on one PDF, as the product runs it today: the product's
  * {@link SensitiveDataDetectionService} with the product's extraction (text layer, else Tesseract), the
- * product's rule-based detectors and the product's Ollama text-model adapter, all with the product's
- * default settings (application.yml and Start-LexaVault-Local.ps1). Only the storage and the database are
+ * product's rule-based detectors and the product's AI connector (task 0139: the one OpenAI-compatible connector,
+ * {@link OpenAiCompatibleSensitiveContentAnalysisAdapter}), all with the product's default settings (application.yml
+ * and Start-LexaVault-Local.ps1). The AI link and the text model are given by the caller; none is named here. Only the storage and the database are
  * replaced by in-memory stand-ins. Findings are kept as type, page and box; the product keeps no value
  * in a finding.
  *
@@ -70,20 +71,20 @@ public final class TextPathRunner {
                          double totalSeconds, int ocrPages, String failure) {
     }
 
-    private final String ollamaUrl;
+    private final String aiLink;
     private final String model;
     private final boolean allKinds;
 
-    public TextPathRunner(String ollamaUrl, String model) {
-        this(ollamaUrl, model, false);
+    public TextPathRunner(String aiLink, String model) {
+        this(aiLink, model, false);
     }
 
     /**
      * @param allKinds task 0043: true switches the opt-in pattern kinds on (routing, account, ITIN, EIN, driver's
      *                 license, passport) next to the V1 four, as a Business Admin would; false is the product default.
      */
-    public TextPathRunner(String ollamaUrl, String model, boolean allKinds) {
-        this.ollamaUrl = ollamaUrl;
+    public TextPathRunner(String aiLink, String model, boolean allKinds) {
+        this.aiLink = aiLink;
         this.model = model;
         this.allKinds = allKinds;
     }
@@ -133,10 +134,12 @@ public final class TextPathRunner {
             ocrPages[0] = (int) out.ocrPageCount();
             return out;
         };
-        // Product defaults: application.yml (timeout 60 s, 2 attempts, 500 ms back-off, structured output on,
-        // thinking off, page batch 1, 14 000 characters) with the local start script's parallelism 2 and keep-alive 30m.
-        OllamaSensitiveContentAnalysisAdapter ai = new OllamaSensitiveContentAnalysisAdapter(ollamaUrl, model,
-                Duration.ofSeconds(60), 2, 2, Duration.ofMillis(500), "30m", true, false, 0, 0, 1, 14_000);
+        // Product defaults: application.yml (timeout 60 s, 2 attempts, 500 ms back-off, structured output on, output
+        // tokens the server's default, page batch 1, 14 000 characters) with the local start script's parallelism 2.
+        // How long the model stays loaded and its context length are the AI server's own settings (task 0139).
+        OpenAiCompatibleSensitiveContentAnalysisAdapter ai = new OpenAiCompatibleSensitiveContentAnalysisAdapter(aiLink,
+                model, System.getenv().getOrDefault("SECUREDOC_AI_API_KEY", ""), Duration.ofSeconds(60), 2, 2,
+                Duration.ofMillis(500), true, 0, 1, 14_000);
         long[] modelNanos = {0};
         SensitiveContentAnalysisPort timedAi = request -> {
             long t = System.nanoTime();

@@ -118,7 +118,7 @@ class LearnedServerLimitTest {
         for (int i = 0; i < 200; i++) {
             assertTrue(quiet.tryAcquire());
             now += 100 * MS;
-            quiet.release(200, null, 100 * MS, "/api/chat");
+            quiet.release(200, null, 100 * MS, "/v1/chat/completions");
         }
         assertEquals(1, quiet.state().limit(), "nobody waited");
     }
@@ -127,7 +127,7 @@ class LearnedServerLimitTest {
     void afterARefusalWithRetryAfterNothingIsSentUntilThen() {
         LearnedServerLimit limit = limit(4, Duration.ofHours(1));
         assertTrue(limit.tryAcquire());
-        limit.release(429, Duration.ofSeconds(30), MS, "/api/chat");
+        limit.release(429, Duration.ofSeconds(30), MS, "/v1/chat/completions");
         assertTrue(!limit.tryAcquire());
         now += Duration.ofSeconds(29).toNanos();
         assertTrue(!limit.tryAcquire());
@@ -171,7 +171,7 @@ class LearnedServerLimitTest {
             }
             Answer next = open.poll();
             now = Math.max(now, next.at());
-            limit.release(next.status(), null, next.at() - next.sentAt(), "/api/chat");
+            limit.release(next.status(), null, next.at() - next.sentAt(), "/v1/chat/completions");
             done++;
         }
         Arrays.fill(free, 0);

@@ -196,7 +196,7 @@ class WorkersThatGrowTest {
 
     @Test
     void findAndVisionGetWhatTheAiServerTakesAndOneThatWaits() {
-        learned.put("http://localhost:11434", 4);
+        learned.put("http://localhost:8000", 4);
         ProcessingCapacity capacity = capacity(new MockEnvironment()
                 .withProperty("securedoc.ai.requests-at-once", "8"), PipelineMode.STAGED);
         ElasticWorkers find = idle();
@@ -206,7 +206,7 @@ class WorkersThatGrowTest {
         capacity.setMaximums(Map.of("FIND", 10, "VISION", 10));
         due.put(PipelineStage.FIND, 100);
         due.put(PipelineStage.VISION, 100);
-        assertEquals(4, AiServerRequestLimit.limitOf(URI.create("http://localhost:11434/api/chat")), "as learned before");
+        assertEquals(4, AiServerRequestLimit.limitOf(URI.create("http://localhost:8000/v1/chat/completions")), "as learned before");
         capacity.tick();
         assertEquals(5, find.number());
         assertEquals(5, vision.number());
@@ -228,7 +228,7 @@ class WorkersThatGrowTest {
 
     private ProcessingCapacity capacity(MockEnvironment environment, PipelineMode mode) {
         return new ProcessingCapacity(repository, mock(DataSource.class), StagedProcessingSettings.defaults(mode),
-                new AiRuntimeProperties(), environment, "http://localhost:11434", 5000, 512, 120_000, 3_600_000);
+                new AiRuntimeProperties(), environment, "http://localhost:8000", 5000, 512, 120_000, 3_600_000);
     }
 
     private static ElasticWorkers idle() {

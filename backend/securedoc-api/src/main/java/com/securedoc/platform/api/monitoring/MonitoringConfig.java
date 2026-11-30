@@ -3,7 +3,8 @@ package com.securedoc.platform.api.monitoring;
 import com.documentplatform.monitoring.DependencyCheck;
 import com.documentplatform.monitoring.spring.AppVersions;
 import com.securedoc.platform.api.config.AiRuntimeProperties;
-import com.securedoc.platform.api.config.OllamaInferencePoolConfiguration;
+import com.securedoc.platform.api.config.AiServerPoolConfiguration;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.api.intake.IntakeGateConfig;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,11 +27,20 @@ import java.util.Map;
 @Configuration
 public class MonitoringConfig {
 
-    /** No model server is used with the heuristic provider (development only). */
+    /**
+     * No model server is checked with the heuristic provider (development only), or when no AI link is set (task 0139:
+     * the AI is then "not configured" and the pages that need it go to a person).
+     */
     static final class UsesModelServer implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            return !"heuristic".equalsIgnoreCase(context.getEnvironment().getProperty("securedoc.ai.provider", "ollama").trim());
+            var env = context.getEnvironment();
+            if (AiRuntimeProperties.HEURISTIC.equalsIgnoreCase(env.getProperty("securedoc.ai.provider", "").trim())) {
+                return false;
+            }
+            boolean pool = Boolean.parseBoolean(env.getProperty("securedoc.ai.pool-enabled", "false").trim());
+            String link = env.getProperty(pool ? "securedoc.ai.pool-node-urls" : "securedoc.ai.base-url", "");
+            return !link.isBlank() && !env.getProperty("securedoc.ai.model", "").isBlank();
         }
     }
 
@@ -41,25 +51,23 @@ public class MonitoringConfig {
         return new ModelServerCheck(servers(ai), required);
     }
 
+    /** Task 0139: the text model's servers, each asked for its models with {@code GET /v1/models}. */
     public static List<ModelServerCheck.Server> servers(AiRuntimeProperties ai) {
-        boolean ollama = "ollama".equalsIgnoreCase(ai.getProvider().trim());
         List<ModelServerCheck.Server> out = new ArrayList<>();
-        if (ollama && ai.isPoolEnabled()) {
-            OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls()).forEach(node -> out.add(
-                    new ModelServerCheck.Server(URI.create(base(node.baseUrl()) + "/api/tags"), ai.getModel(), "")));
-        } else if (ollama) {
-            out.add(new ModelServerCheck.Server(URI.create(base(ai.getBaseUrl()) + "/api/tags"), ai.getModel(), ""));
+        if (ai.isPoolEnabled()) {
+            AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).forEach(node ->
+                    out.add(server(node.baseUrl(), ai.getModel(), ai.getApiKey())));
         } else {
-            String base = base(ai.getBaseUrl());
-            if (base.endsWith("/chat/completions")) base = base.substring(0, base.length() - "/chat/completions".length());
-            out.add(new ModelServerCheck.Server(URI.create(base + (base.endsWith("/v1") ? "/models" : "/v1/models")),
-                    ai.getModel(), ai.getApiKey()));
+            out.add(server(ai.getBaseUrl(), ai.getModel(), ai.getApiKey()));
         }
         return out;
     }
 
-    private static String base(String url) {
-        return url == null ? "" : url.trim().replaceAll("/+$", "");
+    /** One AI server: where its models are listed ({@code {link}/v1/models}) and the model it must offer. */
+    public static ModelServerCheck.Server server(String link, String model, String apiKey) {
+        return new ModelServerCheck.Server(URI.create(
+                OpenAiCompatibleSensitiveContentAnalysisAdapter.serverRoot(link == null ? "" : link) + "/v1/models"),
+                model, apiKey == null ? "" : apiKey);
     }
 
     @Bean
