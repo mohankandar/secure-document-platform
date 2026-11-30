@@ -615,6 +615,39 @@ final class OptInPatternDetector {
         return !candidate.equals("OTHER_ID") && current.equals("OTHER_ID");
     }
 
+    /**
+     * Task 0130 (owner decision 2): the kind's own label owns the value on its line, with only filler between: the same
+     * binding these rules give 0.85-0.95. False for a kind this class does not read.
+     */
+    boolean ownLabelOnLine(String kind, String text, int start, int end) {
+        Pattern label = switch (kind) {
+            case ROUTING -> ROUTING_LABEL;
+            case ACCOUNT -> ACCOUNT_LABEL;
+            case ITIN -> ITIN_LABEL;
+            case EIN -> EIN_LABEL;
+            case DRIVERS_LICENSE -> DRIVERS_LICENSE_LABEL;
+            case PASSPORT -> PASSPORT_LABEL;
+            default -> null;
+        };
+        if (label == null) return false;
+        return bind(text, start, end, text.substring(start, end), kind, label) == Binding.SAME_LINE;
+    }
+
+    /** Task 0130 (item 4): a routing label before the value in this context, with at most 40 characters between. */
+    static boolean routingLabelBefore(String context, String value) {
+        if (context == null || value == null || value.isBlank()) return false;
+        int at = context.indexOf(value);
+        while (at >= 0) {
+            Matcher label = ROUTING_LABEL.matcher(context);
+            label.region(Math.max(0, at - 60), at);
+            while (label.find()) {
+                if (at - label.end() <= 40) return true;
+            }
+            at = context.indexOf(value, at + 1);
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- value rules
 
     static boolean isAbaValid(String digits) {
@@ -644,9 +677,37 @@ final class OptInPatternDetector {
         long digitCount = alnum.chars().filter(Character::isDigit).count();
         long letters = alnum.length() - digitCount;
         if (alnum.length() < 5 || alnum.length() > 16 || digitCount < 4 || letters > 3) return false;
-        return !DATE_SHAPE.matcher(value).matches() && !SSN_SHAPE.matcher(value).matches()
+        // Task 0130 (D12): a value is taken for a date only when its parts form a real one. Indiana's NNNN-NN-NNNN
+        // ("0387-13-4909") has a date's shape, but no month 13 or year 387 exists, so it stays a licence.
+        return !(DATE_SHAPE.matcher(value).matches() && plausibleDateParts(value)) && !SSN_SHAPE.matcher(value).matches()
                 && !PHONE_SHAPE.matcher(value).matches() && !ZIP4_SHAPE.matcher(value).matches()
                 && US_LICENSE_FORMATS.matcher(alnum).matches();
+    }
+
+    /**
+     * Task 0130 (D12): the three parts of a date-shaped value form a real calendar date as month-day-year,
+     * year-month-day or day-month-year. A year is two digits, or four from 1900 to 2100.
+     */
+    static boolean plausibleDateParts(String value) {
+        String[] parts = value.split("[-/.]");
+        if (parts.length != 3) return false;
+        return realDate(parts[2], parts[0], parts[1]) || realDate(parts[0], parts[1], parts[2])
+                || realDate(parts[2], parts[1], parts[0]);
+    }
+
+    private static boolean realDate(String year, String month, String day) {
+        if (month.length() > 2 || day.length() > 2) return false;
+        int y;
+        if (year.length() == 2) y = 2000 + Integer.parseInt(year);
+        else if (year.length() == 4) y = Integer.parseInt(year);
+        else return false;
+        if (year.length() == 4 && (y < 1900 || y > 2100)) return false;
+        try {
+            java.time.LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day));
+            return true;
+        } catch (java.time.DateTimeException e) {
+            return false;
+        }
     }
 
     /**
