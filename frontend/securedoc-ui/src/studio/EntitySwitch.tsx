@@ -4,7 +4,7 @@ import { hasPendingWork } from '../api/pendingWork';
 import { selectedOidcTenant } from '../api/tenantContext';
 
 /**
- * The entity switch (task 0009), now shown inside the account menu (UI task U002). The logic is unchanged: the
+ * The entity switch (task 0009), shown in the top bar (EntityMenu, task 0058). The logic is unchanged: the
  * switching itself is App's single implementation (TenantSwitchActions), the server is asked first, so a refused
  * choice changes nothing on screen, and unsaved work asks for confirmation first.
  */

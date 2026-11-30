@@ -85,7 +85,6 @@ class EmptyCaseExpiryServiceTest {
         public void save(DocumentPackage p) { saved.add(p.id()); }
         public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId t) { return all.stream().filter(p -> p.id().equals(id)).findFirst(); }
         public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return all; }
-        public long countByTenantId(TenantId t) { return all.size(); }
         public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) { return Optional.empty(); }
         public List<DocumentPackage> findByStatus(PackageStatus s, int limit) { return List.of(); }
         // Deliberately returns every case: the service must check each candidate itself.

@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 Branch: `feature/0139-one-ai-connector`, from `next` at `26bf202b` (round 6, after 0138)
-Outcome: **DONE on its branch**. It goes into `next` once `application-local-qwen.yml` is removed (owner step, see below).
+Outcome: **DONE**, in `next`. `application-local-qwen.yml` was removed with the owner's word (30 Nov).
 
 ## Plan check (in QUEUE-A.md)
 The task was bigger than its file said. Ollama-only code was also in the node pool, the vision adapter, the start check, the model preloader, the health and outage checks, `ProcessingCapacity`, the start scripts, about 15 test-tools mocks and the vision benchmark tool. The plan was to drop no feature: everything moves onto the one connector. The design chat answered Q-A4 to Q-A6 at 12:15 (owner 12:14): drop the digest pin; delete the qwen profile and the old mock; the benchmark tool keeps its own server client for timing.
@@ -81,7 +81,7 @@ The task was bigger than its file said. Ollama-only code was also in the node po
 - **Root start scripts:** they parse. They were not started against a real AI server in this session.
 - `bash scripts/ci/check-product-names.sh`: clean (2047 files).
 - `python docs/architecture/maps/check-refs.py .` (Python 3.12, full path): 6519 references, **0 broken**.
-- `git grep -i qwen`: left only in `CLAUDE.md` (owner's file), `application-local-qwen.yml` (owner step), changelog 023 (not edited), docs, and the 14 historical owner-run scorecards.
+- `git grep -i qwen`: left only in `CLAUDE.md` (owner's file), changelog 023 (not edited), docs, and the 14 historical owner-run scorecards.
 
 ## Maps
 - Every map that pointed at the changed code was updated (23 files). The main changes:
@@ -98,7 +98,7 @@ The task was bigger than its file said. Ollama-only code was also in the node po
 - Not updated: older docs outside the maps (`docs/operations/LOCAL_AI_SETUP.md`, `AI_PROVIDER_CONFIGURATION.md`, `LOCAL_RUN.md`, `PROCESSING_LOGS.md`, `docs/architecture/PRODUCTION_AI_INFERENCE_TIER.md`, `docs/testing/PRODUCTION_AI_INFERENCE_TIER_LOCAL_TEST.md`). They still describe the Ollama setup. Maps 14 and CLEANUP flag them. Suggested as a small docs task.
 
 ## Open
-- **Owner step:** `git rm backend/securedoc-api/src/main/resources/application-local-qwen.yml`. The owner said yes at 12:14, but this session's permission check refuses deletes.
+- `application-local-qwen.yml`: removed in a second commit with the owner's word (30 Nov); this session's permission check had refused it before.
 - `CLAUDE.md` still names a model in its environment list and start example (lines 81, 89). It is the owner's instruction file, so I did not change it. The start example needs `-AiModel <name>` or the settings file now.
 - Follow-ups in REGISTER: the installation's accuracy check (owner: not in this task), and an in-app screen for the AI settings.
 - Benchmark: queue B runs real-v3 with the local models named in `lexavault-ai.properties` (or owner-run's `--text-model` / `--vision-model`).

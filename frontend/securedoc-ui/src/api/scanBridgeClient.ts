@@ -88,27 +88,6 @@ export interface ScanSession {
   submittedAt?: string | null;
 }
 
-export interface ScannerDeliveryItem {
-  sessionId: string;
-  submissionId: string;
-  sourceDocumentId?: string | null;
-  status: ScanSessionStatus;
-  captureMode: ScannerCaptureMode;
-  bridgeId: string;
-  siteId: string;
-  scannerId: string;
-  lexavaultPackageId?: string | null;
-  sizeBytes: number;
-  deliveryAttemptCount: number;
-  queuedAt?: string | null;
-  nextDeliveryAttemptAt?: string | null;
-  lastDeliveryErrorCode?: string | null;
-  /** Task 0025: the LV code for lastDeliveryErrorCode, when the bridge sends it. */
-  lastDeliveryLvCode?: string | null;
-  lastDeliveryErrorAt?: string | null;
-  submittedAt?: string | null;
-}
-
 export interface ScanBridgeError {
   errorCode?: string;
   /** Task 0025: the LexaVault error code, for example "LV-SCN-006". */
@@ -205,7 +184,6 @@ async function refreshConfigurationToken(): Promise<ScanBridgeConfiguration> {
 }
 
 export const scanBridgeClient = {
-  getConfiguration: () => refreshConfigurationToken(),
   getScannerStatus: () => execute<ScannerStatus>('/scanner-status'),
   /** Task 0021: caseSensitivityLevel is the New case "Sensitivity" choice; the bridge carries it to LexaVault. */
   startSession: (businessIdentifiers: Record<string, string>, caseSensitivityLevel?: string, casePriority?: string, sensitiveFields?: string[]) => execute<ScanSession>('/scan-sessions', {
@@ -213,11 +191,8 @@ export const scanBridgeClient = {
     body: JSON.stringify({ businessIdentifiers, caseSensitivityLevel, casePriority, ...(sensitiveFields?.length ? { sensitiveFields } : {}) }),
   }),
   getCurrentSession: () => execute<ScanSession | undefined>('/scan-sessions/current'),
-  getSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}`),
   cancelSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}/cancel`, { method: 'POST' }),
   submitSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}/submit`, { method: 'POST' }),
-  listDeliveryItems: () => execute<ScannerDeliveryItem[]>('/delivery-items'),
-  retryDelivery: (sessionId: string) => execute<ScanSession>(`/delivery-items/${encodeURIComponent(sessionId)}/retry`, { method: 'POST' }),
   stageSimulatorPdf: (sessionId: string, file: File) => {
     const form = new FormData();
     form.append('file', file);

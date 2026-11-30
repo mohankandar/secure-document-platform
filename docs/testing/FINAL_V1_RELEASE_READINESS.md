@@ -38,7 +38,7 @@ With the final candidate running through `start-local.cmd`:
 1. `/actuator/health` returns `UP`.
 2. `/api/v1/me` resolves a canonical LOCAL `DOCUMENT_PROCESSOR` identity and capability set.
 3. An unprovisioned tenant identifier is rejected (expected HTTP 403).
-4. `qwen3.5:4b` is installed and available through the local Ollama endpoint.
+4. `qwen3.5:4b` (the model at the time; now `qwen3.5:9b`) is installed and available through the local Ollama endpoint.
 5. Scanner Bridge health is `UP` and configuration endpoint responds.
 6. No startup migration checksum error, bean ambiguity, or dependency-preload failure appears.
 

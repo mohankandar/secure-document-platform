@@ -73,6 +73,9 @@ import java.util.UUID;
  *   <li>Publish event and audit</li>
  * </ol>
  *
+ * <p>Not in this list: the final check (and the optional second check) that read the finished file, and the run
+ * before review (tasks 0083, 0099, 0119); the detection map, 05-redaction, describes them.
+ *
  * <p>Never stores raw sensitive values in audit/outbox/events.
  */
 public final class DocumentRedactionService implements RedactDocumentUseCase {
@@ -366,7 +369,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         }
 
 
-        // 9. Load original artifact
+        // 7. Load original artifact
         Artifact originalArtifact = artifactRepository
                 .findByDocumentIdAndTenantId(document.id(), command.tenantId())
                 .stream()
@@ -382,7 +385,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         java.util.Map<Finding, FoundValue> foundValues = readFoundValues(originalArtifact, confirmedFindings);
         RedactedValues redactedValues = RedactedValues.of(foundValues.values().stream().map(FoundValue::raw).toList());
 
-        // 10. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
+        // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         List<RedactionTarget> targets = keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings),
                 foundValues);
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
@@ -391,10 +394,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         // never readable stops the document here.
         boolean marked = nonProductionOutput.getAsBoolean();
 
-        // 10. Read original PDF content
+        // 9. Read original PDF content
         InputStream pdfContent = storagePort.retrieve(originalArtifact.storageReference());
 
-        // 11. Perform selective permanent redaction. Target pages are burn-flattened;
+        // 10. Perform selective permanent redaction. Target pages are burn-flattened;
         //     safe untouched pages may retain native PDF content.
         RedactionOutput redactionOutput;
         try {
@@ -735,8 +738,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         location.pageNumber(),
                         box.left(), box.top(), box.width(), box.height()));
             }
-            // Findings without bounding boxes cannot be safely redacted spatially.
-            // They are skipped — fail closed is handled at step 7 if ALL targets are empty.
+            // A confirmed finding without a bounding box never reaches here: step 6 fails the document closed
+            // when ANY confirmed finding lacks a trusted location. Zero targets is allowed.
         }
 
         return targets;

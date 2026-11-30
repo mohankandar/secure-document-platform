@@ -375,11 +375,6 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
         return names;
     }
 
-    private List<String> stringList(Object value) {
-        if (!(value instanceof Collection<?> c)) return List.of();
-        return c.stream().filter(Objects::nonNull).map(Object::toString).filter(s -> !s.isBlank()).toList();
-    }
-
     /** A plain folder or file: not a link, a junction or anything else, and not followed to find out. */
     private static boolean isPlain(Path path, boolean folder) {
         try {

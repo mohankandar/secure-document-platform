@@ -99,10 +99,11 @@ class LvErrorCodeRegistryTest {
     }
 
     @Test
-    void reservedCodesAreTheTwoLeftOfTheThreeTheDesignNames() {
+    void noCodeIsReserved() {
+        // Task 0143: LV-DLV-009 and LV-DLV-015 were marked reserved, but the export jobs give both.
         List<String> reserved = Arrays.stream(LvErrorCode.values()).filter(LvErrorCode::reserved)
                 .map(LvErrorCode::code).toList();
-        assertEquals(List.of("LV-DLV-009", "LV-DLV-015"), reserved);
+        assertEquals(List.of(), reserved);
     }
 
     @Test

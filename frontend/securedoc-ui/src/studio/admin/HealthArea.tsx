@@ -163,7 +163,7 @@ function Overview({ canOperate }: { canOperate: boolean }) {
           </div>
         </header>
         {data.technicalExceptions.length === 0 ? (
-          <p className="cf-ad-hint">No recorded technical incidents for this tenant.</p>
+          <p className="cf-ad-hint">No recorded technical incidents for this entity.</p>
         ) : (
           <ul className="cf-ad-conns">
             {data.technicalExceptions.map((item) => (

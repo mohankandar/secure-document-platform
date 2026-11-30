@@ -11,8 +11,9 @@ import java.util.Objects;
  * Command to trigger processing for a submitted/active package.
  *
  * <p>The recovery flag is internal-only. It is set by the distributed recovery scheduler after
- * the prior package-processing lease has expired and authorizes cleanup/replay of interrupted
- * in-flight document work from the retained original.
+ * the prior package-processing lease has expired. It only lets the dispatch lease take over that
+ * expired lease ({@code DatabasePackageProcessingDispatchLease}); the staged pipeline itself does
+ * not read it.
  */
 public record TriggerPackageProcessingCommand(
         PackageId packageId,

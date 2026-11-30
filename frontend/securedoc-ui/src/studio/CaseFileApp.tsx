@@ -190,7 +190,7 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
           <Route path="/authentication-admin" element={<Navigate to={caps.includes(CAP.auth) ? '/admin/identity' : home} replace />} />
           <Route path="/platform-admin" element={<Navigate to={caps.includes(CAP.technicalAdmin) ? '/admin/health' : home} replace />} />
           <Route path="/audit" element={<Navigate to={caps.includes(CAP.audit) ? '/admin/audit' : home} replace />} />
-          {/* UI task U012: Case File screens; the legacy pages stay for the legacy app (App.tsx). */}
+          {/* UI task U012: Case File screens (the only screens since task 0117). */}
           <Route path="/waiting" element={canResend ? <WaitingForYou /> : <Navigate to={home} replace />} />
           <Route path="/support/status" element={canSupport ? <SupportStatus caps={caps} /> : <Navigate to={home} replace />} />
           <Route path="/support/export" element={canSupport ? <SupportExport caps={caps} /> : <Navigate to={home} replace />} />

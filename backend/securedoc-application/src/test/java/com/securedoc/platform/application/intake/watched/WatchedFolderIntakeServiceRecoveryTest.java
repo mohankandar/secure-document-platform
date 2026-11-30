@@ -570,7 +570,6 @@ class WatchedFolderIntakeServiceRecoveryTest {
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) {
             return current == null ? List.of() : List.of(current);
         }
-        @Override public long countByTenantId(TenantId tenantId) { return current == null ? 0 : 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) {
             return current == null ? Optional.empty() : Optional.of(current);
         }

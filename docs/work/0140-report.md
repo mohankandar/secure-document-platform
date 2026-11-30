@@ -1,8 +1,8 @@
 # Report 0140: prompt-injection hardening (REGISTER LV-009)
 
 Date: 2026-11-30
-Branch: `feature/0140-prompt-injection`, stacked on `feature/0139-one-ai-connector` (`6d7ee36a`; 0139 is not in `next` yet: it waits for the owner step listed in 0139's report)
-Outcome: **DONE on its branch**. It goes into `next` right after 0139.
+Branch: `feature/0140-prompt-injection`, stacked on `feature/0139-one-ai-connector`; 0139 went into `next` first (`ecf4c2c4`), then 0139's merged branch was merged into this one.
+Outcome: **DONE**, in `next`.
 
 ## Plan check (in QUEUE-A.md)
 The places in the task were right: page text went into the prompts only inside `<PAGE>` tags, and the second-check prompt was `second-check-text-v1.txt`. Built on 0139's connector, as the task says. The plan check was written into the queue as the work started, not before it.
@@ -45,7 +45,12 @@ The places in the task were right: page text went into the prompts only inside `
 - **After updating the pins:** `mvn -Pdev-build -o -pl securedoc-api test -Dtest=VisionModelAdapterTest,AiPageRetryTest,OpenAiCompatibleAnalysisAdapterTest,TenantAiPolicyAndRoutingTest,PromptInjectionDetectionTest`: 35 tests, 0 failed.
 - `EmptyAnswerCheckTest`: 3 tests, 0 failed; `AiPagesForAPersonDetectionTest` (0139): 5 tests, 0 failed.
 - The new tests use the new check and the new prompt text, so on the old code they would not compile. No separate run on the old code.
-- `python docs/architecture/maps/check-refs.py .`: 6529 references, 0 broken.
+- **After merging 0139's merged branch (which carries `next` with 0137 and 0143):**
+  - throwaway PostgreSQL `lv-a-0139m-pg` (removed afterwards), whole backend `mvn -Pdev-build -o clean install`;
+  - domain 139, application 486, scan bridge 144, infrastructure 267 (2 skipped), API 1099 (8 skipped): **0 failed**.
+  - `PromptInjectionDetectionTest` dropped one override of `PackageRepository.countByTenantId`, which 0143 removed as dead code.
+  - Maps: 0139's merged maps were taken, moved by this task's code diff, and this task's map text was applied again.
+- `python docs/architecture/maps/check-refs.py .`: 6447 references, 0 broken.
 - No frontend change; no two-server proof (rule 9). Real-model behaviour: queue B's real-v3 run.
 
 ## Maps

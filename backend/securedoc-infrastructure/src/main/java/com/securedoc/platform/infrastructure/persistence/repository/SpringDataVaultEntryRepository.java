@@ -11,12 +11,6 @@ public interface SpringDataVaultEntryRepository extends JpaRepository<VaultEntry
 
     Optional<VaultEntryEntity> findByIdAndTenantId(UUID id, UUID tenantId);
 
-    List<VaultEntryEntity> findByPackageIdAndTenantId(UUID packageId, UUID tenantId);
-
-    List<VaultEntryEntity> findByDocumentIdAndTenantId(UUID documentId, UUID tenantId);
-
-    Optional<VaultEntryEntity> findByArtifactIdAndTenantId(UUID artifactId, UUID tenantId);
-
     Optional<VaultEntryEntity> findByDocumentIdAndArtifactTypeAndTenantId(
             UUID documentId, String artifactType, UUID tenantId);
 }

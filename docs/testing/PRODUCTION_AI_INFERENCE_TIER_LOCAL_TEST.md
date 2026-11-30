@@ -17,7 +17,7 @@ Run the normal repository build once. The candidate adds focused tests for:
 
 ## Single-node compatibility
 
-Leave pool mode disabled and run the existing LOCAL profile. Expected behavior is unchanged: `qwen3.5:4b` at the normal single endpoint remains the LOCAL reference.
+Leave pool mode disabled and run the existing LOCAL profile. Expected behavior is unchanged: `qwen3.5:4b` (the LOCAL reference at the time; now `qwen3.5:9b`) at the normal single endpoint remains the LOCAL reference.
 
 ## Two logical local endpoints
 

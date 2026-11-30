@@ -107,7 +107,7 @@ class VisionClientTest {
         assertEquals(VisionClient.BoxConvention.PER_MILLE, client.convention("model-b"));
         assertEquals(VisionClient.BoxConvention.PIXELS, client.convention("model-a"));
         assertEquals(VisionClient.BoxConvention.PER_MILLE,
-                new VisionClient(new Ollama("http://localhost:11434")).convention("model-a"));
+                new VisionClient(new Ollama("http://localhost:11434"), "v2", VisionClient.BoxConvention.PER_MILLE, java.util.Map.of()).convention("model-a"));
         assertTrue(VisionClient.prompt("v2", VisionClient.BoxConvention.UNIT, 10, 10).contains("fractions from 0 to 1"));
     }
 

@@ -155,6 +155,6 @@ The accepted provider path includes:
 - controlled concurrency and localized batch retry;
 - provider timing/token/call-count metrics for repeatable benchmarking.
 
-The V1 LOCAL/demo reference model is `qwen3.5:4b`. On the current RTX 1000 Ada 6 GB demo laptop it remained 100% GPU-resident and passed the controlled 5-page/10-page benchmark with full expected finding coverage, correct page attribution, no false positives in the benchmark set, and zero retries/timeouts. LOCAL defaults use batch size 2, 14,000 max batch characters, 8,192 context tokens, 2,048 max output tokens, parallelism 2 and 30-minute keep-alive.
+The V1 LOCAL/demo reference model was `qwen3.5:4b` (at the time; the shipped default is now `qwen3.5:9b`). On the then-current RTX 1000 Ada 6 GB demo laptop it remained 100% GPU-resident and passed the controlled 5-page/10-page benchmark with full expected finding coverage, correct page attribution, no false positives in the benchmark set, and zero retries/timeouts. LOCAL defaults use batch size 2, 14,000 max batch characters, 8,192 context tokens, 2,048 max output tokens, parallelism 2 and 30-minute keep-alive.
 
 `gemma3:12b` remains an explicitly configurable larger-hardware model; it is never an automatic fallback. Provider/model/inference settings remain profile/deployment configurable and production remains explicit/fail-closed. Any future model change still requires benchmark + accuracy evidence.

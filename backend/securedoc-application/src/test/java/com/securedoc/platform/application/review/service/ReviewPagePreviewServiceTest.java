@@ -161,7 +161,6 @@ class ReviewPagePreviewServiceTest {
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) {
             return pkg.tenantId().equals(tenantId) ? List.of(pkg) : List.of();
         }
-        @Override public long countByTenantId(TenantId tenantId) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(
                 TenantId tenantId, String fingerprint) { return Optional.empty(); }
         @Override public List<DocumentPackage> findByStatus(

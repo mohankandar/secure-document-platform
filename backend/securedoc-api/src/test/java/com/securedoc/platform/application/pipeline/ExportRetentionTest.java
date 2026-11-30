@@ -291,6 +291,9 @@ class ExportRetentionTest {
                     .filter(l -> l.isRedactedPurgeDue(i.getArgument(0))).toList());
             when(lifecycleRepository.findDueFinalPurge(any(), anyInt())).thenAnswer(i -> lifecycles.values().stream()
                     .filter(l -> l.isFinalPurgeDue(i.getArgument(0))).toList());
+            // Task 0137: the purge reads pages; the port's defaults page over the two lists above.
+            when(lifecycleRepository.findDueRedactedPurgeAfter(any(), any(), anyInt())).thenCallRealMethod();
+            when(lifecycleRepository.findDueFinalPurgeAfter(any(), any(), anyInt())).thenCallRealMethod();
             IntegrationConnectionRepository connections = mock(IntegrationConnectionRepository.class);
             IntegrationConnection split = mock(IntegrationConnection.class);
             when(split.id()).thenReturn(splitDestination);

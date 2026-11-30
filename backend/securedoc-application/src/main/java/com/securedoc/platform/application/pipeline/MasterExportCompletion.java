@@ -17,7 +17,7 @@ import java.util.Objects;
 
 /**
  * What happens after the master export succeeded: derived routing, then the case is COMPLETED. Moved here unchanged
- * from {@code TriggerPackageProcessingService} (task 0027) so the inline path and the export job do the same thing.
+ * from {@code TriggerPackageProcessingService} (task 0027); since task 0121 only the EXPORT job runs it.
  */
 public final class MasterExportCompletion {
     private static final Logger log = LoggerFactory.getLogger(MasterExportCompletion.class);

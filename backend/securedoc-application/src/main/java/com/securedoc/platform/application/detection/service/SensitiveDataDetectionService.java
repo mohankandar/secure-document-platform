@@ -79,7 +79,7 @@ import java.util.UUID;
  * AI-first sensitive-content discovery and policy evaluation.
  *
  * <p>Every text-bearing document is independently analyzed by the semantic/AI port.
- * Deterministic recognizers run in parallel as supporting evidence and validation. The
+ * Deterministic recognizers run as well (one after the other) as supporting evidence and validation. The
  * two result sets are merged before confidence policy is applied; deterministic discovery
  * never gates whether AI gets a chance to find content.
  */

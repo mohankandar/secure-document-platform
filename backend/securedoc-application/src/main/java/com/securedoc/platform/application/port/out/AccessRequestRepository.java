@@ -23,10 +23,6 @@ public interface AccessRequestRepository {
 
     List<AccessRequest> findByTenantId(TenantId tenantId);
 
-    List<AccessRequest> findByVaultEntryIdAndTenantId(VaultEntryId vaultEntryId, TenantId tenantId);
-
     List<AccessRequest> findApprovedByArtifactIdAndRequesterAndTenantId(
             ArtifactId artifactId, ActorId requesterId, TenantId tenantId);
-
-    List<AccessRequest> findByStatusAndTenantId(AccessRequestStatus status, TenantId tenantId);
 }

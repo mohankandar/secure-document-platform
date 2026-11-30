@@ -152,7 +152,7 @@ test('toolbar: type, person, period and case search drive the server filters', a
   await page.getByRole('combobox', { name: 'Period' }).selectOption({ label: 'Any time' });
   await expect.poll(() => queries.at(-1)?.has('from')).toBe(false);
 
-  const search = page.getByPlaceholder('Loan number or case ID');
+  const search = page.getByPlaceholder('Case ID');
   await search.fill('LN204877');
   await search.press('Enter');
   await expect(page.getByRole('alert')).toContainText('does not record loan numbers yet');

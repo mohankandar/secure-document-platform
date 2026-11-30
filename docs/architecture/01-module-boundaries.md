@@ -11,7 +11,7 @@ securedoc-domain
 
 securedoc-application
   ├── Depends on: securedoc-domain
-  ├── May depend on: securedoc-ai, securedoc-agent, securedoc-redaction (contracts only)
+  ├── May depend on: securedoc-ai (contracts only)
   ├── No Spring dependencies
   ├── No JPA dependencies
   └── No IDP dependencies
@@ -34,18 +34,6 @@ securedoc-worker
 securedoc-ai
   ├── No dependencies on other securedoc modules
   └── Provides: Provider-neutral AI/LLM contracts
-
-securedoc-agent
-  ├── No dependencies on other securedoc modules
-  └── Provides: Bounded agent contracts
-
-securedoc-redaction
-  ├── No dependencies on other securedoc modules
-  └── Provides: Provider-neutral redaction contracts
-
-securedoc-test-support
-  ├── May depend on any module (test scope)
-  └── Provides: Shared test helpers, fixtures, builders
 ```
 
 ## What Does NOT Go in IDP

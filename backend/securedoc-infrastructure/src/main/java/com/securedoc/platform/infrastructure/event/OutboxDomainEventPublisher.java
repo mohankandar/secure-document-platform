@@ -34,7 +34,7 @@ import java.util.UUID;
 
 /**
  * Persists domain events to the outbox table for reliable delivery.
- * No external messaging (Kafka) yet — events stay in outbox for future relay.
+ * Nothing reads the outbox: no relay exists and the rows stay in the table (CLEANUP CL-032).
  * Payload contains only IDs and safe metadata, never raw document content.
  */
 @Component

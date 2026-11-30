@@ -474,7 +474,6 @@ class OptInPatternKindsDetectionTest {
         @Override public List<DocumentPackage> findByTenantId(TenantId tenant, int offset, int limit) {
             return List.of(fixture.pkg);
         }
-        @Override public long countByTenantId(TenantId tenant) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenant, String fingerprint) {
             return Optional.empty();
         }

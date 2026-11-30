@@ -20,7 +20,7 @@ public record PackageSummaryResponse(
         String stopReasonCode,
         /** Task 0038: the delivery destination's name once one is chosen; null before. */
         String destinationName,
-        /** Task 0073: URGENT, NORMAL or LOW. */
+        /** Task 0073: URGENT, NORMAL or LOW; BULK for a case from a Bulk source (task 0079). */
         String priority,
         /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
         Instant uploadedAt,

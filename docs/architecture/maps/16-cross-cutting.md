@@ -13,9 +13,9 @@ Abbreviations: `API` = `backend/securedoc-api/src/main/java/com/securedoc/platfo
 | X-1 | Full inventory of plain temp copies: decrypted copies of password PDFs, OCR page images and text, Tomcat upload parts and PDFBox scratch files too. No sweep at start. A comment says "No plain copy is ever written" | high | 15 (also 02, 03, 07) | Known from review. New facts |
 | X-2 | Scan Bridge keeps scanned PDFs as plain files in its work folder; ATTENTION_REQUIRED scans are never removed and can't be cancelled. (The problem folder is written only in simulator mode.) | medium | 02 | new |
 | X-3 | Polling stages PDFs in a fixed, shared folder (`<tmp>/lexavault-polling-staging`) | low | 02 | new |
-| X-4 | Retention purge takes the 100 oldest due cases, then skips some in memory. Skipped or failing cases stay at the front, so purging can stop for every entity | high | 07 | new |
-| X-5 | Empty-case expiry takes 100 CREATED cases, then filters "no documents" in memory. 100 old abandoned cases with files stop it for good, and their files never get a delete time | medium | 04 / 07 | new |
-| X-6 | Export "Waiting for you", the IT queue, its groups and "retry group" read only the first 500 jobs. Counts and retries silently leave out the rest | medium | 06 | known: 03 S10 (merged in REGISTER LV-024) |
+| X-4 | Retention purge takes the 100 oldest due cases, then skips some in memory. Skipped or failing cases stay at the front, so purging can stop for every entity | high | 07 | FIXED (0137) |
+| X-5 | Empty-case expiry takes 100 CREATED cases, then filters "no documents" in memory. 100 old abandoned cases with files stop it for good, and their files never get a delete time | medium | 04 / 07 | FIXED (0137; the abandoned case with files still gets no delete time) |
+| X-6 | Export "Waiting for you", the IT queue, its groups and "retry group" read only the first 500 jobs. Counts and retries silently leave out the rest | medium | 06 | known: 03 S10 (merged in REGISTER LV-024); FIXED (0137) |
 | X-7 | Recovery of SUBMITTED cases reads 100 unordered rows and filters live leases in memory | low | 03 | new |
 | X-8 | Intake cleanup and held-batch join retry the same first N rows; permanent failures block the rest | low | 02 | new (likely) |
 | X-9 | Final retention purge does not lock the case. A next batch arriving at the same time can have its new originals erased, and the lifecycle save overwrites the batch reset | medium | 07 / 04 | new (likely) |
@@ -33,13 +33,13 @@ Checked and already well covered (skipped): review queue 250 (05, SUSPECTS), hea
 
 ### X-1 Plain copies of customer content in the OS temp folder: full list (high, checked)
 Known from review, which said copies are never swept after a crash. New facts:
-- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:21-24`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:25`, `:37`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:111,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
+- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:21-24`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:25`, `:37`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:109,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
 - **Decrypted copies of password-protected PDFs.** `INF/intake/PdfBoxDecryptionAdapter.java:37-44` writes the encrypted input (`lexavault-decrypt-in-`) and a decrypted copy with all security removed (`lexavault-decrypt-out-`). The plaintext of a file the sender protected sits in temp until `Copy.close` (`:73-75`).
 - **OCR writes the page image and the recognised text.** `INF/ocr/TesseractOcrAdapter.java:48-52` (`page.png`) and the Tesseract `result.tsv` output. Deleted in `finally` (`:102`). On a timeout the process is force-killed (`:70`), and on Windows its files can still be locked when the delete runs.
 - **Uploads are written twice before storage.** Tomcat spools any part over 4 KB to its own temp folder (`backend/securedoc-api/src/main/resources/application.yml:53`, `file-size-threshold: 4KB`). Then `MultipartUploadContent.from` copies it again (`API/upload/MultipartUploadContent.java:37-40`). Scanner uploads: `RequestBodyUploadContent.java:32`.
 - **Leak on the normal path:** if the copy fails, `MultipartUploadContent.from` throws without deleting the temp file (`:42-43`). `RequestBodyUploadContent` does delete in the same case (`:48-53`).
 - **No sweep exists.** Searched for `lexavault-`, `securedoc-upload`, `securedoc-ocr`, `sweep.*Temp`: only `UnrecordedFileSweepAdapter`, and it covers storage, not temp. None of these copies is encrypted.
-- **OUT OF DATE comment:** `INF/storage/FileEncryption.java:23-24` says "No plain copy is ever written."
+- **OUT OF DATE comment:** `INF/storage/FileEncryption.java:23-24` says "No plain copy is ever written." **Fixed in 0143.**
 - Map 15 (`map 15-leftovers`) describes staging and delete-on-close but not the crash case, decryption, OCR or the double upload copy.
 
 ### X-2 Scan Bridge plain PDFs on the workstation (medium, checked)
@@ -60,13 +60,13 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-4 Retention purge can stop for every entity (high, checked)
 - `RetentionPurgeScheduler.java:48` (`API/lifecycle`) runs `limit 100` every 15 min.
 - The queries cover all entities, oldest first: `findDueRedacted ... order by redactedDeleteAt asc` and `findDueFinal ... order by updatedAt asc` (`INF/persistence/repository/SpringDataPackageLifecycleRepository.java:17,20`).
-- The loop then skips cases in memory: not terminal (`APP/lifecycle/service/PackageLifecycleService.java:300`, `:322`, `:500-507`), master export open (`:302`) or any export open (`:324`). It also catches failures (`:314-318`, `:361`).
+- The loop then skipped cases in memory: not terminal, master export open or any export open, and caught failures. **Fixed in 0137:** the status is in the SQL (`SpringDataPackageLifecycleRepository.java:23-61`), the sweep pages past rows skipped for an open export (`APP/lifecycle/service/PackageLifecycleService.java:445-495`), and a failing row backs off (`:470-480`).
 - A skipped or failed case is not changed, so it stays at the front. With 100 such cases (a paused destination, cases sent back to Review, a file that always fails to erase), nothing behind them is ever purged, in any entity. Nothing tells IT.
 - Map 07 #2 has the per-case skip, but not this blocking.
 
 ### X-5 Empty-case expiry: first 100, then filter (medium, checked)
 - `JpaPackageRepositoryAdapter.findEmptyCasesCreatedBefore` (`INF/persistence/adapter/JpaPackageRepositoryAdapter.java:93-99`) takes `PageRequest.of(0, limit)` CREATED cases, oldest first. Only then does it `.filter(pkg -> pkg.documentCount() == 0)`.
-- The caller limit is 100 (`API/lifecycle/EmptyCaseExpiryScheduler.java:32`). `EmptyCaseExpiryService.java:72-81` also skips API_SUBMISSION cases and entities whose cut-off comes later.
+- The caller limit is 100 (`API/lifecycle/EmptyCaseExpiryScheduler.java:32`). `EmptyCaseExpiryService.java:74-121` also skips API_SUBMISSION cases and entities whose cut-off comes later. **Fixed in 0137:** no documents and not API_SUBMISSION are in the SQL (`SpringDataDocumentPackageRepository.java:48-64`), and the run pages past cases not yet due.
 - 100 old CREATED cases that have files but were never submitted (an abandoned New case) stop all expiry for good.
 - Those abandoned cases also never get a delete time (times are set only at delivery or failure, 07 #1). Their originals stay for ever.
 - Map 04 F7 describes the flow, not the cap.
@@ -74,13 +74,13 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-6 Export attention lists stop at 500 (medium, checked)
 
 _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
-- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:100`) is used by `waitingForYou` (`:264`), `needsIt` and `needsItGroups` (`:282-287`), and `retryGroup` (`:403-405`). `retryGroup` filters destination and code in memory after the cap.
+- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:101`) was used by `waitingForYou`, `needsIt` and `needsItGroups`, and `retryGroup`, which filtered destination and code in memory after the cap. **Fixed in 0137:** totals and counts per code from SQL (`JdbcPipelineJobRepository.java:348-376`), each group lists at most 500 of its own jobs (`ExportJobService.java:262-282`, `:294-325`) and the screens say "Showing 500 of N"; `retryGroup` reads every job of the group (`:416-434`).
 - SQL: `ORDER BY updated_at, queue_seq LIMIT :limit` (`INF/pipeline/JdbcPipelineJobRepository.java:343-344`).
 - When a destination is down for a day, more than 500 jobs is likely. Group counts are then too low and "Retry group" retries only the part it saw. Nothing on screen says the list is cut.
 - Not in map 06.
 
 ### X-7 SUBMITTED recovery reads 100 unordered rows (low, checked)
-- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:124-125`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
+- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:119-120`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
 - The other two recovery queries filter in SQL (`INF/processing/JdbcPackageProcessingLeaseAdapter.java:126-149`).
 - On a busy node with more than 100 SUBMITTED cases, an orphan may not be seen until the queue drains.
 
@@ -90,7 +90,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - The ordering of `waiting()` was not read.
 
 ### X-9 Final purge races a next batch (medium, likely)
-- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:322`), then calls `erasure.eraseCaseFiles` for the whole case (`:524`), then `lifecycle.markFinalPurged` and `save` (`:334-335`). It takes no lock on the case and no transaction.
+- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:466`), then calls `erasure.eraseCaseFiles` for the whole case (`:601`), then `lifecycle.markFinalPurged` and `save` (`:388-389`). It takes no lock on the case and no transaction.
 - A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:194-205`).
 - If a batch joins between the check and the erase, the new originals are erased. The purge's save then writes back the old lifecycle with `purgedAt` set (the lifecycle adapter copies every field, `INF/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`), and the case is hidden from the dashboard.
 - By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:72-75`).
@@ -126,11 +126,11 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 `PdfPasswordPart` clears its arrays (`API/intake/external/PdfPasswordPart.java:50,55`), but `PdfBoxDecryptionAdapter.java:39` passes `new String(password)` to PDFBox. That copy stays in the heap until garbage collection. Map 02 (`map 02-intake`) says "cleared after use".
 
 ### X-15 Failure audit every sweep (low, likely)
-- The retention purge (`PackageLifecycleService.java:314`, `:361`), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
+- The retention purge (`PackageLifecycleService.java:370`, `:416`; since 0137 a failing row backs off 15 min doubling to 24 h, `:470-480`, so far fewer rows), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
 - Combined with X-4 and X-8, one stuck case adds about 96 audit rows a day to `audit_records`, which only grows (12).
 
 ### X-16 `dispatchFailures` map (low, checked)
 `API/processing/InProcessPackageProcessingDispatcher.java:49,202-209`: counts are per node, and an entry is removed only on success on this node (`:164`) or at the stop. An entry stays when the case's retry later succeeds on another node, so it grows slowly in a cluster. Also, the per-node count means a case retried across nodes can need more than `maxDispatchAttempts` failures before it stops.
 
 ## Files read for this review
-Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:718-729`, `studio/data.ts:245-260`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.
+Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:715-726`, `studio/data.ts:246-261`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.

@@ -1,12 +1,9 @@
 # LexaVault Full Build Script
 
-Place these files in the project root beside:
+> **Note (task 0143):** the current build guide is `docs/install/BUILD.md`. This page only describes what
+> `Build-LexaVault-All.ps1` does.
 
-```text
-backend\
-frontend\
-docker\
-```
+`Build-LexaVault-All.ps1` (and `build-all.cmd`) are in the repository root, beside `backend\`, `frontend\` and `docker\`.
 
 ## Normal full build
 
