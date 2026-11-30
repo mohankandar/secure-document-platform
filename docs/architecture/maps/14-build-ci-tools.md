@@ -40,7 +40,7 @@ This area is the machinery around the product, not the product itself.
 8. Scanner Bridge started/restarted in the wanted mode (`:367-391` → `Start-LexaVault-ScannerBridge.ps1`).
 9. Frontend `npm run dev` in a new window (`:394-418`).
 - Stop: `Stop-LexaVault-Local.ps1` kills bridge, frontend, backend process trees from `.run/*.pid` (`:33-36`); `-IncludeInfrastructure` stops Postgres/Ollama only if this script started them (`:38-52`).
-- Owner's real entry point is `C:\dev\lexavault\Update-And-Start.ps1`, **outside the repository** (stop, `git pull` of the integration branch, `Build-LexaVault-All.ps1 -SkipTests`, start, open browser; uses `scripts/lib/LexaVault-JavaLanguageServer.ps1`). Evidence: `docs/work/0106-task.md:20`, `docs/work/0120-report.md:9`, `test-tools/owner-run/README.md:75-81`.
+- Owner's real entry point is `C:\dev\lexavault\Update-And-Start.ps1`, **outside the repository** (stop, `git pull` of the integration branch, `Build-LexaVault-All.ps1 -SkipTests`, start, open browser; uses `scripts/lib/LexaVault-JavaLanguageServer.ps1`). Evidence: `docs/work/0106-task.md:20`, `docs/work/0120-report.md:9`, `test-tools/owner-run/README.md:93-99`.
 
 ### Flow 3: CI on a pull request (`.github/workflows/ci.yml`)
 1. Triggers: PR to `feature/lexavault-r1b-tenant-identity` or `main`; push to `main`; manual (`:4-13`, Tasks 0123, 0126). `next` gets no run (`:12`).
@@ -121,7 +121,7 @@ This area has no product screens or endpoints. Its "jobs" are workflow jobs and 
 | `Build-LexaVault-All.sh` | root | full build (bash) | CI `build-script` job | IN USE |
 | `Start-LexaVault-Local.ps1` / `start-local.cmd` | root | local start (Flow 2) | owner (`CLAUDE.md:86`), `Update-And-Start.ps1` | IN USE |
 | `Stop-LexaVault-Local.ps1` / `stop-local.cmd` | root | stop apps | owner (`CLAUDE.md:87`), `owner-run` README | IN USE |
-| `restart-ui.cmd` | root | kill port 5173, `npm run dev` | owner (`CLAUDE.md:88`), `owner-run.mjs:661` | IN USE |
+| `restart-ui.cmd` | root | kill port 5173, `npm run dev` | owner (`CLAUDE.md:88`), `owner-run.mjs:816` | IN USE |
 | `Start-LexaVault-ScannerBridge.ps1` / `.cmd` | root | start bridge jar | `Start-LexaVault-Local.ps1:391`, `Start-LexaVault-OIDC.ps1:374` | IN USE |
 | `Stop-LexaVault-ScannerBridge.ps1` / `.cmd` | root | stop bridge | `Start-LexaVault-Local.ps1:378`, OIDC start; `stop-scanner-bridge.cmd` named by nothing | IN USE (.cmd NOT CALLED) |
 | `Start-LexaVault-OIDC.ps1` | root | local start in OIDC mode with a dev Keycloak + Vault | README, `docs/install/KEY_SERVICE.md`, `install/demo/README.md` | OUT OF DATE (see suspects) |
@@ -161,7 +161,7 @@ Test tools (`test-tools/**`), all started by hand, each with its own throwaway c
 
 | Tool | Task | What it proves | Container / ports | Label |
 |---|---|---|---|---|
-| `owner-run/owner-run.mjs` (+ `Run-OwnerRound.cmd`, `expected.json`, `PdfPages.java`, `results/*.md`) | 0106, 0107 | owner's scorecard round: drops `C:\dev\lexavault\test-pdfs` into watched folder, scores leaks / extra redaction / automatic rate before and after review; `--review/--after/--stop/--typo/--new-numbers` | `lexavault-0106-pg` 55406, app 18106 (or 8080 with `--review`) | IN USE (owner) |
+| `owner-run/owner-run.mjs` (+ `Run-OwnerRound.cmd`, `expected.json`, `PdfPages.java`, `results/*.md`) | 0106, 0107, 0133 | owner's scorecard round: drops `C:devlexavault	est-pdfs` into watched folder, scores leaks / extra redaction / automatic rate before and after review; `--review/--after/--stop/--typo/--new-numbers`. **0133:** `--set real-v3` drops the 24 contract folders of `test-pdfswatched-drops-real-v3` and scores them against `watched-drops-real-v3-expected.json` (sets `owner-run.mjs:43-52`, expected answers `realExpected` `:116`), switches bank routing, bank account and driver's license numbers on for the round's entity through the policy API (owner 2026-11-30, `switchKindsOn` `:689`), and adds Cases to Review (target at most 2 of 24), Controls flagged, In Review with nothing in the queue, and Consistency per document type (`controlsAndConsistency` `:492`); `--rewrite <run folder>` writes a round's scorecards again from its saved JSON (`:860`) | `lexavault-0106-pg` 55406, app 18106 (or 8080 with `--review`); one round at a time per machine | IN USE (owner; A and C for round 5) |
 | `intake-paths/intake-paths.mjs` (+ `.cmd`) | 0077 | every intake path (upload, watched folder with/without manifest, polling, bridge simulator, API with/without password), refusals and LV codes, no value/password stored | `lexavault-0077-pg` 55477, 18077 | IN USE (owner) |
 | `install-proof/install-proof.mjs` | 0114 | Flow 4 | runner's own Postgres, 18114 etc. | IN USE (CI install-proof) |
 | `web-scan/web-scan.mjs` | 0051 | ZAP baseline + API scan | CI service DB, 18051 | IN USE (CI) |
@@ -263,7 +263,7 @@ Each needs the owner's yes (CLAUDE.md "Ask before deleting files").
 5. **CI does four full backend builds per run** (`backend` verify, `build-script`, `security-scans`, `web-scan`), each with its own dependency download; the frontend `npm ci` runs five times. Not a defect; cost/time.
 6. **Data dictionary checked twice in CI** (`DataDictionaryPostgresTest` in `mvn verify` and `ci.yml:73-86`). Documented as deliberate (`ci.yml:74`). DUPLICATE.
 7. **Export E2E, install-proof-style checks and every test tool except web-scan/install-proof are not in CI** (`docs/install/ci.md:22-23`). A regression in watched-folder intake, retention purge or export retries is caught only when someone runs them by hand. Gap.
-8. **Most node test tools need Windows PowerShell** (`intake-paths.mjs:711`, `owner-run.mjs:173`, `owner-files.mjs:170`, `load-run.mjs:118`, `restore-rehearsal.mjs:160` call `LexaVaultTools.ps1`), so they cannot run in the Linux CI as is. Gap.
+8. **Most node test tools need Windows PowerShell** (`intake-paths.mjs:711`, `owner-run.mjs:224`, `owner-files.mjs:170`, `load-run.mjs:118`, `restore-rehearsal.mjs:160` call `LexaVaultTools.ps1`), so they cannot run in the Linux CI as is. Gap.
 9. **`tools/vision-benchmark` probably no longer builds.** Its pom imports Spring Boot 3.3.2 and Jackson 2.18.9 BOMs (`tools/vision-benchmark/pom.xml:28-43`) and has no platform-core repository/BOM, while the product modules it depends on are Spring Boot 4.2 / Jackson 3 / platform-core 1.3.0. Default vision models include `qwen2.5vl:7b` and `minicpm-v:8b` (`Run-VisionBenchmark.ps1:21`). Not built in CI. Unsure (not compiled; read-only rule).
 10. **`Update-LexaVault-DataDictionary.sh:25-29`** waits 60 s for the container and then carries on even if it never became ready (the PowerShell twin throws, `.ps1:47`); the following schema step then fails with a less clear message. Minor.
 11. **`Initialize-LexaVault-LocalDatabase.sh`** has no development-build check (unlike `LexaVaultTools.ps1:127-131`); it relies on setup refusing a production jar. Minor.
