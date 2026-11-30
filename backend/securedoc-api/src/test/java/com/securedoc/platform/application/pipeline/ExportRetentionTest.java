@@ -220,7 +220,7 @@ class ExportRetentionTest {
         assertEquals(24, cleared.master().hours());
         assertEquals(24, cleared.splitDestinations().get(0).hours());
 
-        for (Integer bad : List.of(0, 73)) {
+        for (Integer bad : List.of(0, 169)) { // task 0141 (owner Q17): up to 7 days
             ValidationException e = assertThrows(ValidationException.class, () -> w.retention.update(w.tenant,
                     ActorId.generate(), CorrelationId.generate(), bad, Map.of()));
             assertEquals(LvErrorCode.CFG_001, e.lvCode());

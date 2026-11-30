@@ -60,7 +60,7 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-4 Retention purge can stop for every entity (high, checked)
 - `RetentionPurgeScheduler.java:48` (`API/lifecycle`) runs `limit 100` every 15 min.
 - The queries cover all entities, oldest first: `findDueRedacted ... order by redactedDeleteAt asc` and `findDueFinal ... order by updatedAt asc` (`INF/persistence/repository/SpringDataPackageLifecycleRepository.java:17,20`).
-- The loop then skipped cases in memory: not terminal, master export open or any export open, and caught failures. **Fixed in 0137:** the status is in the SQL (`SpringDataPackageLifecycleRepository.java:23-61`), the sweep pages past rows skipped for an open export (`APP/lifecycle/service/PackageLifecycleService.java:445-495`), and a failing row backs off (`:470-480`).
+- The loop then skipped cases in memory: not terminal, master export open or any export open, and caught failures. **Fixed in 0137:** the status is in the SQL (`SpringDataPackageLifecycleRepository.java:23-61`), the sweep pages past rows skipped for an open export (`APP/lifecycle/service/PackageLifecycleService.java:440-490`), and a failing row backs off (`:465-475`).
 - A skipped or failed case is not changed, so it stays at the front. With 100 such cases (a paused destination, cases sent back to Review, a file that always fails to erase), nothing behind them is ever purged, in any entity. Nothing tells IT.
 - Map 07 #2 has the per-case skip, but not this blocking.
 
@@ -90,14 +90,14 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - The ordering of `waiting()` was not read.
 
 ### X-9 Final purge races a next batch (medium, likely)
-- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:466`), then calls `erasure.eraseCaseFiles` for the whole case (`:601`), then `lifecycle.markFinalPurged` and `save` (`:388-389`). It takes no lock on the case and no transaction.
-- A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:194-205`).
+- Steps: the purge checks the case is terminal (`PackageLifecycleService.java:461`), then calls `erasure.eraseCaseFiles` for the whole case (`:546`), then `lifecycle.markFinalPurged` and `save` (`:383-384`). It takes no lock on the case and no transaction.
+- A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:152-163`).
 - If a batch joins between the check and the erase, the new originals are erased. The purge's save then writes back the old lifecycle with `purgedAt` set (the lifecycle adapter copies every field, `INF/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`), and the case is hidden from the dashboard.
 - By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:72-75`).
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1353-1365`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1351-1363`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
 - So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:102`) protects it only against other request paths.
@@ -126,7 +126,7 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 `PdfPasswordPart` clears its arrays (`API/intake/external/PdfPasswordPart.java:50,55`), but `PdfBoxDecryptionAdapter.java:39` passes `new String(password)` to PDFBox. That copy stays in the heap until garbage collection. Map 02 (`map 02-intake`) says "cleared after use".
 
 ### X-15 Failure audit every sweep (low, likely)
-- The retention purge (`PackageLifecycleService.java:370`, `:416`; since 0137 a failing row backs off 15 min doubling to 24 h, `:470-480`, so far fewer rows), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
+- The retention purge (`PackageLifecycleService.java:365`, `:411`; since 0137 a failing row backs off 15 min doubling to 24 h, `:465-475`, so far fewer rows), intake cleanup (`ExternalIntakeMaintenanceService.java:183-188`) and held join (`:137-142`) write a `recordFailure` row on each try.
 - Combined with X-4 and X-8, one stuck case adds about 96 audit rows a day to `audit_records`, which only grows (12).
 
 ### X-16 `dispatchFailures` map (low, checked)

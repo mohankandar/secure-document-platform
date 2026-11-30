@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PackageProcessingRecoveryServiceTest {
 
     @Test
-    void exhaustedThirdAttemptMovesProcessingPackageToTechnicalAttentionAndSchedulesRetention() {
+    void exhaustedThirdAttemptMovesProcessingPackageToTechnicalAttentionWithNoDeletionTime() {
         TenantId tenantId = TenantId.generate();
         ActorId actorId = ActorId.generate();
         DocumentPackage pkg = DocumentPackage.create(
@@ -69,17 +69,16 @@ class PackageProcessingRecoveryServiceTest {
 
         assertTrue(exhausted);
         assertEquals(PackageStatus.FAILED, pkg.status());
-        PackageLifecycle lifecycle = lifecycles.value.orElseThrow();
-        Instant holdUntil = lifecycle.technicalHoldUntil().orElseThrow();
-        assertFalse(holdUntil.isBefore(before.plus(Duration.ofHours(167))));
-        assertFalse(holdUntil.isAfter(after.plus(Duration.ofHours(169))));
+        // Task 0141 (owner Q2): the stopped case gets no deletion time; it waits for IT.
+        assertTrue(lifecycles.value.flatMap(PackageLifecycle::technicalHoldUntil).isEmpty());
+        assertFalse(before.isAfter(after));
 
         ProcessingIncident incident = incidents.latest.orElseThrow();
         assertEquals("PROCESSING_RECOVERY_EXHAUSTED", incident.reasonCode());
         assertEquals(ProcessingIncidentStatus.OPEN, incident.status());
         assertEquals(3, incident.attempts());
         assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.PACKAGE_PROCESSING_RECOVERY_EXHAUSTED));
-        assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.RETENTION_SCHEDULED));
+        assertTrue(audits.stream().noneMatch(a -> a.action() == AuditAction.RETENTION_SCHEDULED), "task 0141: nothing scheduled");
     }
 
     @Test
@@ -138,7 +137,7 @@ class PackageProcessingRecoveryServiceTest {
         assertEquals(1, failed.size());
         assertEquals("Package processing stopped: code=LV-PRC-008, detail=PROCESSING_DISPATCH_EXHAUSTED, dependency=PROCESSING, retryable=false, attempts=3",
                 failed.get(0).detail());
-        assertTrue(f.lifecycles.value.flatMap(PackageLifecycle::technicalHoldUntil).isPresent());
+        assertTrue(f.lifecycles.value.flatMap(PackageLifecycle::technicalHoldUntil).isEmpty(), "task 0141: no deletion time");
         String everything = f.audits.toString() + incident;
         assertFalse(everything.contains("Jane Doe"), "No exception message may reach the incident or audit");
         assertFalse(everything.contains("123-45-6789"));

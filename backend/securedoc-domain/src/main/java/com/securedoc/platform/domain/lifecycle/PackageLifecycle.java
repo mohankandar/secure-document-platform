@@ -97,32 +97,16 @@ public final class PackageLifecycle {
     }
 
     /**
-     * Starts the safety hold for a case whose current batch was not delivered: one that never completed a successful
-     * export, or (task 0115, 7-day rule) a delivered case whose next batch failed. The files go when the hold ends.
-     */
-    public boolean ensureNeverExportedTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
-        Objects.requireNonNull(now);
-        Objects.requireNonNull(policy);
-        if (currentBatchDelivered() || purgedAt != null || technicalHoldUntil != null) {
-            return false;
-        }
-        technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
-        updatedAt = now;
-        return true;
-    }
-
-    /**
-     * Task 0115 (owner 2026-11-28): a case waiting to deliver after a failure (its export keeps failing) is deleted 7 days
-     * after that failure. The hold is set to {@code failedAt} plus the keep period, and never moved later.
+     * Task 0141 (owner Q2): a case that was not delivered has no deletion time of its own; it waits for the IT Admin. Only
+     * a case a person closed without delivering (rejected, or closed by Support) is deleted, a fixed 7 days later
+     * ({@link TenantLifecyclePolicy#MAX_KEEP_HOURS}). Never later than a deletion time already set.
      *
-     * @return true when the hold changed
+     * @return true when the deletion time changed
      */
-    public boolean holdFromFailure(Instant failedAt, TenantLifecyclePolicy policy, Instant now) {
-        Objects.requireNonNull(failedAt);
-        Objects.requireNonNull(policy);
+    public boolean deleteAfterClosing(Instant now) {
         Objects.requireNonNull(now);
         if (currentBatchDelivered() || purgedAt != null) return false;
-        Instant until = failedAt.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
+        Instant until = now.plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS);
         if (technicalHoldUntil != null && !technicalHoldUntil.isAfter(until)) return false;
         technicalHoldUntil = until;
         updatedAt = now;
@@ -132,32 +116,6 @@ public final class PackageLifecycle {
     /** Task 0115: the files of the case's current batch were delivered (its keep period after delivery is running). */
     public boolean currentBatchDelivered() {
         return successfulExportCycles > 0 && originalDeleteAt != null;
-    }
-
-    /**
-     * Task 0115 (owner 2026-11-28): a stopped case's files are deleted 7 days after the failure, with no exception, so a
-     * hold is never extended. Kept so that a caller gets a clear refusal.
-     */
-    public void extendTechnicalHold(Instant now, Instant requestedUntil) {
-        throw new IllegalStateException("Files are kept at most 7 days after the failure; the hold can't be extended");
-    }
-
-    /**
-     * A fresh technical-attention window from now (Support resolved the problem, or released it). Task 0115: never later
-     * than the hold already running, so the files still go at most 7 days after the failure.
-     */
-    public void restartTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
-        Objects.requireNonNull(now);
-        Objects.requireNonNull(policy);
-        if (currentBatchDelivered()) {
-            throw new IllegalStateException("Technical hold applies only before the current batch is delivered");
-        }
-        if (purgedAt != null) {
-            throw new IllegalStateException("Package lifecycle has already been purged");
-        }
-        Instant fresh = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
-        technicalHoldUntil = technicalHoldUntil != null && technicalHoldUntil.isBefore(fresh) ? technicalHoldUntil : fresh;
-        updatedAt = now;
     }
 
     public void grantFinalApproval(Instant now) {

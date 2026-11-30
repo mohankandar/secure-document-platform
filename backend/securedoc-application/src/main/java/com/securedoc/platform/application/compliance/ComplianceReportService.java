@@ -287,7 +287,8 @@ public final class ComplianceReportService {
                 retentionSettings(new LabelValue("Originals kept for",
                                 lifecycleAtEnd.originalRetentionHours() + " hours after delivery"),
                         new LabelValue("Redacted copies kept for", PolicyHistory.hoursWords(lifecycleAtEnd.redactedCacheHours())),
-                        new LabelValue("Stopped cases kept for", PolicyHistory.hoursWords(lifecycleAtEnd.neverExportedHoldHours())),
+                        // Task 0141 (owner Q2): no keep time for cases not delivered; they wait for IT.
+                        new LabelValue("Cases not delivered", "Kept until IT acts; never deleted automatically"),
                         new LabelValue("Supervisor approval before delivery",
                                 PolicyHistory.requiredWords(lifecycleAtEnd.finalApprovalRequired()))),
                 lifecycleChangeRows,

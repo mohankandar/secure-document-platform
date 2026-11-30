@@ -242,8 +242,8 @@ test('IT Administrator: one problem page with Retry and Close; every code under 
 
   const doCard = page.getByRole('region', { name: 'What you can do' });
   await expect(doCard).toContainText('can also finish it with “Continue manually”');
-  // Task 0115: files are kept at most 7 days after the failure; nothing keeps them longer.
-  await expect(doCard).toContainText('Files are kept at most 7 days after the failure');
+  // Task 0141 (owner Q2): files are kept until IT fixes or closes the problem; then 7 days.
+  await expect(doCard).toContainText('The files are kept until the problem is fixed or closed'); // task 0141
   await expect(doCard.getByRole('button', { name: /more days|keeping it longer/ })).toHaveCount(0);
 
   await doCard.getByRole('button', { name: 'Retry processing' }).click();

@@ -407,7 +407,7 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | TECHNICAL_EXCEPTION_VIEW | `GET /api/v1/support/status` | SupportStatusController.status :53 |
 | TECHNICAL_EXCEPTION_VIEW | `GET /api/v1/technical-exceptions/{packageId}` | TechnicalExceptionController.detail :48 |
 | TECHNICAL_EXCEPTION_VIEW | `POST /api/v1/support/incidents/{incidentId}/actions` | SupportIncidentController.action :91 |
-| TECHNICAL_HOLD_MANAGE | `POST /api/v1/packages/{packageId}/technical-hold` | PackageLifecycleController.extendTechnicalHold :91 |
+| TECHNICAL_HOLD_MANAGE | `POST /api/v1/packages/{packageId}/technical-hold` | PackageLifecycleController.extendTechnicalHold :91 (always refused LV-CFG-011 since task 0115; since 0141 there is no deletion time to extend) |
 | TECHNICAL_RETRY | `POST /api/v1/derived-deliveries/{deliveryId}/technical-retry` | DerivedDeliveryController.retry :29 |
 | TECHNICAL_RETRY | `POST /api/v1/support/export-destinations/{destinationId}/check` | ExportJobController.checkNow :147 |
 | TECHNICAL_RETRY | `POST /api/v1/support/export-destinations/{destinationId}/working` | ExportJobController.setWorking :129 |
@@ -469,6 +469,6 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/case-page-settings` | CasePageSettingsController.save :53 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/export-retention` | ExportRetentionController.update :44 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/lifecycle-policy` | BusinessAdminController.updateLifecyclePolicy :140 |
-| TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/reporting-configuration` | BusinessAdminController.updateReportingConfiguration :152 |
+| TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/reporting-configuration` | BusinessAdminController.updateReportingConfiguration :155 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/sensitive-data-policy` | BusinessAdminController.updateSensitiveDataPolicy :107 |
 | TENANT_POLICY_MANAGE,TENANT_IDENTIFIER_MANAGE | `GET /api/v1/business-admin/configuration` | BusinessAdminController.getConfiguration :56 |

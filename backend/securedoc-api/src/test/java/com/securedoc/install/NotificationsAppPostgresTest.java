@@ -556,8 +556,9 @@ class NotificationsAppPostgresTest {
             lasted();
             notices.check();
         }
-        mails(others, 1, "Cases waiting for IT");
-        for (String name : List.of("Cases waiting for IT", "Destinations can not be reached", "storage not usable")) {
+        // Task 0141 (owner Q12): the export waiting for IT is one problem, told at once.
+        mails(others, 1, "Cases stuck on a problem");
+        for (String name : List.of("Cases stuck on a problem", "Destinations can not be reached", "storage not usable")) {
             List<FakeMailServer.Mail> of = mails(others, 1, name);
             assertFalse(of.isEmpty(), name);
             // The storage is the installation's, so both entities stopped; the others are entity A's only.
@@ -654,6 +655,99 @@ class NotificationsAppPostgresTest {
         assertEquals(200, it(A, "PUT", "/events/processing.over-target", "{\"enabled\":true,\"frequency\":\"ONCE_A_DAY\",\"dailyAt\":\"06:30\"}").statusCode());
         assertTrue(it(A, "GET", "", null).body().contains("\"dailyAt\":\"06:30\""));
         assertTrue(it(A, "GET", "", null).body().contains("\"alertAfterMinutes\":15,\"repeatMinutes\":240,\"alertAfterMax\":60"), "the agreed defaults");
+    }
+
+    /**
+     * Task 0141 (owner Q12): stuck cases are told per problem (an export to one destination failing with one code, or one
+     * kind of processing failure), with the number of cases waiting, plus one summary of all of them. Nothing is told
+     * while nothing is stuck, and nothing says "Recovered". A case a person closed is not stuck.
+     */
+    @Test
+    @Order(9)
+    void stuckCasesAreToldPerProblemWithOneSummaryAndNoRecovered() throws Exception {
+        UUID entity = b;
+        UUID submitter = UUID.randomUUID();
+        assertEquals(List.of(), stuckOf(entity), "nothing stuck: nothing to tell");
+
+        UUID destination = UUID.randomUUID();
+        UUID one = waitingCase(entity, submitter);
+        UUID two = waitingCase(entity, submitter);
+        UUID three = waitingCase(entity, submitter);
+        for (Object[] j : new Object[][] {{one, "LV-DLV-005"}, {one, "LV-DLV-005"}, {two, "LV-DLV-005"}, {three, "LV-DLV-007"}}) {
+            jdbc.update("insert into pipeline_jobs (id, tenant_id, stage, package_id, export_cycle, priority, status, attempts,"
+                    + " next_attempt_at, claim_token, destination_id, item_id, last_lv_code, first_failed_at, created_at, updated_at)"
+                    + " values (?, ?, 'EXPORT', ?, 1, 'NORMAL', 'NEEDS_IT', 1, now(), 0, ?, ?, ?, now() - interval '3 days', now(), now())",
+                    UUID.randomUUID(), entity, j[0], destination, UUID.randomUUID(), j[1]);
+        }
+        UUID failed = waitingCase(entity, submitter);
+        UUID closed = waitingCase(entity, submitter);
+        jdbc.update("update document_packages set status = 'FAILED' where id in (?, ?)", failed, closed);
+        for (UUID c : List.of(failed, closed)) {
+            jdbc.update("insert into processing_incidents (id, tenant_id, package_id, stage, component, failure_category, reason_code, retryable,"
+                    + " attempt_count, correlation_id, status, first_observed_at, last_observed_at, safe_summary) values (?, ?, ?, 'DETECTION', 'AI',"
+                    + " 'X', 'PROCESSING_RECOVERY_EXHAUSTED', false, 3, ?, 'OPEN', now() - interval '1 day', now(), 'x')",
+                    UUID.randomUUID(), entity, c, UUID.randomUUID());
+        }
+        // Closed by Support: its deletion time runs; not stuck any more.
+        jdbc.update("insert into package_lifecycles (package_id, tenant_id, successful_export_cycles, technical_hold_until,"
+                + " final_approval_granted, updated_at, version) values (?, ?, 0, now() + interval '7 days', false, now(), 0)", closed, entity);
+
+        List<NotificationEvent> stuck = stuckOf(entity);
+        Map<String, Long> problems = new java.util.TreeMap<>();
+        stuck.stream().filter(e -> e.type().value().equals("stuck.problem"))
+                .forEach(e -> problems.put(e.identifier().value(), e.counts().get("cases")));
+        assertEquals(Map.of("export:" + destination + ":LV-DLV-005", 2L, "export:" + destination + ":LV-DLV-007", 1L,
+                "processing:DETECTION:PROCESSING_RECOVERY_EXHAUSTED", 1L), problems, "one per problem, cases counted once each");
+        NotificationEvent summary = stuck.stream().filter(e -> e.type().value().equals("stuck.cases")).findFirst().orElseThrow();
+        assertEquals(4L, summary.counts().get("cases"), "four cases, each once");
+        assertEquals(3L, summary.counts().get("problems"));
+        assertTrue(summary.times().get("oldest").isBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(2))), "the oldest");
+        assertEquals(1, stuck.stream().filter(e -> e.type().value().equals("stuck.cases")).count(), "one summary");
+
+        // The mails: each problem at once; the summary after an hour; counts and a link only.
+        OperationalNotices notices = app.getBean(OperationalNotices.class);
+        int before = smtp.mails().size();
+        notices.check();
+        // Entity A's own stuck cases (failed in the running app above) are told to A's IT Admin; here only B's count.
+        mails(before, 3, "Cases stuck on a problem");
+        Thread.sleep(2000);
+        List<FakeMailServer.Mail> told = mails(before, 3, "Cases stuck on a problem").stream()
+                .filter(m -> m.to().equals(List.of("it@b.example"))).toList();
+        assertEquals(3, told.size());
+        for (FakeMailServer.Mail m : told) {
+            assertEquals(List.of("it@b.example"), m.to());
+            assertFalse(m.text().contains("Jane"), "never content");
+        }
+        assertEquals(0, mails(before, 0, "Stuck cases").stream().filter(m -> !m.text().contains("on a problem")
+                && m.to().equals(List.of("it@b.example"))).count(), "the summary waits an hour");
+        jdbc.update("update notif_condition set since = since - interval '61 minutes' where event_type = 'stuck.cases'");
+        notices.check();
+        mails(before, 1, "Stuck cases", "Cases stuck");
+        Thread.sleep(2000);
+        assertEquals(1, mails(before, 1, "Stuck cases", "Cases stuck").stream().filter(m -> !m.text().contains("on a problem")
+                && m.to().equals(List.of("it@b.example"))).count(), "one summary");
+
+        // All of it fixed: the conditions end without a Recovered message.
+        jdbc.update("delete from pipeline_jobs where tenant_id = ? and destination_id = ?", entity, destination);
+        jdbc.update("update processing_incidents set status = 'RESOLVED', resolved_at = now() where package_id in (?, ?)", failed, closed);
+        int fixed = smtp.mails().size();
+        notices.check();
+        Thread.sleep(2500);
+        assertEquals(0, mails(fixed, 0, "ecovered").stream().filter(m -> m.to().equals(List.of("it@b.example"))).count(),
+                "no Recovered for stuck cases");
+        assertEquals(0, jdbc.queryForObject("select count(*) from notif_condition where tenant_id = ? and event_type like 'stuck.%'",
+                Integer.class, entity.toString()));
+        assertEquals(List.of(), stuckOf(entity));
+        jdbc.update("delete from processing_incidents where package_id in (?, ?)", failed, closed);
+        jdbc.update("delete from package_lifecycles where package_id = ?", closed);
+        jdbc.update("delete from document_packages where id in (?, ?, ?, ?, ?)", one, two, three, failed, closed);
+    }
+
+    private static List<NotificationEvent> stuckOf(UUID entity) {
+        var beans = new StaticListableBeanFactory(Map.of());
+        return new StoredNotices(jdbc, app.getBean(NotificationSettings.class), beans.getBeanProvider(DependencyStatus.class),
+                beans.getBeanProvider(IntakeGate.class), app.getBean(PlatformTransactionManager.class), "this-server")
+                .goingOn(TenantId.of(entity)).stream().filter(e -> e.type().value().startsWith("stuck.")).toList();
     }
 
     @Test

@@ -23,7 +23,8 @@ public record TenantLifecyclePolicy(
     public static final int DEFAULT_NEVER_EXPORTED_HOLD_HOURS = 7 * 24;
     /** Task 0115 (owner rule 2026-11-27): no file is kept longer than 7 days, delivered or not, hosted or not. */
     public static final int MAX_KEEP_HOURS = 7 * 24;
-    public static final int MAX_REDACTED_CACHE_HOURS = 72;
+    /** Task 0141 (owner Q17): after export both copies follow the Business Admin's keep time, at most 7 days for either. */
+    public static final int MAX_REDACTED_CACHE_HOURS = MAX_KEEP_HOURS;
     public static final int MAX_NEVER_EXPORTED_HOLD_HOURS = MAX_KEEP_HOURS;
     public static final int MAX_SUCCESSFUL_EXPORT_CYCLES = 3;
 

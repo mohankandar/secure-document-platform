@@ -68,12 +68,7 @@ public class StoredNotices {
                 + " where p.tenant_id = ? and p.status in ('SUBMITTED', 'PROCESSING') and f.first_delivered_at is null"
                 + " and f.received_at < now() - coalesce(s.delivery_target_minutes, 240) * interval '1 minute'", entity.value());
 
-        // Task 0115 (owner 2026-11-28): a case not delivered after a failure is deleted at the end of its keep period
-        // (at most 7 days after the failure). IT is told when one has waited a day, and again 24 hours before deletion.
-        count(out, entity, LexaVaultEvents.UNDELIVERED_A_DAY, "/support/incidents",
-                com.securedoc.platform.infrastructure.pipeline.JdbcUndeliveredExports.A_DAY_SQL, entity.value());
-        count(out, entity, LexaVaultEvents.UNDELIVERED_DELETION_SOON, "/support/incidents",
-                com.securedoc.platform.infrastructure.pipeline.JdbcUndeliveredExports.DELETION_SOON_SQL, entity.value());
+        out.addAll(stuck(entity));
 
         long failures = settings.threshold(EntityNotifications.tenant(entity), EntityNotifications.entity(entity),
                 LexaVaultEvents.REPEATED_FAILURES, LexaVaultEvents.FAILURES_IN_AN_HOUR);
@@ -96,6 +91,79 @@ public class StoredNotices {
 
         out.addAll(ownChecks(entity));
         return out;
+    }
+
+    /**
+     * Task 0141 (owner Q2, Q12): cases that can't be delivered until IT acts. A case not delivered is never deleted
+     * automatically, so IT hears of it: one alert per problem with the number of cases waiting, and one summary of all of
+     * them (how many, how many problems, the oldest). A problem is an export to one destination that failed with one code
+     * (its jobs wait for IT), or one kind of processing failure (stage and reason) of failed cases not yet closed.
+     */
+    List<NotificationEvent> stuck(TenantId entity) {
+        List<NotificationEvent> out = new ArrayList<>();
+        long cases = 0;
+        java.time.Instant oldest = null;
+        for (var row : jdbc.queryForList(STUCK_EXPORTS_SQL, entity.value())) {
+            Object destination = row.get("destination_id");
+            String id = "export:" + (destination == null ? "none" : destination) + ":" + row.get("last_lv_code");
+            out.add(event(entity, LexaVaultEvents.STUCK_PROBLEM, "/support/export").identifier(problem(id))
+                    .count("cases", ((Number) row.get("cases")).longValue()).build());
+            oldest = earlier(oldest, row.get("since"));
+        }
+        for (var row : jdbc.queryForList(STUCK_PROCESSING_SQL, entity.value())) {
+            String id = "processing:" + row.get("stage") + ":" + row.get("reason_code");
+            out.add(event(entity, LexaVaultEvents.STUCK_PROBLEM, "/support/incidents").identifier(problem(id))
+                    .count("cases", ((Number) row.get("cases")).longValue()).build());
+            oldest = earlier(oldest, row.get("since"));
+        }
+        if (!out.isEmpty()) {
+            cases = number(STUCK_CASES_SQL, entity.value(), entity.value());
+            var summary = event(entity, LexaVaultEvents.STUCK_CASES, "/support/incidents").count("cases", cases)
+                    .count("problems", out.size());
+            if (oldest != null) summary.time("oldest", oldest);
+            out.add(summary.build());
+        }
+        return out;
+    }
+
+    /** Export jobs waiting for IT, per destination and code: the cases and since when. */
+    static final String STUCK_EXPORTS_SQL = "select destination_id, last_lv_code, count(distinct package_id) as cases,"
+            + " min(coalesce(first_failed_at, updated_at)) as since from pipeline_jobs where tenant_id = ?"
+            + " and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
+            + " group by destination_id, last_lv_code";
+    /** Failed cases not delivered, not closed and not deleted, per stage and reason of their open incident. */
+    static final String STUCK_PROCESSING_SQL = "select i.stage, i.reason_code, count(distinct i.package_id) as cases,"
+            + " min(i.first_observed_at) as since from processing_incidents i"
+            + " join document_packages p on p.id = i.package_id and p.tenant_id = i.tenant_id"
+            + " left join package_lifecycles l on l.package_id = p.id"
+            + " where i.tenant_id = ? and i.status not in ('RESOLVED', 'AUTO_CLOSED') and p.status = 'FAILED'"
+            + " and l.technical_hold_until is null and l.purged_at is null"
+            + " group by i.stage, i.reason_code";
+    /** The stuck cases, each once (a case may wait on an export and on a processing failure). */
+    static final String STUCK_CASES_SQL = "select count(*) from (select package_id from pipeline_jobs where tenant_id = ?"
+            + " and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
+            + " union select i.package_id from processing_incidents i"
+            + " join document_packages p on p.id = i.package_id and p.tenant_id = i.tenant_id"
+            + " left join package_lifecycles l on l.package_id = p.id"
+            + " where i.tenant_id = ? and i.status not in ('RESOLVED', 'AUTO_CLOSED') and p.status = 'FAILED'"
+            + " and l.technical_hold_until is null and l.purged_at is null) stuck";
+
+    /** A problem's key as an identifier: as it is when it fits, otherwise a short hash of it (same problem, same key). */
+    static RecordIdentifier problem(String key) {
+        String clean = key.replaceAll("[^A-Za-z0-9._:/#-]", "-");
+        if (clean.length() <= 64) return RecordIdentifier.of(clean);
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return RecordIdentifier.of(clean.substring(0, clean.indexOf(':') + 1) + java.util.HexFormat.of().formatHex(h, 0, 12));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static java.time.Instant earlier(java.time.Instant oldest, Object since) {
+        java.time.Instant at = since instanceof java.sql.Timestamp t ? t.toInstant()
+                : since instanceof java.time.OffsetDateTime o ? o.toInstant() : null;
+        return at == null ? oldest : oldest == null || at.isBefore(oldest) ? at : oldest;
     }
 
     /** This server's own checks: each server reports as itself. */

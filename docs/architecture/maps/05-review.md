@@ -75,7 +75,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 ### Flow G: reject the case from Review (Task 0071)
 1. Screen: `UI/studio/Review.tsx:279`, `:600` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:816-818` `POST /packages/{id}/review/reject {reasonCode}`.
 2. `API/controller/RejectCaseController.java:34-41` (MANUAL_REVIEW, `@Transactional`) → `APP/review/service/RejectCaseService.java:58-77`.
-3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:73`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
+3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:72`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
 
 ### Flow H: manual fallback (continue by hand)
 1. Screen: case drawer asks eligibility (`UI/studio/CaseDrawer.tsx:45`) → `GET /packages/{id}/manual-fallback/eligibility` (`API/controller/ManualFallbackController.java:67-80`, MANUAL_REVIEW). Not eligible is answered 200 `{eligible:false, reason}`.
@@ -182,7 +182,7 @@ Capabilities (`API/security/ProductAuthorizationPolicy.java:15-23`, `:40-44`): M
 - Hands to redaction: CONFIRMED findings with boxes (including drawn page-check and manual boxes), DISMISSED findings (kept visible), and the person-decision audit rows read by `DocumentRedactionService.finishedByAPerson` (`DocumentRedactionService.java:186-199`).
 - Hands to approval: `CaseReviewersPort` (`JdbcCaseReviewers`) for the four-eyes rule (`BulkApprovalService.java:61`, `:72`; LV-REV-015 "You reviewed this case yourself").
 - Hands to Support: `ProcessingIncidentService.markBusinessContinuityStarted/Submitted` (`MFS:124`, `:280`); receives `GetTechnicalExceptionQuery.failedStage()` (`MFS:142-145`).
-- Hands to retention: `PackageLifecycleService.recordTechnicalFailure` on reject (`RejectCaseService.java:73`) and `nextExportCycle` (`:66`).
+- Hands to retention: `PackageLifecycleService.recordRejection` on reject (`RejectCaseService.java:73`; task 0141: a never-delivered case is deleted 7 days after the rejection, a case delivered before keeps its own dates) and `nextExportCycle` (`:66`).
 - Case field check (0107, Save / Keep as entered): shown in Review, backend in `CaseFieldCheckController` — area 08.
 - Outbox: `ReviewTaskCreatedEvent`/`ReviewCompletedEvent` go to the outbox (`INF/event/OutboxDomainEventPublisher.java:95-96`, `:118-119`); no consumer reads them (`git grep -n -E "ReviewCompleted|ReviewTaskCreated" backend` → only producer and publisher).
 

@@ -152,7 +152,7 @@ export function processingStepOf(status: string, documentStatuses: readonly stri
 /** Task 0115: the case record after its files are deleted: the status, the reason, and when. */
 const FILES_DELETED_REASON: Record<string, string> = {
   KEEP_PERIOD_ENDED: 'The keep period after export ended.',
-  NOT_DELIVERED_IN_TIME: 'It was not exported within 7 days of its failure. Send it again to process it.',
+  NOT_DELIVERED_IN_TIME: 'It was not exported; it was closed without delivery and its files were deleted.',
   REJECTED: 'A person rejected it; nothing was exported.',
   CANCELLED: 'It was cancelled; nothing was exported.',
 };

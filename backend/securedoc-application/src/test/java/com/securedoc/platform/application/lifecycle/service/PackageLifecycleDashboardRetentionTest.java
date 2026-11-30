@@ -100,7 +100,7 @@ class PackageLifecycleDashboardRetentionTest {
     }
 
     @Test
-    void neverExportedTechnicalAttentionPurgeHidesOperationalDashboardButKeepsDurablePackage() {
+    void aFailedCaseClosedBySupportIsPurgedSevenDaysLaterAndLeavesTheDashboardButKeepsDurablePackage() {
         TenantId tenantId = TenantId.generate();
         ActorId actorId = ActorId.generate();
         DocumentPackage pkg = DocumentPackage.create(
@@ -122,9 +122,12 @@ class PackageLifecycleDashboardRetentionTest {
                 new EmptyDocumentRepository(), new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(new MutableArtifactRepository(), new CapturingStorage()), new AuditService(audit));
 
         CorrelationId correlationId = CorrelationId.generate();
-        service.recordTechnicalFailure(pkg.id(), tenantId, correlationId);
+        // Task 0141 (owner Q2): a failed case has no deletion time until Support closes it; then 7 days.
+        service.scheduleDeletionAfterSupportClosed(pkg.id(), tenantId, actorId, correlationId);
         PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
         Instant holdUntil = lifecycle.technicalHoldUntil().orElseThrow();
+        assertTrue(Duration.between(Instant.now(), holdUntil).compareTo(Duration.ofDays(7).minusMinutes(1)) > 0,
+                "7 days after closing");
 
         var result = service.execute(new PurgeDueRetentionCommand(
                 holdUntil, 100, actorId, CorrelationId.generate()));
@@ -442,7 +445,7 @@ class PackageLifecycleDashboardRetentionTest {
      * files deleted 7 days after the first failure; before that nothing is deleted, and the case record says why.
      */
     @Test
-    void aCaseWaitingToDeliverAfterAFailureIsStoppedAndItsFilesDeletedSevenDaysAfterTheFailure() {
+    void aCaseNotDeliveredIsNeverDeletedAutomaticallyEvenAfterSevenDays() {
         TenantId tenantId = TenantId.generate();
         ActorId actorId = ActorId.generate();
         DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
@@ -451,7 +454,7 @@ class PackageLifecycleDashboardRetentionTest {
         pkg.addDocument(document);
         pkg.submit();
         pkg.startProcessing();
-        pkg.completeSuccessfully(); // processed; its delivery keeps failing (an open export job with a failure)
+        pkg.completeSuccessfully(); // processed; its delivery keeps failing (it waits for IT)
 
         MutablePackageRepository packages = new MutablePackageRepository(pkg);
         MutableDocumentRepository documents = new MutableDocumentRepository(document);
@@ -460,50 +463,23 @@ class PackageLifecycleDashboardRetentionTest {
         Artifact original = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL, "waiting-original.pdf");
         artifacts.values.add(original);
         CapturingAudit audit = new CapturingAudit();
-        Instant failedAt = Instant.parse("2026-11-20T08:00:00Z");
-        List<PackageId> stopped = new ArrayList<>();
-        UndeliveredExports exports = new UndeliveredExports() {
-            @Override public List<Failing> failing(int limit) {
-                return stopped.isEmpty() ? List.of(new Failing(tenantId, pkg.id(), failedAt)) : List.of();
-            }
-            @Override public int stopOpenExports(TenantId t, PackageId p) { stopped.add(p); return 1; }
-        };
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(), packages,
                 new CapturingVisibility(), documents, artifacts,
                 new com.securedoc.platform.application.port.out.DirectErasure(artifacts, new CapturingStorage()),
-                new AuditService(audit)).withUndeliveredExports(exports);
+                new AuditService(audit));
+        Instant failedAt = Instant.parse("2026-11-20T08:00:00Z");
 
-        var dayOne = service.execute(new PurgeDueRetentionCommand(failedAt.plus(Duration.ofDays(1)), 100, actorId,
-                CorrelationId.generate()));
-        PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
-        assertEquals(failedAt.plus(Duration.ofDays(7)), lifecycle.technicalHoldUntil().orElseThrow(),
-                "the hold runs from the first failure, not from the sweep");
-        assertEquals(0, dayOne.packagesFullyPurged());
-        assertTrue(stopped.isEmpty());
-        assertEquals(PackageStatus.COMPLETED, pkg.status());
+        for (int days : new int[] {1, 7, 8, 30, 365}) {
+            var sweep = service.execute(new PurgeDueRetentionCommand(failedAt.plus(Duration.ofDays(days)), 100, actorId,
+                    CorrelationId.generate()));
+            assertEquals(0, sweep.packagesFullyPurged(), "not deleted after " + days + " days");
+        }
+        assertEquals(PackageStatus.COMPLETED, pkg.status(), "not stopped either");
         assertEquals(ArtifactStatus.AVAILABLE, original.status());
-        assertNull(service.execute(pkg.id(), tenantId).filesDeleted(), "kept files: no deleted status");
-
-        var justBefore = service.execute(new PurgeDueRetentionCommand(failedAt.plus(Duration.ofDays(7)).minusSeconds(1),
-                100, actorId, CorrelationId.generate()));
-        assertEquals(0, justBefore.packagesFullyPurged());
-        assertTrue(stopped.isEmpty());
-
-        var daySeven = service.execute(new PurgeDueRetentionCommand(failedAt.plus(Duration.ofDays(7)), 100, actorId,
-                CorrelationId.generate()));
-        assertEquals(List.of(pkg.id()), stopped, "its open export jobs are stopped");
-        assertEquals(PackageStatus.FAILED, pkg.status(), "the case is stopped: not delivered");
-        assertEquals(1, daySeven.packagesFullyPurged(), "and its files are deleted in the same sweep");
-        assertEquals(ArtifactStatus.DELETED, original.status());
-        var summary = service.execute(pkg.id(), tenantId);
-        assertEquals("NOT_DELIVERED", summary.filesDeleted());
-        assertEquals("NOT_DELIVERED_IN_TIME", summary.filesDeletedReason());
-        assertFalse(summary.canReprocess(), "nothing can be processed again without its files");
-        assertTrue(audit.records.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.UNDELIVERED_CASE_STOPPED),
-                "the stop is in the audit trail");
-        assertTrue(audit.records.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.PACKAGE_PURGED));
-        assertSame(pkg, packages.pkg, "the case record stays");
+        assertNull(service.execute(pkg.id(), tenantId).filesDeleted());
+        assertTrue(audit.records.stream().noneMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.UNDELIVERED_CASE_STOPPED
+                || r.action() == com.securedoc.platform.domain.audit.AuditAction.PACKAGE_PURGED));
     }
 
     @Test

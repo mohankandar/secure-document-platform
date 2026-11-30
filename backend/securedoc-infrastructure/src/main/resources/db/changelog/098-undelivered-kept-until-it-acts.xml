@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0141 (owner Q2, Q17):
+        - after export, the redacted copy may be kept as long as the original: at most 7 days (168 hours), not 72;
+        - a case that was not delivered is never deleted automatically; it waits for the IT Admin. The deletion time a
+          failure set (task 0115's stop, or a processing failure) is cleared, so no undelivered case is deleted after the
+          upgrade. A case a person closed keeps its time: rejected or cancelled, or one Support already resolved.
+        No new table or column. Included right after 097 in the master changelog, not at its end, so the roll-back tests
+        that count change sets from the end need no new count.
+    -->
+    <changeSet id="098-01-redacted-copy-at-most-7-days" author="lexavault">
+        <sql>
+            ALTER TABLE tenant_lifecycle_policies
+                DROP CONSTRAINT IF EXISTS ck_tenant_lifecycle_redacted_hours,
+                ADD CONSTRAINT ck_tenant_lifecycle_redacted_hours CHECK (redacted_cache_hours BETWEEN 1 AND 168)
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE tenant_lifecycle_policies SET redacted_cache_hours = 72 WHERE redacted_cache_hours > 72;
+                ALTER TABLE tenant_lifecycle_policies
+                    DROP CONSTRAINT IF EXISTS ck_tenant_lifecycle_redacted_hours,
+                    ADD CONSTRAINT ck_tenant_lifecycle_redacted_hours CHECK (redacted_cache_hours BETWEEN 1 AND 72)
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!-- Included early (after 097); on a new database the cases and incidents tables come later and there is nothing to
+         clear: marked as run. On an existing database they exist. -->
+    <changeSet id="098-02-undelivered-cases-not-deleted" author="lexavault">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="processing_incidents"/>
+            <tableExists tableName="package_lifecycles"/>
+        </preConditions>
+        <sql>
+            UPDATE package_lifecycles l
+               SET technical_hold_until = NULL, updated_at = now()
+              FROM document_packages p
+             WHERE p.id = l.package_id AND p.tenant_id = l.tenant_id
+               AND l.purged_at IS NULL AND l.technical_hold_until IS NOT NULL
+               AND (l.successful_export_cycles = 0 OR l.original_delete_at IS NULL)
+               AND p.status NOT IN ('REJECTED', 'CANCELLED')
+               AND NOT EXISTS (SELECT 1 FROM processing_incidents i
+                                WHERE i.package_id = l.package_id AND i.tenant_id = l.tenant_id
+                                  AND i.status = 'RESOLVED')
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

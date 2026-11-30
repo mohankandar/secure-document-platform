@@ -148,11 +148,7 @@ public final class RetryTechnicalFailureService implements RetryTechnicalFailure
             documentRepository.save(document);
         }
 
-        // A deliberate redrive starts a fresh Technical Attention retention window. If the
-        // redrive succeeds, successful export clears it; if it fails again, operators receive the
-        // full tenant-configured investigation period rather than inheriting an almost-expired hold.
-        lifecycleService.restartTechnicalAttentionRetention(
-                command.packageId(), command.tenantId(), command.actorId(), command.correlationId());
+        // Task 0141 (owner Q2): a retry starts no deletion time; a case that fails again waits for IT.
 
         try {
             pkg.prepareForTechnicalRetry();

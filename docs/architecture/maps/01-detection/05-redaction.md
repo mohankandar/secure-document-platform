@@ -127,7 +127,7 @@ The only `DomainEventPublisher` is `OutboxDomainEventPublisher` (`securedoc-infr
 | Setting | Stored | Read here | Effect | Label |
 |---|---|---|---|---|
 | `searchableRedactedPages` (default on) | `TenantRedactionPolicy` (policy column, `SearchableRedactedPagesPolicyPostgresTest`), set via `BusinessAdminController.java:126-128` | `DRS:256,380-381`; `BURN:98,133-136`; `VERIFY:80` | Adds OCR text layer to burned pages; switches verification from "no text on burned pages" to "no covered value in text" | IN USE |
-| `secondCheck` (default off) | policy, `BusinessAdminController.java:135`, UI `PolicyArea.tsx:221` | `DRS:271,613` | Runs the second AI check | IN USE (off by default) |
+| `secondCheck` (default off) | policy, `BusinessAdminController.java:135`, UI `PolicyArea.tsx:221` | `DRS:271,610` | Runs the second AI check | IN USE (off by default) |
 | `finalCheckReread` (default on) | policy, `BusinessAdminController.java:136`, UI `PolicyArea.tsx:220` | `FPC:199` | Re-reads unseen picture pages with OCR+vision | IN USE |
 | `vision().enabled()` | policy | `FPC:215`; `SC:185` | Vision reads finished pages | IN USE |
 | `enabledEntityTypes` (+ locked kinds always) | policy (`TenantRedactionPolicy.java:132-137`) | `FPC:273-275`; `SC:234,302`; `ManualFallbackService.java:196` | Which kinds the checks look for / can be drawn | IN USE |
