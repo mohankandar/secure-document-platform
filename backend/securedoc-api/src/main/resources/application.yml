@@ -175,6 +175,9 @@ securedoc:
     # Ask for the answer's JSON shape (response_format json_schema); 0 output tokens: the server's default.
     structured-output: ${SECUREDOC_AI_STRUCTURED_OUTPUT:true}
     max-output-tokens: ${SECUREDOC_AI_MAX_OUTPUT_TOKENS:0}
+    # Task 0149: the standard reasoning_effort sent on every AI request when set (empty: not sent). An AI that thinks
+    # before it answers may use the whole answer room; "none" turns thinking off on servers that support it.
+    reasoning-effort: ${SECUREDOC_AI_REASONING_EFFORT:}
     page-batch-size: ${SECUREDOC_AI_PAGE_BATCH_SIZE:1}
     page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}
     # Production server pool. Disabled: the one AI link.

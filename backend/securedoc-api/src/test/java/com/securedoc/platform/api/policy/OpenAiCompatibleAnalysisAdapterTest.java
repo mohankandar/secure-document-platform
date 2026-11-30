@@ -155,6 +155,66 @@ class OpenAiCompatibleAnalysisAdapterTest {
         assertFalse(failure.retryable());
     }
 
+    /** Task 0149: {@code reasoning_effort} is sent when set, and not at all when empty. */
+    @Test
+    void reasoningEffortIsSentWhenSetAndNotWhenEmpty() throws Exception {
+        List<String> bodies = new java.util.concurrent.CopyOnWriteArrayList<>();
+        startServer(exchange -> {
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            send(exchange, 200, openAiEnvelope("{\"findings\":[]}"));
+        });
+        String link = "http://localhost:" + server.getAddress().getPort();
+        new OpenAiCompatibleSensitiveContentAnalysisAdapter(link, "text-model", "", Duration.ofSeconds(30), 1, 1, Duration.ZERO)
+                .withReasoningEffort("none").analyze(List.of(new PageContent(1, "PAGE_ONE")));
+        new OpenAiCompatibleSensitiveContentAnalysisAdapter(link, "text-model", "", Duration.ofSeconds(30), 1, 1, Duration.ZERO)
+                .analyze(List.of(new PageContent(1, "PAGE_ONE")));
+        new OpenAiCompatibleSensitiveContentAnalysisAdapter(link, "text-model", "", Duration.ofSeconds(30), 1, 1, Duration.ZERO)
+                .withReasoningEffort("  ").analyze(List.of(new PageContent(1, "PAGE_ONE")));
+        assertEquals(3, bodies.size());
+        assertEquals("none", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(bodies.get(0)).path("reasoning_effort").asString());
+        assertFalse(bodies.get(1).contains("reasoning_effort"), "empty: nothing sent");
+        assertFalse(bodies.get(2).contains("reasoning_effort"), "blank counts as empty");
+    }
+
+    /**
+     * Task 0149: an AI server that thinks uses up the answer room: the answer is empty and cut short. One clear line says
+     * so and names the two settings; never the page's text.
+     */
+    @Test
+    void aThinkingServerGivesOneClearLineNamingTheSettings() throws Exception {
+        startServer(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            send(exchange, 200, "{\"choices\":[{\"message\":{\"content\":\"\",\"reasoning\":\"Let me think...\"},"
+                    + "\"finish_reason\":\"length\"}]}");
+        });
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                OpenAiCompatibleSensitiveContentAnalysisAdapter.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines =
+                new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = new OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                    "http://localhost:" + server.getAddress().getPort(), "text-model", "", Duration.ofSeconds(30), 1, 1,
+                    Duration.ZERO);
+            try {
+                adapter.analyze(List.of(new PageContent(1, "SECRET PAGE TEXT 123-45-6789")));
+            } catch (RuntimeException expected) {
+                // the page can't be read: it goes to a person; the line is what this test is about
+            }
+        } finally {
+            logger.detachAppender(lines);
+        }
+        List<String> cut = lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .filter(m -> m.startsWith("AI_ANSWER_CUT_SHORT")).toList();
+        assertFalse(cut.isEmpty(), "the clear line");
+        assertTrue(cut.get(0).contains("securedoc.ai.reasoning-effort") && cut.get(0).contains("securedoc.ai.max-output-tokens"),
+                cut.get(0));
+        assertTrue(cut.get(0).contains("reasoningEffort=not set") && cut.get(0).contains("hasContent=false"), cut.get(0));
+        assertTrue(lines.list.stream().noneMatch(e -> e.getFormattedMessage().contains("SECRET")
+                || e.getFormattedMessage().contains("123-45-6789")), "never the page's text");
+    }
+
     private String openAiEnvelope(String content) {
         String escaped = content.replace("\\", "\\\\").replace("\"", "\\\"");
         return "{\"choices\":[{\"message\":{\"content\":\"" + escaped + "\"}}]}";

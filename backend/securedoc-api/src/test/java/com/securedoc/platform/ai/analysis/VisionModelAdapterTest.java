@@ -258,6 +258,36 @@ class VisionModelAdapterTest {
         assertTrue(result.items().isEmpty());
     }
 
+    /** Task 0149: the vision request sends {@code reasoning_effort} when set, and nothing when empty. */
+    @Test
+    void reasoningEffortIsSentWhenSetAndNotWhenEmpty() {
+        new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(30), false).withReasoningEffort("none").read(IMAGE, 1);
+        new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(30), false).read(IMAGE, 1);
+        assertEquals(2, asked.size());
+        assertTrue(asked.get(0).contains("\"reasoning_effort\":\"none\""), asked.get(0));
+        assertFalse(asked.get(1).contains("reasoning_effort"), "empty: nothing sent");
+    }
+
+    /** Task 0149: a vision answer cut short gives the same clear line, with the settings and no image. */
+    @Test
+    void aCutShortVisionAnswerGivesOneClearLine() {
+        finishReason = "length";
+        answer = "";
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(VisionModelAdapter.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            assertNotRead(new VisionModelAdapter(link(), MODEL, "", Duration.ofSeconds(30), false).read(IMAGE, 3), "LV-AI-005",
+                    "ANSWER_CUT_SHORT");
+        } finally {
+            logger.detachAppender(lines);
+        }
+        assertTrue(lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .anyMatch(m -> m.startsWith("AI_ANSWER_CUT_SHORT provider=vision") && m.contains("page=3")
+                        && m.contains("securedoc.ai.reasoning-effort")), "the clear line");
+    }
+
     private String link() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }

@@ -101,6 +101,8 @@ public final class AiModelWarmup {
         payload.put("stream", false);
         payload.put("temperature", 0);
         payload.put("max_tokens", 1);
+        // Task 0149: as every request, when set.
+        if (!properties.getReasoningEffort().isEmpty()) payload.put("reasoning_effort", properties.getReasoningEffort());
         payload.put("messages", List.of(Map.of("role", "user", "content", "ok")));
 
         String body = objectMapper.writeValueAsString(payload);

@@ -32,6 +32,15 @@ public class AiRuntimeProperties {
     private boolean structuredOutput = true;
     /** Zero: the server's default. */
     private int maxOutputTokens = 0;
+    /**
+     * Task 0149: the standard {@code reasoning_effort} sent on every AI request (text, second check, summary, names, vision,
+     * warm-up) when set; for example {@code none} turns a thinking model's thinking off on servers that support it. Empty:
+     * nothing is sent.
+     */
+    private String reasoningEffort = "";
+
+    public String getReasoningEffort() { return reasoningEffort; }
+    public void setReasoningEffort(String reasoningEffort) { this.reasoningEffort = reasoningEffort == null ? "" : reasoningEffort.strip(); }
     private int pageBatchSize = 1;
     private int pageBatchMaxCharacters = 14000;
     private boolean requireTenantProfile = false;

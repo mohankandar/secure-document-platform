@@ -64,6 +64,11 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
     private final Duration pageRetryBackoff;
     private final boolean structuredOutput;
     private final int maxOutputTokens;
+    /**
+     * Task 0149: the standard {@code reasoning_effort} sent on every request when set (for example {@code none}: a model that
+     * thinks before it answers does not, on servers that support turning it off); empty: nothing is sent.
+     */
+    private volatile String reasoningEffort = "";
     private final int pageBatchSize;
     private final int pageBatchMaxCharacters;
     private final HttpClient httpClient;
@@ -132,6 +137,17 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         this.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         this.promptBuilder = new SensitiveContentPromptBuilder();
         this.responseParser = new SensitiveContentResponseParser(this.objectMapper);
+    }
+
+    /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */
+    public OpenAiCompatibleSensitiveContentAnalysisAdapter withReasoningEffort(String effort) {
+        this.reasoningEffort = effort == null ? "" : effort.strip();
+        return this;
+    }
+
+    /** Task 0149: the value sent, or empty. */
+    public String reasoningEffort() {
+        return reasoningEffort;
     }
 
     @Override
@@ -354,6 +370,9 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         if (maxOutputTokens > 0) {
             requestBody.put("max_tokens", maxOutputTokens);
         }
+        if (!reasoningEffort.isEmpty()) {
+            requestBody.put("reasoning_effort", reasoningEffort);
+        }
         requestBody.put("response_format", responseFormat(prompt.schema()));
         requestBody.put("messages", List.of(
                 ordered("role", "system", "content", prompt.text()),
@@ -412,6 +431,13 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
                     objectMapper, response.body(), "Invalid AI answer envelope");
             JsonNode choice = envelope.path("choices").path(0);
             String content = choice.path("message").path("content").asString(null);
+            if ("length".equalsIgnoreCase(choice.path("finish_reason").asString(""))) {
+                // Task 0149: one clear line; counts and settings only, never page text.
+                log.warn("AI_ANSWER_CUT_SHORT provider={} model={} pages={} hasContent={} maxOutputTokens={} reasoningEffort={}"
+                                + " hint=\"the AI server may be thinking before it answers, or the answer cap is too small: set securedoc.ai.reasoning-effort (for example none) or raise securedoc.ai.max-output-tokens\"", PROVIDER, model, pageNumbers(pages),
+                        content != null && !content.isBlank(), maxOutputTokens,
+                        reasoningEffort.isEmpty() ? "not set" : reasoningEffort);
+            }
             if (content == null || content.isBlank()) {
                 throw technical(TechnicalFailureCode.AI_INVALID_RESPONSE, true,
                         "AI server returned no analysis content", null);

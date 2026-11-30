@@ -49,6 +49,8 @@ if (Test-Path $AiSettingsFile) {
     }
 }
 $Model = if ($AiModel) { $AiModel } elseif ($env:SECUREDOC_AI_MODEL) { $env:SECUREDOC_AI_MODEL } elseif ($AiSettings["securedoc.ai.model"]) { $AiSettings["securedoc.ai.model"] } else { "" }
+# Task 0149: local runs turn a thinking model's thinking off (the standard reasoning_effort "none"), as before 0139.
+$AiReasoningEffort = if ($env:SECUREDOC_AI_REASONING_EFFORT) { $env:SECUREDOC_AI_REASONING_EFFORT } elseif ($AiSettings["securedoc.ai.reasoning-effort"]) { $AiSettings["securedoc.ai.reasoning-effort"] } else { "none" }
 $AiBaseUrl = if ($env:SECUREDOC_AI_BASE_URL) { $env:SECUREDOC_AI_BASE_URL } elseif ($AiSettings["securedoc.ai.base-url"]) { $AiSettings["securedoc.ai.base-url"] } else { "http://localhost:11434" }
 if (-not $AiOff -and -not $Model) {
     throw "No text model is named. Set securedoc.ai.model in $AiSettingsFile (see README.md, 'AI settings'), pass -AiModel, or use -AiOff."
@@ -351,6 +353,7 @@ Set-Location -LiteralPath '$backendDirEscaped'
 `$env:SECUREDOC_AI_SETTINGS = '$($AiSettingsFile.Replace("'", "''"))'
 `$env:SECUREDOC_AI_BASE_URL = '$AiBaseUrl'
 `$env:SECUREDOC_AI_MODEL = '$Model'
+`$env:SECUREDOC_AI_REASONING_EFFORT = '$AiReasoningEffort'
 `$env:SECUREDOC_AI_VISION_MODEL = '$VisionModel'
 `$env:SECUREDOC_AI_PARALLELISM = '$AiParallelism'
 `$env:SECUREDOC_AI_REQUESTS_AT_ONCE = '$AiRequestsAtOnce'

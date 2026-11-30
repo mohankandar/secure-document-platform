@@ -59,6 +59,8 @@ public final class VisionModelAdapter implements VisionModelPort {
     private final String prompt;
     private final String model;
     private final String apiKey;
+    /** Task 0149: the standard {@code reasoning_effort} sent on every request when set; empty: nothing is sent. */
+    private volatile String reasoningEffort = "";
     private final Duration timeout;
     private final boolean localOnly;
     private final String host;
@@ -124,6 +126,12 @@ public final class VisionModelAdapter implements VisionModelPort {
         return VisionPageResult.notRead(page, code.code(), reason);
     }
 
+    /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */
+    public VisionModelAdapter withReasoningEffort(String effort) {
+        this.reasoningEffort = effort == null ? "" : effort.strip();
+        return this;
+    }
+
     /** Task 0119: the answer's shape, for the second asking of a page whose answer could not be read. */
     static final Map<String, Object> ANSWER_SHAPE = Map.of("type", "object", "required", List.of("items"),
             "properties", Map.of("items", Map.of("type", "array", "items", Map.of("type", "object",
@@ -137,6 +145,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         body.put("stream", false);
         body.put("temperature", 0);
         body.put("max_tokens", ANSWER_TOKENS);
+        if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
         body.put("messages", List.of(Map.of("role", "user", "content", List.of(
                 Map.of("type", "text", "text", prompt),
                 Map.of("type", "image_url", "image_url", Map.of("url",
@@ -172,6 +181,12 @@ public final class VisionModelAdapter implements VisionModelPort {
             JsonNode envelope = json.readTree(body);
             JsonNode choice = envelope.path("choices").path(0);
             if (choice.isMissingNode() || "length".equals(choice.path("finish_reason").asString(""))) {
+                if (!choice.isMissingNode()) {
+                    // Task 0149: one clear line; counts and settings only.
+                    log.warn("AI_ANSWER_CUT_SHORT provider=vision model={} page={} maxOutputTokens={} reasoningEffort={}"
+                                    + " hint=\"the AI server may be thinking before it answers, or the answer cap is too small: set securedoc.ai.reasoning-effort (for example none) or raise securedoc.ai.max-output-tokens\"", model, page, ANSWER_TOKENS,
+                            reasoningEffort.isEmpty() ? "not set" : reasoningEffort);
+                }
                 return notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT");
             }
             return parse(choice.path("message").path("content").asString(""), page);

@@ -122,6 +122,16 @@ public final class AiServerPoolSensitiveContentAnalysisAdapter implements Sensit
         this.nodes = List.copyOf(built);
     }
 
+    /** Task 0149: every server's connector sends {@code reasoning_effort} when set (see the connector). */
+    public AiServerPoolSensitiveContentAnalysisAdapter withReasoningEffort(String effort) {
+        for (NodeState node : nodes) {
+            if (node.delegate instanceof OpenAiCompatibleSensitiveContentAnalysisAdapter connector) {
+                connector.withReasoningEffort(effort);
+            }
+        }
+        return this;
+    }
+
     @Override
     public boolean mayCoverSeveralPages(com.securedoc.platform.domain.identity.TenantId tenantId) {
         return nodes.stream().anyMatch(node -> node.delegate.mayCoverSeveralPages(tenantId));

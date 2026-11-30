@@ -17,6 +17,9 @@ MODEL="${SECUREDOC_AI_MODEL:-$(setting 'securedoc\.ai\.model')}"
 VISION_MODEL="${SECUREDOC_AI_VISION_MODEL:-$(setting 'securedoc\.ai\.vision\.model')}"
 AI_LINK="${SECUREDOC_AI_BASE_URL:-$(setting 'securedoc\.ai\.base-url')}"
 AI_LINK="${AI_LINK:-http://localhost:11434}"
+# Task 0149: local runs turn a thinking model's thinking off (the standard reasoning_effort "none"), as before 0139.
+REASONING_EFFORT="${SECUREDOC_AI_REASONING_EFFORT:-$(setting 'securedoc\.ai\.reasoning-effort')}"
+REASONING_EFFORT="${REASONING_EFFORT:-none}"
 BACK=true
 FRONT=true
 WATCH=false
@@ -105,6 +108,7 @@ if "$BACK"; then
   fi
   export SECUREDOC_AI_SETTINGS="$AI_SETTINGS"
   export SECUREDOC_AI_MODEL="$MODEL"
+  export SECUREDOC_AI_REASONING_EFFORT="$REASONING_EFFORT"
   export SECUREDOC_AI_VISION_MODEL="$VISION_MODEL"
   # Task 0049: AI requests at once per AI server. This script never starts Ollama; it says so if its setting differs.
   export SECUREDOC_AI_REQUESTS_AT_ONCE="${SECUREDOC_AI_REQUESTS_AT_ONCE:-2}"

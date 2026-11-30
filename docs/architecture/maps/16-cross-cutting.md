@@ -100,7 +100,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1360-1372`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1367-1379`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
 - So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:102`) protects it only against other request paths.
@@ -119,9 +119,9 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 - For the planned duplicate-file fingerprint check: it needs a unique key or an advisory lock that also works outside a transaction, not a read-then-insert.
 
 ### X-13 AI prompt may be cut without notice (medium, likely)
-- Before 0139 `ollama-context-window-tokens` defaulted to 0, so no `num_ctx` was sent and Ollama used its own default context. **0139:** the setting is gone; the connector sends no context length at all (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:350-357`); it is the AI server's own setting (the local start gives a local Ollama `OLLAMA_CONTEXT_LENGTH` 8192, `Start-LexaVault-Local.ps1:61`).
-- One page is sent whole, with no character cap per page (the 14,000 cap applies to batches, `AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:252`).
-- A server may cut long input on its own. **0139:** the prompt token count (`usage.prompt_tokens`) is logged (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:609-614`) but never compared, and only `finish_reason` "length" on the output is checked (`:419-422`; it makes the answer unusable, so the page goes to a person).
+- Before 0139 `ollama-context-window-tokens` defaulted to 0, so no `num_ctx` was sent and Ollama used its own default context. **0139:** the setting is gone; the connector sends no context length at all (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376`); it is the AI server's own setting (the local start gives a local Ollama `OLLAMA_CONTEXT_LENGTH` 8192, `Start-LexaVault-Local.ps1:61`).
+- One page is sent whole, with no character cap per page (the 14,000 cap applies to batches, `AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:268`).
+- A server may cut long input on its own. **0139:** the prompt token count (`usage.prompt_tokens`) is logged (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:635-640`) but never compared, and only `finish_reason` "length" on the output is checked (`:445-448`; it makes the answer unusable, so the page goes to a person).
 - A dense page could lose the instructions or part of the text, so values are missed and nobody is told. The rule reader still runs.
 - Map 01 (`map 01-detection/02-ai-reader`) lists the setting, not the risk. How a server cuts the input was not tested here. Still open after 0139.
 

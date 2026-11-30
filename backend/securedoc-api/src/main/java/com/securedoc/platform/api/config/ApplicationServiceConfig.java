@@ -718,10 +718,14 @@ public class ApplicationServiceConfig {
                 Duration.ofMillis(Math.max(0L, properties.getInitialBackoffMs())));
     }
 
+    /** Task 0149: {@code securedoc.ai.reasoning-effort}, applied to every text connector built below; empty: not sent. */
+    private String aiReasoningEffort = "";
+
     @Bean
     public SensitiveContentAnalysisPort sensitiveContentAnalysisPort(
             AiRuntimeProperties properties,
             SelectiveRetryExecutor selectiveRetryExecutor) {
+        aiReasoningEffort = properties.getReasoningEffort();
         SensitiveContentAnalysisPort defaultProfile = buildResilientAnalysisProfile(
                 properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
                 properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
@@ -884,7 +888,7 @@ public class ApplicationServiceConfig {
                 Duration.ofMillis(Math.max(0L, poolHealthCheckIntervalMs)),
                 Duration.ofMillis(Math.max(0L, poolCircuitOpenMs)),
                 Duration.ofMillis(Math.max(0L, poolQueueWaitMs)),
-                Math.max(1, Math.min(nodes.size(), poolMaxNodeAttempts)));
+                Math.max(1, Math.min(nodes.size(), poolMaxNodeAttempts))).withReasoningEffort(aiReasoningEffort);
     }
 
     /**
@@ -918,7 +922,8 @@ public class ApplicationServiceConfig {
                             baseUrl, model, apiKey, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
                             structuredOutput, Math.max(0, maxOutputTokens),
                             Math.max(1, Math.min(8, pageBatchSize)),
-                            Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)));
+                            Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)))
+                            .withReasoningEffort(aiReasoningEffort);
             case AiRuntimeProperties.HEURISTIC -> {
                 if (!allowHeuristic) {
                     throw new IllegalArgumentException("Heuristic adapter cannot be configured for a tenant or AI failover");
@@ -1013,7 +1018,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
             AiRuntimeProperties ai) {
         return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled());
+                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
+                .withReasoningEffort(ai.getReasoningEffort());
     }
 
     /** Task 0139: the vision model's link: its own when set, else the AI link. */
@@ -1053,7 +1059,8 @@ public class ApplicationServiceConfig {
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
-                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION);
+                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
+                .withReasoningEffort(ai.getReasoningEffort());
         // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
         return new DocumentRedactionService(
                 documentRepository, packageRepository, artifactRepository,
