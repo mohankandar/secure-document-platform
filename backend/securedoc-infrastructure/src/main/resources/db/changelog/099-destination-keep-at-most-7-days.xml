@@ -5,7 +5,7 @@
 
     <!--
         Task 0141 (owner Q17): a copy kept for an export destination may be kept up to 7 days (168 hours), like the
-        Business Admin's keep times (098); it was 1 to 72 hours. No new table or column; the remarks are in 090.
+        Business Admin's keep times (100); it was 1 to 72 hours. No new table or column; the remarks are in 090.
         Included right after 044 (which makes the table) and before 045, so the roll-back tests that count change sets
         from the end (down to 045 at most) need no new count.
     -->

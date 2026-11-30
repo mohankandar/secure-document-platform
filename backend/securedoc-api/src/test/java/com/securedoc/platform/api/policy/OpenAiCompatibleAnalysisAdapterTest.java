@@ -9,6 +9,7 @@ import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.PageContent;
 import com.securedoc.platform.application.resilience.ResilientSensitiveContentAnalysisPort;
 import com.securedoc.platform.application.resilience.SelectiveRetryExecutor;
+import com.securedoc.platform.domain.finding.AiModel;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.sun.net.httpserver.HttpExchange;
@@ -44,11 +45,18 @@ class OpenAiCompatibleAnalysisAdapterTest {
         if (executor != null) executor.shutdownNow();
     }
 
+    /**
+     * Task 0139: the one connector. The request goes to {@code /v1/chat/completions} with the answer's JSON schema
+     * ({@code response_format} json_schema) and the deployment key as a bearer token; the findings are parsed and named
+     * after the connector, never a product or a model family; the chat format states no model digest.
+     */
     @Test
     void callsOpenAiCompatibleEndpointWithTenantPolicyAndDeploymentBearerToken() throws Exception {
         AtomicReference<String> authorization = new AtomicReference<>();
         AtomicReference<String> requestBody = new AtomicReference<>();
+        AtomicReference<String> path = new AtomicReference<>();
         startServer(exchange -> {
+            path.set(exchange.getRequestURI().getPath());
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             send(exchange, 200, "{\"choices\":[{\"message\":{\"content\":\"{\\\"findings\\\":[{\\\"entityType\\\":\\\"CREDIT_SCORE\\\",\\\"matchedText\\\":\\\"718\\\",\\\"contextText\\\":\\\"Your credit score 718\\\",\\\"confidence\\\":0.98}]}\"}}]}");
@@ -57,7 +65,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
         OpenAiCompatibleSensitiveContentAnalysisAdapter adapter =
                 new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                         "http://localhost:" + server.getAddress().getPort(),
-                        "Qwen/Qwen3-14B",
+                        "text-model",
                         "deployment-secret",
                         Duration.ofSeconds(5), 1, 1, Duration.ZERO);
 
@@ -68,11 +76,23 @@ class OpenAiCompatibleAnalysisAdapterTest {
 
         assertEquals(1, output.findings().size());
         assertEquals("CREDIT_SCORE", output.findings().get(0).entityType());
+        assertEquals(1, output.findings().get(0).pageNumber());
+        assertEquals("718", output.findings().get(0).matchedText());
+        assertEquals("ai:text-model", output.findings().get(0).analyzerName());
+        assertEquals(List.of(new AiModel("text-model", "text-1.4.0", AiModel.NO_DIGEST)), output.models());
+        assertEquals("/v1/chat/completions", path.get());
         assertEquals("Bearer deployment-secret", authorization.get());
-        assertTrue(requestBody.get().contains("Qwen/Qwen3-14B"));
-        assertTrue(requestBody.get().contains("CREDIT_SCORE"));
-        assertFalse(requestBody.get().contains("DATE_OF_BIRTH"));
-        assertFalse(requestBody.get().contains("CREDIT_CARD_NUMBER"));
+        assertTrue(requestBody.get().contains("\"response_format\":{\"type\":\"json_schema\",\"json_schema\":"
+                + "{\"name\":\"answer\",\"strict\":true,\"schema\":{"), requestBody.get());
+        assertTrue(requestBody.get().contains("\"temperature\":0"));
+        assertTrue(requestBody.get().contains("\"stream\":false"));
+        assertTrue(requestBody.get().contains("text-model"));
+        // The tenant's kinds are in the instructions; the answer schema (task 0091, fixed bytes) lists every kind.
+        String instructions = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
+                .readTree(requestBody.get()).path("messages").path(0).path("content").asString();
+        assertTrue(instructions.contains("CREDIT_SCORE"));
+        assertFalse(instructions.contains("DATE_OF_BIRTH"));
+        assertFalse(instructions.contains("CREDIT_CARD_NUMBER"));
     }
 
 
@@ -88,7 +108,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
         OpenAiCompatibleSensitiveContentAnalysisAdapter adapter =
                 new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                         "http://localhost:" + server.getAddress().getPort(),
-                        "Qwen/Qwen3-14B",
+                        "text-model",
                         "",
                         Duration.ofSeconds(5), 1, 2, Duration.ZERO);
 
@@ -108,7 +128,7 @@ class OpenAiCompatibleAnalysisAdapterTest {
         OpenAiCompatibleSensitiveContentAnalysisAdapter adapter =
                 new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                         "http://localhost:" + server.getAddress().getPort(),
-                        "Qwen/Qwen3-14B",
+                        "text-model",
                         "",
                         Duration.ofSeconds(5), 1, 2, Duration.ZERO);
         ResilientSensitiveContentAnalysisPort resilient = new ResilientSensitiveContentAnalysisPort(

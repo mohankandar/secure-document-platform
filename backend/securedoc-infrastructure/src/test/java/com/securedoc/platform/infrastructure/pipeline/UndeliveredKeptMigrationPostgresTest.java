@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Task 0141 (owner Q2, Q17): migration 098 clears the deletion time a failure set on a case that was not delivered, so no
+ * Task 0141 (owner Q2, Q17): migration 100 clears the deletion time a failure set on a case that was not delivered, so no
  * undelivered case is deleted after the upgrade; a case a person closed (rejected, cancelled, or resolved by Support) and a
  * delivered case keep their dates. The redacted copy, and (099) a destination's copy, may be kept up to 168 hours. Run as on an existing database: the data
  * change set is forgotten, the rows are written, the changelog runs again.
@@ -32,7 +32,7 @@ class UndeliveredKeptMigrationPostgresTest {
 
     @Test
     void undeliveredCasesLoseTheirDeletionTimeAndClosedOrDeliveredOnesKeepIt() throws Exception {
-        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("m098")) {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("m100")) {
             NamedParameterJdbcTemplate jdbc = db.jdbc();
             TenantId tenant = TenantId.generate();
             TestRows.tenant(jdbc, tenant);
@@ -46,7 +46,7 @@ class UndeliveredKeptMigrationPostgresTest {
             incident(jdbc, tenant, openIncident, "OPEN");
             UUID delivered = caseWithHold(jdbc, tenant, "COMPLETED", 1, Instant.now().plus(Duration.ofDays(1)));
 
-            jdbc.getJdbcOperations().update("DELETE FROM databasechangelog WHERE id = '098-02-undelivered-cases-not-deleted'");
+            jdbc.getJdbcOperations().update("DELETE FROM databasechangelog WHERE id = '100-02-undelivered-cases-not-deleted'");
             try (Connection connection = db.connection()) {
                 PostgresTestDatabase.liquibase(connection).update(new Contexts());
             }

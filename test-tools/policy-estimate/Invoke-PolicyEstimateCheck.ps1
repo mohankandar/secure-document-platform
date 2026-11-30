@@ -3,7 +3,7 @@
     Task 0019 B3/B4: the policy estimate on a throwaway Postgres.
 
 .DESCRIPTION
-    1. Starts a throwaway Postgres container (lexavault-0019-pg) and the mock Ollama from task 0015.
+    1. Starts a throwaway Postgres container (lexavault-0019-pg) and the stand-in AI server from task 0015.
     2. Starts the backend jar against it (LOCAL profile), saves the policy UNCERTAIN_ONLY at 0.99 (so the mock's 0.97 findings wait for a person).
     3. Sends real cases through the normal intake and processing path: PDFs holding the mock's fake values (found and
        located), PDFs with other text (the mock's values are not on the page, so nothing is kept), and blank PDFs (no
@@ -24,14 +24,14 @@ param(
     [int] $DbPort = 55419,
     [int] $AppPort = 18019,
     [int] $OllamaPort = 11519,
-    [string] $Model = 'qwen3.5:9b',
+    [string] $Model = 'text-model',  # task 0139: a neutral stand-in name; the product names no model
     [int] $FakeCases = 9,
     [int] $PlainCases = 6,
     [int] $BlankCases = 6,
     [int] $PerfCases = 2000,
     [int] $PerfFindings = 50000,
     [int] $ProcessingTimeoutSeconds = 900,
-    # Task 0020 A4: leave the container, mock Ollama and backend running for the UI check; stop them with
+    # Task 0020 A4: leave the container, stand-in AI server and backend running for the UI check; stop them with
     # Stop-PolicyEstimateEnvironment.ps1 (the process ids are written to keep-running.json in -RunRoot).
     [switch] $KeepRunning
 )
@@ -125,7 +125,7 @@ $containerStarted = $false
 $exitCode = 1
 $summary = [ordered]@{}
 try {
-    # --- 1. throwaway database and mock Ollama ----------------------------------------------
+    # --- 1. throwaway database and stand-in AI server ----------------------------------------------
     $existing = @(docker ps -a --filter "name=^/$Container$" --format '{{.Names}}')
     if ($existing.Count -gt 0) { throw "Container $Container already exists; remove it first (docker rm -f $Container)." }
     $dbPassword = [guid]::NewGuid().ToString('N')
@@ -156,9 +156,9 @@ try {
     $ollamaUp = $false
     while (-not $ollamaUp -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
-        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/api/tags" -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch { }
+        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/v1/models" -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch { }
     }
-    if (-not $ollamaUp) { throw "mock Ollama did not start" }
+    if (-not $ollamaUp) { throw "stand-in AI server did not start" }
 
     # --- 2. test PDFs --------------------------------------------------------------------------
     $m2 = Join-Path $env:USERPROFILE '.m2\repository'
@@ -181,10 +181,10 @@ try {
     $env:SPRING_DATASOURCE_USERNAME = 'securedoc'
     $env:SPRING_DATASOURCE_PASSWORD = $dbPassword
     $env:SERVER_PORT = "$AppPort"
-    $env:SECUREDOC_AI_PROVIDER = 'ollama'
-    $env:SECUREDOC_AI_OLLAMA_BASE_URL = "http://localhost:$OllamaPort"
+    $env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+    $env:SECUREDOC_AI_BASE_URL = "http://localhost:$OllamaPort"
     $env:SECUREDOC_AI_MODEL = $Model
-    $env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+    $env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
     $env:SECUREDOC_LOG_DIR = $logDir
@@ -425,7 +425,7 @@ analyze document_packages; analyze documents; analyze findings;
     if ($ollamaProcess -and -not $ollamaProcess.HasExited) { Stop-Process -Id $ollamaProcess.Id -Force -ErrorAction SilentlyContinue }
     if ($containerStarted) { docker rm -f $Container | Out-Null }
     foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
-            'SECUREDOC_AI_OLLAMA_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED',
+            'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_WARMUP_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_ENABLED', 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_LOG_DIR',
             'SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue

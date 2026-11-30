@@ -110,11 +110,13 @@ if (benchmark) {
   // apart from unread pages so the gate line reads only pages nothing could read.
   const ocrHeld = findings.filter((f) => f.type === 'UNREAD_PAGE' && f.why === 'TEXT_NOT_READABLE').length;
   const unread = findings.filter((f) => f.type === 'UNREAD_PAGE').length - ocrHeld;
+  // Task 0139: the product names no model, and the chat format states no digest ('not-stated'): a vision finding must
+  // record a model name and the vision prompt's version.
   const noModel = findings.filter((f) => (f.foundBy ?? '').includes('VISION')
-    && !/qwen3-vl:8b-instruct\|vision-prompt-v2\|[0-9a-f]{64}/.test(f.models ?? '')).length;
+    && !/(^|;)[^|;]+\|vision-prompt-v\d+\|[^|;]+/.test(f.models ?? '')).length;
   const mean = ms.reduce((a, b) => a + b, 0) / Math.max(1, ms.length) / 1000;
   extra = `routing (expected -> product): ${JSON.stringify(table)}\n`
-    + `found by: ${JSON.stringify(paths)}; unread pages: ${unread}; pages OCR cannot read, held for a person: ${ocrHeld}; vision findings without model and digest: ${noModel}\n`
+    + `found by: ${JSON.stringify(paths)}; unread pages: ${unread}; pages OCR cannot read, held for a person: ${ocrHeld}; vision findings without model and prompt version: ${noModel}\n`
     + `vision pages read: ${ms.length}, seconds mean ${mean.toFixed(2)}, median ${((ms[ms.length >> 1] ?? 0) / 1000).toFixed(2)}, p90 ${((ms[Math.floor(ms.length * 0.9)] ?? 0) / 1000).toFixed(2)}\n`
     + `cases: ${cases.map((c) => `${c.sample} ${c.status} ${c.seconds}s`).join('; ')}\n`;
 }

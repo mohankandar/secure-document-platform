@@ -22,12 +22,8 @@
     Customer keys (task 0060): setup creates them in your key service; install\product-roles.json says
     "customerKeys": "required". Its login, in the environment only: PLATFORM_SETUP_VAULT_* (docs/install/KEY_SERVICE.md).
 
-    Not wired yet (placeholders, each comes with its own task):
-      - notifications settings: task 0040;
-      - integration client bindings (client ID -> entity -> source): a later task;
-      - entity time zones: the sign-in file's optional timeZone / entityTimeZones work today; the app uses them with
-        task 0039.
-      - the licence in the app (platform.licensing.tenant-id from platform-tenant.properties): task 0038.
+    Not wired yet: integration client bindings (client ID -> entity -> source). The other items once listed here
+    (notifications settings, entity time zones, the licence in the app) are done (task 0143 checked this list).
 
 .PARAMETER Command
     plan (default) or apply.

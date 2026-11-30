@@ -142,7 +142,7 @@ function ProblemPage({ view, caps, tenantId, refresh }: { view: ProblemView; cap
                   ? 'Problems in another organization can be read here, not acted on.'
                   : caps.includes(SUPPORT_CAPS.retry) || caps.includes(SUPPORT_CAPS.hold)
                     ? 'Nothing right now: the case is no longer stopped.'
-                    : 'Retry and keeping the original are for IT Administrators. Send them the reference under Technical details.'}</p>
+                    : 'Retry is for IT Administrators. Send them the reference under Technical details.'}</p>
             )}
             {failure && !pending && <p className="cf-danger-text" role="alert"><LvText>{failure}</LvText></p>}
           </div>

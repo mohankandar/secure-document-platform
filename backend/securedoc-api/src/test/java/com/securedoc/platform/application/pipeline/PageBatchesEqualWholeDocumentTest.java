@@ -187,7 +187,7 @@ class PageBatchesEqualWholeDocumentTest {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         server.setExecutor(pool);
-        server.createContext("/api/chat", exchange -> {
+        server.createContext("/v1/chat/completions", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             Matcher pages = pageOf.matcher(body);
             while (pages.find()) sent.computeIfAbsent(Integer.parseInt(pages.group(1)),
@@ -195,7 +195,8 @@ class PageBatchesEqualWholeDocumentTest {
             Matcher date = DOB.matcher(body);
             String finding = date.find() ? "{\\\"entityType\\\":\\\"DATE_OF_BIRTH\\\",\\\"matchedText\\\":\\\""
                     + date.group(1) + "\\\",\\\"contextText\\\":\\\"\\\",\\\"confidence\\\":0.95}" : "";
-            byte[] answer = ("{\"message\":{\"content\":\"{\\\"findings\\\":[" + finding + "]}\"}}")
+            byte[] answer = ("{\"choices\":[{\"message\":{\"content\":\"{\\\"findings\\\":[" + finding
+                    + "]}\"},\"finish_reason\":\"stop\"}]}")
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, answer.length);
             exchange.getResponseBody().write(answer);
@@ -203,8 +204,8 @@ class PageBatchesEqualWholeDocumentTest {
         });
         server.start();
         try {
-            ai = new com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter(
-                    "http://127.0.0.1:" + server.getAddress().getPort(), "test-model", java.time.Duration.ofSeconds(20),
+            ai = new com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "test-model", "", java.time.Duration.ofSeconds(20),
                     2, 1, java.time.Duration.ZERO);
             assertFalse(ai.mayCoverSeveralPages(tenantId), "the default is one page per request");
             Run whole = new Run();

@@ -44,12 +44,13 @@ export function stageOf(status: string): StageKey {
   return STATUS_INFO[status]?.stage ?? 'unknown';
 }
 
-/** Task 0036: the Cases page tiles, in order: New · Redacting · Review · Approval · Exporting · Exported · Stopped. */
+/** Task 0036: the old seven Cases page tiles. Since task 0108 the page shows six boxes (Desk.tsx); only a test reads this. */
 export const CASE_TILES: StageKey[] = ['intake', 'redacting', 'review', 'approval', 'exporting', 'delivered', 'stopped'];
 
 /**
- * Task 0036: where a case counts on the Cases page. A case whose chip says "Exporting · …" (an export job is open)
- * counts under Exporting, whatever its status; every other case by its status, as before.
+ * Task 0036: a case's tile. A case whose chip says "Exporting · …" (an export job is open) gets 'exporting', whatever
+ * its status; every other case gets its status's tile. Since task 0108 the Cases page counts 'exporting' under the
+ * exported box (Desk.tsx boxOf).
  */
 export function tileOf(pkg: { status: string; exportState?: string | null }): StageKey {
   return caseTile(stageOf(pkg.status), pkg.exportState);
@@ -116,7 +117,7 @@ export interface CaseAction {
 }
 
 /**
- * Mirrors the real PackageDetailPage eligibility: capability AND status AND lifecycle.
+ * Which actions a case offers: capability AND status AND lifecycle.
  * Reprocess is only offered on COMPLETED with lifecycle.canReprocess, matching production.
  * The backend still enforces every rule; this only hides actions that would be refused.
  */

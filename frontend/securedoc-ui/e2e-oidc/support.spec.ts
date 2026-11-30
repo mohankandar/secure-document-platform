@@ -276,7 +276,7 @@ test('Platform Operations: Support and the problem page, but no Retry and no kee
   await expect(page.getByRole('heading', { level: 1, name: 'Text reading timed out · LV-PRC-004' })).toBeVisible();
   const doCard = page.getByRole('region', { name: 'What you can do' });
   await expect(doCard.getByRole('button')).toHaveCount(0);
-  await expect(doCard).toContainText('Retry and keeping the original are for IT Administrators');
+  await expect(doCard).toContainText('Retry is for IT Administrators');
   expect(calls.posts).toHaveLength(0);
 });
 

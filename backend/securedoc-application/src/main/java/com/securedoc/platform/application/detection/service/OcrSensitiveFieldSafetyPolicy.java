@@ -48,10 +48,6 @@ final class OcrSensitiveFieldSafetyPolicy {
                     + "[ \\t]*([:#-])[ \\t]*(.*?)[ \\t]*$");
 
     private static final Pattern EXACT_CREDIT_SCORE = Pattern.compile("^(\\d{3})$");
-    private static final Pattern FULL_SSN = Pattern.compile("^\\d{3}[- ]\\d{2}[- ]\\d{4}$");
-    private static final Pattern DOB = Pattern.compile(
-            "^(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}$");
-    private static final Pattern FULL_PAN = Pattern.compile("^(?:\\d[ -]?){13,19}$");
     private static final Pattern MASKED_CARD = Pattern.compile(
             "(?i)^(?=.*[x*])(?:[x*0-9][ -]?){4,25}$");
     private static final Pattern SAFE_EMPTY_VALUE = Pattern.compile(

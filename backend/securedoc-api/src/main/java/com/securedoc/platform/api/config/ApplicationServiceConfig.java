@@ -138,8 +138,8 @@ import com.securedoc.platform.application.service.SubmitPackageService;
 import com.securedoc.platform.application.service.TenantContextService;
 import com.securedoc.platform.application.service.UploadDocumentService;
 import com.securedoc.platform.ai.analysis.LocalHeuristicSensitiveContentAnalysisAdapter;
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
-import com.securedoc.platform.ai.analysis.OllamaInferencePoolSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.AiNotConfiguredAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.AiServerPoolSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.api.processing.InProcessPackageProcessingDispatcher;
 import com.securedoc.platform.api.processing.PackageProcessingDispatchLease;
@@ -726,9 +726,8 @@ public class ApplicationServiceConfig {
                 properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
                 properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
                 properties.getPageRetryBackoffMs(),
-                properties.getOllamaKeepAlive(), properties.isOllamaStructuredOutput(), properties.isOllamaThinkingEnabled(),
-                properties.getOllamaContextWindowTokens(), properties.getOllamaMaxOutputTokens(),
-                properties.getOllamaPageBatchSize(), properties.getOllamaPageBatchMaxCharacters(),
+                properties.isStructuredOutput(), properties.getMaxOutputTokens(),
+                properties.getPageBatchSize(), properties.getPageBatchMaxCharacters(),
                 properties.isPoolEnabled(), properties.getPoolNodeUrls(), properties.getPoolMaxConcurrentPerNode(),
                 properties.getPoolMaxNodeAttempts(), properties.getPoolHealthProbeTimeoutMs(),
                 properties.getPoolHealthCheckIntervalMs(), properties.getPoolCircuitOpenMs(), properties.getPoolQueueWaitMs(),
@@ -757,13 +756,10 @@ public class ApplicationServiceConfig {
                     ? profile.getPageRetryBackoffMs()
                     : properties.getPageRetryBackoffMs();
             int secondaryTimeout = positiveOrDefault(profile.getSecondaryTimeoutSeconds(), timeoutSeconds);
-            String keepAlive = stringOrDefault(profile.getOllamaKeepAlive(), properties.getOllamaKeepAlive());
-            boolean structuredOutput = booleanOrDefault(profile.getOllamaStructuredOutput(), properties.isOllamaStructuredOutput());
-            boolean thinkingEnabled = booleanOrDefault(profile.getOllamaThinkingEnabled(), properties.isOllamaThinkingEnabled());
-            int contextWindowTokens = nonNegativeOrDefault(profile.getOllamaContextWindowTokens(), properties.getOllamaContextWindowTokens());
-            int maxOutputTokens = nonNegativeOrDefault(profile.getOllamaMaxOutputTokens(), properties.getOllamaMaxOutputTokens());
-            int pageBatchSize = positiveOrDefault(profile.getOllamaPageBatchSize(), properties.getOllamaPageBatchSize());
-            int pageBatchMaxCharacters = positiveOrDefault(profile.getOllamaPageBatchMaxCharacters(), properties.getOllamaPageBatchMaxCharacters());
+            boolean structuredOutput = booleanOrDefault(profile.getStructuredOutput(), properties.isStructuredOutput());
+            int maxOutputTokens = nonNegativeOrDefault(profile.getMaxOutputTokens(), properties.getMaxOutputTokens());
+            int pageBatchSize = positiveOrDefault(profile.getPageBatchSize(), properties.getPageBatchSize());
+            int pageBatchMaxCharacters = positiveOrDefault(profile.getPageBatchMaxCharacters(), properties.getPageBatchMaxCharacters());
             boolean poolEnabled = booleanOrDefault(profile.getPoolEnabled(), properties.isPoolEnabled());
             String poolNodeUrls = stringOrDefault(profile.getPoolNodeUrls(), properties.getPoolNodeUrls());
             int poolMaxConcurrentPerNode = positiveOrDefault(profile.getPoolMaxConcurrentPerNode(), properties.getPoolMaxConcurrentPerNode());
@@ -774,10 +770,10 @@ public class ApplicationServiceConfig {
             long poolQueueWaitMs = nonNegativeOrDefault(profile.getPoolQueueWaitMs(), properties.getPoolQueueWaitMs());
 
             SensitiveContentAnalysisPort tenantProfile = buildResilientAnalysisProfile(
-                    profile.getProvider(), profile.getBaseUrl(), profile.getModel(), profile.getApiKey(),
+                    stringOrDefault(profile.getProvider(), AiRuntimeProperties.CONNECTOR), profile.getBaseUrl(),
+                    profile.getModel(), profile.getApiKey(),
                     timeoutSeconds, parallelism, pageMaxAttempts, pageBackoffMs,
-                    keepAlive, structuredOutput, thinkingEnabled, contextWindowTokens, maxOutputTokens,
-                    pageBatchSize, pageBatchMaxCharacters,
+                    structuredOutput, maxOutputTokens, pageBatchSize, pageBatchMaxCharacters,
                     poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
                     poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
                     profile.isSecondaryEnabled(), profile.getSecondaryProvider(), profile.getSecondaryBaseUrl(),
@@ -799,13 +795,10 @@ public class ApplicationServiceConfig {
             int parallelism,
             int pageMaxAttempts,
             long pageRetryBackoffMs,
-            String ollamaKeepAlive,
-            boolean ollamaStructuredOutput,
-            boolean ollamaThinkingEnabled,
-            int ollamaContextWindowTokens,
-            int ollamaMaxOutputTokens,
-            int ollamaPageBatchSize,
-            int ollamaPageBatchMaxCharacters,
+            boolean structuredOutput,
+            int maxOutputTokens,
+            int pageBatchSize,
+            int pageBatchMaxCharacters,
             boolean poolEnabled,
             String poolNodeUrls,
             int poolMaxConcurrentPerNode,
@@ -824,9 +817,8 @@ public class ApplicationServiceConfig {
             boolean allowHeuristic) {
         SensitiveContentAnalysisPort primary = buildPrimaryAnalysisProvider(
                 provider, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                pageMaxAttempts, pageRetryBackoffMs, ollamaKeepAlive, ollamaStructuredOutput,
-                ollamaThinkingEnabled, ollamaContextWindowTokens, ollamaMaxOutputTokens,
-                ollamaPageBatchSize, ollamaPageBatchMaxCharacters,
+                pageMaxAttempts, pageRetryBackoffMs, structuredOutput, maxOutputTokens,
+                pageBatchSize, pageBatchMaxCharacters,
                 poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
                 poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
                 allowHeuristic);
@@ -835,9 +827,7 @@ public class ApplicationServiceConfig {
             secondary = buildAnalysisProvider(
                     secondaryProvider, secondaryBaseUrl, secondaryModel, secondaryApiKey,
                     secondaryTimeoutSeconds, parallelism, pageMaxAttempts, pageRetryBackoffMs,
-                    ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                    ollamaContextWindowTokens, ollamaMaxOutputTokens, ollamaPageBatchSize,
-                    ollamaPageBatchMaxCharacters, false);
+                    structuredOutput, maxOutputTokens, pageBatchSize, pageBatchMaxCharacters, false);
         }
         return new ResilientSensitiveContentAnalysisPort(primary, secondary, selectiveRetryExecutor);
     }
@@ -851,13 +841,10 @@ public class ApplicationServiceConfig {
             int parallelism,
             int pageMaxAttempts,
             long pageRetryBackoffMs,
-            String ollamaKeepAlive,
-            boolean ollamaStructuredOutput,
-            boolean ollamaThinkingEnabled,
-            int ollamaContextWindowTokens,
-            int ollamaMaxOutputTokens,
-            int ollamaPageBatchSize,
-            int ollamaPageBatchMaxCharacters,
+            boolean structuredOutput,
+            int maxOutputTokens,
+            int pageBatchSize,
+            int pageBatchMaxCharacters,
             boolean poolEnabled,
             String poolNodeUrls,
             int poolMaxConcurrentPerNode,
@@ -868,14 +855,13 @@ public class ApplicationServiceConfig {
             long poolQueueWaitMs,
             boolean allowHeuristic) {
         String provider = providerValue == null ? "" : providerValue.trim().toLowerCase();
-        if (!poolEnabled) {
+        if (!poolEnabled || AiRuntimeProperties.HEURISTIC.equals(provider)) {
             return buildAnalysisProvider(providerValue, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                    pageMaxAttempts, pageRetryBackoffMs, ollamaKeepAlive, ollamaStructuredOutput,
-                    ollamaThinkingEnabled, ollamaContextWindowTokens, ollamaMaxOutputTokens,
-                    ollamaPageBatchSize, ollamaPageBatchMaxCharacters, allowHeuristic);
+                    pageMaxAttempts, pageRetryBackoffMs, structuredOutput, maxOutputTokens,
+                    pageBatchSize, pageBatchMaxCharacters, allowHeuristic);
         }
-        if (!"ollama".equals(provider)) {
-            throw new IllegalArgumentException("securedoc.ai.pool-enabled is currently supported only for provider=ollama");
+        if (model == null || model.isBlank() || poolNodeUrls == null || poolNodeUrls.isBlank()) {
+            return new AiNotConfiguredAnalysisAdapter();
         }
 
         Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
@@ -883,18 +869,17 @@ public class ApplicationServiceConfig {
         int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
         Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
         int boundedMaxConcurrent = Math.max(1, Math.min(64, poolMaxConcurrentPerNode));
-        List<OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes =
-                OllamaInferencePoolConfiguration.parse(poolNodeUrls).stream()
-                        .map(node -> new OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition(
+        List<AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes =
+                AiServerPoolConfiguration.parse(poolNodeUrls).stream()
+                        .map(node -> new AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition(
                                 node.id(), node.baseUrl(), boundedMaxConcurrent))
                         .toList();
 
-        return new OllamaInferencePoolSensitiveContentAnalysisAdapter(
+        return new AiServerPoolSensitiveContentAnalysisAdapter(
                 nodes, model, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                Math.max(0, ollamaContextWindowTokens), Math.max(0, ollamaMaxOutputTokens),
-                Math.max(1, Math.min(8, ollamaPageBatchSize)),
-                Math.max(1_000, Math.min(200_000, ollamaPageBatchMaxCharacters)),
+                apiKey, structuredOutput, Math.max(0, maxOutputTokens),
+                Math.max(1, Math.min(8, pageBatchSize)),
+                Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)),
                 Duration.ofMillis(Math.max(100L, poolHealthProbeTimeoutMs)),
                 Duration.ofMillis(Math.max(0L, poolHealthCheckIntervalMs)),
                 Duration.ofMillis(Math.max(0L, poolCircuitOpenMs)),
@@ -902,6 +887,10 @@ public class ApplicationServiceConfig {
                 Math.max(1, Math.min(nodes.size(), poolMaxNodeAttempts)));
     }
 
+    /**
+     * Task 0139: the one connector (the OpenAI-compatible chat format), or the rules alone ({@code heuristic}, tests and
+     * tools). No link or no model: the AI is not configured and the pages that need it go to a person.
+     */
     private SensitiveContentAnalysisPort buildAnalysisProvider(String providerValue,
                                                                String baseUrl,
                                                                String model,
@@ -910,37 +899,34 @@ public class ApplicationServiceConfig {
                                                                int parallelism,
                                                                int pageMaxAttempts,
                                                                long pageRetryBackoffMs,
-                                                               String ollamaKeepAlive,
-                                                               boolean ollamaStructuredOutput,
-                                                               boolean ollamaThinkingEnabled,
-                                                               int ollamaContextWindowTokens,
-                                                               int ollamaMaxOutputTokens,
-                                                               int ollamaPageBatchSize,
-                                                               int ollamaPageBatchMaxCharacters,
+                                                               boolean structuredOutput,
+                                                               int maxOutputTokens,
+                                                               int pageBatchSize,
+                                                               int pageBatchMaxCharacters,
                                                                boolean allowHeuristic) {
-        String provider = providerValue == null ? "" : providerValue.trim().toLowerCase();
+        String provider = providerValue == null || providerValue.isBlank()
+                ? AiRuntimeProperties.CONNECTOR : providerValue.trim().toLowerCase();
         Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
         int boundedParallelism = Math.max(1, Math.min(16, parallelism));
         int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
         Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
 
         return switch (provider) {
-            case "ollama" -> new OllamaSensitiveContentAnalysisAdapter(
-                    baseUrl, model, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                    ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                    Math.max(0, ollamaContextWindowTokens), Math.max(0, ollamaMaxOutputTokens),
-                    Math.max(1, Math.min(8, ollamaPageBatchSize)),
-                    Math.max(1_000, Math.min(200_000, ollamaPageBatchMaxCharacters)));
-            case "openai-compatible", "openai_compatible", "vllm" ->
-                    new OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                            baseUrl, model, apiKey, timeout, boundedParallelism, boundedPageAttempts, pageBackoff);
-            case "heuristic" -> {
+            case AiRuntimeProperties.CONNECTOR -> baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()
+                    ? new AiNotConfiguredAnalysisAdapter()
+                    : new OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                            baseUrl, model, apiKey, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
+                            structuredOutput, Math.max(0, maxOutputTokens),
+                            Math.max(1, Math.min(8, pageBatchSize)),
+                            Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)));
+            case AiRuntimeProperties.HEURISTIC -> {
                 if (!allowHeuristic) {
                     throw new IllegalArgumentException("Heuristic adapter cannot be configured for a tenant or AI failover");
                 }
                 yield new LocalHeuristicSensitiveContentAnalysisAdapter();
             }
-            default -> throw new IllegalArgumentException("Unsupported securedoc.ai provider: " + providerValue);
+            default -> throw new IllegalArgumentException("Unsupported securedoc.ai provider: " + providerValue
+                    + " (use " + AiRuntimeProperties.CONNECTOR + ")");
         };
     }
 
@@ -1012,18 +998,22 @@ public class ApplicationServiceConfig {
     }
 
     /**
-     * Task 0064: the local vision model, pinned by digest. A model name without a 64-character digest is refused at
-     * start (fail closed); a missing or different model on the server sends the routed pages to a person.
+     * Task 0064, task 0139: the vision model, through the one connector's format. Its link is the AI link unless it has
+     * its own. No link or no vision model: the routed pages go to a person. Local only when the pin option is on.
      */
     @Bean
     public com.securedoc.platform.application.port.out.VisionModelPort visionModelPort(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url}") String baseUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model}") String model,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model-digest}") String digest,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds}") int timeoutSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String baseUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String model,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
             AiRuntimeProperties ai) {
-        return new com.securedoc.platform.ai.analysis.OllamaVisionModelAdapter(baseUrl, model, digest,
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.getOllamaKeepAlive());
+        return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
+                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled());
+    }
+
+    /** Task 0139: the vision model's link: its own when set, else the AI link. */
+    static String visionLink(String visionBaseUrl, AiRuntimeProperties ai) {
+        return visionBaseUrl == null || visionBaseUrl.isBlank() ? ai.getBaseUrl() : visionBaseUrl.trim();
     }
 
     // --- Redaction service ---
@@ -1047,18 +1037,17 @@ public class ApplicationServiceConfig {
             SensitiveContentAnalysisPort semanticAnalysisPort,
             com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
             SensitiveDataDetectionPort detectionPort,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url}") String visionUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model}") String visionModel,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model-digest}") String visionDigest,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds}") int visionTimeoutSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
             AiRuntimeProperties ai,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
-        com.securedoc.platform.ai.analysis.OllamaVisionModelAdapter finishedFileVision =
-                new com.securedoc.platform.ai.analysis.OllamaVisionModelAdapter(visionUrl, visionModel,
-                        visionDigest, Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.getOllamaKeepAlive(),
-                        com.securedoc.platform.ai.analysis.OllamaVisionModelAdapter.SECOND_CHECK_VERSION);
+        com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
+                new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
+                        ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
+                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION);
         // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
         return new DocumentRedactionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1387,8 +1376,8 @@ public class ApplicationServiceConfig {
             TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
             SensitiveContentAnalysisPort sensitiveContentAnalysisPort,
             AiRuntimeProperties ai,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url}") String visionUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model}") String visionModel,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
@@ -1424,16 +1413,17 @@ public class ApplicationServiceConfig {
      */
     static com.securedoc.platform.application.processing.service.AiServerOutage aiOutage(AiRuntimeProperties ai,
             String visionUrl, String visionModel, long probeSeconds) {
-        if ("heuristic".equalsIgnoreCase(ai.getProvider().trim())) {
+        // Task 0139: no AI set up is not an outage; those pages go to a person instead of waiting.
+        if (ai.isHeuristic() || !ai.isConfigured()) {
             return com.securedoc.platform.application.processing.service.AiServerOutage.never();
         }
         java.util.List<com.securedoc.platform.api.monitoring.ModelServerCheck> checks = new java.util.ArrayList<>();
         checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(
                 com.securedoc.platform.api.monitoring.MonitoringConfig.servers(ai), false));
-        if (visionUrl != null && !visionUrl.isBlank()) {
+        if (visionModel != null && !visionModel.isBlank()) {
             checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(java.util.List.of(
-                    new com.securedoc.platform.api.monitoring.ModelServerCheck.Server(java.net.URI.create(
-                            visionUrl.trim().replaceAll("/+$", "") + "/api/tags"), visionModel, "")), false));
+                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(visionLink(visionUrl, ai), visionModel,
+                            ai.getApiKey())), false));
         }
         return new com.securedoc.platform.application.processing.service.AiServerOutage(
                 () -> checks.stream().anyMatch(check -> check.check().state() == com.documentplatform.monitoring.CheckState.DOWN),
@@ -1540,8 +1530,8 @@ public class ApplicationServiceConfig {
 
 
     /**
-     * Bounded V1 executor for post-review continuation. Keeping this separate from request threads
-     * prevents the final reviewer action from waiting on redaction, verification and export.
+     * Bounded executor for polling intake: {@code PollingScheduler} runs each due source's poll here, off the
+     * scheduler thread, so one slow source does not hold up the others.
      */
     @Bean(name = "pollingTaskExecutor")
     public ThreadPoolTaskExecutor pollingTaskExecutor() {

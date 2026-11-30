@@ -21,7 +21,7 @@ One clock deleted every never-delivered case: `technical_hold_until`, set from "
 - The compliance report says "Cases not delivered: Kept until IT acts; never deleted automatically".
 - Case panel: "Files deleted on <date> (7 days after the case was closed without delivery)"; the "files deleted" reason reads "closed without delivery".
 
-**Migration 098** (`098-undelivered-kept-until-it-acts.xml`, right after 097 as 097's note asks): (01) redacted copy 1 to 168 hours; (02) clears the deletion time of not-delivered, not-deleted cases, except rejected or cancelled ones and cases Support already resolved. On a new database 02 is marked as run (its tables come later in the changelog; there is nothing to clear). No new table or column.
+**Migration 100** (`100-undelivered-kept-until-it-acts.xml`, right after 097 and 098 as 097's note asks; first written as 098, renumbered when A's 0139 took 098): (01) redacted copy 1 to 168 hours; (02) clears the deletion time of not-delivered, not-deleted cases, except rejected or cancelled ones and cases Support already resolved. On a new database 02 is marked as run (its tables come later in the changelog; there is nothing to clear). No new table or column.
 
 **Q17: both copies up to 7 days.** `MAX_REDACTED_CACHE_HOURS` = 168 (was 72). The per-destination periods follow, and the screens read the limit from the API. **Migration 099** (`099-destination-keep-at-most-7-days.xml`) widens the per-destination database check to 1-168 h. It is included right after 044 (which makes the table) and before 045, so the roll-back tests that count change sets from the end are unchanged. Without it, a destination period of 73-168 h would have failed in the database; the maps pass found this before the commit. Table and column remarks updated in 090 (runOnChange); data dictionary regenerated (5 lines).
 
@@ -45,7 +45,7 @@ What they checked was the old rule; each now checks the new one.
 - Frontend: `adminRules.test.ts`, `caseRules.test.ts`, `e2e-oidc/support.spec.ts` (new hint text), `e2e-oidc/adminBusiness.spec.ts` (no stopped-cases field; the redacted copy at 5 days is saved without the old field), `e2e-a11y/helpTip.spec.ts`.
 
 New tests:
-- `UndeliveredKeptMigrationPostgresTest`: 098 run as on an existing database. Cleared for an export stop, a processing failure and an open incident; kept for rejected, cancelled, resolved by Support and delivered. The redacted copy may be 168, not 169.
+- `UndeliveredKeptMigrationPostgresTest`: 100 run as on an existing database. Cleared for an export stop, a processing failure and an open incident; kept for rejected, cancelled, resolved by Support and delivered. The redacted copy may be 168, not 169.
 - `NotificationsAppPostgresTest.stuckCasesAreToldPerProblemWithOneSummaryAndNoRecovered`:
   - nothing stuck, nothing told;
   - 3 problems (2 export codes, 1 processing), cases counted once, a closed case left out;
@@ -54,13 +54,15 @@ New tests:
 
 ## Proof
 Throwaway PostgreSQL `lv-b-0137-pg` (postgres:16-alpine, 127.0.0.1:15532). Each test class uses its own database, dropped afterwards. Maven with `-Dmaven.repo.local=C:\dev\lexavault\m2-queue-B` (rule 11), `-o -Pdev-build`.
-- Backend, whole build with the PostgreSQL tests on: `mvn -o -Pdev-build verify`: domain 139, application 483, scan bridge 144, infrastructure 265 (2 skipped), API 1080 (8 skipped); 0 failed, BUILD SUCCESS. On the way: the earlier full runs failed on the tests listed under "Tests changed" (old rule) and on migration 098 on a new database (fixed with its precondition). Those are fixed; this run is the clean one.
+- Backend, whole build with the PostgreSQL tests on: `mvn -o -Pdev-build verify`: domain 139, application 483, scan bridge 144, infrastructure 265 (2 skipped), API 1080 (8 skipped); 0 failed, BUILD SUCCESS. On the way: the earlier full runs failed on the tests listed under "Tests changed" (old rule) and on migration 100 (then 098) on a new database (fixed with its precondition). Those are fixed; this run is the clean one.
+- After merging `next` (`ecf4c2c4`: A's 0139 and C's 0143; maps merged, my migration renumbered 098 → 100): `mvn -o -Pdev-build clean verify`: domain 139, application 483, scan bridge 144, infrastructure 265 (2 skipped), API 1095 (8 skipped); 0 failed.
+- Frontend on the merged tree: auth 10, vocabulary 279, ui-framework 8, oidc-signin 237, tablet 110, a11y 450; 0 failed.
 - Migration tests with roll-back counts (`VisionMigrationPostgresTest`, `StageJobsMigrationPostgresTest`, `DocumentStoreNamesMigrationPostgresTest`): green, so 099's place keeps their counts.
 - Data dictionary: `scripts\Update-LexaVault-DataDictionary.ps1 -JarPath backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar` (jar from `mvn package`, nothing installed): every table and column has a comment; 5 lines changed (the remarks).
 - Frontend (`LV_E2E_PORT_BASE=15275`), `npm run test:standalone`: auth 10, vocabulary 279, ui-framework 8, oidc-signin 237, tablet 110, a11y 450; 0 failed. Before that, the vocabulary and oidc runs each failed once on a text this task changed (`caseRules.test.ts`, `e2e-oidc/support.spec.ts`). Both were updated (listed above) and re-run.
 
 ## Maps
-Updated in the same commit: 07 (Flows B and F rewritten, features, settings, suspects, tests), 06, 03, 11 (notifications catalogue, Support actions), 12 (098, 099), 13a, 13b, 04, 05, 10, README (rows 06/07) and CLEANUP. CLEANUP: CL-105 and CL-108 REMOVED (0141). New candidates: the `never_exported_hold_hours` column and field, the request/response fields, `OperationalNotices.Sources.needsIt` (unused now), `markInvestigationHoldReleased`, and two audit actions no longer written. REGISTER: LV-013, LV-204 and LV-208 are **FIXED (0141)**. The related MOOT items stay MOOT, their references to deleted code now named in words. Counts recounted from the rows: OPEN 168, TO BUILD 12, UNVERIFIED 10, RELEASE GATE 3, IDEA 1, MOOT 15, FIXED 23; 232 in all. Every map reference to a changed file was moved to its new line; references to deleted code name it without a line. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+Updated in the same commit: 07 (Flows B and F rewritten, features, settings, suspects, tests), 06, 03, 11 (notifications catalogue, Support actions), 12 (099, 100), 13a, 13b, 04, 05, 10, README (rows 06/07) and CLEANUP. CLEANUP: CL-105 and CL-108 REMOVED (0141). New candidates: the `never_exported_hold_hours` column and field, the request/response fields, `OperationalNotices.Sources.needsIt` (unused now), `markInvestigationHoldReleased`, and two audit actions no longer written. REGISTER: LV-013, LV-204 and LV-208 are **FIXED (0141)**. The related MOOT items stay MOOT, their references to deleted code now named in words. Counts recounted from the rows: OPEN 168, TO BUILD 12, UNVERIFIED 10, RELEASE GATE 3, IDEA 1, MOOT 15, FIXED 23; 232 in all. Every map reference to a changed file was moved to its new line; references to deleted code name it without a line. `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 Open, not in this task (noted in map 07 #15): a CANCELLED case that was not delivered gets no deletion time and is not counted as stuck. Most cancels are of empty or joined cases; not traced further. A question for the design chat.
 
@@ -68,7 +70,7 @@ Open, not in this task (noted in map 07 #15): a CANCELLED case that was not deli
 ## 2026-11-30 · 0141 · Undelivered cases are kept until IT acts; stuck-case alerts; 7 days for both copies
 - What changed: a case that was not delivered (its export keeps failing, or processing failed) is never deleted automatically; it waits in Support. When IT closes it there ("Close without processing again", "replaced", "duplicate"), or a person rejects a case, its files go 7 days later. Admin › Keeping and deleting has no "Keep stopped cases for" any more; redacted copies can be kept up to 7 days, like originals. IT gets one e-mail per problem ("Cases stuck on a problem", with the number of cases) and one daily "Stuck cases" summary while anything is stuck; no "Recovered" e-mails for these. "Stuck cases" can't be switched off in Notifications.
 - How to test:
-  1. `Update-And-Start` (migration 098 runs).
+  1. `Update-And-Start` (migrations 099 and 100 run).
   2. Admin › Keeping and deleting: set "Keep redacted copies for" to 7 days and save.
   3. Admin › Notifications: find "Cases stuck on a problem" and "Stuck cases"; try to switch "Stuck cases" off.
   4. Make an export fail for IT (for example a destination with a wrong sign-in), then send a case to it.

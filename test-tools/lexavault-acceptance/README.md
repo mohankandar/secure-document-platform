@@ -13,6 +13,17 @@ The helpers never act on the owner's real data by default:
 
 Where the history below says `securedoc-postgres` or the default `http://localhost:8080`, that is how it was before 0136.
 
+## What is here now
+
+- `helpers/` — the database, API and policy helpers listed under "Files" below (used by `test-tools/compliance-report`).
+- `Test-HelperGuards.ps1` — proves the safe-target guards (see above).
+- `README.md` — this page.
+
+`Run-OperationalContinuityTest1.ps1` and the Playwright spec named below no longer exist; everything from
+"Operational Continuity Acceptance Test 1" down is the record of the removed runner.
+
+## History: the removed runner (before task 0117)
+
 Reusable, Kiro-free tooling for LexaVault operational-continuity acceptance testing.
 
 Currently implements **Operational Continuity Acceptance Test 1**:
@@ -31,7 +42,7 @@ package's *lease timestamp* into the past so the genuine recovery scheduler recl
 Start these before running (the harness manages only the backend jar):
 
 1. **PostgreSQL**: a throwaway container, named with `SECUREDOC_DB_CONTAINER` (no default since 0136; the protected containers are refused).
-2. **Ollama** running with the local model (e.g. `qwen3.5:4b`) — the backend preloads it on start.
+2. **The local AI server** running with the models named in `lexavault-ai.properties` at the repository root (or `SECUREDOC_AI_BASE_URL` / `SECUREDOC_AI_MODEL`; task 0139: the product names no model). The check asks its model list (`/v1/models`).
 3. **Frontend dev server**: `cd frontend/securedoc-ui; npm run dev` → http://localhost:5173
 4. **Backend jar built**: `backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar`
 5. **Node + Playwright** installed in `frontend/securedoc-ui` (`@playwright/test`, Chromium).
@@ -76,7 +87,7 @@ Exit codes: `0` = PASS, `1` = FAIL, `3` = BLOCKED.
 
 - `helpers/Common-Config.ps1` resolves all endpoints/paths (`Get-LvConfig`), validates prerequisites
   (`Test-LvPrerequisites`: PowerShell 5.1, Docker + the throwaway container, frontend :5173, backend
-  :8080, Ollama :11434, Java 21, Tesseract from env with local fallback, jar + fixture present), and
+  :8080, the AI server (`SECUREDOC_AI_BASE_URL`, default :11434), Java 21, Tesseract from env with local fallback, jar + fixture present), and
   produces API-valid intake identifiers (`New-LvTestIdentifiers`) without rediscovering them from the
   DB — contract_number 12 digits, member_number 11 digits, service_entity in `000..005`.
 

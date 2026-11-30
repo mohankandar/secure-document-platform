@@ -41,7 +41,7 @@ test('workers: names, the learned AI limit, what intake does, and maximums', () 
 
 test('services in plain words', () => {
   assert.equal(serviceName({ key: 'ocr', label: 'OCR', provider: 'tesseract' }), 'Text recognition');
-  assert.equal(serviceName({ key: 'ai', label: 'Sensitive-content AI', provider: 'ollama' }), 'AI model');
+  assert.equal(serviceName({ key: 'ai', label: 'Sensitive-content AI', provider: 'openai-compatible' }), 'AI model');
   assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'document-store' }), 'Delivery to the document store');
   assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'local' }), 'Delivery to a local folder');
   assert.equal(serviceName({ key: 'new-thing', label: 'New thing', provider: '' }), 'New thing');

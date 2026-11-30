@@ -38,7 +38,7 @@ const jar = join(root, 'backend', 'securedoc-api', 'target', 'securedoc-api-0.1.
 const container = 'lexavault-0067-load-pg';
 const [dbPort, appPort, aiPort] = [55468, 18067, 11567];
 const base = `http://localhost:${appPort}`;
-const model = 'qwen3.5:9b';
+const model = 'text-model'; // task 0139: a neutral name; the product names no model
 const run = join(tmpdir(), 'lexavault-0067-load', new Date().toISOString().replace(/[:.]/g, '-'));
 mkdirSync(join(run, 'storage'), { recursive: true });
 const password = randomUUID().replaceAll('-', '');
@@ -54,10 +54,12 @@ const sql = (q) => execFileSync('docker', ['exec', container, 'psql', '-U', 'sec
 let working = 0;
 let mockMost = 0;
 const waiting = [];
-const answer = JSON.stringify({ message: { content: JSON.stringify({ findings: [
+// Task 0139: the OpenAI-compatible chat format (POST /v1/chat/completions; GET /v1/models lists the model).
+const answer = JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify({ findings: [
   { pageNumber: 1, entityType: 'SSN', matchedText: '412-55-7531', contextText: '', confidence: 0.97 },
   { pageNumber: 1, entityType: 'CREDIT_CARD_NUMBER', matchedText: '4000 0566 5566 5556', contextText: '', confidence: 0.97 },
-  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: '03/14/1962', contextText: '', confidence: 0.97 }] }) }, done_reason: 'stop' });
+  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: '03/14/1962', contextText: '', confidence: 0.97 }] }) },
+  finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 50 } });
 function work(reply) {
   working++;
   setTimeout(() => {
@@ -69,7 +71,7 @@ function work(reply) {
 const mock = createServer((req, res) => {
   req.resume().on('end', () => {
     const send = (body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
-    if (req.url !== '/api/chat') return send(JSON.stringify({ models: [{ name: model, model }] }));
+    if (req.url !== '/v1/chat/completions') return send(JSON.stringify({ object: 'list', data: [{ id: model, object: 'model' }] }));
     if (working < MOCK_AT_ONCE) work(() => send(answer));
     else waiting.push(() => send(answer));
     mockMost = Math.max(mockMost, working + waiting.length);
@@ -135,9 +137,9 @@ try {
   app = spawn('java', [`-Xmx${heap}`, '-jar', jar, '--spring.profiles.active=local', `--securedoc.storage.local.root-path=${join(run, 'storage')}`, `--platform.erase-log.location=${join(run, 'erase-log')}`], {
     cwd: run, stdio: ['ignore', openSync(join(run, 'app.log'), 'w'), openSync(join(run, 'app.err'), 'w')],
     env: { ...process.env, SPRING_DATASOURCE_URL: url, SPRING_DATASOURCE_USERNAME: 'securedoc', SPRING_DATASOURCE_PASSWORD: password,
-      SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-load', SECUREDOC_AI_PROVIDER: 'ollama',
-      SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
-      SECUREDOC_AI_MODEL: model, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_AI_REQUESTS_AT_ONCE: '',
+      SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-load', SECUREDOC_AI_PROVIDER: 'openai-compatible',
+      SECUREDOC_AI_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
+      SECUREDOC_AI_MODEL: model, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_AI_REQUESTS_AT_ONCE: '',
       SECUREDOC_AI_LEARN_UP_EVERY_MS: '8000', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false', SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged',
       SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),

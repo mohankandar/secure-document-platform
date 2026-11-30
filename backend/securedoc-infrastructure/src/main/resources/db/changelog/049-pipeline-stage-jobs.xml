@@ -11,7 +11,7 @@
         - page_from / page_to: a job may cover a page range of its document (both null = the whole document). Set by
           nothing in part 1; part 2 (task 0049, page batches) uses them without another change to this table.
         The gate state is not stored: it is read from the documents' own statuses, which are saved with each job's
-        result in one transaction. No content in any column. With pipeline-mode inline no stage job is ever written.
+        result in one transaction. No content in any column. (Since task 0121 the pipeline is staged only.)
     -->
     <changeSet id="049-01-pipeline-stage-jobs" author="lexavault">
         <addColumn tableName="pipeline_jobs">

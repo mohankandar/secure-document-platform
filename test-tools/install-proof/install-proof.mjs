@@ -57,9 +57,10 @@ const kcBase = `http://localhost:${kcPort}`;
 const [REALM, PROVIDER, AUDIENCE, WEB] = ['lv114', 'proof-kc', 'lexavault-api', 'lexavault-web'];
 const issuer = `${kcBase}/realms/${REALM}`;
 const [SLOT, ENTITY_NAME] = ['ENT-DEMO-0001', 'Install Proof Entity']; // a slot of the demo licence
-const MODEL = 'qwen3.5:9b';
-const VISION = 'qwen3-vl:8b-instruct';
-const DIGEST = 'b'.repeat(64); // the stand-in AI server's models; the app is told to expect it
+// Task 0139: the product names no model; the stand-in AI server offers these two neutral names and the app is told them.
+const MODEL = 'text-model';
+const VISION = 'vision-model';
+const DIGEST = 'b'.repeat(64); // only the previous build (step 7) pins a model digest; the stand-in states it
 const [DB, COPY, UPGRADE] = ['lexavault_proof', 'lexavault_proof_copy', 'lexavault_proof_upgrade'];
 const OWNER = 'lexavault_owner';
 const APP = 'lexavault_app';
@@ -269,12 +270,23 @@ async function transit(name) {
 /* ---------- the stand-in AI server (no GPU on the runners) ---------- */
 // One value the AI is sure of (redacted without a person) and one it is not (decided in review).
 const VALUES = { ssn: '412-55-7531', dob: '03/14/1962' };
-const aiAnswer = JSON.stringify({ done: true, done_reason: 'stop', message: { content: JSON.stringify({ findings: [
+const aiFindings = JSON.stringify({ findings: [
   { pageNumber: 1, entityType: 'SSN', matchedText: VALUES.ssn, contextText: '', confidence: 0.97 },
-  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: VALUES.dob, contextText: '', confidence: 0.62 }] }) } });
+  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: VALUES.dob, contextText: '', confidence: 0.62 }] });
+// Task 0139: the app speaks the OpenAI-compatible chat format (POST /v1/chat/completions, GET /v1/models).
+const aiAnswer = JSON.stringify({ choices: [{ message: { role: 'assistant', content: aiFindings }, finish_reason: 'stop' }],
+  usage: { prompt_tokens: 100, completion_tokens: 50 } });
+const aiModels = JSON.stringify({ object: 'list', data: [MODEL, VISION].map((m) => ({ id: m, object: 'model' })) });
+// The previous build (step 7) was made before task 0139 and still asks the older local-server paths; the stand-in
+// answers those too, only so that the upgrade step can start that build.
+const previousBuildAnswer = JSON.stringify({ done: true, done_reason: 'stop', message: { content: aiFindings } });
+const previousBuildModels = JSON.stringify({ models: [MODEL, VISION].map((m) => ({ name: m, model: m, digest: DIGEST })) });
 const ai = createServer((req, res) => {
-  req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(req.url === '/api/chat'
-    ? aiAnswer : JSON.stringify({ models: [MODEL, VISION].map((m) => ({ name: m, model: m, digest: DIGEST })) })));
+  const path = (req.url ?? '').split('?')[0];
+  req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+    path === '/v1/chat/completions' ? aiAnswer
+      : path === '/v1/models' ? aiModels
+        : path === '/api/chat' ? previousBuildAnswer : previousBuildModels));
 });
 
 /** A one-page PDF with the fake values as text (no library). */
@@ -307,9 +319,9 @@ function appEnv(inst) {
     SECUREDOC_SECURITY_MODE: 'OIDC', SECUREDOC_SECURITY_OIDC_ISSUER_URI: issuer, SECUREDOC_SECURITY_OIDC_AUDIENCE: AUDIENCE,
     SECUREDOC_SECURITY_OIDC_PROVIDER_ID: PROVIDER,
     SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: `install-proof-${inst.name}`,
-    SECUREDOC_AI_PROVIDER: 'ollama', SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`,
-    SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_MODEL: MODEL,
-    SECUREDOC_AI_MODEL_DIGEST: DIGEST, SECUREDOC_AI_VISION_MODEL_DIGEST: DIGEST, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false',
+    SECUREDOC_AI_PROVIDER: 'openai-compatible', SECUREDOC_AI_BASE_URL: `http://localhost:${aiPort}`,
+    SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_VISION_MODEL: VISION,
+    SECUREDOC_AI_WARMUP_ENABLED: 'false',
     // The key service (KEY_SERVICE.md). A customer gives LexaVault an AppRole login with platform-crypto-app only; the
     // throwaway development server has its root token.
     PLATFORM_CRYPTO_VAULT_ADDRESS: vaultAddress(inst.name), PLATFORM_CRYPTO_VAULT_LOGIN: 'TOKEN', PLATFORM_CRYPTO_VAULT_TOKEN: vaultToken,
@@ -620,7 +632,10 @@ try {
     const old = installation('upgrade', previousPkg, UPGRADE);
     // A build before 0114 ran Liquibase at a start without a profile (and stopped): this keeps it from that. Later builds
     // run nothing at start anyway.
-    old.extraEnv = { SPRING_LIQUIBASE_ENABLED: 'false' };
+    old.extraEnv = { SPRING_LIQUIBASE_ENABLED: 'false',
+      // A build before 0139 had a local-server connector with its own setting names and a model digest pin.
+      SECUREDOC_AI_PROVIDER: 'ollama', SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`,
+      SECUREDOC_AI_MODEL_DIGEST: DIGEST, SECUREDOC_AI_VISION_MODEL_DIGEST: DIGEST, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false' };
     databaseAndSchema(old);
     if (psql(`select has_table_privilege('${APP}', 'document_packages', 'INSERT')`, UPGRADE) !== 't') {
       // A build before 0114 gave the everyday account no rights on LexaVault's tables: it ran with the owner account.

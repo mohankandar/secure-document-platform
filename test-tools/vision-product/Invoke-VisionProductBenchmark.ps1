@@ -5,7 +5,9 @@
 
 .DESCRIPTION
     A THROWAWAY Postgres container (lexavault-0064-vb-pg), the install steps, one server with pipeline-mode staged and
-    export-mode job, the real local Ollama with the text model and the pinned vision model. Every redaction kind is
+    export-mode job, a real AI server with the text model and the vision model. Task 0139: the link and the models come
+    from -AiLink / -Model / -VisionModel, else SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL / SECUREDOC_AI_VISION_MODEL,
+    else lexavault-ai.properties at the repository root (not committed); no model is named here. Every redaction kind is
     switched on. Each sample is one case, one after the other, timed from submit until it waits for a person or is
     exported. The findings (page, kind, box, path; never a value) are scored against the answer files by score.mjs.
     Results: ids, kinds, boxes, counts and seconds only. Samples and results stay outside the repository.
@@ -19,8 +21,9 @@ param(
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0064-vision'),
     [int] $DbPort = 55465,
     [int] $AppPort = 18064,
-    [string] $Ollama = 'http://localhost:11434',
-    [string] $Model = 'qwen3.5:9b',
+    [Alias('Ollama')] [string] $AiLink = '',
+    [string] $Model = '',
+    [string] $VisionModel = '',
     [int] $VisionWorkers = 2,
     [switch] $VisionOff,
     # Task 0072: Person name on too (the prompt then has its line).
@@ -34,6 +37,11 @@ $here = $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath" }
+. (Join-Path $repoRoot 'scripts\lib\LexaVault-AiSettings.ps1')
+$ai = Get-LexaVaultAiSettings -Link $AiLink -Model $Model -VisionModel $VisionModel
+$Model = Assert-LexaVaultAiModel $ai.Model 'text model' '-Model'
+# Without vision (-VisionOff) no vision model is needed; with it, one must be named.
+$VisionModel = if ($VisionOff) { $ai.VisionModel } else { Assert-LexaVaultAiModel $ai.VisionModel 'vision model' '-VisionModel' }
 $Container = 'lexavault-0064-vb-pg'
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'
@@ -105,10 +113,11 @@ try {
     $env:SPRING_DATASOURCE_USERNAME = 'securedoc'
     $env:SPRING_DATASOURCE_PASSWORD = $pw
     $env:SERVER_PORT = "$AppPort"
-    $env:SECUREDOC_AI_PROVIDER = 'ollama'
-    $env:SECUREDOC_AI_OLLAMA_BASE_URL = $Ollama
-    $env:SECUREDOC_AI_VISION_BASE_URL = $Ollama
+    $env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+    $env:SECUREDOC_AI_BASE_URL = $ai.BaseUrl
+    $env:SECUREDOC_AI_VISION_BASE_URL = $ai.VisionBaseUrl
     $env:SECUREDOC_AI_MODEL = $Model
+    $env:SECUREDOC_AI_VISION_MODEL = $VisionModel
     $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
     $env:SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH = (Join-Path $runDir 'export-folder')
@@ -167,7 +176,7 @@ try {
     if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
     if ($started) { docker rm -f $Container | Out-Null }
     foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
-            'SECUREDOC_AI_OLLAMA_BASE_URL', 'SECUREDOC_AI_VISION_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
+            'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_VISION_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_VISION_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH', 'SECUREDOC_STAGE_JOBS_VISION_WORKERS',
             'SECUREDOC_PROCESSING_PIPELINE_MODE', 'SECUREDOC_PROCESSING_EXPORT_MODE') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue

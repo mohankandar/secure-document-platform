@@ -22,7 +22,7 @@ Abbreviations: `API` = `backend/securedoc-api/src/main/java/com/securedoc/platfo
 | X-10 | `lockForUpdate` silently does nothing outside a transaction. Retention, empty-case expiry, intake expiry, watched folder and polling run without one; `DeliveryApprovals` (TransactionTemplate) and every staged step (REQUIRES_NEW) do open one | medium | 04 / 02 / 07 | partly known (02 S11, 04 S6, 05 #6). The full picture is new |
 | X-11 | The "reload then copy fields" save pattern defeats `@Version` in every JPA adapter: documents, artifacts, lifecycles and findings outside decisions | medium | 12 (04, 07) | known for packages (04 S3) and connections (06 S2). New for the others |
 | X-12 | The duplicate-file and next-batch checks are check-then-insert: no unique `(package, sha256)`, and `openBatch` accepts two batches at once. This matters for the planned fingerprint check | medium | 02 | new |
-| X-13 | Production sends no `num_ctx` (0 = Ollama's default), while the local profile uses 8192. Truncated prompts are not detected | medium | 01 | new (likely) |
+| X-13 | The AI server's own context length decides how much of a page the model sees (since 0139 the request sends none); input cut by the server is not detected | medium | 01 | new (likely) |
 | X-14 | The PDF password is cleared, but `new String(password)` makes an immutable copy that cannot be cleared | low | 02 / 10 | new |
 | X-15 | A purge or cleanup that always fails writes a failure audit row every sweep (every 15 min) for ever | low | 11 / 07 | new (likely) |
 | X-16 | The per-node `dispatchFailures` map keeps an entry for a case whose retry later succeeds on another node | low | 03 | new |
@@ -33,19 +33,19 @@ Checked and already well covered (skipped): review queue 250 (05, SUSPECTS), hea
 
 ### X-1 Plain copies of customer content in the OS temp folder: full list (high, checked)
 Known from review, which said copies are never swept after a crash. New facts:
-- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:21-24`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:25`, `:37`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:111,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
+- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:21-24`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:25`, `:37`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:109,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
 - **Decrypted copies of password-protected PDFs.** `INF/intake/PdfBoxDecryptionAdapter.java:37-44` writes the encrypted input (`lexavault-decrypt-in-`) and a decrypted copy with all security removed (`lexavault-decrypt-out-`). The plaintext of a file the sender protected sits in temp until `Copy.close` (`:73-75`).
 - **OCR writes the page image and the recognised text.** `INF/ocr/TesseractOcrAdapter.java:48-52` (`page.png`) and the Tesseract `result.tsv` output. Deleted in `finally` (`:102`). On a timeout the process is force-killed (`:70`), and on Windows its files can still be locked when the delete runs.
-- **Uploads are written twice before storage.** Tomcat spools any part over 4 KB to its own temp folder (`backend/securedoc-api/src/main/resources/application.yml:50`, `file-size-threshold: 4KB`). Then `MultipartUploadContent.from` copies it again (`API/upload/MultipartUploadContent.java:37-40`). Scanner uploads: `RequestBodyUploadContent.java:32`.
+- **Uploads are written twice before storage.** Tomcat spools any part over 4 KB to its own temp folder (`backend/securedoc-api/src/main/resources/application.yml:53`, `file-size-threshold: 4KB`). Then `MultipartUploadContent.from` copies it again (`API/upload/MultipartUploadContent.java:37-40`). Scanner uploads: `RequestBodyUploadContent.java:32`.
 - **Leak on the normal path:** if the copy fails, `MultipartUploadContent.from` throws without deleting the temp file (`:42-43`). `RequestBodyUploadContent` does delete in the same case (`:48-53`).
 - **No sweep exists.** Searched for `lexavault-`, `securedoc-upload`, `securedoc-ocr`, `sweep.*Temp`: only `UnrecordedFileSweepAdapter`, and it covers storage, not temp. None of these copies is encrypted.
-- **OUT OF DATE comment:** `INF/storage/FileEncryption.java:23-24` says "No plain copy is ever written."
+- **OUT OF DATE comment:** `INF/storage/FileEncryption.java:23-24` says "No plain copy is ever written." **Fixed in 0143.**
 - Map 15 (`map 15-leftovers`) describes staging and delete-on-close but not the crash case, decryption, OCR or the double upload copy.
 
 ### X-2 Scan Bridge plain PDFs on the workstation (medium, checked)
 
 _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorService`; the real scanner path never writes there. The ATTENTION_REQUIRED part stands._
-- Defaults `work-path` and `problem-path` (`BR/resources/application.yml:59-60`). Scans are kept there as plain PDFs until LexaVault accepts them.
+- Defaults `work-path` and `problem-path` (`BR/resources/application.yml:62-63`). Scans are kept there as plain PDFs until LexaVault accepts them.
 - `purgeExpiredTerminalSessions` removes only SUBMITTED and CANCELLED sessions (`BR/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:461-468`). ATTENTION_REQUIRED scans keep their PDF with no time limit.
 - `moveToProblem` keeps rejected files as `<id>.rejected` plus `.reason.txt` (`ScannerSimulatorService.java:311-316`). Nothing ever deletes the problem folder (searched for `Files.delete` in the bridge).
 - Defaults also: `mode: SIMULATOR` (`:45`, already 02 O4), `tenant-id` = the demo entity (`:40`).
@@ -74,13 +74,13 @@ _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorServi
 ### X-6 Export attention lists stop at 500 (medium, checked)
 
 _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
-- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:101`) was used by `waitingForYou`, `needsIt` and `needsItGroups`, and `retryGroup`, which filtered destination and code in memory after the cap. **Fixed in 0137:** totals and counts per code from SQL (`JdbcPipelineJobRepository.java:348-376`), each group lists at most 500 of its own jobs (`ExportJobService.java:267-287`, `:299-330`) and the screens say "Showing 500 of N"; `retryGroup` reads every job of the group (`:421-439`).
+- `LIST_LIMIT = 500` (`APP/pipeline/ExportJobService.java:101`) was used by `waitingForYou`, `needsIt` and `needsItGroups`, and `retryGroup`, which filtered destination and code in memory after the cap. **Fixed in 0137:** totals and counts per code from SQL (`JdbcPipelineJobRepository.java:348-376`), each group lists at most 500 of its own jobs (`ExportJobService.java:262-282`, `:294-325`) and the screens say "Showing 500 of N"; `retryGroup` reads every job of the group (`:416-434`).
 - SQL: `ORDER BY updated_at, queue_seq LIMIT :limit` (`INF/pipeline/JdbcPipelineJobRepository.java:343-344`).
 - When a destination is down for a day, more than 500 jobs is likely. Group counts are then too low and "Retry group" retries only the part it saw. Nothing on screen says the list is cut.
 - Not in map 06.
 
 ### X-7 SUBMITTED recovery reads 100 unordered rows (low, checked)
-- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:124-125`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
+- `PackageProcessingRecoveryScheduler.recoverSubmitted` calls `findByStatus(SUBMITTED, batchSize)` (`API/processing/PackageProcessingRecoveryScheduler.java:95`). That is `PageRequest.of(0, limit)` with no sort (`JpaPackageRepositoryAdapter.java:119-120`). Cases with a live lease are then skipped in memory (`PackageProcessingRecoveryScheduler.java:108-109`).
 - The other two recovery queries filter in SQL (`INF/processing/JdbcPackageProcessingLeaseAdapter.java:126-149`).
 - On a busy node with more than 100 SUBMITTED cases, an orphan may not be seen until the queue drains.
 
@@ -97,7 +97,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1351-1363`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:1340-1352`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
 - So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:102`) protects it only against other request paths.
@@ -116,11 +116,11 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 - For the planned duplicate-file fingerprint check: it needs a unique key or an advisory lock that also works outside a transaction, not a read-then-insert.
 
 ### X-13 AI prompt may be cut without notice (medium, likely)
-- `ollama-context-window-tokens` defaults to 0 in `application.yml:170`, so no `num_ctx` is sent (`AI/OllamaSensitiveContentAnalysisAdapter.java:385-387`). Ollama then uses its own default context, a few thousand tokens. The local profile sets 8192 (`application-local.yml:58`).
-- One page is sent whole, with no character cap per page (the 14,000 cap applies to batches, `:277`).
-- Ollama cuts long input on its own. `prompt_eval_count` is recorded (`:628`) but never compared, and only `done_reason=length` on the output is checked (`:457-461`).
+- Before 0139 `ollama-context-window-tokens` defaulted to 0, so no `num_ctx` was sent and Ollama used its own default context. **0139:** the setting is gone; the connector sends no context length at all (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:350-357`); it is the AI server's own setting (the local start gives a local Ollama `OLLAMA_CONTEXT_LENGTH` 8192, `Start-LexaVault-Local.ps1:61`).
+- One page is sent whole, with no character cap per page (the 14,000 cap applies to batches, `AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:252`).
+- A server may cut long input on its own. **0139:** the prompt token count (`usage.prompt_tokens`) is logged (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:609-614`) but never compared, and only `finish_reason` "length" on the output is checked (`:419-422`; it makes the answer unusable, so the page goes to a person).
 - A dense page could lose the instructions or part of the text, so values are missed and nobody is told. The rule reader still runs.
-- Map 01 (`map 01-detection/02-ai-reader`) lists the setting, not the risk. How Ollama cuts the input was not tested here.
+- Map 01 (`map 01-detection/02-ai-reader`) lists the setting, not the risk. How a server cuts the input was not tested here. Still open after 0139.
 
 ### X-14 PDF password copied into a String (low, checked)
 `PdfPasswordPart` clears its arrays (`API/intake/external/PdfPasswordPart.java:50,55`), but `PdfBoxDecryptionAdapter.java:39` passes `new String(password)` to PDFBox. That copy stays in the heap until garbage collection. Map 02 (`map 02-intake`) says "cleared after use".
@@ -133,4 +133,4 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 `API/processing/InProcessPackageProcessingDispatcher.java:49,202-209`: counts are per node, and an entry is removed only on success on this node (`:164`) or at the stop. An entry stays when the case's retry later succeeds on another node, so it grows slowly in a cluster. Also, the per-node count means a case retried across nodes can need more than `maxDispatchAttempts` failures before it stops.
 
 ## Files read for this review
-Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:718-729`, `studio/data.ts:245-260`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.
+Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:715-726`, `studio/data.ts:246-261`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.

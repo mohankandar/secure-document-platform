@@ -1,38 +1,42 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Task 0015 test tool: a mock Ollama whose /api/chat answer contains the fake test values.
+    Task 0015 test tool: a stand-in AI server whose chat answer contains the fake test values.
 
 .DESCRIPTION
-    Same shape as Start-Mock-Ollama-Node.ps1 (TcpListener, no admin rights, no dependency), but
-    the chat answer is a findings list naming the fake SSN, card number and date of birth, so the
-    AI path carries the values through the application exactly as a real model answer would.
+    A small TcpListener server (no admin rights, no dependency). The chat answer is a findings
+    list naming the fake SSN, card number and date of birth, so the AI path carries the values
+    through the application exactly as a real model answer would.
+    Task 0139: it speaks the OpenAI-compatible format the app uses: POST /v1/chat/completions
+    (answer in choices[0].message.content, finish_reason "stop") and GET /v1/models (the model
+    ids). The file keeps its old name so the tools and reports that name it still find it.
     Listens on 127.0.0.1 only. Stop it by ending the process.
 #>
 param(
     [int]$Port = 11499,
-    [string]$Model = "qwen3.5:9b",
+    # Task 0139: a neutral name; the product names no model. The caller tells the app the same name.
+    [string]$Model = "text-model",
     # Task 0048: how long each chat answer takes (the two-server check keeps Find jobs running long enough to stop a
     # server in the middle of one). 0, the default, answers at once, as before.
     [int]$DelayMs = 0,
-    # Task 0064: also a vision model with this name and digest. Its answer names one SSN place (a box, never a value).
+    # Task 0064: also a vision model with this name. Its answer names one SSN place (a box, never a value).
+    # (Task 0139: the model list states no digest any more, so -VisionDigest is gone.)
     [string]$VisionModel = "",
-    [string]$VisionDigest = "",
     [int]$VisionDelayMs = 0
 )
 
 $ErrorActionPreference = "Stop"
 
-# The answer content (a JSON string inside the Ollama envelope). contextText is empty, so the
+# The answer content (a JSON string inside the chat-completions envelope). contextText is empty, so the
 # application locates each value by its unique place on the page.
 $answer = '{"findings":[' +
     '{"pageNumber":1,"entityType":"SSN","matchedText":"412-55-7531","contextText":"","confidence":0.97},' +
     '{"pageNumber":1,"entityType":"CREDIT_CARD_NUMBER","matchedText":"4000 0566 5566 5556","contextText":"","confidence":0.97},' +
     '{"pageNumber":1,"entityType":"DATE_OF_BIRTH","matchedText":"03/14/1962","contextText":"","confidence":0.97}' +
     ']}'
-$visionBody = '{"done":true,"done_reason":"stop","message":{"content":"{@items@:[{@type@:@SSN@,@box@:[480,740,640,780]}]}"}}'.Replace('@', '\"')
+$visionBody = '{"choices":[{"index":0,"message":{"role":"assistant","content":"{@items@:[{@type@:@SSN@,@box@:[480,740,640,780]}]}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20}}'.Replace('@', '\"')
 $escapedAnswer = $answer.Replace('\', '\\').Replace('"', '\"')
-$chatBody = '{"message":{"content":"' + $escapedAnswer + '"},"done_reason":"stop"}'
+$chatBody = '{"choices":[{"index":0,"message":{"role":"assistant","content":"' + $escapedAnswer + '"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":50}}'
 
 $source = @'
 using System;
@@ -49,7 +53,6 @@ public sealed class LexaVaultFakeValueOllama
     private readonly string chatBody;
     public int DelayMs;
     public string VisionModel = "";
-    public string VisionDigest = "";
     public string VisionBody = "";
     public int VisionDelayMs;
     private TcpListener listener;
@@ -87,18 +90,17 @@ public sealed class LexaVaultFakeValueOllama
             {
                 string body;
                 string path = ReadRequestPath(stream, out body);
-                if (path == "/api/tags")
+                if (path == "/v1/models")
                 {
-                    Send(stream, 200, "{\"models\":[{\"name\":\"" + model + "\",\"model\":\"" + model + "\",\"digest\":\"sha256:56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90\"}"
-                        + (VisionModel == "" ? "" : ",{\"name\":\"" + VisionModel + "\",\"model\":\"" + VisionModel
-                            + "\",\"digest\":\"" + VisionDigest + "\"}") + "]}");
+                    Send(stream, 200, "{\"object\":\"list\",\"data\":[{\"id\":\"" + model + "\",\"object\":\"model\"}"
+                        + (VisionModel == "" ? "" : ",{\"id\":\"" + VisionModel + "\",\"object\":\"model\"}") + "]}");
                 }
-                else if (path == "/api/chat" && VisionModel != "" && body.Contains("\"model\":\"" + VisionModel + "\""))
+                else if (path == "/v1/chat/completions" && VisionModel != "" && body.Contains("\"model\":\"" + VisionModel + "\""))
                 {
                     if (VisionDelayMs > 0) Thread.Sleep(VisionDelayMs);
                     Send(stream, 200, VisionBody);
                 }
-                else if (path == "/api/chat")
+                else if (path == "/v1/chat/completions")
                 {
                     if (DelayMs > 0) Thread.Sleep(DelayMs);
                     Send(stream, 200, chatBody);
@@ -156,9 +158,8 @@ Add-Type -TypeDefinition $source -Language CSharp
 $server = New-Object LexaVaultFakeValueOllama($Port, $Model, $chatBody)
 $server.DelayMs = $DelayMs
 $server.VisionModel = $VisionModel
-$server.VisionDigest = $VisionDigest
 $server.VisionBody = $visionBody
 $server.VisionDelayMs = $VisionDelayMs
 $server.Start()
-Write-Host "Fake-value mock Ollama listening on http://127.0.0.1:$Port (model $Model)"
+Write-Host "Fake-value stand-in AI server listening on http://127.0.0.1:$Port (model $Model)"
 while ($true) { Start-Sleep -Seconds 1 }

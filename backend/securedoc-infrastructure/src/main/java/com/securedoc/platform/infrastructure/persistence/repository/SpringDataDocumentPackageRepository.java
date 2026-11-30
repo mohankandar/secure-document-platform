@@ -63,8 +63,6 @@ public interface SpringDataDocumentPackageRepository extends JpaRepository<Docum
                                                     @Param("afterId") UUID afterId,
                                                     @Param("limit") int limit);
 
-    long countByTenantId(UUID tenantId);
-
     Optional<DocumentPackageEntity> findByTenantIdAndIntakeFingerprint(UUID tenantId, String intakeFingerprint);
 
     List<DocumentPackageEntity> findByStatus(String status, Pageable pageable);

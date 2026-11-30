@@ -268,6 +268,24 @@ class SecondCheckRedactionTest {
         assertEquals(DocumentStatus.REDACTING, document.status());
     }
 
+    /** Task 0139 (REGISTER LV-235): no AI set up sends the pages to a person; the document is not stopped. */
+    @Test
+    void noAiSetUpSendsThePageToAPerson() {
+        textFails = new TechnicalDependencyException(TechnicalDependency.AI, TechnicalFailureCode.AI_NOT_CONFIGURED,
+                false, "not set up");
+        visionAnswer = VisionPageResult.notRead(1, LvErrorCode.AI_006.code(), "AI_NOT_CONFIGURED");
+        redact();
+        assertEquals(2, stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE)
+                .filter(f -> List.of("UNREAD").equals(SecondCheck.kindsOf(f))).count());
+        assertEquals(DocumentStatus.REDACTING, document.status());
+
+        // A server that is not local while the pin option is on is a set-up error: the document stops, as before.
+        reset();
+        visionAnswer = VisionPageResult.notRead(1, LvErrorCode.AI_006.code(), "SERVER_NOT_LOCAL");
+        assertThrows(TechnicalDependencyException.class, this::redact);
+        assertEquals(DocumentStatus.FAILED, document.status());
+    }
+
     @Test
     void aModelThatCanNotBeAskedStopsTheDocument() {
         textFails = new TechnicalDependencyException(TechnicalDependency.AI, TechnicalFailureCode.AI_UNAVAILABLE,

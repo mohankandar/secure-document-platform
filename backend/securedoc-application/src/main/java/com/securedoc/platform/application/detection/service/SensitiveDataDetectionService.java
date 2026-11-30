@@ -79,7 +79,7 @@ import java.util.UUID;
  * AI-first sensitive-content discovery and policy evaluation.
  *
  * <p>Every text-bearing document is independently analyzed by the semantic/AI port.
- * Deterministic recognizers run in parallel as supporting evidence and validation. The
+ * Deterministic recognizers run as well (one after the other) as supporting evidence and validation. The
  * two result sets are merged before confidence policy is applied; deterministic discovery
  * never gates whether AI gets a chance to find content.
  */
@@ -538,10 +538,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         semanticTypes.retainAll(com.securedoc.platform.domain.business.RedactionCatalog.askedOfAi());
         SensitiveContentAnalysisPort.AnalysisPolicy analysisPolicy =
                 new SensitiveContentAnalysisPort.AnalysisPolicy(semanticTypes, tenantPolicy.maskSsnLastFour());
-        SensitiveContentAnalysisPort.AnalysisOutput semanticOutput = hasTextBearingPage && !semanticTypes.isEmpty()
-                ? semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(
-                        command.tenantId(), semanticInputs, analysisPolicy))
-                : new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
+        SensitiveContentAnalysisPort.AnalysisOutput semanticOutput = new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
+        String aiNotRead = null;
+        if (hasTextBearingPage && !semanticTypes.isEmpty()) {
+            try {
+                semanticOutput = semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(
+                        command.tenantId(), semanticInputs, analysisPolicy));
+            } catch (com.securedoc.platform.application.exception.TechnicalDependencyException failure) {
+                // Task 0139 (owner): an AI answer of the wrong shape (after its retries), or no AI set up, sends the
+                // pages to a person; the rule readers' findings stay. An outage still waits (it is thrown on).
+                aiNotRead = aiPagesForAPerson(failure);
+                if (aiNotRead == null) throw failure;
+                log.warn("AI_PAGES_TO_PERSON document={} reasonCode={} pages={}", command.documentId(),
+                        failure.failureCode(), semanticInputs.size());
+            }
+        }
         DetectionOutput deterministicOutput = hasTextBearingPage
                 ? deterministicDetectionPort.detect(deterministicInputs)
                 : new DetectionOutput(List.of());
@@ -562,7 +573,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         mergedEntities = aiAloneGoesToAPerson(mergedEntities, aiNames);
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
-        if (!known.forms().isEmpty()) {
+        if (!known.forms().isEmpty() && aiNotRead == null) {
             SensitiveContentAnalysisPort.AnalysisOutput answered = knownNames(command, pagesByNumber, known, mergedEntities);
             answered.findings().forEach(f -> aiNames.add(f.analyzerName()));
             models.addAll(known.models());
@@ -572,6 +583,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 enabledTypes, aiNames, models, semanticResolution.matched());
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
+        if (aiNotRead != null) {
+            for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
+                if (!page.text().isBlank()) findings.add(pageForAPerson(document, page.pageNumber(), aiNotRead));
+            }
+        }
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -967,6 +983,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             findings.add(finding);
         }
         return findings;
+    }
+
+    /** Task 0139: the reason a page goes to a person when the AI could not read it; null when the failure is thrown on. */
+    static String aiPagesForAPerson(com.securedoc.platform.application.exception.TechnicalDependencyException failure) {
+        return switch (failure.failureCode()) {
+            case AI_INVALID_RESPONSE -> "AI_ANSWER_NOT_USABLE";
+            case AI_NOT_CONFIGURED -> "AI_NOT_CONFIGURED";
+            default -> null;
+        };
+    }
+
+    /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
+    private static Finding pageForAPerson(Document document, int pageNumber, String why) {
+        Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.UNREAD_PAGE,
+                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource("ai-page-check", why),
+                FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+        finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.How.PAGE, why));
+        return finding;
     }
 
     private List<Finding> createOcrSafetyReviewFindings(

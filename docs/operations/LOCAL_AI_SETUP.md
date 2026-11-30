@@ -30,13 +30,13 @@ Legacy `SECUREDOC_AI_OLLAMA_BASE_URL` and `SECUREDOC_AI_OLLAMA_MODEL` remain acc
 
 ## LOCAL reference runtime
 
-The repository `Start-LexaVault-Local.ps1` currently selects:
+The repository `Start-LexaVault-Local.ps1` currently selects (unless `-AiModel` or `SECUREDOC_AI_MODEL` names another):
 
 ```text
-Ollama / qwen3.5:4b
+Ollama / qwen3.5:9b
 ```
 
-`qwen3.5:4b` is the accepted V1 LOCAL/demo reference model after the Requirement 5 controlled speed + quality benchmark. Provider/model selection remains configuration owned; `gemma3:12b` remains available for explicitly configured larger hardware and is never selected as a silent fallback.
+`qwen3.5:9b` is the shipped default (`application.yml`). `qwen3.5:4b` was the accepted V1 LOCAL/demo reference model (at the time) after the Requirement 5 controlled speed + quality benchmark. Provider/model selection remains configuration owned; `gemma3:12b` remains available for explicitly configured larger hardware and is never selected as a silent fallback.
 
 Requirement 5 accepted LOCAL defaults are: Current LOCAL defaults are:
 

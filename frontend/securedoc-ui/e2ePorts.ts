@@ -25,5 +25,5 @@ export const E2E_PORTS = {
   exportUi: e2ePort(15235),
   /** The export suite's backend and its stand-in AI service, unless LEXAVAULT_E2E_* names them. */
   exportApp: Number(process.env.LEXAVAULT_E2E_APP_PORT || e2ePort(18035)),
-  exportOllama: Number(process.env.LEXAVAULT_E2E_OLLAMA_PORT || e2ePort(11535)),
+  exportAi: Number(process.env.LEXAVAULT_E2E_OLLAMA_PORT || e2ePort(11535)),
 } as const;

@@ -6,12 +6,19 @@
  *   node test-tools/second-check/measure.mjs <folder> [text|vision|both] [variant]
  *
  * The prompts are the product's own files, so what is measured is what runs.
+ *
+ * Task 0139: the AI link and the models come from SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL / SECUREDOC_AI_VISION_MODEL
+ * (SECUREDOC_AI_VISION_BASE_URL) or from lexavault-ai.properties at the repository root (../lib/ai-settings.mjs); no model
+ * is named here. The calls use the OpenAI-compatible chat format (/v1/chat/completions), as the app does. How long a
+ * model stays loaded and its context length (keep_alive, num_ctx before) are the AI server's own settings now, and
+ * "think" is no longer sent.
  */
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiSettings, chat, jsonSchemaFormat, requireSetting } from '../lib/ai-settings.mjs';
 
 const [folder, mode = 'both', only = ''] = process.argv.slice(2);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -19,12 +26,19 @@ const prompt = (name) => readFileSync(join(root, 'backend', 'securedoc-ai', 'src
 const TEXT = prompt('second-check-text-v1');
 const VISION = prompt('second-check-vision-v1');
 const KINDS = ['SSN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER', 'CREDIT_SCORE', 'BANK_ACCOUNT', 'ROUTING_NUMBER', 'GOVERNMENT_ID', 'FACE_PHOTO'];
+const AI = aiSettings();
+const AI_LINK = AI.baseUrl || 'http://localhost:11434';
+const VISION_LINK = AI.visionBaseUrl || AI_LINK;
+const TEXT_MODEL = mode === 'vision' ? '' : requireSetting(AI.model, 'text model', 'SECUREDOC_AI_MODEL');
+const VISION_MODEL = mode === 'text' ? '' : requireSetting(AI.visionModel, 'vision model', 'SECUREDOC_AI_VISION_MODEL');
 const documents = JSON.parse(readFileSync(join(folder, 'finished.json'), 'utf8')).filter((d) => !only || d.id.endsWith(only));
 
-async function ask(body) {
+async function ask(link, body) {
   const t = Date.now();
-  const r = await (await fetch('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ stream: false, keep_alive: '10m', ...body }) })).json();
-  return { ms: Date.now() - t, content: r.message?.content ?? '', cut: r.done_reason === 'length' };
+  // An error answer is an answer that cannot be used (the page goes to a person); a server that is not there stops the run.
+  let a = { content: '', cut: false };
+  try { a = await chat(link, body, { apiKey: AI.apiKey }); } catch (e) { if (!e.message.startsWith('AI server answered HTTP')) throw e; }
+  return { ms: Date.now() - t, content: a.content, cut: a.cut };
 }
 const kindsSchema = (kinds) => ({ type: 'object', additionalProperties: false, required: ['found'], properties: { found: { type: 'array', items: {
   type: 'object', additionalProperties: false, required: ['kind', 'value'], properties: { kind: { type: 'string', enum: kinds }, value: { type: 'string' } } } } } });
@@ -32,7 +46,7 @@ const kindsSchema = (kinds) => ({ type: 'object', additionalProperties: false, r
 async function text(page) {
   if (page.text.trim().length < 3) return { kinds: [], ms: 0 };
   const kinds = KINDS.filter((k) => k !== 'FACE_PHOTO');
-  const a = await ask({ model: 'qwen3.5:9b', think: false, format: kindsSchema(kinds), options: { temperature: 0, num_ctx: 8192, num_predict: 2048 },
+  const a = await ask(AI_LINK, { model: TEXT_MODEL, response_format: jsonSchemaFormat(kindsSchema(kinds)), temperature: 0, max_tokens: 2048,
     messages: [{ role: 'system', content: TEXT }, { role: 'user', content: `<PAGE>\n${page.text}\n</PAGE>` }] });
   let found = [];
   // An answer that cannot be used is a page for a person, as in the product.
@@ -89,8 +103,9 @@ function scoreIn(text) {
 }
 
 async function vision(page) {
-  const a = await ask({ model: 'qwen3-vl:8b-instruct', options: { temperature: 0, num_ctx: 8192, num_predict: 2048 },
-    messages: [{ role: 'user', content: VISION, images: [readFileSync(join(folder, page.image)).toString('base64')] }] });
+  const a = await ask(VISION_LINK, { model: VISION_MODEL, temperature: 0, max_tokens: 2048,
+    messages: [{ role: 'user', content: [{ type: 'text', text: VISION },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(join(folder, page.image)).toString('base64')}` } }] }] });
   let items = [];
   if (a.cut) return { kinds: ['UNREAD'], ms: a.ms };
   try { items = JSON.parse(a.content.slice(a.content.indexOf('{'), a.content.lastIndexOf('}') + 1)).items; if (!Array.isArray(items)) throw new Error(); } catch { return { kinds: ['UNREAD'], ms: a.ms }; }

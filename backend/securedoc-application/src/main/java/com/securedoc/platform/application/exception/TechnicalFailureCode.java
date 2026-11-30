@@ -7,6 +7,8 @@ public enum TechnicalFailureCode {
     AI_UNAVAILABLE,
     AI_REJECTED,
     AI_INVALID_RESPONSE,
+    /** Task 0139: no AI link or model is set; the pages that need the AI go to a person. Never retried. LV-AI-006. */
+    AI_NOT_CONFIGURED,
     OCR_TIMEOUT,
     OCR_UNAVAILABLE,
     OCR_PROCESS_FAILED,

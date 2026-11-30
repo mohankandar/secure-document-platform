@@ -46,7 +46,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
     { revalidateOnFocus: false, shouldRetryOnError: false });
   const { data: life, mutate: mutateLife } = usePackageLifecycle(packageId, canDesk);
   const technical = useTechnicalException(packageId, pkg?.status === 'FAILED' && caps.includes(CAP.technicalView));
-  // The same runner and confirmation words as the action button on the Cases row (caseActionRunner).
+  // The runner and confirmation words of caseActionRunner.
   const runner = useCaseActionRunner(packageId, () => Promise.all([mutate(), mutateLife()]));
   const [confirming, setConfirming] = useState<CaseActionKind | null>(null);
 

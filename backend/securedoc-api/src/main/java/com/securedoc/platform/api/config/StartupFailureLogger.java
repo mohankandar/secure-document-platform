@@ -14,14 +14,14 @@ import org.springframework.context.ApplicationListener;
  *
  * <ul>
  *   <li>{@code LV-SYS-003} the database (or its migration) failed;</li>
- *   <li>{@code LV-AI-007} the AI model could not be loaded ({@code OllamaModelPreloader});</li>
+ *   <li>{@code LV-AI-007} the AI model could not be warmed at start ({@code AiModelWarmup});</li>
  *   <li>{@code LV-SYS-005} anything else: a start-up setting is wrong (#324, #326, #328, #349 to #351).</li>
  * </ul>
  */
 public class StartupFailureLogger implements ApplicationListener<ApplicationFailedEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(StartupFailureLogger.class);
-    private static final String PRELOADER = OllamaModelPreloader.class.getName();
+    private static final String WARMUP = AiModelWarmup.class.getName();
     private static final int MAX_DEPTH = 16;
 
     @Override
@@ -65,7 +65,7 @@ public class StartupFailureLogger implements ApplicationListener<ApplicationFail
         depth = 0;
         for (Throwable current = failure; current != null && depth < MAX_DEPTH; current = current.getCause(), depth++) {
             for (StackTraceElement frame : current.getStackTrace()) {
-                if (PRELOADER.equals(frame.getClassName())) return LvErrorCode.AI_007;
+                if (WARMUP.equals(frame.getClassName())) return LvErrorCode.AI_007;
             }
             if (current.getCause() == current) break;
         }

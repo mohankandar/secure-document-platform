@@ -17,9 +17,10 @@ import java.util.regex.Pattern;
  * Type-specific plausibility guardrail for candidates that were already discovered by AI.
  *
  * <p>This class is intentionally not a discovery engine. The AI still receives every text-bearing
- * document first and may propose a candidate without any regex seed. This policy only prevents a
- * structurally impossible or contextually contradictory AI classification from being persisted as
- * a finding/review item. Plausible uncertainty continues through normal confidence/review policy.
+ * document first and may propose a candidate without any regex seed. This policy drops a structurally
+ * impossible classification; since task 0103 most contextually doubtful ones are kept and sent to a
+ * person for review instead of being dropped. Plausible uncertainty continues through normal
+ * confidence/review policy.
  */
 final class SensitiveCandidatePlausibilityPolicy {
 

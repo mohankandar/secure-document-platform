@@ -44,28 +44,6 @@ public class JpaVaultEntryRepositoryAdapter implements VaultEntryRepository {
     }
 
     @Override
-    public List<VaultEntry> findByPackageIdAndTenantId(PackageId packageId, TenantId tenantId) {
-        return jpaRepo.findByPackageIdAndTenantId(packageId.value(), tenantId.value())
-                .stream()
-                .map(VaultEntryMapper::toDomain)
-                .toList();
-    }
-
-    @Override
-    public List<VaultEntry> findByDocumentIdAndTenantId(DocumentId documentId, TenantId tenantId) {
-        return jpaRepo.findByDocumentIdAndTenantId(documentId.value(), tenantId.value())
-                .stream()
-                .map(VaultEntryMapper::toDomain)
-                .toList();
-    }
-
-    @Override
-    public Optional<VaultEntry> findByArtifactIdAndTenantId(ArtifactId artifactId, TenantId tenantId) {
-        return jpaRepo.findByArtifactIdAndTenantId(artifactId.value(), tenantId.value())
-                .map(VaultEntryMapper::toDomain);
-    }
-
-    @Override
     public Optional<VaultEntry> findByDocumentIdAndArtifactTypeAndTenantId(
             DocumentId documentId, ArtifactType artifactType, TenantId tenantId) {
         return jpaRepo.findByDocumentIdAndArtifactTypeAndTenantId(

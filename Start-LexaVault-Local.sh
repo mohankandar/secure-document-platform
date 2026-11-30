@@ -9,14 +9,21 @@ RUN="$STATE_ROOT/run"
 LOG_ROOT="${LEXAVAULT_LOCAL_LOG_DIR:-$ROOT/../logs}"
 BACKEND_LOG_DIR="$LOG_ROOT/backend"
 FRONTEND_LOG_DIR="$LOG_ROOT/frontend"
-MODEL="qwen3.5:9b"
+# Task 0139: the product names no model. Local development names it in lexavault-ai.properties (not committed; see
+# README.md, "AI settings"), SECUREDOC_AI_MODEL or --model.
+AI_SETTINGS="$ROOT/lexavault-ai.properties"
+setting() { [[ -f "$AI_SETTINGS" ]] && sed -n "s/^[[:space:]]*$1[[:space:]]*[=:][[:space:]]*//p" "$AI_SETTINGS" | tail -n 1 | tr -d '\r' || true; }
+MODEL="${SECUREDOC_AI_MODEL:-$(setting 'securedoc\.ai\.model')}"
+VISION_MODEL="${SECUREDOC_AI_VISION_MODEL:-$(setting 'securedoc\.ai\.vision\.model')}"
+AI_LINK="${SECUREDOC_AI_BASE_URL:-$(setting 'securedoc\.ai\.base-url')}"
+AI_LINK="${AI_LINK:-http://localhost:11434}"
 BACK=true
 FRONT=true
 WATCH=false
 
 usage() {
   echo "Usage: bash Start-LexaVault-Local.sh [--backend-only|--frontend-only] [--model NAME] [--enable-watched-folder]"
-  echo "PostgreSQL and Ollama must be started manually. Windows WIA scanner bridge is not started."
+  echo "PostgreSQL and the AI server must be started manually. Windows WIA scanner bridge is not started."
 }
 while (($#)); do
   case "$1" in
@@ -86,15 +93,19 @@ if "$BACK"; then
   JAR="$BACKEND/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar"
   [[ -f "$JAR" ]] || { echo "Backend JAR missing; run bash Build-LexaVault-All.sh first." >&2; exit 1; }
   port_ready 5432 || { echo "PostgreSQL not available on localhost:5432." >&2; exit 1; }
-  curl -fsS --max-time 5 http://localhost:11434/api/tags >"$RUN/ollama-models.json" || {
-    echo "Ollama not running. Start manually: sudo systemctl start ollama" >&2
+  [[ -n "$MODEL" ]] || { echo "No text model is named: set securedoc.ai.model in $AI_SETTINGS (see README.md, 'AI settings') or pass --model." >&2; exit 1; }
+  # Task 0139: the AI server is asked in the connector's own format (GET /v1/models).
+  curl -fsS --max-time 5 "${AI_LINK%/}/v1/models" >"$RUN/ai-models.json" || {
+    echo "The AI server at $AI_LINK is not running. Start it manually (for a local server: sudo systemctl start ollama)." >&2
     exit 1
   }
-  if ! ollama list | grep -Fq "$MODEL"; then
-    echo "Ollama model $MODEL is not installed; verify with ollama list." >&2
+  if ! grep -Fq "\"$MODEL\"" "$RUN/ai-models.json"; then
+    echo "The AI server does not offer the model $MODEL; install it there first." >&2
     exit 1
   fi
+  export SECUREDOC_AI_SETTINGS="$AI_SETTINGS"
   export SECUREDOC_AI_MODEL="$MODEL"
+  export SECUREDOC_AI_VISION_MODEL="$VISION_MODEL"
   # Task 0049: AI requests at once per AI server. This script never starts Ollama; it says so if its setting differs.
   export SECUREDOC_AI_REQUESTS_AT_ONCE="${SECUREDOC_AI_REQUESTS_AT_ONCE:-2}"
   [[ "$SECUREDOC_AI_REQUESTS_AT_ONCE" =~ ^[0-9]+$ ]] && (( 10#$SECUREDOC_AI_REQUESTS_AT_ONCE >= 1 && 10#$SECUREDOC_AI_REQUESTS_AT_ONCE <= 64 )) || {
@@ -105,8 +116,8 @@ if "$BACK"; then
   if [[ "$OLLAMA_PARALLEL" != "$SECUREDOC_AI_REQUESTS_AT_ONCE" ]]; then
     echo "LexaVault sends $SECUREDOC_AI_REQUESTS_AT_ONCE AI requests at once; the Ollama service has OLLAMA_NUM_PARALLEL ${OLLAMA_PARALLEL:-not set}. It was not restarted."
   fi
-  export SECUREDOC_AI_PROVIDER=ollama
-  export SECUREDOC_AI_OLLAMA_BASE_URL="http://localhost:11434"
+  export SECUREDOC_AI_PROVIDER=openai-compatible
+  export SECUREDOC_AI_BASE_URL="$AI_LINK"
   export SECUREDOC_LOGGING_CONFIG="classpath:logback-json-rolling.xml"
   export SECUREDOC_LOG_DIR="$BACKEND_LOG_DIR"
   export SECUREDOC_LOG_MAX_FILE_SIZE="${SECUREDOC_LOG_MAX_FILE_SIZE:-25MB}"

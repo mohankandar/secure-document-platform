@@ -148,7 +148,6 @@ class ManualFallbackServiceTest {
         @Override public void save(DocumentPackage value) { pkg = value; }
         @Override public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId tenantId) { return pkg.id().equals(id) && pkg.tenantId().equals(tenantId) ? Optional.of(pkg) : Optional.empty(); }
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) { return List.of(pkg); }
-        @Override public long countByTenantId(TenantId tenantId) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) { return Optional.empty(); }
         @Override public List<DocumentPackage> findByStatus(PackageStatus status, int limit) { return pkg.status() == status ? List.of(pkg) : List.of(); }
     }
