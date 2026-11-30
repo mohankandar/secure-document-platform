@@ -54,6 +54,10 @@ const SETS = {
   // Owner 2026-11-30: the set's bank and driver's license numbers are switched on for the round, so its leaks count them.
   'real-v3': { folder: 'watched-drops-real-v3', prefix: /^$/, expected: 'watched-drops-real-v3-expected.json',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
+  // Round 6 (owner 2026-11-30): the owner's v4 set, same layout and kinds as real-v3; its expected values are kept in the
+  // queue folder beside test-pdfs (queue	est-sets).
+  'real-v4': { folder: 'watched-drops-real-v4', prefix: /^$/, expected: '../queue/test-sets/watched-drops-real-v4-expected.json',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
