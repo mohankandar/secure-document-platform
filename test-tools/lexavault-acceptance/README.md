@@ -13,6 +13,17 @@ The helpers never act on the owner's real data by default:
 
 Where the history below says `securedoc-postgres` or the default `http://localhost:8080`, that is how it was before 0136.
 
+## What is here now
+
+- `helpers/` — the database, API and policy helpers listed under "Files" below (used by `test-tools/compliance-report`).
+- `Test-HelperGuards.ps1` — proves the safe-target guards (see above).
+- `README.md` — this page.
+
+`Run-OperationalContinuityTest1.ps1` and the Playwright spec named below no longer exist; everything from
+"Operational Continuity Acceptance Test 1" down is the record of the removed runner.
+
+## History: the removed runner (before task 0117)
+
 Reusable, Kiro-free tooling for LexaVault operational-continuity acceptance testing.
 
 Currently implements **Operational Continuity Acceptance Test 1**:

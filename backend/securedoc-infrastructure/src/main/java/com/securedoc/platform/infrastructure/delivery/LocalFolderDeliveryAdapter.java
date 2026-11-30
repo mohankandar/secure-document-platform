@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Local development delivery destination with package-atomic publication.
+ * Local or network folder delivery destination (a product destination) with package-atomic publication.
  *
  * <p>All documents are first written under a private staging directory. Only after every write
  * succeeds is the complete package directory moved into its final visible location. A failed

@@ -54,7 +54,7 @@ public final class BenchmarkMain {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            System.out.println("usage: generate|run|summarize [options]  (see README.md)");
+            System.out.println("usage: generate|run|summarize|probe [options]  (see README.md; generate, run and probe need --root)");
             System.exit(2);
         }
         Map<String, String> opts = options(Arrays.copyOfRange(args, 1, args.length));

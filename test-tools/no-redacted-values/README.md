@@ -12,11 +12,13 @@ What it does:
 
 1. Starts a throwaway Postgres container `lexavault-0015-pg` on `127.0.0.1:55415`. It never
    touches `securedoc-postgres` or the other containers listed in `CLAUDE.md`, and removes only
-   its own container at the end. The password is generated per run and not printed.
+   its own container at the end. The password is generated per run and not printed. Then it runs
+   the install steps against it (`Initialize-LexaVaultDatabase` in `scripts/lib/LexaVaultTools.ps1`,
+   task 0037): the schema step (every migration), setup with the demo files, and the demo step.
 2. Starts `Start-FakeValueOllama.ps1` on `127.0.0.1:11499`: a stand-in AI server whose answer names the
    fake values, so the AI path carries them.
-3. Starts the built backend jar (LOCAL profile) on port 18015 against that database. Liquibase
-   runs every migration, including 039.
+3. Starts the built backend jar (LOCAL profile) on port 18015 against that database, which the
+   install steps have already brought up to date.
 4. Dumps the database, processes a PDF made by `MakeFakeValuePdf.java` (PDFBox from the local
    Maven repository), dumps again, exports the audit log (JSON and CSV), stops the app.
 5. Searches the second dump (only matches new since the first dump count), every log file and

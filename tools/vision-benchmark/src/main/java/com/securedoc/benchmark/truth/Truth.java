@@ -29,7 +29,7 @@ public record Truth(int version, List<PageTruth> pages) {
     private static final List<String> ANSWER_TYPES = java.util.stream.Stream.concat(ITEM_TYPES.stream(),
             java.util.stream.Stream.of("PERSON_NAME")).toList();
 
-    /** The types the product's text path can find today (TenantRedactionPolicy V1 set). */
+    /** The four types the product's text path found when the benchmark was made (the V1 set); kept so rounds compare. */
     public static final Set<String> TEXT_PATH_TYPES = Set.of(
             "SSN", "DATE_OF_BIRTH", "CREDIT_CARD_NUMBER", "CREDIT_SCORE");
 

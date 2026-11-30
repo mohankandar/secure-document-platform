@@ -45,7 +45,6 @@ public final class DerivedDeliveryService {
         this.packages=Objects.requireNonNull(packages);
     }
     public List<DerivedDelivery> list(TenantId tenantId, PackageId packageId){return deliveries.findByTenantIdAndPackageId(tenantId,packageId);}
-    public List<DerivedDelivery> listAttention(TenantId tenantId){return deliveries.findAttentionByTenantId(tenantId);}
     public DerivedDelivery get(TenantId tenantId, UUID id){return deliveries.findByTenantIdAndId(tenantId,id).orElseThrow(()->new NotFoundException("DerivedDelivery",id.toString()));}
     public DerivedDelivery send(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId){return attempt(tenantId,id,actorId,correlationId,false);}
     public DerivedDelivery technicalRetry(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId){return attempt(tenantId,id,actorId,correlationId,true);}

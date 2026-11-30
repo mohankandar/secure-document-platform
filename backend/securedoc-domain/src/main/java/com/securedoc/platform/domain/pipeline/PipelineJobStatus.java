@@ -5,7 +5,7 @@ public enum PipelineJobStatus {
     READY,
     RUNNING,
     WAITING_RETRY,
-    /** Reserved: not set by task 0027. A paused destination's jobs stay READY or WAITING_RETRY. */
+    /** Reserved: nothing sets it (CLEANUP CL-010). A paused destination's jobs stay READY or WAITING_RETRY. */
     PAUSED,
     WAITING_FOR_YOU,
     NEEDS_IT,

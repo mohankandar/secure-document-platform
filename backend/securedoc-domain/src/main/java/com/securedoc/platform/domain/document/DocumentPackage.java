@@ -66,8 +66,7 @@ public final class DocumentPackage {
 
 
     /**
-     * Creates a new intake batch linked to a long-lived business record.
-     * DocumentPackage remains the internal aggregate name for compatibility, while its V1 business semantics are IntakeBatch.
+     * Creates a new case linked to a long-lived business record. DocumentPackage is the internal name of a case.
      */
     public static DocumentPackage createIntake(TenantId tenantId, PackageType packageType,
                                                BusinessRecordId businessRecordId, String intakeFingerprint,

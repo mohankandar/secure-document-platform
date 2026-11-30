@@ -21,7 +21,5 @@ public interface ReviewTaskRepository {
 
     List<ReviewTask> findByPackageIdAndTenantId(PackageId packageId, TenantId tenantId);
 
-    List<ReviewTask> findByStatusAndTenantId(ReviewStatus status, TenantId tenantId);
-
     Optional<ReviewTask> findOpenByPackageIdAndTenantId(PackageId packageId, TenantId tenantId);
 }

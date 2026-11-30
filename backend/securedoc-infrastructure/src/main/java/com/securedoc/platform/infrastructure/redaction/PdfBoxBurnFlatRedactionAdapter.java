@@ -38,8 +38,7 @@ import java.util.stream.Collectors;
 /**
  * PDFBox V1 permanent-redaction adapter.
  *
- * <p>The class name is retained for compatibility, but the implementation is intentionally
- * selective rather than flattening the entire document:
+ * <p>Despite the name, the implementation is selective rather than flattening the entire document:
  * <ul>
  *   <li>Pages that contain redaction targets are rendered and burn-flattened.</li>
  *   <li>Untouched pages are imported losslessly so their native text/vector content,

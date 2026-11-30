@@ -108,11 +108,6 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
                 .toList();
     }
 
-    @Override
-    public long countByTenantId(TenantId tenantId) {
-        return packageRepo.countByTenantId(tenantId.value());
-    }
-
 
     @Override
     public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) {
@@ -124,6 +119,15 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
     public List<DocumentPackage> findByStatus(PackageStatus status, int limit) {
         return packageRepo.findByStatus(status.name(), PageRequest.of(0, limit))
                 .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
+    }
+
+    @Override
+    public List<DocumentPackage> findEmptyCasesCreatedBeforeAfter(java.time.Instant cutoff, DocumentPackage after, int limit) {
+        java.time.Instant key = after == null ? java.time.Instant.parse("1970-01-01T00:00:00Z") : after.createdAt();
+        java.util.UUID id = after == null ? new java.util.UUID(0L, 0L) : after.id().value();
+        return packageRepo.findEmptyCasesAfter(cutoff, key, id, Math.max(1, limit)).stream()
                 .map(this::toDomainWithDocuments)
                 .toList();
     }

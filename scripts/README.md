@@ -1,6 +1,31 @@
 # Scripts
 
-Build and utility scripts for the SecureDoc Platform.
+Install, development and test scripts for LexaVault. Most come as a PowerShell `.ps1` and a bash `.sh` twin.
+
+## What is here now
+
+- `Initialize-LexaVault-LocalDatabase` — brings a local development database up to date with the real install steps (task 0037).
+- `Invoke-LexaVault-SchemaStep` — the schema step: the app's tables (Liquibase) and the platform-core Flyway runs; run it before setup.
+- `Setup-LexaVault` — platform-core's setup for LexaVault: licence, customer and entities, login system, group-to-role mapping.
+- `Invoke-LexaVault-FirstEntity` — activates and names the customer's first entity at a new installation (task 0075).
+- `Invoke-LexaVault-IdentityMigration` — one-off copy of an existing install's login connection and group grants into platform-core identity.
+- `Invoke-LexaVault-EraseReplay` — repeats the erasures made after a backup, after a restore (task 0060, `docs/install/ERASE_LOG.md`).
+- `Invoke-LexaVault-DestroyCustomerKeys` — customer exit: destroys the customer's keys; cannot be undone (task 0060, `docs/install/OFFBOARDING.md`).
+- `Update-LexaVault-DataDictionary` — regenerates `docs/data/DATA-DICTIONARY.md` and `RELATIONSHIPS.md` from a throwaway database (task 0118).
+- `Test-LexaVault-ExportE2E.ps1` / `test-lexavault-export-e2e.sh` — the export end to end against the folder destination (task 0035).
+- `Test-LexaVault-DestinationContract.sh` — checks a destination's profile and OpenAPI file with platform-core's contract kit (task 0087).
+- `LexaVault-OllamaParallel.ps1` — the number of AI requests at once per AI server, shared by the start scripts (task 0049).
+- `lexavault-rolling-runner.py` — runs a local development command with size-limited rolling logs.
+- `ci/` — the product-name guard used by CI (`check-product-names.sh`, `product-names.txt`).
+- `lib/` — shared PowerShell helpers (`LexaVaultTools.ps1`, Java language server helper).
+- `package/` — `make-package.sh`: builds the install package from a finished build (task 0114).
+- `testing/` — local verification fixtures and older checks (see `testing/README.md`).
+- The performance, AI benchmark and release-preflight scripts below.
+
+## Performance and release record (R1-R3, V1)
+
+The sections below are the record of the V1 performance rounds R1-R3 and the V1 release gate. They name the tools and
+the model of that time; the shipped default model is now `qwen3.5:9b` (`application.yml`).
 
 ## Production Performance R1 baseline
 
@@ -26,7 +51,7 @@ After building R2A, reuse the same R1 baseline harness and the same native-text 
 - `Summarize-LexaVault-PerformanceSoak.ps1` — summarizes soak outcomes, throughput, resource envelope, node availability and early-vs-late latency drift.
 - `New-LexaVault-ProductionSizingGuide.ps1` — generates measured sizing guidance and an optional capacity ratio when a real peak package/minute target is supplied.
 
-See `PRODUCTION_PERFORMANCE_R3_MULTI_NODE_LOAD_SOAK_README.md` before running R3. Do not run the normal `start-local.cmd` backend at the same time as the R3 performance cluster if you want clean resource evidence.
+The R3 readme that this section once pointed to (`PRODUCTION_PERFORMANCE_R3_MULTI_NODE_LOAD_SOAK_README.md`) is no longer in the repository. Do not run the normal `start-local.cmd` backend at the same time as the R3 performance cluster if you want clean resource evidence.
 
 ## Final V1 release-readiness
 

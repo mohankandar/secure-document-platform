@@ -4,7 +4,7 @@ Use this protocol before changing the V1 acceptance model. Speed is not accepted
 
 ## Reference and alternative benchmark models
 
-Requirement 5 is now accepted with Ollama `qwen3.5:4b` as the V1 LOCAL/demo reference on the current ~6 GB NVIDIA VRAM laptop. The protocol below preserves the controlled comparison history: Gemma3:12b was the prior correctness reference but was too large for this hardware; Qwen passed the same speed + quality gate. Gemma remains explicitly configurable for larger hardware and is never a silent fallback.
+Requirement 5 was accepted with Ollama `qwen3.5:4b` (at the time; the shipped default is now `qwen3.5:9b`) as the V1 LOCAL/demo reference on the current ~6 GB NVIDIA VRAM laptop. The protocol below preserves the controlled comparison history: Gemma3:12b was the prior correctness reference but was too large for this hardware; Qwen passed the same speed + quality gate. Gemma remains explicitly configurable for larger hardware and is never a silent fallback.
 
 ## Representative corpus
 
@@ -30,7 +30,7 @@ This makes results interpretable when the same candidate is tested on another cu
 ## Warm benchmark procedure
 
 1. Build the accepted/candidate workspace.
-2. Start with `Start-LexaVault-Local.ps1`; the launcher preloads the selected Ollama model unless `-SkipAiWarmup` is supplied. The default LOCAL launcher now selects `qwen3.5:4b`; use `-AiModel` only to make a deliberate model override. Direct Spring startup with the `local` profile also has an in-application fail-closed preloader; `local,local-qwen` remains an explicit Qwen overlay/compatibility profile; the base `local` profile now already defaults to the accepted Qwen model.
+2. Start with `Start-LexaVault-Local.ps1`; the launcher preloads the selected Ollama model unless `-SkipAiWarmup` is supplied. The default LOCAL launcher now selects `qwen3.5:9b`; use `-AiModel` only to make a deliberate model override. Direct Spring startup with the `local` profile also has an in-application fail-closed preloader; `local,local-qwen` remains an explicit Qwen overlay/compatibility profile; the base `local` profile now already defaults to the accepted Qwen model.
 3. Confirm the configured model/profile in startup and `AI_ANALYSIS_STARTED` logs.
 4. Process each representative package once as warm-up if storage/workflow state requires it.
 5. Run at least three measured iterations for each representative document/profile.

@@ -1576,8 +1576,6 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 - **HTTP status:** —
 - **Support tells the customer:** The destination already has this case, so it counts as exported. No action is needed unless you expected a newer version there.
 
-Reserved: not used yet.
-
 **What to do:**
 
 1. Nothing to do: the case counts as exported.
@@ -1660,8 +1658,6 @@ Reserved: not used yet.
 - **Who acts:** IT Admin
 - **HTTP status:** —
 - **Support tells the customer:** A resend failed, so the case is now with your IT team. Please have your IT Admin look up the original code under Technical details.
-
-Reserved: not used yet.
 
 **What to do:**
 

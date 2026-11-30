@@ -222,7 +222,6 @@ class WatchedFolderBatchTest {
                     return id.equals(pkg.id()) ? Optional.of(pkg) : Optional.empty();
                 }
                 @Override public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return List.of(pkg); }
-                @Override public long countByTenantId(TenantId t) { return 1; }
                 @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) {
                     return Optional.empty();
                 }

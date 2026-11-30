@@ -20,10 +20,9 @@ securedoc-application     Use cases, ports (interfaces), orchestration
 securedoc-api             REST controllers, DTOs, security configuration
 securedoc-infrastructure  JPA entities, repositories, storage, messaging adapters
 securedoc-worker          Background jobs, scheduled tasks
-securedoc-ai              Provider-neutral AI/LLM contracts
-securedoc-agent           Bounded agent contracts and orchestration
-securedoc-redaction       Provider-neutral redaction engine contracts
-securedoc-test-support    Shared test utilities
+securedoc-ai              AI reader adapters (Ollama)
+securedoc-scan-bridge     Scanner bridge (separate app on the scanning PC)
+securedoc-setup           Setup and install commands
 ```
 
 ## Deployment Model (V1)
