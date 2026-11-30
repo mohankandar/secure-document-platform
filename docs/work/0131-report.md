@@ -6,7 +6,9 @@ Branch: **`feature/0131-scanned-pages-2`**, from `next` at `334f7fe` (after 0134
 version of the maps into `next` (which leaves out `SUSPECTS.md` and `DELETE-LIST.md`), merging would have meant deleting
 those two files, which needs the owner. Instead the same code was put on a fresh branch from `next` and the map edits
 merged onto 0134's maps (3-way, with the queue copy as the base). The first branch is left as it is (not merged).
-Outcome: **DONE** for the seven items; the round target for these 9 cases is **not met yet**. What still holds the cases is outside 0131: owner point 6 (0130) and the case-field check (0107). Details under "Benchmark".
+Outcome: **DONE.** With 0130 merged in (`next` at `d088491`), the 9 cases give **0 leaks and 2 of 9 to Review**
+(target: at most 2), the same in two runs. 0131 alone: 4 of 9, held only by owner point 6 (0130's) and the case-field
+check (0107). Details under "Benchmark".
 
 ## Plan check (QUEUE-C.md 2026-11-29 22:45)
 Map read from `queue\docs\architecture\maps\01-detection`, checked against the code at `696bf6b`: its claims held. Found
@@ -59,7 +61,19 @@ check any more (D10 GROUP_INCOMPLETE gone), no invented bank number, no final-ch
   shape-only 0.70): owner point 6, **0130 item 6** (A).
 - `real-16`: the **case-field check** (`contract_number LOOKS_ALIKE`; the scanned footer reads "Contract No. 61005¢"):
   task 0107's area. Its findings are all automatic.
-With 0130 item 6 in, the expected result for these 9 is 1 of 9 (real-16).
+**With 0130 merged in** (this branch after merging `next` at `d088491`; same tool copy, same 9 cases):
+
+| Round | Code | Leaks | Cases waiting before review | Controls flagged | Mixed type/kind | After accepting proposals |
+|---|---|---|---|---|---|---|
+| **6** | 0130 + 0131 | **0** | **2 of 9** (target met) | **0** | **none** | 0 leaks, all delivered |
+| **7** | same, again | **0** | **2 of 9 (identical to 6)** | **0** | **none** | 0 leaks, all delivered |
+
+The member number no longer waits (0130 item 6). Still waiting: `real-16` (case-field check, as above) and `real-05`: a
+**final-check page check** on its ID copy (before keeping, the vision re-read of the page; `pagesToCheck=1`). It is new
+with 0130: likely the member number, no longer a finding and so no longer covered in the trial file, read again by the
+final check, which does not apply the case's own field values (0130 item 6). Not confirmed: the round's database (and
+its audit line with the kinds) is removed by the tool. Follow-up for the design chat: the final check should skip a
+case's own field values as detection now does. Scorecards: `docs/work/0131-proof/20261130-0526*`, `-0539*`.
 
 ## Commands run and results
 | Command | Result |
@@ -98,7 +112,7 @@ our defect; pages 1 and 2 of that fixture now also go to a person, as they hold 
 - Shared code (QUEUE.md notice 22:45): nothing in `SDDS:493-572`, `741-1051`, `632-639`, `LRB`, `OPT`, `SCPP`.
 
 ## Commits
-- `feature/0131-scanned-pages-2`: `4cf778d` fix(0131) (code, tests, maps), then the report commit; merged into `next`.
+- `feature/0131-scanned-pages-2`: `4cf778d` fix(0131) (code, tests, maps), `a2162e4` report, `3399770` merge of `next` (0130; maps of both tasks kept, references shifted, check-refs 0 broken; backend `mvn -o test` after the merge: Application 481, Infrastructure 259, API 1068, 0 failures), then the final report commit; merged into `next` with `--no-ff`.
 - `feature/0131-scanned-pages` (first branch, pushed, not merged): `6fe440f`, `815088c`, `cdad2d5` (maps copy, code, two
   retired files back to the copy).
 
@@ -123,6 +137,6 @@ the model's; on `610076137036` detection found no DOB at all; every scanned page
    copy only; B adds it to the tool.
 
 ## Suggested next step
-0130 item 6 (case's own field values) removes the last detection holds on these 9; then B's round-5 scorecard on all 24.
+The final check should skip a case's own field values too (real-05 above); then B's round-5 scorecard on all 24.
 
 No other product's name or behaviour in code.
