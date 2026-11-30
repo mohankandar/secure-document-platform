@@ -75,6 +75,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 TO BUILD: undelivered alerts grouped per problem (one immediate alert per problem plus one daily summary while anything is stuck; counts and a link only; no "resolved" e-mails) (owner Q12)
 
 ## Features and rules
+- **Working copies (task 0144, REGISTER LV-002)** — every working copy of customer content is in the work folder (`securedoc.work-folder.path`, inside the protected storage area, owner-only), never the OS temp folder. Each server empties its subfolder at start; every 15 min anything older than 12 h is deleted (`API/config/WorkFolderConfig.java`, `INF/pdf/WorkFolder.java`). Upload and polling copies are encrypted with a key held only in memory (`INF/pdf/SealedWorkFile.java`). These copies are outside the erase log: they are never the stored file. IN USE.
 - **Keep originals (1-168 h, default 24)** — after the last delivery the originals are deleted after this many hours. `dom/lifecycle/TenantLifecyclePolicy.java:20,25,33-35`; DB check `chg/097-keep-at-most-7-days.xml:31-34`. Task 0115. IN USE (Flow A). Test: KeepAtMostSevenDaysTest.aSettingAboveSevenDaysIsRefused.
 - **Keep redacted copies (1-72 h, default 24)** — `TenantLifecyclePolicy.java:21,26,36-38`. IN USE. Test: ExportRetentionTest.withNoExportJobsAndNoPeriodsSetTheMasterCopyFollowsTheRedactedRetentionAsBefore.
   - TO BUILD: once a case is exported, the original and the redacted copy are both kept for the Business Admin's keep time (default 24 h), never more than 7 days for either (owner Q2, Q17)

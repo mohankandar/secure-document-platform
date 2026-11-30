@@ -14,17 +14,17 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 7 | 3 | 0 | 3 | 1 | 3 | 5 | 22 |
+| high | 6 | 3 | 0 | 3 | 1 | 3 | 6 | 22 |
 | medium | 49 | 3 | 0 | 0 | 0 | 3 | 11 | 66 |
-| low | 112 | 9 | 10 | 0 | 0 | 9 | 3 | 143 |
-| **total** | 168 | 15 | 10 | 3 | 1 | 15 | 20 | **232** |
+| low | 111 | 9 | 10 | 0 | 0 | 9 | 4 | 143 |
+| **total** | 166 | 15 | 10 | 3 | 1 | 15 | 22 | **232** |
 
 ## Summary
 
 | id | one line | severity | status | area | sources | evidence |
 |---|---|---|---|---|---|---|
 | [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
-| [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | OPEN | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:21-25` |
+| [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | FIXED (0144) | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:23-27` |
 | [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | OPEN | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:66-68` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
@@ -52,7 +52,7 @@ How to read it:
 | [LV-027](#lv-027) | "Manual fallback active" is read from the audit trail; a later normal review counts as fallback, and a failed audit write leaves the case stuck | medium | OPEN | 05 review | 05 #8, CODE-019 | `ManualFallbackPagePreviewService.java:111-115` |
 | [LV-028](#lv-028) | No size limit on watched-folder files, and each file is read five or more times | medium | OPEN | 02 intake | 02 S7, CODE-013 | `LocalWatchedFolderSourceAdapter.java:229-240` |
 | [LV-029](#lv-029) | An unknown accepted/rejected behaviour value deletes the claim marker and leaves the drop in `_processing`; with LEAVE/LEAVE accepted drops are re-read every scan | medium | OPEN | 02 intake | 02 S8, IR-18 | `LocalWatchedFolderSourceAdapter.java:134-163` |
-| [LV-030](#lv-030) | Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed | medium | OPEN | 02 intake | 02 S15, X-2 | `ScanSessionService.java:457-471` |
+| [LV-030](#lv-030) | Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed | medium | PARTLY FIXED (0144) | 02 intake | 02 S15, X-2 | `ScanSessionService.java:460-478` |
 | [LV-031](#lv-031) | Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it | medium | OPEN | 03 pipeline / 04 cases | 03 S5 | `PackageFinalizationService.java:54-115` |
 | [LV-032](#lv-032) | Lease renewals share a 2-thread timer pool with the sweeps; a slow sweep can let good claims expire | medium | OPEN | 03 pipeline | 03 S7, IR-17 | `StageJobWorkers.java:69-73` |
 | [LV-033](#lv-033) | `POST /api/v1/packages` accepts `packageType=API_SUBMISSION` from a person, which skips the readable-PDF and 500-page checks and empty-case expiry | medium | OPEN | 04 cases | 04 S2, IR-13 | `PackageController.java:108-113` |
@@ -74,7 +74,7 @@ How to read it:
 | [LV-049](#lv-049) | The compliance report parses free-text audit details; a wording change silently turns values into "not recorded" | medium | OPEN | 11 operations | 11 #1 | `PolicyHistory.java:21-22` |
 | [LV-050](#lv-050) | Support search on the main id does not exclude sensitive values and does not escape `%`/`_` | medium | OPEN | 11 operations | 11 #9 | `JdbcSupportIncidentSearchRepository.java:90-93` |
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
-| [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
+| [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:178` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
 | [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:700-726` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:135-141` |
@@ -106,12 +106,12 @@ How to read it:
 | [LV-081](#lv-081) | Code still joins, holds and versions cases (batches, holding cases, version recognition, "Link as new version", 409 on a reused source id) | high | TO BUILD (owner Q3 19:17) | 02 intake / 04 cases | CODE-003, DOC-002, IR-27, 13a S9, 02 O5 | `DocumentPackage.java:208-222` |
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | TO BUILD (owner Q15 20:52) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `TextModelStartCheck.java:14-57` |
-| [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | TO BUILD (owner Q1 19:04) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:138` |
+| [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | TO BUILD (owner Q1 19:04) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:146` |
 | [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `JdbcUndeliveredExports.java:34-40` |
 | [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:378-391` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:194-206` |
-| [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | OPEN | 02 intake | X-3 | `HttpPollingSourceAdapter.java:44` |
+| [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | FIXED (0144) | 02 intake | X-3 | `HttpPollingSourceAdapter.java:46` |
 | [LV-090](#lv-090) | The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more | low | OPEN | 02 intake / 10 | IR-28, X-14 | `PdfBoxDecryptionAdapter.java:39` |
 | [LV-091](#lv-091) | The password check trusts `X-Forwarded-Proto` from any client | low | OPEN | 02 intake | 02 S13 | `PdfPasswordPart.java:74-80` |
 | [LV-092](#lv-092) | Push upload holds a DB transaction and the intake row lock for the whole multipart request | low | OPEN | 02 intake | 02 S14 | `ExternalIntakeController.java:47` |
@@ -177,7 +177,7 @@ How to read it:
 | [LV-152](#lv-152) | Incident metadata filter drops any key containing "pan", "dob", "content", "response" | low | OPEN | 11 operations | 11 #12 | `ProcessingIncidentService.java:376-383` |
 | [LV-153](#lv-153) | Compliance appendix (up to 366 days of audit rows) is built in memory | low | OPEN | 11 operations | 11 #13 | `ComplianceReportService.java:335-344` |
 | [LV-154](#lv-154) | Append-only audit relies on the app not being table owner or superuser | low | OPEN | 11 operations | 11 #16 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/088-audit-records-append-only.xml:1` |
-| [LV-155](#lv-155) | Compliance contents page lists four sections; five are printed | low | OPEN | 11 operations | 11 #18 | `PdfBoxComplianceReportAdapter.java:306-312` |
+| [LV-155](#lv-155) | Compliance contents page lists four sections; five are printed | low | OPEN | 11 operations | 11 #18 | `PdfBoxComplianceReportAdapter.java:305-311` |
 | [LV-156](#lv-156) | Paging rounds the offset (`page = offset / limit`) | low | OPEN | 12 database | 12 (paging) | `JpaPackageRepositoryAdapter.java:75` |
 | [LV-157](#lv-157) | Watched-folder settings update-then-insert can fail with a duplicate key on two saves | low | OPEN | 12 database | 12 (update-then-insert) | `JpaWatchedFolderSettingsRepositoryAdapter.java:54-76` |
 | [LV-158](#lv-158) | Moving artifacts to another storage provider by JDBC does not bump the version; an earlier JPA copy can write the old provider back | low | OPEN | 12 database | 12 (JDBC artifacts) | `JdbcProcessingStorageConfigurationRepository.java:202-205` |
@@ -217,7 +217,7 @@ How to read it:
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:359-359` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `OllamaVisionModelAdapter.java:208-222` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
-| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:187-190` |
+| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | OPEN | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
 | [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:93-97` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
@@ -272,11 +272,12 @@ How to read it:
 
 **Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash**
 
-- Severity: high. Status: OPEN. Area: 15 leftovers / 02 / 03 / 07.
+- Severity: high. Status: FIXED (0144). Area: 15 leftovers / 02 / 03 / 07.
 - Sources: IR-3, X-1.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:21-25`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:32`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:48-52`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:50`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:23-27`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:49-53`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:50`.
 - Every PDF step, decryption, OCR and upload writes an unencrypted temp copy; normal path deletes on close, a crash leaves it for ever, outside encryption, the erase log and every sweep. Uploads are spooled twice (Tomcat part over 4 KB, then the copy), and `MultipartUploadContent.from` leaks its temp file if the copy fails. The comment "No plain copy is ever written" is wrong. Fix: one configured temp folder inside protected storage, emptied at start and on a timer.
 
+- **Fixed in 0144:** one work folder (`securedoc.work-folder.path`, default `<storage root>/.work`, inside the protected storage area), owner-only (POSIX 700 or a Windows ACL with the owner only), one subfolder per server (`WorkFolder`, `WorkFolderConfig`). Every step writes there: PDF staging and PDFBox scratch files (`PdfBoxTempFileSupport`, `WorkFolder.pdfScratch`), decryption, OCR, the compliance report's scratch, the upload and polling copies, Tomcat's upload parts (multipart location). At start the server empties its own subfolder; every 15 minutes anything older than 12 hours is deleted in every server's subfolder. Upload and polling copies are `SealedWorkFile`s (AES-CTR, key in memory only): after a crash they can't be read. PDFBox and Tesseract still need plain files; those live only while the step runs and are swept. The upload leak on a failed copy is fixed. Tests: `WorkFolderTest`, `RequestBodyUploadContentTest`, `WorkFolderConfigTest`, `ScanBridgeFolderSweepTest`.
 ### LV-003
 
 **Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere**
@@ -535,11 +536,12 @@ How to read it:
 
 **Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed**
 
-- Severity: medium. Status: OPEN. Area: 02 intake.
+- Severity: medium. Status: PARTLY FIXED (0144). Area: 02 intake.
 - Sources: 02 S15, X-2.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:457-471`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:311-316`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/FileScanSessionStore.java:41-63`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:59-60`.
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:460-478`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:311-316`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/FileScanSessionStore.java:41-63`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:59-60`.
 - The purge removes only SUBMITTED and CANCELLED sessions; `moveToProblem` keeps `<id>.rejected` plus a reason file and nothing deletes the problem folder. Fix: a keep time for every bridge folder, and encryption or at least restricted permissions.
 
+- **Partly fixed in 0144:** the bridge sweeps its work folder (entries no session owns, older than 12 hours; the lock and every session's own folder stay) and the simulator's problem folder (after 7 days), at start and every 15 minutes (`ScanSessionService.sweepFolders`). Left: ATTENTION_REQUIRED scans are still kept with no limit (owner question in QUEUE-C.md: recommended the 7-day rule), and a live session's PDF is still plain on the workstation.
 ### LV-031
 
 **Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it**
@@ -737,7 +739,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: X-13.
-- Evidence: `backend/securedoc-api/src/main/resources/application.yml:170`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:385-387`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:457-461`, `backend/securedoc-api/src/main/resources/application-local.yml:58`.
+- Evidence: `backend/securedoc-api/src/main/resources/application.yml:178`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:385-387`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OllamaSensitiveContentAnalysisAdapter.java:457-461`, `backend/securedoc-api/src/main/resources/application-local.yml:58`.
 - Local profile uses 8192. `prompt_eval_count` is recorded but never compared; only `done_reason=length` is checked. Likely; truncation behaviour not tested. Re-check under the one OpenAI-compatible connector (owner Q18).
 
 ### LV-053
@@ -1039,7 +1041,7 @@ How to read it:
 
 - Severity: medium. Status: TO BUILD (owner Q1 19:04: remove all Qwen wording; the product names no model). Area: 09 / 12 / 14 / 15.
 - Sources: OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs).
-- Evidence: `backend/securedoc-api/src/main/resources/application.yml:138`, `backend/securedoc-api/src/main/resources/application.yml:149`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:17`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:29`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:100-101`, `Start-LexaVault-OIDC.ps1:46`.
+- Evidence: `backend/securedoc-api/src/main/resources/application.yml:146`, `backend/securedoc-api/src/main/resources/application.yml:157`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiRuntimeProperties.java:17`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:29`, `tools/vision-benchmark/src/main/java/com/securedoc/benchmark/BenchmarkMain.java:100-101`, `Start-LexaVault-OIDC.ps1:46`.
 - Product defaults should name no model (customer supplies it); local development may name one in the local profile only. A model change needs the benchmark run again. Changelog 023 needs a planned change, not an edit.
 
 ### LV-085
@@ -1084,11 +1086,12 @@ How to read it:
 
 **Polling stages PDFs in a fixed, shared temp folder created with default permissions**
 
-- Severity: low. Status: OPEN. Area: 02 intake.
+- Severity: low. Status: FIXED (0144). Area: 02 intake.
 - Sources: X-3.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:87-107`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:46`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:89-109`.
 - On a shared Linux `/tmp` another account can own the folder and swap files after the SHA-256 was taken. Fold into LV-002.
 
+- **Fixed in 0144:** the polling copy is a sealed (encrypted) file in this server's owner-only work folder; the shared `lexavault-polling-staging` folder is no longer used.
 ### LV-090
 
 **The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more**
@@ -1662,7 +1665,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 11 operations.
 - Sources: 11 #18.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:306-312`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:455`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:305-311`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:454`.
 
 ### LV-156
 
@@ -2008,7 +2011,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S9.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:187-190`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:188-191`.
 - A page full of unreadable words can skip LOW_OCR_CONFIDENCE.
 
 ### LV-196
@@ -2080,7 +2083,7 @@ How to read it:
 
 - Severity: low. Status: TO BUILD (owner Q8 19:21: bridge real by default; only the local profile accepts simulated scans; product build ships no simulator). Area: 02 intake.
 - Sources: 02 O4, IR-26, X-2 (part).
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:41`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/api/ScanBridgeController.java:150-163`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`.
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:45`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/api/ScanBridgeController.java:150-163`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`.
 - Also mark every scan real or simulated and tag simulated cases in the local build. The mark is sent by the bridge itself, so the server can refuse only scans that admit being simulated; record that.
 
 ### LV-204

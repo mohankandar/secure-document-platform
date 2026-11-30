@@ -10,9 +10,9 @@ Abbreviations: `API` = `backend/securedoc-api/src/main/java/com/securedoc/platfo
 
 | Id | Finding | Severity | Area | New / known |
 |---|---|---|---|---|
-| X-1 | Full inventory of plain temp copies: decrypted copies of password PDFs, OCR page images and text, Tomcat upload parts and PDFBox scratch files too. No sweep at start. A comment says "No plain copy is ever written" | high | 15 (also 02, 03, 07) | Known from review. New facts |
-| X-2 | Scan Bridge keeps scanned PDFs as plain files in its work folder; ATTENTION_REQUIRED scans are never removed and can't be cancelled. (The problem folder is written only in simulator mode.) | medium | 02 | new |
-| X-3 | Polling stages PDFs in a fixed, shared folder (`<tmp>/lexavault-polling-staging`) | low | 02 | new |
+| X-1 | Full inventory of plain temp copies: decrypted copies of password PDFs, OCR page images and text, Tomcat upload parts and PDFBox scratch files too. No sweep at start. A comment says "No plain copy is ever written" | high | 15 (also 02, 03, 07) | Known from review. New facts | **FIXED in 0144 (LV-002).**
+| X-2 | Scan Bridge keeps scanned PDFs as plain files in its work folder; ATTENTION_REQUIRED scans are never removed and can't be cancelled. (The problem folder is written only in simulator mode.) | medium | 02 | new | **Partly fixed in 0144 (LV-030).**
+| X-3 | Polling stages PDFs in a fixed, shared folder (`<tmp>/lexavault-polling-staging`) | low | 02 | new | **FIXED in 0144 (LV-089).**
 | X-4 | Retention purge takes the 100 oldest due cases, then skips some in memory. Skipped or failing cases stay at the front, so purging can stop for every entity | high | 07 | FIXED (0137) |
 | X-5 | Empty-case expiry takes 100 CREATED cases, then filters "no documents" in memory. 100 old abandoned cases with files stop it for good, and their files never get a delete time | medium | 04 / 07 | FIXED (0137; the abandoned case with files still gets no delete time) |
 | X-6 | Export "Waiting for you", the IT queue, its groups and "retry group" read only the first 500 jobs. Counts and retries silently leave out the rest | medium | 06 | known: 03 S10 (merged in REGISTER LV-024); FIXED (0137) |
@@ -32,27 +32,30 @@ Checked and already well covered (skipped): review queue 250 (05, SUSPECTS), hea
 ## Findings
 
 ### X-1 Plain copies of customer content in the OS temp folder: full list (high, checked)
+- **Fixed in 0144:** every copy below now goes to the one work folder (`INF/pdf/WorkFolder.java`; setting `securedoc.work-folder.path`, owner-only, one subfolder per server, emptied at start and swept every 15 min of anything older than 12 h by `API/config/WorkFolderConfig.java`). PDFBox scratch files too (`WorkFolder.pdfScratch`), and Tomcat's upload parts (multipart location `<work>/<server>/uploads`). Upload and polling copies are encrypted with a key held in memory only (`INF/pdf/SealedWorkFile.java`). The upload leak is fixed (`API/upload/MultipartUploadContent.java`). The notes below describe the state before 0144.
 Known from review, which said copies are never swept after a crash. New facts:
-- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:21-24`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:25`, `:37`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:109,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
+- **Every PDF step makes its own plain copy.** `PdfBoxTempFileSupport.stage` copies the plain stream to `Files.createTempFile` (`INF/pdf/PdfBoxTempFileSupport.java:23-26`) and opens it with `IOUtils.createTempFileOnlyStreamCache()` (`:27`, `:39`). PDFBox scratch files hold decoded streams in the same folder. Callers: intake validation (`INF/intake/PdfBoxIntakeValidationAdapter.java:29`), identity (`PdfBoxFileIdentityAdapter.java:37`), text (`extraction/PdfBoxTextExtractionAdapter.java:49,101`, `HybridPdfTextExtractionAdapter.java:86,117`), page images (`PdfPageImageAdapter.java:27,44`), review pictures (`review/PdfBoxReviewPageRenderAdapter.java:47`), redaction source and output (`redaction/PdfBoxBurnFlatRedactionAdapter.java:109,150`), verification (`PdfBoxRedactionVerificationAdapter.java:70`), routing and split output (`routing/PdfRoutingMarkerDetectionAdapter.java:73`, `PdfBoxDerivedPdfBuilderAdapter.java:28,39`). Normal path: deleted on close. Crash: left behind.
 - **Decrypted copies of password-protected PDFs.** `INF/intake/PdfBoxDecryptionAdapter.java:37-44` writes the encrypted input (`lexavault-decrypt-in-`) and a decrypted copy with all security removed (`lexavault-decrypt-out-`). The plaintext of a file the sender protected sits in temp until `Copy.close` (`:73-75`).
-- **OCR writes the page image and the recognised text.** `INF/ocr/TesseractOcrAdapter.java:48-52` (`page.png`) and the Tesseract `result.tsv` output. Deleted in `finally` (`:102`). On a timeout the process is force-killed (`:70`), and on Windows its files can still be locked when the delete runs.
-- **Uploads are written twice before storage.** Tomcat spools any part over 4 KB to its own temp folder (`backend/securedoc-api/src/main/resources/application.yml:50`, `file-size-threshold: 4KB`). Then `MultipartUploadContent.from` copies it again (`API/upload/MultipartUploadContent.java:37-40`). Scanner uploads: `RequestBodyUploadContent.java:32`.
+- **OCR writes the page image and the recognised text.** `INF/ocr/TesseractOcrAdapter.java:49-53` (`page.png`) and the Tesseract `result.tsv` output. Deleted in `finally` (`:102`). On a timeout the process is force-killed (`:70`), and on Windows its files can still be locked when the delete runs.
+- **Uploads are written twice before storage.** Tomcat spools any part over 4 KB to its own temp folder (`backend/securedoc-api/src/main/resources/application.yml:50`, `file-size-threshold: 4KB`). Then `MultipartUploadContent.from` copies it again (`API/upload/MultipartUploadContent.java:37-40`). Scanner uploads: `RequestBodyUploadContent.java:34`.
 - **Leak on the normal path:** if the copy fails, `MultipartUploadContent.from` throws without deleting the temp file (`:42-43`). `RequestBodyUploadContent` does delete in the same case (`:48-53`).
 - **No sweep exists.** Searched for `lexavault-`, `securedoc-upload`, `securedoc-ocr`, `sweep.*Temp`: only `UnrecordedFileSweepAdapter`, and it covers storage, not temp. None of these copies is encrypted.
 - **OUT OF DATE comment:** `INF/storage/FileEncryption.java:23-24` says "No plain copy is ever written." **Fixed in 0143.**
 - Map 15 (`map 15-leftovers`) describes staging and delete-on-close but not the crash case, decryption, OCR or the double upload copy.
 
 ### X-2 Scan Bridge plain PDFs on the workstation (medium, checked)
+- **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are still kept (owner question).
 
 _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorService`; the real scanner path never writes there. The ATTENTION_REQUIRED part stands._
 - Defaults `work-path` and `problem-path` (`BR/resources/application.yml:59-60`). Scans are kept there as plain PDFs until LexaVault accepts them.
-- `purgeExpiredTerminalSessions` removes only SUBMITTED and CANCELLED sessions (`BR/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:461-468`). ATTENTION_REQUIRED scans keep their PDF with no time limit.
+- `purgeExpiredTerminalSessions` removes only SUBMITTED and CANCELLED sessions (`BR/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:464-475`). ATTENTION_REQUIRED scans keep their PDF with no time limit.
 - `moveToProblem` keeps rejected files as `<id>.rejected` plus `.reason.txt` (`ScannerSimulatorService.java:311-316`). Nothing ever deletes the problem folder (searched for `Files.delete` in the bridge).
 - Defaults also: `mode: SIMULATOR` (`:45`, already 02 O4), `tenant-id` = the demo entity (`:40`).
 - Map 02 covers the bridge flow, not its on-disk content.
 
 ### X-3 Polling staging folder is fixed and shared (low, checked)
-`INF/intake/polling/HttpPollingSourceAdapter.java:44` uses `<java.io.tmpdir>/lexavault-polling-staging`, created with default permissions (`:87`). Files are deleted on the normal path (`:103`, and the cleanup at `:107`).
+- **Fixed in 0144:** polling copies are sealed files in the server's own work folder (`HttpPollingSourceAdapter.retrieveDocument`).
+`INF/intake/polling/HttpPollingSourceAdapter.java:46` uses `<java.io.tmpdir>/lexavault-polling-staging`, created with default permissions (`:89`). Files are deleted on the normal path (`:105`, and the cleanup at `:109`).
 - On a Linux host with a shared `/tmp`, another local account can create that folder first and own it. It cannot read the files (0600), but it can swap them after the SHA-256 was taken (`:89-106`).
 - On Windows, temp is per user.
 - Crash: left behind (see X-1).
