@@ -36,6 +36,9 @@ public interface SpringDataDocumentPackageRepository extends JpaRepository<Docum
 
     List<DocumentPackageEntity> findByTenantId(UUID tenantId, Pageable pageable);
 
+    /** Task 0135 (LV-001): every case of the entity at one of these statuses, oldest first; no cut-off. */
+    List<DocumentPackageEntity> findByTenantIdAndStatusInOrderByCreatedAtAscIdAsc(UUID tenantId, java.util.Collection<String> statuses);
+
     /** Task 0111: the cases the dashboard lists: none it hides (dashboard_hidden_at set), oldest first, stable across pages. */
     List<DocumentPackageEntity> findByTenantIdAndDashboardHiddenAtIsNullOrderByCreatedAtAscIdAsc(UUID tenantId, Pageable pageable);
 

@@ -13,23 +13,23 @@ How to read it:
 
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
-| critical | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 10 | 3 | 0 | 3 | 1 | 3 | 1 | 21 |
 | medium | 59 | 3 | 1 | 0 | 0 | 3 | 0 | 66 |
 | low | 114 | 9 | 10 | 0 | 0 | 9 | 0 | 142 |
-| **total** | 184 | 15 | 11 | 3 | 1 | 15 | 1 | **230** |
+| **total** | 183 | 15 | 11 | 3 | 1 | 15 | 2 | **230** |
 
 ## Summary
 
 | id | one line | severity | status | area | sources | evidence |
 |---|---|---|---|---|---|---|
-| [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | OPEN | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:105` |
+| [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
 | [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | OPEN | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:21-25` |
 | [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | OPEN | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | OPEN | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:66-68` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
-| [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:288-299` |
+| [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:291-302` |
 | [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | OPEN | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:59` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | OPEN | 01 detection | 01 rules S1 | `OptInPatternDetector.java:647` |
@@ -45,7 +45,7 @@ How to read it:
 | [LV-020](#lv-020) | Manual New case never joins the contract's open case | high | MOOT (owner Q3 19:17) | 02 intake / 04 cases | 02 S1, 04 S1, IR-4 (part) | `CreatePackageService.java:98-160` |
 | [LV-021](#lv-021) | A case that never reaches COMPLETED blocks its contract for ever; held files sit in a hidden holding case with no expiry | high | MOOT (owner Q3 19:17) | 02 intake | 02 S2, OWNER Q7 | `DocumentPackage.java:213-223` |
 | [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `JdbcUndeliveredExports.java:26` |
-| [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | OPEN | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:83-90` |
+| [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | OPEN | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
 | [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | OPEN | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:100` |
 | [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | OPEN | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:95` |
 | [LV-026](#lv-026) | The old review-task API is live and bypasses the V1 review rules (confirm without a box, confirm an unread page, no decide-once, no resume) | medium | OPEN | 05 review / 01 detection | 05 #5, 01 orchestration S2, 01 DETECTION-MAP #6 | `FindingReviewService.java:66` |
@@ -77,7 +77,7 @@ How to read it:
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-api/src/main/resources/application.yml:170` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | OPEN | 13a frontend-cases | 13a S3 | `Desk.tsx:437` |
 | [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:703-729` |
-| [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:121-127` |
+| [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:131-137` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:234` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
 | [LV-058](#lv-058) | Export E2E, install-proof-style checks and most test tools are not in CI; most node tools need Windows PowerShell | medium | OPEN | 14 build-ci-tools | 14 #7, 14 #8 | `test-tools/intake-paths/intake-paths.mjs:711` |
@@ -127,13 +127,13 @@ How to read it:
 | [LV-102](#lv-102) | The per-node `dispatchFailures` map keeps entries whose retry succeeded on another node; attempts are counted per node | low | OPEN | 03 pipeline | X-16 | `InProcessPackageProcessingDispatcher.java:49` |
 | [LV-103](#lv-103) | `outbox_events` is written on every domain event and never read or deleted | low | OPEN | 03 / 12 / 01 | 03 S6, 12 (outbox), 01 DETECTION-MAP #12 | `OutboxDomainEventPublisher.java:54-68` |
 | [LV-104](#lv-104) | A purge or clean-up that always fails writes a failure audit row every sweep for ever | low | OPEN | 11 / 07 | X-15 | `PackageLifecycleService.java:314` |
-| [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:40` |
+| [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:43` |
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
 | [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:198-216` |
 | [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:163` |
 | [LV-110](#lv-110) | Priority can be changed on closed cases | low | OPEN | 04 cases | 04 S11 | `CasePriorityService.java:66-76` |
-| [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:313-326` |
+| [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:316-329` |
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
@@ -260,10 +260,11 @@ How to read it:
 
 **Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge**
 
-- Severity: critical. Status: OPEN. Area: 05 review.
+- Severity: critical. Status: **FIXED in 0135**. Area: 05 review.
 - Sources: 05 #1, IR-1, 16 (known).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:105`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:233`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:107`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:233`.
 - `findByTenantId(tenantId, 0, 250)` loads cases of every status with no sort, then filters PENDING_REVIEW/IN_REVIEW in memory. Once an entity has more than 250 cases, a case waiting in Review may never be listed, and its files stay (cases in Review have no delete date under owner Q2). Fix: query only review statuses in SQL, ordered, with paging; test with 250+ finished cases plus one in Review.
+- **Fixed in 0135:** `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:104-107` reads `findInReview`: PENDING_REVIEW and IN_REVIEW chosen in SQL, oldest first, no cut-off (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:82-90`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:39-40`); the documents are read once (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:117-118`). The top-bar count is `totalItems` of the same answer. Test: `backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/persistence/adapter/ReviewQueueAllCasesPostgresTest.java` (300 finished cases + 1 in Review created last: listed and counted; fails with the old read). The screen side (LV-025) is not part of 0135.
 
 ### LV-002
 
@@ -316,7 +317,7 @@ How to read it:
 
 - Severity: high. Status: OPEN. Area: 05 review.
 - Sources: 05 #6, 05 #7, IR-2, IR-22.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:288-299`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:350-354`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1104-1117`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:353-357`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1104-1117`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
 - The application module uses no `@Transactional` and this service is not run inside `withUnit`, so decision, audit, status change and dispatch commit separately. A stop between them, or two reviewers deciding the last two items at once (unlocked `packageHasPendingFindings`), leaves the case IN/PENDING_REVIEW with an empty queue for ever; no sweep looks for it. Fix: one unit with the case row locked, plus a periodic check that resumes review cases with nothing left.
 
 ### LV-008
@@ -466,7 +467,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 07 retention.
 - Sources: X-5, 12 (empty-case expiry can starve).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:83-90`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/EmptyCaseExpiryScheduler.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:72-81`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:93-100`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/EmptyCaseExpiryScheduler.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:72-81`.
 - Abandoned New cases with files are never submitted, never expired and never get a delete time, so their originals stay for ever. Fix: filter in SQL, and decide what happens to an abandoned case with files.
 
 ### LV-024
@@ -754,7 +755,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:121-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:719-725`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:131-137`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:719-725`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -763,7 +764,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 05 review.
 - Sources: 05 #3.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:234`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:317-318`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:234`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:320-321`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
 - Load risk with many reviewers or big cases; not measured. Fixing LV-001 is the first step.
 
 ### LV-057
@@ -1170,7 +1171,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 03 pipeline.
 - Sources: X-7.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/PackageProcessingRecoveryScheduler.java:95-109`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:114-115`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/PackageProcessingRecoveryScheduler.java:95-109`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:124-125`.
 - An orphan may wait until the queue drains.
 
 ### LV-102
@@ -1206,7 +1207,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 04 cases.
 - Sources: 04 S4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:40`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:260`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:62-66`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:29`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:43`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:260`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:62-66`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:29`.
 - The post-purge reconciliation skips CANCELLED. Unsure whether the screen filters them.
 
 ### LV-106
@@ -1259,7 +1260,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:313-326`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:316-329`.
 - `findings.person_reason` (task 0105) is not used; after a threshold change the label can be wrong.
 
 ### LV-112
@@ -1285,7 +1286,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #13.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewPagePreviewService.java:92`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:192`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewPagePreviewService.java:92`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:195`.
 - Inconsistent codes for the screen.
 
 ### LV-115
@@ -1646,7 +1647,7 @@ How to read it:
 
 - Severity: low. Status: OPEN. Area: 12 database.
 - Sources: 12 (paging).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:75`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:94`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:75`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:104`.
 - Unsure any caller passes such an offset.
 
 ### LV-157

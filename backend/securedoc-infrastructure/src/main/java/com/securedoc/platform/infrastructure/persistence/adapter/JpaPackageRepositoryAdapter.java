@@ -79,6 +79,16 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
                 .toList();
     }
 
+    /** Task 0135 (LV-001): the review statuses are chosen in SQL, so no case in Review is cut off by a page of other cases. */
+    @Override
+    public List<DocumentPackage> findInReview(TenantId tenantId) {
+        return packageRepo.findByTenantIdAndStatusInOrderByCreatedAtAscIdAsc(tenantId.value(),
+                        List.of(PackageStatus.PENDING_REVIEW.name(), PackageStatus.IN_REVIEW.name()))
+                .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
+    }
+
     @Override
     public List<DocumentPackage> findEmptyCasesCreatedBefore(java.time.Instant cutoff, int limit) {
         return packageRepo.findByStatusAndCreatedAtBeforeAndDashboardHiddenAtIsNullOrderByCreatedAtAsc(

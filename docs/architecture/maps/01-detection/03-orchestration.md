@@ -72,15 +72,15 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
    - if any finding is DETECTED (`TPPS:164-168`, `SPS:864-865`), REDACT is first run on every document (a trial run for documents with open items, task 0119, `SPS:913-931`, `740-747`). Then `completeStagedPackageIfReady` moves the case PROCESSING → PENDING_REVIEW (`TPPS:203-213`).
    - otherwise each REDACTING document gets its REDACT job (`SPS:875-896`).
 10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:921,929,936`, used in `src/studio/Review.tsx`).
-    - Confirm needs a box (`FocRS:207-210`).
-    - An UNREAD_PAGE can only be decided by "page checked" (`FocRS:195-198`, `245-283`, via `ReviewPageCheckController:156-177`). Each box drawn becomes a CONFIRMED finding (confidence 1.0). The page item is DISMISSED.
-    - When nothing is left DETECTED, the case resumes (`FocRS:286-`). Then `SPS.continueAfterReview` queues REDACT (`SPS:373-392`).
+    - Confirm needs a box (`FocRS:210-213`).
+    - An UNREAD_PAGE can only be decided by "page checked" (`FocRS:198-201`, `245-283`, via `ReviewPageCheckController:156-177`). Each box drawn becomes a CONFIRMED finding (confidence 1.0). The page item is DISMISSED.
+    - When nothing is left DETECTED, the case resumes (`FocRS:289-`). Then `SPS.continueAfterReview` queues REDACT (`SPS:373-392`).
 11. **REDACTED**: `DocumentRedactionService.java:525-527` calls `finding.markRedacted` on every CONFIRMED finding after the redacted file is stored.
 
 Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 'backend/*/src/main/*'`):
 - DETECTED is set when a finding is created (`Finding:57`).
-- CONFIRMED is set automatically at `SDDS:638`, or by a person at `FocRS:210`, `FocRS:274` (drawn box), `FRS:65` and `ManualFallbackService.java:209`.
-- DISMISSED is set at `FocRS:211` and `FocRS:279`, and by `FRS:84`.
+- CONFIRMED is set automatically at `SDDS:638`, or by a person at `FocRS:213`, `FocRS:277` (drawn box), `FRS:65` and `ManualFallbackService.java:209`.
+- DISMISSED is set at `FocRS:214` and `FocRS:282`, and by `FRS:84`.
 - REDACTED is set at `DocumentRedactionService.java:526`.
 - OVERRIDDEN is set only by `ManualFallbackService.java:236`.
 
@@ -115,13 +115,13 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 - **OCR unsure field placement.** The value's own words, else the field area right of or below the label (max 45% of the page wide, 1.8× the label height), else no place (`FP:266-309`). Task 0105 steps 2b-2d. Label: IN USE. Test: `FindingPlacementSteps0105Test.anUnsureOcrFieldIsPlacedAtItsValueElseBesideItsLabelElseNotAtAll`, `.theFieldAreaIsRightOfTheLabelOrBelowItAtTheRightEdge`.
 - **Case goes to Review if any finding is DETECTED.** `TPPS:164-168,203-213`, `SPS:864-872`. Before that, every document's REDACT run happens once so final-check items join the same review (`SPS:907-931`, task 0119). Label: IN USE. Test: `StagedPipelinePostgresTest.aFindingForAPersonSendsTheCaseToReviewAndTheReviewersContinueQueuesRedact`, `.aSecondCheckThatFindsSomethingSendsTheCaseToReviewAndRedactsAgainAfterIt`.
 - **Vision jobs and the text search are gathered together.** The last FIND or VISION job gathers (`SPS:671-674,732-737`). Task 0064. Label: IN USE. Test: `StagedPipelinePostgresTest.routedPagesAreTheirOwnJobsAndTheLastSearchOrVisionJobGathersTheDocument`, `VisionDetectionTest.jobsAndTheWholeDocumentGiveTheSameFindingsAndEveryFindingSaysWhereItCameFrom`.
-- **Review: confirm needs a box; UNREAD_PAGE only via page check.** `FocRS:195-210,245-283`. Task 0074 / 0105. Label: IN USE. Test: `ReviewPageCheckTest` (case goes on only when both pages are checked; audited; no way around the confirmation; only an UNREAD_PAGE and only while the case waits; a second checker is refused), `UnplacedFindingHoldsTheCaseTest` (redact without a place is refused; a person's place lets the case go on).
+- **Review: confirm needs a box; UNREAD_PAGE only via page check.** `FocRS:198-213,248-286`. Task 0074 / 0105. Label: IN USE. Test: `ReviewPageCheckTest` (case goes on only when both pages are checked; audited; no way around the confirmation; only an UNREAD_PAGE and only while the case waits; a second checker is refused), `UnplacedFindingHoldsTheCaseTest` (redact without a place is refused; a person's place lets the case go on).
 
 ### Settings and switches read here
 
 | Setting | Stored | Read here | Effect | Label |
 |---|---|---|---|---|
-| `autoRedactThreshold` (default 0.80) | `TenantRedactionPolicyEntity.java:19`, default `TRP:141` | `SDDS:636` (decision); `SDDS:689` (audit text only); `FocRS:321` (review reason label only) | score ≥ it, with a box, is auto-confirmed | IN USE |
+| `autoRedactThreshold` (default 0.80) | `TenantRedactionPolicyEntity.java:19`, default `TRP:141` | `SDDS:636` (decision); `SDDS:689` (audit text only); `FocRS:324` (review reason label only) | score ≥ it, with a box, is auto-confirmed | IN USE |
 | `reviewMode` UNCERTAIN_ONLY / REVIEW_ALL | `TRP` | `SDDS:632` | REVIEW_ALL: nothing is auto-confirmed | IN USE |
 | `enabledEntityTypes` | `TRP` | `SDDS:496-508, 751, 980, 1079`; `VF:55,70` | kinds found; kinds asked of the AI | IN USE |
 | `maskSsnLastFour` | `TRP` | `SDDS:357, 510, 519, 760` | last-four SSN from the AI kept or dropped; part of the batch stamp | IN USE |
@@ -161,7 +161,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 - **`FindingReviewService` + `FindingReviewController` (`/api/v1/findings/{id}/confirm|dismiss|bounding-box`)**:
   - Reachable by API, but no UI screen calls them. `client.ts:1036-1060` defines `confirmFinding`, `dismissFinding` and `updateFindingBoundingBox`, but no file in `frontend/securedoc-ui/src` other than `client.ts` uses them (`grep -rn "confirmFinding\|dismissFinding\|updateFindingBoundingBox" src`). No scripts or test-tools call them.
   - Tests: only `AuthorizationEndpointContractTest:25-27` (capability annotations).
-  - DUPLICATE of `FocRS.execute` (`FocRS:177-233`), which the UI uses. It is weaker than that one; see S2.
+  - DUPLICATE of `FocRS.execute` (`FocRS:180-236`), which the UI uses. It is weaker than that one; see S2.
 - **`FindingReviewCommand`**: NOT CALLED. `git grep -n "\bFindingReviewCommand\b"` finds only its own file.
 - **`Finding.updateLocation` (`Finding:220-224`), `Finding.isActionable` (`Finding:276-278`), `EvidenceRecord.hasReason`**: NOT CALLED in main or test (`git grep -n "\.updateLocation(\|\.isActionable(\|\.hasReason("`: no hits outside the domain files).
 - **`FindingPlacement.How.GENEROUS_COVER` (`FPl:52`)**: DOES NOTHING. Nothing produces it. `git grep -n "GENEROUS_COVER"` finds only the enum and the column comment in `090-schema-comments.xml:157`.
@@ -172,7 +172,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 ### Suspect bugs or gaps
 
 - **S1. OCR "unsure field" signals can be auto-redacted at a low threshold.** They are meant to always go to a person ("It still goes to a person", `FP:262-264`; "force Manual Review", `OcrSensitiveFieldSafetyPolicy.java:187-190`). But only their score decides: they are fixed at 0.50 (`OcrSensitiveFieldSafetyPolicy.java:41`), and most get a box (`FP:266-280`). An admin may set the threshold to 0.50 (`BusinessAdminConfigurationService.java:49`), and then `SDDS:636` auto-confirms them. The same happens at the Light preset (0.70) to AI-alone (0.75), plausibility-hold (0.75) and every vision-only finding (0.75). The placement reason is never read for routing.
-- **S2. `FindingReviewService.confirm` has none of the Review safeguards.** It does not require a box (compare `FocRS:207-209`), does not refuse UNREAD_PAGE (compare `FocRS:195-198`), does not use the decide-once save (`FocRS:172-174` vs `FRS:66,85`), and does not resume the case. An API caller with a review task could confirm an unlocated finding or a page check through `/api/v1/findings/{id}/confirm` (`FindingReviewController:47-66`).
+- **S2. `FindingReviewService.confirm` has none of the Review safeguards.** It does not require a box (compare `FocRS:210-212`), does not refuse UNREAD_PAGE (compare `FocRS:198-201`), does not use the decide-once save (`FocRS:175-177` vs `FRS:66,85`), and does not resume the case. An API caller with a review task could confirm an unlocated finding or a page check through `/api/v1/findings/{id}/confirm` (`FindingReviewController:47-66`).
 - **S3. GROUP_INCOMPLETE ignores the document type** (`VF:101-117`). Every ID card or licence page sends the case to Review (D10). It conflicts with the owner target of at most 1-2 of 24 cases to Review, and with owner point 5 (known ID-card layout).
 - **S4. Box-only text candidates on pages two batches share are not merged.** OCR field-area review signals have text offsets 0,0 and a box. `PBF.Candidate.unlocated()` is false (it has a box). `samePlace` compares character ranges (`PBF:48-52`), and [0,0) never overlaps [0,0). So the same signal from two batches is kept twice. `VisionFindings.merge` only merges `others` into the text list (`VF:181-196`), never text with text. This happens only when the batches share pages (overlap > 0 and several pages per AI request, `SPS:160-164`). It is not covered by `PageBatchesEqualWholeDocumentTest` (that test uses real PDF text and does not prove OCR guard signals; unsure).
 - **S5. A merge can push a vision box to auto-redaction.** On a join of the same kind across paths, the score is max+0.05 (`VF:243-246`). A vision 0.75 that joins a text finding at 0.75 to 0.79 reaches 0.80 and is auto-confirmed with the union box. This is intended "agreement between readers" (owner point 1), but the 10× area limit is the only guard against a too-large union.

@@ -99,10 +99,12 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
 
         // Global review stays tenant-wide. When entered from Intake Details, fetch only that package
         // so the backend enforces the same package scope as the UI instead of client-side filtering.
+        // Task 0135 (LV-001): tenant-wide means every case in Review, chosen in SQL; it used to be the first 250
+        // cases of any status, in no order, so a case in Review could be missing from the queue and its count.
         List<DocumentPackage> packages = packageId
                 .map(id -> List.of(packageRepository.findByIdAndTenantId(id, tenantId)
                         .orElseThrow(() -> new NotFoundException("DocumentPackage", id.toString()))))
-                .orElseGet(() -> packageRepository.findByTenantId(tenantId, 0, 250));
+                .orElseGet(() -> packageRepository.findInReview(tenantId));
 
         Map<PackageId, com.securedoc.platform.domain.pipeline.PipelinePriority> casePriorities = priorities == null ? Map.of()
                 : priorities.find(tenantId, packages.stream().map(DocumentPackage::id).toList());
@@ -112,7 +114,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
             if (pkg.status() != PackageStatus.PENDING_REVIEW && pkg.status() != PackageStatus.IN_REVIEW) {
                 continue;
             }
-            for (Document document : documentRepository.findByPackageIdAndTenantId(pkg.id(), tenantId)) {
+            // Task 0135: the case comes with its documents (both paths above), so they are not read a second time.
+            for (Document document : pkg.documents()) {
                 for (Finding finding : findingRepository.findByDocumentIdAndTenantId(document.id(), tenantId)) {
                     // Actionable queue means a finding that is still pending on a package that is still in review.
                     // Historical confirmed/dismissed/redacted findings never contribute to the active count.
