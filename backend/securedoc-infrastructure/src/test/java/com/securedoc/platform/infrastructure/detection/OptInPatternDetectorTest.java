@@ -126,7 +126,11 @@ class OptInPatternDetectorTest {
             assertNone(":" + badChecksum + ": " + ACCOUNT + "\" 1042", OptInPatternDetector.ROUTING);
             assertNone("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ROUTING);
             // Task 0103: a 10-digit number nothing names is held for a person (0.70), not taken from a check line.
-            assertHeldForAPerson("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ACCOUNT);
+            // Task 0147 (owner, D16): only on a page with bank context; with no bank word it is no account at all.
+            assertNone("Quarterly totals for every region and every office\nTotals " + ROUTING + " " + ACCOUNT
+                    + " 1042 2026", OptInPatternDetector.ACCOUNT);
+            assertHeldForAPerson("Riverbend Bank statement\nTotals " + ROUTING + " " + ACCOUNT + " 1042 2026",
+                    OptInPatternDetector.ACCOUNT);
         }
     }
 

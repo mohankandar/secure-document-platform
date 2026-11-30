@@ -51,9 +51,12 @@ final class OptInPatternDetector {
     private static final Pattern ROUTING_LABEL = Pattern.compile(
             "(?i)(?<![a-z])(?:rout(?:ing|1ng|lng|mg|in9)|aba|rtn|r/t|transit\\s+(?:number|no\\.?|#)|(?:bnk|bank)\\.?\\s*rte|"
                     + "rte|n[uú]mero\\s+de\\s+ruta|ruta(?:\\s+bancaria)?)(?![a-z])");
+    // Task 0147 (D18): "Account Owner", "Account Holder", "Account Type", "Name on Account" name something else than the
+    // account's number.
     private static final Pattern ACCOUNT_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:account|acc[o0]unt|acct|acc't|a/c|acc(?=\\.?\\s*(?:no\\b|#|number))|cuenta|"
-                    + "checking|savings|chk|sav(?=\\.?\\s*(?:no\\b|#|acct)))(?![a-z])");
+            "(?i)(?<![a-z])(?<!on\\s)(?:account|acc[o0]unt|acct|acc't|a/c|acc(?=\\.?\\s*(?:no\\b|#|number))|cuenta|"
+                    + "checking|savings|chk|sav(?=\\.?\\s*(?:no\\b|#|acct)))(?![a-z])"
+                    + "(?!\\s+(?:owner|holder|name|type|information|info)\\b)");
     private static final Pattern ITIN_LABEL = Pattern.compile(
             "(?i)(?<![a-z])(?:itin|individual\\s+taxpayer\\s+identification(?:\\s+number)?|"
                     + "indiv(?:idual|\\.)?\\s+taxpayer\\s+id(?:\\.|entification)?(?:\\s+(?:number|no\\.?))?)(?![a-z])");
@@ -157,6 +160,9 @@ final class OptInPatternDetector {
     void detect(String text, int pageNumber, List<DetectedEntity> results) {
         List<DetectedEntity> found = new ArrayList<>();
         detectCheckLines(text, pageNumber, found);
+        // Task 0147 (D16): a check line is bank context of its own.
+        boolean bankContext = !found.isEmpty()
+                || com.securedoc.platform.application.detection.service.BankContext.present(text);
         detectRoutingNumbers(text, pageNumber, found);
         detectItins(text, pageNumber, found);
         detectEins(text, pageNumber, found);
@@ -167,6 +173,12 @@ final class OptInPatternDetector {
         // Task 0103: what the labels did not find.
         detectSplitOrDamaged(text, pageNumber, found);
         detectUnlabelled(text, pageNumber, found, results);
+        // Task 0147 (D16): no bank words on the page, no bank numbers (an ID copy's member or contract number).
+        if (!bankContext) found.removeIf(e -> e.entityType().equals(ACCOUNT) || e.entityType().equals(ROUTING));
+        // Task 0147 (D18): a phone number is never a bank number.
+        found.removeIf(e -> (e.entityType().equals(ACCOUNT) || e.entityType().equals(ROUTING))
+                && com.securedoc.platform.application.detection.service.BankContext.phoneLike(text, e.startOffset(),
+                        e.endOffset()));
         results.addAll(found);
     }
 

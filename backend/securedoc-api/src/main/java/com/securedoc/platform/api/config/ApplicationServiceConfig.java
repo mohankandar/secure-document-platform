@@ -1047,7 +1047,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
             AiRuntimeProperties ai,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
-            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort) {
+            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1063,7 +1064,21 @@ public class ApplicationServiceConfig {
                 // vision model reads the pages that were pictures in the original.
                 .withFinalCheck(new com.securedoc.platform.application.secondcheck.FinalPatternCheck(
                         textExtractionPort, detectionPort).withVision(pageRouteRepository, pageImagePort,
-                        finishedFileVision))
+                        finishedFileVision)
+                        // Task 0147 (D14, D15): the case's own field values are never a value left behind; a Sensitive
+                        // field's value is never opened here, as in detection.
+                        .withOwnCaseValues((tenantId, documentId) -> documentRepository
+                                .findByIdAndTenantId(documentId, tenantId)
+                                .flatMap(document -> packageRepository.findByIdAndTenantId(document.packageId(), tenantId))
+                                .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
+                                .map(record -> caseFields.get(record, tenantId).values().stream()
+                                        .filter(value -> !value.sensitive())
+                                        .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
+                                        .filter(java.util.Objects::nonNull)
+                                        .map(com.securedoc.platform.application.detection.service.CaseOwnValues::normalized)
+                                        .filter(value -> value.length() >= 4)
+                                        .collect(java.util.stream.Collectors.toSet()))
+                                .orElse(java.util.Set.of())))
                 // Task 0083: the same models, each with the second check's own prompt.
                 .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
                         semanticAnalysisPort, pageImagePort, finishedFileVision))
