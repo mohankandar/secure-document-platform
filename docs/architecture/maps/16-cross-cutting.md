@@ -44,7 +44,7 @@ Known from review, which said copies are never swept after a crash. New facts:
 - Map 15 (`map 15-leftovers`) describes staging and delete-on-close but not the crash case, decryption, OCR or the double upload copy.
 
 ### X-2 Scan Bridge plain PDFs on the workstation (medium, checked)
-- **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are still kept (owner question).
+- **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are kept: never deleted automatically (owner 30 Nov 13:48).
 
 _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorService`; the real scanner path never writes there. The ATTENTION_REQUIRED part stands._
 - Defaults `work-path` and `problem-path` (`BR/resources/application.yml:62-63`). Scans are kept there as plain PDFs until LexaVault accepts them.
