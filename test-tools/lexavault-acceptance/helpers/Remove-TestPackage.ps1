@@ -30,16 +30,24 @@
 .PARAMETER PackageId
     The disposable package id to remove.
 
+.PARAMETER Container
+    The throwaway PostgreSQL container (or SECUREDOC_DB_CONTAINER). Required; protected containers are
+    refused before any SQL is built (task 0136).
+
 .OUTPUTS
     $true if the package no longer exists after the call; otherwise throws.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string] $PackageId
+    [Parameter(Mandatory = $true)][string] $PackageId,
+    [string] $Container
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$Container = Resolve-LvTestDbContainer -Container $Container -Caller 'Remove-TestPackage'
 
 if ($PackageId -notmatch '^[0-9a-fA-F-]{36}$') {
     throw "Remove-TestPackage: PackageId '$PackageId' is not a valid UUID."
@@ -77,7 +85,7 @@ COMMIT;
 SELECT COUNT(*) FROM document_packages WHERE id = $id;
 "@
 
-$result = @(& $runQuery -Sql $sql)
+$result = @(& $runQuery -Sql $sql -Container $Container)
 $remaining = if ($result.Count -gt 0) { [int]("$($result[-1])".Trim()) } else { 0 }
 
 if ($remaining -ne 0) {

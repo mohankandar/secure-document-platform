@@ -24,12 +24,16 @@
 .PARAMETER Columns
     Ordered column names used to name fields when -AsObjects is set.
 
+.PARAMETER Container
+    The throwaway PostgreSQL container to run in. Required (here or as SECUREDOC_DB_CONTAINER): there is
+    no default, and the protected containers (TestTargetGuard.ps1) are refused before any SQL runs.
+
 .OUTPUTS
     When -AsObjects: array of PSCustomObject. Otherwise: raw trimmed text lines (tuples only).
 
 .NOTES
-    Environment variables (with defaults):
-      SECUREDOC_DB_CONTAINER  = securedoc-postgres
+    Environment variables:
+      SECUREDOC_DB_CONTAINER  = (required unless -Container is given; no default, task 0136)
       SECUREDOC_DB_NAME       = securedoc
       SECUREDOC_DB_USER       = securedoc
 #>
@@ -37,13 +41,15 @@
 param(
     [Parameter(Mandatory = $true)][string] $Sql,
     [switch] $AsObjects,
-    [string[]] $Columns = @()
+    [string[]] $Columns = @(),
+    [string] $Container
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$container = if ($env:SECUREDOC_DB_CONTAINER) { $env:SECUREDOC_DB_CONTAINER } else { 'securedoc-postgres' }
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$container = Resolve-LvTestDbContainer -Container $Container -Caller 'Invoke-TestDbQuery'
 $dbName    = if ($env:SECUREDOC_DB_NAME)      { $env:SECUREDOC_DB_NAME }      else { 'securedoc' }
 $dbUser    = if ($env:SECUREDOC_DB_USER)      { $env:SECUREDOC_DB_USER }      else { 'securedoc' }
 

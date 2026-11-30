@@ -5,19 +5,19 @@ Replaces SUSPECTS.md as the one list. Built 29 Nov 2026 from the "Suspect bugs, 
 How to read it:
 - One entry per distinct problem. Duplicates across maps and reviews are merged; **sources** lists every original id (map number plus the map's own id, e.g. "02 S1", "05 #6", "01 rules S1"; X-n = map 16; IR-n, CODE-n, ARCH-n, DOC-n = reviews).
 - **Severity**: critical, high, medium, low (reviews' and maps' evidence, then judgment). Ids LV-001... were given in order of severity and never change; a later severity change (noted in the entry) keeps the id; within a severity OPEN comes first, then TO BUILD, UNVERIFIED, IDEA, MOOT. A MOOT entry keeps the severity the problem had before the owner decision, so it is easy to match with the old lists.
-- **Status**: OPEN = a real bug to fix (confirm with a failing test first). TO BUILD = an owner decision the code does not follow yet (the decision is named). MOOT = superseded by an owner decision (named); do not fix as written. RELEASE GATE = must be proven before real customer data is processed. IDEA = a design suggestion from the reviews. UNVERIFIED = claimed but not confirmed in code.
+- **Status**: OPEN = a real bug to fix (confirm with a failing test first). TO BUILD = an owner decision the code does not follow yet (the decision is named). MOOT = superseded by an owner decision (named); do not fix as written. RELEASE GATE = must be proven before real customer data is processed. IDEA = a design suggestion from the reviews. UNVERIFIED = claimed but not confirmed in code. FIXED = done in the task named (the entry is kept, with what changed).
 - **Evidence**: `path:line` at `336cdc2`, checked with `python3 check-refs.py /tmp/sdp .` from this folder. The summary shows the first reference; the entry lists all.
 - Clean-up candidates (code to remove) are in CLEANUP.md. Nothing in either list has been changed in the code.
 
 ## Counts
 
-| severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | total |
-|---|---|---|---|---|---|---|---|
-| critical | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
-| high | 10 | 4 | 0 | 3 | 1 | 3 | 21 |
-| medium | 59 | 3 | 1 | 0 | 0 | 3 | 66 |
-| low | 114 | 9 | 10 | 0 | 0 | 9 | 142 |
-| **total** | 184 | 16 | 11 | 3 | 1 | 15 | **230** |
+| severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
+|---|---|---|---|---|---|---|---|---|
+| critical | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| high | 10 | 3 | 0 | 3 | 1 | 3 | 1 | 21 |
+| medium | 59 | 3 | 1 | 0 | 0 | 3 | 0 | 66 |
+| low | 114 | 9 | 10 | 0 | 0 | 9 | 0 | 142 |
+| **total** | 184 | 15 | 11 | 3 | 1 | 15 | 1 | **230** |
 
 ## Summary
 
@@ -37,7 +37,7 @@ How to read it:
 | [LV-012](#lv-012) | Sign-in is required only for `/api/v1/**`; every other route is `permitAll` | medium | OPEN | 10 security | CODE-001, 16 (known) | `SecurityConfig.java:86-89` |
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | TO BUILD (owner Q2 19:18) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycleService.java:297` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | TO BUILD (owner Q6 19:19) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
-| [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | TO BUILD (owner C5 19:10) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `Common-Config.ps1:65-74` |
+| [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
 | [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:416-448` |
 | [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:704` |
 | [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:59` |
@@ -387,10 +387,11 @@ How to read it:
 
 **Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy**
 
-- Severity: high. Status: TO BUILD (owner C5 19:10: throwaway container by default, refuse protected containers). Area: 14 build-ci-tools.
+- Severity: high. Status: **FIXED in 0136** (owner C5 19:10: throwaway container by default, refuse protected containers). Area: 14 build-ci-tools.
 - Sources: 14 #1, 15 #8, IR-21, CODE-005.
 - Evidence: `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:65-74`, `test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:46-59`, `test-tools/lexavault-acceptance/helpers/Remove-TestPackage.ps1:49-77`, `test-tools/lexavault-acceptance/helpers/Expire-PackageLease.ps1:43`.
 - Direct SQL deletes across related tables by package id, against the container that holds real development data. Default to a throwaway container and refuse the protected ones before any SQL runs, as `test-tools/compliance-report` does; give `Set-TestReviewPolicy.ps1` the same guard.
+- **Fixed in 0136:** `test-tools/lexavault-acceptance/helpers/TestTargetGuard.ps1:20-57` holds the protected list and the checks. The database helpers have no default container and refuse a missing or protected one before any SQL (`test-tools/lexavault-acceptance/helpers/Invoke-TestDbQuery.ps1:51-52`, `test-tools/lexavault-acceptance/helpers/Remove-TestPackage.ps1:49-50`, `test-tools/lexavault-acceptance/helpers/Expire-PackageLease.ps1:40-41`, `test-tools/lexavault-acceptance/helpers/Common-Config.ps1:53-55`); `Set/Restore-TestReviewPolicy.ps1` require `-BaseUrl` with no default (`test-tools/lexavault-acceptance/helpers/Set-TestReviewPolicy.ps1:37-38`, `test-tools/lexavault-acceptance/helpers/Restore-TestReviewPolicy.ps1:32-33`); `test-tools/compliance-report/Invoke-ComplianceReportCheck.ps1:50-51` uses the same guard. Proof: `test-tools/lexavault-acceptance/Test-HelperGuards.ps1` (216 checks, stubs only).
 
 ### LV-016
 
