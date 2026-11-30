@@ -322,7 +322,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int unlocated = results.stream().mapToInt(PageBatchFindings.Result::unlocatedSemantic).max().orElse(0);
                 List<AiModel> textModels = results.stream().flatMap(r -> r.models().stream()).distinct().toList();
                 AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
-                        textModels);
+                        textModels, null);
                 result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
             }
             if (context != null) context.discard(document);
@@ -385,7 +385,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
                         found.findings().stream().map(PageBatchFindings.Candidate::of).toList(), pagesRead,
-                        found.models());
+                        found.models(), pagesByNumber);
         return complete(command, document, tenantPolicy, all, found.unlocatedSemantic(), startedNanos, correlationId);
     }
 
@@ -406,11 +406,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private AllFindings withVision(Document document, TenantRedactionPolicy policy,
                                    List<PageBatchFindings.Candidate> text, Map<Integer, VisionPageResult> pagesRead,
-                                   List<AiModel> textModels) {
+                                   List<AiModel> textModels, Map<Integer, PageText> pageTexts) {
         List<PageRoute> routes = vision == null ? List.of() : routesOf(document, policy);
         List<PageBatchFindings.Candidate> others = new ArrayList<>();
         Map<Integer, String> notRead = new java.util.TreeMap<>();
         Set<AiModel> models = new java.util.LinkedHashSet<>(textModels);
+        // Task 0131: the words of the vision pages, to check what each box holds and whether an SSN may be on the page.
+        Map<Integer, PageText> words = pageTexts != null ? pageTexts : visionPageWords(document, routes);
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (PageRoute route : routes) {
             if (route.path() == PageRoute.Path.FAST_SIGNATURE) {
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
@@ -428,11 +431,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 notRead.put(route.page(), result.code() == null ? result.reason() : result.code());
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
-            List<PageBatchFindings.Candidate> read = VisionFindings.of(result, policy);
+            PageText page = words.get(route.page());
+            List<PageBatchFindings.Candidate> read = VisionFindings.of(result, policy, page,
+                    route.reasons().contains(PageRoute.Reason.HANDWRITING), today);
             others.addAll(read);
             if (result.read()) {
                 PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,
-                        policy.enabledEntityTypes(), result.model());
+                        policy.enabledEntityTypes(), result.model(), VisionFindings.ssnPlausible(page, text));
                 if (incomplete != null) others.add(incomplete);
             }
         }
@@ -444,6 +449,23 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             findings.add(finding);
         }
         return new AllFindings(findings, routes, notRead, List.copyOf(models));
+    }
+
+    /**
+     * Task 0131: the vision pages' text with word places, read as the find step read it. None when it can't be read: the
+     * vision items then stay as the model gave them and a page check is not spared (fail closed).
+     */
+    private Map<Integer, PageText> visionPageWords(Document document, List<PageRoute> routes) {
+        Set<Integer> pages = routes.stream().filter(PageRoute::vision).map(PageRoute::page)
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+        if (pages.isEmpty()) return Map.of();
+        try {
+            return extractPagePositions(document, document.tenantId(), pages);
+        } catch (RuntimeException e) {
+            log.warn("VISION_PAGE_WORDS_NOT_READ document={} pages={} reasonCode={}", document.id(), pages.size(),
+                    e.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     /** The routes stored when the text was read. A page without one (read before task 0064) is routed now. */
@@ -1147,6 +1169,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
                                          List<AiModel> models, Set<String> matched) {
         List<Finding> findings = new ArrayList<>();
+        // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
+        Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (DetectedEntity entity : output.entities()) {
             EntityType entityType = parseEntityType(entity.entityType());
             if (!enabledTypes.contains(entityType)) {
@@ -1170,10 +1195,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 // OCR recognition quality is trusted evidence about whether the located glyphs
                 // actually represent the text the AI/deterministic layer analyzed. Low OCR
                 // confidence must be able to force focused review instead of irreversible redaction.
-                double locationConfidence = FindingLocationMapper.resolveSpanConfidence(
-                                page, entity.startOffset(), entity.endOffset())
-                        .orElse(page.sourceConfidence());
-                effectiveConfidence = Math.min(effectiveConfidence, locationConfidence);
+                // Task 0131 (item 4): a value bound to its own label in a valid format keeps its score: word
+                // confidence alone sinks correct, labelled values on noisy scans. Unlabelled values are still lowered.
+                List<DetectedEntity> bound = labelled.computeIfAbsent(entity.pageNumber(),
+                        p -> OcrLabelBinding.find(page, enabledTypes, today));
+                if (!OcrLabelBinding.bound(bound, entityType, entity.startOffset(), entity.endOffset())) {
+                    double locationConfidence = FindingLocationMapper.resolveSpanConfidence(
+                                    page, entity.startOffset(), entity.endOffset())
+                            .orElse(page.sourceConfidence());
+                    effectiveConfidence = Math.min(effectiveConfidence, locationConfidence);
+                }
             }
 
             boolean byModel = aiNames.stream().anyMatch(entity.detectorName()::contains);

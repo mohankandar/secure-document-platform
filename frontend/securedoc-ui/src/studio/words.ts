@@ -231,6 +231,39 @@ export const UNREAD_PAGE_WORDS = {
   needsTick: 'Tick “I have reviewed this page” first.',
 } as const;
 
+/**
+ * Task 0131 (D10): each reason a page check holds a page has its own plain sentence and label; the vision model's
+ * error codes (LV-AI-…, LV-PRC-006) and VISION_OFF share the "could not be read" words.
+ */
+export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = {
+  GROUP_INCOMPLETE: {
+    label: 'Check for a Social Security number',
+    why: 'A date of birth was found but no Social Security number: check the page for one. Mark it if it is there.',
+  },
+  TEXT_NOT_READABLE: {
+    label: 'Text not readable: check by hand',
+    why: 'The text on this page could not be read (a poor scan or handwriting). The vision model read it, but its reading alone is not enough: look over the whole page and mark anything sensitive.',
+  },
+  ITEM_NOT_PLACED: {
+    label: 'Item not placed: check by hand',
+    why: 'The vision model saw something sensitive on this page but could not say where. Look over the whole page and mark it.',
+  },
+  VISION_OFF: {
+    label: 'Not read: check by hand',
+    why: 'This page needs the vision model, and the vision model is switched off for your entity. Nothing on it was passed unread: look over the whole page.',
+  },
+};
+
+/** The label of a page check by its reason; the general words for any other reason. */
+export function pageCheckLabel(reason: string | null | undefined): string {
+  return (reason && PAGE_CHECK_WORDS[reason]?.label) || UNREAD_PAGE_WORDS.label;
+}
+
+/** Why a page check holds the page, by its reason; the general words for an AI error code or no reason. */
+export function pageCheckWhy(reason: string | null | undefined): string {
+  return (reason && PAGE_CHECK_WORDS[reason]?.why) || UNREAD_PAGE_WORDS.why;
+}
+
 /** Task 0083: the kinds the second check names. Kinds only: it never sends a value. */
 const SECOND_CHECK_KINDS: Record<string, string> = {
   SSN: 'SSN',

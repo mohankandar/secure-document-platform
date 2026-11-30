@@ -58,6 +58,7 @@ Every map has the same sections: what the area does; flows; features and rules; 
   - IDEA: a design suggestion
   - UNVERIFIED: claimed but not confirmed in the code
   - FIXED: done in the task named (the entry stays, with what changed)
+  - PARTLY FIXED: done in part in the task named; what is left is in the entry (added by task 0131)
 - [CLEANUP.md](CLEANUP.md): every clean-up candidate (CL-001 …), labelled:
   - DEAD: no caller anywhere, no registration, no stored value, no contract
   - DOES_NOTHING: called but has no effect; removing it is a code change

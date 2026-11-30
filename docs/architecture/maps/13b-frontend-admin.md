@@ -313,7 +313,7 @@ None directly: the frontend only calls the REST API. Tables behind the endpoints
 - I receive from 13a: `CAP`, `ADMIN_CAPS`, `usePackages`, `useExport*` hooks, `errorMessage`, `humanize`, `caseTitle` (`data.ts`), export words (`exportRules.ts`, used by SupportExport, PolicyArea retention, IdentityArea `dayAndTime`), `CONFIRM_COPY` (`caseActionRunner.ts`, used by `ProblemDetail.tsx:67`), `PREVIEW_PIXELS_PER_CSS_PIXEL`, `nextZoom` (`reviewRules.ts`), `PageFailed`, `useObjectUrl` (`pageImage.tsx`) for ManualCase.
 - I hand to 13a: the shell (`CaseFileApp.tsx`), `apiClient`, `failure.tsx`, `atoms.tsx`, `toast`, `words.ts`, `lvCodes`, `help/LvCodeLink`, `admin/shared.tsx` (`when`, `ConfirmDialog`, `Sheet`, `TextField`... used by ApprovalLink, Support, and 13a screens), `useUnsavedWork`, `shortcuts.ts`.
 - Backend: every endpoint above (controllers named). `lvErrorCodes.generated.ts` is written by backend test `LvErrorCodeFrontendFileTest` (header `:1-3`). `policyCapabilities.test.ts` reads `backend/securedoc-api/.../ProductAuthorizationPolicy.java`; `words.test.ts:18` reads `backend/securedoc-domain/.../RedactionCatalog.java`.
-- Detection: sensitive type names and second/final-check words only (`words.ts:122-316`) — see detection map.
+- Detection: sensitive type names and second/final-check words only (`words.ts:122-349`) — see detection map.
 - Old copy: `integration-reference/case-file/` (46 files) is a pre-0117 copy of these screens (`diff` of `client.ts` shows it lacks tenant-revision checks). Not mapped here.
 - CI / scripts: `scripts/ci/check-product-names.sh`, `.github/workflows/ci.yml:88-128,182-188`, `Build-LexaVault-All.ps1` (runs `test:ui-framework`).
 
@@ -327,7 +327,7 @@ None directly: the frontend only calls the REST API. Tables behind the endpoints
    - `CaseFileApp.tsx:188` "the legacy pages stay for the legacy app (App.tsx)" — App.tsx has no legacy pages since 0117.
    - `EntitySwitch.tsx:7` "now shown inside the account menu (UI task U002)" — it is in the top bar (`EntityMenu.tsx:9-13`, task 0058).
    - `client.ts:704-707` (listPackages doc sits above `getCaseView`), `client.ts:1104` (auditRecordCount doc above `listGrantHistory`), `client.ts:597` "Licensing (task 0057): read only" header above Entities.
-   - `words.ts:576-581` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
+   - `words.ts:609-614` doc comment of `caseSensitivityLine` sits above `SIGNATURE_REMOVED_LINE`.
    - `types/index.ts:835` "Reports › Daily…" comment above `AutomationPeriod`; `:888` "Task 0067: the workers…" above `BulkSource`.
    - `FieldsArea.tsx:186` regex `/^Choose exactly one Primary/` never matches (message is "Choose exactly one main ID.", `:54`).
    - `FieldsArea.tsx:50` "Mirrors BusinessAdminPage's client-side rules" — BusinessAdminPage was removed (0117).

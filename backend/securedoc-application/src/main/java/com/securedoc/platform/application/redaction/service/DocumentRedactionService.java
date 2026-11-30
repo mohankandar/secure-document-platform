@@ -567,7 +567,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     /**
      * Task 0099: the finished file is searched with the pattern rules again; a locked or enabled value still found sends
      * its page to a person. Always, for every entity. True when there is one. Task 0119: a value still found on a page
-     * a person finished stops the document (our defect; LV-RED-002), and that page is not sent back.
+     * a person finished is our defect. Task 0131 (owner): it is logged as one and the page goes back to a person; the
+     * document no longer fails (was LV-RED-002).
      */
     private boolean finalCheckAsksForAPerson(RedactDocumentCommand command, Artifact original, List<Finding> findings,
                                              List<RedactionTarget> targets,
@@ -590,8 +591,6 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         if (!result.leftOnCheckedPages().isEmpty()) {
             log.error("DOCUMENT_FINAL_CHECK_LEFT_ON_CHECKED_PAGES document={} package={} pages={}",
                     command.documentId(), command.packageId(), result.leftOnCheckedPages().size());
-            throw redactionSafetyFailure(TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE,
-                    "A value is still readable on a page a person finished");
         }
         if (result.pagesToCheck().isEmpty()) return false;
         log.warn("DOCUMENT_FINAL_CHECK_HELD document={} package={} pagesToCheck={}", command.documentId(),
