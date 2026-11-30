@@ -131,7 +131,7 @@ TO BUILD: bridge mode `real` by default, simulator only on request; only the loc
 - **Expired attempt cleanup** — case cancelled, stored originals erased, metadata kept. `ExternalIntakeMaintenanceService.java:56-73`, `:166-190`. IN USE. Test: ExternalIntakeMaintenanceServiceTest.
 - **Polled case is all or nothing** — wrong type / too big / refused file ends the attempt and its case at once. `PollingIntakeService.java:32`, `:329-351`, `ExternalIntakeMaintenanceService.java:90-106`. Task 0102. IN USE. Test: PollingIntakeServiceBehaviorTest.aRefusedFileEndsTheWholeCaseAtOnceAndAnUnreachableFileDoesNot.
 - **Ack only after durable acceptance** — polling source told "received" only when the intake is ACCEPTED_FOR_PROCESSING. `PollingIntakeService.java:356-363`. IN USE. Test: PollingIntakeServiceBehaviorTest.sourceAckOccursOnlyAfterFinalStatusConfirmsDurableAcceptance.
-- **Polling answer size limit** — 20 MB, LV-INT-045. `HttpPollingSourceAdapter.java:37`, `:194-206`. Task 0110. IN USE. Test: PollingAnswerSizeLimitTest.
+- **Polling answer size limit** — 20 MB, LV-INT-045. `HttpPollingSourceAdapter.java:37`, `:198-210`. Task 0110. IN USE. Test: PollingAnswerSizeLimitTest.
 - **Polling outbound address rule + no redirects** — `HttpPollingSourceAdapter.java:45`, `:166-180`. Task 0110. IN USE. Test: SecretReferencesApprovedNamesTest (secrets), no direct test of the address rule found here.
 - **Polling auth** — NONE, BASIC, API_KEY, JWT (bearer); OAuth2 client-credentials and mTLS refused. `HttpPollingSourceAdapter.java:141-164`. IN USE.
 - **Daily schedule in entity time zone** — `PollingScheduleCalculator.java:37-44`, `PollingIntakeService.java:93-96`. Task 0058. IN USE. Test: PollingScheduleCalculatorTest.

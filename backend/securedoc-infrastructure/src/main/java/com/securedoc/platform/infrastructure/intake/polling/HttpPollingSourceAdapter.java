@@ -170,7 +170,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                 throw new IllegalArgumentException("Polling endpoint must use HTTP or HTTPS");
             }
             // Hardening (task 0110): outbound addresses limited, checked again after the name is resolved.
-            com.securedoc.platform.application.integration.OutboundAddressRule.check(c.endpoint(), c.allowedHosts())
+            com.securedoc.platform.application.integration.OutboundAddressRule.check(c.endpoint(), c.allowedHosts(), resolver)
                     .ifPresent(refusal -> { throw new AddressRefused(); });
             String baseText = c.endpoint().endsWith("/") ? c.endpoint().substring(0, c.endpoint().length()-1) : c.endpoint();
             return URI.create(baseText + relativePath);
@@ -178,6 +178,10 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
             throw technical("POLL_CONFIGURATION_ERROR", "Polling endpoint is not allowed", null);
         } catch (RuntimeException e) { throw technical("POLL_CONFIGURATION_ERROR", "Polling endpoint is invalid", e); }
     }
+
+    /** Test seam (task 0145): how host names are resolved for the address rule; the system resolver outside tests. */
+    static volatile com.securedoc.platform.application.integration.OutboundAddressRule.Resolver resolver =
+            com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
 
     private static final class AddressRefused extends RuntimeException {
         AddressRefused() { super(null, null, false, false); }

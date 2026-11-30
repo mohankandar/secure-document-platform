@@ -22,6 +22,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DerivedDestinationDeliveryAdapterTest {
+
+    /** Task 0145: the stubbed client connects nowhere, but the address rule now resolves every name: a public answer. */
+    @org.junit.jupiter.api.BeforeEach
+    void publicNames() {
+        DerivedDestinationDeliveryAdapter.resolver = host -> java.util.List.of(java.net.InetAddress.getByName("93.184.216.34"));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void systemNames() {
+        DerivedDestinationDeliveryAdapter.resolver = com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
+    }
     /** Hardening: secret references limited to approved names; a saved one that is refused does not run and sends nothing. */
     @Test
     void aSavedDestinationWithAnUnapprovedSecretNameDoesNotRunAndSendsNothing() throws Exception {
@@ -65,7 +76,7 @@ class DerivedDestinationDeliveryAdapterTest {
                 IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND,
                 IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.API_KEY, null,
                 "https://example.test/derived", null, reference, 3, 0, 24, 10, 10_000_000L, 100,
-                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client: these names are not resolved
+                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client; the names resolve to a public address (publicNames)
     }
 
     @Test
@@ -209,7 +220,7 @@ class DerivedDestinationDeliveryAdapterTest {
                 IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND,
                 IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.NONE, null,
                 "https://destination.example/api", null, null, 3, 1, 24, 10, 10_000_000L, 100,
-                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client: these names are not resolved
+                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client; the names resolve to a public address (publicNames)
 
         assertThrows(TechnicalDependencyException.class, () -> com.securedoc.platform.application.pipeline
                 .ExportJobAttempt.run(() -> adapter.deliver(connection, request())));
@@ -231,7 +242,7 @@ class DerivedDestinationDeliveryAdapterTest {
                 IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND,
                 IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.NONE, null,
                 endpoint, null, null, 3, 0, 24, 10, 10_000_000L, 100,
-                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client: these names are not resolved
+                IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true, Instant.now()).withAllowedHosts(java.util.Set.of("example.test", "destination.example", "source.example.test")); // stubbed client; the names resolve to a public address (publicNames)
     }
 
     private IntegrationConnection fileConnection(String root) {

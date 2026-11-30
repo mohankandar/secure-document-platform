@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 5 | 3 | 0 | 3 | 1 | 3 | 7 | 22 |
+| high | 4 | 3 | 0 | 3 | 1 | 3 | 8 | 22 |
 | medium | 48 | 2 | 0 | 0 | 0 | 3 | 15 | 68 |
 | low | 111 | 9 | 10 | 0 | 1 | 9 | 4 | 144 |
-| **total** | 164 | 14 | 10 | 3 | 2 | 15 | 27 | **235** |
+| **total** | 163 | 14 | 10 | 3 | 2 | 15 | 28 | **235** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -28,7 +28,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
 | [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | FIXED (0144) | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:23-27` |
 | [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
-| [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | OPEN | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:66-68` |
+| [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | FIXED (0145) | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:71-73` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
 | [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:291-302` |
@@ -62,7 +62,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
 | [LV-036](#lv-036) | Reports trend chart calls a hook after an early return and crashes when the trend goes from empty to filled | medium | OPEN | 13b frontend-admin | 13b S3, IR-16 | `Reports.tsx:340` |
 | [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | OPEN | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
-| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-125` |
+| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-127` |
 | [LV-039](#lv-039) | "Accepted, check later" from a destination is treated as rate-limited: a worker is taken away and "asked to slow down" is audited each time | medium | OPEN | 06 export | 06 S5 | `ProfileDestinationDeliveryAdapter.java:328-334` |
 | [LV-040](#lv-040) | Direct split sends (`/derived-deliveries/{id}/send`, `/technical-retry`) bypass the export job and can race a SPLIT_EXPORT job | medium | OPEN | 06 export | 06 S6, CODE-012 | `DerivedDeliveryController.java:25-30` |
 | [LV-041](#lv-041) | Turning off the purge scheduler or a closed work gate silently suspends all deletion; no "deletions overdue" alert | medium | OPEN | 07 retention | 07 #3 | `RetentionPurgeScheduler.java:25` |
@@ -141,7 +141,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
 | [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:910` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
-| [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:200-218` |
+| [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
 | [LV-120](#lv-120) | Routing-rule validation with no destination id calls the repository with null | low | OPEN | 06 export | 06 S12 | `RoutingRuleService.java:48` |
@@ -297,11 +297,12 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included**
 
-- Severity: high. Status: OPEN. Area: 10 security / 06 export.
+- Severity: high. Status: FIXED (0145). Area: 10 security / 06 export.
 - Sources: 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressRule.java:66-68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/DraftConnectionTestService.java:121-126`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:24-25`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressRule.java:71-73`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/DraftConnectionTestService.java:121-126`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:24-25`.
 - `if (allowListed) return Optional.empty();` runs before the HTTPS check and before any name lookup, so an allow-listed name may use plain http and resolve to 169.254.169.254 or any internal address at delivery and polling. The metadata guard runs only in the draft test. Fix: always refuse metadata and link-local addresses after resolving; keep the allow-list only for internal addresses.
 
+- **Fixed in 0145:** `OutboundAddressRule.check` resolves every name, listed or not; metadata and link-local addresses are always refused (`Refusal.METADATA_ADDRESS`); the allow-list allows only other internal addresses; https is required unless the entry is written `http://host` (IT's explicit choice, validated on save; the save audit counts such hosts). The rule runs on save, in the draft test and right before each request on the three connect paths. Left: the HTTP client resolves the name again when it connects (DNS rebinding window), owner question in QUEUE-C.md. Connections saved before 0145 with a bare host and an http address are refused until IT re-saves the host as `http://host` (owner question on a one-time data migration).
 ### LV-005
 
 **Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status**
@@ -317,7 +318,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: OPEN. Area: 06 export.
 - Sources: 06 S2, IR-7, CODE-009.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:225-235`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:230-240`.
 - The connection entity has no `@Version` and `save` writes every column. Deliveries, connection tests and polling save the object they read at the start. A security change (disable, tighter allowed hosts) can be reversed without anyone noticing. Fix: narrow UPDATE of the health columns for delivery outcomes; `@Version` for admin edits.
 
 ### LV-007
@@ -621,7 +622,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 06 export / 10 security.
 - Sources: 06 S3 (part), 10 #2, CODE-010.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:119-125`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:119-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
 - `OutboundAddressRule` resolves, then the JDK `HttpClient` resolves again on connect. The platform `Outbound` pins connections; the split adapter's own client does not. Fix: pin the checked address at connect time.
 
 ### LV-039
@@ -1341,7 +1342,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S7.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:145-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:192`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:145-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:197`.
 
 ### LV-117
 
@@ -1349,7 +1350,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:200-218`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:205-223`.
 - Delivery re-checks.
 
 ### LV-118
@@ -1383,7 +1384,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S13.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:84`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:122`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:84`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:124`.
 - IT-only; note for hosted installations.
 
 ### LV-122
