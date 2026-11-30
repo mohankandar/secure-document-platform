@@ -253,6 +253,7 @@ How to read it:
 | [LV-228](#lv-228) | "Day 1" of the undelivered mail is derived from the hold, not stored | low | MOOT (owner Q12 19:25) | 07 retention | 07 #6 | `JdbcUndeliveredExports.java:55-56` |
 | [LV-229](#lv-229) | Migration 097 set stopped holds to now + 7 days, not first failure + 7 days | low | MOOT (owner Q2 19:18) | 12 database | 12 (097 hold times) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/097-keep-at-most-7-days.xml:47-55` |
 | [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:797` |
+| [LV-231](#lv-231) | Tablet test "Waiting for you (Supervisor)" fails at random under load (tap on the sidebar link, page still loading after 15 s) | low | OPEN | 13a / 14 | 0132 report (proof) | `tablet.spec.ts:650` |
 
 ## Entries
 
@@ -2320,6 +2321,15 @@ How to read it:
 - Sources: 03 owner-rule check, 06 S10 (a), 06 S10 (c).
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:797`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:802`.
 - Confirmed as built.
+
+### LV-231
+
+**Tablet test "Waiting for you (Supervisor)" fails at random under load**
+
+- Severity: low. Status: OPEN (flaky test; owner 2026-11-30: register it so it is not forgotten). Area: 13a / 14.
+- Sources: 0132 report (proof).
+- Evidence: `frontend/securedoc-ui/e2e-tablet/tablet.spec.ts:650`.
+- Seen once (2026-11-30, iPad 820×1180, full `test:standalone` on a busy machine): after a tap on the sidebar link "Waiting for you", the page was still "waiting for navigation to finish" when the 15 s wait for the heading ran out. The same test passed 40 of 40 alone (`--repeat-each=8`, 5 iPad setups) and in a full `test:tablet` re-run (110 passed). Not caused by 0132: its leave guard returns at once when nothing is unsaved. Not fixed yet.
 
 ## Source items with no entry of their own
 
