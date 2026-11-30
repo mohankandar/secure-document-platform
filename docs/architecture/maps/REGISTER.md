@@ -640,7 +640,7 @@ How to read it:
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #3.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:25`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:42-47`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:25`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:44-49`.
 - Erase-log down does raise `system.erase-log-stop`, but nothing reports overdue purges. Pairs with LV-003 (X-4).
 
 ### LV-042
