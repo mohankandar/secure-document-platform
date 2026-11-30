@@ -76,10 +76,13 @@ public class OperationalNotices {
     public OperationalNotices(Notifier notifier, ConditionStore conditions, MailSettingsStore mail,
                               NotificationsProperties properties, ExportDestinationStateRepository destinations, ExportReachabilityAlertRepository alerts,
                               ExportJobService exports, StoredNotices stored, ProcessingStorageConfigurationService storage,
-                              ProcessingStorageConfigurationRepository storageRepository) {
+                              ProcessingStorageConfigurationRepository storageRepository,
+                              org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.processing.service.StagedProcessingService> staged) {
         this(notifier, conditions, mail, properties.appAddress() != null, new Sources(destinations::findByTenantId,
                 entity -> alerts.find(entity).map(ExportReachabilityAlertRepository.Alert::raised).orElse(false),
-                exports::needsItGroups, entity -> storageStopped(entity, storage, storageRepository)), stored, Clock.systemUTC());
+                exports::needsItGroups, entity -> storageStopped(entity, storage, storageRepository)
+                        // Task 0142: or this server's work waits for the storage (a storage outage).
+                        || storageWorkWaits(staged)), stored, Clock.systemUTC());
     }
 
     OperationalNotices(Notifier notifier, ConditionStore conditions, MailSettingsStore mail, boolean appAddressSet,
@@ -103,6 +106,13 @@ public class OperationalNotices {
             var checks = repository.findActiveNodeValidations(provider.id(), Instant.now().minus(STORAGE_FRESH));
             return !checks.isEmpty() && checks.stream().noneMatch(v -> v.status() == ProcessingStorageValidationStatus.HEALTHY);
         }).orElse(false);
+    }
+
+    /** Task 0142: whether this server's staged work waits for the storage. */
+    static boolean storageWorkWaits(org.springframework.beans.factory.ObjectProvider<
+            com.securedoc.platform.application.processing.service.StagedProcessingService> staged) {
+        var service = staged.getIfAvailable();
+        return service != null && service.storageWorkPausedSince().isPresent();
     }
 
     @Scheduled(fixedDelayString = "${securedoc.notifications.check-interval-ms:60000}", initialDelayString = "${securedoc.notifications.check-interval-ms:60000}")

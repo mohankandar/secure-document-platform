@@ -747,7 +747,11 @@ export function processingStageWords(stage: string | null | undefined): string {
  * Task 0116: the Cases banner while processing waits for the AI servers. They resume by themselves; IT has been told.
  * The time as the screen shows times (hh:mm, the entity's zone applied by the caller).
  */
-export function processingPauseBanner(since: string, casesWaiting: number): string {
+export function processingPauseBanner(since: string, casesWaiting: number, reasonCode?: string | null): string {
   const waiting = casesWaiting === 1 ? '1 case waiting' : `${casesWaiting} cases waiting`;
-  return `Processing paused since ${since}: AI server unreachable · ${waiting}. Cases go on by themselves when it is back.`;
+  // Task 0142: a storage outage pauses processing the same way; the code tells IT which.
+  const why = reasonCode === 'STORAGE_UNAVAILABLE' ? 'document storage not usable (LV-SYS-002)'
+    : reasonCode === 'STORAGE_NODES_SETTLING' ? 'a LexaVault server is starting (LV-SYS-016)'
+      : 'AI server unreachable';
+  return `Processing paused since ${since}: ${why} · ${waiting}. Cases go on by themselves when it is back.`;
 }

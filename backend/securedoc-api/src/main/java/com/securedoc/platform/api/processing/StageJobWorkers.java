@@ -166,6 +166,8 @@ public class StageJobWorkers {
             service.releaseExpiredClaims();
             // Task 0116: during an AI server outage, whether the servers are back (at most once per probe interval).
             service.probeAiServers();
+            // Task 0142: during a storage outage, whether the storage can be used again.
+            service.probeStorage();
         } catch (RuntimeException failure) {
             log.warn("STAGE_JOB_CLAIM_SWEEP_FAILED type={} code={}", failure.getClass().getSimpleName(),
                     LvErrorCodes.forPlatformFailure(failure).code());

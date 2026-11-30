@@ -700,6 +700,91 @@ class StagedPipelinePostgresTest {
         service.withAiOutage(AiServerOutage.never());
     }
 
+    /** Task 0142: a storage refusal as the storage adapter gives it. */
+    private static RuntimeException storageRefusal(com.securedoc.platform.application.exception.TechnicalFailureCode code,
+                                                   boolean retryable) {
+        return new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                com.securedoc.platform.application.exception.TechnicalDependency.STORAGE, code, retryable,
+                "Processing storage root is not writable");
+    }
+
+    /** Task 0142: storage refuses during the case's TEXT steps while {@code out} is set, then works again. */
+    private DocumentPackage caseThroughAStorageOutage(java.util.concurrent.atomic.AtomicBoolean out,
+                                                      com.securedoc.platform.application.exception.TechnicalFailureCode code,
+                                                      String expectedLvCode) throws Exception {
+        service.withStorageOutage(new StorageOutage(tenant -> !out.get(), java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        DocumentPackage pkg = submittedCase(2);
+        afterTextSaved = document -> {
+            if (out.get()) throw storageRefusal(code, true);
+        };
+        service.plan(trigger(pkg));
+        PipelineJob first = service.claimNext(PipelineStage.TEXT, "server-a/TEXT-worker-1").orElseThrow();
+        assertEquals(StagedProcessingService.Outcome.DONE, service.run(first));
+
+        PipelineJob waiting = jobsOf(pkg).stream().filter(j -> j.id().equals(first.id())).findFirst().orElseThrow();
+        assertEquals(PipelineJobStatus.WAITING_RETRY, waiting.status(), "it waits");
+        assertEquals(StorageOutage.WAITING_FOR_STORAGE, waiting.lastDetail());
+        assertEquals(expectedLvCode, waiting.lastLvCode());
+        assertEquals(first.attempts(), waiting.attempts(), "no try is used");
+        assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .noneMatch(d -> d.status() == DocumentStatus.FAILED), "nothing failed");
+        assertEquals(PackageStatus.PROCESSING, status(pkg), "never Stopped");
+        verify(incidents, never()).recordFailure(any(), any(), any(), any(), any(), any(), any(), any());
+        assertTrue(service.storageWorkPausedSince().isPresent());
+        assertEquals(expectedLvCode, service.storageOutageCode());
+        assertEquals(1, jobs.countCasesWaiting(pkg.tenantId(), StorageOutage.WAITING_FOR_STORAGE));
+        Thread.sleep(20);
+        for (PipelineStage stage : List.of(PipelineStage.TEXT, PipelineStage.FIND, PipelineStage.VISION, PipelineStage.REDACT)) {
+            assertTrue(service.claimNext(stage, "server-a/" + stage + "-worker-1").isEmpty(),
+                    "no staged job is taken for any case while the storage is out: " + stage);
+        }
+        service.probeStorage();
+        assertTrue(service.storageWorkPausedSince().isPresent(), "still out: the probe finds it unusable");
+
+        out.set(false);
+        Thread.sleep(5);
+        service.probeStorage();
+        assertTrue(service.storageWorkPausedSince().isEmpty(), "back");
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        runAll(PipelineStage.REDACT);
+        assertEquals(PackageStatus.PROCESSING, status(pkg), "Ready for export: it went on by itself");
+        verify(exports, org.mockito.Mockito.atLeastOnce()).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
+        assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .allMatch(d -> d.status() == DocumentStatus.PROCESSED));
+        return pkg;
+    }
+
+    @Test
+    void aStorageOutageMakesTheWorkWaitAndItGoesOnByItselfWhenTheStorageIsBack() throws Exception {
+        // Task 0142 (owner Q6: a storage outage waits and resumes, like an AI outage). The storage folder goes away mid-run.
+        caseThroughAStorageOutage(new java.util.concurrent.atomic.AtomicBoolean(true),
+                com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_IO, "LV-SYS-002");
+    }
+
+    @Test
+    void theSecondsAfterARestartAreAStorageWaitToo() throws Exception {
+        // Task 0142: a server stopped a moment ago and still counts (LV-SYS-016, task 0125): the work waits, then goes on.
+        caseThroughAStorageOutage(new java.util.concurrent.atomic.AtomicBoolean(true),
+                com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING, "LV-SYS-016");
+    }
+
+    @Test
+    void aStorageRefusalThatCannotPassStillFailsTheDocument() {
+        // Task 0142: a wrong setting (not retryable) is not an outage: it fails as before, and nothing waits.
+        service.withStorageOutage(new StorageOutage(tenant -> true, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        DocumentPackage pkg = submittedCase(1);
+        afterTextSaved = document -> {
+            throw storageRefusal(com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_IO, false);
+        };
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        assertTrue(service.storageWorkPausedSince().isEmpty(), "no outage");
+        assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .allMatch(d -> d.status() == DocumentStatus.FAILED), "the document failed, as before");
+        assertEquals(0, jobs.countCasesWaiting(pkg.tenantId(), StorageOutage.WAITING_FOR_STORAGE));
+    }
+
     @Test
     void aFailingStepFailsItsDocumentAndTheGateFailsTheCaseAsInline() {
         DocumentPackage pkg = submittedCase(2);

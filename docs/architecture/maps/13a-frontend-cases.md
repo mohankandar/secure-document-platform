@@ -38,7 +38,7 @@ The screen only hides buttons the server would refuse; the server checks every r
 9. New cases never jump in: cases first seen after the page opened wait behind the "N new cases · Show" pill (`Desk.tsx:156-160,222-235,342-348`).
 10. Rows: `CaseRow` `Desk.tsx:455-550` (see Features).
 11. Opening a case: row link `/case/<id>` (`Desk.tsx:507`) → same `Desk` route renders `CaseDrawer` (`:401-403`). A click on empty page space closes it (`:266-277`).
-12. Processing pause banner: `GET /operations/processing-pause` every 30 s (`Desk.tsx:285,299-301`, `data.ts:334-338`).
+12. Processing pause banner: `GET /operations/processing-pause` every 30 s (`Desk.tsx:285,299-301`, `data.ts:334-338`). Task 0142: the reason names the AI server, or the document storage with its code (LV-SYS-002, or LV-SYS-016 just after a restart) (`processingPauseBanner` `words.ts:750-757`).
 13. Bulk approval only when the Approval box is chosen (`Desk.tsx:191-192,350`, F7).
 
 ### F3. Case panel (CaseDrawer)
