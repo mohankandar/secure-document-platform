@@ -1,0 +1,335 @@
+package com.securedoc.platform.application.detection.service;
+
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0131 (owner 2026-11-29, decisions 2, 5 and 7): a value bound to its own label on the same row of a read page,
+ * from the words' places, not the text order. OCR puts a label and its value in the text in any order (table cells,
+ * a card's label column, two columns read across), and the label may have no separator ("DOB 01/02/1980") or be
+ * misread ("pop" for a small "DOB"). A value bound this way, in a valid format, has the label evidence typed text has.
+ * Also the ID-card layout: on a licence or ID card, the one date someone could be born on that no expiry or issue label
+ * claims is the date of birth. Offsets and places only: a value is never kept, logged or shown.
+ */
+public final class OcrLabelBinding {
+
+    static final String DETECTOR_NAME = "ocr-label-binding";
+    static final String DETECTOR_VERSION = "1";
+    /** The label evidence of typed text (rule reader, value bound to its own label on the same line: 0.85-0.95). */
+    public static final double LABEL_BOUND_CONFIDENCE = 0.90;
+
+    /** Label words follow each other closely; a value starts within this share of the page width of its label. */
+    private static final double LABEL_WORD_GAP = 0.04;
+    private static final double MAX_VALUE_GAP = 0.25;
+    /** The pieces of one value OCR split ("_535-" "78-1205") stand this close. */
+    private static final double VALUE_PIECE_GAP = 0.015;
+    private static final int MAX_VALUE_PIECES = 4;
+    /** Things printed before a value that are not text: "|", ":", "—-", "7]", "a", "No.", "#". */
+    private static final Set<String> TRAILERS = Set.of("no", "number", "num", "nr", "#", "");
+
+    private static final Map<EntityType, List<List<String>>> LABELS = labels();
+    private static final Pattern ID_CARD = Pattern.compile(
+            "(?i)driver'?s?\\W{0,3}licen[cs]e|identification\\s+card|\\bid\\s+card|learner'?s?\\s+permit");
+    private static final Set<String> NOT_BIRTH = Set.of("exp", "expires", "expiry", "expiration", "iss", "issued",
+            "issue", "rev", "dd", "valid");
+
+    private OcrLabelBinding() {
+    }
+
+    /** One read word with its place; {@code norm} lower case without surrounding marks. Offsets into the page text. */
+    record Word(String raw, String norm, int start, int end, double left, double top, double width, double height,
+                double confidence) {
+        double right() {
+            return left + width;
+        }
+
+        double centre() {
+            return top + height / 2;
+        }
+
+        boolean hasDigit() {
+            return raw.chars().anyMatch(Character::isDigit);
+        }
+
+        /** Offsets and place only: the word may be a value. */
+        @Override
+        public String toString() {
+            return "Word[" + start + "-" + end + "]";
+        }
+    }
+
+    /** The text read inside a box, its word count and their mean confidence. In memory only. */
+    record BoxText(String text, int words, double confidence) {
+        @Override
+        public String toString() {
+            return "BoxText[words=" + words + "]";
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the page's words
+
+    static List<Word> words(PageText page) {
+        List<Word> words = new ArrayList<>();
+        if (page == null) return words;
+        String text = page.text();
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() < 0 || span.endOffset() > text.length() || span.endOffset() <= span.startOffset()) {
+                continue;
+            }
+            String raw = text.substring(span.startOffset(), span.endOffset()).strip();
+            if (raw.isEmpty()) continue;
+            words.add(new Word(raw, norm(raw), span.startOffset(), span.endOffset(), span.left(), span.top(),
+                    span.width(), span.height(), span.confidence()));
+        }
+        return words;
+    }
+
+    static String norm(String raw) {
+        return raw.toLowerCase(Locale.ROOT).replaceAll("^[^a-z0-9#]+|[^a-z0-9#]+$", "");
+    }
+
+    /** On one visual row: they share most of the smaller height, or their centres are close. */
+    static boolean sameRow(Word a, Word b) {
+        double overlap = Math.min(a.top() + a.height(), b.top() + b.height()) - Math.max(a.top(), b.top());
+        double smaller = Math.max(0.0001, Math.min(a.height(), b.height()));
+        return overlap / smaller >= 0.4 || Math.abs(a.centre() - b.centre()) <= 0.5 * Math.max(a.height(), b.height());
+    }
+
+    private static List<Word> rowRightOf(List<Word> words, Word anchor, double from) {
+        return words.stream().filter(w -> w != anchor && sameRow(anchor, w) && w.left() >= from - 0.002)
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
+    }
+
+    // ----------------------------------------------------------------------------------------------------- the labels
+
+    /** A label of {@code type} found at {@code words}: its last word, or null. */
+    private static Word labelAt(List<Word> words, Word first, EntityType type) {
+        for (List<String> label : LABELS.getOrDefault(type, List.of())) {
+            if (!label.get(0).equals(first.norm())) continue;
+            Word last = first;
+            boolean whole = true;
+            for (int i = 1; i < label.size() && whole; i++) {
+                Word next = nextOnRow(words, last);
+                if (next != null && label.get(i).equals(next.norm())) last = next;
+                else whole = false;
+            }
+            if (whole) return last;
+        }
+        return null;
+    }
+
+    private static Word nextOnRow(List<Word> words, Word after) {
+        Word best = null;
+        for (Word w : words) {
+            if (w == after || !sameRow(after, w) || w.left() < after.right() - 0.002) continue;
+            if (w.left() - after.right() > LABEL_WORD_GAP) continue;
+            if (best == null || w.left() < best.left()) best = w;
+        }
+        return best;
+    }
+
+    /** The words of the value right of a label on its row, or empty: noise before it is skipped, text stops it. */
+    private static List<Word> valueRightOf(List<Word> words, Word labelEnd) {
+        List<Word> value = new ArrayList<>();
+        double edge = labelEnd.right();
+        for (Word w : rowRightOf(words, labelEnd, labelEnd.right())) {
+            if (value.isEmpty()) {
+                if (w.left() - edge > MAX_VALUE_GAP) break;
+                if (!w.hasDigit()) {
+                    if (TRAILERS.contains(w.norm()) || w.norm().length() <= 2) {
+                        edge = w.right();
+                        continue;
+                    }
+                    break;
+                }
+                value.add(w);
+            } else {
+                Word last = value.get(value.size() - 1);
+                boolean piece = w.left() - last.right() <= VALUE_PIECE_GAP
+                        && (w.hasDigit() || w.norm().isEmpty());
+                if (!piece || value.size() == MAX_VALUE_PIECES) break;
+                value.add(w);
+            }
+        }
+        return value;
+    }
+
+    private static String joined(List<Word> value) {
+        StringBuilder text = new StringBuilder();
+        for (Word w : value) text.append(w.raw());
+        return text.toString();
+    }
+
+    // ------------------------------------------------------------------------------------------- values with a label
+
+    /**
+     * The SSN and date-of-birth values bound to their own label on this page, in a valid format, as located entities at
+     * the label evidence; the date of birth of an ID card by its layout too. One entity per run of words that stand
+     * together in the page text (OCR may put other words between the pieces of one value).
+     */
+    static List<DetectedEntity> find(PageText page, Set<EntityType> enabled, LocalDate today) {
+        List<DetectedEntity> found = new ArrayList<>();
+        List<Word> words = words(page);
+        if (words.isEmpty()) return found;
+        List<Word> dateOfBirthTaken = new ArrayList<>();
+        for (EntityType type : List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH)) {
+            if (!enabled.contains(type)) continue;
+            for (Word first : words) {
+                Word labelEnd = labelAt(words, first, type);
+                if (labelEnd == null) continue;
+                List<Word> value = valueRightOf(words, labelEnd);
+                // A stray mark OCR read as a digit before the value ("7] 735-99-1014") is not part of it.
+                while (value.size() > 1 && value.get(0).raw().replaceAll("\\D", "").length() <= 2
+                        && ValueShapes.of(type, joined(value.subList(1, value.size())), today) == ValueShapes.Shape.VALID) {
+                    value = value.subList(1, value.size());
+                }
+                if (value.isEmpty() || ValueShapes.of(type, joined(value), today) != ValueShapes.Shape.VALID) continue;
+                addRuns(found, page, type, value);
+                if (type == EntityType.DATE_OF_BIRTH) dateOfBirthTaken.addAll(value);
+            }
+        }
+        if (enabled.contains(EntityType.DATE_OF_BIRTH)) {
+            Word layout = cardDateOfBirth(page, words, today);
+            if (layout != null && !dateOfBirthTaken.contains(layout)) addRuns(found, page, EntityType.DATE_OF_BIRTH, List.of(layout));
+        }
+        return found;
+    }
+
+    /** True when a value of {@code type} bound to its own label covers part of {@code start}-{@code end}. */
+    static boolean bound(List<DetectedEntity> bound, EntityType type, int start, int end) {
+        return bound.stream().anyMatch(e -> e.entityType().equals(type.name()) && e.startOffset() < end
+                && start < e.endOffset());
+    }
+
+    private static void addRuns(List<DetectedEntity> found, PageText page, EntityType type, List<Word> value) {
+        List<Word> byText = value.stream().sorted(Comparator.comparingInt(Word::start)).toList();
+        int start = -1;
+        int end = -1;
+        for (Word w : byText) {
+            int wordStart = w.start() + leadingMarks(page.text(), w.start(), w.end());
+            if (start >= 0 && page.text().substring(end, w.start()).strip().isEmpty()) {
+                end = w.end();
+                continue;
+            }
+            if (start >= 0) add(found, page, type, start, end);
+            start = wordStart;
+            end = w.end();
+        }
+        if (start >= 0) add(found, page, type, start, end);
+    }
+
+    private static int leadingMarks(String text, int start, int end) {
+        int i = start;
+        while (i < end - 1 && !Character.isLetterOrDigit(text.charAt(i))) i++;
+        return i - start;
+    }
+
+    private static void add(List<DetectedEntity> found, PageText page, EntityType type, int start, int end) {
+        boolean known = found.stream().anyMatch(e -> e.entityType().equals(type.name()) && e.startOffset() < end
+                && start < e.endOffset());
+        if (!known) {
+            found.add(new DetectedEntity(type.name(), page.pageNumber(), start, end, LABEL_BOUND_CONFIDENCE,
+                    DETECTOR_NAME, DETECTOR_VERSION));
+        }
+    }
+
+    /**
+     * Owner decision 5: an ID card is a known layout. On a page that says it is a driver's licence or ID card, a date
+     * someone 14 or older could be born on, with no expiry or issue label before it on its row, is the date of birth
+     * when it is the only such date. The card's label column is often lost or misread by OCR.
+     */
+    private static Word cardDateOfBirth(PageText page, List<Word> words, LocalDate today) {
+        if (!ID_CARD.matcher(page.text()).find()) return null;
+        Word only = null;
+        for (Word w : words) {
+            LocalDate date = ValueShapes.date(w.raw());
+            if (date == null || !ValueShapes.plausibleBirth(date, today) || date.isAfter(today.minusYears(14))) continue;
+            boolean otherLabel = words.stream().anyMatch(o -> o != w && sameRow(o, w) && o.right() <= w.left() + 0.002
+                    && w.left() - o.right() <= 0.15 && NOT_BIRTH.contains(o.norm()));
+            if (otherLabel) continue;
+            if (only != null && !ValueShapes.date(only.raw()).equals(date)) return null;
+            if (only == null) only = w;
+        }
+        return only;
+    }
+
+    // ------------------------------------------------------------------------------------- what stands inside a box
+
+    /** The words whose centre lies inside {@code box}, in reading order, joined; no words: empty text. */
+    static BoxText textIn(PageText page, BoundingBox box) {
+        List<Word> inside = new ArrayList<>();
+        for (Word w : words(page)) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.centre();
+            if (cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top() && cy <= box.top() + box.height()) {
+                inside.add(w);
+            }
+        }
+        inside.sort(Comparator.comparingDouble(Word::centre).thenComparingDouble(Word::left));
+        StringBuilder text = new StringBuilder();
+        double confidence = 0;
+        Word last = null;
+        for (Word w : inside) {
+            if (last != null && (!sameRow(last, w) || w.left() - last.right() > VALUE_PIECE_GAP)) text.append(' ');
+            text.append(w.raw());
+            confidence += w.confidence();
+            last = w;
+        }
+        return new BoxText(text.toString(), inside.size(), inside.isEmpty() ? 0 : confidence / inside.size());
+    }
+
+    /**
+     * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
+     * box's value is in its own labelled field.
+     */
+    static boolean labelLeftOf(PageText page, EntityType type, BoundingBox box) {
+        List<Word> words = words(page);
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        for (Word first : words) {
+            if (!sameRow(first, probe) || first.left() >= box.left()) continue;
+            Word labelEnd = labelAt(words, first, type);
+            if (labelEnd == null || labelEnd.right() > box.left() + box.width() * 0.25) continue;
+            if (box.left() - labelEnd.right() > MAX_VALUE_GAP) continue;
+            boolean textBetween = words.stream().anyMatch(w -> sameRow(w, probe) && w.left() >= labelEnd.right() - 0.002
+                    && w.right() <= box.left() + 0.002 && !w.hasDigit() && !TRAILERS.contains(w.norm())
+                    && w.norm().length() > 2);
+            if (!textBetween) return true;
+        }
+        return false;
+    }
+
+    private static Map<EntityType, List<List<String>>> labels() {
+        Map<EntityType, List<List<String>>> labels = new EnumMap<>(EntityType.class);
+        labels.put(EntityType.SSN, List.of(List.of("ssn"), List.of("s.s.n"), List.of("social", "security"),
+                List.of("soc", "sec"), List.of("ss#")));
+        // "pop", "d0b", "do8": how OCR reads a small, bold "DOB" on a card.
+        labels.put(EntityType.DATE_OF_BIRTH, List.of(List.of("dob"), List.of("d.o.b"), List.of("pop"), List.of("d0b"),
+                List.of("do8"), List.of("date", "of", "birth"), List.of("dateof", "birth"), List.of("date", "ofbirth"),
+                List.of("birth", "date"), List.of("birthdate"), List.of("born")));
+        labels.put(EntityType.CREDIT_CARD_NUMBER, List.of(List.of("card", "number"), List.of("card", "no"),
+                List.of("credit", "card"), List.of("card", "#"), List.of("cc#")));
+        labels.put(EntityType.BANK_ROUTING_NUMBER, List.of(List.of("routing"), List.of("aba"), List.of("rtn"),
+                List.of("transit")));
+        labels.put(EntityType.BANK_ACCOUNT_NUMBER, List.of(List.of("account"), List.of("acct"), List.of("a/c")));
+        labels.put(EntityType.CREDIT_SCORE, List.of(List.of("credit", "score"), List.of("fico"), List.of("score")));
+        // "pl": how OCR reads a small, bold "DL" on a card.
+        labels.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(List.of("dl"), List.of("pl"), List.of("d1"),
+                List.of("dln"), List.of("lic"), List.of("license"), List.of("licence"), List.of("lic#")));
+        labels.put(EntityType.PASSPORT_NUMBER, List.of(List.of("passport")));
+        labels.put(EntityType.ITIN, labels.get(EntityType.SSN));
+        return labels;
+    }
+}

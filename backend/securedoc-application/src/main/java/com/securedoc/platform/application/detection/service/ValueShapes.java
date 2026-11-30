@@ -1,0 +1,207 @@
+package com.securedoc.platform.application.detection.service;
+
+import com.securedoc.platform.domain.finding.EntityType;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0131: whether a piece of read text has the shape of a value of one kind. Used where a reader gives a place
+ * without a value (the vision model) or reads a page again (the final check), so that a value of no such shape, or one
+ * already masked, is no finding. Format only: never a decision about the label. Values live in memory for the call.
+ *
+ * <p>To be folded into the shared validator of task 0130 when it lands (QUEUE.md, 2026-11-29 22:45).</p>
+ */
+public final class ValueShapes {
+
+    /** What the text shows for the kind. */
+    public enum Shape {
+        /** A value of the kind in a valid format. */
+        VALID,
+        /** Digits of about the kind's length, but not a valid value: OCR may have damaged it. */
+        DAMAGED,
+        /** Masked by the sender (only the last digits shown): nothing sensitive left. */
+        MASKED,
+        /** Read, and no value of the kind is there (letters only, or a value of another kind such as a date). */
+        NONE
+    }
+
+    private static final Pattern DATE = Pattern.compile(
+            "(?<!\\d)(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4}|\\d{2})(?!\\d)");
+    private static final Pattern ISO_DATE = Pattern.compile("(?<!\\d)(\\d{4})-(\\d{1,2})-(\\d{1,2})(?!\\d)");
+    private static final Pattern YEAR = Pattern.compile("(?<!\\d)(19|20)\\d{2}(?!\\d)");
+    private static final Pattern SSN = Pattern.compile("(?<!\\d)(\\d{3})[\\s\\-.]?(\\d{2})[\\s\\-.]?(\\d{4})(?!\\d)");
+    private static final Pattern MASK = Pattern.compile("(?i)[x*•#]{3,}");
+
+    private ValueShapes() {
+    }
+
+    /** The shape of {@code text} for {@code type}; null when the kind has no shape here (names, pictures, others). */
+    public static Shape of(EntityType type, String text, LocalDate today) {
+        if (text == null) return Shape.NONE;
+        String t = text.strip();
+        String digits = t.replaceAll("\\D", "");
+        return switch (type) {
+            case SSN, ITIN -> ssn(t, digits);
+            case DATE_OF_BIRTH -> dateOfBirth(t, digits, today);
+            case CREDIT_CARD_NUMBER -> card(t, digits);
+            case BANK_ROUTING_NUMBER -> routing(t, digits);
+            case BANK_ACCOUNT_NUMBER -> account(t, digits);
+            case CREDIT_SCORE -> score(digits);
+            case DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER -> identity(t, digits);
+            default -> null;
+        };
+    }
+
+    /** True when the text holds a value of the kind in a valid format, or the kind has no shape check here. */
+    public static boolean validOrUnchecked(EntityType type, String text, LocalDate today) {
+        Shape shape = of(type, text, today);
+        return shape == null || shape == Shape.VALID;
+    }
+
+    private static Shape ssn(String t, String digits) {
+        if (masked(t, digits)) return Shape.MASKED;
+        if (isDate(t)) return Shape.NONE;
+        Matcher m = SSN.matcher(t);
+        while (m.find()) {
+            if (validSsn(m.group(1), m.group(2), m.group(3))) return Shape.VALID;
+        }
+        if (digits.length() == 9 && validSsn(digits.substring(0, 3), digits.substring(3, 5), digits.substring(5))) {
+            return Shape.VALID;
+        }
+        return digits.length() >= 7 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    /** SSA rules: area not 000, 666 or 9xx; group not 00; serial not 0000. */
+    static boolean validSsn(String area, String group, String serial) {
+        int a = Integer.parseInt(area);
+        return a != 0 && a != 666 && a < 900 && !"00".equals(group) && !"0000".equals(serial);
+    }
+
+    private static Shape dateOfBirth(String t, String digits, LocalDate today) {
+        LocalDate date = date(t);
+        if (date != null) {
+            return plausibleBirth(date, today) ? Shape.VALID : Shape.NONE;
+        }
+        if (digits.isEmpty()) return Shape.NONE;
+        // "4243/1970": the day and month misread, the year still there.
+        Matcher year = YEAR.matcher(t);
+        if (year.find()) {
+            int y = Integer.parseInt(year.group());
+            if (y <= today.getYear() && y >= today.getYear() - 120 && digits.length() >= 6 && digits.length() <= 9) {
+                return Shape.DAMAGED;
+            }
+        }
+        return digits.length() >= 6 && digits.length() <= 8 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    /** A date someone alive was born on: not in the future, at most 120 years ago. */
+    public static boolean plausibleBirth(LocalDate date, LocalDate today) {
+        return !date.isAfter(today) && !date.isBefore(today.minusYears(120));
+    }
+
+    /** The first calendar date in the text (month/day/year, day/month/year when the month can't be one, or ISO). */
+    public static LocalDate date(String t) {
+        Matcher iso = ISO_DATE.matcher(t);
+        if (iso.find()) {
+            LocalDate d = safeDate(Integer.parseInt(iso.group(1)), Integer.parseInt(iso.group(2)),
+                    Integer.parseInt(iso.group(3)));
+            if (d != null) return d;
+        }
+        Matcher m = DATE.matcher(t);
+        while (m.find()) {
+            int first = Integer.parseInt(m.group(1));
+            int second = Integer.parseInt(m.group(2));
+            int year = Integer.parseInt(m.group(3));
+            if (m.group(3).length() == 2) year += year > 30 ? 1900 : 2000;
+            LocalDate d = safeDate(year, first, second);
+            if (d == null) d = safeDate(year, second, first);
+            if (d != null) return d;
+        }
+        return null;
+    }
+
+    private static boolean isDate(String t) {
+        return date(t) != null;
+    }
+
+    private static LocalDate safeDate(int year, int month, int day) {
+        try {
+            return LocalDate.of(year, month, day);
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    private static Shape card(String t, String digits) {
+        if (masked(t, digits)) return Shape.MASKED;
+        if (digits.length() >= 13 && digits.length() <= 19) return luhn(digits) ? Shape.VALID : Shape.DAMAGED;
+        if (isDate(t)) return Shape.NONE;
+        return digits.length() >= 10 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    private static Shape routing(String t, String digits) {
+        if (isDate(t) || isZip(t, digits)) return Shape.NONE;
+        if (digits.length() == 9) return aba(digits) ? Shape.VALID : Shape.DAMAGED;
+        return digits.length() >= 8 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    private static Shape account(String t, String digits) {
+        if (masked(t, digits)) return Shape.MASKED;
+        if (isDate(t) || isZip(t, digits)) return Shape.NONE;
+        return digits.length() >= 4 && digits.length() <= 17 ? Shape.VALID : Shape.NONE;
+    }
+
+    /** Task 0131 (benchmark round 3): a state code and its ZIP code ("NC 28296", "VA 23243-1234") and nothing more. */
+    private static final Pattern STATE_ZIP = Pattern.compile("(?<![A-Za-z])[A-Z]{2}[.,]?\\s*\\d{5}(?:-\\d{4})?(?!\\d)");
+
+    private static boolean isZip(String t, String digits) {
+        Matcher zip = STATE_ZIP.matcher(t);
+        return zip.find() && zip.group().replaceAll("\\D", "").equals(digits);
+    }
+
+    private static Shape score(String digits) {
+        if (digits.length() != 3) return digits.isEmpty() ? Shape.NONE : Shape.DAMAGED;
+        int n = Integer.parseInt(digits);
+        return n >= 300 && n <= 850 ? Shape.VALID : Shape.DAMAGED;
+    }
+
+    private static Shape identity(String t, String digits) {
+        if (isDate(t)) return Shape.NONE;
+        String compact = t.replaceAll("[^A-Za-z0-9]", "");
+        if (digits.length() >= 4 && compact.length() >= 5 && compact.length() <= 20) return Shape.VALID;
+        return digits.isEmpty() ? Shape.NONE : Shape.DAMAGED;
+    }
+
+    /** Only the last digits shown, the rest X, * or dots (card rules allow the last four). */
+    private static boolean masked(String t, String digits) {
+        return MASK.matcher(t).find() && digits.length() <= 4;
+    }
+
+    static boolean luhn(String digits) {
+        int sum = 0;
+        boolean twice = false;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            int d = digits.charAt(i) - '0';
+            if (twice) {
+                d *= 2;
+                if (d > 9) d -= 9;
+            }
+            sum += d;
+            twice = !twice;
+        }
+        return sum % 10 == 0;
+    }
+
+    /** The ABA checksum of a 9-digit routing number. */
+    static boolean aba(String d) {
+        int sum = 3 * (n(d, 0) + n(d, 3) + n(d, 6)) + 7 * (n(d, 1) + n(d, 4) + n(d, 7)) + (n(d, 2) + n(d, 5) + n(d, 8));
+        return sum % 10 == 0 && !d.equals("000000000");
+    }
+
+    private static int n(String d, int i) {
+        return d.charAt(i) - '0';
+    }
+}
