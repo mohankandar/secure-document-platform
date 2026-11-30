@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * Development fallback that exercises the AI-first application path without pretending
  * to be a language model. It independently scans every page and emits semantic discoveries
  * from full-page context. Production/V1 AI acceptance should use a real local model adapter
- * such as {@link OllamaSensitiveContentAnalysisAdapter}.
+ * such as {@link OpenAiCompatibleSensitiveContentAnalysisAdapter} (the one connector, task 0139).
  */
 public final class LocalHeuristicSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 

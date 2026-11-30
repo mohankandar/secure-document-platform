@@ -28,6 +28,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * Sends one page image to a local vision model with the versioned prompt and keeps only item types and
  * boxes from the answer. The model's raw answer is never written anywhere: it is parsed in memory and
  * dropped.
+ *
+ * <p>Task 0139: the request uses the OpenAI-compatible chat format the product uses ({@code POST /v1/chat/completions},
+ * the page as an {@code image_url} data URI). How long a model stays loaded and its context length are the AI server's
+ * own settings, and no "think" switch is sent. The box scale is an option ({@code --box-scale}), not a rule per model.
  */
 public final class VisionClient {
 
@@ -36,7 +40,7 @@ public final class VisionClient {
     /** Pages are sent with their longer side at this many pixels (about 127 dpi for a Letter page). */
     public static final int MAX_SIDE = 1400;
 
-    /** How a model writes boxes. Each model gets its own trained convention; the rest of the prompt is the same. */
+    /** How a model writes boxes. The rest of the prompt is the same for every convention. */
     public enum BoxConvention {
         PIXELS("Give each box as [x1, y1, x2, y2] in pixels of this image, which is {W} pixels wide and {H} pixels high, with the origin at the top left.", 0),
         PER_MILLE("Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image width and height, with the origin at the top left.", 1000),
@@ -51,8 +55,18 @@ public final class VisionClient {
             this.scale = scale;
         }
 
-        public static BoxConvention forModel(String model) {
-            return model.toLowerCase(Locale.ROOT).startsWith("qwen3-vl") ? PER_MILLE : PIXELS;
+        /**
+         * Task 0139: the {@code --box-scale} option: {@code 1000} (the default, as the product asks), {@code pixels}
+         * or {@code 1} (fractions). It replaces the earlier choice by model name.
+         */
+        public static BoxConvention forScale(String scale) {
+            if (scale == null || scale.isBlank()) return PER_MILLE;
+            return switch (scale.trim().toLowerCase(Locale.ROOT)) {
+                case "1000" -> PER_MILLE;
+                case "pixels" -> PIXELS;
+                case "1" -> UNIT;
+                default -> throw new IllegalArgumentException("--box-scale must be 1000, pixels or 1, got " + scale);
+            };
         }
     }
 
@@ -63,25 +77,28 @@ public final class VisionClient {
 
     private final Ollama ollama;
     private final String promptVersion;
+    private final BoxConvention defaultConvention;
     private final Map<String, BoxConvention> boxOverrides;
 
     public VisionClient(Ollama ollama) {
-        this(ollama, DEFAULT_PROMPT, Map.of());
+        this(ollama, DEFAULT_PROMPT, BoxConvention.PER_MILLE, Map.of());
     }
 
     /**
-     * @param promptVersion {@code v1}, {@code v2}, ... ({@code src/main/resources/vision-prompt-<version>.txt})
-     * @param boxOverrides  box convention per model name, where the model's trained convention is not the default
+     * @param promptVersion     {@code v1}, {@code v2}, ... ({@code src/main/resources/vision-prompt-<version>.txt})
+     * @param defaultConvention the box convention asked of every model ({@code --box-scale}, default 0 to 1000)
+     * @param boxOverrides      a box convention per model name given with {@code --boxes}, where one model differs
      */
-    public VisionClient(Ollama ollama, String promptVersion, Map<String, BoxConvention> boxOverrides) {
+    public VisionClient(Ollama ollama, String promptVersion, BoxConvention defaultConvention, Map<String, BoxConvention> boxOverrides) {
         this.ollama = ollama;
         this.promptVersion = promptVersion;
+        this.defaultConvention = defaultConvention;
         this.boxOverrides = Map.copyOf(boxOverrides);
         template(promptVersion); // refuse an unknown version now, not at the first page
     }
 
     public BoxConvention convention(String model) {
-        return boxOverrides.getOrDefault(model, BoxConvention.forModel(model));
+        return boxOverrides.getOrDefault(model, defaultConvention);
     }
 
     /** The name recorded with results, for example {@code vision-prompt-v2}. */
@@ -124,36 +141,46 @@ public final class VisionClient {
         return template(version).replace("{COORDINATES}", coords);
     }
 
-    public Answer ask(String model, boolean thinks, BufferedImage page, int pageNumber) throws IOException, InterruptedException {
+    public Answer ask(String model, BufferedImage page, int pageNumber) throws IOException, InterruptedException {
         BufferedImage image = fit(page);
         BoxConvention convention = convention(model);
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         ImageIO.write(image, "png", png);
+        return parseResponse(ollama.post(CHAT_PATH, request(model, promptVersion, convention, image, png.toByteArray()),
+                Duration.ofMinutes(5)), convention, image, pageNumber, model);
+    }
 
+    /** Task 0139: the chat path of the OpenAI-compatible format, as the product calls it. */
+    static final String CHAT_PATH = "/v1/chat/completions";
+
+    /** The request body: one user message with the prompt text and the page as a PNG data URI. */
+    static ObjectNode request(String model, String promptVersion, BoxConvention convention, BufferedImage image, byte[] png) {
         ObjectNode body = Ollama.JSON.createObjectNode();
         body.put("model", model);
         body.put("stream", false);
-        body.put("keep_alive", "30m");
-        if (thinks) body.put("think", false);
+        body.put("temperature", 0);
+        body.put("max_tokens", 1024);
+        // No answer schema (response_format): in a trial with a local server it made a model answer {"items": []} on
+        // pages with items. The answer is parsed leniently instead (the JSON object inside the reply).
         ArrayNode messages = body.putArray("messages");
         ObjectNode message = messages.addObject();
         message.put("role", "user");
-        message.put("content", prompt(promptVersion, convention,image.getWidth(), image.getHeight()));
-        message.putArray("images").add(Base64.getEncoder().encodeToString(png.toByteArray()));
-        // No JSON-schema "format": in a trial it made qwen2.5vl answer {"items": []} on pages with items.
-        // The answer is parsed leniently instead (the JSON object inside the reply).
-        ObjectNode options = body.putObject("options");
-        options.put("temperature", 0);
-        options.put("num_ctx", 8192);
-        options.put("num_predict", 1024);
+        ArrayNode content = message.putArray("content");
+        content.addObject().put("type", "text").put("text", prompt(promptVersion, convention, image.getWidth(), image.getHeight()));
+        content.addObject().put("type", "image_url").putObject("image_url")
+                .put("url", "data:image/png;base64," + Base64.getEncoder().encodeToString(png));
+        return body;
+    }
 
-        long t = System.nanoTime();
-        JsonNode response = ollama.post("/api/chat", body, Duration.ofMinutes(5));
-        double seconds = (System.nanoTime() - t) / 1e9;
-        String content = response.path("message").path("content").asText("");
+    private Answer parseResponse(TimedResponse timed, BoxConvention convention, BufferedImage image, int pageNumber, String model) {
+        JsonNode response = timed.body();
+        String content = response.path("choices").path(0).path("message").path("content").asText("");
         Parsed parsed = parse(content, convention, image.getWidth(), image.getHeight(), pageNumber, model);
-        return new Answer(parsed.items(), seconds, parsed.failed(), response.path("prompt_eval_count").asInt(),
-                response.path("eval_count").asInt());
+        return new Answer(parsed.items(), timed.seconds(), parsed.failed(), response.path("usage").path("prompt_tokens").asInt(),
+                response.path("usage").path("completion_tokens").asInt());
+    }
+
+    record TimedResponse(JsonNode body, double seconds) {
     }
 
     static BufferedImage fit(BufferedImage page) {

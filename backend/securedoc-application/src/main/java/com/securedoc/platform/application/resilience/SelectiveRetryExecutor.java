@@ -33,7 +33,7 @@ public final class SelectiveRetryExecutor {
             } catch (TechnicalDependencyException e) {
                 if (!e.retryable() || attempt >= maxAttempts) {
                     // Preserve attempts already consumed by a lower-level targeted retry
-                    // strategy (for example Ollama page-level retries).
+                    // strategy (for example the connector's page-level retries).
                     throw e.withAttempts(Math.max(attempt, e.attempts()));
                 }
                 sleep(attempt);

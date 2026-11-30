@@ -2,7 +2,7 @@ package com.securedoc.platform.api.processing;
 
 import com.securedoc.platform.ai.analysis.AiServerRequestLimit;
 import com.securedoc.platform.api.config.AiRuntimeProperties;
-import com.securedoc.platform.api.config.OllamaInferencePoolConfiguration;
+import com.securedoc.platform.api.config.AiServerPoolConfiguration;
 import com.securedoc.platform.application.error.LvErrorCodes;
 import com.securedoc.platform.application.pipeline.StagedProcessingSettings;
 import com.securedoc.platform.application.port.out.CapacityRepository;
@@ -84,7 +84,7 @@ public class ProcessingCapacity {
 
     public ProcessingCapacity(CapacityRepository repository, DataSource dataSource, StagedProcessingSettings staged,
                               AiRuntimeProperties ai, Environment environment,
-                              @Value("${securedoc.ai.vision.base-url:http://localhost:11434}") String visionBaseUrl,
+                              @Value("${securedoc.ai.vision.base-url:}") String visionBaseUrl,
                               @Value("${securedoc.processing.capacity.scale-every-ms:5000}") long everyMs,
                               @Value("${securedoc.processing.capacity.memory-per-worker-mb:512}") int memoryPerWorkerMb,
                               @Value("${securedoc.ai.learn.up-every-ms:120000}") long aiUpEveryMs,
@@ -92,7 +92,8 @@ public class ProcessingCapacity {
         this.repository = repository;
         this.everyMs = Math.max(500, everyMs);
         this.staged = true; // Task 0121: staged only
-        this.visionServer = URI.create(visionBaseUrl.trim());
+        // Task 0139: the vision model's own link, else the AI link (none set: no server, nothing learned).
+        this.visionServer = URI.create(visionBaseUrl == null || visionBaseUrl.isBlank() ? ai.getBaseUrl() : visionBaseUrl.trim());
         setting(environment, PipelineStage.TEXT.name(), "securedoc.processing.stage-jobs.text-workers");
         setting(environment, PipelineStage.FIND.name(), "securedoc.processing.stage-jobs.find-workers");
         setting(environment, PipelineStage.VISION.name(), "securedoc.processing.stage-jobs.vision-workers");
@@ -100,7 +101,7 @@ public class ProcessingCapacity {
         setting(environment, PipelineStage.EXPORT.name(), "securedoc.processing.export-jobs.workers-total");
         setting(environment, AI, "securedoc.ai.requests-at-once");
         int perNode = Math.max(1, ai.getPoolMaxConcurrentPerNode());
-        aiServers = ai.isPoolEnabled() ? OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls()).size() : 1;
+        aiServers = ai.isPoolEnabled() ? AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).size() : 1;
         poolPlaces = ai.isPoolEnabled() ? aiServers * perNode : 0;
         machine = new WorkerLimits.Machine(Runtime.getRuntime().availableProcessors(), freeMemoryMb(),
                 connections(dataSource));

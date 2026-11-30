@@ -84,7 +84,7 @@ class AiServerLearnedLimitTest {
             exchange.close();
         });
         mock.start();
-        uri = URI.create("http://127.0.0.1:" + mock.getAddress().getPort() + "/api/chat");
+        uri = URI.create("http://127.0.0.1:" + mock.getAddress().getPort() + "/v1/chat/completions");
     }
 
     @AfterEach
@@ -131,8 +131,8 @@ class AiServerLearnedLimitTest {
     @Test
     void theServersNameHoldsNoUserNameOrPath() throws Exception {
         learn(4, LONG, LONG);
-        AiServerRequestLimit.send(URI.create("http://someone:word@ai-host:11434/api/chat?key=1"), () -> "x");
-        assertEquals("http://ai-host:11434", AiServerRequestLimit.states().get(0).server());
+        AiServerRequestLimit.send(URI.create("http://someone:word@ai-host:8000/v1/chat/completions?key=1"), () -> "x");
+        assertEquals("http://ai-host:8000", AiServerRequestLimit.states().get(0).server());
         assertFalse(AiServerRequestLimit.states().toString().contains("someone"));
     }
 

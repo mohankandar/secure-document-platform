@@ -4,9 +4,9 @@ Build and utility scripts for the SecureDoc Platform.
 
 ## Production Performance R1 baseline
 
-- `Capture-LexaVault-PerformanceEnvironment.ps1` captures machine/JVM/Ollama/GPU capability metadata only.
+- `Capture-LexaVault-PerformanceEnvironment.ps1` captures machine/JVM/local AI server/GPU capability metadata only (the model from `-Model`, `SECUREDOC_AI_MODEL` or `lexavault-ai.properties`; task 0139).
 - `Invoke-LexaVault-PerformanceBaseline.ps1` creates LOCAL/demo test packages through the public package API at controlled concurrency levels, waits for automatic terminal/pause states, and records client latency plus CPU/memory/GPU samples.
-- `Summarize-LexaVault-PerformanceBaseline.ps1` produces per-concurrency latency/resource summaries and can optionally extract queue/executor/stage structured events from a rolling JSON application log. For R2C it also writes `ai-batch-efficiency-summary.csv` with configured batch size, batch/provider-call counts, effective pages per batch/call, and aggregate Ollama token/timing metrics.
+- `Summarize-LexaVault-PerformanceBaseline.ps1` produces per-concurrency latency/resource summaries and can optionally extract queue/executor/stage structured events from a rolling JSON application log. For R2C it also writes `ai-batch-efficiency-summary.csv` with configured batch size, batch/provider-call counts, effective pages per batch/call, and aggregate AI token/timing metrics.
 
 These scripts are for non-production benchmark data only. Never use customer documents or protected production values in performance runs.
 
@@ -17,7 +17,7 @@ After building R2A, reuse the same R1 baseline harness and the same native-text 
 
 ## Production Performance R3 — multi-node/load/soak
 
-- `Start-LexaVault-PerformanceCluster.ps1` — starts the 3-node local backend performance cluster on 10080/10081/10082 with shared PostgreSQL/storage/Ollama and per-node JSON logs.
+- `Start-LexaVault-PerformanceCluster.ps1` — starts the 3-node local backend performance cluster on 10080/10081/10082 with shared PostgreSQL/storage/AI server and per-node JSON logs. Task 0139: it names no model; the model comes from `-AiModel`, `SECUREDOC_AI_MODEL` or `securedoc.ai.model` in `lexavault-ai.properties` at the repository root (not committed), the link from `SECUREDOC_AI_BASE_URL` or that file (default `http://localhost:11434`; a local Ollama there is started if it is not running). The nodes get the one connector's `SECUREDOC_AI_*` settings; the page batch is `SECUREDOC_AI_PAGE_BATCH_SIZE` (default 2). `lib/LexaVault-AiSettings.ps1` reads these settings for the scripts and test tools.
 - `Stop-LexaVault-PerformanceCluster.ps1` — stops all performance-cluster app processes.
 - `Stop-LexaVault-PerformanceClusterNode.ps1` / `Start-LexaVault-PerformanceClusterNode.ps1` — controlled one-node removal/restart for R3 recovery evidence.
 - `Invoke-LexaVault-PerformanceCluster.ps1` — cross-node scale/overload harness; intentionally rotates create/upload/submit/poll across nodes.

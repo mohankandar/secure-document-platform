@@ -59,6 +59,28 @@ OIDC/demo mode:
 
 See `docs/operations/LOCAL_RUN.md`, `docs/security/IDENTITY_AND_TENANCY.md`, and `scripts/README.md` for operational details.
 
+## AI settings
+
+LexaVault talks to its AI server through one connector that uses the OpenAI-compatible chat format (`{link}/v1/chat/completions`, text and page images). The product names no model: the AI link and the two model names are set at install. If no link or text model is set, the app still starts, the AI shows as "not configured", and the pages that need the AI go to a person.
+
+Settings live in `lexavault-ai.properties` beside the app (another place can be named with `SECUREDOC_AI_SETTINGS`), or in `SECUREDOC_AI_*` environment variables. IT changes the file and restarts the app.
+
+```properties
+# lexavault-ai.properties (never committed; the repository ignores it)
+securedoc.ai.base-url=http://localhost:11434
+securedoc.ai.model=<text model name, as the AI server names it>
+securedoc.ai.vision.model=<vision model name>
+# Optional:
+# securedoc.ai.vision.base-url=<the vision model's own link, when it is not the AI link>
+# securedoc.ai.api-key=<key, if the AI server needs one>
+# securedoc.ai.pin-enabled=true   (install option, off by default: every AI server must be local or private
+#                                  and must offer the named model, or the start is refused)
+```
+
+For local development, put the file at the repository root. `Start-LexaVault-Local.ps1`, `Start-LexaVault-OIDC.ps1` and `Start-LexaVault-Local.sh` read the model names from it (or from `-AiModel` / `SECUREDOC_AI_MODEL`), and pass the file to the app.
+
+**Set the AI server's own context length and keep-alive.** The chat format does not carry them, so they are the AI server's settings. Too small a context length cuts long pages short, and the AI then misses values on them. For a local server the start scripts set `OLLAMA_CONTEXT_LENGTH=8192` and `OLLAMA_KEEP_ALIVE=30m` on the server they start. A production install must set the same, or its server's equivalent, on its AI server.
+
 ## Repository layout
 
 - `backend/` — Maven multi-module backend, scanner bridge, AI/redaction/application/infrastructure/API/test-support modules.

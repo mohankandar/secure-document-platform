@@ -102,16 +102,14 @@ export function serviceName(item: Pick<PlatformHealthItem, 'key' | 'label' | 'pr
 const PRODUCTS: Record<string, string> = {
   postgresql: 'PostgreSQL',
   tesseract: 'Tesseract',
-  ollama: 'Ollama',
+  // Task 0139: one AI connector; the product names no AI product or model.
   'openai-compatible': 'OpenAI-compatible service',
-  openai_compatible: 'OpenAI-compatible service',
-  vllm: 'vLLM',
   heuristic: 'Built-in rules, no AI model',
   shared_filesystem: 'Shared network folder',
   local_filesystem: 'Folder on this server',
 };
 
-/** The product behind the service, when it is one people recognise ("Tesseract", "Ollama"); otherwise nothing. */
+/** The product behind the service, when it is one people recognise ("Tesseract"); otherwise nothing. */
 export const serviceProduct = (item: Pick<PlatformHealthItem, 'provider'>): string => PRODUCTS[(item.provider || '').toLowerCase()] ?? '';
 
 /**

@@ -243,6 +243,7 @@ public final class LvErrorCodes {
                 case AI_UNAVAILABLE -> AI_001;
                 case AI_REJECTED -> AI_004;
                 case AI_INVALID_RESPONSE -> AI_005;
+                case AI_NOT_CONFIGURED -> AI_006;
                 case OCR_TIMEOUT -> PRC_004;
                 case OCR_UNAVAILABLE -> PRC_005;
                 // #110, #111, #371; the page-level causes (#104, #105, #106) carry PRC-006, PRC-002, PRC-003.

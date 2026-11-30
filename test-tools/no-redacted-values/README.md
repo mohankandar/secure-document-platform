@@ -13,7 +13,7 @@ What it does:
 1. Starts a throwaway Postgres container `lexavault-0015-pg` on `127.0.0.1:55415`. It never
    touches `securedoc-postgres` or the other containers listed in `CLAUDE.md`, and removes only
    its own container at the end. The password is generated per run and not printed.
-2. Starts `Start-FakeValueOllama.ps1` on `127.0.0.1:11499`: a mock Ollama whose answer names the
+2. Starts `Start-FakeValueOllama.ps1` on `127.0.0.1:11499`: a stand-in AI server whose answer names the
    fake values, so the AI path carries them.
 3. Starts the built backend jar (LOCAL profile) on port 18015 against that database. Liquibase
    runs every migration, including 039.

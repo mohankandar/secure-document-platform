@@ -7,6 +7,7 @@
  *   node test-tools/owner-run/owner-run.mjs --stop       stop a round kept with --review, without scoring
  *
  * Options: --test-pdfs <folder> (default C:\dev\lexavault\test-pdfs), --backend <folder>, --wait-minutes <n> (default 90),
+ * --ai-link <url>, --text-model <name>, --vision-model <name> (task 0139: see "The AI server" below),
  * --only drop-09,drop-14 (some drops only, for a quick try; such a scorecard is not comparable with a full round).
  * Task 0107: --typo swaps the last two digits of the first drop's contract number (a typing mistake the case-field
  * check before export must hold); --new-numbers gives every drop a new contract number, as before 0107 (the documents
@@ -16,7 +17,14 @@
  * document type. Without --set (or with --set run2) the round is the same as before.
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
- * LOCAL mode against it, with the real local Ollama (text model qwen3.5:9b, the pinned vision model qwen3-vl:8b-instruct).
+ * LOCAL mode against it, with a real AI server.
+ *
+ * The AI server (task 0139): the product names no model, and neither does this runner. The link and the two models come
+ * from --ai-link / --text-model / --vision-model, else SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL /
+ * SECUREDOC_AI_VISION_MODEL, else lexavault-ai.properties at the repository root (not committed; the same file
+ * Start-LexaVault-Local.ps1 reads). A link given nowhere is http://localhost:11434, as in Start-LexaVault-Local.ps1; a
+ * model given nowhere stops the round. The app and the scoring speak the OpenAI-compatible chat format
+ * (/v1/chat/completions, /v1/models). A round kept for review is scored --after with the models it ran with.
  * Nothing else is touched: not the owner's containers, not his normal database, not his folders.
  * The scorecard holds kinds, pages, counts and codes only; never a value from a document.
  */
@@ -26,6 +34,7 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, ren
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiSettings, chat, listModels, requireSetting } from '../lib/ai-settings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -54,9 +63,16 @@ const container = 'lexavault-0106-pg';
 const dbPort = 55406;
 const appPort = mode === 'round' ? 18106 : 8080;
 const base = `http://localhost:${appPort}`;
-const OLLAMA = 'http://localhost:11434';
-const TEXT_MODEL = 'qwen3.5:9b';
-const VISION_MODEL = 'qwen3-vl:8b-instruct';
+/** The AI server and its two models (useAi); set before a round starts or is scored. */
+let AI = null;
+function useAi(kept = {}) {
+  const s = aiSettings({ baseUrl: option('--ai-link', '') || kept.aiLink, model: option('--text-model', '') || kept.textModel,
+    visionModel: option('--vision-model', '') || kept.visionModel });
+  AI = { ...s, baseUrl: s.baseUrl || 'http://localhost:11434',
+    visionBaseUrl: s.visionBaseUrl || s.baseUrl || 'http://localhost:11434',
+    model: requireSetting(s.model, 'text model', '--text-model'),
+    visionModel: requireSetting(s.visionModel, 'vision model', '--vision-model') };
+}
 const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17';
 const ACTOR = '00000000-0000-0000-0000-000000000099';
 const LOCKED = ['CREDIT_CARD_NUMBER', 'CVV', 'PIN'];
@@ -173,12 +189,14 @@ function ocr(png) {
 async function vision(png) {
   const cache = `${png}.vision.txt`;
   if (!existsSync(cache)) {
-    const res = await fetch(`${OLLAMA}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      model: VISION_MODEL, stream: false, keep_alive: '10m', options: { temperature: 0, seed: 106, num_predict: 1500 },
-      messages: [{ role: 'user', images: [readFileSync(png).toString('base64')],
-        content: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' }] }) });
-    if (!res.ok) throw new Error(`the vision model answered HTTP ${res.status}`);
-    writeFileSync(cache, (await res.json()).message?.content ?? '');
+    // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
+    // (it was keep_alive in the request).
+    const answer = await chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
+        { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
+    { apiKey: AI.apiKey }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
+    writeFileSync(cache, answer.content);
   }
   const text = readFileSync(cache, 'utf8');
   // On an empty page the model says so ("There is no text on this page."): that is no text, not words of the page.
@@ -232,9 +250,9 @@ function startApp(password, run) {
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false'], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
-      SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'ollama',
-      SECUREDOC_AI_OLLAMA_BASE_URL: OLLAMA, SECUREDOC_AI_VISION_BASE_URL: OLLAMA, SECUREDOC_AI_MODEL: TEXT_MODEL, SECUREDOC_AI_VISION_MODEL: VISION_MODEL,
-      SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
+      SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
+      SECUREDOC_AI_BASE_URL: AI.baseUrl, SECUREDOC_AI_VISION_BASE_URL: AI.visionBaseUrl, SECUREDOC_AI_MODEL: AI.model, SECUREDOC_AI_VISION_MODEL: AI.visionModel,
+      ...(AI.apiKey ? { SECUREDOC_AI_API_KEY: AI.apiKey } : {}), SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '2000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
       SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),
       SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl') },
@@ -549,7 +567,7 @@ async function findingsOf(packageId) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${TEXT_MODEL} · vision model ${VISION_MODEL} · Ollama ${s.ollama}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
@@ -645,8 +663,19 @@ function context() {
   try { commit = execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
   return { commit };
 }
-async function ollamaVersion() {
-  try { return (await (await fetch(`${OLLAMA}/api/version`)).json()).version; } catch { return 'not reachable'; }
+/**
+ * Task 0139: the AI server must offer both models (GET /v1/models). The chat format states no server version; the
+ * scorecard records the link and the two model names instead.
+ */
+async function aiServer() {
+  let offered;
+  try { offered = await listModels(AI.baseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the AI server at ${AI.baseUrl} is not reachable (${e.message})`); }
+  if (!offered.includes(AI.model)) throw new Error(`the AI server at ${AI.baseUrl} does not offer the text model ${AI.model}`);
+  if (AI.visionBaseUrl !== AI.baseUrl) {
+    try { offered = await listModels(AI.visionBaseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the vision AI server at ${AI.visionBaseUrl} is not reachable (${e.message})`); }
+  }
+  if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
+  return { textModel: AI.model, visionModel: AI.visionModel, aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
@@ -780,8 +809,8 @@ async function round() {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
     try { await fetch(`${base}/actuator/health`); throw new Error('port 8080 is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1)'); } catch (e) { if (e.message.startsWith('port')) throw e; }
   }
-  const versions = await ollamaVersion();
-  if (versions === 'not reachable') throw new Error('Ollama is not running');
+  useAi();
+  const versions = await aiServer();
   const roundId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const run = join(workRoot, roundId);
   for (const d of ['storage', 'watched', 'prepared', 'logs', 'tmp', 'export', 'install']) mkdirSync(join(run, d), { recursive: true });
@@ -814,7 +843,7 @@ async function round() {
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
-    const s = { round: roundId, run, part: only.length > 0, ...context(), ollama: versions, ...(await score(run, drops, 'before-review')) };
+    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'before-review')) };
     write(s);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
@@ -822,11 +851,12 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ollama: versions, ...(await score(run, drops, 'as-proposed')), accepted };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted };
       write(s2, s);
     }
     if (mode === 'review') {
-      writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName }));
+      writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName,
+        aiLink: AI.baseUrl, textModel: AI.model, visionModel: AI.visionModel }));
       kept = true;
       say('');
       say('The app stays up for the review: open http://localhost:5173 (start the screen with .\\restart-ui.cmd if it is not running).');
@@ -858,7 +888,8 @@ async function after(scoreIt) {
       const before = JSON.parse(readFileSync(join(kept.run, 'score-before-review.json'), 'utf8'));
       say('Waiting for the exports the review released...');
       await waitForCases(kept.run, drops);
-      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ollama: await ollamaVersion(), ...(await score(kept.run, drops, 'after-review')) };
+      useAi(kept);
+      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ...(await aiServer()), ...(await score(kept.run, drops, 'after-review')) };
       write(s, before);
     }
   } finally {

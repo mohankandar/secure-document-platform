@@ -11,7 +11,7 @@ cd backend; mvn -o clean install -Pdev-build; cd ..
 
 What it does:
 
-- starts the task 0015 mock Ollama and the backend jar (LOCAL profile), and saves the policy `UNCERTAIN_ONLY` at 0.99, so the mock's findings (0.92-0.97) wait for a person;
+- starts the task 0015 stand-in AI server and the backend jar (LOCAL profile), and saves the policy `UNCERTAIN_ONLY` at 0.99, so the mock's findings (0.92-0.97) wait for a person;
 - sends 21 real cases through intake and processing: 9 PDFs with the mock's fake values (found and located),
   6 with other text (the mock's values are not on the page: no findings kept), 6 blank (no findings). Run on
   2026-11-20: the 9 fake-value cases waited for review (27 findings at 0.92-0.97), the 12 others were delivered.
@@ -29,7 +29,7 @@ container password is generated per run and never printed. Exit code 0 only when
 
 `MakeEstimatePdf.java` writes the `plain` and `blank` PDFs (PDFBox on the class path).
 
-**Task 0020 A4 (the U023 confirm step against real data).** `-KeepRunning` leaves the container, the mock Ollama and the
+**Task 0020 A4 (the U023 confirm step against real data).** `-KeepRunning` leaves the container, the stand-in AI server and the
 backend running after the checks (process ids in `%TEMP%\lexavault-0019\keep-running.json`). Then:
 
 ```powershell

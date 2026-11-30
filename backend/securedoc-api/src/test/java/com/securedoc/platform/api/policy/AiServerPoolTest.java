@@ -1,6 +1,6 @@
 package com.securedoc.platform.api.policy;
 
-import com.securedoc.platform.ai.analysis.OllamaInferencePoolSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.AiServerPoolSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.PageContent;
@@ -28,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class OllamaInferencePoolTest {
+/** Task 0139: the server pool over the one connector; nodes are probed with {@code GET /v1/models}. */
+class AiServerPoolTest {
 
     private final List<HttpServer> servers = new ArrayList<>();
     private final List<ExecutorService> executors = new ArrayList<>();
@@ -56,7 +57,7 @@ class OllamaInferencePoolTest {
             sendSuccess(exchange);
         });
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("ai-1", nodeOne), node("ai-2", nodeTwo)), 1, 2,
                 Duration.ZERO, Duration.ofMillis(100), Duration.ofMillis(50));
 
@@ -81,7 +82,7 @@ class OllamaInferencePoolTest {
             sendSuccess(exchange);
         });
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("ai-1", failed), node("ai-2", healthy)), 1, 2,
                 Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofMillis(50));
 
@@ -106,7 +107,7 @@ class OllamaInferencePoolTest {
             sendSuccess(exchange);
         });
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("wrong-model", wrongModel), node("correct-model", correctModel)), 1, 2,
                 Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(50));
 
@@ -116,7 +117,7 @@ class OllamaInferencePoolTest {
         assertEquals(1, correctModelCalls.get());
         assertTrue(pool.nodeSnapshots().stream().anyMatch(snapshot ->
                 snapshot.id().equals("wrong-model")
-                        && snapshot.health() == OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeHealth.MODEL_MISMATCH));
+                        && snapshot.health() == AiServerPoolSensitiveContentAnalysisAdapter.NodeHealth.MODEL_MISMATCH));
     }
 
     @Test
@@ -138,7 +139,7 @@ class OllamaInferencePoolTest {
             sendSuccess(exchange);
         });
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("ai-1", node)), 1, 1,
                 Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(75));
 
@@ -163,20 +164,20 @@ class OllamaInferencePoolTest {
     void busyHealthyNodeIsNotDemotedByCompetingStaleHealthProbe() throws Exception {
         CountDownLatch firstCallEntered = new CountDownLatch(1);
         CountDownLatch releaseFirstCall = new CountDownLatch(1);
-        AtomicInteger tagCalls = new AtomicInteger();
+        AtomicInteger modelListCalls = new AtomicInteger();
 
         HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         ExecutorService serverExecutor = Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
-        server.createContext("/api/tags", exchange -> {
-            if (tagCalls.incrementAndGet() == 1) {
-                send(exchange, 200, "{\"models\":[{\"name\":\"test-model\",\"model\":\"test-model\"}]}");
+        server.createContext("/v1/models", exchange -> {
+            if (modelListCalls.incrementAndGet() == 1) {
+                send(exchange, 200, "{\"object\":\"list\",\"data\":[{\"id\":\"test-model\"}]}");
             } else {
                 // Reproduces a provider whose readiness endpoint cannot respond while inference is busy.
                 send(exchange, 503, "{}");
             }
         });
-        server.createContext("/api/chat", exchange -> {
+        server.createContext("/v1/chat/completions", exchange -> {
             firstCallEntered.countDown();
             try {
                 if (!releaseFirstCall.await(3, TimeUnit.SECONDS)) {
@@ -195,7 +196,7 @@ class OllamaInferencePoolTest {
         executors.add(serverExecutor);
         NodeServer node = new NodeServer(server);
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("ai-busy", node)), 1, 1,
                 Duration.ofMillis(20), Duration.ofMillis(100), Duration.ofMillis(75));
 
@@ -211,7 +212,7 @@ class OllamaInferencePoolTest {
 
         assertEquals(TechnicalFailureCode.AI_UNAVAILABLE, saturated.failureCode());
         assertTrue(saturated.getMessage().contains("QUEUE_TIMEOUT"));
-        assertEquals(1, tagCalls.get(), "busy healthy node must not be re-probed and falsely demoted");
+        assertEquals(1, modelListCalls.get(), "busy healthy node must not be re-probed and falsely demoted");
         releaseFirstCall.countDown();
         first.get(3, TimeUnit.SECONDS);
     }
@@ -221,7 +222,7 @@ class OllamaInferencePoolTest {
     void allUnhealthyNodesReportExplicitPoolReason() throws Exception {
         NodeServer wrongModel = startNode("different-model", this::sendSuccess);
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("wrong-model", wrongModel)), 1, 1,
                 Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ZERO);
 
@@ -251,7 +252,7 @@ class OllamaInferencePoolTest {
             sendSuccess(exchange);
         });
 
-        OllamaInferencePoolSensitiveContentAnalysisAdapter pool = pool(
+        AiServerPoolSensitiveContentAnalysisAdapter pool = pool(
                 List.of(node("ai-1", nodeOne), node("ai-2", nodeTwo)), 1, 2,
                 Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(50));
 
@@ -270,28 +271,26 @@ class OllamaInferencePoolTest {
                 .findFirst().orElseThrow().circuitOpen());
     }
 
-    private OllamaInferencePoolSensitiveContentAnalysisAdapter pool(
-            List<OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes,
+    private AiServerPoolSensitiveContentAnalysisAdapter pool(
+            List<AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes,
             int maxConcurrent,
             int maxNodeAttempts,
             Duration healthInterval,
             Duration circuitOpen,
             Duration queueWait) {
-        List<OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition> bounded = nodes.stream()
-                .map(node -> new OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition(
+        List<AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition> bounded = nodes.stream()
+                .map(node -> new AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition(
                         node.id(), node.baseUrl(), maxConcurrent))
                 .toList();
-        return new OllamaInferencePoolSensitiveContentAnalysisAdapter(
+        return new AiServerPoolSensitiveContentAnalysisAdapter(
                 bounded,
                 "test-model",
                 Duration.ofSeconds(2),
                 1,
                 1,
                 Duration.ZERO,
-                "5m",
+                "",
                 true,
-                false,
-                0,
                 0,
                 1,
                 14_000,
@@ -302,8 +301,8 @@ class OllamaInferencePoolTest {
                 maxNodeAttempts);
     }
 
-    private OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition node(String id, NodeServer server) {
-        return new OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition(
+    private AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition node(String id, NodeServer server) {
+        return new AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition(
                 id, "http://localhost:" + server.server().getAddress().getPort(), 1);
     }
 
@@ -311,9 +310,9 @@ class OllamaInferencePoolTest {
         HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         ExecutorService executor = Executors.newCachedThreadPool();
         server.setExecutor(executor);
-        server.createContext("/api/tags", exchange -> send(exchange, 200,
-                "{\"models\":[{\"name\":\"" + exposedModel + "\",\"model\":\"" + exposedModel + "\"}]}"));
-        server.createContext("/api/chat", chatHandler::handle);
+        server.createContext("/v1/models", exchange -> send(exchange, 200,
+                "{\"object\":\"list\",\"data\":[{\"id\":\"" + exposedModel + "\"}]}"));
+        server.createContext("/v1/chat/completions", chatHandler::handle);
         server.start();
         servers.add(server);
         executors.add(executor);
@@ -321,7 +320,7 @@ class OllamaInferencePoolTest {
     }
 
     private void sendSuccess(HttpExchange exchange) throws IOException {
-        send(exchange, 200, "{\"message\":{\"content\":\"{\\\"findings\\\":[]}\"},\"done_reason\":\"stop\"}");
+        send(exchange, 200, "{\"choices\":[{\"message\":{\"content\":\"{\\\"findings\\\":[]}\"},\"finish_reason\":\"stop\"}]}");
     }
 
     private void send(HttpExchange exchange, int status, String response) throws IOException {

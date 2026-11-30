@@ -3,7 +3,7 @@
 
 Page 1/2: TOP_RIGHT text routing marker 77777777 (South Carolina)
 Page 3:   BOTTOM_LEFT text routing marker 88888888 (Atlanta)
-Each page also includes synthetic sensitive values so the normal Qwen/redaction pipeline runs.
+Each page also includes synthetic sensitive values so the normal AI/redaction pipeline runs.
 All data is synthetic and intended only for local verification.
 """
 from pathlib import Path

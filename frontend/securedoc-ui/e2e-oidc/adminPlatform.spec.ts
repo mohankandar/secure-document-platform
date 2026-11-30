@@ -49,7 +49,7 @@ const OVERVIEW = {
   generatedAt: minsAgo(1),
   providers: [
     { key: 'database', label: 'PostgreSQL', category: 'Database', provider: 'postgresql', status: 'HEALTHY', configured: true, detail: 'Connection valid' },
-    { key: 'ai', label: 'Sensitive-content AI', category: 'AI', provider: 'ollama', status: 'CONFIGURED', configured: true, detail: 'Default model: qwen3.5:9b; inference pool: disabled; tenant profiles: 0' },
+    { key: 'ai', label: 'Sensitive-content AI', category: 'AI', provider: 'openai-compatible', status: 'CONFIGURED', configured: true, detail: 'Default model: text-model; server pool: disabled; tenant profiles: 0' },
     { key: 'ocr', label: 'OCR', category: 'OCR', provider: 'tesseract', status: 'HEALTHY', configured: true, detail: 'Language: eng' },
     { key: 'storage', label: 'Processing storage', category: 'Storage', provider: 'shared_filesystem', status: 'HEALTHY', configured: true, detail: 'Configured and validated on every active node' },
     { key: 'delivery', label: 'Final delivery', category: 'Delivery', provider: 'document-store', status: 'DEGRADED', configured: true, detail: 'Tenant document store connection configured; secrets are protected' },

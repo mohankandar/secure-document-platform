@@ -49,6 +49,7 @@ final class TechnicalFailureTaxonomy {
             case "AI_TIMEOUT" -> "The configured AI provider did not respond within the allowed time.";
             case "AI_RATE_LIMITED" -> "The configured AI provider temporarily limited requests.";
             case "AI_UNAVAILABLE" -> "The configured AI provider was unavailable during processing.";
+            case "AI_NOT_CONFIGURED" -> "No AI server is set up; the pages that need it go to a person.";
             case "AI_REJECTED", "AI_INVALID_RESPONSE" -> "The configured AI provider returned a response that could not be safely used.";
             case "OCR_TIMEOUT" -> "OCR did not complete within the allowed time.";
             case "OCR_UNAVAILABLE" -> "The configured OCR service was unavailable.";

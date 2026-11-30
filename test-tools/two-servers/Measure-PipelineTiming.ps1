@@ -5,8 +5,9 @@
 
 .DESCRIPTION
     For each mode (staged; inline was removed in task 0121): a THROWAWAY Postgres container (lexavault-0048-t-pg, 127.0.0.1:55450), the
-    install steps, one server (18050) with export-mode job and the given pipeline-mode, the real local AI model
-    (Ollama, default http://localhost:11434), one case holding the package, submitted and timed until it is exported
+    install steps, one server (18050) with export-mode job and the given pipeline-mode, a real AI server (task 0139:
+    -AiLink and -Model, else SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL, else lexavault-ai.properties at the
+    repository root; the link defaults to http://localhost:11434, a model must be named), one case holding the package, submitted and timed until it is exported
     (COMPLETED). The step times are read from the audit trail (first text read started to last text read done, and so
     on). The container is removed after each mode. Prints and writes numbers only (no file name, no value).
 
@@ -20,8 +21,8 @@ param(
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0048-timing'),
     [int] $DbPort = 55450,
     [int] $AppPort = 18050,
-    [string] $Ollama = 'http://localhost:11434',
-    [string] $Model = 'qwen3.5:9b',
+    [Alias('Ollama')] [string] $AiLink = '',
+    [string] $Model = '',
     [string[]] $Modes = @('staged'),
     [int] $TimeoutSeconds = 1800,
     # The demo entity's auto-redact threshold for the run (throwaway database only). 0 sends every located finding
@@ -36,6 +37,10 @@ $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath" }
 if (-not (Test-Path -LiteralPath $PdfPath)) { throw "Package not found: $PdfPath" }
+. (Join-Path $repoRoot 'scripts\lib\LexaVault-AiSettings.ps1')
+$ai = Get-LexaVaultAiSettings -Link $AiLink -Model $Model
+$AiLink = $ai.BaseUrl
+$Model = Assert-LexaVaultAiModel $ai.Model 'text model' '-Model'
 $Container = 'lexavault-0048-t-pg'
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'
@@ -84,8 +89,8 @@ foreach ($mode in $Modes) {
         $env:SPRING_DATASOURCE_USERNAME = 'securedoc'
         $env:SPRING_DATASOURCE_PASSWORD = $pw
         $env:SERVER_PORT = "$AppPort"
-        $env:SECUREDOC_AI_PROVIDER = 'ollama'
-        $env:SECUREDOC_AI_OLLAMA_BASE_URL = $Ollama
+        $env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+        $env:SECUREDOC_AI_BASE_URL = $AiLink
         $env:SECUREDOC_AI_MODEL = $Model
         $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
         $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
@@ -158,7 +163,7 @@ foreach ($mode in $Modes) {
         if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
         if ($started) { docker rm -f $Container | Out-Null }
         foreach ($n in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
-                'SECUREDOC_AI_OLLAMA_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
+                'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
                 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH',
                 'SECUREDOC_PROCESSING_PIPELINE_MODE', 'SECUREDOC_PROCESSING_EXPORT_MODE') {
             Remove-Item "Env:$n" -ErrorAction SilentlyContinue

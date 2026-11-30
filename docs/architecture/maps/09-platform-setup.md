@@ -38,14 +38,14 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    Launched by `scripts/Invoke-LexaVault-SchemaStep.sh:19`, `.ps1:38`, `docs/install/INSTALL.md:40`, CI `.github/workflows/ci.yml:82`.
 3. Setup (platform-core, not LexaVault code): `com.documentplatform.setup.SetupCommand` from `securedoc-setup` jar
    (`backend/securedoc-setup/pom.xml` mainClass; `scripts/Setup-LexaVault.sh:25`), with `install/product-roles.json`.
-   It writes `platform-tenant.properties`, which the app imports (`application.yml:13`).
+   It writes `platform-tenant.properties`, which the app imports (`application.yml:14-15`; **0139:** the AI settings file `lexavault-ai.properties` is imported the same way, `:16`).
 4. First entity: `scripts/Invoke-LexaVault-FirstEntity.sh:16` / `.ps1:25` start the normal app jar with
    `--activate-first-entity --entity-slot=... --entity-name=... --server.port=0 --server.address=127.0.0.1`
    → `FirstEntityCommand.run` (`api/identity/FirstEntityCommand.java:29`) → `EntitySlotService.activateFirst`
    (`api/identity/EntitySlotService.java:177`) → exit 0/2/1 via `System.exit` (`FirstEntityCommand.java:40`).
    While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-34`).
 5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`) adds
-   `StartupFailureLogger` and `DeliveryTypeCheck`; Liquibase/Flyway are off (`application.yml:17-18`, `:43-44`);
+   `StartupFailureLogger` and `DeliveryTypeCheck`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
    platform-licensing-spring refuses a start without a valid licence (comment `api/licensing/PlatformLicensingConfig.java:15-16`;
    test `FreshDatabaseStartPostgresTest.theAppRefusesToStartWithoutAValidLicence`).
 
@@ -54,7 +54,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 (`:48`; exit 4 = not yet), setup with `install/demo/*` (`:57-62`, development roles file and `--no-customer-keys`
 unless `PLATFORM_SETUP_VAULT_ADDR`), then `DemoStep apply` (`:70`). The OIDC start also writes a sign-in file with the
 local Keycloak via `LocalOidcSignin` (`scripts/lib/LexaVaultTools.ps1:151`). The app then runs with profile `local`
-(`Start-LexaVault-Local.ps1:355`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
+(`Start-LexaVault-Local.ps1:363`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
 
 `DemoStep.apply` (`install/DemoStep.java:176`): loads `LicenceBuild` (refuses `LICENCE_BUILD_INVALID`, `:178-183`) →
 one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`) → activates slot via platform
@@ -105,7 +105,7 @@ use per allowance from the ledger (`:74-93`).
 
 ### F7. Admin > Health / queue / capacity / telemetry
 `HealthArea.tsx` → `GET /api/v1/platform-admin/overview` and `POST .../health-check` (`api/platform/PlatformAdminController.java:39-55`)
-→ `PlatformHealthService.overview` (`api/platform/PlatformHealthService.java:106-171`): database, AI, OCR, storage,
+→ `PlatformHealthService.overview` (`api/platform/PlatformHealthService.java:107-172`): database, AI (**0139:** NOT_CONFIGURED with no link or model; a probe asks each text server or pool node `GET /v1/models` for the model, `:212-260`), OCR, storage,
 delivery checks (probe only on the POST), resilience/integration summary, failed cases from incidents, FAILED packages
 and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedFolderScheduler.status`).
 `QueueSection.tsx` → `PipelineQueueController.queue` (`api/platform/PipelineQueueController.java:50-56`); also used by
@@ -121,7 +121,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 ## Features and rules
 
-- **Schema only by the schema step** — no table is changed at start; Liquibase and Flyway are off in the app. `application.yml:14-19`, `:41-44`; `SchemaStep.java:22`. Task 0037, 0114. IN USE (install scripts, CI). Test: SchemaAtStartTest (installed app runs no schema change; local start still runs it), SchemaStepTest.startupNeverRunsFlyway.
+- **Schema only by the schema step** — no table is changed at start; Liquibase and Flyway are off in the app. `application.yml:17-22`, `:44-47`; `SchemaStep.java:22`. Task 0037, 0114. IN USE (install scripts, CI). Test: SchemaAtStartTest (installed app runs no schema change; local start still runs it), SchemaStepTest.startupNeverRunsFlyway.
 - **Database settings from the environment only** — `<PREFIX>_DB_URL/_USER/_PASSWORD`, URL must be `jdbc:postgresql:`, password in URL refused, errors give SQL state only. `install/InstallDb.java:26-54`. Task 0037. IN USE. Test: SchemaStepTest (missing settings named, password in URL refused, unreachable gives SQL state).
 - **Five platform Flyway runs, each with its own history table, baseline 0** — `SchemaStep.java:61-69`, `flyway` `:221-232`. Task 0037/0059/0060/0061. IN USE. Test: SchemaStepPostgresTest.aFreshDatabaseGetsEveryRun…, SchemaStepTest.thePlatformRunsHaveTheirOwnHistoryTables.
 - **Fields run before Liquibase, then case-field carry-over** — `SchemaStep.java:72`, `:137-139`. Task 0061. IN USE. Test: CaseFieldCarryOverPostgresTest.
@@ -136,7 +136,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Demo naming avoids the old fixed demo tenant** — slug/name taken → `<slug>-<slot>` / `<name> (<slot>)`, both taken → refused. `install/DemoNaming.java:38-73`. Task 0037 fix 1. IN USE. Test: ExistingDatabaseStartPostgresTest.
 - **Demo records** — entity row + 7 capabilities, 3 reference fields (Contract Number primary 12 digits, Member Number 11, Service Entity 000-005), default policy, "Local Scanner Bridge" source; only when missing; never rebinds a principal bound elsewhere. `install/DemoAppRecords.java:77-153`. Task 0037. IN USE. Test: FreshDatabaseStartPostgresTest.setupThenTheDemoStep…
 - **`demo-step installed`** — exit 0 when the demo entity's `tenants` row exists, else 4. `DemoStep.java:139-158`. Task 0037 fix 1. IN USE (`Initialize-LexaVault-LocalDatabase.sh:48`). Test: ExistingDatabaseStartPostgresTest.theOldDemoTenantDoesNotCount…
-- **Local OIDC sign-in file** — copies the demo sign-in file, puts in issuer, provider id, browser client id, audience, copies the role-mapping file beside it. `install/LocalOidcSignin.java:55-128`. Task 0041. IN USE (`scripts/lib/LexaVaultTools.ps1:151`, `test-tools/install-proof/install-proof.mjs:340`). Test: LocalOidcSigninTest.
+- **Local OIDC sign-in file** — copies the demo sign-in file, puts in issuer, provider id, browser client id, audience, copies the role-mapping file beside it. `install/LocalOidcSignin.java:55-128`. Task 0041. IN USE (`scripts/lib/LexaVaultTools.ps1:151`, `test-tools/install-proof/install-proof.mjs:352`). Test: LocalOidcSigninTest.
 - **Install command output never holds secrets** — exit codes 1 failed / 2 refused, code first. `install/InstallException.java:1-25`; `QuietLibraries.apply` (`install/QuietLibraries.java:14-20`) silences libraries. IN USE. Test: SchemaStepTest.
 - **First entity at installation** — only when exactly one customer, the slot exists, and no slot was ever activated; same slot + name again = `UNCHANGED`; else `NOT_THE_FIRST`. Actor fixed `…0075`, audit `source=INSTALL`. `EntitySlotService.java:170-207`; command `FirstEntityCommand.java:43-58`. Task 0075. IN USE (scripts). Test: FirstEntityPostgresTest.theFirstEntityOnlyAndAgainChangesNothing.
 - **Business Admin manages own entity and slots granted to their groups; refusal doesn't reveal existence** — `EntitySlotService.java:251-275`. Task 0058. IN USE. Test: EntitySlotsPostgresTest.aSlotTheyDontManage…
@@ -146,20 +146,20 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Entity time zone** — own zone or the customer's; blank clears. `EntitySlotService.java:157-167`, `EntitySlotStore.zones/effective` `:145-152` (also the `EntityTimeZonePort` used by many services). Task 0058. IN USE. Test: EntitySlotsPostgresTest.theEntitysTimeZoneIsItsOwnElseTheCustomers.
 - **Intake on the licence's word, fail closed** — see F4. `PlatformLicence.java:119-200`. Task 0057, 0058. IN USE. Test: PlatformLicenceTest (grace end, suspended entity, refused licence code, other product / entity not in licence, 2-minute stale reading, refusal audited once), IntakeStoppedByLicenceTest (no case, document, submit, reprocess, poll).
 - **Work already taken in is always finished** — the licence is asked only where new work starts. `IntakeLicence.java:10-13`. Task 0057. IN USE.
-- **Test licence marks outputs** — `PlatformLicence.testEnvironment` (`:148-155`), wired `ApplicationServiceConfig.java:1067`. Kind `NON_PRODUCTION` comes from the licence (`install/demo/licence-demo.json:30`). Task 0057. IN USE. Test: PlatformLicenceTest.onlyATestLicenceMarksOutputs. (Checked against "no test mode in the product": this is the licence's kind, not a product switch.)
+- **Test licence marks outputs** — `PlatformLicence.testEnvironment` (`:148-155`), wired `ApplicationServiceConfig.java:1056`. Kind `NON_PRODUCTION` comes from the licence (`install/demo/licence-demo.json:30`). Task 0057. IN USE. Test: PlatformLicenceTest.onlyATestLicenceMarksOutputs. (Checked against "no test mode in the product": this is the licence's kind, not a product switch.)
 - **Licence state logged once per change** — `PlatformLicence.noteState` `:227-238`. Task 0057. IN USE.
 - **Customer name for the compliance report from the licence** — `PlatformLicence.customerName` `:221-224`, wired `ApplicationServiceConfig.java:627`. Task 0057. IN USE. Test: PlatformLicenceTest.theCustomerIsTheLicences.
 - **Pages counted once per document, same transaction as the caller** — `PlatformUsageMeter.java:66-114`, `TransactionConnections.java`, table `060-licence-usage.xml`. Task 0057. IN USE. Test: UsageMeterPostgresTest (repeats count once, test licence never bills, many servers, rolled-back result not counted, entity not in licence waits).
 - **Development licence trusted only by a development build** — `StoredLicenceKey.signedByDevelopmentKey` (`api/identity/StoredLicenceKey.java:42-53`) lets the test sign-in call an `http` login system only then; `DevelopmentBuildOnly.isDevelopmentBuild` (`api/security/DevelopmentBuildOnly.java:26-31`) refuses LOCAL mode / plain files in a production build (`:44-49`). Task 0054, 0113. IN USE. Test: LicenceBuildTest, LocalModeDevelopmentBuildsOnlyTest, FreshDatabaseStartPostgresTest.aProductionBuildRefuses…
 - **Delivery type must be `document-store` or `local`** — stops the start before any bean. `api/config/DeliveryTypeCheck.java:17-32`. Task 0045. IN USE. Test: DeliveryTypeCheckTest.
-- **Start failure logs one line with an LV code** — LIC_001/LIC_003 for licence refusals, SYS_003 database, AI_007 preloader, else SYS_005; platform codes beside it. `api/config/StartupFailureLogger.java:28-73`. Task 0026, 0057. IN USE. Test: FinishedJobCleanupStartupTest, LvErrorCodeFollowupsTest, MonitoringChecksTest.
-- **Text model pinned and local (Ollama)** — start refused when not local (AI_006), not installed or digest differs/missing (AI_008); unreachable only logged. `api/config/TextModelStartCheck.java:31-60`. Task 0110. IN USE. Test: TextModelStartCheckTest.
-  - TO BUILD: the "local and pinned" AI check becomes an installation option, off by default (owner Q15)
-- **Ollama preload at start (optional)** — `api/config/OllamaModelPreloader.java:30`, `:46-89`; at least one pool node must load when fail-on-error. IN USE in `local` profile only (`application-local.yml:73-75`). Test: OllamaModelPreloaderTest.
-- **AI pool node parsing** — up to 32 nodes, unique ids/URLs/loopback identity, errors never echo the raw entry. `api/config/OllamaInferencePoolConfiguration.java:23-82`. Task 0023 B8. IN USE. Test: OllamaInferencePoolConfigurationTest, AiPoolLoggingTest, OllamaInferencePoolTest.
-- **AI provider wiring, tenant profiles** — default profile + per-tenant UUID profiles, heuristic only as default (`ApplicationServiceConfig.java:721-945`). IN USE. Test: OllamaInferencePoolTest (pool adapter).
-  - TO BUILD: the AI is the customer's choice: one OpenAI-compatible connector, one AI link plus a text model name and a vision model name (separate vision link optional), no model-specific code, no Qwen wording (owner Q1, Q15, Q18)
-- **Staged pipeline only** — `pipeline-mode` / `export-mode` must be empty or staged/job, inline refused. `ApplicationServiceConfig.java:1337-1351`, `:1445-1473`; `application.yml:255-259`. Task 0048, 0121 (owner 2026-11-28). IN USE.
+- **Start failure logs one line with an LV code** — LIC_001/LIC_003 for licence refusals, SYS_003 database, AI_007 AI warm-up (`AiModelWarmup`, task 0139), else SYS_005; platform codes beside it. `api/config/StartupFailureLogger.java:28-73`. Task 0026, 0057. IN USE. Test: FinishedJobCleanupStartupTest, LvErrorCodeFollowupsTest, MonitoringChecksTest.
+- **AI servers local and offering the named model (install option, off by default)** — **0139:** `AiPinStartCheck` runs only with `securedoc.ai.pin-enabled=true` (`application.yml:146-148`; `api/config/AiPinStartCheck.java:38-60`). It checks the text server (or every pool node) and the vision server: not local → start refused (AI_006); model not listed by `GET /v1/models` → start refused (AI_008); unreachable only logged. Off, or no AI set up, nothing is checked. The model-digest pin of task 0110 is gone. IN USE when switched on. Test: AiPinStartCheckTest.
+  - **0139:** done: the "local and pinned" AI check is an installation option, off by default (owner Q15)
+- **AI warm-up at start (optional)** — **0139:** `AiModelWarmup` (was `OllamaModelPreloader`) sends one one-word chat request per server when `securedoc.ai.warmup-enabled` is on (`api/config/AiModelWarmup.java:29`, `:44-87`); skipped when the AI is not configured; at least one pool node must answer when fail-on-error. On in the `local` profile only (`application-local.yml:64-67`); off in `application.yml:182-185`. Test: AiModelWarmupTest.
+- **AI pool node parsing** — up to 32 nodes, unique ids/URLs/loopback identity, errors never echo the raw entry. `api/config/AiServerPoolConfiguration.java:23-82`. Task 0023 B8. IN USE. Test: AiServerPoolConfigurationTest, AiPoolLoggingTest, AiServerPoolTest. (**0139:** renamed from `OllamaInferencePoolConfiguration`.)
+- **AI provider wiring, tenant profiles** — default profile + per-tenant UUID profiles, heuristic only as default (`ApplicationServiceConfig.java:721-931`). **0139:** one connector (`openai-compatible`) or `heuristic`; no link or no model builds the "not configured" AI, and the app still starts. IN USE. Test: AiServerPoolTest (pool adapter), AiNotConfiguredWiringTest (new, not yet committed).
+  - **0139:** done: the AI is the customer's choice: one OpenAI-compatible connector, one AI link plus a text model name and a vision model name (separate vision link optional), no model-specific code, no model named in the product (owner Q1, Q15, Q18). The settings are an install file, `lexavault-ai.properties`, beside the app (or named by `SECUREDOC_AI_SETTINGS`), imported at `application.yml:13-16`; IT edits it and restarts (no screen yet: LV-234). Local development keeps its own copy at the repository root, not committed (README "AI settings").
+- **Staged pipeline only** — `pipeline-mode` / `export-mode` must be empty or staged/job, inline refused. `ApplicationServiceConfig.java:1326-1340`, `:1435-1463`; `application.yml:253-257`. Task 0048, 0121 (owner 2026-11-28). IN USE.
 - **Web interceptors order** — work gate on `/**`, tenant boundary then capability on `/api/v1/**`, intake space on its paths. `api/config/WebMvcConfig.java:30-37`. Task 0060. IN USE.
 - **Secret references limited to approved names** — `IntegrationSecretsConfig` (`api/config/IntegrationSecretsConfig.java:17-25`) → `IntegrationSecrets.read` (`infrastructure/secrets/IntegrationSecrets.java:48-60`): missing/refused/no value, messages name the field only. IN USE (`HttpPollingSourceAdapter`, `DerivedDestinationDeliveryAdapter`). Test: SecretReferencesApprovedNamesTest, DerivedDestinationDeliveryAdapterTest.
 - **Case fields wiring** — `FieldSchema.verify` at start, keys only when files are encrypted, else `NoKeyService` and a development customer id. `api/config/CaseFieldConfig.java:42-56`. Task 0061. IN USE. Test: CaseFieldsAppPostgresTest.aLocalStartWithoutAKeyService…
@@ -202,44 +202,44 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 | Setting | Where set | Where read | Effect | Label |
 |---|---|---|---|---|
-| `spring.config.import` / `PLATFORM_TENANT_CONFIG` | `application.yml:13` | Spring | imports setup's `platform-tenant.properties` (licence customer id) | IN USE |
-| `spring.liquibase.enabled` | `application.yml:18` (false), `application-local.yml:17` (true) | Spring | schema at start only locally | IN USE |
-| `spring.flyway.enabled` | `application.yml:44` | Spring | false | IN USE |
-| `platform.licensing.product-code` / `tenant-id` | `application.yml:68`, `application-local.yml:22` | platform-licensing-spring; `CaseFieldConfig.java:52` | licence check, dev customer id | IN USE |
-| `platform.licensing.notifications.link` | `application.yml:70` | platform library | link in licence messages | unsure (library) |
-| `platform.outbound.*` | `application.yml:81-83` | `api/identity/OutboundRulesConfig.java` | outbound rules | IN USE (identity area) |
-| `securedoc.demo.tenant-id/actor-id` | `application.yml:106-108` and again `application-local.yml:38-42` | `RequestContextResolver.java:88-89` | LOCAL default entity/actor | IN USE; DUPLICATE (same values twice) |
-| `securedoc.security.mode` | `application.yml:111`, local `:35`, oidc-local `:136` | SecurityProperties; `PlatformHealthService.java:125`; `DevelopmentBuildOnly.java:34-37` | OIDC / LOCAL | IN USE |
-| `securedoc.delivery.type` | `application.yml:219`, local `:78`, local-document-store `:6` | `DeliveryTypeCheck`, `DestinationDeliveryConfig`, `ApplicationServiceConfig.java:278`, `PlatformHealthService.java:124,388` | one delivery provider | IN USE |
-| `securedoc.delivery.profile-folder` | `application.yml:221` | `DestinationDeliveryConfig.java:30` | destination profiles | IN USE |
-| `securedoc.ai.*` | `application.yml:132-198`, local `:44-75` | `AiRuntimeProperties` (`ApplicationServiceConfig.java:708-712`) | AI provider/model/pool/secondary/tenant profiles | IN USE |
-| `securedoc.ai.vision.*` | `application.yml:147-151` | `ApplicationServiceConfig.java:1019-1027`, `:1050-1053`, `:1392-1393` | vision model | IN USE |
-| `securedoc.ai.outage.probe-seconds` | not in yml (default 60) | `ApplicationServiceConfig.java:1394` | AI outage probe | IN USE |
-| `securedoc.ai.ollama-preload-*` | `application.yml:185-187`, local `:73-75` | `OllamaModelPreloader` | preload | IN USE |
-| `securedoc.product-telemetry.mode/installation-id/application-version` | `application.yml:227-229` | `ApplicationServiceConfig.java:210-216` | telemetry | IN USE |
-| `securedoc.product-telemetry.output-path` | `application.yml:230` | `logback-json.xml` | telemetry file | IN USE |
+| `spring.config.import` / `PLATFORM_TENANT_CONFIG`, `SECUREDOC_AI_SETTINGS` | `application.yml:12-16` | Spring | imports setup's `platform-tenant.properties` (licence customer id) and, since 0139, the AI settings file `lexavault-ai.properties` (AI link, model names, key; IT edits it and restarts) | IN USE |
+| `spring.liquibase.enabled` | `application.yml:21` (false), `application-local.yml:17` (true) | Spring | schema at start only locally | IN USE |
+| `spring.flyway.enabled` | `application.yml:47` | Spring | false | IN USE |
+| `platform.licensing.product-code` / `tenant-id` | `application.yml:71`, `application-local.yml:22` | platform-licensing-spring; `CaseFieldConfig.java:52` | licence check, dev customer id | IN USE |
+| `platform.licensing.notifications.link` | `application.yml:73` | platform library | link in licence messages | unsure (library) |
+| `platform.outbound.*` | `application.yml:84-86` | `api/identity/OutboundRulesConfig.java` | outbound rules | IN USE (identity area) |
+| `securedoc.demo.tenant-id/actor-id` | `application.yml:109-111` and again `application-local.yml:38-42` | `RequestContextResolver.java:88-89` | LOCAL default entity/actor | IN USE; DUPLICATE (same values twice) |
+| `securedoc.security.mode` | `application.yml:114`, local `:35`, oidc-local `:136` | SecurityProperties; `PlatformHealthService.java:126`; `DevelopmentBuildOnly.java:34-37` | OIDC / LOCAL | IN USE |
+| `securedoc.delivery.type` | `application.yml:217`, local `:70`, local-document-store `:6` | `DeliveryTypeCheck`, `DestinationDeliveryConfig`, `ApplicationServiceConfig.java:278`, `PlatformHealthService.java:125,346` | one delivery provider | IN USE |
+| `securedoc.delivery.profile-folder` | `application.yml:219` | `DestinationDeliveryConfig.java:30` | destination profiles | IN USE |
+| `securedoc.ai.*` | `application.yml:135-196`, local `:44-67`; the install file `lexavault-ai.properties` (`application.yml:13-16`) | `AiRuntimeProperties` (`ApplicationServiceConfig.java:708-712`) | AI link/model/key, pin option, pool/secondary/tenant profiles (**0139:** no model named; `ollama-*`, `model-digest` removed) | IN USE |
+| `securedoc.ai.vision.*` | `application.yml:151-154` | `ApplicationServiceConfig.java:1004-1017`, `:1040-1042`, `:1381-1382` | vision model; its link defaults to the AI link (`visionLink`, `:1015-1017`) | IN USE |
+| `securedoc.ai.outage.probe-seconds` | not in yml (default 60) | `ApplicationServiceConfig.java:1383` | AI outage probe | IN USE |
+| `securedoc.ai.warmup-*` (was `ollama-preload-*`) | `application.yml:182-185`, local `:64-67` | `AiModelWarmup` | warm-up | IN USE (local profile) |
+| `securedoc.product-telemetry.mode/installation-id/application-version` | `application.yml:225-227` | `ApplicationServiceConfig.java:210-216` | telemetry | IN USE |
+| `securedoc.product-telemetry.output-path` | `application.yml:228` | `logback-json.xml` | telemetry file | IN USE |
 | `securedoc.build.version` | not in any yml | `ApplicationServiceConfig.java:201` (default `0.1.0-SNAPSHOT`) | processing fingerprint | IN USE; never set, so always the default |
-| `securedoc.processing.pipeline-mode / export-mode` | `application.yml:258-259` | `ApplicationServiceConfig.java:1339-1340`, `:1448`, `DestinationDeliveryConfig.java:47` | staged only | IN USE |
-| `securedoc.processing.stage-jobs.*` | `application.yml:260-271` | `ApplicationServiceConfig.java:1341-1343`; workers by `ProcessingCapacity` | stage jobs | IN USE |
-| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:279`, `:282` | `ApplicationServiceConfig.java:1449,1451` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1462`, `application.yml:277-278`) |
-| other `securedoc.processing.export-jobs.*` | `application.yml:281-303` | `ApplicationServiceConfig.java:1446-1473`, `:1249-1254` | export jobs, finished-job cleanup (7-3650 days) | IN USE |
-| `securedoc.processing.enabled` | `application.yml:243` (false) | nothing (search `processing.enabled` in `backend/*/src/main`: no hit) | none | DOES NOTHING |
-| `securedoc.processing.coordination.max-processing-attempts` | `application.yml:252` | `PlatformHealthService.java:116-117` (display), processing area | | IN USE |
-| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:321-324` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1751-1755`), `@ConditionalOnProperty` `:1770` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
-| `securedoc.lifecycle.unrecorded-files-keep-hours` | `application.yml:236` | `ApplicationServiceConfig.java:1261` | orphan files kept 1..8760 h | IN USE; see OUT OF DATE |
-| `securedoc.cases.empty-case-expiry-days` | `application.yml:89` | `CaseViewConfig.java:19` | default 7 days | IN USE |
+| `securedoc.processing.pipeline-mode / export-mode` | `application.yml:256-257` | `ApplicationServiceConfig.java:1328-1329`, `:1438`, `DestinationDeliveryConfig.java:47` | staged only | IN USE |
+| `securedoc.processing.stage-jobs.*` | `application.yml:258-269` | `ApplicationServiceConfig.java:1330-1332`; workers by `ProcessingCapacity` | stage jobs | IN USE |
+| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:277`, `:280` | `ApplicationServiceConfig.java:1439,1441` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1452`, `application.yml:275-276`) |
+| other `securedoc.processing.export-jobs.*` | `application.yml:279-301` | `ApplicationServiceConfig.java:1436-1463`, `:1238-1243` | export jobs, finished-job cleanup (7-3650 days) | IN USE |
+| `securedoc.processing.enabled` | `application.yml:241` (false) | nothing (search `processing.enabled` in `backend/*/src/main`: no hit) | none | DOES NOTHING |
+| `securedoc.processing.coordination.max-processing-attempts` | `application.yml:250` | `PlatformHealthService.java:117-118` (display), processing area | | IN USE |
+| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:319-322` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1741-1745`), `@ConditionalOnProperty` `:1760` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
+| `securedoc.lifecycle.unrecorded-files-keep-hours` | `application.yml:234` | `ApplicationServiceConfig.java:1250` | orphan files kept 1..8760 h | IN USE; see OUT OF DATE |
+| `securedoc.cases.empty-case-expiry-days` | `application.yml:92` | `CaseViewConfig.java:19` | default 7 days | IN USE |
 | `platform.erase-log.backup-retention-days` | not in yml (default 35) | `ApplicationServiceConfig.java:623` | compliance report text | IN USE |
-| `securedoc.platform-admin.*` (watched folder) | `application.yml:314-320`, local `:95-107` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
-| `securedoc.monitoring.storage-required / model-server-required` | `application.yml:130-131`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
-| `securedoc.logging.environment/node-id` | `application.yml:104-105`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
-| `securedoc.secrets.directory` | `application.yml:313` | AppSecretResolver (notifications area) | file secrets | IN USE |
-| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:355`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, preload | IN USE |
-| Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:334` | OIDC with local Keycloak | IN USE |
+| `securedoc.platform-admin.*` (watched folder) | `application.yml:312-318`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
+| `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
+| `securedoc.logging.environment/node-id` | `application.yml:107-108`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
+| `securedoc.secrets.directory` | `application.yml:311` | AppSecretResolver (notifications area) | file secrets | IN USE |
+| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:363`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
+| Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
 | Profile `local-document-store` | `application-local-document-store.yml` | no script or test names it (search `local-document-store` outside the file: none) | delivery = document-store | NOT CALLED |
-| Profile `local-qwen` | `application-local-qwen.yml` | none (search `local-qwen`: only its own comment) | sets model `qwen3.5:4b`, the same as `local` already sets (`application-local.yml:47`) | NOT CALLED / DOES NOTHING |
+| Profile `local-qwen` | `application-local-qwen.yml` | none (search `local-qwen`: only its own comment) | sets a model name (`application-local-qwen.yml:6`); **0139:** the only model name left in the product resources; to be removed (owner step, QUEUE-A; this session could not delete files) | NOT CALLED / DOES NOTHING |
 | Profile `local-demo` | `backend/securedoc-infrastructure/src/main/resources/application-local-demo.yml` | none (search `profiles.active=.*local-demo`: none) | dev DB + Liquibase | NOT CALLED |
 | Profile `demo` | `CorsConfig.java:15` `@Profile({"local","demo"})` | no `application-demo.yml`, no script activates `demo` | | DOES NOTHING for `demo` |
-| Kubernetes block | `application.yml:334-343` | Spring | liveness/readiness only on k8s | IN USE |
+| Kubernetes block | `application.yml:332-341` | Spring | liveness/readiness only on k8s | IN USE |
 | `-Pdev-build` / `licence.build` | `backend/pom.xml:37`, `:81-83` | api and setup poms | which licence keys the jar trusts | IN USE |
 
 ## Database tables used
@@ -252,17 +252,17 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - Old tables read by carry-overs: `business_identifier_definitions`, `business_record_identifiers`, `business_records`, `reporting_dimension_definitions` (updated), `document_packages` (updated) in `CaseFieldCarryOver`; `enterprise_identity_connections`, `tenant_oidc_group_grants` in `IdentityMigration`.
 - Schema step touches every table's grants (`SchemaStep.java:256-299`); `DataDictionary` reads pg catalogs only.
 - `tenant_redaction_policies` (via `TenantRedactionPolicyRepository`) — default policy saved on first activation (`EntitySlotService.java:201-203`, `:216-219`) and by the demo step (`DemoAppRecords.java:117-121`).
-- `integration_connections` — demo scanner source (`DemoAppRecords.java:124-139`); read by `PlatformHealthService.java:126,390`.
+- `integration_connections` — demo scanner source (`DemoAppRecords.java:124-139`); read by `PlatformHealthService.java:127,348`.
 
 ## Borders
 
 - **Identity/security area:** `RequestContextResolver.verifiedSignIn` feeds `EntitySlotService` (`EntitySlotController.java:46`); `TenantBoundaryInterceptor`, `CapabilityAuthorizationInterceptor` registered here (`WebMvcConfig.java:33-34`) but belong to security; `OutboundRulesConfig` and `SecureDocumentPlatformApplication` exclusions (`SecureDocumentPlatformApplication.java:10-13`); `LexaVaultProduct.grantRole/CODE` used by `EntitySlotStore.java:86`, `IdentityMigration.java:213`. `RoleAuthorizationInterceptor`/`@RequireRole` are not registered in `WebMvcConfig` (search `RoleAuthorizationInterceptor|RequireRole` in main: only their own files) — for the security map.
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
-- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:520-523`, `ApplicationServiceConfig.java:1067`).
+- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:520-523`, `ApplicationServiceConfig.java:1056`).
 - **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
-- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1575-1594`.
+- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1565-1584`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:627`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).
-- **Errors:** `LvErrorCodes.of(LicenseEnforcementException)` maps statuses to LIC codes (`application/error/LvErrorCodes.java:312-319`, `:383-384`); `GlobalExceptionHandler.java:129` answers licence refusals.
+- **Errors:** `LvErrorCodes.of(LicenseEnforcementException)` maps statuses to LIC codes (`application/error/LvErrorCodes.java:313-320`, `:384-385`); `GlobalExceptionHandler.java:129` answers licence refusals.
 - **Detection:** not touched here (AI/vision adapters only wired; see detection map).
 - **Platform-core libraries:** setup, licensing rules, `SlotActivation`, `EntityTimeZones`, ledger, field store are platform-core's; this area only asks them.
 
@@ -270,26 +270,26 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 - **`Tenant` lifecycle and capability editing** — `Tenant.create/activate/suspend/deactivate/updateCapabilityProfile` (`domain/tenant/Tenant.java:33-88`), `TenantCapabilityProfile.empty/defaultProfile/withCapability/enabledCapabilities/statusOf` (`TenantCapabilityProfile.java:25-77`), `TenantRepository.findBySlug` (only the adapter, `JpaTenantRepositoryAdapter.java:36`). NOT CALLED in main code (search `Tenant\.create|\.activate\(\)|\.suspend\(\)|\.deactivate\(\)|updateCapabilityProfile|withCapability|enabledCapabilities|statusOf\(` in `backend/*/src/main`: only definitions and `Tenant.java:48`). Entity status changes go through `EntitySlotStore.mirror` SQL instead.
 - **Capabilities other than DOCUMENT_UPLOAD** — `AI_PROCESSING, AGENT_AUTOMATION, API_INTAKE, FOLDER_INTAKE` never referenced; `OCR_PROCESSING … AUDIT` stored but never checked (only `Capability.DOCUMENT_UPLOAD` in `CapabilityEnforcementService` callers). `CapabilityStatus.TRIAL`, `PENDING_CONFIGURATION` never written. DOES NOTHING.
-- **`LicenseValidationStatus.NOT_ENFORCED, UNSUPPORTED_SCHEMA, MALFORMED`** (`domain/licensing/LicenseValidationStatus.java:5,12,13`) and the codes `LICENSE_UNSUPPORTED_SCHEMA`, `LICENSE_MALFORMED` (`LvErrorCodes.java:383-384`) — never produced (`PlatformLicence.java:151-196` produces the others only). DOES NOTHING.
+- **`LicenseValidationStatus.NOT_ENFORCED, UNSUPPORTED_SCHEMA, MALFORMED`** (`domain/licensing/LicenseValidationStatus.java:5,12,13`) and the codes `LICENSE_UNSUPPORTED_SCHEMA`, `LICENSE_MALFORMED` (`LvErrorCodes.java:384-385`) — never produced (`PlatformLicence.java:151-196` produces the others only). DOES NOTHING.
 - **DUPLICATE capability list** — `EntitySlotStore.java:40-42`, `DemoAppRecords.java:52-54`, `TenantCapabilityProfile.defaultProfile` `:40-49` (the last NOT CALLED).
 - **DUPLICATE entity-row creation** — `DemoAppRecords.ensure` (`:81-101`, JPA, requested slug) and `EntitySlotStore.mirror` (`:100-119`, SQL, slot slug). The demo step could use `mirror`.
 - **DUPLICATE "one customer" lookups** — `EntitySlotStore.customers` `:63-65`, `DemoStep.customer` `:248-267`, `IdentityMigration` `:126-131`, `CaseFieldCarryOver.customer` `:180-189`, `SchemaStep.customerInstalled` `:208-219`.
 - **DUPLICATE "product licensed" rule** — `PlatformLicence` uses `LicenceService::productLicensed` (`PlatformLicensingConfig.java:25`); `PlatformUsageMeter.record` checks `licence().products().contains(LexaVaultProduct.CODE)` itself (`PlatformUsageMeter.java:99`).
 - **DUPLICATE inactive-entity refusal** — `TenantContextService.resolveAndValidate` (TenantInactiveException, AUT_005) and `PlatformLicence.refusal` `ENTITY_NOT_ACTIVE` (`:195-197`) both refuse a suspended entity at create/upload/submit; which one answers depends on call order (`CreatePackageService.java:102-103`).
 - **DUPLICATE telemetry event list** — `ProductTelemetryController.java:31-38` hard-codes the names that `ProductTelemetryService.java:52-118` emits.
-- **DUPLICATE demo ids** — `application.yml:106-108` and `application-local.yml:38-42` (same values).
-- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1757-1767`) and `ProcessingWorker` bean (`:1769-1776`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
-- **`securedoc.processing.enabled`** (`application.yml:243`) — DOES NOTHING.
+- **DUPLICATE demo ids** — `application.yml:109-111` and `application-local.yml:38-42` (same values).
+- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1747-1757`) and `ProcessingWorker` bean (`:1759-1766`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
+- **`securedoc.processing.enabled`** (`application.yml:241`) — DOES NOTHING.
 - **`export-jobs.retry-delay-ms`, `pause-after-failures`** — DOES NOTHING (own comments).
 - **Unused profiles** — `local-document-store`, `local-qwen`, infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
-- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1544-1547`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment.
+- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1534-1537`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment.
 - **OUT OF DATE comments/defaults:**
   - `SchemaStep.java:29-30` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057.
   - `SchemaStep.java:42-44` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:278-294`).
-  - `SchemaStep.java:22` "it never runs at startup … the only place the database is changed" while the `local` profile runs Liquibase at start (`application-local.yml:15-17`, deliberate per `application.yml:14-16`).
-  - `AiRuntimeProperties.java:17` default model `qwen2.5:7b`; the shipped default is `qwen3.5:9b` (`application.yml:138`); `local-qwen` comment speaks of an accepted "Gemma local profile" (`application-local-qwen.yml:3`), and `application-local.yml:45-46` of Gemma, while local uses `qwen3.5:4b`.
-    - TO BUILD: the AI is the customer's choice: one OpenAI-compatible connector, one AI link plus a text model name and a vision model name (separate vision link optional), no model-specific code, no Qwen wording (owner Q1, Q15, Q18)
-  - `securedoc.lifecycle.unrecorded-files-keep-hours` accepts up to 8760 h (`UnrecordedFileSweepService.java:32-33`, `application.yml:235`) — files without a record could be kept up to a year; the owner decision (29 Nov) caps copies after export at 7 days and keeps undelivered cases until the IT Admin deals with them (owner, 29 Nov). (These are orphan files, so unsure whether the decision covers them.)
+  - `SchemaStep.java:22` "it never runs at startup … the only place the database is changed" while the `local` profile runs Liquibase at start (`application-local.yml:15-17`, deliberate per `application.yml:17-19`).
+  - Before 0139 `AiRuntimeProperties` defaulted to one model and `application.yml` shipped another. **0139:** no model default anywhere (`AiRuntimeProperties.java:23-25`, `application.yml:141-144`); `local-qwen` (`application-local-qwen.yml:3`) still speaks of a "Gemma local profile" until it is removed (owner step).
+    - **0139:** done (owner Q1, Q15, Q18).
+  - `securedoc.lifecycle.unrecorded-files-keep-hours` accepts up to 8760 h (`UnrecordedFileSweepService.java:32-33`, `application.yml:233`) — files without a record could be kept up to a year; the owner decision (29 Nov) caps copies after export at 7 days and keeps undelivered cases until the IT Admin deals with them (owner, 29 Nov). (These are orphan files, so unsure whether the decision covers them.)
   - `install/demo/signin-demo.json:5` and `install/demo/README.md:38` use provider id `demo-okta`, another company's product name, in a tracked JSON file (PUBLIC REPOSITORY RULE). Unsure: it is a placeholder id of a login system, and the guard pattern does not cover it (`scripts/ci/product-names.txt:1`). Decided: remove it from the repo; only local testing brings it in (owner, 29 Nov).
     - TO BUILD: demo names (Northwind, demo-okta) and other companies' names removed from the repo; local testing alone brings them in (owner Q4)
 
@@ -298,9 +298,9 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 1. **Waiting usage can starve (SUSPECT).** `recordWaiting` takes the 200 oldest unrecorded rows (`PlatformUsageMeter.java:82-85`) and skips rows whose entity is not in the licence (`:87`). If 200 or more old rows belong to an entity that will never be in the licence (for example the old fixed demo tenant `0000…0001`, or a slot removed from a renewed licence), the same 200 rows come back every round and newer waiting rows of licensed entities are never put into the ledger: usage is under-counted. No test covers more than 200 waiting rows (UsageMeterPostgresTest.pagesOfAnEntityNotInTheLicenceWait… uses a handful).
 2. **`pages > 0` constraint could roll back a redaction (unsure).** `060-licence-usage.xml:24` checks `pages > 0`; `documentProcessed` runs inside the caller's transaction (`PlatformUsageMeter.java:67`). A document whose `expectedSourcePageCount` were 0 would make the insert fail and undo the caller's work. Whether 0 can reach here is not proven (the redaction step is for PDFs with pages).
 3. **First-entity refusals are not audited (gap).** `activateFirst` returns `NOT_ONE_CUSTOMER`, `NO_SUCH_SLOT`, `NOT_THE_FIRST` or a platform refusal without an audit record (`EntitySlotService.java:179-199`); only success is audited (`:204-205`). The console line is the only trace.
-4. **Delivery-type default differs inside one class.** `PlatformHealthService` uses default `local` for the summary (`:124`) and `document-store` for the delivery check (`:388`). With the setting unset the start is refused anyway (`DeliveryTypeCheck`), so impact is display only.
-5. **Text model pin covers the default profile only.** `TextModelStartCheck.servers` (`:62-66`) checks the default base URL/pool; per-tenant profiles (`ApplicationServiceConfig.java:740-787`) and the secondary model are not checked for "local" or digest (Task 0110 says the text model is pinned and local). SUSPECT for an installation that uses tenant profiles or a secondary model. [MOOT: owner Q15 — the local-and-pinned check becomes an install option, off by default; coverage matters only when it is switched on]
-6. **Health overview loads up to 250 cases and their incidents per call** (`PlatformHealthService.java:145-151`, one incident query per FAILED case) — a performance risk on a large entity, not a correctness bug.
+4. **Delivery-type default differs inside one class.** `PlatformHealthService` uses default `local` for the summary (`:125`) and `document-store` for the delivery check (`:346`). With the setting unset the start is refused anyway (`DeliveryTypeCheck`), so impact is display only.
+5. **Pin check covers the default servers only.** `AiPinStartCheck.textServers` (`api/config/AiPinStartCheck.java:62-66`) checks the default link or pool nodes, and the vision server; per-tenant profiles (`ApplicationServiceConfig.java:739-782`) and the secondary model are not checked. [MOOT: owner Q15 — the check is an install option, off by default (**0139:** built); this matters only when it is on.]
+6. **Health overview loads up to 250 cases and their incidents per call** (`PlatformHealthService.java:146-152`, one incident query per FAILED case) — a performance risk on a large entity, not a correctness bug.
 7. **CaseFieldCarryOver is not one transaction.** Fields are created, values claimed and links updated through separate connections (`CaseFieldCarryOver.java:99-124`). A failure half-way leaves fld_ rows; a rerun is designed to change nothing more and the old tables are kept until the comment is written (`:126`), so data is not lost; noted for operators.
 8. **`StoredLicenceKey` reads the stored licence on each call** with a new `LicenceVerifier` (`StoredLicenceKey.java:46-48`); only used by the test sign-in, so low risk.
 9. **First-entity command starts the whole app.** It is safe because the work gate refuses work for that option (`EraseLogWorkGate.java:32-34`), but scheduled jobs that don't ask the work gate still run until exit (unsure which; for the protection/processing maps).
@@ -331,7 +331,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | PlatformLicenceTest | intake rules, suspended entity, stale reading, audit once, test mark, customer name |
 | IntakeStoppedByLicenceTest | every intake entry stops cleanly |
 | LocalModeDevelopmentBuildsOnlyTest | LOCAL mode / plain files only in a dev build |
-| DeliveryTypeCheckTest, FinishedJobCleanupStartupTest, TextModelStartCheckTest, OllamaModelPreloaderTest, OllamaInferencePoolConfigurationTest, AiPoolLoggingTest, OllamaInferencePoolTest, JsonSettingsContractTest | start checks and AI/JSON config |
+| DeliveryTypeCheckTest, FinishedJobCleanupStartupTest, AiPinStartCheckTest, AiModelWarmupTest, AiServerPoolConfigurationTest, AiPoolLoggingTest, AiServerPoolTest, AiNotConfiguredWiringTest (new), JsonSettingsContractTest (0139 renames) | start checks and AI/JSON config |
 | PipelineQueueControllerTest | own entity vs all entities; nothing when not staged |
 | PlatformHealthAuthorizationContractTest, PlatformOperationsAuthorizationContractTest | overview readable, probe only for Platform Ops |
 | PlatformHealthFailureLoggingTest | failed probe logged by code and type |
@@ -343,7 +343,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 ## Files read (every main file, with line count)
 
 install (`backend/securedoc-api/src/main/java/com/securedoc/install/`): CaseFieldCarryOver 225, DataDictionary 510, DemoAppRecords 158, DemoNaming 94, DemoStep 311, DemoStepContext 24, IdentityMigration 254, InstallDb 64, InstallException 25, LocalOidcSignin 134, QuietLibraries 21, SchemaStep 378.
-api/config: AiRuntimeProperties 229, ApplicationServiceConfig 1773, CaseFieldCheckConfig 57, CaseFieldConfig 85, CaseViewConfig 30, CorsConfig 32, DeliveryTypeCheck 33, DestinationDeliveryConfig 51, IntegrationSecretsConfig 26, OllamaInferencePoolConfiguration 128, OllamaModelPreloader 189, StartupFailureLogger 106, TextModelStartCheck 67, WebMvcConfig 38.
+api/config: AiRuntimeProperties 229, ApplicationServiceConfig 1773, CaseFieldCheckConfig 57, CaseFieldConfig 85, CaseViewConfig 30, CorsConfig 32, DeliveryTypeCheck 33, DestinationDeliveryConfig 51, IntegrationSecretsConfig 26, OllamaInferencePoolConfiguration 128 (0139: `AiServerPoolConfiguration`), OllamaModelPreloader 189 (0139: `AiModelWarmup`, 145), StartupFailureLogger 106, TextModelStartCheck 67 (0139: `AiPinStartCheck`, 67), WebMvcConfig 38.
 api/licensing: PlatformLicence 239, PlatformLicensingConfig 45, PlatformUsageMeter 115, TransactionConnections 54.
 api/platform: PipelineQueueController 77, PlatformAdminController 91, PlatformAdminOverviewResponse 22, PlatformAdminProperties 38, PlatformHealthItem 16, PlatformHealthService 428, ProcessingCapacityController 96, ProductTelemetryController 54, TechnicalExceptionItem 12, WatchedFolderAdminStatus 30, WatchedFolderScheduler 331, WatchedFolderSettingsRequest 5, WatchedFolderSettingsResponse 5.
 api/identity: FirstEntityCommand 64, EntitySlotController 92, EntitySlotService 280, StoredLicenceKey 63. api/controller/LicensingController 117. api/security/DevelopmentBuildOnly 50. api/SecureDocumentPlatformApplication 26.

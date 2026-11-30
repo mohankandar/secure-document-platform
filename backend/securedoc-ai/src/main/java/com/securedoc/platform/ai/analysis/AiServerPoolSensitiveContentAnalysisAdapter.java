@@ -33,10 +33,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * HA/load-balancing wrapper for a homogeneous pool of Ollama inference nodes.
+ * HA/load-balancing wrapper for a homogeneous pool of AI servers that speak the OpenAI-compatible chat format
+ * (task 0139: one connector, {@link OpenAiCompatibleSensitiveContentAnalysisAdapter}, per node).
  *
  * <p>Every node in a pool is required to expose the exact configured model. The pool never
- * substitutes a different model. Nodes are health/model probed via {@code /api/tags}, bounded by
+ * substitutes a different model. Nodes are health/model probed via {@code /v1/models}, bounded by
  * per-node concurrency, and temporarily removed from rotation after retryable provider failures.
  * When all healthy nodes are saturated, callers wait only for the configured bounded queue window.
  *
@@ -44,13 +45,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * current on-prem deployment simple while preserving a clean boundary for future SaaS/shared or
  * dedicated inference pools.
  */
-public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
+public final class AiServerPoolSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 
-    private static final Logger log = LoggerFactory.getLogger(OllamaInferencePoolSensitiveContentAnalysisAdapter.class);
+    private static final Logger log = LoggerFactory.getLogger(AiServerPoolSensitiveContentAnalysisAdapter.class);
     private static final int MAX_POOL_NODES = 32;
 
     private final List<NodeState> nodes;
     private final String model;
+    private final String apiKey;
     private final Duration healthProbeTimeout;
     private final Duration healthCheckInterval;
     private final Duration circuitOpenDuration;
@@ -60,17 +62,15 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
     private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
     private final AtomicInteger roundRobinCursor = new AtomicInteger();
 
-    public OllamaInferencePoolSensitiveContentAnalysisAdapter(
+    public AiServerPoolSensitiveContentAnalysisAdapter(
             List<NodeDefinition> nodeDefinitions,
             String model,
             Duration requestTimeout,
             int providerParallelism,
             int pageMaxAttempts,
             Duration pageRetryBackoff,
-            String keepAlive,
+            String apiKey,
             boolean structuredOutput,
-            boolean thinkingEnabled,
-            int contextWindowTokens,
             int maxOutputTokens,
             int pageBatchSize,
             int pageBatchMaxCharacters,
@@ -81,15 +81,16 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
             int maxNodeAttempts) {
         Objects.requireNonNull(nodeDefinitions, "nodeDefinitions must not be null");
         if (nodeDefinitions.isEmpty() || nodeDefinitions.size() > MAX_POOL_NODES) {
-            throw new IllegalArgumentException("Ollama inference pool must contain between 1 and " + MAX_POOL_NODES + " nodes");
+            throw new IllegalArgumentException("AI server pool must contain between 1 and " + MAX_POOL_NODES + " nodes");
         }
         if (model == null || model.isBlank()) {
-            throw new IllegalArgumentException("Ollama inference pool model must not be blank");
+            throw new IllegalArgumentException("AI server pool model must not be blank");
         }
         if (maxNodeAttempts < 1 || maxNodeAttempts > MAX_POOL_NODES) {
-            throw new IllegalArgumentException("Ollama inference pool maxNodeAttempts must be between 1 and " + MAX_POOL_NODES);
+            throw new IllegalArgumentException("AI server pool maxNodeAttempts must be between 1 and " + MAX_POOL_NODES);
         }
         this.model = model.trim();
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.healthProbeTimeout = positiveDuration(healthProbeTimeout, Duration.ofSeconds(2));
         this.healthCheckInterval = nonNegativeDuration(healthCheckInterval, Duration.ofSeconds(5));
         this.circuitOpenDuration = nonNegativeDuration(circuitOpenDuration, Duration.ofSeconds(10));
@@ -101,22 +102,21 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
         Set<String> urls = new HashSet<>();
         List<NodeState> built = new ArrayList<>(nodeDefinitions.size());
         for (NodeDefinition definition : nodeDefinitions) {
-            Objects.requireNonNull(definition, "Ollama inference node definition must not be null");
+            Objects.requireNonNull(definition, "AI server node definition must not be null");
             String id = normalizeNodeId(definition.id());
             String baseUrl = normalizeBaseUrl(definition.baseUrl());
             if (!ids.add(id)) {
-                throw new IllegalArgumentException("Duplicate Ollama inference node id: " + id);
+                throw new IllegalArgumentException("Duplicate AI server node id: " + id);
             }
             if (!urls.add(baseUrl)) {
-                throw new IllegalArgumentException("Duplicate Ollama inference node URL configured for node: " + id);
+                throw new IllegalArgumentException("Duplicate AI server node URL configured for node: " + id);
             }
             if (definition.maxConcurrent() < 1 || definition.maxConcurrent() > 64) {
-                throw new IllegalArgumentException("Ollama inference node maxConcurrent must be between 1 and 64 for node " + id);
+                throw new IllegalArgumentException("AI server node maxConcurrent must be between 1 and 64 for node " + id);
             }
-            SensitiveContentAnalysisPort delegate = new OllamaSensitiveContentAnalysisAdapter(
-                    baseUrl, this.model, requestTimeout, providerParallelism, pageMaxAttempts, pageRetryBackoff,
-                    keepAlive, structuredOutput, thinkingEnabled, contextWindowTokens, maxOutputTokens,
-                    pageBatchSize, pageBatchMaxCharacters);
+            SensitiveContentAnalysisPort delegate = new OpenAiCompatibleSensitiveContentAnalysisAdapter(
+                    baseUrl, this.model, apiKey, requestTimeout, providerParallelism, pageMaxAttempts, pageRetryBackoff,
+                    structuredOutput, maxOutputTokens, pageBatchSize, pageBatchMaxCharacters);
             built.add(new NodeState(id, baseUrl, definition.maxConcurrent(), delegate));
         }
         this.nodes = List.copyOf(built);
@@ -147,7 +147,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
             if (lease == null) {
                 lastPoolUnavailableReason = acquired.reason();
                 StructuredLogContext.warn(log, "AI_INFERENCE_POOL_UNAVAILABLE", Map.of(
-                        "provider", "ollama",
+                        "provider", "ai",
                         "model", model,
                         "attempt", Math.max(1, attempts + 1),
                         "maxAttempts", maxNodeAttempts,
@@ -163,7 +163,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
             attempts++;
 
             StructuredLogContext.info(log, "AI_INFERENCE_NODE_SELECTED", Map.of(
-                    "provider", "ollama",
+                    "provider", "ai",
                     "model", model,
                     "inferenceNodeId", node.id,
                     "attempt", attempts,
@@ -176,7 +176,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
                 AnalysisOutput output = node.delegate.analyze(request);
                 node.markSuccess();
                 StructuredLogContext.info(log, "AI_INFERENCE_NODE_SUCCEEDED", Map.of(
-                        "provider", "ollama",
+                        "provider", "ai",
                         "model", model,
                         "inferenceNodeId", node.id,
                         "attempt", attempts,
@@ -193,7 +193,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
                 lastRetryableFailure = failure;
                 node.markRetryableFailure(circuitOpenDuration);
                 StructuredLogContext.warn(log, "AI_INFERENCE_NODE_FAILED_OVER", Map.of(
-                        "provider", "ollama",
+                        "provider", "ai",
                         "model", model,
                         "inferenceNodeId", node.id,
                         "attempt", attempts,
@@ -216,7 +216,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
                 ? "NODE_ATTEMPTS_EXHAUSTED"
                 : lastPoolUnavailableReason.name();
         StructuredLogContext.warn(log, "AI_INFERENCE_POOL_EXHAUSTED", Map.of(
-                "provider", "ollama",
+                "provider", "ai",
                 "model", model,
                 "attempt", Math.max(1, attempts),
                 "maxAttempts", maxNodeAttempts,
@@ -328,11 +328,12 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
     private void probe(NodeState node) {
         long startedNanos = System.nanoTime();
         try {
-            URI endpoint = URI.create(node.baseUrl + "/api/tags");
-            HttpRequest request = HttpRequest.newBuilder(endpoint)
+            URI endpoint = URI.create(OpenAiCompatibleSensitiveContentAnalysisAdapter.serverRoot(node.baseUrl) + "/v1/models");
+            HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
                     .timeout(healthProbeTimeout)
-                    .GET()
-                    .build();
+                    .GET();
+            if (!apiKey.isBlank()) builder.header("Authorization", "Bearer " + apiKey);
+            HttpRequest request = builder.build();
             HttpResponse<String> response = healthClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 node.markProbeFailure(circuitOpenDuration);
@@ -341,10 +342,8 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
             }
             JsonNode root = objectMapper.readTree(response.body());
             boolean modelPresent = false;
-            for (JsonNode candidate : root.path("models")) {
-                String name = candidate.path("name").asString("");
-                String providerModel = candidate.path("model").asString("");
-                if (model.equals(name) || model.equals(providerModel)) {
+            for (JsonNode candidate : root.path("data")) {
+                if (model.equals(candidate.path("id").asString(""))) {
                     modelPresent = true;
                     break;
                 }
@@ -352,7 +351,7 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
             node.markProbe(modelPresent ? NodeHealth.HEALTHY : NodeHealth.MODEL_MISMATCH);
             if (!modelPresent) {
                 StructuredLogContext.warn(log, "AI_INFERENCE_NODE_MODEL_MISMATCH", Map.of(
-                        "provider", "ollama",
+                        "provider", "ai",
                         "model", model,
                         "inferenceNodeId", node.id,
                         "durationMs", elapsedMillis(startedNanos)),
@@ -374,12 +373,12 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
     }
 
     private void logProbeFailure(NodeState node, String reasonCode, String detailCode, long startedNanos) {
-        log.warn("AI_INFERENCE_NODE_PROBE_FAILED provider=ollama model={} inferenceNodeId={} reasonCode={} detail={} durationMs={} circuitOpenMs={}",
+        log.warn("AI_INFERENCE_NODE_PROBE_FAILED provider=ai model={} inferenceNodeId={} reasonCode={} detail={} durationMs={} circuitOpenMs={}",
                 model, node.id, reasonCode, detailCode, elapsedMillis(startedNanos), circuitOpenDuration.toMillis());
     }
 
     private boolean isNodeFailoverEligible(TechnicalDependencyException failure) {
-        // The single-node Ollama adapter intentionally marks exhausted page-level retries
+        // The single-node connector intentionally marks exhausted page-level retries
         // non-retryable so an outer document decorator will not replay successful pages. A pool
         // is the one safe layer allowed to move these infrastructure failures to a different node.
         return failure.failureCode() == TechnicalFailureCode.AI_UNAVAILABLE
@@ -426,19 +425,19 @@ public final class OllamaInferencePoolSensitiveContentAnalysisAdapter implements
 
     private String normalizeNodeId(String id) {
         if (id == null || !id.trim().matches("[A-Za-z0-9._-]{1,64}")) {
-            throw new IllegalArgumentException("Ollama inference node id must match [A-Za-z0-9._-]{1,64}");
+            throw new IllegalArgumentException("AI server node id must match [A-Za-z0-9._-]{1,64}");
         }
         return id.trim();
     }
 
     private String normalizeBaseUrl(String baseUrl) {
         if (baseUrl == null || baseUrl.isBlank()) {
-            throw new IllegalArgumentException("Ollama inference node baseUrl must not be blank");
+            throw new IllegalArgumentException("AI server node baseUrl must not be blank");
         }
         String normalized = baseUrl.trim().replaceAll("/+$", "");
         URI uri = URI.create(normalized);
         if (uri.getScheme() == null || uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
-            throw new IllegalArgumentException("Ollama inference node baseUrl must be an absolute http/https URL");
+            throw new IllegalArgumentException("AI server node baseUrl must be an absolute http/https URL");
         }
         return normalized;
     }

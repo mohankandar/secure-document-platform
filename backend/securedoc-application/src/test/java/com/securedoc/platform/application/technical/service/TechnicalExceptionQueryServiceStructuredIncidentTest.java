@@ -40,7 +40,7 @@ class TechnicalExceptionQueryServiceStructuredIncidentTest {
         ProcessingIncident incident = ProcessingIncident.open(tenantId, pkg.id(), document.id(),
                 ProcessingStage.AI_ANALYSIS, "AI", "DEPENDENCY_RESPONSE_ERROR", "AI_INVALID_RESPONSE",
                 false, 2, correlationId, "Document processing failed",
-                Map.of("aiProvider", "ollama", "aiModel", "qwen3.5:4b"), Map.of("scope", "DOCUMENT"), observed);
+                Map.of("aiProvider", "ai", "aiModel", "text-model"), Map.of("scope", "DOCUMENT"), observed);
         ProcessingIncidentEvent failureEvent = ProcessingIncidentEvent.create(incident.id(), tenantId,
                 ProcessingIncidentEventType.FAILURE_RECORDED, 2, "DOCUMENT", "AI_INVALID_RESPONSE", false,
                 correlationId, Map.of("stage", "AI_ANALYSIS"), observed);
@@ -55,7 +55,7 @@ class TechnicalExceptionQueryServiceStructuredIncidentTest {
         assertEquals("OPEN", detail.incidentStatus());
         assertEquals("AI_ANALYSIS", detail.failedStage());
         assertEquals("AI_INVALID_RESPONSE", detail.failureCode());
-        assertEquals("qwen3.5:4b", detail.processingFingerprint().get("aiModel"));
+        assertEquals("text-model", detail.processingFingerprint().get("aiModel"));
         assertEquals(1, detail.incidentEvents().size());
         assertEquals("FAILURE_RECORDED", detail.incidentEvents().get(0).eventType());
         assertFalse(detail.retryable(), "no retained original is available in this fixture");

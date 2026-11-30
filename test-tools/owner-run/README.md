@@ -4,7 +4,7 @@ One command runs the whole test set through LexaVault from a clean start and wri
 
 ## Run a round
 
-1. Docker Desktop and Ollama are running. The backend is built (`.\Build-LexaVault-All.ps1`, or `C:\dev\lexavault\Update-And-Start.ps1`).
+1. Docker Desktop and your local AI server are running, and the two models are named (see "The AI server" below). The backend is built (`.\Build-LexaVault-All.ps1`, or `C:\dev\lexavault\Update-And-Start.ps1`).
 2. From the repository root:
 
 ```
@@ -17,13 +17,23 @@ It takes about **15 minutes** on this laptop (both scorecards; the three long fi
 
 What it does:
 
-- starts a **throwaway** database (container `lexavault-0106-pg`, port 55406) and LexaVault LOCAL against it, with the real models (text `qwen3.5:9b`, vision `qwen3-vl:8b-instruct`);
+- starts a **throwaway** database (container `lexavault-0106-pg`, port 55406) and LexaVault LOCAL against it, with the real models named in your AI settings (below);
 - drops the test set from `C:\dev\lexavault\test-pdfs` into the watched folder: the 8 folders of `watched-drops-run2` (the 13 files and `long\*.pdf`), each with **new contract numbers**;
 - waits until every case is finished or waits for a person, then **scores before anyone touches it** (scorecard 1, `before-review`);
 - then, with no person, **accepts every proposal as it stands**: each value finding with a place is redacted as proposed, each page to check is marked checked with nothing added, and the case is approved. A finding without a place can't be redacted without a mark (task 0100), so its case stays held. Then it scores the delivered files again (scorecard 2, `as-proposed`). This shows what LexaVault's own proposals would deliver, so rounds can be compared without a person. `--no-accept` skips it;
 - stops the app and removes the throwaway database.
 
 It never touches your containers (`securedoc-postgres`, `sdv-postgres`, `sdv-vault`, `lexa-keycloak`, `lexa-keycloak-db`), your normal database or your folders.
+
+## The AI server (task 0139)
+
+The product names no AI model, and neither does this runner. It takes the AI link and the two models from, in this order:
+
+1. `--ai-link <url>`, `--text-model <name>`, `--vision-model <name>`;
+2. the app's variables `SECUREDOC_AI_BASE_URL`, `SECUREDOC_AI_MODEL`, `SECUREDOC_AI_VISION_MODEL` (and `SECUREDOC_AI_VISION_BASE_URL`, `SECUREDOC_AI_API_KEY`);
+3. `lexavault-ai.properties` at the repository root (not committed), the same file `Start-LexaVault-Local.ps1` reads: `securedoc.ai.base-url`, `securedoc.ai.model`, `securedoc.ai.vision.model`.
+
+A link given nowhere is `http://localhost:11434`, as for `Start-LexaVault-Local.ps1`. A model given nowhere stops the round with a message saying where to name it. Before the round starts, the AI server must list both models (`GET /v1/models`). The app and the vision scoring speak the OpenAI-compatible chat format (`/v1/chat/completions`); how long a model stays loaded and its context length are the AI server's own settings. The scorecard's first line names the two models and the AI link (it named the Ollama version before task 0139). A round kept with `--review` is scored by `--after` with the models it ran with.
 
 ## The case-field check (task 0107)
 

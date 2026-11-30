@@ -8,12 +8,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Shared parsing/validation for deployment-managed Ollama inference-pool endpoints. */
-public final class OllamaInferencePoolConfiguration {
+/** Shared parsing/validation for deployment-managed AI server pool endpoints. */
+public final class AiServerPoolConfiguration {
 
     private static final int MAX_NODES = 32;
 
-    private OllamaInferencePoolConfiguration() {
+    private AiServerPoolConfiguration() {
     }
 
     /**
@@ -23,7 +23,7 @@ public final class OllamaInferencePoolConfiguration {
     public static List<NodeTarget> parse(String configuredNodeUrls) {
         if (configuredNodeUrls == null || configuredNodeUrls.isBlank()) {
             throw new IllegalArgumentException(
-                    "securedoc.ai.pool-node-urls must define at least one Ollama endpoint when pool-enabled=true");
+                    "securedoc.ai.pool-node-urls must define at least one AI server when pool-enabled=true");
         }
 
         List<NodeTarget> nodes = new ArrayList<>();

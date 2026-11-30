@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0139 (owner Q1, Q18: the product names no model). Changelog 023 seeded a model's name into the retired
+        Document intelligence table (task 0117 retired it; 096 has its remarks). 023 is never edited: this clears the
+        stored name instead. The column is NOT NULL, so "cleared" is "none", as the table's other unused versions are.
+        No new table or column. Included after 097 in the master changelog, not at its end, so the roll-back tests that
+        count change sets from the end need no new count.
+    -->
+    <changeSet id="098-01-no-model-name" author="lexavault">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="document_intelligence_bundles"/>
+        </preConditions>
+        <sql>
+            UPDATE document_intelligence_bundles SET model_version = 'none' WHERE model_version &lt;&gt; 'none'
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

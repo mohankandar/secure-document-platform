@@ -94,7 +94,7 @@ class EntitySeparationAppPostgresTest {
                 .profiles("local").run("--spring.datasource.url=" + db.url, "--spring.datasource.username=" + db.user,
                         "--spring.datasource.password=" + db.password, "--server.port=0", "--securedoc.ai.provider=heuristic",
                         "--securedoc.watched-folder.enabled=false", "--securedoc.watched-folder.scheduling-enabled=false",
-                        "--securedoc.ai.ollama-preload-enabled=false",
+                        "--securedoc.ai.warmup-enabled=false",
                         "--platform.erase-log.location=" + work.resolve("erase-log"),
                         "--securedoc.delivery.local.output-path=" + Files.createDirectories(work.resolve("export")),
                         "--securedoc.storage.local.root-path=" + Files.createDirectories(work.resolve("storage")));

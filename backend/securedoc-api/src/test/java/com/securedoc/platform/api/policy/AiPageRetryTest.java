@@ -1,6 +1,6 @@
 package com.securedoc.platform.api.policy;
 
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.PageContent;
@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class OllamaPageRetryTest {
+/** Page retries, batch splitting and the document-context prompts of the one connector (task 0139). */
+class AiPageRetryTest {
 
     private HttpServer server;
     private ExecutorService serverExecutor;
@@ -55,7 +56,7 @@ class OllamaPageRetryTest {
             sendSuccess(exchange);
         });
 
-        OllamaSensitiveContentAnalysisAdapter adapter = adapter(2, 2);
+        OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = adapter(2, 2);
         adapter.analyze(List.of(
                 new PageContent(1, "PAGE_ONE"),
                 new PageContent(2, "PAGE_TWO")));
@@ -145,7 +146,7 @@ class OllamaPageRetryTest {
             send(exchange, 200, envelope("{\"findings\":[]}"));
         });
 
-        OllamaSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
+        OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
         adapter.analyze(List.of(
                 new PageContent(1, "PAGE_ONE"),
                 new PageContent(2, "PAGE_TWO")));
@@ -172,7 +173,7 @@ class OllamaPageRetryTest {
             send(exchange, 200, envelope("{\"findings\":[]}"));
         });
 
-        OllamaSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
+        OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
         adapter.analyze(List.of(
                 new PageContent(1, "PAGE_ONE"),
                 new PageContent(2, "PAGE_TWO")));
@@ -190,7 +191,7 @@ class OllamaPageRetryTest {
             send(exchange, 200, envelope("not-json"));
         });
 
-        OllamaSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
+        OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = batchedAdapter(1, 2);
         ResilientSensitiveContentAnalysisPort resilient = new ResilientSensitiveContentAnalysisPort(
                 adapter, null, new SelectiveRetryExecutor(2, Duration.ZERO));
 
@@ -212,7 +213,7 @@ class OllamaPageRetryTest {
             send(exchange, 503, "{}");
         });
 
-        OllamaSensitiveContentAnalysisAdapter adapter = adapter(1, 2);
+        OpenAiCompatibleSensitiveContentAnalysisAdapter adapter = adapter(1, 2);
         ResilientSensitiveContentAnalysisPort resilient = new ResilientSensitiveContentAnalysisPort(
                 adapter, null, new SelectiveRetryExecutor(2, Duration.ZERO));
 
@@ -226,48 +227,71 @@ class OllamaPageRetryTest {
         assertFalse(failure.retryable(), "outer retry must not restart the whole document");
     }
 
-    private OllamaSensitiveContentAnalysisAdapter adapter(int parallelism, int pageMaxAttempts) {
-        return new OllamaSensitiveContentAnalysisAdapter(
+    /** Task 0139: an answer cut short by the output limit (finish_reason "length") is an unusable answer, retried. */
+    @Test
+    void anAnswerCutShortIsUnusableAndRetried() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        startServer(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            requests.incrementAndGet();
+            send(exchange, 200, envelope("{\"findings\":[]}", "length"));
+        });
+
+        TechnicalDependencyException failure = assertThrows(TechnicalDependencyException.class,
+                () -> adapter(1, 2).analyze(List.of(new PageContent(1, "PAGE_ONE"))));
+
+        assertEquals(2, requests.get(), "the page is asked once more");
+        assertEquals(TechnicalFailureCode.AI_INVALID_RESPONSE, failure.failureCode());
+        assertEquals(2, failure.attempts());
+        assertFalse(failure.retryable());
+    }
+
+    private OpenAiCompatibleSensitiveContentAnalysisAdapter adapter(int parallelism, int pageMaxAttempts) {
+        return new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
+                "",
                 Duration.ofSeconds(5),
                 parallelism,
                 pageMaxAttempts,
                 Duration.ZERO);
     }
 
-    private OllamaSensitiveContentAnalysisAdapter batchedAdapter(int parallelism, int pageMaxAttempts) {
-        return new OllamaSensitiveContentAnalysisAdapter(
+    private OpenAiCompatibleSensitiveContentAnalysisAdapter batchedAdapter(int parallelism, int pageMaxAttempts) {
+        return new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
+                "",
                 Duration.ofSeconds(5),
                 parallelism,
                 pageMaxAttempts,
                 Duration.ZERO,
-                "30m",
                 true,
-                false,
-                8192,
                 2048,
                 2,
                 14_000);
     }
 
     private String envelope(String content) {
+        return envelope(content, "stop");
+    }
+
+    private String envelope(String content, String finishReason) {
         String escaped = content.replace("\\", "\\\\").replace("\"", "\\\"");
-        return "{\"message\":{\"content\":\"" + escaped + "\"},\"done_reason\":\"stop\"}";
+        return "{\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped
+                + "\"},\"finish_reason\":\"" + finishReason + "\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}";
     }
 
     private void startServer(ExchangeHandler handler) throws IOException {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         serverExecutor = Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
-        server.createContext("/api/chat", exchange -> handler.handle(exchange));
+        server.createContext("/v1/chat/completions", exchange -> handler.handle(exchange));
         server.start();
     }
 
     private void sendSuccess(HttpExchange exchange) throws IOException {
-        send(exchange, 200, "{\"message\":{\"content\":\"{\\\"findings\\\":[]}\"}}");
+        send(exchange, 200, envelope("{\"findings\":[]}"));
     }
 
     private void send(HttpExchange exchange, int status, String response) throws IOException {
