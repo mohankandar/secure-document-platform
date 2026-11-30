@@ -148,3 +148,22 @@ export function fitWidth(actualWidth: number): string | null {
   if (!Number.isFinite(actualWidth) || actualWidth <= 0) return null;
   return `min(100%, ${Math.round((actualWidth * FIT_MAX_PERCENT) / 100)}px)`;
 }
+
+/**
+ * Task 0148 (defect D17): the case field checks Review mentions. Opened for one case (`caseFilter`): that case's own check
+ * only, never another case's; whole queue: every waiting check, as the queue overview.
+ */
+export type HeldCheckNotice = { kind: 'own' } | { kind: 'list'; ids: string[] } | null;
+
+export function heldCheckNotice(held: readonly string[], caseFilter: string | null): HeldCheckNotice {
+  if (caseFilter) return held.includes(caseFilter) ? { kind: 'own' } : null;
+  return held.length > 0 ? { kind: 'list', ids: [...held] } : null;
+}
+
+/** Task 0148: the held checks Review counts and offers next to the shown check: only the case's own with a case filter. */
+export function heldChecksInView(held: readonly string[], caseFilter: string | null): string[] {
+  return caseFilter ? held.filter((id) => id === caseFilter) : [...held];
+}
+
+/** Task 0148: the line under a finding when the case shown also has a case field check. */
+export const OWN_FIELD_CHECK_LINE = 'This case also has a case field check, after its findings.';

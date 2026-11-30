@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkUnplacedNote, bulkConfirmTitle, bulkPlan, bulkResultText, bulkWaitingText, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT } from './reviewRules.ts';
+import { alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkUnplacedNote, bulkConfirmTitle, bulkPlan, bulkResultText, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, OWN_FIELD_CHECK_LINE } from './reviewRules.ts';
 import { whyAsked } from './words.ts';
 
 const item = (findingId: string, packageId: string, entityType: string, hasBoundingBox = true) =>
@@ -130,4 +130,18 @@ test('task 0100 (R8): a finding without a place is never skipped: the note says 
   assert.equal(bulkUnplacedNote(1), '1 of them has no place on the page. The case is not delivered until someone marks its place or keeps it visible.');
   assert.equal(bulkUnplacedNote(2), '2 of them have no place on the page. The case is not delivered until someone marks their place or keeps them visible.');
   assert.equal(bulkUnplacedNote(0), null);
+});
+
+test('task 0148 (D17): opened for one case, Review names only that case\'s own field check', () => {
+  assert.equal(heldCheckNotice(['other-case'], 'this-case'), null, 'never another case');
+  assert.deepEqual(heldCheckNotice(['other-case', 'this-case'], 'this-case'), { kind: 'own' });
+  assert.equal(OWN_FIELD_CHECK_LINE, 'This case also has a case field check, after its findings.');
+  assert.deepEqual(heldChecksInView(['a', 'this-case', 'b'], 'this-case'), ['this-case'], 'counted: its own only');
+  assert.deepEqual(heldChecksInView(['a', 'b'], 'this-case'), []);
+});
+
+test('task 0148: the whole queue keeps the list of waiting checks', () => {
+  assert.deepEqual(heldCheckNotice(['a', 'b'], null), { kind: 'list', ids: ['a', 'b'] });
+  assert.equal(heldCheckNotice([], null), null);
+  assert.deepEqual(heldChecksInView(['a', 'b'], null), ['a', 'b']);
 });

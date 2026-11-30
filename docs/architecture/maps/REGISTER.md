@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 2 | 0 | 3 | 1 | 3 | 9 | 22 |
 | medium | 48 | 2 | 0 | 0 | 0 | 3 | 20 | 73 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 6 | 144 |
-| **total** | 163 | 11 | 10 | 3 | 2 | 15 | 36 | **240** |
+| low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
+| **total** | 163 | 11 | 10 | 3 | 2 | 15 | 37 | **241** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -216,7 +216,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
 | [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:385-388` |
-| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:359` |
+| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:198-212` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
@@ -265,6 +265,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-238](#lv-238) | The case's contract number in an ID copy's title was taken for a bank account (70%) (D15) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71` |
 | [LV-239](#lv-239) | Bank account and routing numbers were found on pages with no bank context (ID copies) (D16) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D16), task 0147, round 5 bank items on ID copies | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:15-37` |
 | [LV-240](#lv-240) | The phone on the autopay form was partly boxed as a bank account ("Account Owner" above it counted as an account label) (D18) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D18), task 0147 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59` |
+| [LV-241](#lv-241) | Review opened for one case showed other cases' waiting case field checks (D17) | low | FIXED (0148) | 13a frontend-cases / 05 review | owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148 | `frontend/securedoc-ui/src/studio/reviewRules.ts:158-166` |
 
 ## Entries
 
@@ -675,7 +676,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 08 casefields-admin.
 - Sources: 08 S2.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JdbcCaseFieldCheckStore.java:76-86`, `frontend/securedoc-ui/src/studio/Review.tsx:244-246`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:121-123`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JdbcCaseFieldCheckStore.java:76-86`, `frontend/securedoc-ui/src/studio/Review.tsx:244-248`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:121-123`.
 - Nothing else updates `case_field_checks`; Review shows the first held id and the decision is then refused. Not tested.
 
 ### LV-044
@@ -2009,7 +2010,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:359`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
+- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:362`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
 
 ### LV-193
 
@@ -2452,6 +2453,16 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Cause: the rule reader's account label matched "Account" in "Account Owner" on the line above, so "(876) 555-0123" was an account in a header row (0.85); the account rule's phone test knew only the 555-555-5555 shape, not a bracketed area code or "555-0123".
 - Evidence (the fix): `ACCOUNT_LABEL` no longer matches "Account Owner/Holder/Name/Type/Information/Info" or "Name on Account" (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59`). `BankContext.phoneLike` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:39-58`): a phone label (phone, telephone, tel, fax, mobile, cell) or a bracketed area code right before the value on its line, or a phone shape with separators; such a value is never an account or routing number, in the rule reader (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:178-181`) and for the AI's findings (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`). Phones stay unredacted (V2).
 - Tests: `Task0147FalseAlarmsRulesTest.thePhoneOnTheAutopayFormIsNoBankNumberAndTheBankPairStillIs` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:78`, real text of the v4 form; the labelled routing and account pair is still found), `Task0147FalseAlarmsDetectionTest.thePhoneIsNoBankNumberAndTheBankPairStillIs` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:151`).
+
+### LV-241
+
+**Review opened for one case showed other cases' waiting case field checks (D17)**
+
+- Severity: low. Status: FIXED (0148). Area: 13a frontend-cases / 05 review.
+- Sources: owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148: Review of case 610019058872 showed "Case field checks waiting" for 610050223890. A place task 0132 (D1) did not cover.
+- Cause: Review loads every held check of the entity and listed all of them whenever a finding was selected, also with `?case=`; in that mode the heading also counted them and the check panel listed them as "Also waiting".
+- Evidence (the fix): `heldChecksInView` and `heldCheckNotice` (`frontend/securedoc-ui/src/studio/reviewRules.ts:158-166`), used at `frontend/securedoc-ui/src/studio/Review.tsx:245-246,293-298`. Opened for one case: only its own check ("This case also has a case field check, after its findings.") or nothing; the whole queue keeps the list.
+- Tests: `frontend/securedoc-ui/e2e-a11y/screens0148.spec.ts` (fails on the old code: another case's check named), `frontend/securedoc-ui/src/studio/reviewRules.test.ts`.
 
 ## Source items with no entry of their own
 

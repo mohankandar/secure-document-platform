@@ -8,7 +8,7 @@ import { CAP, caseTitle, errorMessage, useFieldCheck, useHeldFieldChecks, usePac
 import FieldCheck from './FieldCheck';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, pageCheckLabel, pageCheckWhy, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
-import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, isAlreadyDecided, maskFoundText, nextZoom, fitWidth } from './reviewRules';
+import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, OWN_FIELD_CHECK_LINE } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
 import { ConfirmDialog } from './admin/shared';
@@ -241,7 +241,9 @@ export default function Review({ caps }: { caps: string[] }) {
   }, [items]);
 
   const remaining = items.length;
-  const held = heldChecks ?? [];
+  // Task 0148 (D17): with ?case= only that case's own check counts; never another case's.
+  const held = heldChecksInView(heldChecks ?? [], caseFilter);
+  const notice = heldCheckNotice(held, caseFilter);
   const checkCase = caseFilter && held.includes(caseFilter) && items.length === 0 ? caseFilter
     : !selected && !caseFilter && held.length > 0 ? held[0] : null;
   const progress = decided + remaining === 0 ? 0 : decided / (decided + remaining);
@@ -288,8 +290,9 @@ export default function Review({ caps }: { caps: string[] }) {
           others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()}
           canEditFields={caps.includes(CAP.identifiers)} />
       )}
-      {selected && held.length > 0 && (
-        <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {held.map((id, n) => (
+      {selected && notice?.kind === 'own' && <Notice tone="mark">{OWN_FIELD_CHECK_LINE}</Notice>}
+      {selected && notice?.kind === 'list' && (
+        <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {notice.ids.map((id, n) => (
           <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{queueTitles.get(id) ?? 'a case'}</Link></span>
         ))}</Notice>
       )}

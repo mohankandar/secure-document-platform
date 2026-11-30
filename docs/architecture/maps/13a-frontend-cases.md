@@ -54,7 +54,7 @@ The screen only hides buttons the server would refuse; the server checks every r
 10. Deliveries (approver, after an export) → `GET /packages/<id>/derived-deliveries` every 8 s; Send now/Send again → `POST /packages/<id>/derived-deliveries/<id>/send` (`CaseDrawer.tsx:502-566`).
 11. Keeping and deleting (`CaseDrawer.tsx:629-669`), Case details with Technical details (`:174-193`).
 12. Esc closes (`Desk.tsx:247`); X button `CaseDrawer.tsx:91`.
-**D1 path (task 0132):** a case held only by its case-field check is PENDING_REVIEW/IN_REVIEW on the server (`backend/securedoc-application/.../casefields/check/CaseFieldCheckDecisions.java:121,285`). For a reviewer the panel reads the held list (`useHeldFieldChecks`, `CaseDrawer.tsx:70-72`) and, when this case is on it, the check itself (`useFieldCheck`, `:73`). The heading names the fields concerned ("Contract number doesn't match the documents"; `fieldCheckWaitingHeading`, `fieldCheckRules.ts:69-75`; `CaseDrawer.tsx:238-240`), and with no open findings the panel adds the primary button "Open the case field check" → `/review?case=<id>` (`CaseDrawer.tsx:75-77`), where Review shows the check (`Review.tsx:245`). With findings open too, the findings come first and the body adds "Then the case field check: …" (`CaseDrawer.tsx:243-245`). Was Suspect S1.
+**D1 path (task 0132):** a case held only by its case-field check is PENDING_REVIEW/IN_REVIEW on the server (`backend/securedoc-application/.../casefields/check/CaseFieldCheckDecisions.java:121,285`). For a reviewer the panel reads the held list (`useHeldFieldChecks`, `CaseDrawer.tsx:70-72`) and, when this case is on it, the check itself (`useFieldCheck`, `:73`). The heading names the fields concerned ("Contract number doesn't match the documents"; `fieldCheckWaitingHeading`, `fieldCheckRules.ts:69-75`; `CaseDrawer.tsx:238-240`), and with no open findings the panel adds the primary button "Open the case field check" → `/review?case=<id>` (`CaseDrawer.tsx:75-77`), where Review shows the check (`Review.tsx:247`). With findings open too, the findings come first and the body adds "Then the case field check: …" (`CaseDrawer.tsx:243-245`). Was Suspect S1.
 
 ### F4. New case by upload
 1. `Intake.tsx:37` `GET /intake/identifier-definitions` (`data.ts:239-243`); `:46` `GET /intake/case-instructions`.
@@ -75,12 +75,12 @@ The screen only hides buttons the server would refuse; the server checks every r
 ### F6. Review (findings, page checks, case field check)
 1. `Review.tsx:41` queue `GET /review-items?limit=500` every 5 s; `:42` packages for case titles; `:44` held field checks `GET /case-field-checks/held` every 10 s (`data.ts:365-369`).
 2. `?case=<id>` filters to one case (`Review.tsx:38,73-76`).
-3. Page image: `GET /review-items/<findingId>/page-preview` (blob, timeout) (`Review.tsx:457`, `client.ts:880-907`).
-4. Redact → `POST /review-items/<id>/confirm` with optional drawn box; Keep visible → `POST /review-items/<id>/dismiss`; a page to check → `POST /review-items/<id>/page-checked` with boxes (`Review.tsx:121-158`, `client.ts:909-935`). A finding with no place needs a drawn box first (`Review.tsx:127-130,248`).
+3. Page image: `GET /review-items/<findingId>/page-preview` (blob, timeout) (`Review.tsx:460`, `client.ts:880-907`).
+4. Redact → `POST /review-items/<id>/confirm` with optional drawn box; Keep visible → `POST /review-items/<id>/dismiss`; a page to check → `POST /review-items/<id>/page-checked` with boxes (`Review.tsx:121-158`, `client.ts:909-935`). A finding with no place needs a drawn box first (`Review.tsx:127-130,250`).
 5. Redact all like this: one `confirm` call per finding of the same type in the same case; unplaced ones skipped (`Review.tsx:164-195`, `reviewRules.ts:46-57`).
 6. 409 `REVIEW_ALREADY_DECIDED` → removed from the queue, fixed message, move to next (`Review.tsx:148-151,107-114`, `reviewRules.ts:119-123`).
 7. `processingResumed` in an answer → toast "fully reviewed and back in processing" (`Review.tsx:116-119,144`).
-8. Case field check: shown when the queue is empty (or the filtered case has no findings) and a case is held (`Review.tsx:245-246,286-290`); `FieldCheckArea` → `GET /packages/<id>/case-field-check` (`data.ts:372-377`) → `FieldCheck` (F6b). With findings showing, a notice links the held cases (`Review.tsx:291-295`).
+8. Case field check: shown when the queue is empty (or the filtered case has no findings) and a case is held (`Review.tsx:247-248,288-292`); `FieldCheckArea` → `GET /packages/<id>/case-field-check` (`data.ts:372-377`) → `FieldCheck` (F6b). With findings showing, the whole queue has a notice linking the held cases (`Review.tsx:294-298`). Task 0148 (D17): opened for one case (`?case=`) only that case's own check counts (`heldChecksInView` `reviewRules.ts:164-166`, used `Review.tsx:245-246`): a short line "This case also has a case field check, after its findings." (`Review.tsx:293`, `heldCheckNotice` `reviewRules.ts:158-161`) or nothing, never another case; the heading counts 1 and the panel lists no "Also waiting". Test: `e2e-a11y/screens0148.spec.ts`, `reviewRules.test.ts`.
 **F6b. FieldCheck** (`FieldCheck.tsx:20-127`): table of case fields (entered vs found, outcome pill); Save sends only changed, correctable, non-hidden values (`fieldCheckRules.ts:133-143`); a reason is required for Save and Keep (`FieldCheck.tsx:35-36`); `POST /packages/<id>/case-field-check/decision` (`client.ts:449`). Answer `MOVE_NEEDED` opens the "belongs to another open case" dialog and re-sends with `confirmMove: true` (`FieldCheck.tsx:43-46,121-122,129-140`). The redacted page beside it: `GET /packages/<id>/case-field-check/page?documentId=&page=` (`FieldCheck.tsx:147-148`, `client.ts:454-463`).
 
 ### F7. Bulk approval (Cases › Approval box)
@@ -134,8 +134,8 @@ The screen only hides buttons the server would refuse; the server checks every r
 - **Sensitivity and Priority on New case** — Standard / Normal by default; Normal is not sent. `Intake.tsx:43-44,63-67,212-245`. IN USE. Test: `sensitivity.spec.ts`, `proof0023.spec.ts`.
 - **Found text masking in the queue** — last 4 only from 8 characters; fixed-width mask. Owner 2026-11-18. `reviewRules.ts:22-30`. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`.
 - **Redact all like this** — same type, same case, one call each, unplaced skipped (case waits for them, Task 0100 R8). `reviewRules.ts:46-108`. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`, `tablet.spec.ts`.
-- **Page to check (UNREAD_PAGE)** — several boxes, a tick "I have reviewed this page" needed; Keep visible not offered. `Review.tsx:79-80,123-126,376-396`, `words.ts:160,224-232`. Task 0064/0074. IN USE. Test: `review.spec.ts` "task 0074", `keyboard0089.spec.ts`.
-- **Second check and final check banners** — `words.ts:267-349`, `Review.tsx:359-374`. Task 0083 (second check, off by default per owner), 0099, 0119. IN USE. Test: `words.test.ts` "task 0099", "task 0119"; `review.spec.ts` "task 0083".
+- **Page to check (UNREAD_PAGE)** — several boxes, a tick "I have reviewed this page" needed; Keep visible not offered. `Review.tsx:79-80,123-126,379-399`, `words.ts:160,224-232`. Task 0064/0074. IN USE. Test: `review.spec.ts` "task 0074", `keyboard0089.spec.ts`.
+- **Second check and final check banners** — `words.ts:267-349`, `Review.tsx:362-377`. Task 0083 (second check, off by default per owner), 0099, 0119. IN USE. Test: `words.test.ts` "task 0099", "task 0119"; `review.spec.ts` "task 0083".
 - **Why asked** — names the entity's auto-redaction threshold from the queue answer. `words.ts:362-376`. U004. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`.
 - **Zoom** — 50…300 %, Fit = viewer width up to 150 %. `reviewRules.ts:132-150`. U020. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts` "zoom".
 - **Page image handling** — object URL made/revoked in one effect; failed page says so with Try again. `pageImage.tsx`. Task 0101. IN USE. Test: `review.spec.ts` "0101 …".
@@ -187,7 +187,7 @@ Backend endpoints called from these screens (via `UI/api/client.ts` unless noted
 | GET `/operations/processing-pause` | 761 | `data.ts:334` | IN USE |
 | GET `/operations/dashboard?search=&limit=100` | `getOperationsDashboard` 298 | `data.ts:258` (sensitive search) | IN USE |
 | GET `/review-items?limit=500` | 881 | `data.ts:234` | IN USE |
-| GET `/review-items/{f}/page-preview` | 887 | `Review.tsx:457` | IN USE |
+| GET `/review-items/{f}/page-preview` | 887 | `Review.tsx:460` | IN USE |
 | POST `/review-items/{f}/confirm` / `/dismiss` / `/page-checked` | 916 / 932 / 928 | `Review.tsx:136-140,177` | IN USE |
 | GET `/case-field-checks/held` | 441 | `data.ts:365` | IN USE |
 | GET `/packages/{id}/case-field-check`; POST `…/decision`; GET `…/page` | 446 / 450 / 455 | `data.ts:372`, `FieldCheck.tsx:40,148` | IN USE |
@@ -206,7 +206,7 @@ No background jobs in this area; only SWR polling (intervals in the table rows a
 - **Waiting thresholds (amber/red minutes)** — entity Business Admin setting, delivered in `/me/case-view` `waiting`; read `Desk.tsx:143,491`. IN USE.
 - **Case instructions enabled** — entity switch (Admin, 13b); read `Intake.tsx:46-47`, `CaseInstructions.tsx:16`. IN USE.
 - **Bulk approval enabled/maximum** — server (`/bulk-approval/offer`); read `BulkApprove.tsx:19`. IN USE.
-- **Auto-redaction threshold** — from the queue answer `autoRedactThreshold`; read `Review.tsx:359`, `words.ts:366`. IN USE.
+- **Auto-redaction threshold** — from the queue answer `autoRedactThreshold`; read `Review.tsx:362`, `words.ts:366`. IN USE.
 - **`VITE_SCAN_BRIDGE_BASE_URL`** — build env; `scanBridgeClient.ts:100`. IN USE.
 - **Upload limits** — hard-coded copies of server limits `intakeRules.ts:16-19` ("change both together"). IN USE; risk of drift (no automatic check; search `git grep -n "MAX_UPLOAD_MB\|max-file-size" backend frontend` shows the YAML and this file only — unsure whether a test ties them).
 - **`DEFAULT_WAITING` 240/480** — fallback when an older server sends no `waiting` (`caseView.ts:29`). IN USE.

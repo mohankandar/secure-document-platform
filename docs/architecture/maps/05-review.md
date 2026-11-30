@@ -34,7 +34,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 8. DTO mapping `FocusedReviewController.java:149-213` flattens ids to strings; `toString()` never prints found text (lines 157-160, 180-185, 206-210).
 
 ### Flow B: show the page picture of an item
-1. Screen: `UI/studio/Review.tsx:457` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
+1. Screen: `UI/studio/Review.tsx:460` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
 2. `FocusedReviewController.java:78-95` (MANUAL_REVIEW) → `RPPS.execute` (`APP/review/service/ReviewPagePreviewService.java:70-160`).
 3. `RPPS:79-83` item must still be DETECTED, else REVIEW_ALREADY_DECIDED (Task 0023); `RPPS:89-93` case must be in review, else IllegalStateException (409 INVALID_STATE via `API/exception/GlobalExceptionHandler.java:313-319`).
 4. `RPPS:95-104` uses the stored ORIGINAL artifact; `RPPS:107-129` blacks out every CONFIRMED/REDACTED finding of that page; if one of them has no box, the preview is refused (fail closed, `RPPS:115-125`).
@@ -73,7 +73,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 5. A value still found on a finished page stops the document (our defect, LV-RED-002), it is not sent back to Review (`DocumentRedactionService.java:597-599`). A value on a page nobody looked at still goes to a person — so a **second stop is still possible** for pages nobody saw (see Suspects).
 
 ### Flow G: reject the case from Review (Task 0071)
-1. Screen: `UI/studio/Review.tsx:279`, `:600` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
+1. Screen: `UI/studio/Review.tsx:281`, `:603` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
 2. `API/controller/RejectCaseController.java:34-41` (MANUAL_REVIEW, `@Transactional`) → `APP/review/service/RejectCaseService.java:58-77`.
 3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:72`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
 
@@ -96,7 +96,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 - **Queue limit 1..100** — `FRS:95`. IN USE. The screen asks 500 (`UI/studio/data.ts:234`): OUT OF DATE between screen and backend; see Suspects. Test: `ReviewQueueAllCasesPostgresTest.theReturnedItemsStayCappedAt100WhileTheCountHasThemAll`.
 - **Case scope filter (`packageId` query param)** — `FocusedReviewController.java:65-70`, `FRS:104-106`. NOT CALLED by screens: the only caller `useReviewQueue` passes no packageId (`UI/studio/data.ts:234`; search `git grep -n listReviewItems frontend/securedoc-ui/src`). No test found.
 - **Urgent cases first** — Task 0073. `FRS:85-89`, `:132-142`. IN USE (wired `ApplicationServiceConfig.java:1135`). Test: `ReviewQueueAllCasesPostgresTest.urgentCasesComeFirstThenTheOldestCaseFirst` (Task 0135).
-- **Why a person is asked (held reason)** — `ReviewReason` LOW_CONFIDENCE / LOCATION_UNCERTAIN / POLICY_REVIEW (`APP/review/model/ReviewReason.java:4-8`), worked out at read time from the box and the CURRENT policy (`FRS:316-329`), plus `foundBy` paths (Task 0064, `FRS:337`) and `secondCheck` kinds (Task 0083/0099, `FRS:350-359`; final-check kinds prefixed `FINAL`). Shown by `UI/studio/Review.tsx:359-371`. IN USE. SUSPECT: the reason is a reconstruction, not the stored reason (see Suspects). The stored `person_reason` (Task 0105) is never shown. Test: `FocusedReviewControllerSerializationTest` (shape only).
+- **Why a person is asked (held reason)** — `ReviewReason` LOW_CONFIDENCE / LOCATION_UNCERTAIN / POLICY_REVIEW (`APP/review/model/ReviewReason.java:4-8`), worked out at read time from the box and the CURRENT policy (`FRS:316-329`), plus `foundBy` paths (Task 0064, `FRS:337`) and `secondCheck` kinds (Task 0083/0099, `FRS:350-359`; final-check kinds prefixed `FINAL`). Shown by `UI/studio/Review.tsx:362-374`. IN USE. SUSPECT: the reason is a reconstruction, not the stored reason (see Suspects). The stored `person_reason` (Task 0105) is never shown. Test: `FocusedReviewControllerSerializationTest` (shape only).
 - **Found text with the same line around it** — max 200 chars, 40 chars context, never across a line, artifact max 20 MB, fail closed on any doubt, logs carry reason codes only. `ReviewFoundTextReader.java:37-39`, `:75-106`, `:108-147`. IN USE. Test: `ReviewFoundTextReaderTest` (10 tests: slice rules, page-count mismatch, artifact count, read error, gone artifact).
 - **Found text never in logs** — redacted `toString()` on `ReviewFoundText`, `ReviewItemSummary`, response DTOs. `APP/review/result/ReviewFoundText.java`, `ReviewItemSummary.java`, `FocusedReviewController.java:157-212`. IN USE. Test: `FocusedReviewControllerSerializationTest.foundTextIsSerializedForTheBrowserButNeverAppearsInToString`.
 - **Page preview masks decided items** — CONFIRMED/REDACTED boxes on the page are painted black; refused if one has no box. `RPPS:107-129`; `PdfBoxReviewPageRenderAdapter.java:73-90`. IN USE. Test: `ReviewPagePreviewServiceTest.masksOnlyPreviouslyConfirmedSensitiveFindingsOnTheReviewPage`, `ReviewPageRenderExactPageTest` (exact 1-based page; masks only on the picture).
@@ -123,7 +123,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | Endpoint | Class:line | What it does | Who calls it | Label |
 |---|---|---|---|---|
 | `GET /api/v1/review-items?limit&packageId` | `FocusedReviewController.java:61` | Queue (MANUAL_REVIEW) | `UI/studio/data.ts:234` (Review screen, top bar count `UI/studio/CaseFileApp.tsx:83`) | IN USE; `packageId` NOT CALLED |
-| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:457` | IN USE |
+| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:460` | IN USE |
 | `POST /api/v1/review-items/{findingId}/confirm` | `FocusedReviewController.java:97` | Redact, optional moved box (FINDING_DECISION) | `Review.tsx:139`, `:177` | IN USE |
 | `POST /api/v1/review-items/{findingId}/dismiss` | `FocusedReviewController.java:107` | Keep visible (FINDING_DECISION) | `Review.tsx:140` | IN USE |
 | `POST /api/v1/review-items/{findingId}/page-checked` | `ReviewPageCheckController.java:43` | Page check with boxes (FINDING_DECISION) | `Review.tsx:137` | IN USE |
@@ -143,7 +143,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:47` | Confirm under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:68` | Dismiss under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:89` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
-| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-293`, `:588-615`) | Review screen | IN USE — mapped in area 08 |
+| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:591-618`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
 
 Search for the "NOT CALLED" rows: `git grep -n -E "createReviewTask|assignReviewTask|startReviewTask|completeReviewTask|confirmFinding|dismissFinding|updateFindingBoundingBox" frontend/securedoc-ui/src` → only the definitions in `UI/api/client.ts`; also none in `frontend/securedoc-ui/e2e*`, `scripts`, `test-tools`. **Removed in 0143.**
 
