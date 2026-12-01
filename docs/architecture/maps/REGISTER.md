@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 12 | 24 |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 22 | 75 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 23 | 76 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 42 | **245** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 43 | **246** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -270,6 +270,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-243](#lv-243) | PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document | medium | FIXED (0155) | 01 detection / 16 cross-cutting | v6 owner run 30 Nov 2026 (40 read errors, 92 warnings), task 0155 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:24-37` |
 | [LV-246](#lv-246) | An SSN only the AI found, valid, with its own label, stopped the case in FIND: its detector version (53 characters) did not fit `findings.detector_version` (50) (D21) | high | FIXED (0150) | 01 detection / 12 database | owner v6 test 30 Nov 2026 (v6-11, v6-13, v6-26), task 0150 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/101-detector-version-120.xml:14-23` |
 | [LV-247](#lv-247) | A write the database refused was logged and shown as "Database not available" (LV-SYS-003), with the real error unlinked, the incident first written in the aborted transaction and classified UNKNOWN | medium | FIXED (0150) | 11 operations / 03 pipeline | owner v6 test 30 Nov 2026 (owner: "we need proper logging"), task 0150 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177` |
+| [LV-248](#lv-248) | A stopped case could be continued by hand only when the AI step failed; a FIND, TEXT or REDACT stop (D21's three v6 cases) could only wait for IT | medium | FIXED (0151) | 05 review / 13a frontend-cases | owner 1 Dec 2026 00:17, task 0151 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/manual/service/ManualFallbackService.java:170` |
 
 ## Entries
 
@@ -2513,6 +2514,16 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Evidence (the fix): SQLSTATE class 22 or 23 → new **LV-SYS-017 "Saving the work failed"** (Stopped, IT Admin); class 08 and the rest stay LV-SYS-003 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177`, `DatabaseFailure.java`). The failure line carries `type= sqlState= table= correlation=` after the cause, never a message or value (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:78`, `LvPlatformCode`); every staged run puts its correlation id in the log context, so the driver's line has the same id (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:501`). A database failure in a step is recorded once, in a new transaction (`StagedProcessingService.java:651`, `:661`, `:553`). Classified as dependency DATABASE, `DATABASE_WRITE_REFUSED`, stage named, not retried automatically; Support shows "Automatic retry: no" and says IT can retry once the cause is fixed (`frontend/securedoc-ui/src/studio/support/supportRules.ts:380`).
 - Tests: `OperationalContinuityPostgresTest.aWriteTheDatabaseRefusesIsOneIncidentInSupportWithItsCodeAndNoFailedIncidentSave` (on the old code: `PROCESSING_INCIDENT_SAVE_FAILED` logged and the job ends LV-SYS-003), `LvErrorCodesTest` (`task0150…`, 4), `ProcessingIncidentServiceTest` (2), `supportRules.test.ts` (task 0150).
 - Not in this item: the API's own failure line (`FailureReferences`, from an API answer) still carries the code only; it has no exception to read.
+
+### LV-248
+
+**A stopped case could be continued by hand only when the AI step failed; a FIND, TEXT or REDACT stop (D21's three v6 cases) could only wait for IT**
+
+- Severity: medium. Status: FIXED (0151). Area: 05 review / 13a frontend-cases.
+- Sources: owner rule 1 Dec 2026 00:17 ("business urgency must not wait for IT when the fault has nothing to do with the document"), task 0151; the three v6 cases D21 stopped (LV-246).
+- Cause: `ManualFallbackService.validateEligibility` refused unless the Support query's failed stage was `AI_ANALYSIS` (only an `AI_*` failure code), and it required known pages, which a document stopped in TEXT never has.
+- Evidence (the fix): eligibility judges the file, not the step: a stopped case whose failed documents' originals are kept and open (not missing, damaged, password-protected or without pages) can be continued; a step still running is refused with that reason (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/manual/service/ManualFallbackService.java:170`, `:205`; `OriginalPdfPagesPort`, `PdfBoxOriginalPdfPagesAdapter`). A document whose pages were never read takes them from the original (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/Document.java:208`). REDACT reads the text again only for findings with a text span, so boxes a person drew need no text (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:644-651`). The case panel says "IT has been told (reference R-…)" (`frontend/securedoc-ui/src/studio/caseRules.ts:174`). LV-REV-008 now reads "This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages)."
+- Tests: `ManualFallbackServiceTest` (17), `PdfBoxOriginalPdfPagesAdapterTest` (4), `SearchableRedactionServiceTest.boxesAPersonDrewAreRedactedWithoutReadingTheTextAgain` (fails on the old code), `caseRules.test.ts` (task 0151, 2).
 
 ## Source items with no entry of their own
 

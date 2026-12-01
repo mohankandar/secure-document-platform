@@ -152,6 +152,16 @@ public final class ProcessingIncidentService {
         return incident;
     }
 
+    /**
+     * Task 0151: the reference IT was given for a case's latest incident (the one the failure line and Support show),
+     * for "IT has been told (reference R-…)". Empty when there is none.
+     */
+    public java.util.Optional<String> latestReference(PackageId packageId, TenantId tenantId) {
+        return repository.findLatestByPackageIdAndTenantId(packageId, tenantId)
+                .map(incident -> incident.safeMetadata().get("reference"))
+                .filter(reference -> !reference.isBlank());
+    }
+
     public ProcessingIncident recordRecoveryExhausted(TenantId tenantId,
                                                        PackageId packageId,
                                                        int attempts,

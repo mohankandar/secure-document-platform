@@ -69,13 +69,15 @@ public class ManualFallbackController {
     public ResponseEntity<Map<String, Object>> eligibility(@PathVariable String packageId,
                                                             HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
+        ManualFallbackCommand command = new ManualFallbackCommand(packageId(packageId), principal.tenantId(),
+                principal.actorId(), contextResolver.resolveCorrelationId(request));
+        // Task 0151: the reference IT was given for this stopped case ("IT has been told"); empty when none.
+        String itReference = startUseCase.itReference(command).orElse("");
         try {
-            startUseCase.validateEligibility(new ManualFallbackCommand(
-                    packageId(packageId), principal.tenantId(), principal.actorId(),
-                    contextResolver.resolveCorrelationId(request)));
-            return ResponseEntity.ok(Map.of("eligible", true, "reason", ""));
+            startUseCase.validateEligibility(command);
+            return ResponseEntity.ok(Map.of("eligible", true, "reason", "", "itReference", itReference));
         } catch (com.securedoc.platform.application.exception.ValidationException notEligible) {
-            return ResponseEntity.ok(Map.of("eligible", false, "reason", notEligible.getMessage()));
+            return ResponseEntity.ok(Map.of("eligible", false, "reason", notEligible.getMessage(), "itReference", itReference));
         }
     }
 
