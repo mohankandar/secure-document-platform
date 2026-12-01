@@ -11,7 +11,6 @@ import org.apache.pdfbox.cos.COSObject;
 import org.apache.pdfbox.cos.COSObjectKey;
 import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.cos.COSString;
-import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 
@@ -62,9 +61,7 @@ final class PdfWholeFileCheck {
             if (object != null) check.look(object);
         }
         for (PDPage page : document.getPages()) {
-            try (var content = page.getContents()) {
-                if (content != null) check.drawing(new PDFStreamParser(content.readAllBytes()).parse());
-            }
+            check.drawing(PageContent.tokens(page));
         }
         if (check.value) return Result.REDACTED_VALUE;
         return check.hidden ? Result.HIDDEN_CONTENT : Result.CLEAN;

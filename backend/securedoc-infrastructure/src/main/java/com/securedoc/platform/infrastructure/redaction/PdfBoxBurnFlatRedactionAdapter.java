@@ -147,7 +147,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             PdfOutputCleaner.clean(outputDoc, clock.instant());
             if (mark) NonProductionMark.flag(outputDoc);
             outputPath = PdfBoxTempFileSupport.newOutputPath("lexavault-redaction-output-");
-            outputDoc.save(outputPath.toFile());
+            PdfBoxTempFileSupport.saveInto(outputDoc, outputPath);
             content = TempFileReplayableContent.owned(outputPath);
             outputPath = null;
             return new RedactionOutput(content, pageCount, totalRedactions, signed);
@@ -172,9 +172,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
     private static boolean mustBeDrawn(PDDocument source, PDPage page) {
         try {
             if (PdfOutputCleaner.hasHiddenLayer(source, page)) return true;
-            try (var content = page.getContents()) {
-                if (content != null) new org.apache.pdfbox.pdfparser.PDFStreamParser(content.readAllBytes()).parse();
-            }
+            PageContent.tokens(page);
             return false;
         } catch (IOException | RuntimeException unreadable) {
             return true;
