@@ -94,6 +94,8 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    final approval if the entity asks (`:244-254`) → `ExportJobScheduler.queueCaseExport` `:260`.
 8. Missed gates (server died after a save): `StagedProcessingService.runMissedGates` `:1012` with `WAITING_FOR_GATE_SQL` `INF/pipeline/JdbcPipelineJobRepository.java:553-568`.
 
+**0152, `CASE_FINISHED`:** when a job's run (its step and the gate after it) moves a case out of PROCESSING, one INFO line (`runInContext` compares the case's status before and after the run, `APP/.../StagedProcessingService.java:508-523`, `logCaseFinished` `:940`; not in `gate` `:910` alone, because a step can move the case itself, as REDACT completing it): outcome (`CaseFinishedLine.outcome`: REVIEW, APPROVAL, EXPORTED, STOPPED, CLOSED), documents, pages, per stage the time waiting and working, the Review reasons as codes (`CaseFinishedLine.reviewReasons`), and for STOPPED the latest incident's LV code and reference. The times are measured on this server around each run (`timings.record` `:517`; `CaseTimings`, in memory, at most 2,000 cases): a job keeps no start time, so a case whose steps ran on several servers shows each server's part (`time=not-on-this-server` when none). A case stopped outside a job's run (lost claims, `releaseExpiredClaims`; a reviewer's continue) gets no line.
+
 ### Flow D: continuation after Review / final approval
 1. Review decisions dispatch again: `APP/review/service/FocusedReviewService.java:307`, `APP/casefields/check/CaseFieldCheckDecisions.java:290`
    (moves the case back to PROCESSING first `:284`), final approval `APP/lifecycle/service/FinalDeliveryApprovalService.java:53`, manual fallback `APP/manual/service/ManualFallbackService.java:285`.

@@ -183,9 +183,17 @@ public class ScannerSubmissionWorker {
         Instant next = now.plusMillis(delay);
         if (next.isAfter(deadline)) next = deadline;
         sessions.waitForAcceptance(current.sessionId(), ACCEPTANCE_PENDING, next);
-        log.info("SCAN_BRIDGE_ACCEPTANCE_PENDING sessionId={} submissionId={} packageId={} waitedSeconds={} nextCheckDelayMs={}",
-                current.sessionId(), current.submissionId(), current.lexavaultPackageId(),
-                Duration.between(since, now).toSeconds(), Duration.between(now, next).toMillis());
+        // Task 0152: INFO when the wait begins; each later check of the same wait is DEBUG (it repeated every few
+        // seconds while LexaVault was busy). The end of the wait is logged by the acceptance or the time limit.
+        if (current.acceptancePendingSince() == null) {
+            log.info("SCAN_BRIDGE_ACCEPTANCE_PENDING sessionId={} submissionId={} packageId={} waitedSeconds={} nextCheckDelayMs={}",
+                    current.sessionId(), current.submissionId(), current.lexavaultPackageId(),
+                    Duration.between(since, now).toSeconds(), Duration.between(now, next).toMillis());
+        } else {
+            log.debug("SCAN_BRIDGE_ACCEPTANCE_PENDING sessionId={} submissionId={} packageId={} waitedSeconds={} nextCheckDelayMs={}",
+                    current.sessionId(), current.submissionId(), current.lexavaultPackageId(),
+                    Duration.between(since, now).toSeconds(), Duration.between(now, next).toMillis());
+        }
     }
 
     private long backoffMs(int exponentRaw) {

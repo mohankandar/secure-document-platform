@@ -119,7 +119,7 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 - For the planned duplicate-file fingerprint check: it needs a unique key or an advisory lock that also works outside a transaction, not a read-then-insert.
 
 ### X-13 AI prompt may be cut without notice (medium, likely)
-- Before 0139 `ollama-context-window-tokens` defaulted to 0, so no `num_ctx` was sent and Ollama used its own default context. **0139:** the setting is gone; the connector sends no context length at all (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376`); it is the AI server's own setting (the local start gives a local Ollama `OLLAMA_CONTEXT_LENGTH` 8192, `Start-LexaVault-Local.ps1:61`).
+- Before 0139 `ollama-context-window-tokens` defaulted to 0, so no `num_ctx` was sent and Ollama used its own default context. **0139:** the setting is gone; the connector sends no context length at all (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376`); it is the AI server's own setting (the local start gives a local Ollama `OLLAMA_CONTEXT_LENGTH` 8192, `Start-LexaVault-Local.ps1:65`).
 - One page is sent whole, with no character cap per page (the 14,000 cap applies to batches, `AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:268`).
 - A server may cut long input on its own. **0139:** the prompt token count (`usage.prompt_tokens`) is logged (`AI/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:635-640`) but never compared, and only `finish_reason` "length" on the output is checked (`:445-448`; it makes the answer unusable, so the page goes to a person).
 - A dense page could lose the instructions or part of the text, so values are missed and nobody is told. The rule reader still runs.

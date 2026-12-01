@@ -643,6 +643,53 @@ class OperationalContinuityPostgresTest {
         }
     }
 
+    // ------------------------------------------------------------- task 0152: CASE_FINISHED
+
+    /**
+     * Task 0152: when a case leaves processing the staged service writes one CASE_FINISHED line: Review with its reasons
+     * as codes; Stopped with its LV code. Counts and times only: no file name.
+     */
+    @Test
+    void aCaseLeavingProcessingWritesOneCaseFinishedLine() {
+        ch.qos.logback.classic.Logger staged = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                StagedProcessingService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines =
+                new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        staged.addAppender(lines);
+        try {
+            PackageId toReview = submittedCase();
+            service.plan(trigger(toReview));
+            runAll(PipelineStage.TEXT);
+            findForAPerson = true;
+            runAll(PipelineStage.FIND);
+            runAll(PipelineStage.REDACT);
+            assertEquals(PackageStatus.PENDING_REVIEW, status(toReview));
+
+            PackageId toStop = submittedCase();
+            service.plan(trigger(toStop));
+            runAll(PipelineStage.TEXT);
+            findWritesTooLong = true;
+            runAll(PipelineStage.FIND);
+            findWritesTooLong = false;
+            assertEquals(PackageStatus.FAILED, status(toStop));
+
+            List<String> finished = lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .filter(l -> l.startsWith("CASE_FINISHED")).toList();
+            String review = finished.stream().filter(l -> l.contains("case=" + toReview.value())).findFirst().orElseThrow();
+            assertTrue(review.contains(" outcome=REVIEW documents=1 pages=1 time=TEXT:wait="), review);
+            assertTrue(review.contains("FIND:wait=") && review.endsWith(" reasons=LOW_CONFIDENCE:SSN"), review);
+            String stopped = finished.stream().filter(l -> l.contains("case=" + toStop.value())).findFirst().orElseThrow();
+            assertTrue(stopped.contains(" outcome=STOPPED documents=1 ") && stopped.contains(" code=LV-SYS-017 ref="), stopped);
+            assertEquals(2, finished.size(), "one line per case: " + finished);
+            assertTrue(finished.stream().noneMatch(l -> l.contains("doc-1.pdf")), "no file name");
+        } finally {
+            findForAPerson = false;
+            findWritesTooLong = false;
+            staged.detachAppender(lines);
+        }
+    }
+
     // ----------------------------------------------------------------------------------------------- helpers
 
     /** A one-document case whose redaction checks lose their worker once, then wait for a person. */

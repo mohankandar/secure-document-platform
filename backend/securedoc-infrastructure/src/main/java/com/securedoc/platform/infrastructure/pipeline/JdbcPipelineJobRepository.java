@@ -721,6 +721,22 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         return counts;
     }
 
+    /** Task 0152: open jobs of every entity per stage and status (PIPELINE_STATUS). */
+    @Override
+    public Map<com.securedoc.platform.domain.pipeline.PipelineStage, Map<PipelineJobStatus, Integer>> countOpenByStage() {
+        Map<com.securedoc.platform.domain.pipeline.PipelineStage, Map<PipelineJobStatus, Integer>> counts =
+                new java.util.EnumMap<>(com.securedoc.platform.domain.pipeline.PipelineStage.class);
+        jdbc.query("SELECT stage, status, count(*) AS open_jobs FROM pipeline_jobs"
+                        + " WHERE status IN ('READY', 'RUNNING', 'WAITING_RETRY', 'PAUSED') GROUP BY stage, status",
+                new MapSqlParameterSource(),
+                rs -> {
+                    counts.computeIfAbsent(com.securedoc.platform.domain.pipeline.PipelineStage.valueOf(rs.getString("stage")),
+                                    k -> new java.util.EnumMap<>(PipelineJobStatus.class))
+                            .put(PipelineJobStatus.valueOf(rs.getString("status")), rs.getInt("open_jobs"));
+                });
+        return counts;
+    }
+
     private static long leaseMillis(Duration lease) {
         return Math.max(1000L, lease.toMillis());
     }

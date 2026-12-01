@@ -127,7 +127,24 @@ class AiOnlySsnSavedPostgresTest {
         startServer("{\"findings\":[{\"pageNumber\":1,\"entityType\":\"SSN\",\"matchedText\":\"" + SSN
                 + "\",\"contextText\":\"Applicant SSN: " + SSN + "\",\"confidence\":0.9}]}");
 
-        assertDoesNotThrow(this::run, "FIND goes on");
+        // Task 0152: every line the product writes while it runs, at DEBUG, holds no value, page text or file name.
+        ch.qos.logback.classic.Logger product = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("com.securedoc");
+        ch.qos.logback.classic.Level levelBefore = product.getLevel();
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        product.setLevel(ch.qos.logback.classic.Level.DEBUG);
+        product.addAppender(lines);
+        try {
+            assertDoesNotThrow(this::run, "FIND goes on");
+        } finally {
+            product.detachAppender(lines);
+            product.setLevel(levelBefore);
+        }
+        java.util.List<String> written = lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).toList();
+        assertTrue(written.stream().anyMatch(l -> l.startsWith("AI_REQUEST kind=TEXT ms=")), "the AI request line: " + written);
+        for (String value : new String[]{SSN, SSN.replace("-", ""), "Applicant", "Credit Authorization", "credit-authorisation.pdf"}) {
+            assertTrue(written.stream().noneMatch(l -> l.contains(value)), value + " in the log");
+        }
 
         List<Finding> ssn = savedFindings.stream().filter(f -> f.entityType() == EntityType.SSN).toList();
         assertEquals(1, ssn.size(), "the AI's SSN is a finding");
