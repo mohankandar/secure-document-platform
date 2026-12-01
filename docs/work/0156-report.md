@@ -9,7 +9,7 @@ The places were confirmed. The plan was written in QUEUE-A with two questions fo
 - **Q1:** names, dates and amounts give Matches or Not printed only.
 - **Q2:** the safeguard is for the Primary field.
 
-No answer had come when this report was written; an answer that changes either is a small change in `CaseFieldDocumentCheck.decide` and `read`.
+**Owner, 1 Dec: Q1 yes, Q2 yes.** Both as built; no code change.
 
 ## What changed
 1. **The rule** (domain, new `CaseFieldDocumentCheck`): a result per document and per checked field.
