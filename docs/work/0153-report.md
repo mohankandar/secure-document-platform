@@ -67,6 +67,10 @@ real-v4: the one case in Review is real-21 (one vision page with an item that co
 - Field-check traps: **v6-02 CLEAR** (expected hold), **v6-15 HELD LOOKS_ALIKE** (expected pass), **v6-28 HELD NOT_FOUND** (expected pass). For the design chat (QUEUE-B.md); not changed here.
 - Speed: 377 s from the first job to the last for 30 cases (30 Nov: about 9 minutes); 54 vision pages, 9.5 s each on average.
 
+**v6 with 0150** (round `20261201-075208`, a **local trial merge** of this branch and A's `feature/0150-detector-version` `94abb4e8`, not pushed, because 0150 is not in `next` yet):
+- Before review: 0 leaks; 25 of 30 to Review (68 findings to a person, 12 pages to check); **stopped 3** (was 6): the D21 database errors are gone. The 3 left (v6-08, -14, -24) are `LV-RED-005`, "a redacted value is in the output text": the final verification refuses to deliver (fail closed). They were in the first v6 run too. For 7c / the design chat.
+- As proposed: 187 of 222 covered, **6 missed** (the 5 above and an EIN on a pay stub of a case that now goes through), 29 in stopped cases; must-not 20 wrongly covered, 33 read on neither page. Traps as before. 0 answers cut short.
+
 ## Step 7: speed, measured
 | real-v3 | per case average / slowest | find working (83 docs) | vision (15 pages) |
 |---|---|---|---|
