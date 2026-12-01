@@ -46,6 +46,10 @@ class VisionModelAdapterTest {
     /** Task 0119: answers given in turn before {@link #answer}. */
     private final List<String> answers = new CopyOnWriteArrayList<>();
     private String finishReason = "stop";
+    /** Task 0153: a stub that cuts the answer short when the page image is taller than this (0: never). */
+    private volatile int cutAboveHeight = 0;
+    /** Task 0153: the height of each image asked about (-1: not a PNG). */
+    private final List<Integer> heights = new CopyOnWriteArrayList<>();
 
     /**
      * A limit no test reaches on a busy machine (a full build with three sessions): only the timeout test uses a short
@@ -72,10 +76,15 @@ class VisionModelAdapterTest {
             paths.add(exchange.getRequestURI().getPath());
             String authorization = exchange.getRequestHeaders().getFirst("Authorization");
             authorizations.add(authorization == null ? "" : authorization);
-            asked.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            asked.add(request);
+            int height = height(request);
+            heights.add(height);
             int status = statuses.isEmpty() ? 200 : statuses.remove(0);
+            boolean cut = cutAboveHeight > 0 && height > cutAboveHeight;
             send(exchange, status, "{\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":"
-                    + quoted(answers.isEmpty() ? answer : answers.remove(0)) + "},\"finish_reason\":\"" + finishReason
+                    + quoted(cut ? "{\"items\": [{\"type\": \"SSN\", \"box\": [1" : answers.isEmpty() ? answer : answers.remove(0))
+                    + "},\"finish_reason\":\"" + (cut ? "length" : finishReason)
                     + "\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}");
         });
         server.start();
@@ -286,6 +295,86 @@ class VisionModelAdapterTest {
         assertTrue(lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
                 .anyMatch(m -> m.startsWith("AI_ANSWER_CUT_SHORT provider=vision") && m.contains("page=3")
                         && m.contains("securedoc.ai.reasoning-effort")), "the clear line");
+    }
+
+    /** Task 0153: the image part comes first, then the text (the round-5 order; see the 0153 report). */
+    @Test
+    void theImageComesBeforeTheText() {
+        assertTrue(adapter().read(IMAGE, 1).read());
+        String request = asked.get(0);
+        int image = request.indexOf("\"type\":\"image_url\"");
+        int text = request.indexOf("\"type\":\"text\"");
+        assertTrue(image >= 0 && text > image, request);
+    }
+
+    /** Task 0153: securedoc.ai.vision.max-output-tokens, 4096 when not set. */
+    @Test
+    void theAnswerLimitIsTheSettingAnd4096WhenNotSet() {
+        adapter().read(IMAGE, 1);
+        adapter().withMaxOutputTokens(1500).read(IMAGE, 1);
+        adapter().withMaxOutputTokens(0).read(IMAGE, 1);
+        assertTrue(asked.get(0).contains("\"max_tokens\":4096"), asked.get(0));
+        assertTrue(asked.get(1).contains("\"max_tokens\":1500"), asked.get(1));
+        assertTrue(asked.get(2).contains("\"max_tokens\":4096"), "zero: the default");
+    }
+
+    /**
+     * Task 0153: a stub server that cuts the answer short at the limit for the whole page. The page is read again in two
+     * halves (top 0-55 %, bottom 45-100 % of its height); an item seen in both halves' shared band is one item, and every
+     * box is put back on the whole page.
+     */
+    @Test
+    void aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage() throws Exception {
+        PageImage page = png(100, 200);
+        cutAboveHeight = 150;
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 900, 300, 950]}]}");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 82, 300, 107]},"
+                + " {\"type\": \"DATE_OF_BIRTH\", \"box\": [100, 800, 300, 850]}]}");
+        VisionPageResult result = adapter().read(page, 2);
+
+        assertTrue(result.read(), result.toString());
+        assertEquals(List.of(200, 110, 110), heights, "the whole page, then its two halves of 55 % each");
+        assertEquals(2, result.items().size(), "the SSN in the shared band is one item: " + result.items());
+        VisionPageResult.Item ssn = result.items().get(0);
+        assertEquals(VisionPageResult.Kind.SSN, ssn.kind());
+        assertEquals(0.495, ssn.box().top(), 1e-6, "top half: 0.9 of 110 rows");
+        assertEquals(0.5225 - 0.495, ssn.box().height(), 1e-6, "the box that holds both readings");
+        assertEquals(0.1, ssn.box().left(), 1e-9);
+        assertEquals(0.2, ssn.box().width(), 1e-9);
+        VisionPageResult.Item born = result.items().get(1);
+        assertEquals(VisionPageResult.Kind.DATE_OF_BIRTH, born.kind());
+        assertEquals((90 + 0.8 * 110) / 200, born.box().top(), 1e-6, "bottom half starts at row 90");
+        assertEquals(0.05 * 110 / 200, born.box().height(), 1e-6);
+        assertFalse(result.incomplete());
+    }
+
+    /** Task 0153: a half that is still cut short leaves the page not read (it goes to a person). */
+    @Test
+    void aHalfStillCutShortLeavesThePageNotRead() throws Exception {
+        cutAboveHeight = 50;
+        assertNotRead(adapter().read(png(100, 200), 1), "LV-AI-005", "ANSWER_CUT_SHORT");
+        assertEquals(List.of(200, 110), heights, "the second half is not asked once the first is cut short");
+    }
+
+    private static PageImage png(int width, int height) throws java.io.IOException {
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", out);
+        return new PageImage(out.toByteArray(), width, height);
+    }
+
+    /** The height of the PNG in a request, or -1. */
+    private static int height(String request) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("data:image/png;base64,([A-Za-z0-9+/=]+)").matcher(request);
+        if (!m.find()) return -1;
+        try {
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(
+                    new java.io.ByteArrayInputStream(Base64.getDecoder().decode(m.group(1))));
+            return image == null ? -1 : image.getHeight();
+        } catch (java.io.IOException | RuntimeException notAPicture) {
+            return -1;
+        }
     }
 
     private String link() {

@@ -13,6 +13,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -52,7 +56,15 @@ public final class VisionModelAdapter implements VisionModelPort {
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
             + "width and height, with the origin at the top left.";
     private static final double SCALE = 1000;
-    private static final int ANSWER_TOKENS = 2048;
+    /**
+     * Task 0153: the answer limit when {@code securedoc.ai.vision.max-output-tokens} is not set. Before, a fixed 2048, which
+     * a page with many items reached (v6, 1 Dec: AI_ANSWER_CUT_SHORT, then the page went to a person).
+     */
+    public static final int DEFAULT_ANSWER_TOKENS = 4096;
+    /** Task 0153: a page still cut short is read in two halves that share this share of the page's height. */
+    static final double HALF_OVERLAP = 0.10;
+    /** Task 0153: two items of one kind in the halves' shared band that overlap this much are one item. */
+    private static final double SAME_ITEM = 0.5;
     private static final int ATTEMPTS = 2;
 
     private final String promptVersion;
@@ -61,6 +73,8 @@ public final class VisionModelAdapter implements VisionModelPort {
     private final String apiKey;
     /** Task 0149: the standard {@code reasoning_effort} sent on every request when set; empty: nothing is sent. */
     private volatile String reasoningEffort = "";
+    /** Task 0153: {@code securedoc.ai.vision.max-output-tokens}. */
+    private volatile int answerTokens = DEFAULT_ANSWER_TOKENS;
     private final Duration timeout;
     private final boolean localOnly;
     private final String host;
@@ -99,12 +113,12 @@ public final class VisionModelAdapter implements VisionModelPort {
         try {
             if (chat == null) return notRead(page, LvErrorCode.AI_006, "AI_NOT_CONFIGURED");
             if (localOnly && !local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
-            VisionPageResult result = ask(image, page, false);
-            if (!result.read() && "ANSWER_NOT_READABLE".equals(result.reason())) {
-                // Task 0119: on a page with nothing to find the model can answer in words ("There are none.") instead
-                // of JSON. Asked once more with the answer's JSON shape enforced; only an unreadable answer is asked
-                // again, so a readable answer is never changed (the shape alone was seen to find less).
-                result = ask(image, page, true);
+            VisionPageResult result = askReadable(image, page);
+            if (cutShort(result)) {
+                // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which
+                // share 10 % of the page's height; the items are joined and their boxes put back on the whole page.
+                // A half that is still cut short leaves the page not read (it goes to a person).
+                result = inHalves(image, page, result);
             }
             if (!result.read()) {
                 // Codes only: no value and no answer text.
@@ -122,8 +136,123 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
     }
 
+    private VisionPageResult askReadable(PageImage image, int page) throws IOException, InterruptedException {
+        VisionPageResult result = ask(image, page, false);
+        if (!result.read() && "ANSWER_NOT_READABLE".equals(result.reason())) {
+            // Task 0119: on a page with nothing to find the model can answer in words ("There are none.") instead
+            // of JSON. Asked once more with the answer's JSON shape enforced; only an unreadable answer is asked
+            // again, so a readable answer is never changed (the shape alone was seen to find less).
+            result = ask(image, page, true);
+        }
+        return result;
+    }
+
+    private static boolean cutShort(VisionPageResult result) {
+        return !result.read() && "ANSWER_CUT_SHORT".equals(result.reason());
+    }
+
+    /** Task 0153: the page in two halves; {@code whole} (the cut-short answer) when the image can't be split. */
+    private VisionPageResult inHalves(PageImage image, int page, VisionPageResult whole)
+            throws IOException, InterruptedException {
+        List<Half> halves = Half.of(image);
+        if (halves.isEmpty()) return whole;
+        List<VisionPageResult.Item> items = new ArrayList<>();
+        boolean incomplete = false;
+        AiModel used = null;
+        for (Half half : halves) {
+            VisionPageResult part = askReadable(half.image(), page);
+            if (!part.read()) return part;
+            used = part.model();
+            incomplete |= part.incomplete();
+            for (VisionPageResult.Item item : part.items()) {
+                join(items, new VisionPageResult.Item(item.kind(), half.onPage(item.box())));
+            }
+        }
+        log.info("VISION_PAGE_READ_IN_HALVES page={} items={} maxOutputTokens={}", page, items.size(), answerTokens);
+        return VisionPageResult.read(page, used, items, incomplete);
+    }
+
+    /** An item of the same kind already found in the shared band is one item: the box that holds both is kept. */
+    static void join(List<VisionPageResult.Item> items, VisionPageResult.Item item) {
+        for (int i = 0; i < items.size(); i++) {
+            VisionPageResult.Item seen = items.get(i);
+            if (seen.kind() == item.kind() && overlap(seen.box(), item.box()) >= SAME_ITEM) {
+                items.set(i, new VisionPageResult.Item(item.kind(), union(seen.box(), item.box())));
+                return;
+            }
+        }
+        items.add(item);
+    }
+
+    /** The shared area as a share of the smaller box. */
+    private static double overlap(BoundingBox a, BoundingBox b) {
+        double w = Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
+        double h = Math.min(a.top() + a.height(), b.top() + b.height()) - Math.max(a.top(), b.top());
+        if (w <= 0 || h <= 0) return 0;
+        return w * h / Math.min(a.width() * a.height(), b.width() * b.height());
+    }
+
+    private static BoundingBox union(BoundingBox a, BoundingBox b) {
+        double left = Math.min(a.left(), b.left());
+        double top = Math.min(a.top(), b.top());
+        double right = Math.max(a.left() + a.width(), b.left() + b.width());
+        double bottom = Math.max(a.top() + a.height(), b.top() + b.height());
+        return box(left, top, right - left, bottom - top);
+    }
+
+    private static BoundingBox box(double left, double top, double width, double height) {
+        double l = Math.max(0, Math.min(1, left));
+        double t = Math.max(0, Math.min(1, top));
+        double w = Math.max(0, Math.min(width, 1 - l));
+        double h = Math.max(0, Math.min(height, 1 - t));
+        while (l + w > 1.0) w = Math.nextDown(w);
+        while (t + h > 1.0) h = Math.nextDown(h);
+        return BoundingBox.of(l, t, w, h);
+    }
+
+    /** Task 0153: one half of a page image, with the row it starts at on the page. */
+    record Half(PageImage image, int offset, int pageHeight) {
+        /** Top: 0 to 55 % of the height; bottom: 45 to 100 %. Empty when the image can't be read. */
+        static List<Half> of(PageImage page) {
+            BufferedImage pixels;
+            try {
+                pixels = ImageIO.read(new ByteArrayInputStream(page.png()));
+            } catch (IOException | RuntimeException unreadable) {
+                return List.of();
+            }
+            if (pixels == null || pixels.getHeight() < 4) return List.of();
+            int height = pixels.getHeight();
+            int rows = (int) Math.min(height, Math.round(height * (0.5 + HALF_OVERLAP / 2)));
+            try {
+                return List.of(cut(pixels, 0, rows, height), cut(pixels, height - rows, rows, height));
+            } catch (IOException notWritten) {
+                return List.of();
+            }
+        }
+
+        private static Half cut(BufferedImage pixels, int from, int rows, int pageHeight) throws IOException {
+            BufferedImage part = pixels.getSubimage(0, from, pixels.getWidth(), rows);
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (!ImageIO.write(part, "png", png)) throw new IOException("The half could not be written");
+            return new Half(new PageImage(png.toByteArray(), part.getWidth(), rows), from, pageHeight);
+        }
+
+        /** A box on this half (0 to 1 of the half) as a box on the whole page. */
+        BoundingBox onPage(BoundingBox onHalf) {
+            double rows = image.height();
+            return box(onHalf.left(), (offset + onHalf.top() * rows) / pageHeight, onHalf.width(),
+                    onHalf.height() * rows / pageHeight);
+        }
+    }
+
     private static VisionPageResult notRead(int page, LvErrorCode code, String reason) {
         return VisionPageResult.notRead(page, code.code(), reason);
+    }
+
+    /** Task 0153: the answer limit; zero or less: {@link #DEFAULT_ANSWER_TOKENS}. */
+    public VisionModelAdapter withMaxOutputTokens(int tokens) {
+        this.answerTokens = tokens > 0 ? tokens : DEFAULT_ANSWER_TOKENS;
+        return this;
     }
 
     /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */
@@ -144,12 +273,15 @@ public final class VisionModelAdapter implements VisionModelPort {
         body.put("model", model);
         body.put("stream", false);
         body.put("temperature", 0);
-        body.put("max_tokens", ANSWER_TOKENS);
+        body.put("max_tokens", answerTokens);
         if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
+        // Task 0153: the image first, then the text, as the server read it before 0139 (the image on the message ahead
+        // of its words). With the text first the vision model returned items on pages with none (names and signing
+        // dates as dates of birth and ID numbers, a card on a page with no number): the round-6 rise in Review.
         body.put("messages", List.of(Map.of("role", "user", "content", List.of(
-                Map.of("type", "text", "text", prompt),
                 Map.of("type", "image_url", "image_url", Map.of("url",
-                        "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png())))))));
+                        "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png()))),
+                Map.of("type", "text", "text", prompt)))));
         if (shaped) body.put("response_format", Map.of("type", "json_schema", "json_schema",
                 Map.of("name", "answer", "schema", ANSWER_SHAPE)));
         HttpRequest.Builder builder = HttpRequest.newBuilder(chat).timeout(timeout)
@@ -184,7 +316,7 @@ public final class VisionModelAdapter implements VisionModelPort {
                 if (!choice.isMissingNode()) {
                     // Task 0149: one clear line; counts and settings only.
                     log.warn("AI_ANSWER_CUT_SHORT provider=vision model={} page={} maxOutputTokens={} reasoningEffort={}"
-                                    + " hint=\"the AI server may be thinking before it answers, or the answer cap is too small: set securedoc.ai.reasoning-effort (for example none) or raise securedoc.ai.max-output-tokens\"", model, page, ANSWER_TOKENS,
+                                    + " hint=\"the AI server may be thinking before it answers, or the answer cap is too small: set securedoc.ai.reasoning-effort (for example none) or raise securedoc.ai.vision.max-output-tokens; the page is read in two halves next\"", model, page, answerTokens,
                             reasoningEffort.isEmpty() ? "not set" : reasoningEffort);
                 }
                 return notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT");
