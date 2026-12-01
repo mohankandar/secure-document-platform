@@ -41,7 +41,7 @@ public class PdfBoxDecryptionAdapter implements PdfDecryptionPort {
                 if (!document.isEncrypted()) return Optional.empty();
                 document.setAllSecurityToBeRemoved(true);
                 output = PdfBoxTempFileSupport.newOutputPath("lexavault-decrypt-out-");
-                document.save(output.toFile());
+                PdfBoxTempFileSupport.saveInto(document, output);
             }
             Copy copy = new Copy(output, Files.size(output));
             done = true;

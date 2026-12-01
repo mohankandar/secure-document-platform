@@ -86,6 +86,22 @@ class PdfBoxDecryptionAdapterTest {
     }
 
     @Test
+    void theDecryptedCopyIsSavedWithoutPdfboxOverwriteWarning() throws Exception {
+        // Task 0155: saved into the pre-created work file through a stream.
+        Logger pdfbox = (Logger) LoggerFactory.getLogger(PDDocument.class);
+        ListAppender<ILoggingEvent> warnings = new ListAppender<>();
+        warnings.start();
+        pdfbox.addAppender(warnings);
+        try (DecryptedPdf out = adapter.decrypt(new ByteArrayInputStream(pdf(Cipher.values()[0], USER)),
+                USER.toCharArray()).orElseThrow()) {
+            assertTrue(out.contentLength() > 0);
+        } finally {
+            pdfbox.detachAppender(warnings);
+        }
+        assertTrue(warnings.list.isEmpty(), "PDFBox warned: " + warnings.list);
+    }
+
+    @Test
     void aPdfWithoutProtectionNeedsNoPassword() throws Exception {
         assertTrue(adapter.decrypt(new ByteArrayInputStream(pdf(null, null)), "anything".toCharArray()).isEmpty());
     }
