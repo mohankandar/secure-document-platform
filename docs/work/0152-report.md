@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0152-logs-and-log-file`, taken from the 0151 branch (it adds lines beside 0150's failure line and edits `PROCESSING_LOGS.md`, which 0150 changed). It is merged into `next` after 0150 and 0151.
-Outcome: **DONE**, except the run of `Start-LexaVault-Local.ps1` itself, which is **pending the owner** (see Proof).
+Outcome: **DONE**. The run of `Start-LexaVault-Local.ps1` itself was done after the merge into `next`, with the owner's yes (see Proof).
 
 ## Plan check (QUEUE-A.md)
 The places were confirmed:
@@ -88,7 +88,13 @@ The design chat approved the plan at 03:20 and decided four things:
   - Not seen in this run: `PIPELINE_STATUS`. The case finished in about 5 seconds, within the first 2-minute interval, and an idle server writes none. Its shape is covered by `OperationsLogLinesTest`.
 
   The first run showed the hook missing an exported case (fixed in item 6). The app was stopped; port 18150 is free.
-- **Pending owner:** running `.\Start-LexaVault-Local.ps1` itself. It uses `localhost:5432`, the protected `securedoc-postgres`, and a case would be written there. Exact command asked for in QUEUE-A: `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR -AiOff`, one upload, `.\Stop-LexaVault-Local.ps1`.
+- **Step 8 with the start script itself** (owner's yes, 1 Dec, run after the merge, on `next` at `f837a77f`): `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR -AiOff` against `localhost:5432` (`securedoc-postgres`), one upload through the watched folder, then `.\Stop-LexaVault-Local.ps1`.
+  - The start ran one migration on the owner's database: 101 (0150's `detector_version` widening). Nothing else changed in the schema.
+  - The summary printed `Log file: <repo>\.run\logs\securedoc-platform.json`; `STARTUP_SETTINGS` names the same file and `logLevel=INFO`.
+  - An idle 75 seconds wrote **0 lines** (no scan line).
+  - The upload (the same made-up sample, a new made-up contract number) wrote one scan line, the gate line and `CASE_FINISHED case=… outcome=REVIEW documents=1 pages=2 time=TEXT:wait=721ms/work=1199ms,FIND:wait=785ms/work=587ms,REDACT:wait=576ms/work=2460ms reasons=FIELD_CHECK`.
+  - The whole 57-line file holds neither the contract number, the member number nor the file name. Its 4 WARN lines are the standing local-development notices (dialect setting, unkeyed erase log, plain files, database user too powerful).
+  - The stop script stopped the bridge, the frontend and the backend; ports 8080, 5173 and 10090 are free. The case stays in the owner's database (Review).
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
 
 ## Not in this task
