@@ -113,3 +113,16 @@ These are decisions only the owner can make. They came out of the code maps. Eac
     - No model-specific code. Every AI answer is checked against the expected shape, and a bad answer sends the page to a person.
     - A second format only when a real customer needs one; customers would normally put a gateway in front.
     - When a customer connects their AI, installation runs a short accuracy check on test documents before going live.
+
+## F. Deletion clock and alerts (30 Nov 2026)
+
+19. **Deletion clock and alerts, corrections to 0141 (owner 30 Nov 13:27-13:48, 16:58, 17:44; built in task 0154).** Supersedes the 7-day rule for closed cases in Q2/Q17 and the per-problem alert in Q12.
+    - Anything waiting for IT is never deleted automatically: undelivered cases (including processing failures), and scans in ATTENTION_REQUIRED that never became a case.
+    - Every finished case follows one rule. Finished means delivered, rejected (in Review or Approval), or closed by IT in Support (Resolve without reprocess, Superseded, Duplicate). Each file follows its own Business Admin keep setting (original; redacted copy; default 24 h, at most 7 days), counted from the delivery, rejection or close. A cancelled case is closed like a rejected one (design chat for the owner, task 0154).
+    - This changes only the deletion clock: screens, reports and the compliance report keep the real status.
+    - IT has no Reject action. "Preserve for investigation" and "Release hold" stay removed.
+    - Outages mail IT at once, using the existing events (destination paused or needing IT, all destinations unreachable, storage stopped, source unreachable, repeated failures).
+    - The per-problem mail is removed.
+    - Individual stuck cases and ATTENTION_REQUIRED scans go only into the daily summary. It is sent to the IT Admins once a day at 8:00 in the entity's time zone (the server's if none is set); the time can be changed in the notification settings. It holds counts, the oldest wait and a link, and no names. It is sent only while something waits, never says "recovered", and can't be switched off.
+    - "Waiting for you" (review, approval) is not IT's.
+    - The operational report gets a "Waiting for IT" line: undelivered cases and ATTENTION_REQUIRED scans, the count and the oldest wait.

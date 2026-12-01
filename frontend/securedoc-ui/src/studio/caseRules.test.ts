@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deliveryLabel, deliverySendAction, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
+import { closedDeletionNote, deliveryLabel, deliverySendAction, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
 import { canContinueManually } from './support/supportRules.ts';
 
 // Capabilities as the backend grants them (ProductAuthorizationPolicy), per role.
@@ -136,4 +136,13 @@ test('task 0115: after its files are deleted a case says exported or not, and wh
     { status: 'Not exported, files deleted', reason: 'It was not exported; it was closed without delivery and its files were deleted.' }); // task 0141
   assert.equal(filesDeletedLine({ filesDeleted: 'NOT_DELIVERED', filesDeletedReason: 'REJECTED' })?.reason, 'A person rejected it; nothing was exported.');
   assert.match(filesDeletedLine({ filesDeleted: 'NOT_DELIVERED', filesDeletedReason: 'SOMETHING_NEW' })?.reason ?? '', /deleted/, 'an unknown reason still says something plain');
+});
+
+test('a closed case says its keep setting, counted from the close (task 0154)', () => {
+  assert.equal(closedDeletionNote(24), '(1 day after the case was closed)');
+  assert.equal(closedDeletionNote(120), '(5 days after the case was closed)');
+  assert.equal(closedDeletionNote(168), '(7 days after the case was closed)');
+  assert.equal(closedDeletionNote(36), '(36 hours after the case was closed)');
+  assert.equal(closedDeletionNote(undefined), '(after the case was closed)');
+  assert.doesNotMatch(closedDeletionNote(24), /without delivery|Delivered/, 'the real status stays elsewhere; no "delivered" here');
 });

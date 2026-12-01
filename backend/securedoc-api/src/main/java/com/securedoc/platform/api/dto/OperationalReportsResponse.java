@@ -19,8 +19,11 @@ public record OperationalReportsResponse(Instant generatedAt, Period period, Exe
     public record TrendPoint(Instant bucket, long received, long delivered) {}
     public record Intake(long totalBatches, long manual, long api, long watchedFolder, long scanner,
                          long waitingForTrigger, long duplicateObservations, long rejectedObservations) {}
+    /** Task 0154: waitingScans is null when the scanner's count is not known. */
     public record Processing(long processing, long needsReview, long needsApproval,
-                             long completed, long technicalAttention, long rejected) {}
+                             long completed, long technicalAttention, long rejected,
+                             long waitingForIt, double waitingForItOldestHours,
+                             Long waitingScans, double waitingScansOldestHours) {}
     public record Export(long exportedPackages, long successfulExportCycles, long pendingFinalApproval) {}
     public record Retention(long originalsDueWithin24Hours, long redactedCopiesDueWithin24Hours,
                             long technicalHoldsDueWithin24Hours, long purgedPackages,

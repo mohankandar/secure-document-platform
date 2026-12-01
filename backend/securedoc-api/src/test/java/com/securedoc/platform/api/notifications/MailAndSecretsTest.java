@@ -160,6 +160,25 @@ class MailAndSecretsTest {
         assertEquals(30, catalogue.require(LexaVaultEvents.DESTINATION_BUSY).defaults().conditionTiming().alertAfter().toMinutes());
     }
 
+    /** Task 0154 (owner 30 Nov 2026): outages are told at once; the per-problem alert is retired; the summary has an hour. */
+    @Test
+    void outagesAreToldAtOnceAndThePerProblemAlertIsRetired() {
+        var catalogue = LexaVaultEvents.catalogue();
+        for (var id : java.util.List.of(LexaVaultEvents.DESTINATION_PAUSED, LexaVaultEvents.DESTINATION_NEEDS_IT,
+                LexaVaultEvents.DESTINATIONS_UNREACHABLE, LexaVaultEvents.STORAGE_STOPPED, LexaVaultEvents.SOURCE_UNREACHABLE,
+                LexaVaultEvents.REPEATED_FAILURES)) {
+            var timing = catalogue.require(id).defaults().conditionTiming();
+            assertEquals(0, timing.alertAfter().toMinutes(), id.value() + ": at once");
+            assertEquals(240, timing.repeatEvery().toMinutes(), id.value() + ": again every 4 hours");
+        }
+        assertTrue(catalogue.all().stream().noneMatch(t -> t.id().value().equals("stuck.problem")), "not offered");
+        assertTrue(LexaVaultEvents.RETIRED.contains(LexaVaultEvents.STUCK_PROBLEM), "a stored one ends silently");
+        assertEquals(java.util.List.of(LexaVaultEvents.STUCK_CASES), LexaVaultEvents.STUCK);
+        var summary = catalogue.require(LexaVaultEvents.STUCK_CASES);
+        assertTrue(summary.critical(), "can't be switched off");
+        assertEquals(0, summary.defaults().conditionTiming().alertAfter().toMinutes());
+    }
+
     private static OutgoingMessage message() throws Exception {
         // Made by the platform's own builder, as a real one is.
         return new OutgoingMessage(EntityNotifications.tenant(ENTITY), EntityNotifications.EMAIL, ChannelKind.EMAIL,

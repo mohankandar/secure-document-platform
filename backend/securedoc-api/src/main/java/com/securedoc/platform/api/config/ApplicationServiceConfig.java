@@ -303,10 +303,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             AuditService auditService,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner,
+            PackageLifecycleService packageLifecycleService) {
         return new ExternalIntakeMaintenanceService(externalIntakeRepository, packageRepository,
                 artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort)
-                .withHeldBatches(heldBatchJoiner);
+                .withHeldBatches(heldBatchJoiner).withCancelledCases(packageLifecycleService::recordCancelled);
     }
 
     /** Task 0104: a machine intake for a contract with an open case joins it once all its documents have arrived. */
@@ -318,10 +319,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.StoragePort storagePort,
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            PackageProcessingDispatcher packageProcessingDispatcher) {
+            PackageProcessingDispatcher packageProcessingDispatcher,
+            PackageLifecycleService packageLifecycleService) {
         return new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(caseBatchStore, caseBatchIntake,
                 packageRepository, artifactRepository, storagePort, erasure, packageDashboardVisibilityPort,
-                packageProcessingDispatcher);
+                packageProcessingDispatcher).withCancelledCases(packageLifecycleService::recordCancelled);
     }
 
     @Bean
@@ -483,7 +485,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.intake.IntakeGate intakeGate,
             PdfIntakeValidationPort pdfIntakeValidationPort,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake) {
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageLifecycleService packageLifecycleService) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -493,6 +496,7 @@ public class ApplicationServiceConfig {
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
                 .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
                         caseFields::contractKeys);

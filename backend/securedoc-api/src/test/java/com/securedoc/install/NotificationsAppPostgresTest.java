@@ -510,10 +510,7 @@ class NotificationsAppPostgresTest {
                 + " values (?, ?, 'PAUSED', 0, now(), 0) on conflict (connection_id) do update set state = 'PAUSED'", connection, A);
         int before = smtp.mails().size();
         OperationalNotices notices = app.getBean(OperationalNotices.class);
-        for (int i = 0; i < 3; i++) notices.check();
-        Thread.sleep(2500);
-        assertEquals(0, mails(before, 0, "Destination paused").size(), "not before it lasted 15 minutes");
-        lasted();
+        // Task 0154 (owner 30 Nov 2026): an outage is told to IT at once (it waited 15 minutes before).
         for (int i = 0; i < 3; i++) notices.check();
         mails(before, 1, "Destination paused");
         Thread.sleep(2500);
@@ -556,9 +553,9 @@ class NotificationsAppPostgresTest {
             lasted();
             notices.check();
         }
-        // Task 0141 (owner Q12): the export waiting for IT is one problem, told at once.
-        mails(others, 1, "Cases stuck on a problem");
-        for (String name : List.of("Cases stuck on a problem", "Destinations can not be reached", "storage not usable")) {
+        // Task 0154: the export waiting for IT gets no mail of its own (the outage mails at once; the case is in the
+        // daily summary).
+        for (String name : List.of("Destinations can not be reached", "storage not usable")) {
             List<FakeMailServer.Mail> of = mails(others, 1, name);
             assertFalse(of.isEmpty(), name);
             // The storage is the installation's, so both entities stopped; the others are entity A's only.
@@ -567,6 +564,7 @@ class NotificationsAppPostgresTest {
                 assertFalse(m.text().contains("Jane"), name);
             }
         }
+        assertEquals(0, mails(others, 0, "on a problem").size(), "no per-problem mail");
         jdbc.update("update processing_storage_providers set root_path = replace(root_path, '-gone', '')");
         jdbc.update("delete from pipeline_jobs where id = ?", job);
         jdbc.update("delete from export_reachability_alerts where tenant_id = ?", A);
@@ -655,16 +653,27 @@ class NotificationsAppPostgresTest {
         assertEquals(200, it(A, "PUT", "/events/processing.over-target", "{\"enabled\":true,\"frequency\":\"ONCE_A_DAY\",\"dailyAt\":\"06:30\"}").statusCode());
         assertTrue(it(A, "GET", "", null).body().contains("\"dailyAt\":\"06:30\""));
         assertTrue(it(A, "GET", "", null).body().contains("\"alertAfterMinutes\":15,\"repeatMinutes\":240,\"alertAfterMax\":60"), "the agreed defaults");
+        // Task 0154: outages at once; the retired per-problem alert is not offered; the summary's hour can be set.
+        String events = it(A, "GET", "", null).body();
+        for (String outage : List.of("export.destination-paused", "export.destination-needs-it", "export.destinations-unreachable",
+                "storage.processing-stopped", "intake.source-unreachable")) {
+            int at = events.indexOf("\"id\":\"" + outage + "\"");
+            assertTrue(at >= 0, outage);
+            String one = events.substring(at, events.indexOf("\"thresholds\"", at));
+            assertTrue(one.contains("\"alertAfterMinutes\":0,\"repeatMinutes\":240"), outage + ": told at once, again every 4 hours");
+        }
+        assertFalse(events.contains("stuck.problem"), "retired");
+        assertTrue(events.contains("\"name\":\"summaryHour\""), "the summary's hour is a setting");
     }
 
     /**
-     * Task 0141 (owner Q12): stuck cases are told per problem (an export to one destination failing with one code, or one
-     * kind of processing failure), with the number of cases waiting, plus one summary of all of them. Nothing is told
-     * while nothing is stuck, and nothing says "Recovered". A case a person closed is not stuck.
+     * Task 0141 (owner Q12), changed by task 0154 (owner 30 Nov 2026): no message per problem (an outage mails at once);
+     * one summary a day of the cases waiting for IT (how many, how many problems, the oldest), sent at the set hour in the
+     * entity's zone, only while something waits, never "Recovered". A case a person closed is not stuck.
      */
     @Test
     @Order(9)
-    void stuckCasesAreToldPerProblemWithOneSummaryAndNoRecovered() throws Exception {
+    void stuckCasesGetOneDailySummaryAtTheSetHourNoPerProblemMailAndNoRecovered() throws Exception {
         UUID entity = b;
         UUID submitter = UUID.randomUUID();
         assertEquals(List.of(), stuckOf(entity), "nothing stuck: nothing to tell");
@@ -690,44 +699,42 @@ class NotificationsAppPostgresTest {
         }
         // Closed by Support: its deletion time runs; not stuck any more.
         jdbc.update("insert into package_lifecycles (package_id, tenant_id, successful_export_cycles, technical_hold_until,"
-                + " final_approval_granted, updated_at, version) values (?, ?, 0, now() + interval '7 days', false, now(), 0)", closed, entity);
+                + " final_approval_granted, updated_at, version) values (?, ?, 0, now() + interval '1 day', false, now(), 0)", closed, entity);
 
-        List<NotificationEvent> stuck = stuckOf(entity);
-        Map<String, Long> problems = new java.util.TreeMap<>();
-        stuck.stream().filter(e -> e.type().value().equals("stuck.problem"))
-                .forEach(e -> problems.put(e.identifier().value(), e.counts().get("cases")));
-        assertEquals(Map.of("export:" + destination + ":LV-DLV-005", 2L, "export:" + destination + ":LV-DLV-007", 1L,
-                "processing:DETECTION:PROCESSING_RECOVERY_EXHAUSTED", 1L), problems, "one per problem, cases counted once each");
-        NotificationEvent summary = stuck.stream().filter(e -> e.type().value().equals("stuck.cases")).findFirst().orElseThrow();
+        // Before the set hour (08:00 by default) in the entity's zone: nothing; from it: one summary under today's key.
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 1);
+        assertEquals(List.of(), stuckOf(entity, day.atTime(7, 59).atZone(zone).toInstant()), "not before 8:00");
+        List<NotificationEvent> stuck = stuckOf(entity, day.atTime(8, 0).atZone(zone).toInstant());
+        assertEquals(1, stuck.size(), "one summary, no message per problem");
+        NotificationEvent summary = stuck.get(0);
+        assertEquals("stuck.cases", summary.type().value());
+        assertEquals("summary:2026-12-01", summary.identifier().value());
         assertEquals(4L, summary.counts().get("cases"), "four cases, each once");
         assertEquals(3L, summary.counts().get("problems"));
+        assertFalse(summary.counts().containsKey("scans"), "scans not known: not shown as 0");
         assertTrue(summary.times().get("oldest").isBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(2))), "the oldest");
-        assertEquals(1, stuck.stream().filter(e -> e.type().value().equals("stuck.cases")).count(), "one summary");
 
-        // The mails: each problem at once; the summary after an hour; counts and a link only.
+        // The mails: the hour can be changed in the notification settings (0 here, so the running app sends it now).
+        assertEquals(200, it(b, "PUT", "/events/stuck.cases", "{\"enabled\":true,\"frequency\":\"IMMEDIATELY\","
+                + "\"alertAfterMinutes\":0,\"repeatMinutes\":1440,\"thresholds\":{\"summaryHour\":0}}").statusCode());
         OperationalNotices notices = app.getBean(OperationalNotices.class);
         int before = smtp.mails().size();
         notices.check();
-        // Entity A's own stuck cases (failed in the running app above) are told to A's IT Admin; here only B's count.
-        mails(before, 3, "Cases stuck on a problem");
-        Thread.sleep(2000);
-        List<FakeMailServer.Mail> told = mails(before, 3, "Cases stuck on a problem").stream()
-                .filter(m -> m.to().equals(List.of("it@b.example"))).toList();
-        assertEquals(3, told.size());
-        for (FakeMailServer.Mail m : told) {
-            assertEquals(List.of("it@b.example"), m.to());
-            assertFalse(m.text().contains("Jane"), "never content");
-        }
-        assertEquals(0, mails(before, 0, "Stuck cases").stream().filter(m -> !m.text().contains("on a problem")
-                && m.to().equals(List.of("it@b.example"))).count(), "the summary waits an hour");
-        jdbc.update("update notif_condition set since = since - interval '61 minutes' where event_type = 'stuck.cases'");
-        notices.check();
         mails(before, 1, "Stuck cases", "Cases stuck");
         Thread.sleep(2000);
-        assertEquals(1, mails(before, 1, "Stuck cases", "Cases stuck").stream().filter(m -> !m.text().contains("on a problem")
-                && m.to().equals(List.of("it@b.example"))).count(), "one summary");
+        List<FakeMailServer.Mail> told = mails(before, 1, "Stuck cases", "Cases stuck").stream()
+                .filter(m -> m.to().equals(List.of("it@b.example"))).toList();
+        assertEquals(1, told.size(), "one summary");
+        assertFalse(told.get(0).text().contains("Jane"), "never content");
+        assertEquals(0, mails(before, 0, "on a problem").stream().filter(m -> m.to().equals(List.of("it@b.example"))).count(),
+                "no per-problem mail");
+        notices.check();
+        Thread.sleep(1500);
+        assertEquals(1, mails(before, 1, "Stuck cases", "Cases stuck").stream()
+                .filter(m -> m.to().equals(List.of("it@b.example"))).count(), "not again the same day");
 
-        // All of it fixed: the conditions end without a Recovered message.
+        // All of it fixed: the condition ends without a Recovered message.
         jdbc.update("delete from pipeline_jobs where tenant_id = ? and destination_id = ?", entity, destination);
         jdbc.update("update processing_incidents set status = 'RESOLVED', resolved_at = now() where package_id in (?, ?)", failed, closed);
         int fixed = smtp.mails().size();
@@ -743,11 +750,18 @@ class NotificationsAppPostgresTest {
         jdbc.update("delete from document_packages where id in (?, ?, ?, ?, ?)", one, two, three, failed, closed);
     }
 
+    /** Stuck notices at noon today (after the summary hour), unless a time is given. */
     private static List<NotificationEvent> stuckOf(UUID entity) {
+        return stuckOf(entity, java.time.LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant());
+    }
+
+    private static List<NotificationEvent> stuckOf(UUID entity, java.time.Instant at) {
         var beans = new StaticListableBeanFactory(Map.of());
-        return new StoredNotices(jdbc, app.getBean(NotificationSettings.class), beans.getBeanProvider(DependencyStatus.class),
-                beans.getBeanProvider(IntakeGate.class), app.getBean(PlatformTransactionManager.class), "this-server")
-                .goingOn(TenantId.of(entity)).stream().filter(e -> e.type().value().startsWith("stuck.")).toList();
+        StoredNotices notices = new StoredNotices(jdbc, app.getBean(NotificationSettings.class),
+                beans.getBeanProvider(DependencyStatus.class), beans.getBeanProvider(IntakeGate.class),
+                app.getBean(PlatformTransactionManager.class), "this-server");
+        notices.atClock(java.time.Clock.fixed(at, java.time.ZoneOffset.UTC));
+        return notices.goingOn(TenantId.of(entity)).stream().filter(e -> e.type().value().startsWith("stuck.")).toList();
     }
 
     @Test

@@ -165,6 +165,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 
 **Admin — Notifications (`NotificationsArea.tsx`)**
 - **IT part (mail account, technical messages, last 10) for TENANT_INTEGRATION_MANAGE; business part for TENANT_POLICY_MANAGE** — `NotificationsArea.tsx:19-26`. Secret is named (`env:`/`file:` + entity prefix), never typed or sent back (`notificationRules.ts:25-58`). Test message only with saved settings. Task 0059. IN USE. Test: `notificationRules.test.ts` (6), `e2e-oidc/notifications.spec.ts` (9).
+- **Stuck cases summary: the hour it is sent (task 0154)** — the event's threshold "Sent daily at (hour, 0-23)", default 8, shown and saved like any event threshold (`NotificationSettingsService.java` `ThresholdView`). The per-problem event is no longer listed (retired). IN USE. Test: NotificationsAppPostgresTest (saved hour 0 sends the summary).
 
 **Admin — Licensing (`LicensingArea.tsx`)** — read-only `GET /licensing`; title says whether new cases are taken in (`licensingRules.ts:43-50`). Task 0057. IN USE. Test: `licensingRules.test.ts` (4). No e2e found.
 
@@ -186,6 +187,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Three tabs, shared filters, keyboard tabs** — `Reports.tsx:93-104`, `dailyRules.ts:17-25`. Task 0081. Test: `dailyRules.test.ts` (8), `e2e-oidc/reportTabs.spec.ts` (9).
 - **Daily intake and delivery** — `DailyTab.tsx`; counts link only where the reader may open them (desk / resend / technical view). Task 0081/0124/0115. Test: same + `dailyRules.test.ts` wording test ("never … another product", reads product-names.txt).
 - **Service levels: neutral "nothing to measure" instead of red 0%** — `Reports.tsx:416-433`. Owner answer to U006 2026-11-18. Test: `reportRules.test.ts` (6), `e2e-oidc/reports.spec.ts` (18).
+- **"Waiting for IT" under the Pipeline card** — cases waiting for IT and scans (or "scans not known"), each with the oldest wait (`Reports.tsx:501`, `reportRules.ts:66-78` `waitingForItLine`). Task 0154 (owner 30 Nov 2026). IN USE. Test: `reportRules.test.ts` "task 0154".
 - **What LexaVault did for you / Review time saved** — `Reports.tsx:268-333`, `timeSavedRules.ts`. Task 0020, U024. Test: `timeSavedRules.test.ts`, `reports.spec.ts`.
 - **Automation card (own Today/Week/Month, ignores the page filters)** — `AutomationCard.tsx`, `automationRules.ts`. Task 0105. Test: `automationRules.test.ts` (4), `reports.spec.ts` ("task 0105").
 

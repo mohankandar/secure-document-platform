@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { axisTicks, bucketDate, hours, labelledBuckets, pct } from './reportRules.ts';
+import { waitingForItLine, axisTicks, bucketDate, hours, labelledBuckets, pct } from './reportRules.ts';
 
 test('durations read as minutes, hours or days with a space', () => {
   assert.equal(hours(0.5), '30 min');
@@ -64,4 +64,13 @@ test('with the entity\'s time zone a bucket is the day it starts there, in every
   assert.equal(bucketDate('2026-11-03T05:00:00Z', 'America/New_York'), 'Nov 3');
   assert.equal(bucketDate('2026-10-31T10:00:00Z', 'Pacific/Kiritimati'), 'Nov 1'); // UTC+14
   assert.equal(bucketDate('2026-11-01T11:00:00Z', 'Pacific/Pago_Pago'), 'Nov 1'); // UTC-11
+});
+
+test('"Waiting for IT": cases and scans with their oldest wait; unknown scans are never 0 (task 0154)', () => {
+  assert.equal(waitingForItLine({ waitingForIt: 3, waitingForItOldestHours: 50, waitingScans: 1, waitingScansOldestHours: 2 }),
+    '3 cases (oldest waiting 2.1 days); 1 scan (oldest waiting 2 h)');
+  assert.equal(waitingForItLine({ waitingForIt: 1, waitingForItOldestHours: 0.5, waitingScans: null }),
+    '1 case (oldest waiting 30 min); scans not known');
+  assert.equal(waitingForItLine({ waitingForIt: 0, waitingScans: 0 }), 'no cases; no scans');
+  assert.equal(waitingForItLine({}), 'no cases; scans not known');
 });

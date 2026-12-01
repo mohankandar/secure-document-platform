@@ -97,20 +97,35 @@ public final class PackageLifecycle {
     }
 
     /**
-     * Task 0141 (owner Q2): a case that was not delivered has no deletion time of its own; it waits for the IT Admin. Only
-     * a case a person closed without delivering (rejected, or closed by Support) is deleted, a fixed 7 days later
-     * ({@link TenantLifecyclePolicy#MAX_KEEP_HOURS}). Never later than a deletion time already set.
+     * Task 0141 (owner Q2): a case that was not delivered has no deletion time of its own; it waits for the IT Admin.
+     * Task 0154 (owner 30 Nov 2026): a case a person closed without delivering it (rejected, closed by Support,
+     * cancelled) follows the keep settings, counted from the close, like a delivered case from its delivery: the original
+     * at close + {@link TenantLifecyclePolicy#originalRetentionHours()}, the redacted copy (if one is still kept) at close
+     * + {@link TenantLifecyclePolicy#redactedCacheHours()}. Never later than a deletion time already set. The original's
+     * time is kept in {@code technicalHoldUntil}, because {@code originalDeleteAt} means "delivered"
+     * ({@link #currentBatchDelivered()}).
      *
-     * @return true when the deletion time changed
+     * @return true when a deletion time changed
      */
-    public boolean deleteAfterClosing(Instant now) {
-        Objects.requireNonNull(now);
+    public boolean deleteAfterClosing(Instant closedAt, TenantLifecyclePolicy policy) {
+        Objects.requireNonNull(closedAt);
+        Objects.requireNonNull(policy);
         if (currentBatchDelivered() || purgedAt != null) return false;
-        Instant until = now.plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS);
-        if (technicalHoldUntil != null && !technicalHoldUntil.isAfter(until)) return false;
-        technicalHoldUntil = until;
-        updatedAt = now;
-        return true;
+        boolean changed = false;
+        Instant original = closedAt.plus(policy.originalRetentionHours(), ChronoUnit.HOURS);
+        if (technicalHoldUntil == null || technicalHoldUntil.isAfter(original)) {
+            technicalHoldUntil = original;
+            changed = true;
+        }
+        if (redactedPurgedAt == null) {
+            Instant redacted = closedAt.plus(policy.redactedCacheHours(), ChronoUnit.HOURS);
+            if (redactedDeleteAt == null || redactedDeleteAt.isAfter(redacted)) {
+                redactedDeleteAt = redacted;
+                changed = true;
+            }
+        }
+        if (changed) updatedAt = closedAt;
+        return changed;
     }
 
     /** Task 0115: the files of the case's current batch were delivered (its keep period after delivery is running). */

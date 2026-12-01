@@ -244,8 +244,8 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
     }
 
     /**
-     * Task 0141 (owner Q2): a rejected case that was never delivered is deleted a fixed 7 days after the rejection (a person
-     * closed it). A case delivered before keeps its own dates.
+     * Task 0154 (owner 30 Nov 2026): a rejected case that was not delivered follows the keep settings, counted from the
+     * rejection (original and redacted copy each by its own setting). A case delivered before keeps its own dates.
      */
     public void recordRejection(PackageId packageId, TenantId tenantId, CorrelationId correlationId) {
         scheduleDeletionAfterClosing(packageId, tenantId, systemActor(), correlationId, "Rejected case");
@@ -254,12 +254,22 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
     private void scheduleDeletionAfterClosing(PackageId packageId, TenantId tenantId, ActorId actorId,
                                               CorrelationId correlationId, String what) {
         PackageLifecycle lifecycle = lifecycleFor(packageId, tenantId);
-        if (lifecycle.deleteAfterClosing(Instant.now())) {
+        if (lifecycle.deleteAfterClosing(Instant.now(), policyFor(tenantId))) {
             lifecycleRepository.save(lifecycle);
             auditService.recordSuccess(tenantId, actorId, AuditAction.RETENTION_SCHEDULED,
                     "DocumentPackage", packageId.toString(), correlationId,
-                    what + " not delivered: files deleted at " + lifecycle.technicalHoldUntil().orElse(null));
+                    what + " not delivered: original deleted at " + lifecycle.technicalHoldUntil().orElse(null)
+                            + ", redacted copy at " + lifecycle.redactedDeleteAt().orElse(null));
         }
+    }
+
+    /**
+     * Task 0154 (design chat for the owner, 1 Dec 2026): a cancelled case is closed like a rejected one; any files it
+     * still holds follow the keep settings, counted from the cancel.
+     */
+    public void recordCancelled(PackageId packageId, TenantId tenantId, ActorId actorId, CorrelationId correlationId) {
+        scheduleDeletionAfterClosing(packageId, tenantId, actorId == null ? systemActor() : actorId, correlationId,
+                "Cancelled case");
     }
 
     @Override
@@ -512,7 +522,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
 
     /**
      * Task 0141 (owner Q2): Support closed a case that was not delivered (resolved without processing it again,
-     * superseded or a duplicate). Its files are deleted a fixed 7 days later.
+     * superseded or a duplicate). Task 0154: its files follow the keep settings, counted from the close.
      */
     public void scheduleDeletionAfterSupportClosed(PackageId packageId, TenantId tenantId,
                                                    ActorId actorId, CorrelationId correlationId) {
@@ -576,7 +586,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                 lifecycle.redactedDeleteAt().orElse(null), lifecycle.technicalHoldUntil().orElse(null),
                 lifecycle.redactedPurgedAt().orElse(null), lifecycle.originalPurgedAt().orElse(null),
                 lifecycle.purgedAt().orElse(null), lastDestination, filesDeleted,
-                filesDeleted == null ? null : filesDeletedReason(filesDeleted, status));
+                filesDeleted == null ? null : filesDeletedReason(filesDeleted, status), policy.originalRetentionHours());
     }
 
     /** Task 0115: why a case's files were deleted, as the case record keeps it after the files are gone. */

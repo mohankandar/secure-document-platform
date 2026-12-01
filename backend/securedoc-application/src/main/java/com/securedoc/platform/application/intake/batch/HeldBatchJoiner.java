@@ -127,14 +127,14 @@ public class HeldBatchJoiner {
                 return Outcome.WAITING;
             }
             case ALL_COPIES -> {
-                retire(holding, tenant);
+                retire(holding, tenant, principal.actorId(), correlationId);
                 store.holdDone(tenant, holdingId, "ALL_COPIES");
                 log.info("HELD_BATCH_ALL_COPIES holding={} packageId={} files={}", holdingId, result.packageId(),
                         result.skipped());
                 return Outcome.ALL_COPIES;
             }
             default -> {
-                retire(holding, tenant);
+                retire(holding, tenant, principal.actorId(), correlationId);
                 store.holdDone(tenant, holdingId, "JOINED");
                 log.info("HELD_BATCH_JOINED holding={} packageId={} batch={} processed={} skipped={}", holdingId,
                         result.packageId(), result.batchNumber(), result.processed(), result.skipped());
@@ -145,15 +145,30 @@ public class HeldBatchJoiner {
         }
     }
 
+    /** Task 0154: a cancelled case is closed like a rejected one (its files follow the keep settings from the cancel). */
+    private com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases;
+
+    public HeldBatchJoiner withCancelledCases(com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases) {
+        this.cancelledCases = java.util.Objects.requireNonNull(cancelledCases);
+        return this;
+    }
+
+    private void closedByCancel(DocumentPackage pkg, com.securedoc.platform.domain.identity.ActorId actor,
+                                CorrelationId correlationId) {
+        if (cancelledCases != null) cancelledCases.cancelled(pkg.id(), pkg.tenantId(), actor, correlationId);
+    }
+
     /** Holding cases whose contract's case was busy: they join once it is free. */
     public List<CaseBatchStore.Held> waiting(int limit) {
         return store.waitingHolds(limit);
     }
 
     /** The holding case's work is done: cancelled (kept for the history) and its stored files erased. */
-    private void retire(DocumentPackage holding, TenantId tenant) {
+    private void retire(DocumentPackage holding, TenantId tenant, com.securedoc.platform.domain.identity.ActorId actor,
+                        CorrelationId correlationId) {
         holding.cancel();
         packages.save(holding);
+        closedByCancel(holding, actor, correlationId);
         for (Document document : holding.documents()) {
             for (Artifact artifact : artifacts.findByDocumentIdAndTenantId(document.id(), tenant)) {
                 if (artifact.status() == ArtifactStatus.DELETED) continue;

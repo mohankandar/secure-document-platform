@@ -10,6 +10,7 @@ import com.securedoc.platform.domain.artifact.ArtifactStatus;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.document.PackageStatus;
 import com.securedoc.platform.domain.identity.ActorId;
+import com.securedoc.platform.domain.document.DocumentPackage;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.intake.ExternalIntake;
 
@@ -63,6 +64,7 @@ public final class ExternalIntakeMaintenanceService {
             if (pkg.status() == PackageStatus.CREATED) {
                 pkg.cancel();
                 packageRepository.save(pkg);
+                closedByCancel(pkg, actorId, correlationId);
             }
         });
         auditService.recordSuccess(intake.tenantId(), actorId, AuditAction.EXTERNAL_INTAKE_EXPIRED,
@@ -95,6 +97,7 @@ public final class ExternalIntakeMaintenanceService {
             if (dashboardVisibility != null) dashboardVisibility.hide(pkg.id(), pkg.tenantId(), actorId, now);
             pkg.cancel();
             packageRepository.save(pkg);
+            closedByCancel(pkg, actorId, correlationId);
         });
         if (!intake.refuse(now)) return false;
         externalIntakeRepository.save(intake);
@@ -108,6 +111,19 @@ public final class ExternalIntakeMaintenanceService {
     private com.securedoc.platform.application.intake.batch.HeldBatchJoiner held;
 
     /** Task 0104: also joins the held machine intakes whose contract's case was busy, once it is free. */
+    /** Task 0154: a cancelled case is closed like a rejected one (its files follow the keep settings from the cancel). */
+    private com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases;
+
+    public ExternalIntakeMaintenanceService withCancelledCases(com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases) {
+        this.cancelledCases = java.util.Objects.requireNonNull(cancelledCases);
+        return this;
+    }
+
+    private void closedByCancel(DocumentPackage pkg, com.securedoc.platform.domain.identity.ActorId actor,
+                                CorrelationId correlationId) {
+        if (cancelledCases != null) cancelledCases.cancelled(pkg.id(), pkg.tenantId(), actor, correlationId);
+    }
+
     public ExternalIntakeMaintenanceService withHeldBatches(com.securedoc.platform.application.intake.batch.HeldBatchJoiner held) {
         this.held = Objects.requireNonNull(held);
         return this;

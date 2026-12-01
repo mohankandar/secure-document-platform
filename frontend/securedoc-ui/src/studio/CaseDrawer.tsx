@@ -28,7 +28,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { deliveryLabel, deliverySendAction, filesDeletedLine, processingStepOf } from './caseRules';
+import { closedDeletionNote, deliveryLabel, deliverySendAction, filesDeletedLine, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -649,7 +649,7 @@ function RetentionSection({ life }: { life: PackageLifecycleSummary }) {
         <div><dt>Final approval</dt><dd>{!life.finalApprovalRequired ? 'Not required' : life.finalApprovalGranted ? 'Granted' : 'Required'}</dd></div>
         <RetentionRow label="Redacted copy" deleteAt={life.redactedDeleteAt} purgedAt={life.redactedPurgedAt} />
         <RetentionRow label="Kept original" deleteAt={life.originalDeleteAt} purgedAt={life.originalPurgedAt ?? life.purgedAt} />
-        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Files deleted on</dt><dd><time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> (7 days after the case was closed without delivery)</dd></div>}
+        {life.technicalHoldUntil && !life.purgedAt && <div><dt>Files deleted on</dt><dd><time dateTime={life.technicalHoldUntil}>{formatDate(life.technicalHoldUntil, zone)}</time> {closedDeletionNote(life.originalKeepHours)}</dd></div>}
         {deleted && life.purgedAt && (
           <div data-testid="files-deleted"><dt>Files</dt><dd>{deleted.status} on <time dateTime={life.purgedAt}>{formatDate(life.purgedAt, zone)}</time>. {deleted.reason}</dd></div>
         )}

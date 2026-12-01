@@ -136,6 +136,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -559,8 +560,10 @@ class OperationalContinuityPostgresTest {
 
         assertEquals(PackageStatus.FAILED, status(pkg), "no reprocess");
         assertTrue(jobs.findByTenantIdAndPackageId(tenant, pkg).stream().noneMatch(j -> j.status() == PipelineJobStatus.READY));
-        // Task 0141: deleted 7 days after Support closed it.
-        assertWithinAMinute(Instant.now().plus(TenantLifecyclePolicy.MAX_KEEP_HOURS, ChronoUnit.HOURS), holdUntil(pkg));
+        // Task 0154 (was 7 days in 0141): deleted after the entity's keep setting for originals, counted from Support's close.
+        int keep = policyRepository.findByTenantId(tenant).orElseGet(() -> TenantLifecyclePolicy.defaults(tenant))
+                .originalRetentionHours();
+        assertWithinAMinute(Instant.now().plus(keep, ChronoUnit.HOURS), holdUntil(pkg));
         assertThrows(ValidationException.class, () -> support.action(incident.id(), null, action("REPROCESS"), request),
                 "a resolved incident is history: no more actions");
     }
@@ -581,6 +584,25 @@ class OperationalContinuityPostgresTest {
 
         assertEquals(0, dashboard(DashboardStage.ALL).overview().technicalAttention(), "the dashboard count drops");
         assertEquals(reportedBefore, technicalAttentionReported(from, to), "the report still counts the stopped case");
+    }
+
+    /** Task 0154 (owner 30 Nov 2026): the report's "Waiting for IT" counts a stopped case until Support closes it. */
+    @Test
+    void theReportCountsAStoppedCaseAsWaitingForItUntilSupportClosesIt() {
+        Instant from = Instant.now().minus(1, ChronoUnit.DAYS);
+        Instant to = Instant.now().plus(1, ChronoUnit.DAYS);
+        long before = operations.execute(principal(), from, to, "ALL", "ALL").processing().waitingForIt();
+        PackageId pkg = stoppedCase();
+        var stopped = operations.execute(principal(), from, to, "ALL", "ALL").processing();
+        assertEquals(before + 1, stopped.waitingForIt(), "the stopped case waits for IT");
+        assertTrue(stopped.waitingForItOldestHours() >= 0);
+        assertNull(stopped.waitingScans(), "the scanner's count is not known here: not shown as 0");
+        support.action(incidentOf(pkg).id(), null, action("RESOLVE_NO_REPROCESS"), request);
+        assertEquals(before, operations.execute(principal(), from, to, "ALL", "ALL").processing().waitingForIt(),
+                "closed by Support: its deletion time runs, it waits for nobody");
+        // Its keep time runs out: deleted, so no other test finds a closed case due for deletion.
+        tx.execute(st -> lifecycle.execute(new PurgeDueRetentionCommand(Instant.now().plus(8, ChronoUnit.DAYS),
+                500, ActorId.of(new UUID(0L, 0L)), CorrelationId.generate())));
     }
 
     // ----------------------------------------------------------------------------------------------- helpers

@@ -165,6 +165,11 @@ public class OperationsController {
                 row("Backlog 1-3 days", report.backlog().oneToThreeDays(), "") +
                 row("Backlog over 3 days", report.backlog().overThreeDays(), "") +
                 row("Current attention", report.executive().currentAttention(), "") +
+                row("Waiting for IT: cases", report.processing().waitingForIt(), "") +
+                row("Waiting for IT: oldest wait hours", report.processing().waitingForItOldestHours(), "") +
+                (report.processing().waitingScans() == null ? "" :
+                        row("Waiting for IT: scans", report.processing().waitingScans(), "") +
+                        row("Waiting for IT: oldest scan wait hours", report.processing().waitingScansOldestHours(), "")) +
                 row("Reprocessed packages", report.usage().reprocessedPackages(), "") +
                 row("Delivery SLA target minutes", report.serviceLevel().deliveryTargetMinutes(), "") +
                 row("Delivery within target rate", report.serviceLevel().deliveryWithinTargetRate(), "%") +
@@ -216,7 +221,11 @@ public class OperationsController {
                 new OperationalReportsResponse.Processing(includeOperations ? report.processing().processing() : 0,
                         report.processing().needsReview(),
                         report.processing().needsApproval(), report.processing().completed(), report.processing().technicalAttention(),
-                        includeOperations ? report.processing().rejected() : 0),
+                        includeOperations ? report.processing().rejected() : 0,
+                        includeOperations ? report.processing().waitingForIt() : 0,
+                        includeOperations ? report.processing().waitingForItOldestHours() : 0,
+                        includeOperations ? report.processing().waitingScans() : null,
+                        includeOperations ? report.processing().waitingScansOldestHours() : 0),
                 new OperationalReportsResponse.Export(report.export().exportedPackages(),
                         includeOperations ? report.export().successfulExportCycles() : 0,
                         report.export().pendingFinalApproval()),
