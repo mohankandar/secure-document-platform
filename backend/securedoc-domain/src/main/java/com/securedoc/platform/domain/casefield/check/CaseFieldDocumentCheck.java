@@ -251,7 +251,8 @@ public final class CaseFieldDocumentCheck {
 
     /**
      * The values printed in a field's own place on a page: after a label made of the field's display name (case and
-     * punctuation ignored; "Number", "No.", "No", "#", "Nbr", "Num" and "ID" are one word), on the same line or, when
+     * punctuation ignored; "Number", "No.", "No", "#", "Nbr", "Num" and "ID" are one word, and a trailing one may be
+     * left out when a value with a digit follows), on the same line or, when
      * nothing follows it there, at the start of the next line. A value read there must look like the field's values
      * (a number for a number, close to its length): a sentence that names the label is not a place.
      */
@@ -274,9 +275,23 @@ public final class CaseFieldDocumentCheck {
                 parts.add(NUMBER_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT)) ? NUMBER : Pattern.quote(w));
             }
             if (parts.isEmpty()) return null;
+            String words;
+            if (parts.size() > 1 && parts.get(parts.size() - 1).equals(NUMBER)) {
+                // A trailing number word may be left out ("Account / Contract 734-…" is the contract's place); group 1
+                // tells whether it was there.
+                words = String.join("[\\s.:_\\-]*", parts.subList(0, parts.size() - 1))
+                        + "(?:[\\s.:_\\-]*(" + NUMBER + "))?";
+            } else {
+                words = String.join("[\\s.:_\\-]*", parts);
+            }
             // "No" never starts a longer word ("Notes"); a value may follow it at once ("No.6100").
-            return Pattern.compile("(?<![\\p{L}\\d])" + String.join("[\\s.:_\\-]*", parts) + "(?!\\p{L})",
+            return Pattern.compile("(?<![\\p{L}\\d])" + words + "(?!\\p{L})",
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        }
+
+        /** Without its number word, a label's value must hold a digit ("Contract 734-…", not "Contract Holder Smith"). */
+        private static boolean shortLabel(Matcher m) {
+            return m.groupCount() >= 1 && m.group(1) == null;
         }
 
         static List<String> values(Field field, String text) {
@@ -306,6 +321,7 @@ public final class CaseFieldDocumentCheck {
                         start = end + 1;
                     }
                 }
+                if (!read.isEmpty() && shortLabel(m) && !read.matches(".*\\d.*")) continue;
                 if (!read.isEmpty() && Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK) {
                     out.add(read);
                 }

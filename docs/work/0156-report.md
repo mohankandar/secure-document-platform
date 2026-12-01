@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0156-field-check-design`, from `origin/next` `4b74534c` (the integration head after round 7a/7b).
-Outcome: **DONE on the branch.** Waiting for the merge slot, and for B's v6 + v7 run (asked in QUEUE-B).
+Outcome: **DONE on the branch.** B's first v6 + v7 run found v6-02 not held; fixed (below). Waiting for B's re-run of v6, then the merge slot.
 
 ## Plan check (QUEUE-A, 10:55)
 The places were confirmed. The plan was written in QUEUE-A with two questions for the design chat, and the work went on with the plan's answers:
@@ -20,7 +20,7 @@ No answer had come when this report was written; an answer that changes either i
    - **Not read:** the document's text could not be read.
 
    **The own place** is the value after the field's display name:
-   - "Number", "No.", "No", "#", "Nbr", "Num" and "ID" count as one word;
+   - "Number", "No.", "No", "#", "Nbr", "Num" and "ID" count as one word, and a trailing one may be left out when the value holds a digit ("Account / Contract 734-…"; found by B's run, see below);
    - case and punctuation are ignored;
    - the value can be on the same line, joined to the label (`No.6100…`), or under it;
    - a sentence that names the label is not a place, and neither is another field's value.
@@ -68,7 +68,7 @@ No answer had come when this report was written; an answer that changes either i
    **REGISTER:** LV-250 (D19) and LV-251 (D20), both FIXED. The `CaseValuePlaces` evidence lines point to `LooseValues`.
 
 ## Tests
-- Domain `CaseFieldDocumentCheckTest` (28):
+- Domain `CaseFieldDocumentCheckTest` (30):
   - each document mix: Matches, Close passing and held, Different (typed one off, OCR two off), Not printed;
   - a neighbouring contract one digit apart on a scan-only case; one checked identifier;
   - formats (`6100-5022-3890`, spaced, `No.6100…`, `#`, look-alike letters);
@@ -77,7 +77,8 @@ No answer had come when this report was written; an answer that changes either i
   - names as the confirming identifier;
   - unread documents;
   - no value in any `toString`;
-  - D19's two real examples.
+  - D19's two real examples;
+  - v6-02 as generated: the other contract under "Account / Contract" holds; "Contract term 120 months", a date or "Member since 2019" after a short label is no place.
 - Application `CaseFieldCheckServiceTest` (20):
   - **Three tests changed for the owner's new rule, said plainly:**
     - the swapped digit is now `DIFFERENT` (was `LOOKS_ALIKE`);
@@ -124,7 +125,12 @@ No answer had come when this report was written; an answer that changes either i
 
   `npx tsc --noEmit` is clean.
 - **v7:** `node test-tools/v7-field-check/v7gen.mjs` built 14 cases and 20 documents.
-- **Pending (B):** a v6 + v7 run on this branch after B's baseline. The four v6 cases (v6-02 hold; v6-15, v6-25, v6-28 pass) must come out as expected, and no other v6 case may newly hold. Every v7 case must be "As expected".
+- **B's v6 + v7 run on `fd7e3e8c` (QUEUE-A, 13:58):**
+  - v7: 14 of 14 as expected (8 pass, 6 hold: DIFFERENT x5, CLOSE_UNCONFIRMED x1); 0 leaks.
+  - v6-15, v6-25, v6-28 pass, as needed. No v6 case newly holds (27 with a result, all CLEAR; v6-08, v6-14, v6-24 stopped as in the baseline). Leaks and coverage as the baseline.
+  - **v6-02 did not hold.** Its card authorization prints the other contract as "Account / Contract 734-264443-514", without "Number", so the label was not found and the document counted Not printed.
+- **Fix after B's run:** a trailing number word may be left out of the label when the value read holds a digit (`OwnPlace.label`, `shortLabel`). Two tests added (30 in all). Before the change, every v6 and v7 document's text layer was scanned for "contract" or "member" followed by a number other than the case's: only v6-02's card authorization has one, so no other typed document changes. Scanned pages are checked by B's re-run.
+- **owner-run and the corrected v6 file:** the corrected `watched-drops-v6-expected.json` (235 to cover / 419 must-not, from `queue	est-sets`) is now in `test-tools/owner-run/sets/`, and `V6_KINDS` maps its labelled last-four SSN label to SSN (owner-run stopped on it before).
 
 ## Not in this task
 - A Business-Admin list of extra label words (a later round, as the task says).

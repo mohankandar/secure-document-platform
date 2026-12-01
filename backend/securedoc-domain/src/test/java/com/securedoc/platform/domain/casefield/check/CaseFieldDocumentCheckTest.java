@@ -126,6 +126,30 @@ class CaseFieldDocumentCheckTest {
         assertEquals(Result.MATCHES, result(checked, "contract_number", note));
     }
 
+    @Test
+    void aDocumentOfAnotherContractUnderAShortLabelHoldsTheCaseV602Real() {
+        // v6-02 as generated (B's run, 1 Dec): the card authorization prints "Account / Contract 734-264443-514",
+        // without the word "Number". It was counted Not printed; the label's number word may be left out.
+        DocumentPages note = doc(typed("Contract No.        610-050223-890      Owner No.   14893822130"));
+        DocumentPages card = doc(typed("Account / Contract             610-077441-200       Amount     $874.00"));
+        Checked checked = check(BOTH, note, card);
+        assertTrue(checked.held());
+        assertEquals(Outcome.DIFFERENT, outcome(checked, "contract_number"));
+        assertEquals(Result.DIFFERENT, result(checked, "contract_number", card));
+    }
+
+    @Test
+    void aShortLabelFollowedByWordsOrADateIsNotItsPlace() {
+        Checked checked = check(BOTH, doc(typed("""
+                You may cancel this contract without any penalty.
+                Contract term 120 months
+                Contract 12/01/2025
+                Member since 2019""")));
+        assertFalse(checked.held());
+        assertEquals(Outcome.NOT_PRINTED, outcome(checked, "contract_number"));
+        assertEquals(Outcome.NOT_PRINTED, outcome(checked, "member_number"));
+    }
+
     // ---- fully scanned -----------------------------------------------------------------------------------------------
 
     @Test
