@@ -572,7 +572,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 03 pipeline / 04 cases.
 - Sources: 03 S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:514-515`, `test-tools/owner-run/owner-run.mjs:895-897`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:895-897`.
 - Moves PENDING_REVIEW/IN_REVIEW to APPROVED. No screen calls it; the test tools call it for PENDING_FINAL_APPROVAL, which it refuses (LV-REV-002). `UUID.fromString` on the path variable is unchecked. Real approval is `FinalDeliveryApprovalService`. Removal candidate in CLEANUP.
 
 ### LV-032

@@ -89,7 +89,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 | `GET /api/v1/me` → `CurrentUserResponse` | `API/controller/CurrentUserController.java:15,32-36` | who am I, roles, capabilities, time zone (Task 0058) | `UI/src/api/client.ts:151,160` | IN USE; test `FreshDatabaseStartPostgresTest` (`timeZone` null/set) |
 | `GET /api/v1/operations/dashboard` → `OperationsDashboardResponse`, `DashboardOverviewResponse`, `DashboardColumnResponse`, `DashboardIdentifierResponse` | `API/controller/OperationsController.java:59-99` | old dashboard page | only `UI/src/studio/data.ts:258` (sensitive search) | IN USE (narrow; map 11) |
 | `GET /api/v1/operations/reports` → `OperationalReportsResponse` | `OperationsController.java:101-118`, `:192-240` | Reports numbers | `UI/src/studio/reports/Reports.tsx:62` | IN USE; test `TimeSavedResponseTest` (4) |
-| `POST /api/v1/packages/{id}/finalize` | `API/controller/PackageWorkflowController.java:81-99` | legacy approve | no screen; `test-tools/install-proof/install-proof.mjs:514-515` | OUT OF DATE (map 03 S5) |
+| `POST /api/v1/packages/{id}/finalize` | `API/controller/PackageWorkflowController.java:81-99` | legacy approve | no screen; `test-tools/install-proof/install-proof.mjs:537-538` | OUT OF DATE (map 03 S5) |
 | `POST /api/v1/packages/{id}/dashboard-hide` | `API/controller/PackageDashboardController.java:33` | hide completed case | none in product | NOT CALLED |
 | `POST /api/v1/vault/entries`; `/api/v1/artifact-access-requests[/{id}[/approve|/deny]]` | `VaultEntryController.java:27-42`; `ArtifactAccessRequestController.java:35-119` | legacy vault | none (LOCAL only) | NOT CALLED / DOES NOTHING (maps 07, 10, 12) |
 
