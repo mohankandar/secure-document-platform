@@ -54,7 +54,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 (`:48`; exit 4 = not yet), setup with `install/demo/*` (`:57-62`, development roles file and `--no-customer-keys`
 unless `PLATFORM_SETUP_VAULT_ADDR`), then `DemoStep apply` (`:70`). The OIDC start also writes a sign-in file with the
 local Keycloak via `LocalOidcSignin` (`scripts/lib/LexaVaultTools.ps1:151`). The app then runs with profile `local`
-(`Start-LexaVault-Local.ps1:363`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
+(`Start-LexaVault-Local.ps1:372`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
 
 `DemoStep.apply` (`install/DemoStep.java:176`): loads `LicenceBuild` (refuses `LICENCE_BUILD_INVALID`, `:178-183`) →
 one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`) → activates slot via platform
@@ -232,8 +232,8 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
 | `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
 | `securedoc.logging.environment/node-id` | `application.yml:107-108`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
-| `securedoc.secrets.directory` | `application.yml:317` | AppSecretResolver (notifications area) | file secrets | IN USE |
-| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:363`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
+| `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
+| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
 | Profile `local-document-store` | `application-local-document-store.yml` | no script or test names it (search `local-document-store` outside the file: none) | delivery = document-store | NOT CALLED |
 | Profile `local-qwen` | removed in 0139 (owner, 30 Nov) | none | the file named a model; deleted with the owner's word |

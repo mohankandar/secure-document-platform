@@ -175,6 +175,7 @@ public class WatchedFolderScheduler {
             var result = intakeService.scan(principal, correlationId, scanLease.get());
             var response = new WatchedFolderScanResponse(result.discovered(), result.waitingForTrigger(),
                     result.accepted(), result.rejected(), result.duplicates(), WatchedFolderScanResponse.SCANNED);
+            Snapshot previous = last.get();
             last.set(new Snapshot(Instant.now(), "SUCCESS", response));
             boolean meaningfulActivity = result.discovered() > 0 || result.accepted() > 0
                     || result.rejected() > 0 || result.duplicates() > 0;
@@ -183,8 +184,18 @@ public class WatchedFolderScheduler {
                 auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
                         "WatchedFolder", mode, correlationId,
                         "Watched-folder scan completed: mode=" + mode + ", discovered=" + result.discovered());
-                log.info("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} fencingToken={} discovered={} accepted={} rejected={} duplicates={}",
-                        mode, logicalNodeId(), scanLease.get().fencingToken(), result.discovered(), result.accepted(), result.rejected(), result.duplicates());
+                // Task 0152: INFO only when the scan did something or saw something new; a file that only waits for its
+                // trigger is found again on every scan, and that repeat is DEBUG (it filled the console 199 times).
+                if (worthAnInfoLine(mode, response, previous == null ? null : previous.result())) {
+                    log.info("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} fencingToken={} discovered={} waiting={} accepted={} rejected={} duplicates={}",
+                            mode, logicalNodeId(), scanLease.get().fencingToken(), result.discovered(), result.waitingForTrigger(),
+                            result.accepted(), result.rejected(), result.duplicates());
+                } else {
+                    log.debug("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} discovered={} waiting={} unchanged=true",
+                            mode, logicalNodeId(), result.discovered(), result.waitingForTrigger());
+                }
+            } else {
+                log.debug("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} discovered=0", mode, logicalNodeId());
             }
             return response;
         } catch (RuntimeException e) {
@@ -328,4 +339,16 @@ public class WatchedFolderScheduler {
     }
 
     private record Snapshot(Instant at, String outcome, WatchedFolderScanResponse result) {}
+
+    /**
+     * Task 0152: a scan is worth an INFO line when a person asked for it, when it accepted, rejected or skipped
+     * (duplicate) a file, or when what it found differs from the scan before (a new file, or one gone). The same files
+     * waiting for their trigger scan after scan is not news.
+     */
+    static boolean worthAnInfoLine(String mode, WatchedFolderScanResponse now, WatchedFolderScanResponse before) {
+        if (!"SCHEDULED".equals(mode)) return true;
+        if (now.accepted() > 0 || now.rejected() > 0 || now.duplicates() > 0) return true;
+        if (now.discovered() == 0 && now.waitingForTrigger() == 0) return false;
+        return before == null || before.discovered() != now.discovered() || before.waitingForTrigger() != now.waitingForTrigger();
+    }
 }

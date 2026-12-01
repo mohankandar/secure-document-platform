@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { problemReason, processingStageWords } from '../words.ts';
 import {
   MORE_ACTIONS, SUPPORT_CAPS, SUPPORT_REASON_CODES, blockingCount, canContinueManually, canFinish, chipCounts, fromIncident, fromTechnical,
-  impactChip, inChip, lastSeen, mergeSupportPages, pagesLine, problemActions, reasonFilterOptions, rowWhat, rowWhere, searchPlaceholder,
+  impactChip, inChip, lastSeen, mergeSupportPages, noAutomaticRetryHint, pagesLine, problemActions, reasonFilterOptions, rowWhat, rowWhere, searchPlaceholder,
   statusWord, supportSearch, technicalProblemText, timelineText, documentPositionText, type IncidentLike, type TechnicalLike,
 } from './supportRules.ts';
 
@@ -225,4 +225,16 @@ test('the problem page says which document and page, by position', () => {
   assert.ok(v.technical.some(([k, val]) => k === 'Document position' && val === 'document 2 of 3, page 14'));
   const whole = fromIncident(incident(), when);
   assert.ok(!whole.happened.includes('document'), 'a problem without a position says nothing about a document');
+});
+
+test('task 0150: a refused database write shows Automatic retry no, and IT is told it can retry after the fix', () => {
+  const view = fromIncident(incident({ reasonCode: 'DATABASE_WRITE_REFUSED', component: 'DATABASE', retryable: false, lvCode: 'LV-SYS-017' }), when);
+  assert.deepEqual(view.technical.find(([label]) => label === 'Automatic retry'), ['Automatic retry', 'no']);
+  assert.equal(view.technical.some(([label]) => label === 'Retry allowed'), false);
+  const it = problemActions(view, IT_ADMIN, false);
+  assert.equal(it.retry, true, 'IT can still retry: the override');
+  assert.match(noAutomaticRetryHint(view, it) ?? '', /not retried automatically.*once the cause is fixed/);
+  assert.equal(noAutomaticRetryHint(view, problemActions(view, PLATFORM_OPS, false)), null, 'no Retry, no hint');
+  assert.equal(noAutomaticRetryHint({ retryable: true }, { retry: true }), null, 'retried by itself: no hint');
+  assert.match(view.title, /Saving the work failed/);
 });

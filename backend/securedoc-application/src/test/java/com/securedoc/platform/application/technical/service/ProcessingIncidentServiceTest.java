@@ -141,6 +141,46 @@ class ProcessingIncidentServiceTest {
                 .filter(e -> e.eventType() == ProcessingIncidentEventType.AUTO_CLOSED_BY_RETENTION).count());
     }
 
+    /**
+     * Task 0150 (D21): the failure line says what really happened: the type, the SQLSTATE and the correlation id (the
+     * database driver's own line carries the same id). Never the message, which can hold SQL or values.
+     */
+    @Test
+    void aRefusedWriteIsTheDatabaseWithLvSys017AndItsFailureLineNamesTypeStateAndCorrelation() {
+        InMemoryRepository repository = new InMemoryRepository();
+        List<String> lines = new ArrayList<>();
+        ProcessingIncidentService service = new ProcessingIncidentService(repository, (tenantId, packageId) -> Map.of())
+                .withFailureReferences((code, technical) -> {
+                    lines.add(code.code() + " " + technical);
+                    return "R-TEST";
+                });
+        CorrelationId correlation = CorrelationId.generate();
+        RuntimeException refused = new IllegalStateException("insert into findings values ('123-45-6789')",
+                new java.sql.SQLException("value too long for type character varying(50)", "22001"));
+
+        service.recordFailure(TenantId.generate(), PackageId.generate(), DocumentId.generate(),
+                ProcessingStage.SENSITIVE_DETECTION, refused, correlation, "Document processing failed", Map.of());
+
+        ProcessingIncident incident = repository.latest.orElseThrow();
+        assertEquals("DATABASE", incident.component());
+        assertEquals("DATABASE_WRITE_REFUSED", incident.reasonCode());
+        assertEquals(ProcessingStage.SENSITIVE_DETECTION, incident.stage(), "the stage the step named");
+        assertFalse(incident.retryable());
+        assertEquals("LV-SYS-017", incident.safeMetadata().get("lvCode"));
+        assertEquals("R-TEST", incident.safeMetadata().get("reference"));
+        assertEquals(List.of("LV-SYS-017 type=IllegalStateException sqlState=22001 correlation=" + correlation.value()),
+                lines);
+        assertFalse(lines.get(0).contains("123-45-6789") || lines.get(0).contains("insert"), "never the message");
+    }
+
+    @Test
+    void anyOtherFailureLineNamesItsTypeAndCorrelationOnly() {
+        CorrelationId correlation = CorrelationId.generate();
+        assertEquals("type=IllegalArgumentException correlation=" + correlation.value(),
+                ProcessingIncidentService.technicalDetail(new IllegalArgumentException("secret 123"), correlation));
+        assertNull(ProcessingIncidentService.technicalDetail(null, null));
+    }
+
     private static final class MultiIncidentRepository implements ProcessingIncidentRepository {
         final List<ProcessingIncident> values = new ArrayList<>();
         final List<ProcessingIncidentEvent> events = new ArrayList<>();

@@ -160,18 +160,34 @@ public final class LvErrorCodes {
 
     /**
      * Task 0026: failures of the platform underneath, recognised by type name (the application module does not depend
-     * on Spring's data or task libraries): the database (LV-SYS-003) and a full work queue (LV-SYS-004).
+     * on Spring's data or task libraries): the database (LV-SYS-003; a refused write LV-SYS-017, task 0150) and a full
+     * work queue (LV-SYS-004).
      */
     static LvErrorCode infrastructure(Throwable failure) {
         for (Class<?> type = failure.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
             String name = type.getName();
             if (QUEUE_FULL_TYPES.contains(name)) return SYS_004;
-            if (DATABASE_TYPES.contains(name)) return SYS_003;
+            if (DATABASE_TYPES.contains(name)) {
+                // Task 0150 (D21): a write the database refused (SQLSTATE class 22 or 23) is LexaVault's fault, not an
+                // outage; a lost connection (class 08) and anything else stay "Database not available".
+                return DatabaseFailure.writeRefused(DatabaseFailure.sqlState(failure)) ? SYS_017 : SYS_003;
+            }
         }
         return null;
     }
 
-    /** The code a database or queue failure logs with: LV-SYS-003, LV-SYS-004, otherwise LV-SYS-001 (nothing logged). */
+    /** Task 0150: the failure is the database's (one of the types LV-SYS-003 and LV-SYS-017 come from). */
+    public static boolean isDatabaseFailure(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            for (Class<?> type = current.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+                if (DATABASE_TYPES.contains(type.getName())) return true;
+            }
+            if (current.getCause() == current) break;
+        }
+        return false;
+    }
+
+    /** The code a database or queue failure logs with: LV-SYS-003, LV-SYS-017, LV-SYS-004, otherwise LV-SYS-001 (nothing logged). */
     public static LvErrorCode forPlatformFailure(Throwable failure) {
         LvErrorCode code = failure == null ? null : find(failure);
         return code == null ? FALLBACK : code;
@@ -271,6 +287,7 @@ public final class LvErrorCodes {
                      REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -> RED_002;
                 // Task 0044: the final check found a redacted value in the output text.
                 case REDACTION_VALUE_IN_OUTPUT_TEXT -> RED_005;
+                case DATABASE_WRITE_REFUSED -> SYS_017;
                 case UNKNOWN_TECHNICAL_FAILURE -> SYS_001;
             });
         }

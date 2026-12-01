@@ -14,5 +14,7 @@ public enum TechnicalDependency {
     REDACTION,
     /** Task 0023: starting package processing (dispatch, licence check). */
     PROCESSING,
+    /** Task 0150: LexaVault's own database (a write it refused: DATABASE_WRITE_REFUSED). */
+    DATABASE,
     UNKNOWN
 }

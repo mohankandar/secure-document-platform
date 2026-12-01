@@ -221,8 +221,9 @@ public class ApplicationServiceConfig {
                                                                ProductTelemetryService productTelemetryService) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
                 productTelemetryService)
-                .withFailureReferences(code -> com.documentplatform.errors.FailureLog.record(
-                        new com.securedoc.platform.api.error.LvPlatformCode(code)));
+                // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
+                .withFailureReferences((code, technical) -> com.documentplatform.errors.FailureLog.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical)));
     }
 
 
@@ -1169,10 +1170,14 @@ public class ApplicationServiceConfig {
             GetTechnicalExceptionQuery technicalExceptionQuery,
             PackageProcessingDispatcher packageProcessingDispatcher,
             AuditService auditService,
-            ProcessingIncidentService processingIncidentService) {
+            ProcessingIncidentService processingIncidentService,
+            StoragePort storagePort,
+            com.securedoc.platform.application.port.out.OriginalPdfPagesPort originalPdfPagesPort) {
         return new ManualFallbackService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, tenantRedactionPolicyRepository, auditQueryPort, technicalExceptionQuery,
-                packageProcessingDispatcher, auditService, processingIncidentService);
+                packageProcessingDispatcher, auditService, processingIncidentService)
+                // Task 0151: eligibility opens the kept original; pages never read come from the file.
+                .withOriginalPages(storagePort, originalPdfPagesPort);
     }
 
     @Bean

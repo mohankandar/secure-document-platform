@@ -227,4 +227,81 @@ class LvErrorCodesTest {
         assertEquals(LvErrorCode.LIC_001, LvErrorCodes.of(new ValidationException(LvErrorCode.LIC_001,
                 "Signed license token is required")));
     }
+
+    /** Task 0150 (D21): a write the database refused (SQLSTATE class 22 or 23) is LV-SYS-017; a lost connection stays LV-SYS-003. */
+    @Test
+    void task0150RefusedWriteIsSys017AndALostConnectionStaysSys003() {
+        java.sql.SQLException tooLong = new java.sql.SQLException("value too long for type character varying(50)", "22001");
+        java.sql.SQLException duplicate = new java.sql.SQLException("duplicate key", "23505");
+        java.sql.SQLException refused = new java.sql.SQLException("connection refused", "08001");
+        java.sql.SQLException aborted = new java.sql.SQLException("current transaction is aborted", "25P02");
+        assertEquals(LvErrorCode.SYS_017, LvErrorCodes.forPlatformFailure(tooLong));
+        assertEquals(LvErrorCode.SYS_017, LvErrorCodes.forPlatformFailure(duplicate));
+        assertEquals(LvErrorCode.SYS_003, LvErrorCodes.forPlatformFailure(refused));
+        assertEquals(LvErrorCode.SYS_003, LvErrorCodes.forPlatformFailure(aborted));
+        assertEquals(LvErrorCode.SYS_003, LvErrorCodes.forPlatformFailure(new java.sql.SQLException("no state")));
+        // Wrapped as the persistence layer wraps it (JpaSystemException > GenericJDBCException > PSQLException).
+        assertEquals(LvErrorCode.SYS_017, LvErrorCodes.forPlatformFailure(
+                new IllegalStateException("flush", new RuntimeException("jdbc", tooLong))));
+        assertEquals(LvErrorCode.SYS_017, LvErrorCodes.forTechnicalFailure(TechnicalFailureCode.DATABASE_WRITE_REFUSED));
+    }
+
+    @Test
+    void task0150DatabaseFailureSaysWhatItWasWithoutTheMessage() {
+        java.sql.SQLException tooLong = new java.sql.SQLException("value too long: 123-45-6789", "22001");
+        RuntimeException wrapped = new IllegalStateException("insert into findings ... 123-45-6789", tooLong);
+        DatabaseFailure failure = DatabaseFailure.of(wrapped).orElseThrow();
+        assertEquals("IllegalStateException", failure.type());
+        assertEquals("22001", failure.sqlState());
+        assertEquals(null, failure.table(), "the plain driver names no table");
+        assertTrue(failure.writeRefused());
+        assertEquals("type=IllegalStateException sqlState=22001", failure.logText());
+        assertFalse(failure.logText().contains("123"), "never the message or a value");
+        assertFalse(DatabaseFailure.of(new IllegalStateException("not the database")).isPresent());
+        assertFalse(DatabaseFailure.of(new java.sql.SQLException("down", "08006")).orElseThrow().writeRefused());
+    }
+
+    @Test
+    void task0150TheTableIsReadFromTheDriverWhenItGivesOne() {
+        DatabaseFailure failure = DatabaseFailure.of(new WithTable("23505", "findings")).orElseThrow();
+        assertEquals("findings", failure.table());
+        assertEquals("type=WithTable sqlState=23505 table=findings", failure.logText());
+        assertEquals(null, DatabaseFailure.of(new WithTable("23505", "drop table x; --")).orElseThrow().table(),
+                "only a plain table name");
+    }
+
+    @Test
+    void task0150ARefusedWriteIsClassifiedAsTheDatabaseNotRetriedAutomatically() {
+        TechnicalFailureClassifier.Classification c = TechnicalFailureClassifier.classify(
+                new IllegalStateException("flush", new java.sql.SQLException("too long", "22001")));
+        assertEquals(TechnicalDependency.DATABASE, c.dependency());
+        assertEquals(TechnicalFailureCode.DATABASE_WRITE_REFUSED, c.failureCode());
+        assertFalse(c.retryable());
+        assertEquals(LvErrorCode.SYS_017, c.lvCode());
+        // A lost connection is not classified as a refused write (unchanged: UNKNOWN, LV-SYS-003).
+        TechnicalFailureClassifier.Classification lost = TechnicalFailureClassifier.classify(
+                new java.sql.SQLException("down", "08006"));
+        assertEquals(TechnicalFailureCode.UNKNOWN_TECHNICAL_FAILURE, lost.failureCode());
+        assertEquals(LvErrorCode.SYS_003, lost.lvCode());
+    }
+
+    /** As the PostgreSQL driver's exception: the table through getServerErrorMessage().getTable(). */
+    static final class WithTable extends java.sql.SQLException {
+        private final String table;
+
+        WithTable(String state, String table) {
+            super("refused", state);
+            this.table = table;
+        }
+
+        public Message getServerErrorMessage() {
+            return new Message(table);
+        }
+
+        public record Message(String getTable) {
+            public String getTable() {
+                return getTable;
+            }
+        }
+    }
 }

@@ -135,6 +135,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -206,6 +207,8 @@ class OperationalContinuityPostgresTest {
     private TenantId tenant;
     /** The stand-in FIND step marks the first document of a case for a person when this is set. */
     private boolean findForAPerson;
+    /** Task 0150: the stand-in FIND step writes a finding the database refuses (22001, value too long) when this is set. */
+    private boolean findWritesTooLong;
     private PackageLifecycleService lifecycle;
     private StagedProcessingService service;
     private SupportIncidentController support;
@@ -326,6 +329,14 @@ class OperationalContinuityPostgresTest {
         };
         DetectSensitiveDataUseCase detect = command -> {
             Document d = documents.findByIdAndTenantId(command.documentId(), command.tenantId()).orElseThrow();
+            if (findWritesTooLong) {
+                // As D21: a finding whose detector version is longer than the column, in the step's transaction.
+                jdbc.update("INSERT INTO findings (id, tenant_id, document_id, entity_type, page_number, start_offset,"
+                        + " end_offset, confidence, detector_name, detector_version, status, detected_at, updated_at,"
+                        + " version) VALUES (?, ?, ?, 'SSN', 1, 0, 11, 0.9, 'ai', ?, 'DETECTED', now(), now(), 0)",
+                        UUID.randomUUID(), d.tenantId().value(), d.id().value(),
+                        "v".repeat(DetectorSource.MAX_VERSION_LENGTH + 1));
+            }
             if (findForAPerson) {
                 findForAPerson = false;
                 findings.save(Finding.create(d.tenantId(), d.id(), EntityType.SSN, FindingLocation.textOnly(1, 0, 11),
@@ -581,6 +592,102 @@ class OperationalContinuityPostgresTest {
 
         assertEquals(0, dashboard(DashboardStage.ALL).overview().technicalAttention(), "the dashboard count drops");
         assertEquals(reportedBefore, technicalAttentionReported(from, to), "the report still counts the stopped case");
+    }
+
+    // ------------------------------------------------------------- task 0150: a write the database refused
+
+    /**
+     * Task 0150 (D21): the FIND step's write is refused by the database (22001). The step's transaction can no longer be
+     * used, so the incident is written once, in a new transaction: exactly one incident, visible in Support, naming the
+     * database and LV-SYS-017, not retried automatically, and no PROCESSING_INCIDENT_SAVE_FAILED line. Before the fix
+     * the first incident write ran in the aborted transaction (SAVE_FAILED) and the incident said UNKNOWN.
+     */
+    @Test
+    void aWriteTheDatabaseRefusesIsOneIncidentInSupportWithItsCodeAndNoFailedIncidentSave() {
+        ch.qos.logback.classic.Logger incidentLog = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                ProcessingIncidentService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines =
+                new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        incidentLog.addAppender(lines);
+        try {
+            PackageId pkg = submittedCase();
+            service.plan(trigger(pkg));
+            runAll(PipelineStage.TEXT);
+            findWritesTooLong = true;
+            runAll(PipelineStage.FIND);
+            findWritesTooLong = false;
+
+            assertEquals(PackageStatus.FAILED, status(pkg), "the case stops");
+            assertEquals("LV-SYS-017", onlyJob(pkg, PipelineStage.FIND).lastLvCode());
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM findings WHERE tenant_id = ?", Integer.class,
+                    tenant.value()), "nothing of the step was kept");
+
+            ProcessingIncident incident = incidentOf(pkg);
+            assertEquals("DATABASE", incident.component());
+            assertEquals("DATABASE_WRITE_REFUSED", incident.reasonCode());
+            assertNotEquals(com.securedoc.platform.domain.processing.ProcessingStage.UNKNOWN, incident.stage(),
+                    "the stage is named");
+            assertFalse(incident.retryable(), "not retried automatically: it would fail the same way");
+
+            SupportIncidentDetail detail = supportDetail(incident);
+            assertEquals("LV-SYS-017", detail.lvCode());
+            assertEquals("DATABASE", detail.component());
+            assertFalse(detail.retryable());
+            assertTrue(lines.list.stream().noneMatch(e -> e.getFormattedMessage().contains("PROCESSING_INCIDENT_SAVE_FAILED")
+                            || e.getFormattedMessage().contains("SAVE_FAILED")),
+                    "the incident was not first tried in the aborted transaction");
+        } finally {
+            findWritesTooLong = false;
+            incidentLog.detachAppender(lines);
+        }
+    }
+
+    // ------------------------------------------------------------- task 0152: CASE_FINISHED
+
+    /**
+     * Task 0152: when a case leaves processing the staged service writes one CASE_FINISHED line: Review with its reasons
+     * as codes; Stopped with its LV code. Counts and times only: no file name.
+     */
+    @Test
+    void aCaseLeavingProcessingWritesOneCaseFinishedLine() {
+        ch.qos.logback.classic.Logger staged = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                StagedProcessingService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines =
+                new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        staged.addAppender(lines);
+        try {
+            PackageId toReview = submittedCase();
+            service.plan(trigger(toReview));
+            runAll(PipelineStage.TEXT);
+            findForAPerson = true;
+            runAll(PipelineStage.FIND);
+            runAll(PipelineStage.REDACT);
+            assertEquals(PackageStatus.PENDING_REVIEW, status(toReview));
+
+            PackageId toStop = submittedCase();
+            service.plan(trigger(toStop));
+            runAll(PipelineStage.TEXT);
+            findWritesTooLong = true;
+            runAll(PipelineStage.FIND);
+            findWritesTooLong = false;
+            assertEquals(PackageStatus.FAILED, status(toStop));
+
+            List<String> finished = lines.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .filter(l -> l.startsWith("CASE_FINISHED")).toList();
+            String review = finished.stream().filter(l -> l.contains("case=" + toReview.value())).findFirst().orElseThrow();
+            assertTrue(review.contains(" outcome=REVIEW documents=1 pages=1 time=TEXT:wait="), review);
+            assertTrue(review.contains("FIND:wait=") && review.endsWith(" reasons=LOW_CONFIDENCE:SSN"), review);
+            String stopped = finished.stream().filter(l -> l.contains("case=" + toStop.value())).findFirst().orElseThrow();
+            assertTrue(stopped.contains(" outcome=STOPPED documents=1 ") && stopped.contains(" code=LV-SYS-017 ref="), stopped);
+            assertEquals(2, finished.size(), "one line per case: " + finished);
+            assertTrue(finished.stream().noneMatch(l -> l.contains("doc-1.pdf")), "no file name");
+        } finally {
+            findForAPerson = false;
+            findWritesTooLong = false;
+            staged.detachAppender(lines);
+        }
     }
 
     // ----------------------------------------------------------------------------------------------- helpers

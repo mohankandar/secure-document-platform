@@ -106,5 +106,5 @@ logging:
   config: ${SECUREDOC_LOGGING_CONFIG:classpath:logback-json.xml}
   level:
     root: ${SECUREDOC_LOG_LEVEL_ROOT:INFO}
-    com.securedoc.platform: ${SECUREDOC_LOG_LEVEL_APP:DEBUG}
+    com.securedoc.platform: ${SECUREDOC_LOG_LEVEL_APP:INFO} # task 0152: INFO by default
     org.springframework: ${SECUREDOC_LOG_LEVEL_SPRING:WARN}

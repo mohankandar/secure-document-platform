@@ -145,7 +145,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-REV-005 | Only the assigned reviewer can do this | This review is assigned to someone else. | Not allowed | Reviewer | 403 | 155, 171, 173 |
 | LV-REV-006 | Box not valid | The box is outside the page or has no size. | Refused | Reviewer | 400 | 143, 148, 159, 165, 168 |
 | LV-REV-007 | Can't process again | The original is no longer kept, or the case reached its limit of runs. | Refused | Nobody | 400 | 146, 199 |
-| LV-REV-008 | Can't continue by hand | Continuing manually is only for cases stopped at the AI step. | Refused | Reviewer | 400 | 151 |
+| LV-REV-008 | Can't continue by hand | This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages). | Refused | Reviewer | 400 | 151, 0151 |
 | LV-REV-009 | Page doesn't exist | The page asked for isn't in the document. | Refused | Nobody | 400 | 0025 (review page out of range) |
 | LV-REV-010 | Rejected: wrong document | A person rejected the case: it holds the wrong document. | Stopped | Source system | — | 0071 |
 | LV-REV-011 | Rejected: unreadable | A person rejected the case: its document is unreadable. | Stopped | Source system | — | 0071 |
@@ -241,6 +241,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-014 | Erase log not available | LexaVault can't use its erase log, so nothing is erased and no work is taken. | System | IT Admin | 503 | 0060 |
 | LV-SYS-015 | Request too large | The request's data (not a file) is larger than LexaVault takes, so it was not read. | Refused | Source system, IT Admin | 413 | 0055 |
 | LV-SYS-016 | Server just started | A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds. | Waiting | Nobody | 503 | 0125 |
+| LV-SYS-017 | Saving the work failed | The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. | Stopped | IT Admin | 500 | 0150 |
 
 **Totals:** INT 43 · SCN 21 · PRC 11 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 10 · LIC 4 · CFG 11 · SYS 9 = **146 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061.)*
 

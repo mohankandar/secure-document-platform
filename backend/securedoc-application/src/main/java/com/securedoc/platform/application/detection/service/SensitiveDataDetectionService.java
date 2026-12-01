@@ -710,6 +710,23 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** Task 0130: in an AI finding's detector version, the value is bound to its own label on its line and checks out. */
     static final String OWN_LABEL_MARK = ";label=OWN";
 
+    /** Task 0150: the longest tail {@link #aiFindingVersion} adds to the analyzer's version. */
+    static final int AI_VERSION_TAIL_MAX = (";validation=NOT_APPLICABLE;plausibility=HOLD" + OWN_LABEL_MARK).length();
+
+    /**
+     * Task 0150 (D21): an AI finding's detector version, {@code <analyzer version>;validation=…;plausibility=PASS|HOLD}
+     * and {@link #OWN_LABEL_MARK} when its own label owns it. The analyzer's part is cut to leave room for the tail, so
+     * the whole always fits {@code findings.detector_version} and the marks are never cut off.
+     */
+    public static String aiFindingVersion(String analyzerVersion,
+                                          SensitiveDataValidationPort.ValidationOutcome validation,
+                                          boolean hold, boolean ownLabel) {
+        String head = DetectorSource.fitted(String.valueOf(analyzerVersion),
+                DetectorSource.MAX_VERSION_LENGTH - AI_VERSION_TAIL_MAX);
+        return head + ";validation=" + validation + ";plausibility=" + (hold ? "HOLD" : "PASS")
+                + (ownLabel ? OWN_LABEL_MARK : "");
+    }
+
     /** Task 0130 (owner decision 2): the least such a value keeps: the default line for automatic redaction. */
     static final double OWN_LABEL_FLOOR = 0.80;
 
@@ -928,17 +945,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     discovery.confidence(), validation.outcome());
             // Task 0103: the shape fits, the words around it do not say so: kept, for a person.
             if (plausibility.review()) effectiveConfidence = Math.min(effectiveConfidence, AI_ALONE_CONFIDENCE);
-            String analyzerVersion = discovery.analyzerVersion()
-                    + ";validation=" + validation.outcome() + ";plausibility=" + (plausibility.review() ? "HOLD" : "PASS");
             // Task 0130 (owner decision 2): placed once, its kind's check supports it, nothing around it points
             // elsewhere, and a label of its own kind owns it on its line: as sure as the rules' bound value, so it is
             // not held at the AI-alone 0.75 and keeps at least the default line. Names stay a person's decision.
-            if (offsets != null && type != EntityType.PERSON_NAME && !plausibility.review()
+            boolean ownLabel = offsets != null && type != EntityType.PERSON_NAME && !plausibility.review()
                     && validation.outcome() == SensitiveDataValidationPort.ValidationOutcome.SUPPORTS
-                    && deterministicValidationPort.ownLabelOnLine(type.name(), page.text(), offsets[0], offsets[1])) {
+                    && deterministicValidationPort.ownLabelOnLine(type.name(), page.text(), offsets[0], offsets[1]);
+            if (ownLabel) {
                 effectiveConfidence = Math.max(effectiveConfidence, OWN_LABEL_FLOOR);
-                analyzerVersion += OWN_LABEL_MARK;
             }
+            String analyzerVersion = aiFindingVersion(discovery.analyzerVersion(), validation.outcome(),
+                    plausibility.review(), ownLabel);
 
             if (type == EntityType.PERSON_NAME) {
                 // Task 0072: the same written name on the page is the same person, so each place is found.

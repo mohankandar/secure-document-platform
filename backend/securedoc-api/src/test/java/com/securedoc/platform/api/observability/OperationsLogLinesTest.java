@@ -1,0 +1,71 @@
+package com.securedoc.platform.api.observability;
+
+import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
+import com.securedoc.platform.domain.pipeline.PipelineStage;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.util.Map;
+import java.util.OptionalLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
+/** Task 0152: STARTUP_SETTINGS and PIPELINE_STATUS: their shape, and nothing secret or idle. */
+class OperationsLogLinesTest {
+
+    @Test
+    void anIdleServerWritesNoStatusLine() {
+        assertNull(OperationsLogLines.pipelineStatusLine(Map.of(), 0, OptionalLong.empty(), OptionalLong.empty()));
+    }
+
+    @Test
+    void theStatusLineCountsEveryStageAndTheAi() {
+        String line = OperationsLogLines.pipelineStatusLine(Map.of(
+                        PipelineStage.FIND, Map.of(PipelineJobStatus.READY, 3, PipelineJobStatus.RUNNING, 2,
+                                PipelineJobStatus.WAITING_RETRY, 1),
+                        PipelineStage.EXPORT, Map.of(PipelineJobStatus.PAUSED, 4)),
+                2, OptionalLong.of(41000), OptionalLong.empty());
+        assertEquals("PIPELINE_STATUS TEXT=waiting:0/running:0 FIND=waiting:4/running:2 VISION=waiting:0/running:0"
+                + " REDACT=waiting:0/running:0 EXPORT=waiting:4/running:0 aiInFlight=2 aiTextAvgMs=41000"
+                + " aiVisionAvgMs=none windowMinutes=2", line);
+        assertTrue(OperationsLogLines.pipelineStatusLine(Map.of(), 1, OptionalLong.empty(), OptionalLong.empty())
+                .contains("aiInFlight=1"), "AI work in flight is work");
+    }
+
+    @Test
+    void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("securedoc.ai.provider", "openai-compatible")
+                .withProperty("securedoc.ai.base-url", "https://user:secret@ai.internal:8443/v1/private-path?token=abc")
+                .withProperty("securedoc.ai.api-key", "sk-should-never-show")
+                .withProperty("securedoc.ai.model", "text-model:9b")
+                .withProperty("securedoc.ai.vision.model", "vision model with spaces")
+                .withProperty("securedoc.ai.reasoning-effort", "none")
+                .withProperty("securedoc.ai.parallelism", "2")
+                .withProperty("securedoc.ai.page-batch-size", "1")
+                .withProperty("securedoc.ai.page-batch-max-characters", "14000")
+                .withProperty("securedoc.work-folder.path", "work");
+        String line = new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(line.startsWith("STARTUP_SETTINGS aiProvider=openai-compatible aiHost=ai.internal:8443 textModel=text-model:9b"
+                + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
+                + " pageBatch=1/14000 workFolder="), line);
+        assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
+        for (String secret : new String[]{"secret", "sk-should", "private-path", "token", "user:"}) {
+            assertFalse(line.contains(secret), secret + " in " + line);
+        }
+    }
+
+    @Test
+    void hostsAndWords() {
+        assertEquals("none", OperationsLogLines.host(""));
+        assertEquals("not-a-link", OperationsLogLines.host("not a link"));
+        assertEquals("127.0.0.1:11434", OperationsLogLines.host("http://127.0.0.1:11434/v1"));
+        assertEquals("not-set", OperationsLogLines.word(" ", "not-set"));
+        assertEquals("set", OperationsLogLines.word("a b", "x"));
+    }
+}

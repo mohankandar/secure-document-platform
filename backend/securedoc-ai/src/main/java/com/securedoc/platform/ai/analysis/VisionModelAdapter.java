@@ -290,17 +290,28 @@ public final class VisionModelAdapter implements VisionModelPort {
         HttpRequest request = builder.POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
         for (int attempt = 1; ; attempt++) {
             HttpResponse<byte[]> response;
+            // Task 0152: AI_REQUEST (DEBUG) per request, AI_REQUEST_SLOW (WARN), and the counts for PIPELINE_STATUS.
+            long requestStarted = System.nanoTime();
+            AiRequestLog.started();
             try {
                 response = AiServerRequestLimit.send(chat,
                         () -> http.send(request, HttpResponse.BodyHandlers.ofByteArray()));
             } catch (HttpTimeoutException timedOut) {
+                AiRequestLog.done(AiRequestLog.Kind.VISION,
+                        AiRequestLog.millisSince(requestStarted), 0, 0, "TIMEOUT", false);
                 throw timedOut;
             } catch (IOException failed) {
+                AiRequestLog.done(AiRequestLog.Kind.VISION,
+                        AiRequestLog.millisSince(requestStarted), 0, 0, "IO_FAILED", false);
                 if (attempt < ATTEMPTS) continue;
                 throw failed;
+            } finally {
+                AiRequestLog.ended();
             }
+            long requestMillis = AiRequestLog.millisSince(requestStarted);
             int status = response.statusCode();
-            if (status == 200) return answer(response.body(), page);
+            if (status == 200) return answer(response.body(), page, requestMillis);
+            AiRequestLog.done(AiRequestLog.Kind.VISION, requestMillis, 0, 0, "HTTP_" + status, false);
             boolean passing = status == 429 || status >= 500;
             if (passing && attempt < ATTEMPTS) continue;
             return notRead(page, status == 429 ? LvErrorCode.AI_003 : status >= 500 ? LvErrorCode.AI_001
@@ -308,10 +319,14 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
     }
 
-    private VisionPageResult answer(byte[] body, int page) {
+    private VisionPageResult answer(byte[] body, int page, long requestMillis) {
         try {
             JsonNode envelope = json.readTree(body);
             JsonNode choice = envelope.path("choices").path(0);
+            AiRequestLog.done(AiRequestLog.Kind.VISION, requestMillis,
+                    envelope.path("usage").path("prompt_tokens").asLong(0),
+                    envelope.path("usage").path("completion_tokens").asLong(0),
+                    choice.path("finish_reason").asString("none"), true);
             if (choice.isMissingNode() || "length".equals(choice.path("finish_reason").asString(""))) {
                 if (!choice.isMissingNode()) {
                     // Task 0149: one clear line; counts and settings only.

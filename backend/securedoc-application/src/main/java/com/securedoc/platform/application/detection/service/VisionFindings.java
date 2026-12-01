@@ -97,7 +97,7 @@ public final class VisionFindings {
             if (confidence == null) continue;
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
                     confidence, item.checkLine() ? new DetectorSource("check-line", "1")
-                    : new DetectorSource("vision", result.model().version()),
+                    : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
                     FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
                     modelBox(box, item.checkLine())));
         }

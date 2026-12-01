@@ -950,7 +950,7 @@ Sensitive information found in documents, one row per item with its place on the
 | `end_offset` | integer | yes |  | Character position where the finding ends in the page text. |
 | `confidence` | double precision | yes |  | How sure the detector is, from 0 to 1, used to decide between automatic redaction and review. |
 | `detector_name` | character varying(100) | yes |  | Name of the detector or rule that found it. |
-| `detector_version` | character varying(50) |  |  | Version of the detector that found it. |
+| `detector_version` | character varying(120) |  |  | Version of the detector that found it. |
 | `status` | character varying(50) | yes |  | Review state: DETECTED, CONFIRMED, DISMISSED, REDACTED or OVERRIDDEN. |
 | `detected_at` | timestamp with time zone | yes |  | When the finding was detected. |
 | `updated_at` | timestamp with time zone | yes |  | When the finding was last changed. |

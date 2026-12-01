@@ -6,7 +6,11 @@ param(
     [ValidateSet("Readable", "Json")]
     [string]$LoggingFormat = "Json",
     [ValidateSet("TRACE", "DEBUG", "INFO", "WARN", "ERROR")]
-    [string]$LogLevel = "DEBUG",
+    # Task 0152: INFO by default (DEBUG stays available).
+    [string]$LogLevel = "INFO",
+    # Task 0152: the app writes a rolling log file into <repo>\.run\logs by default; -NoFileLog turns it off.
+    [switch]$NoFileLog,
+    # Kept so older commands still work: the file log is on by default now.
     [switch]$EnableRollingFileLog,
     # Start the backend with the AI model off: the existing provider setting (securedoc.ai.provider) is set to
     # "heuristic", the built-in rules-only reader, so no AI server is needed or called. LOCAL testing only.
@@ -79,13 +83,17 @@ $AiPageBatchMaxCharacters = 0
 if (-not [int]::TryParse($aiPageBatchMaxCharactersText, [ref]$AiPageBatchMaxCharacters) -or $AiPageBatchMaxCharacters -lt 1000 -or $AiPageBatchMaxCharacters -gt 200000) {
     throw "SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS must be an integer between 1000 and 200000."
 }
-if ($EnableRollingFileLog -and $LoggingFormat -ne "Json") {
-    throw "-EnableRollingFileLog requires -LoggingFormat Json."
+if ($NoFileLog -and $EnableRollingFileLog) {
+    throw "-NoFileLog and -EnableRollingFileLog contradict each other (the file log is on by default)."
 }
+# Task 0152: a rolling log file by default (daily and 50 MB files, 7 days, 1 GB), in either console format.
+$FileLog = -not $NoFileLog
+$LogDir = Join-Path $RunDir "logs"
+$LogFile = if (-not $FileLog) { "" } elseif ($LoggingFormat -eq "Readable") { Join-Path $LogDir "securedoc-platform.log" } else { Join-Path $LogDir "securedoc-platform.json" }
 $LoggingConfig = if ($LoggingFormat -eq "Readable") {
-    "classpath:logback-local.xml"
+    if ($FileLog) { "classpath:logback-local-rolling.xml" } else { "classpath:logback-local.xml" }
 }
-elseif ($EnableRollingFileLog) {
+elseif ($FileLog) {
     "classpath:logback-json-rolling.xml"
 }
 else {
@@ -98,6 +106,7 @@ $AiProvider = if ($AiOff) { "heuristic" } else { "openai-compatible" }
 $AiSummary = if ($AiOff) { "off (heuristic reader, no AI server)" } else { "$AiBaseUrl / $Model" + $(if ($VisionModel) { " / vision $VisionModel" } else { " / no vision model (routed pages go to a person)" }) }
 
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
+if ($FileLog) { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null }
 New-Item -ItemType Directory -Force -Path $WatchedIntakeDir | Out-Null
 
 function Test-TcpPort {
@@ -203,7 +212,7 @@ Write-Host "=== LexaVault LOCAL startup ===" -ForegroundColor Cyan
 Write-Host "Project root: $ProjectRoot"
 Write-Host "Logging:      $LoggingFormat ($LoggingConfig)"
 Write-Host "App log level: $LogLevel"
-Write-Host "Rolling file:  $EnableRollingFileLog"
+Write-Host "Log file:      $(if ($FileLog) { $LogFile } else { 'off (-NoFileLog)' })"
 Write-Host "Scanner mode:  $EffectiveScannerMode"
 Write-Host "AI:            $AiSummary"
 
@@ -363,6 +372,7 @@ Set-Location -LiteralPath '$backendDirEscaped'
 `$env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
 `$env:SECUREDOC_LOGGING_CONFIG = '$LoggingConfig'
 `$env:SECUREDOC_LOG_LEVEL_APP = '$LogLevel'
+`$env:SECUREDOC_LOG_DIR = '$($LogDir -replace "'", "''")'
 java -jar '$jarPathEscaped' --spring.profiles.active=local --spring.main.banner-mode=$BannerMode
 "@
 
@@ -435,7 +445,8 @@ Write-Host "Backend: http://localhost:8080"
 Write-Host "AI:      $AiSummary"
 Write-Host "AI batch: parallelism=$AiParallelism / pages=$AiPageBatchSize / maxChars=$AiPageBatchMaxCharacters"
 Write-Host "OCR:     $tesseractExe"
-Write-Host "Logging: $LoggingFormat / app=$LogLevel / rollingFile=$EnableRollingFileLog"
+Write-Host "Logging: $LoggingFormat / app=$LogLevel"
+Write-Host "Log file: $(if ($FileLog) { $LogFile } else { 'off (-NoFileLog)' })"
 Write-Host "Watched intake: $WatchedIntakeDir (LOCAL automatic scan; default every 10 seconds)"
 Write-Host "Scanner Bridge: http://127.0.0.1:$ScannerBridgePort / $EffectiveScannerMode"
 if ($EffectiveScannerMode -eq "SIMULATOR") {

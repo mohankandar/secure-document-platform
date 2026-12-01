@@ -21,6 +21,13 @@ public final class TechnicalFailureClassifier {
             }
             current = current.getCause();
         }
+        // Task 0150 (D21): a write the database refused names the database, its own code and LV-SYS-017. Not retried
+        // automatically: it would fail the same way (IT's Support retry is the override).
+        if (com.securedoc.platform.application.error.DatabaseFailure.of(failure)
+                .filter(com.securedoc.platform.application.error.DatabaseFailure::writeRefused).isPresent()) {
+            return new Classification(TechnicalDependency.DATABASE, TechnicalFailureCode.DATABASE_WRITE_REFUSED, false, 1,
+                    LvErrorCode.SYS_017);
+        }
         // Task 0025: an unclassified failure keeps UNKNOWN_TECHNICAL_FAILURE as its detail; a code the failure carries
         // (for example a refused state rule) is kept, otherwise it is LV-SYS-001.
         return new Classification(TechnicalDependency.UNKNOWN, TechnicalFailureCode.UNKNOWN_TECHNICAL_FAILURE, false, 1,

@@ -641,7 +641,14 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {
         if (textExtractionPort == null || confirmedFindings.isEmpty()) return java.util.Map.of();
         java.util.Set<Integer> pagesWithFindings = new java.util.TreeSet<>();
-        for (Finding finding : confirmedFindings) pagesWithFindings.add(finding.location().pageNumber());
+        // Task 0151: a box a person drew (or any finding without a text span) has no value to compare, so its page is
+        // not read again: a document that stopped while its text was read is redacted from its boxes alone.
+        for (Finding finding : confirmedFindings) {
+            if (finding.location().endOffset() > finding.location().startOffset()) {
+                pagesWithFindings.add(finding.location().pageNumber());
+            }
+        }
+        if (pagesWithFindings.isEmpty()) return java.util.Map.of();
         InputStream original = storagePort.retrieve(originalArtifact.storageReference());
         TextExtractionPort.TextExtractionOutput extracted;
         try {

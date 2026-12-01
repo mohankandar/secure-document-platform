@@ -506,6 +506,30 @@ class SearchableRedactionServiceTest {
                 "image/png", big.getWidth(), big.getHeight())).text();
     }
 
+    /**
+     * Task 0151: a document that stopped while its text was read is continued by hand. Its findings are boxes a person
+     * drew (no text span), so REDACT does not read the text again (the reader that failed would fail again). Before 0151
+     * every page with a confirmed finding was read again.
+     */
+    @Test
+    void boxesAPersonDrewAreRedactedWithoutReadingTheTextAgain() throws Exception {
+        policy = policy(false);
+        Finding drawn = Finding.create(tenantId, document.id(), EntityType.SSN,
+                FindingLocation.withBounds(1, 0, 0, FindingLocation.BoundingBox.of(0.10, 0.10, 0.30, 0.05)),
+                Confidence.full(), DetectorSource.of("MANUAL_FALLBACK", "1.0.0"));
+        drawn.confirm(ActorId.generate(), "Business user selected manual redaction region");
+        when(findings.findByDocumentIdAndTenantId(document.id(), tenantId)).thenReturn(List.of(drawn));
+        TextExtractionPort brokenReader = mock(TextExtractionPort.class);
+        when(brokenReader.extractReadable(any(), anyString(), any())).thenThrow(new IllegalStateException("text reader down"));
+        when(brokenReader.extract(any(), anyString())).thenThrow(new IllegalStateException("text reader down"));
+
+        service(new PdfBoxBurnFlatRedactionAdapter(ocr()), brokenReader).execute(command());
+
+        assertEquals(DocumentStatus.PROCESSED, document.status());
+        assertEquals(1, stored.size());
+        org.mockito.Mockito.verify(brokenReader, org.mockito.Mockito.never()).extractReadable(any(), anyString(), any());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private DocumentRedactionService service(PdfRedactionPort engine) {
