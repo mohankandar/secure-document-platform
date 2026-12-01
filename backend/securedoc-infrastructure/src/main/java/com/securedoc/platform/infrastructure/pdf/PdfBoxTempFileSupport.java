@@ -3,11 +3,14 @@ package com.securedoc.platform.infrastructure.pdf;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 /**
  * Shared bounded-memory PDFBox staging helpers for large PDF processing. PDFBox needs a plain file: the copy and the
@@ -41,6 +44,18 @@ public final class PdfBoxTempFileSupport {
 
     public static Path newOutputPath(String prefix) throws IOException {
         return WorkFolder.newFile(safePrefix(prefix), ".pdf");
+    }
+
+    /**
+     * Saves the document into a file from {@link #newOutputPath} (task 0155). The file already exists: it was made
+     * empty, with a unique name and owner-only rights, and it stays that file. Writing through a stream keeps it, and
+     * PDFBox's {@code save(File)} would warn about "overwriting the existing file" for every document.
+     */
+    public static void saveInto(PDDocument document, Path output) throws IOException {
+        try (OutputStream out = new BufferedOutputStream(
+                Files.newOutputStream(output, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            document.save(out);
+        }
     }
 
     private static String safePrefix(String prefix) {
