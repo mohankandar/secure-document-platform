@@ -75,6 +75,7 @@ The task's places were confirmed at `6df889ab`, with two small differences:
   - scan bridge 145;
   - infrastructure 275 (2 skipped);
   - API 1127 (8 skipped).
+- **After merging `origin/next` (0155, `9a734781`) into the branch** (REGISTER conflict only: C's LV-243 and A's LV-246/247 kept, counts plus A's two): the same command again, **BUILD SUCCESS**, 0 failed: domain 144, application 502, scan bridge 145, infrastructure 278 (2 skipped), API 1136 (8 skipped). No schema change came in, so the data dictionary stands.
 - Frontend: `npm run test:vocabulary` 282/282, `test:auth` 10/10, `test:ui-framework` 8/8 (including `tsc --noEmit`); `test:tablet` 110 passed, `test:oidc-signin` 237 passed, `test:a11y` 456 passed (all of `test:standalone`).
 - `scripts\Update-LexaVault-DataDictionary.ps1`: every table and column has a comment; the dictionary changed only for `findings.detector_version`.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
