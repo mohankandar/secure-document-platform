@@ -347,7 +347,6 @@ class CaseFieldCheckServiceTest {
             @Override public void save(DocumentPackage p) { packages.put(p.id(), p); }
             @Override public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId t) { return Optional.ofNullable(packages.get(id)); }
             @Override public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return List.of(); }
-            @Override public long countByTenantId(TenantId t) { return packages.size(); }
             @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) { return Optional.empty(); }
             @Override public List<DocumentPackage> findByStatus(PackageStatus s, int limit) { return List.of(); }
         };

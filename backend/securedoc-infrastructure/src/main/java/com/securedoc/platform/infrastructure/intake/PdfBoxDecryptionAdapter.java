@@ -5,8 +5,8 @@ import com.securedoc.platform.application.port.out.PdfDecryptionPort;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
+import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.slf4j.Logger;
@@ -34,10 +34,10 @@ public class PdfBoxDecryptionAdapter implements PdfDecryptionPort {
         Path output = null;
         boolean done = false;
         try {
-            staged = Files.createTempFile("lexavault-decrypt-in-", ".pdf");
+            staged = WorkFolder.newFile("lexavault-decrypt-in-", ".pdf");
             Files.copy(content, staged, StandardCopyOption.REPLACE_EXISTING);
             try (PDDocument document = Loader.loadPDF(staged.toFile(), new String(password), null, null,
-                    IOUtils.createTempFileOnlyStreamCache())) {
+                    WorkFolder.pdfScratch())) {
                 if (!document.isEncrypted()) return Optional.empty();
                 document.setAllSecurityToBeRemoved(true);
                 output = PdfBoxTempFileSupport.newOutputPath("lexavault-decrypt-out-");

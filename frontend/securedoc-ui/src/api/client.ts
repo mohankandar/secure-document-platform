@@ -19,7 +19,6 @@ import type {
   WatchedFolderSettings,
   PackageStatusResult,
   DocumentUploadResult,
-  ReviewTaskResult,
   AuditRecordResult,
   ApiError,
   FocusedReviewQueue,
@@ -267,7 +266,7 @@ class ApiClient {
     return this.request(`/business-admin/sensitive-data-policy/estimate?${params.toString()}`, { cache: 'no-store', signal });
   }
 
-  async updateLifecyclePolicy(policy: Pick<LifecyclePolicyConfiguration, 'originalRetentionHours' | 'redactedCacheHours' | 'neverExportedHoldHours' | 'finalApprovalRequired'>): Promise<BusinessAdminConfiguration> {
+  async updateLifecyclePolicy(policy: Pick<LifecyclePolicyConfiguration, 'originalRetentionHours' | 'redactedCacheHours' | 'finalApprovalRequired'>): Promise<BusinessAdminConfiguration> {
     return this.request('/business-admin/lifecycle-policy', {
       method: 'PUT',
       body: JSON.stringify(policy),
@@ -594,8 +593,6 @@ class ApiClient {
     return response.blob();
   }
 
-  // --- Licensing (task 0057): read only ---
-
   // --- Admin, Entities (task 0058) ---
   async getEntities(): Promise<EntitySlotsOverview> {
     return this.request('/admin/entities');
@@ -701,10 +698,6 @@ class ApiClient {
     });
   }
 
-  /**
-   * Task 0111: every case the dashboard shows (the server leaves out the ones it hides), page by page, so the counts are
-   * true. Stops at 50 pages (5,000 cases); the server lists them oldest first, in an order stable across pages.
-   */
   /** Task 0108: this person's View menu choices on the Cases page, kept on the server, and what the entity offers. */
   async getCaseView(): Promise<CaseView> {
     return this.request('/me/case-view');
@@ -715,6 +708,10 @@ class ApiClient {
     return this.request('/me/case-view', { method: 'PUT', body: JSON.stringify(settings) });
   }
 
+  /**
+   * Task 0111: every case the dashboard shows (the server leaves out the ones it hides), page by page, so the counts are
+   * true. Stops at 50 pages (5,000 cases); the server lists them oldest first, in an order stable across pages.
+   */
   async listPackages(): Promise<PackageSummary[]> {
     const pageSize = 100;
     const all: PackageSummary[] = [];
@@ -868,10 +865,6 @@ class ApiClient {
     return this.request(`/packages/${packageId}/submit`, { method: 'POST' });
   }
 
-  async triggerProcessing(packageId: string): Promise<PackageStatusResult> {
-    return this.request(`/packages/${packageId}/process`, { method: 'POST' });
-  }
-
   async finalizePackage(packageId: string): Promise<PackageStatusResult> {
     return this.request(`/packages/${packageId}/finalize`, { method: 'POST' });
   }
@@ -1006,58 +999,6 @@ class ApiClient {
     });
   }
 
-  // --- Legacy review endpoints (not used by the V1 workbench) ---
-
-  async createReviewTask(packageId: string): Promise<ReviewTaskResult> {
-    return this.request('/review-tasks', {
-      method: 'POST',
-      body: JSON.stringify({ packageId }),
-    });
-  }
-
-  async assignReviewTask(taskId: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/assign`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-  }
-
-  async startReviewTask(taskId: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/start`, { method: 'POST' });
-  }
-
-  async completeReviewTask(taskId: string, comment?: string): Promise<ReviewTaskResult> {
-    return this.request(`/review-tasks/${taskId}/complete`, {
-      method: 'POST',
-      body: JSON.stringify({ comment: comment || '' }),
-    });
-  }
-
-  async confirmFinding(findingId: string, reviewTaskId: string, reason?: string): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/confirm`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, reason: reason || '' }),
-    });
-  }
-
-  async dismissFinding(findingId: string, reviewTaskId: string, reason?: string): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/dismiss`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, reason: reason || '' }),
-    });
-  }
-
-  async updateFindingBoundingBox(
-    findingId: string,
-    reviewTaskId: string,
-    box: { left: number; top: number; width: number; height: number }
-  ): Promise<{ findingId: string; status: string }> {
-    return this.request(`/findings/${findingId}/bounding-box`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewTaskId, ...box }),
-    });
-  }
-
   // Legacy original/vault access workflow is intentionally not part of the V1 UI.
 
   async downloadRedactedArtifact(documentId: string): Promise<Blob> {
@@ -1101,7 +1042,6 @@ class ApiClient {
     return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
   }
 
-  /** Task 0019 A1: how many records the full audit trail appendix would print for the period. */
   /** Task 0041: the entity's sign-in access changes (platform-identity grant history), newest first, read-only. */
   async listGrantHistory(range: { from?: string; to?: string }): Promise<GrantHistoryRow[]> {
     const params = new URLSearchParams();
@@ -1111,6 +1051,7 @@ class ApiClient {
     return this.request(`/audit-records/grant-history${query}`);
   }
 
+  /** Task 0019 A1: how many records the full audit trail appendix would print for the period. */
   async auditRecordCount(query: Record<string, string>, signal?: AbortSignal): Promise<{ count: number }> {
     const params = new URLSearchParams(query);
     return this.request(`/audit-records/count?${params.toString()}`, { cache: 'no-store', signal });

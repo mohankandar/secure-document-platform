@@ -5,9 +5,9 @@ These are decisions only the owner can make. They came out of the code maps. Eac
 ## A. Rules the code breaks today
 
 1. **Models vs "no Chinese models for LexaVault or Vero, not even for demos."** The product's defaults are all Qwen models:
-   - Text model `qwen3.5:9b` and vision model `qwen3-vl:8b-instruct` (`application.yml:138,149`).
-   - Local profile `qwen3.5:4b` (`application-local.yml:47`, `application-local-qwen.yml`).
-   - Java fallback `qwen2.5:7b` (`AiRuntimeProperties.java:17`).
+   - Text model `qwen3.5:9b` and vision model `qwen3-vl:8b-instruct` (`application.yml` lines 138 and 149 before task 0139).
+   - Local profile `qwen3.5:4b` (`application-local.yml` line 47 before task 0139, `application-local-qwen.yml`).
+   - Java fallback `qwen2.5:7b` (`AiRuntimeProperties.java` line 17 before task 0139).
    - Changelog 023 stores `qwen3.5:4b` in a live table.
 
    Which models replace them? A change of model needs the 24-contract benchmark run again. (Maps 01, 09, 12, 14)
@@ -39,7 +39,7 @@ These are decisions only the owner can make. They came out of the code maps. Eac
    - "SecureDoc Platform" as the browser tab title.
    - Outside product names on screens: the Microsoft 365 / Exchange mail option, and PostgreSQL, Tesseract, Ollama and vLLM.
    - Keycloak in the CI and dev scripts.
-   - A code comment that names another company (`index.css:139`).
+   - A code comment that names another company (`index.css:108`).
    - `demo-okta` in `install/demo/signin-demo.json`.
    - "Northwind" used as a fake company name in test data.
 
@@ -58,7 +58,7 @@ These are decisions only the owner can make. They came out of the code maps. Eac
 
 ## C. Safety
 
-5. **The acceptance test helpers use the protected database by default.** `Common-Config.ps1:72` and `Invoke-TestDbQuery.ps1:46` default to `securedoc-postgres`, and the helpers delete rows. Should the default change to a throwaway container, like `test-tools/compliance-report` already uses? (14)
+5. **The acceptance test helpers use the protected database by default.** `Common-Config.ps1:81` and `Invoke-TestDbQuery.ps1:46` default to `securedoc-postgres`, and the helpers delete rows. Should the default change to a throwaway container, like `test-tools/compliance-report` already uses? (14)
 
    **Owner answer (29 Nov 19:10):** Option 1. Default to a throwaway container, and refuse to run against `securedoc-postgres` or the other protected containers, the same way `test-tools/compliance-report` does.
 

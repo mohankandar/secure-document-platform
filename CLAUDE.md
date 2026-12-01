@@ -78,15 +78,15 @@ Tasks and reports live in `docs/work/`. When the owner says "do the next task", 
 
 ## Environment (Windows)
 
-- Java 21 (Temurin), Maven 3.9.16, Node 22, Git, Tesseract 5.4, Ollama with the `qwen3.5:9b` model.
+- Java 21 (Temurin), Maven 3.9.16, Node 22, Git, Tesseract 5.4, and a local AI server. The AI is the customer's OpenAI-compatible link; the local development models are named only in the ignored `lexavault-ai.properties` (README, "AI settings").
 - PostgreSQL runs in Docker on port 5432.
-- Enterprise Identity 0.3.0 is installed in the local Maven repository. If it is missing, run `mvn clean install` in `C:\dev\shared\enterprise-identity-parent`.
+- platform-core (its version is `platform.version` in `backend/pom.xml`; sign-in uses its `platform-identity-*` modules) is read from GitHub Packages (`docs/install/BUILD.md`). The backend no longer depends on the Enterprise Identity library.
 
 | Task | Command (from the repository root) |
 |---|---|
 | Full build with tests | `.\Build-LexaVault-All.ps1` |
 | Backend only (local build, accepts the demo licence) | `cd backend; mvn -Pdev-build clean install` (a production build omits `-Pdev-build`; it carries no development key and refuses the demo) |
-| Start locally | `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR -AiModel qwen3.5:9b` |
+| Start locally | `.\Start-LexaVault-Local.ps1 -ScannerMode SIMULATOR` (models from `lexavault-ai.properties`) |
 | Stop locally | `.\Stop-LexaVault-Local.ps1` (stops the apps and leaves the database running) |
 | Restart the frontend only | `.\restart-ui.cmd` |
 
@@ -94,15 +94,15 @@ The app is at http://localhost:5173 and the backend at http://localhost:8080.
 
 ## Known state on 2026-11-24
 
-- The full build passes on this machine, with 572 backend tests (domain 51, application 205, scan bridge 47, infrastructure 14, API 255; counted 2026-11-20, task 0018).
-- Frontend: `cd frontend/securedoc-ui; npm run test:standalone` runs every frontend suite that needs no running app (`test:auth` 10, `test:vocabulary` 90, `test:ui-framework` 8 (after task 0117), `test:oidc-signin` 69, `test:tablet` 55 in WebKit with iPad settings; counted 2026-11-19, U021 follow-up). `test:tablet` needs Playwright's WebKit once per machine: `npx playwright install webkit`. The standard build does not run it; run it with every frontend change.
+- The full build passes on this machine, with 572 backend tests (domain 51, application 205, scan bridge 47, infrastructure 14, API 255; counted 2026-11-20, task 0018; the counts have grown since).
+- Frontend: `cd frontend/securedoc-ui; npm run test:standalone` runs every frontend suite that needs no running app (`test:auth` 10, `test:vocabulary` 90, `test:ui-framework` 8 (after task 0117), `test:oidc-signin` 69, `test:tablet` 55 in WebKit with iPad settings; counted 2026-11-19, U021 follow-up; the counts have grown since). `test:tablet` needs Playwright's WebKit once per machine: `npx playwright install webkit`. The standard build does not run it; run it with every frontend change.
 - Surefire 3.5.2 is pinned in backend/pom.xml for every module. Before that, the 5 infrastructure test classes ran only where Maven's own default Surefire supported JUnit 5 (Maven 3.9 on Windows did, Maven 3.8.7 on Ubuntu did not).
-- Enterprise Identity is at **0.3.0** (tag `v0.3.0`, entity admission). LexaVault uses 0.3.0; SDV still uses 0.2.0.
+- Enterprise Identity is at **0.3.0** (tag `v0.3.0`, entity admission); SDV still uses 0.2.0. LexaVault now uses platform-core's identity modules instead (no `enterprise-identity` dependency in its poms; checked by task 0143).
 - **Phase 1b is done** (reports 0011 and 0012): the login and entity rules (entity admission, entity choice, group-to-role rules, machine admission, actor ids) now live in the Enterprise Identity library, package `com.documentplatform.identity.admission`. **New login and entity rules are written in the library, not in LexaVault.** LexaVault keeps only its seam: `OidcTenantMembershipResolver`, `TrustedActorResolver`, `ProductEntityRoleCatalog`, `IdentityAdmissionMapping`, its own tables and SQL, roles and capabilities. The library owns no tables and no setting names (`SCHEMA_CONTRACT.md` in the library lists what a product must provide).
 - **Sign-in (0058):** platform-core identity is the only OIDC path, for one or several entities. The Phase 1 environment (`test-tools/phase1-shared-issuer`) is retired: it needed migration 037 and the old identity tables, which are gone. Reports 0004 to 0009 stay as its record.
 - The newest (Case File) design has the entity switch at the top right (task 0009). The single-entity sign-in race on the dev server is fixed (task 0008).
 - Browser-test ports (task 0068): queue A sets nothing (base 15175), queue B sets `LV_E2E_PORT_BASE=15275`, queue C sets `LV_E2E_PORT_BASE=15375` before any Playwright suite, so the sessions don't wait for each other.
-- There is no automatic build on GitHub.
+- GitHub runs CI (`.github/workflows/ci.yml`, since task 0042) and the install proof (`install-proof.yml`).
 
 ## Independence rule (owner, 2026-11-22)
 
@@ -114,4 +114,4 @@ The app is at http://localhost:5173 and the backend at http://localhost:8080.
 ## Test virus files are opt-in (owner, 2026-11-23)
 
 - No file in this repo, no build output and no jar may hold a virus test signature (EICAR or similar): desktop antivirus (Norton on the owner's laptop) blocks it.
-- Scanner tests use a **harmless placeholder** by default. The real EICAR file is built in memory at run time and used only when **`RUN_EICAR_TESTS=true`** (CI sets it). Use platform-core's testkit `Eicar.testFile()`; never write your own copy.
+- Scanner tests use a **harmless placeholder** by default. The real EICAR file is built in memory at run time and used only when **`RUN_EICAR_TESTS=true`** (no test reads it and CI does not set it yet; checked by task 0143). Use platform-core's testkit `Eicar.testFile()`; never write your own copy.

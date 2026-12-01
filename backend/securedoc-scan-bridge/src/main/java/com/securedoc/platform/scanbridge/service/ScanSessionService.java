@@ -40,6 +40,9 @@ public class ScanSessionService {
     private final AtomicReference<UUID> actionableSessionId = new AtomicReference<>();
     /** Sessions whose failed local delete has already been logged in this process (see reportCleanupFailureOnce). */
     private final java.util.Set<UUID> cleanupFailureReported = ConcurrentHashMap.newKeySet();
+    /** Task 0144: when the work and problem folders were last swept (the purge runs every second). */
+    private volatile Instant lastFolderSweep = Instant.EPOCH;
+    static final java.time.Duration FOLDER_SWEEP_EVERY = java.time.Duration.ofMinutes(15);
 
     @Autowired
     public ScanSessionService(ScanBridgeProperties properties, FileScanSessionStore store, ScanArtifactService artifacts) {
@@ -462,6 +465,10 @@ public class ScanSessionService {
         // Task 0023 B9 (#91): a PDF whose delete failed after acceptance or cancel is retried every cycle,
         // not only at the next bridge start.
         cleanupTerminalArtifacts();
+        if (!now.isBefore(lastFolderSweep.plus(FOLDER_SWEEP_EVERY))) {
+            lastFolderSweep = now;
+            sweepFolders(now);
+        }
         long retentionHours = Math.max(1, properties.getDelivery().getTerminalStateRetentionHours());
         Instant cutoff = now.minusSeconds(Math.multiplyExact(retentionHours, 3600L));
         for (ScanSession session : List.copyOf(sessions.values())) {
@@ -480,6 +487,60 @@ public class ScanSessionService {
             sessions.remove(session.sessionId());
             release(session.sessionId());
             log.info("SCAN_BRIDGE_TERMINAL_STATE_PURGED sessionId={} status={}", session.sessionId(), session.status());
+        }
+    }
+
+    /**
+     * Task 0144 (REGISTER LV-002, map 16 X-2): what a crash or an old run left in the work folder is deleted: every
+     * entry that no known session owns (sessions keep their files in a folder named by their id; the instance lock
+     * stays), once older than {@code work-sweep-max-age-hours}. The simulator's rejected files in the problem folder go
+     * after {@code problem-retention-days}. Sessions themselves are never touched here. Never throws; logs counts only.
+     */
+    synchronized int sweepFolders(Instant now) {
+        int removed = 0;
+        java.nio.file.Path work = java.nio.file.Path.of(properties.getWorkPath()).toAbsolutePath().normalize();
+        java.time.Duration workAge = java.time.Duration.ofHours(Math.max(1, properties.getWorkSweepMaxAgeHours()));
+        java.util.Set<String> owned = new java.util.HashSet<>();
+        sessions.keySet().forEach(id -> owned.add(id.toString()));
+        for (java.nio.file.Path entry : list(work)) {
+            String name = entry.getFileName().toString();
+            if (owned.contains(name) || ScannerBridgeInstanceLock.isLockFile(name)) continue;
+            if (deleteIfOlder(entry, workAge, now)) removed++;
+        }
+        java.nio.file.Path problem = java.nio.file.Path.of(properties.getProblemPath()).toAbsolutePath().normalize();
+        java.time.Duration problemAge = java.time.Duration.ofDays(Math.max(1, properties.getProblemRetentionDays()));
+        for (java.nio.file.Path entry : list(problem)) {
+            if (deleteIfOlder(entry, problemAge, now)) removed++;
+        }
+        if (removed > 0) log.info("SCAN_BRIDGE_FOLDERS_SWEPT removed={}", removed);
+        return removed;
+    }
+
+    private static List<java.nio.file.Path> list(java.nio.file.Path folder) {
+        if (!java.nio.file.Files.isDirectory(folder)) return List.of();
+        try (var entries = java.nio.file.Files.list(folder)) {
+            return entries.toList();
+        } catch (java.io.IOException | RuntimeException e) {
+            log.warn("SCAN_BRIDGE_FOLDER_SWEEP_FAILED reasonCode={}", e.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+    private static boolean deleteIfOlder(java.nio.file.Path entry, java.time.Duration age, Instant now) {
+        try {
+            Instant changed = java.nio.file.Files.getLastModifiedTime(entry, java.nio.file.LinkOption.NOFOLLOW_LINKS).toInstant();
+            if (changed.isAfter(now.minus(age))) return false;
+            if (java.nio.file.Files.isDirectory(entry, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                try (var walk = java.nio.file.Files.walk(entry)) {
+                    for (java.nio.file.Path p : walk.sorted(Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(p);
+                }
+            } else {
+                java.nio.file.Files.deleteIfExists(entry);
+            }
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            log.warn("SCAN_BRIDGE_FOLDER_SWEEP_FAILED reasonCode={}", e.getClass().getSimpleName());
+            return false;
         }
     }
 

@@ -1,7 +1,8 @@
 /**
- * Pure rules for the Cases rows (UI task U003): the next step in words, and the one action a row offers.
- * The action follows the same capability rules as caseActions and needsYou in data.ts; the backend still
- * enforces every rule, the row only hides what would be refused. Imports only pure modules (words.ts and
+ * Pure rules from the Cases rows of UI task U003: the next step in words, and the one action a row offered. Since
+ * task 0108 rows carry no button and no next-step text, so only the tests use rowAction and nextStepText (CLEANUP).
+ * The action follows the same capability rules as caseActions and needsYou in data.ts; the backend still enforces
+ * every rule. Imports only pure modules (words.ts and
  * supportRules.ts), so node's test runner can check it directly.
  */
 import { ACTION_WORDS, NEXT_STEP, PROCESSING_STEP_WORDS, findingsToReview, sentenceCase } from './words.ts';
@@ -152,7 +153,7 @@ export function processingStepOf(status: string, documentStatuses: readonly stri
 /** Task 0115: the case record after its files are deleted: the status, the reason, and when. */
 const FILES_DELETED_REASON: Record<string, string> = {
   KEEP_PERIOD_ENDED: 'The keep period after export ended.',
-  NOT_DELIVERED_IN_TIME: 'It was not exported within 7 days of its failure. Send it again to process it.',
+  NOT_DELIVERED_IN_TIME: 'It was not exported; it was closed without delivery and its files were deleted.',
   REJECTED: 'A person rejected it; nothing was exported.',
   CANCELLED: 'It was cancelled; nothing was exported.',
 };

@@ -28,7 +28,9 @@ public class ScheduledWorkGate {
             "com.securedoc.platform.api.storage.ProcessingStorageNodeMonitor.heartbeatAndValidate",
             "com.securedoc.platform.api.processing.DatabasePackageProcessingDispatchLease.heartbeat",
             // Tells IT about the stop itself, and nothing else while it lasts.
-            "com.securedoc.platform.api.notifications.OperationalNotices.check");
+            "com.securedoc.platform.api.notifications.OperationalNotices.check",
+            // Task 0144: deletes only old working copies of customer content; wanted most while work is stopped.
+            "com.securedoc.platform.api.config.WorkFolderConfig.sweep");
 
     /** In place of Spring Boot's own scheduler, with its settings. */
     @Bean(name = "taskScheduler")

@@ -80,11 +80,18 @@ SECUREDOC_SECURITY_OIDC_ISSUER_URI=https://login.example/realms/yours   # your l
 SECUREDOC_SECURITY_OIDC_AUDIENCE=...                                    # the sign-in file's apiAudience
 SECUREDOC_SECURITY_OIDC_PROVIDER_ID=...                                 # the sign-in file's providerId
 SECUREDOC_STORAGE_LOCAL_ROOT_PATH=/var/lib/lexavault/storage            # where LexaVault keeps its work files
+SECUREDOC_WORK_FOLDER=/var/lib/lexavault/storage/.work                 # working copies only; default <storage>/.work (task 0144)
 PLATFORM_ERASELOG_LOCATION=/var/lib/lexavault-erase-log                 # outside the database and its backups (ERASE_LOG.md)
 PLATFORM_CRYPTO_VAULT_ADDRESS=https://vault.internal:8200               # the key service, with LexaVault's own login
 PLATFORM_CRYPTO_VAULT_ROLEID=...  PLATFORM_CRYPTO_VAULT_SECRETIDFILE=... # AppRole, policy platform-crypto-app (KEY_SERVICE.md)
 java -jar lexavault.jar
 ```
+
+`SECUREDOC_WORK_FOLDER` holds the short-lived working copies of documents while a step runs (PDF steps, OCR, decrypted
+copies, uploads). Keep it inside the protected storage area, on a disk only the LexaVault account and the backup see; the
+app makes the folder readable by its own account only. Each server uses its own subfolder and empties it at start; anything
+older than 12 hours (`SECUREDOC_WORK_FOLDER_MAX_AGE_HOURS`) is deleted every 15 minutes. Upload and polling copies in it are
+encrypted with a key held only in memory. It needs no backup.
 
 The issuer, audience and provider ID must be the sign-in file's: a token of any other login system is refused. It is ready
 when `/actuator/health` answers 200 (UP: every required check is up, the login system and the database too;

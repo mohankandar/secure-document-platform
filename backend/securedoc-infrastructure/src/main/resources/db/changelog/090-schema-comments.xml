@@ -453,11 +453,11 @@
         <setColumnRemarks tableName="export_reachability_alerts" columnName="updated_at" remarks="When the row last changed."/>
 
         <!-- export_retention_periods -->
-        <setTableRemarks tableName="export_retention_periods" remarks="How long exported copies are kept per export destination (1 to 72 hours), with one master row per entity."/>
+        <setTableRemarks tableName="export_retention_periods" remarks="How long exported copies are kept per export destination (1 hour to 7 days), with one master row per entity."/>
         <setColumnRemarks tableName="export_retention_periods" columnName="id" remarks="Primary key of the row."/>
         <setColumnRemarks tableName="export_retention_periods" columnName="tenant_id" remarks="Entity (tenant) the setting belongs to."/>
         <setColumnRemarks tableName="export_retention_periods" columnName="destination_id" remarks="Split (routing) destination's connection id, or null for the master destination."/>
-        <setColumnRemarks tableName="export_retention_periods" columnName="retention_hours" remarks="Retention period in hours, between 1 and 72."/>
+        <setColumnRemarks tableName="export_retention_periods" columnName="retention_hours" remarks="Retention period in hours, between 1 and 168."/>
         <setColumnRemarks tableName="export_retention_periods" columnName="updated_by" remarks="Actor id of the person who last changed the setting."/>
         <setColumnRemarks tableName="export_retention_periods" columnName="updated_at" remarks="When the setting last changed."/>
 
@@ -943,9 +943,9 @@
         <!-- tenant_lifecycle_policies -->
         <setTableRemarks tableName="tenant_lifecycle_policies" remarks="An entity's retention times for internal working files and whether delivery needs a final approval."/>
         <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="final_approval_required" remarks="Whether a person must give final approval before a case is delivered."/>
-        <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="never_exported_hold_hours" remarks="Hours a case that was never delivered is held before cleanup, 72 to 720, default 168."/>
+        <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="never_exported_hold_hours" remarks="No longer read (task 0141): a case not delivered is kept until IT acts. Was the hours such a case was held before cleanup."/>
         <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="original_retention_hours" remarks="Hours the original files are kept, default 24."/>
-        <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="redacted_cache_hours" remarks="Hours the redacted files are kept internally after processing, 1 to 72, default 24."/>
+        <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="redacted_cache_hours" remarks="Hours the redacted files are kept after delivery, 1 to 168, default 24."/>
         <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="tenant_id" remarks="The entity, primary key."/>
         <setColumnRemarks tableName="tenant_lifecycle_policies" columnName="updated_at" remarks="When the policy was last changed."/>
 

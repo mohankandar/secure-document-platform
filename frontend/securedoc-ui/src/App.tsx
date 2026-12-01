@@ -235,7 +235,7 @@ export default function App() {
     const chooseTenant = async (tenantId: string) => {
       setAuthError('');
       const entered = await enterTenant(tenantId);
-      if (!entered) setAuthError('Unable to enter that tenant. Contact your administrator.');
+      if (!entered) setAuthError('Unable to enter that entity. Contact your administrator.');
     };
     return (
       <Suspense fallback={<AuthScreen title={CHOOSE_ENTITY_TITLE}><h1>{PRODUCT_NAME}</h1><p>Loading…</p></AuthScreen>}>

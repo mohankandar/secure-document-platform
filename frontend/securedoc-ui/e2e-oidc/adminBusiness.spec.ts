@@ -114,22 +114,19 @@ test('Keeping and deleting: plain names, days where whole days, originals in hou
   await expect(card.locator('.cf-ad-duration-unit').first()).toHaveText('hours');
   await expect(card.getByLabel('Keep redacted copies for', { exact: true })).toHaveValue('7');
   await expect(card.getByLabel('Keep redacted copies for: unit')).toHaveValue('days');
-  await expect(card.getByLabel('Keep stopped cases for', { exact: true })).toHaveValue('14');
+  // Task 0141 (owner Q2): no keep time for stopped cases; they wait for IT.
+  await expect(card.getByLabel('Keep stopped cases for', { exact: true })).toHaveCount(0);
   await expect(card.getByText('Up to 30 days.')).toBeVisible();
   await expect(card.getByText("Require a supervisor's approval before delivery")).toBeVisible();
   await expect(card.getByText('A case can be processed again at most 3 times (set by LexaVault).')).toBeVisible();
   await expect(card).not.toContainText(/Hold if never delivered|Retention and approval|export cycle/i);
 
-  // Task 0115: no file is kept longer than 7 days; a stopped case 3 to 7 days.
-  await card.getByLabel('Keep stopped cases for', { exact: true }).fill('10');
-  await card.getByRole('button', { name: 'Save changes' }).click();
-  await expect(card.getByText('Stopped cases are kept for 3 days to 7 days.')).toBeVisible();
-  expect(writes).toHaveLength(0);
-  await card.getByLabel('Keep stopped cases for', { exact: true }).fill('5');
+  // Task 0141 (owner Q17): the redacted copy may be kept up to 7 days, like the original; nothing else is sent.
+  await card.getByLabel('Keep redacted copies for', { exact: true }).fill('5');
   await card.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toEqual({ path: '/api/v1/business-admin/lifecycle-policy',
-    body: { originalRetentionHours: 72, redactedCacheHours: 168, neverExportedHoldHours: 120, finalApprovalRequired: true } });
+    body: { originalRetentionHours: 72, redactedCacheHours: 120, finalApprovalRequired: true } });
 });
 
 test('Keeping and deleting: more than 30 days, or part of an hour, is marked and not saved', async ({ page }) => {

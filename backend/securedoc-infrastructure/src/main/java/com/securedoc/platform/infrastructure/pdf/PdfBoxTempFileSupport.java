@@ -1,7 +1,6 @@
 package com.securedoc.platform.infrastructure.pdf;
 
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
 import java.io.IOException;
@@ -10,7 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-/** Shared bounded-memory PDFBox staging helpers for large PDF processing. */
+/**
+ * Shared bounded-memory PDFBox staging helpers for large PDF processing. PDFBox needs a plain file: the copy and the
+ * scratch files go to the {@link WorkFolder} (task 0144), live only while the step runs, and are swept after a crash.
+ */
 public final class PdfBoxTempFileSupport {
     private PdfBoxTempFileSupport() {}
 
@@ -18,11 +20,11 @@ public final class PdfBoxTempFileSupport {
         if (content == null) {
             throw new IllegalArgumentException("PDF content is required");
         }
-        Path path = Files.createTempFile(safePrefix(prefix), ".pdf");
+        Path path = WorkFolder.newFile(safePrefix(prefix), ".pdf");
         boolean success = false;
         try {
             Files.copy(content, path, StandardCopyOption.REPLACE_EXISTING);
-            PDDocument document = Loader.loadPDF(path.toFile(), IOUtils.createTempFileOnlyStreamCache());
+            PDDocument document = Loader.loadPDF(path.toFile(), WorkFolder.pdfScratch());
             success = true;
             return new StagedPdf(path, document);
         } finally {
@@ -34,11 +36,11 @@ public final class PdfBoxTempFileSupport {
     }
 
     public static PDDocument newDiskBackedDocument() {
-        return new PDDocument(IOUtils.createTempFileOnlyStreamCache());
+        return new PDDocument(WorkFolder.pdfScratch());
     }
 
     public static Path newOutputPath(String prefix) throws IOException {
-        return Files.createTempFile(safePrefix(prefix), ".pdf");
+        return WorkFolder.newFile(safePrefix(prefix), ".pdf");
     }
 
     private static String safePrefix(String prefix) {

@@ -669,7 +669,7 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                 )}
                 {hasAddress && (
                   <div className="cf-ad-span"><TextField label="Internal hosts allowed" mono value={d.allowedHostsText || ''} placeholder="archive.corp.local" onChange={(v) => set('allowedHostsText', v)}
-                    hint="Only for a system inside your network. Its host name (not an address), if the address above is internal or uses http. Leave empty for a service on the internet, which must use https." /></div>
+                    hint="Only for a system inside your network. Its host name (not an address), if the address above is internal. Plain http only if you write it as http://host name. Leave empty for a service on the internet, which must use https." /></div>
                 )}
                 {method === 'BARCODE_SHARE' && (
                   <div className="cf-ad-span"><TextField label="Folder on the file share" required mono value={d.fileShareRoot || ''} placeholder="\\server\share\folder" onChange={(v) => set('fileShareRoot', v)}

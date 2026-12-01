@@ -26,7 +26,7 @@ const base = `http://localhost:${appPort}`;
 const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17';
 const NO_ENTITY = '99999999-9999-4999-8999-999999999999';
 const ACTOR = '00000000-0000-0000-0000-000000000099';
-const MODEL = 'qwen3.5:9b';
+const MODEL = 'text-model'; // task 0139: a neutral name; the product names no model
 const MB = 1024 * 1024;
 
 const run = join(tmpdir(), 'lexavault-0077', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -181,16 +181,15 @@ function makeDocuments() {
 const fresh = (bytes) => Buffer.concat([bytes, Buffer.from(`\n%${++serial}-${suffix}\n`)]);
 
 /* ---------- the mock AI server ---------- */
-const aiAnswer = JSON.stringify({ message: { content: JSON.stringify({ findings: [
+/* Task 0139: the OpenAI-compatible chat format (POST /v1/chat/completions; GET /v1/models lists the model). */
+const aiAnswer = JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify({ findings: [
   { pageNumber: 1, entityType: 'SSN', matchedText: '412-55-7531', contextText: '', confidence: 0.97 },
   { pageNumber: 1, entityType: 'CREDIT_CARD_NUMBER', matchedText: '4000 0566 5566 5556', contextText: '', confidence: 0.97 },
-  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: '03/14/1962', contextText: '', confidence: 0.97 }] }) }, done_reason: 'stop' });
-/* The app checks at start that its text model has the approved digest (task 0064, LV-AI-008): the stand-in states the
-   default one from application.yml (securedoc.ai.model-digest). */
-const MODEL_DIGEST = '56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90';
+  { pageNumber: 1, entityType: 'DATE_OF_BIRTH', matchedText: '03/14/1962', contextText: '', confidence: 0.97 }] }) },
+  finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 50 } });
 const ai = createServer((req, res) => {
   req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' })
-    .end(req.url === '/api/chat' ? aiAnswer : JSON.stringify({ models: [{ name: MODEL, model: MODEL, digest: MODEL_DIGEST }] })));
+    .end(req.url === '/v1/chat/completions' ? aiAnswer : JSON.stringify({ object: 'list', data: [{ id: MODEL, object: 'model' }] })));
 });
 
 /* ---------- the source system that is polled ---------- */
@@ -230,9 +229,9 @@ async function startApp(name, { entity = ENTITY, env = {} } = {}) {
     '--securedoc.platform-admin.watched-folder-coordination-enabled=false'], {
     cwd: run, stdio: ['ignore', openSync(join(run, 'logs', `app-${name}.log`), 'w'), openSync(join(run, 'logs', `app-${name}.err`), 'w')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
-      SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-intake', SECUREDOC_AI_PROVIDER: 'ollama',
-      SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
-      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
+      SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-intake', SECUREDOC_AI_PROVIDER: 'openai-compatible',
+      SECUREDOC_AI_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
+      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '1000',
       SECUREDOC_WATCHED_FOLDER_ROOT_PATH: watched, SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
       SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'), SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
@@ -388,7 +387,7 @@ let pollingLeft = 0;
 async function polling() {
   const path = 'File polling';
   pollingId = (await must('POST', '/api/v1/integrations', { body: { name: 'Polled source 0077', purpose: 'INGESTION_SOURCE', direction: 'OUTBOUND',
-    providerType: 'HTTP_API', authenticationType: 'NONE', endpoint: `http://localhost:${sourcePort}`, allowedHosts: ['localhost'], enabled: true, acknowledgementMode: 'SOURCE_PICKUP_ACK',
+    providerType: 'HTTP_API', authenticationType: 'NONE', endpoint: `http://localhost:${sourcePort}`, allowedHosts: ['http://localhost'], enabled: true, acknowledgementMode: 'SOURCE_PICKUP_ACK',
     timeoutSeconds: 30, retryMaxAttempts: 0, incompleteWindowHours: 24, maxDocumentsPerIntake: 5, maxPdfSizeBytes: 2 * MB, maxPdfPages: 100,
     pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 1440, pollingBatchLimit: 10 } })).connectionId;
   const send = async (file, bytes, type = 'application/pdf') => {

@@ -81,7 +81,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             "(?i)\\b(?:federal\\s+(?:employer\\s+)?id(?:entification)?(?:\\s+number)?|"
                     + "employer\\s+identification(?:\\s+number)?|e\\.?i\\.?n\\.?|f\\.?e\\.?i\\.?n\\.?|"
                     + "business\\s+(?:tax\\s+)?id(?:entification)?(?:\\s+number)?|"
-                    + "taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
+                    // Task 0138: "Individual Taxpayer Identification Number" is an ITIN's label; an ITIN counts as an SSN.
+                    + "(?<!individual\\s)taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
 
     /** Task 0130: the one shared business-label list (was its own, shorter list). */
     private static final Pattern BUSINESS_IDENTIFIER_CONTEXT_PATTERN =
@@ -356,6 +357,11 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (dobGap < 0 || dobGap > DOB_CONTEXT_MAX_GAP) {
                 continue;
             }
+            // Task 0147 (D13): a date in the future, or one an expiry or issue word owns ("EXP 03/17/2031"), is never a
+            // date of birth, however near a DOB label it stands.
+            if (futureDate(matcher.group(1)) || otherDateLabelOwns(text, matcher.start(1))) {
+                continue;
+            }
 
             int competingDateLabelGap = nearestContextGap(
                     NON_BIRTH_DATE_LABEL_PATTERN, text, matcher.start(1), matcher.end(1), 180);
@@ -404,6 +410,11 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             "(?<![\\w-])([0-9OoIl|SB]{3})\\s?([-–. ]|[-–][ \\t]*\\n[ \\t]*)\\s?([0-9OoIl|SB]{2})\\s?"
                     + "([-–. ]|[-–][ \\t]*\\n[ \\t]*)\\s?([0-9OoIl|SB]{4}|[0-9]{2} [0-9]{2})(?![\\w-])");
 
+    /** Task 0138: an ITIN label that ends the text before a value ("ITIN:", "Individual Taxpayer ID No."). */
+    private static final Pattern ITIN_LABEL_OWNS_NEXT = Pattern.compile(
+            "(?i)(?<![a-z])(?:itin|indiv(?:idual|\\.)?\\s+taxpayer\\s+id(?:\\.|entification)?)"
+                    + "\\.?\\s*(?:number|no\\.?|#|num)?[\\s:#.]*$");
+
     /** Nine digits together, an SSN only next to its label. */
     private static final Pattern NINE_DIGITS = Pattern.compile("(?<![\\w-])(\\d{9})(?![\\w-])");
 
@@ -421,7 +432,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     + "signed|contract|servicing|processing|statement|opened|since|dated|as\\s+of|period|from|"
                     + "through|thru|filed|recorded|received|posted|maturity|hired|employed|start(?:ed)?|ended|"
                     + "end|purchase[d]?|delivery|shipped|order(?:ed)?|revised|rev\\.?|printed|updated|created|"
-                    + "modified|deadline|appointment|hearing|invoice|transaction|valid|death|died|deceased|"
+                    + "modified|deadline|appointment|hearing|invoice|transaction|valid|death|died|deceased|iss|"
                     + "fecha\\s+de\\s+(?:emisi[oó]n|vencimiento|pago|firma))(?![a-z])");
 
     /** Birth labels, also old, short and Spanish ones. */
@@ -542,7 +553,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             String group = digits.substring(3, 5);
             String serial = digits.substring(5);
             boolean issuable = isIssuable(area, group, serial);
-            boolean labelled = ssnLabelOwns(text, m.start(), m.end());
+            // Task 0138: the owner treats an ITIN as an SSN, so an ITIN label right before a 9xx value is its SSN label.
+            boolean labelled = ssnLabelOwns(text, m.start(), m.end())
+                    || (area.charAt(0) == '9' && ITIN_LABEL_OWNS_NEXT.matcher(lineBefore(text, m.start())).find());
             String ownerBefore = lineBefore(text, m.start());
             boolean otherOwner = !labelled && OTHER_OWNER_LABEL.matcher(ownerBefore).find();
             double confidence;
@@ -565,7 +578,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             }
             if (subs > 0) confidence = Math.min(confidence, labelled ? 0.85 : 0.80);
             if (m.group(5).contains(" ") && !labelled) continue; // "77 31" only next to its label (OCR split)
-            if (itinShaped(digits) && !labelled) continue;       // 9NN-7N..: an ITIN's, never an SSN's
             addLines(results, "SSN", pageNumber, text, m.start(), m.end(), confidence, DETECTOR_NAME, DETECTOR_VERSION);
         }
         Matcher bare = NINE_DIGITS.matcher(text);
@@ -581,12 +593,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     isIssuable(d.substring(0, 3), d.substring(3, 5), d.substring(5)) ? 0.95 : 0.75,
                     DETECTOR_NAME, DETECTOR_VERSION);
         }
-    }
-
-    private static boolean itinShaped(String digits) {
-        if (digits.charAt(0) != '9') return false;
-        int group = Integer.parseInt(digits.substring(3, 5));
-        return (group >= 70 && group <= 88) || (group >= 90 && group <= 92) || (group >= 94 && group <= 99);
     }
 
     /** An SSN label (any wording) before the value, nearer than another owner, or right after it on its line. */
@@ -640,6 +646,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             int e = like.end();
             if (results.stream().anyMatch(r -> "DATE_OF_BIRTH".equals(r.entityType()) && r.pageNumber() == pageNumber
                     && r.startOffset() < e && s < r.endOffset())) continue;
+            // Task 0147 (D13): a real date is not damage (the date rules above decided it: a future one, an expiry
+            // date, is never a birth date); nor a date with a year in the future, nor one an expiry or issue word owns.
+            if (realOrFutureDate(like.group()) || otherDateLabelOwns(text, s)) continue;
             String before = lineBefore(text, s);
             Matcher label = BIRTH_LABEL_ANY.matcher(before);
             int lastEnd = -1;
@@ -647,6 +656,30 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (lastEnd < 0 || before.length() - lastEnd > 25) continue;
             addLines(results, "DATE_OF_BIRTH", pageNumber, text, s, e, DAMAGED, DETECTOR_NAME, DETECTOR_VERSION);
         }
+    }
+
+    /** Task 0147 (D13): a date (any common shape) or a 4-digit year after today. */
+    private static boolean futureDate(String raw) {
+        String[] parts = raw.split("[/.\\-\\s]+");
+        if (parts.length == 3) {
+            LocalDate date = numericDate(digitsOf(parts[0]), digitsOf(parts[1]), digitsOf(parts[2]));
+            if (date != null) return date.isAfter(LocalDate.now());
+        }
+        Matcher year = Pattern.compile("(?<!\\d)(\\d{4})(?!\\d)").matcher(digitsOf(raw).length() == raw.length() ? "" : raw);
+        while (year.find()) {
+            if (Integer.parseInt(year.group(1)) > LocalDate.now().getYear()) return true;
+        }
+        return false;
+    }
+
+    /** Task 0147 (D13): "03/17/2031" is a real date, "O3/17/2O31" has a future year: neither is a damaged birth date. */
+    private static boolean realOrFutureDate(String raw) {
+        String[] parts = raw.split("[/.-]");
+        if (parts.length != 3) return false;
+        String first = digitsOf(parts[0]), second = digitsOf(parts[1]), year = digitsOf(parts[2]);
+        if (first.isEmpty() || second.isEmpty() || year.isEmpty()) return false;
+        if (numericDate(first, second, year) != null) return true;
+        return year.length() == 4 && Integer.parseInt(year) > LocalDate.now().getYear();
     }
 
     private void dobCandidate(String text, int pageNumber, int start, int end, LocalDate date, int misreads,
@@ -867,8 +900,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             if (evidence.outcome() != ValidationOutcome.SUPPORTS) {
                 continue;
             }
-            // Task 0069: a number no SSN can have (area 000, 666 or 9NN, group 00, serial 0000) is still covered next to
-            // an SSN label (a misread digit, a test value), but with less confidence, so a person looks at it.
+            // Task 0069: a number no SSN can have (area 000 or 666, group 00, serial 0000) is still covered next to an
+            // SSN label (a misread digit, a test value), but with less confidence, so a person looks at it. Task 0138:
+            // area 9NN is an ITIN's, and the owner treats an ITIN as an SSN.
             double confidence = isIssuable(matcher.group(1), matcher.group(2), matcher.group(3)) ? 0.95 : 0.75;
             results.add(new DetectedEntity(
                     "SSN", pageNumber, matcher.start(), matcher.end(), confidence,
@@ -876,9 +910,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         }
     }
 
-    /** The ranges the SSA never issues. */
+    /**
+     * The ranges the SSA never issues. Task 0138 (owner 2026-11-30): area 9NN is not on the list; an ITIN uses it and is
+     * treated as an SSN.
+     */
     static boolean isIssuable(String area, String group, String serial) {
-        return !area.equals("000") && !area.equals("666") && area.charAt(0) != '9'
+        return !area.equals("000") && !area.equals("666")
                 && !group.equals("00") && !serial.equals("0000");
     }
 

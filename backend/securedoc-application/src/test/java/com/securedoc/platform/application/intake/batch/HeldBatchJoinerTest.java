@@ -160,7 +160,6 @@ class HeldBatchJoinerTest {
                     return Optional.empty();
                 }
                 @Override public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return List.of(); }
-                @Override public long countByTenantId(TenantId t) { return 2; }
                 @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) { return Optional.empty(); }
                 @Override public List<DocumentPackage> findByStatus(PackageStatus s, int limit) { return List.of(); }
             };

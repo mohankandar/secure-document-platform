@@ -115,7 +115,7 @@ test('the headline and service levels use the plain words', async ({ page }) => 
     '29% needed a person', 'Open now', '4 stopped · oldest 30.5 h']) {
     await expect(headline.getByText(words, { exact: true })).toBeVisible();
   }
-  await expect(page.getByText('Targets are set in Admin › Redaction & retention › Reporting')).toBeVisible();
+  await expect(page.getByText('Targets are set in Admin › Redaction & retention › Report targets')).toBeVisible();
   await expect(page.getByText('Delivered within 4 h')).toBeVisible();
   await expect(page.getByText('42 of 463 cases missed the target')).toBeVisible();
   await expect(page.getByText('Cases delivered with no person reviewing or finishing them')).toBeVisible();

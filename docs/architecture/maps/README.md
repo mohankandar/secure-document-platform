@@ -33,8 +33,8 @@ Maps made from integration branch commit `336cdc2` (29 Nov 2026).
 | 03 | [pipeline](03-pipeline.md) | Staged jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT), claims, retries, AI outage wait, restart recovery |
 | 04 | [cases](04-cases.md) | Case statuses, approval, reject, cancel, reprocess, empty-case expiry, Cases list backend |
 | 05 | [review](05-review.md) | Review queue, page pictures, redact or keep, page check, one review stop per case, manual fallback |
-| 06 | [export](06-export.md) | Integrations, destinations, split by barcode, export retries, pause, Send again, export keep times (the undelivered 7-day stop is being removed, owner Q2) |
-| 07 | [retention](07-retention.md) | Keep times, holds, retention sweep, erase log, file storage, undelivered-case e-mails |
+| 06 | [export](06-export.md) | Integrations, destinations, split by barcode, export retries, pause, Send again, export keep times (no 7-day stop since task 0141: an undelivered case waits for IT, owner Q2) |
+| 07 | [retention](07-retention.md) | Keep times, holds, retention sweep, erase log, file storage, stuck-case e-mails |
 | 08 | [casefields-admin](08-casefields-admin.md) | Case fields, the contract-number check (0107), Business Admin settings, branding |
 | 09 | [platform-setup](09-platform-setup.md) | Entities, licence, page metering, setup and install, health and capacity |
 | 10 | [security](10-security.md) | Sign-in, roles and permissions, entity separation, local mode, CI security checks; rule table for all 183 endpoints |
@@ -43,7 +43,7 @@ Maps made from integration branch commit `336cdc2` (29 Nov 2026).
 | 13a | [frontend-cases](13a-frontend-cases.md) | Daily screens: Cases, case panel, New case, Review, Find, routing |
 | 13b | [frontend-admin](13b-frontend-admin.md) | Sign-in and entity choice, app shell, Admin, Reports, Support screens; every API client function |
 | 14 | [build-ci-tools](14-build-ci-tools.md) | Maven and frontend build, CI workflows, scripts, test tools, docs |
-| 15 | [leftovers](15-leftovers.md) | Files no other area named: the vision benchmark tool, small DTOs and IDs, the old `integration-reference` copy |
+| 15 | [leftovers](15-leftovers.md) | Files no other area named: the vision benchmark tool, small DTOs and IDs, the old `integration-reference` copy (removed in 0143) |
 | 16 | [cross-cutting](16-cross-cutting.md) | Problems that span areas: temp files, fixed caps, transactions and locking, security defaults, AI input trust, unbounded growth |
 
 Every map has the same sections: what the area does; flows; features and rules; screens, endpoints and jobs; settings; tables; borders with other areas; clean-up candidates; suspects; tests; files read.

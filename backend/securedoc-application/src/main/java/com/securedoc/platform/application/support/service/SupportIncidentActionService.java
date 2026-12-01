@@ -69,22 +69,16 @@ public final class SupportIncidentActionService {
         switch (normalized) {
             case "REPROCESS" -> retryUseCase.executeSupportOverride(new RetryTechnicalFailureCommand(
                     incident.packageId(), tenantId, actorId, correlationId));
-            // Task 0115 (owner 2026-11-28): no investigation hold; files go 7 days after the failure, with no exception.
-            case "PRESERVE_FOR_INVESTIGATION" -> throw new ValidationException(LvErrorCode.CFG_011,
-                    "Files are kept at most 7 days after the failure; they can't be kept for an investigation");
-            case "RELEASE_HOLD" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
-                        incident.packageId(), tenantId, actorId, correlationId);
-                incidentService.markInvestigationHoldReleased(incident.packageId(), tenantId, correlationId);
-            }
+            // Task 0141 (owner Q2): a case that is not delivered has no deletion time, so there is no hold to keep or
+            // release: PRESERVE_FOR_INVESTIGATION and RELEASE_HOLD are gone (refused below as unknown actions).
             case "RESOLVE_NO_REPROCESS" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
+                lifecycleService.scheduleDeletionAfterSupportClosed(
                         incident.packageId(), tenantId, actorId, correlationId);
                 incidentService.resolveNoReprocess(incident.packageId(), tenantId, correlationId,
                         normalizeResolution(resolutionCode, "RESOLVED_NO_REPROCESS"), false);
             }
             case "SUPERSEDED", "DUPLICATE" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
+                lifecycleService.scheduleDeletionAfterSupportClosed(
                         incident.packageId(), tenantId, actorId, correlationId);
                 incidentService.resolveNoReprocess(incident.packageId(), tenantId, correlationId,
                         normalizeResolution(resolutionCode, normalized), true);
@@ -96,8 +90,7 @@ public final class SupportIncidentActionService {
                 "ProcessingIncident", incidentId.toString(), correlationId,
                 "Support incident action recorded: action=" + normalized);
         try {
-            productTelemetryService.technicalAttentionAction(tenantId, incident.packageId(), normalized,
-                    "PRESERVE_FOR_INVESTIGATION".equals(normalized) ? (holdDays == null ? 7 : holdDays) : null);
+            productTelemetryService.technicalAttentionAction(tenantId, incident.packageId(), normalized, null);
         } catch (RuntimeException ignored) {
             // Product telemetry is non-authoritative and must never affect support actions.
         }

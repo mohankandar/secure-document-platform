@@ -29,6 +29,11 @@
 #>
 [CmdletBinding()]
 param(
+    # Task 0146: the throwaway database container (default: this tool's own). Checked by the shared guard
+    # (TestTargetGuard.ps1) before anything runs: a container that holds real development data is refused.
+    [string] $Container = 'lexavault-0035-pg',
+    # Task 0146: check the target and stop (used by test-tools\lexavault-acceptance\Test-ToolGuards.ps1).
+    [switch] $TargetCheckOnly,
     [string] $JarPath,
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0035'),
     [int] $DbPort = 55435,
@@ -44,6 +49,15 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Task 0068: LV_E2E_PORT_BASE names the container after it when no -Container is given (ports: below).
+if ($env:LV_E2E_PORT_BASE -and -not $PSBoundParameters.ContainsKey('Container') -and ([int]$env:LV_E2E_PORT_BASE - 15175) -ne 0) {
+    $Container = "lexavault-0035-pg-$($env:LV_E2E_PORT_BASE)"
+}
+# Task 0146: the shared guard (task 0136) keeps this tool off the containers that hold real development data.
+. (Join-Path $PSScriptRoot '..\test-tools\lexavault-acceptance\helpers\TestTargetGuard.ps1')
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Test-LexaVault-ExportE2E'
+if ($TargetCheckOnly) { Write-Output "target-ok container=$Container"; return }
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ui = Join-Path $repoRoot 'frontend\securedoc-ui'
 if (-not $ProofDir) { $ProofDir = Join-Path $repoRoot 'docs\work\0037-proof' }
@@ -51,18 +65,14 @@ if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\targe
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath (build it first: cd backend; mvn clean install -Pdev-build)." }
 $JarPath = (Resolve-Path -LiteralPath $JarPath).Path
 
-# Task 0068: LV_E2E_PORT_BASE moves every port that was not given, and names the container after it, so sessions in
-# different worktrees can run at the same time. Not set: the ports and the name as before.
-$Container = 'lexavault-0035-pg'
+# Task 0068: LV_E2E_PORT_BASE moves every port that was not given, so sessions in different worktrees can run at the
+# same time (the container name: above). Not set: the ports as before.
 if ($env:LV_E2E_PORT_BASE) {
     $shift = [int]$env:LV_E2E_PORT_BASE - 15175
     if (-not $PSBoundParameters.ContainsKey('DbPort')) { $DbPort += $shift }
     if (-not $PSBoundParameters.ContainsKey('AppPort')) { $AppPort += $shift }
     if (-not $PSBoundParameters.ContainsKey('OllamaPort')) { $OllamaPort += $shift }
-    if ($shift -ne 0) { $Container = "lexavault-0035-pg-$($env:LV_E2E_PORT_BASE)" }
 }
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
 
 $runDir = Join-Path $RunRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null

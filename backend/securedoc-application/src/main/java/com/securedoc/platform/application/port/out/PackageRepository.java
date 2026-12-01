@@ -61,7 +61,26 @@ public interface PackageRepository {
         return List.of();
     }
 
-    long countByTenantId(TenantId tenantId);
+    /**
+     * Task 0137 (LV-023): one page of the candidates for closing as expired, after {@code after} (null: from the
+     * first): CREATED, not hidden, opened before the cut-off, <b>without documents and not an API submission</b> (both
+     * chosen in SQL, so cases with files no longer fill the page), oldest first in a stable order. This default pages
+     * over {@link #findEmptyCasesCreatedBefore} (the stores used by the unit tests).
+     */
+    default List<DocumentPackage> findEmptyCasesCreatedBeforeAfter(java.time.Instant cutoff, DocumentPackage after,
+                                                                   int limit) {
+        List<DocumentPackage> all = findEmptyCasesCreatedBefore(cutoff, Integer.MAX_VALUE);
+        int from = 0;
+        if (after != null) {
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).id().equals(after.id())) {
+                    from = i + 1;
+                    break;
+                }
+            }
+        }
+        return all.subList(Math.min(from, all.size()), Math.min(all.size(), from + Math.max(1, limit)));
+    }
 
     Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint);
 

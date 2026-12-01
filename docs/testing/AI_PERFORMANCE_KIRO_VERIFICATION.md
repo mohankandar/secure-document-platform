@@ -7,7 +7,7 @@ Historical Requirement 5 R2 verification contract. Qwen3.5:4b subsequently passe
 Core evidence required:
 
 - full backend/frontend build and Spring startup;
-- historical R2 comparison kept `gemma3:12b` installed/configurable while explicitly selecting `qwen3.5:4b`; Qwen subsequently passed and is now the accepted LOCAL/demo reference;
+- historical R2 comparison kept `gemma3:12b` installed/configurable while explicitly selecting `qwen3.5:4b`; Qwen subsequently passed and became the accepted LOCAL/demo reference (at the time; the shipped default is now `qwen3.5:9b`);
 - direct Spring `local` startup preload and launcher warmup both work without sending customer content; `ollama ps` confirms the selected model is resident and shows CPU/GPU placement;
 - JSON-schema structured output, `think=false`, configured context/output budgets and batching are present in real Ollama requests;
 - moderate 5-page and 10-page representative documents use fewer provider calls than page count with LOCAL batch size 2;

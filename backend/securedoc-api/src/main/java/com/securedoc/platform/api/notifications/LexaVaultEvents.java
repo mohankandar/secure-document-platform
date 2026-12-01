@@ -31,7 +31,6 @@ public final class LexaVaultEvents {
     public static final EventTypeId DESTINATION_NEEDS_IT = EventTypeId.of("export.destination-needs-it");
     public static final EventTypeId DESTINATION_BUSY = EventTypeId.of("export.destination-busy");
     public static final EventTypeId DESTINATIONS_UNREACHABLE = EventTypeId.of("export.destinations-unreachable");
-    public static final EventTypeId EXPORTS_NEED_IT = EventTypeId.of("export.cases-need-it");
     public static final EventTypeId STORAGE_STOPPED = EventTypeId.of("storage.processing-stopped");
     public static final EventTypeId INTAKE_STOPPED = EventTypeId.of("storage.intake-stopped");
     public static final EventTypeId TEST_MESSAGE = EventTypeId.of("notifications.test-message");
@@ -53,10 +52,20 @@ public final class LexaVaultEvents {
     public static final EventTypeId KEY_SERVICE_DOWN = EventTypeId.of("system.key-service-down");
     public static final EventTypeId ERASE_LOG_STOP = EventTypeId.of("system.erase-log-stop");
     public static final EventTypeId POLICY_CHANGED = EventTypeId.of("security.redaction-policy-changed");
-    /** Task 0115: a case not delivered a day after its failure (its files are deleted at most 7 days after it). */
-    public static final EventTypeId UNDELIVERED_A_DAY = EventTypeId.of("retention.undelivered-a-day");
-    /** Task 0115: the final warning: an undelivered case's files are deleted within 24 hours. */
-    public static final EventTypeId UNDELIVERED_DELETION_SOON = EventTypeId.of("retention.undelivered-deletion-soon");
+    /**
+     * Task 0141 (owner Q12): one alert per problem that keeps cases from being delivered (an export to one destination
+     * failing with one code, or one kind of processing failure), with the number of cases waiting. Told at once; ended
+     * without a Recovered message.
+     */
+    public static final EventTypeId STUCK_PROBLEM = EventTypeId.of("stuck.problem");
+    /**
+     * Task 0141 (owner Q12): "Stuck cases": one summary a day of every case still stuck (how many, the oldest, how many
+     * problems), only while some are. It can't be switched off (critical); its frequency can be changed.
+     */
+    public static final EventTypeId STUCK_CASES = EventTypeId.of("stuck.cases");
+    /** Task 0141: event types no longer offered; a condition of one still stored is ended without a message. */
+    public static final List<EventTypeId> RETIRED = List.of(EventTypeId.of("export.cases-need-it"),
+            EventTypeId.of("retention.undelivered-a-day"), EventTypeId.of("retention.undelivered-deletion-soon"));
     public static final String FAILURES_IN_AN_HOUR = "failuresInAnHour";
 
     /** Counts of waiting work: repeated while there is some, ended without a word when there is none. */
@@ -64,12 +73,15 @@ public final class LexaVaultEvents {
 
     /** What {@link OperationalNotices} raises and clears, each a condition with one Recovered message. */
     public static final List<EventTypeId> OPERATIONAL = List.of(DESTINATION_PAUSED, DESTINATION_NEEDS_IT, DESTINATION_BUSY,
-            DESTINATIONS_UNREACHABLE, EXPORTS_NEED_IT, STORAGE_STOPPED, SOURCE_UNREACHABLE, REPEATED_FAILURES, OVER_TARGET,
-            AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP, UNDELIVERED_A_DAY,
-            UNDELIVERED_DELETION_SOON);
+            DESTINATIONS_UNREACHABLE, STORAGE_STOPPED, SOURCE_UNREACHABLE, REPEATED_FAILURES, OVER_TARGET,
+            AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
+
+    /** Task 0141 (owner Q12): stuck cases; raised like the others, but ended without a Recovered message. */
+    public static final List<EventTypeId> STUCK = List.of(STUCK_PROBLEM, STUCK_CASES);
 
     /** The technical messages an IT Admin sets per entity. */
-    public static final List<EventTypeId> TECHNICAL = Stream.concat(OPERATIONAL.stream(), Stream.of(FILES_REJECTED)).toList();
+    public static final List<EventTypeId> TECHNICAL = Stream.of(OPERATIONAL.stream(), STUCK.stream(), Stream.of(FILES_REJECTED))
+            .flatMap(x -> x).toList();
 
     /** Approve delivery, by the Supervisor, as on the case. Links work for 24 hours. */
     public static final ApprovalType DELIVERY_APPROVAL = ApprovalType.of("deliver-case", DELIVERY_APPROVAL_WAITING,
@@ -81,7 +93,8 @@ public final class LexaVaultEvents {
     /** Task 0116. */
     static final ConditionTiming AI_OUTAGE = new ConditionTiming(Duration.ofMinutes(15), Duration.ofHours(4));
     private static final ConditionTiming ONCE_A_DAY = new ConditionTiming(Duration.ZERO, Duration.ofHours(24));
-    private static final ConditionTiming EVERY_12_HOURS = new ConditionTiming(Duration.ZERO, Duration.ofHours(12));
+    /** Task 0141: the summary: first after an hour (after the per-problem alerts), then once a day. */
+    static final ConditionTiming DAILY_SUMMARY = new ConditionTiming(Duration.ofHours(1), Duration.ofHours(24));
     private static final ConditionTiming AFTER_30_MINUTES =
             new ConditionTiming(Duration.ofMinutes(30), Duration.ofHours(4));
 
@@ -95,8 +108,6 @@ public final class LexaVaultEvents {
         c.register(technical(DESTINATION_NEEDS_IT, "Destination needs IT").critical().continuous(LASTING).build());
         c.register(technical(DESTINATIONS_UNREACHABLE, "Destinations can not be reached").critical().continuous(LASTING)
                 .build());
-        c.register(technical(EXPORTS_NEED_IT, "Cases waiting for IT").critical().continuous(LASTING)
-                .count("problems", "Problems").count("cases", "Cases").build());
         c.register(technical(DESTINATION_BUSY, "Destination busy for more than 30 minutes")
                 .schedule(Schedule.immediately()).continuous(AFTER_30_MINUTES).build());
         c.register(technical(STORAGE_STOPPED, "Processing stopped, storage not usable").critical().continuous(LASTING)
@@ -118,11 +129,11 @@ public final class LexaVaultEvents {
         c.register(technical(ERASE_LOG_STOP, "Erase log not usable, or a restore waiting for its replay").critical()
                 .continuous(LASTING).build());
         c.register(technical(DISK_ALMOST_FULL, "Disk almost full").critical().continuous(LASTING).build());
-        // Task 0115 (owner 2026-11-28): told at once, then once a day (a day waiting) or every 12 hours (deletion soon).
-        c.register(technical(UNDELIVERED_A_DAY, "Cases not delivered for a day")
-                .critical().continuous(ONCE_A_DAY).count("cases", "Cases").build());
-        c.register(technical(UNDELIVERED_DELETION_SOON, "Undelivered cases deleted within 24 hours")
-                .critical().continuous(EVERY_12_HOURS).count("cases", "Cases").build());
+        // Task 0141 (owner Q12): per problem at once (a reminder at most once a day), and one daily summary.
+        c.register(technical(STUCK_PROBLEM, "Cases stuck on a problem").critical().continuous(ONCE_A_DAY)
+                .count("cases", "Cases waiting").build());
+        c.register(technical(STUCK_CASES, "Stuck cases").critical().continuous(DAILY_SUMMARY)
+                .count("cases", "Cases stuck").count("problems", "Problems").time("oldest", "Oldest since").build());
         c.register(work(REVIEW_WAITING, "Cases waiting for review", PROCESSOR, SUPERVISOR));
         c.register(work(REVIEW_PAST_TARGET, "Cases waiting past the review target", PROCESSOR, SUPERVISOR));
         c.register(work(APPROVALS_WAITING, "Cases waiting for approval", SUPERVISOR));

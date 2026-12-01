@@ -109,7 +109,6 @@
 }
 .cf-acct-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .cf-acct-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cf-acct-entity { font-size: 12px; color: var(--cf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .cf-acct-panel {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 320px; max-height: calc(100vh - 80px); overflow-y: auto;
@@ -123,7 +122,6 @@
 .cf-acct-person-id, .cf-acct-person-roles { font-size: 12px; color: var(--cf-muted); overflow-wrap: anywhere; }
 .cf-acct-section { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px solid var(--cf-line); }
 .cf-acct-label { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cf-muted); }
-.cf-acct-plain { margin: 0; padding: 6px 8px 6px 32px; font-size: 13px; color: var(--cf-ink); }
 .cf-acct-note { margin: 0; padding: 6px 8px; grid-column: 1 / -1; padding: 0 12px 10px 64px; font-size: 12px; color: var(--cf-muted); }
 .cf-acct-row { display: flex; gap: 2px; }
 .cf-acct-item {
@@ -267,24 +265,21 @@
 
 /* Section heading (canvas .gh): bold title, plain count, muted note; 18 px above, 8 px below. */
 .cf-group { margin-bottom: 18px; }
-.cf-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; line-height: normal; }
-.cf-group-head h2 { font-size: 14px; font-weight: 600; }
 .cf-group-count { font-size: 14px; color: var(--cf-ink); }
 .cf-group-note { font-size: 13px; color: var(--cf-muted); }
-.cf-group[data-group='you'] .cf-group-head h2 { background: var(--cf-mark); color: var(--cf-mark-ink); padding: 0 5px; border-radius: 2px; }
 
 .cf-cases { background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); overflow: hidden; }
 .cf-cases li + li { border-top: 1px solid var(--cf-line); }
 /* Canvas .row: the divider sits inside the 64 px row, so rows after the first are 63 px plus the line. */
 .cf-cases li + li .cf-case { min-height: 63px; }
-/* A row is the case link (opens the case panel) plus a separate action column (UI task U003). */
+/* A row is the case link (opens the case panel); the action column of UI task U003 is gone since task 0108. */
 .cf-case-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; transition: background-color 100ms ease; }
 .cf-case-row:hover { background: var(--cf-raised); }
 .cf-case-row[data-selected] { background: var(--cf-raised); box-shadow: inset 2px 0 0 var(--cf-ink); }
 .cf-case {
   position: relative;
   display: grid; align-items: center; gap: 0;
-  /* Canvas .row: identifier 220, source 90, docs 80, next step (the rest), stage, time 80; the action column is 170.
+  /* Canvas .row: identifier 220, source 90, docs 80, next step (the rest), stage, time 80.
      Task 0030: the stage column fits the longest status chip ("Exporting · destination paused") on one line; the next
      step gives way (it ends in "…"). */
   grid-template-columns: var(--cf-case-cols, 220px 90px 80px minmax(0, 1fr) var(--cf-stage-col) 80px);

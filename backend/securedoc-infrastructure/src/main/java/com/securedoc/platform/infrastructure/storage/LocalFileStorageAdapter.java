@@ -169,6 +169,19 @@ public class LocalFileStorageAdapter implements StoragePort {
         return new ResolvedReference(root(provider));
     }
 
+    /** Task 0142: the same checks a write makes before it writes (topology, folder there and writable); nothing written. */
+    @Override
+    public boolean ready(TenantId tenantId) {
+        try {
+            ProcessingStorageProvider provider = effectiveProvider(tenantId);
+            ensureProviderSafeForCurrentTopology(provider);
+            ensureConfiguredRootExists(provider, root(provider));
+            return true;
+        } catch (RuntimeException notUsable) {
+            return false;
+        }
+    }
+
     private void ensureProviderSafeForCurrentTopology(ProcessingStorageProvider provider) {
         if (provider.providerType() != ProcessingStorageProviderType.LOCAL_FILESYSTEM) return;
         Instant now = Instant.now();

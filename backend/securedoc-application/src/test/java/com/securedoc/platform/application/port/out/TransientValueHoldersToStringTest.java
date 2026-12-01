@@ -21,7 +21,7 @@ class TransientValueHoldersToStringTest {
     @Test
     void foundValueHoldersPrintTypeAndPageOnly() {
         DiscoveredSensitiveContent discovery = new DiscoveredSensitiveContent(
-                "SSN", 3, VALUE, PAGE, 0.9, "ollama:test", "1");
+                "SSN", 3, VALUE, PAGE, 0.9, "ai:test", "1");
         assertEquals("DiscoveredSensitiveContent[entityType=SSN, pageNumber=3]", discovery.toString());
 
         Candidate candidate = new Candidate("SSN", VALUE, PAGE);

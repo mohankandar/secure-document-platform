@@ -9,7 +9,7 @@
        securedoc-postgres or any other container named in CLAUDE.md. Runs the install steps (schema, setup, demo).
     2. Makes the demo entity's processing storage a SHARED_FILESYSTEM in the run folder: two servers may not use
        LOCAL_FILESYSTEM storage (LexaVault refuses it), and both servers here share one folder, as on one file share.
-    3. Starts the fake-value mock Ollama (task 0015) with a delay per answer, so Find jobs take a while.
+    3. Starts the fake-value stand-in AI server (task 0015) with a delay per answer, so Find jobs take a while.
     4. Starts server A (18048) and server B (18049) from the same jar on that database, pipeline-mode staged,
        export-mode job, claim lease 15 s. Each writes its own logs.
     5. Creates the cases (default 20, 3 documents each: typed, scanned, typed), half through A and half through B,
@@ -25,7 +25,7 @@
    10. Task 0049: case 1 also has a 200-page document, split into page batches (20 pages, 2 shared); its batches, one
        gathering per stage and the pages two batches share are checked with the rest.
        Task 0064: each case also has a 3-page document with a pen mark on pages 2 and 3: two VISION jobs. The mock
-       answers as the vision model too (with the pinned digest). A is killed holding a Vision claim as well; the pages
+       answers as the vision model too (task 0139: no digest is stated, so 'not-stated' is recorded). A is killed holding a Vision claim as well; the pages
        are read once each in the result, and their findings are redacted.
    11. Task 0049: a file left by a killed worker. Server B is killed while a Text step has stored its file and cannot
        save its record (the artifacts table is locked). The file's age is set back; B, started again, finishes the case
@@ -46,13 +46,20 @@
 #>
 [CmdletBinding()]
 param(
+    # Task 0146: the throwaway database container (default: this tool's own). Checked by the shared guard
+    # (TestTargetGuard.ps1) before anything runs: a container that holds real development data is refused.
+    [string] $Container = 'lexavault-0048-2s-pg',
+    # Task 0146: check the target and stop (used by test-tools\lexavault-acceptance\Test-ToolGuards.ps1).
+    [switch] $TargetCheckOnly,
+    # Task 0146: the throwaway key-service container of -Encrypted runs, checked the same way.
+    [string] $VaultContainer = 'lexavault-0048-2s-vault',
     [string] $JarPath,
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0048'),
     [int] $DbPort = 55449,
     [int] $PortA = 18048,
     [int] $PortB = 18049,
     [int] $OllamaPort = 11548,
-    [string] $Model = 'qwen3.5:9b',
+    [string] $Model = 'text-model',  # task 0139: a neutral stand-in name; the product names no model
     [int] $Cases = 20,
     [int] $AiDelayMs = 800,
     [int] $VisionDelayMs = 600,
@@ -66,23 +73,26 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Task 0146: the shared guard (task 0136) keeps this tool off the containers that hold real development data.
+. (Join-Path $PSScriptRoot '..\lexavault-acceptance\helpers\TestTargetGuard.ps1')
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Invoke-TwoServerCheck'
+$VaultContainer = Assert-LvThrowawayContainer -Name $VaultContainer -Caller 'Invoke-TwoServerCheck'
+if ($TargetCheckOnly) { Write-Output "target-ok container=$Container"; return }
+
 $here = $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath (build it first)." }
 
-$Container = 'lexavault-0048-2s-pg'
-$VaultContainer = 'lexavault-0048-2s-vault'
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
 
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'
 $roles = 'DOCUMENT_PROCESSOR,TENANT_IT_ADMIN'
 
 $runDir = Join-Path $RunRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
-$visionModel = 'mock-vl:8b'
-$visionDigest = 'ab' * 32
+# Task 0139: a neutral name; the chat format states no model digest, so the app records 'not-stated' for it.
+$visionModel = 'vision-model'
+$visionDigest = 'not-stated'
 $shared = Join-Path $runDir 'shared-storage'
 $exportDir = Join-Path $runDir 'export-folder'
 New-Item -ItemType Directory -Force -Path $runDir, $shared, $exportDir | Out-Null
@@ -168,8 +178,8 @@ function Start-Server([string] $Name, [int] $Port, [string] $DbPassword, [int] $
     $env:SPRING_DATASOURCE_PASSWORD = $DbPassword
     $env:SERVER_PORT = "$Port"
     $env:SECUREDOC_NODE_ID = "node-$Name"
-    $env:SECUREDOC_AI_PROVIDER = 'ollama'
-    $env:SECUREDOC_AI_OLLAMA_BASE_URL = "http://localhost:$OllamaPort"
+    $env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+    $env:SECUREDOC_AI_BASE_URL = "http://localhost:$OllamaPort"
     $env:SECUREDOC_AI_MODEL = $Model
     # Find and Vision share the limit per AI server; with enough places Redact starts while Text still runs (the kill needs all four).
     $env:SECUREDOC_AI_REQUESTS_AT_ONCE = '6'
@@ -180,8 +190,7 @@ function Start-Server([string] $Name, [int] $Port, [string] $DbPassword, [int] $
     $env:SECUREDOC_AI_LEARN_UP_EVERY_MS = '2000'
     $env:SECUREDOC_AI_VISION_BASE_URL = "http://localhost:$OllamaPort"
     $env:SECUREDOC_AI_VISION_MODEL = $visionModel
-    $env:SECUREDOC_AI_VISION_MODEL_DIGEST = $visionDigest
-    $env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+    $env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
     $env:SECUREDOC_LOGGING_CONFIG = 'classpath:logback-json-rolling.xml'
@@ -258,15 +267,15 @@ try {
         -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
             (Join-Path $repoRoot 'test-tools\no-redacted-values\Start-FakeValueOllama.ps1'),
             '-Port', $OllamaPort, '-Model', $Model, '-DelayMs', $AiDelayMs,
-            '-VisionModel', $visionModel, '-VisionDigest', $visionDigest, '-VisionDelayMs', $VisionDelayMs) `
+            '-VisionModel', $visionModel, '-VisionDelayMs', $VisionDelayMs) `
         -RedirectStandardOutput (Join-Path $runDir 'mock-ollama.out.log') -RedirectStandardError (Join-Path $runDir 'mock-ollama.err.log')
     $deadline = (Get-Date).AddSeconds(30)
     $up = $false
     while (-not $up -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
-        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/api/tags" -TimeoutSec 2 | Out-Null; $up = $true } catch { }
+        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/v1/models" -TimeoutSec 2 | Out-Null; $up = $true } catch { }
     }
-    if (-not $up) { throw "mock Ollama did not start" }
+    if (-not $up) { throw "stand-in AI server did not start" }
 
     # --- test PDFs -------------------------------------------------------------------------------
     $m2 = Join-Path $env:USERPROFILE '.m2\repository'
@@ -392,7 +401,7 @@ try {
     $visionJobs = Invoke-Sql "select count(*) || ' ' || count(*) filter (where status = 'DONE' and last_lv_code is null) from pipeline_jobs where package_id in ($ids) and stage = 'VISION'"
     Add-Check 'one VISION job per routed page, done' ($visionJobs -eq "$($Cases * 2) $($Cases * 2)") "$visionJobs (jobs, done) for $($Cases * 2) routed pages"
     $visionFindings = Invoke-Sql "select count(*) || ' ' || count(distinct (document_id, page_number)) || ' ' || count(*) filter (where status = 'REDACTED' and ai_models = '$visionModel|vision-prompt-v2|$visionDigest') from findings where document_id in (select id from documents where package_id in ($ids)) and found_by = 'VISION'"
-    Add-Check 'each routed page has its vision finding once, redacted, with model and digest' ($visionFindings -eq "$($Cases * 2) $($Cases * 2) $($Cases * 2)") "$visionFindings (findings, pages, redacted)"
+    Add-Check 'each routed page has its vision finding once, redacted, with model, prompt version and digest (not-stated)' ($visionFindings -eq "$($Cases * 2) $($Cases * 2) $($Cases * 2)") "$visionFindings (findings, pages, redacted)"
     $unread = Invoke-Sql "select count(*) from findings where entity_type = 'UNREAD_PAGE'"
     Add-Check 'no page was left unread' ($unread -eq '0') "$unread pages"
     $routesN = Invoke-Sql "select count(*) || ' ' || (select sum(page_count) from documents where package_id in ($ids)) from document_page_routes r join documents d on d.id = r.document_id where d.package_id in ($ids)"
@@ -550,8 +559,8 @@ finally {
         Write-Host "Removed throwaway container $VaultContainer"
     }
     foreach ($name in 'PLATFORM_SETUP_VAULT_ADDR', 'PLATFORM_SETUP_VAULT_TOKEN', 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_NODE_ID',
-            'SECUREDOC_AI_REQUESTS_AT_ONCE', 'SECUREDOC_STAGE_JOBS_TEXT_WORKERS', 'SECUREDOC_AI_LEARN_UP_EVERY_MS', 'SECUREDOC_AI_VISION_BASE_URL', 'SECUREDOC_AI_VISION_MODEL', 'SECUREDOC_AI_VISION_MODEL_DIGEST',
-            'SECUREDOC_AI_PROVIDER', 'SECUREDOC_AI_OLLAMA_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED',
+            'SECUREDOC_AI_REQUESTS_AT_ONCE', 'SECUREDOC_STAGE_JOBS_TEXT_WORKERS', 'SECUREDOC_AI_LEARN_UP_EVERY_MS', 'SECUREDOC_AI_VISION_BASE_URL', 'SECUREDOC_AI_VISION_MODEL',
+            'SECUREDOC_AI_PROVIDER', 'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_WARMUP_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_ENABLED', 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_LOGGING_CONFIG',
             'SECUREDOC_LOG_DIR', 'SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH',
             'SECUREDOC_PROCESSING_PIPELINE_MODE', 'SECUREDOC_PROCESSING_EXPORT_MODE', 'SECUREDOC_STAGE_JOBS_CLAIM_LEASE_MS', 'SECUREDOC_EXPORT_JOBS_CLAIM_LEASE_MS',

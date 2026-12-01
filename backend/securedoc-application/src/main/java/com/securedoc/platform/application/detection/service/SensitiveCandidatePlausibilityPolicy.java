@@ -17,9 +17,10 @@ import java.util.regex.Pattern;
  * Type-specific plausibility guardrail for candidates that were already discovered by AI.
  *
  * <p>This class is intentionally not a discovery engine. The AI still receives every text-bearing
- * document first and may propose a candidate without any regex seed. This policy only prevents a
- * structurally impossible or contextually contradictory AI classification from being persisted as
- * a finding/review item. Plausible uncertainty continues through normal confidence/review policy.
+ * document first and may propose a candidate without any regex seed. This policy drops a structurally
+ * impossible classification; since task 0103 most contextually doubtful ones are kept and sent to a
+ * person for review instead of being dropped. Plausible uncertainty continues through normal
+ * confidence/review policy.
  */
 final class SensitiveCandidatePlausibilityPolicy {
 
@@ -28,7 +29,9 @@ final class SensitiveCandidatePlausibilityPolicy {
 
     private static final Pattern NON_BIRTH_DATE_CONTEXT = Pattern.compile(
             "(?i)\\b(?:(?:contract|sale|closing|effective|first\\s+payment|loan\\s+payment|"
-                    + "signature|authorization|issue|report|servicing|expiration)\\s+date|date\\s+of\\s+sale|date)\\b");
+                    + "signature|authorization|issue|report|servicing|expiration)\\s+date|date\\s+of\\s+sale|date|"
+                    // Task 0147 (D13): an ID card's own words for its other dates.
+                    + "exp|expires?|expiry|expired|expiration|iss|issued|valid\\s+(?:until|thru|through|to))\\b");
 
     private static final Pattern SSN_CONTEXT = Pattern.compile(
             "(?i)\\b(?:ssn|social\\s+security(?:\\s+number)?)\\b");
@@ -43,7 +46,8 @@ final class SensitiveCandidatePlausibilityPolicy {
             "(?i)\\b(?:federal\\s+(?:employer\\s+)?id(?:entification)?(?:\\s+number)?|"
                     + "employer\\s+identification(?:\\s+number)?|e\\.?i\\.?n\\.?|f\\.?e\\.?i\\.?n\\.?|"
                     + "business\\s+(?:tax\\s+)?id(?:entification)?(?:\\s+number)?|"
-                    + "taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
+                    // Task 0138: "Individual Taxpayer Identification Number" is an ITIN's label; an ITIN counts as an SSN.
+                    + "(?<!individual\\s)taxpayer\\s+identification(?:\\s+number)?|tax\\s+id(?:entification)?(?:\\s+number)?)\\b");
 
     private static final Pattern CARD_CONTEXT = Pattern.compile(
             "(?i)\\b(?:credit\\s+card|debit\\s+card|card\\s*(?:number|no\\.?|#)|payment\\s+card|"

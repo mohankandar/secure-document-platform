@@ -76,10 +76,13 @@ public class OperationalNotices {
     public OperationalNotices(Notifier notifier, ConditionStore conditions, MailSettingsStore mail,
                               NotificationsProperties properties, ExportDestinationStateRepository destinations, ExportReachabilityAlertRepository alerts,
                               ExportJobService exports, StoredNotices stored, ProcessingStorageConfigurationService storage,
-                              ProcessingStorageConfigurationRepository storageRepository) {
+                              ProcessingStorageConfigurationRepository storageRepository,
+                              org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.processing.service.StagedProcessingService> staged) {
         this(notifier, conditions, mail, properties.appAddress() != null, new Sources(destinations::findByTenantId,
                 entity -> alerts.find(entity).map(ExportReachabilityAlertRepository.Alert::raised).orElse(false),
-                exports::needsItGroups, entity -> storageStopped(entity, storage, storageRepository)), stored, Clock.systemUTC());
+                exports::needsItGroups, entity -> storageStopped(entity, storage, storageRepository)
+                        // Task 0142: or this server's work waits for the storage (a storage outage).
+                        || storageWorkWaits(staged)), stored, Clock.systemUTC());
     }
 
     OperationalNotices(Notifier notifier, ConditionStore conditions, MailSettingsStore mail, boolean appAddressSet,
@@ -105,6 +108,13 @@ public class OperationalNotices {
         }).orElse(false);
     }
 
+    /** Task 0142: whether this server's staged work waits for the storage. */
+    static boolean storageWorkWaits(org.springframework.beans.factory.ObjectProvider<
+            com.securedoc.platform.application.processing.service.StagedProcessingService> staged) {
+        var service = staged.getIfAvailable();
+        return service != null && service.storageWorkPausedSince().isPresent();
+    }
+
     @Scheduled(fixedDelayString = "${securedoc.notifications.check-interval-ms:60000}", initialDelayString = "${securedoc.notifications.check-interval-ms:60000}")
     public void check() {
         List<TenantId> connected;
@@ -127,7 +137,9 @@ public class OperationalNotices {
         Set<String> on = new HashSet<>();
         connected.forEach(e -> on.add(EntityNotifications.tenant(e).value()));
         active.stream().map(ConditionState::key)
-                .filter(k -> (LexaVaultEvents.OPERATIONAL.contains(k.type()) || LexaVaultEvents.WORK.contains(k.type())) && !on.contains(k.tenant().value()))
+                .filter(k -> (LexaVaultEvents.OPERATIONAL.contains(k.type()) || LexaVaultEvents.WORK.contains(k.type())
+                        || LexaVaultEvents.STUCK.contains(k.type()) || LexaVaultEvents.RETIRED.contains(k.type()))
+                        && !on.contains(k.tenant().value()))
                 .forEach(notifier::conditionSuperseded);
     }
 
@@ -155,11 +167,6 @@ public class OperationalNotices {
         if (sources.unreachable().test(entity)) {
             failing.add(event.apply(LexaVaultEvents.DESTINATIONS_UNREACHABLE, EXPORT_SCREEN).build());
         }
-        List<ExportJobService.ItGroup> groups = sources.needsIt().apply(entity);
-        if (!groups.isEmpty()) {
-            failing.add(event.apply(LexaVaultEvents.EXPORTS_NEED_IT, EXPORT_SCREEN).count("problems", groups.size())
-                    .count("cases", groups.stream().flatMap(g -> g.caseIds().stream()).distinct().count()).build());
-        }
         if (sources.storageStopped().test(entity)) {
             failing.add(event.apply(LexaVaultEvents.STORAGE_STOPPED, STATUS_SCREEN).build());
         }
@@ -174,7 +181,9 @@ public class OperationalNotices {
                 .filter(k -> k.tenant().value().equals(tenant) && !reported.contains(k) && stored.mine(k.type(), k.identifier()))
                 .forEach(k -> {
                     if (LexaVaultEvents.OPERATIONAL.contains(k.type())) notifier.conditionCleared(k);
-                    else if (LexaVaultEvents.WORK.contains(k.type())) notifier.conditionSuperseded(k);
+                    // Task 0141 (owner Q12): no Recovered message for stuck cases.
+                    else if (LexaVaultEvents.WORK.contains(k.type()) || LexaVaultEvents.STUCK.contains(k.type())
+                            || LexaVaultEvents.RETIRED.contains(k.type())) notifier.conditionSuperseded(k);
                 });
         stored.publishNew(entity, notifier);
     }

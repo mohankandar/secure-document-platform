@@ -1,5 +1,8 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.detection.service.BankContext;
+import com.securedoc.platform.application.detection.service.CaseValuePlaces;
+import com.securedoc.platform.application.detection.service.OcrLabelBinding;
 import com.securedoc.platform.application.detection.service.VisionFindings;
 import com.securedoc.platform.application.exception.TechnicalDependency;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
@@ -224,7 +227,9 @@ public final class SecondCheck {
                     List.of(new SensitiveContentAnalysisPort.PageContent(page.pageNumber(), page.text())),
                     SensitiveContentAnalysisPort.AnalysisPolicy.ofSecondCheck()));
         } catch (TechnicalDependencyException failure) {
-            if (failure.failureCode() == TechnicalFailureCode.AI_INVALID_RESPONSE) return Set.of(UNREAD);
+            // Task 0139: no AI set up is a page a person checks too.
+            if (failure.failureCode() == TechnicalFailureCode.AI_INVALID_RESPONSE
+                    || failure.failureCode() == TechnicalFailureCode.AI_NOT_CONFIGURED) return Set.of(UNREAD);
             throw failure;
         }
         models.addAll(output.models());
@@ -264,6 +269,18 @@ public final class SecondCheck {
                                  com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
                                  TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
                                  List<Finding> dismissed, Set<AiModel> models) {
+        return readImage(images, visionModel, number, text, words, policy, finished, targets, dismissed, models, Set.of());
+    }
+
+    /**
+     * Task 0147 (owner, D14 to D16), the final check: a bank number needs bank words on the page (a check line's items
+     * are bank context themselves), and an ID-like item whose box holds the case's own value (matched loosely) is no
+     * hit.
+     */
+    static Set<String> readImage(PageImagePort images, VisionModelPort visionModel, int number, String text,
+                                 com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
+                                 TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
+                                 List<Finding> dismissed, Set<AiModel> models, Set<String> ownValues) {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         PageImagePort.PageImage image;
         try (InputStream in = finished.open()) {
@@ -276,7 +293,10 @@ public final class SecondCheck {
         }
         VisionPageResult result = visionModel.read(image, number);
         if (!result.read()) {
-            if (LvErrorCode.AI_005.code().equals(result.code())) return Set.of(UNREAD);
+            // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
+            if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
+                return Set.of(UNREAD);
+            }
             throw new TechnicalDependencyException(TechnicalDependency.AI, failure(result.code()), false,
                     "The second check's vision model could not be asked");
         }
@@ -303,12 +323,19 @@ public final class SecondCheck {
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
             if (words != null && VisionFindings.holdsNoValue(type, item.box(), words, today)) continue;
+            if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
+            if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
+                    OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
             if (pixels == null) pixels = decode(image);
             if (pixels == null) return Set.of(UNREAD);
             if (black(pixels, item.box()) < COVERED) found.add(CODES.get(item.kind()));
         }
         return found;
     }
+
+    /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
+    private static final Set<EntityType> OWN_KINDS = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
 
     // ------------------------------------------------------------------------------------------------ what counts
 

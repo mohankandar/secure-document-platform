@@ -1,6 +1,6 @@
 package com.securedoc.platform.api.policy;
 
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.AnalysisOutput;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.PageContent;
 import com.sun.net.httpserver.HttpExchange;
@@ -19,6 +19,17 @@ import java.util.concurrent.Executors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class CreditCardPrecisionTest {
+
+    /**
+     * The AI request limit is static and shared by every test in this JVM: an application-context test turns learning on
+     * (with its database store) and leaves it on, and a stub server may get an earlier test's port and its learned state.
+     * These tests are about the connector, not the limit: none, fresh. Requests not about time get 30 s (was 5 s or 20 s),
+     * so a busy machine does not turn an answer into "not read" (as VisionModelAdapterTest, B 30 Nov).
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void noSharedAiRequestLimit() {
+        com.securedoc.platform.ai.analysis.AiServerRequestLimit.set(0);
+    }
 
     private HttpServer server;
     private ExecutorService serverExecutor;
@@ -85,11 +96,12 @@ class CreditCardPrecisionTest {
                 "adapter shape guardrail must not replace downstream deterministic Luhn evidence");
     }
 
-    private OllamaSensitiveContentAnalysisAdapter adapter() {
-        return new OllamaSensitiveContentAnalysisAdapter(
+    private OpenAiCompatibleSensitiveContentAnalysisAdapter adapter() {
+        return new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                 "http://localhost:" + server.getAddress().getPort(),
                 "test-model",
-                Duration.ofSeconds(5),
+                "",
+                Duration.ofSeconds(30),
                 1,
                 1,
                 Duration.ZERO);
@@ -99,7 +111,7 @@ class CreditCardPrecisionTest {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         serverExecutor = Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
-        server.createContext("/api/chat", exchange -> sendModelResponse(exchange, modelContent));
+        server.createContext("/v1/chat/completions", exchange -> sendModelResponse(exchange, modelContent));
         server.start();
     }
 
@@ -109,7 +121,7 @@ class CreditCardPrecisionTest {
                 .replace("\"", "\\\"")
                 .replace("\r", "")
                 .replace("\n", "\\n");
-        String envelope = "{\"message\":{\"content\":\"" + escaped + "\"}}";
+        String envelope = "{\"choices\":[{\"message\":{\"content\":\"" + escaped + "\"},\"finish_reason\":\"stop\"}]}";
         byte[] bytes = envelope.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, bytes.length);

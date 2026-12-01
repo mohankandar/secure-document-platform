@@ -18,7 +18,8 @@ import java.util.Set;
  * {@code AUDIT_EXPORTED} (unchecked filter text), {@code POLLING_RUN_FAILED} (exception message),
  * {@code POLLING_SOURCE_ACKNOWLEDGED} (source revision), {@code INTEGRATION_CONNECTION_CREATED/UPDATED/ENABLED/
  * DISABLED} (connection name), {@code ROUTING_RULE_CREATED/UPDATED} and {@code DERIVED_DOCUMENT_CREATED/DELIVERED}
- * (destination label), {@code LICENSE_INSTALLED} (unchecked edition text), and every action nothing writes today.
+ * (destination label), {@code LICENSE_INSTALLED} (unchecked edition text), and most actions nothing writes today
+ * (a few unwritten ones are in the list below, harmlessly; CLEANUP CL-034 lists the unwritten actions).
  */
 public final class AppendixDetailAllowList {
 

@@ -126,7 +126,11 @@ class OptInPatternDetectorTest {
             assertNone(":" + badChecksum + ": " + ACCOUNT + "\" 1042", OptInPatternDetector.ROUTING);
             assertNone("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ROUTING);
             // Task 0103: a 10-digit number nothing names is held for a person (0.70), not taken from a check line.
-            assertHeldForAPerson("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ACCOUNT);
+            // Task 0147 (owner, D16): only on a page with bank context; with no bank word it is no account at all.
+            assertNone("Quarterly totals for every region and every office\nTotals " + ROUTING + " " + ACCOUNT
+                    + " 1042 2026", OptInPatternDetector.ACCOUNT);
+            assertHeldForAPerson("Riverbend Bank statement\nTotals " + ROUTING + " " + ACCOUNT + " 1042 2026",
+                    OptInPatternDetector.ACCOUNT);
         }
     }
 
@@ -211,9 +215,13 @@ class OptInPatternDetectorTest {
 
         @Test
         void taxIdsAreNotSsnFindings() {
+            // Task 0138 (owner 2026-11-30): an ITIN is treated as an SSN, so the rule readers also find the ITIN value
+            // as an SSN (the detection service folds the two into one ITIN finding). The EIN is still never an SSN.
             List<DetectedEntity> all = adapter.detect(List.of(new PageInput(1, "ITIN: 912-78-1234 EIN: 12-3456789")))
                     .entities();
-            assertTrue(all.stream().noneMatch(e -> e.entityType().equals("SSN")));
+            assertEquals(List.of(0.95), all.stream().filter(e -> e.entityType().equals("SSN"))
+                    .map(DetectedEntity::confidence).toList());
+            assertTrue(all.stream().filter(e -> e.entityType().equals("SSN")).allMatch(e -> e.startOffset() == 6));
         }
     }
 
@@ -285,11 +293,15 @@ class OptInPatternDetectorTest {
         @Test
         void impossibleSsnRanges() {
             LocalRuleBasedDetectionAdapter adapter = new LocalRuleBasedDetectionAdapter();
-            for (String value : List.of("000-12-3456", "666-12-3456", "987-65-4320", "412-00-7531", "412-55-0000")) {
+            for (String value : List.of("000-12-3456", "666-12-3456", "412-00-7531", "412-55-0000")) {
                 assertEquals(List.of(0.75), ssnConfidences(adapter, "Borrower SSN: " + value), value);
                 assertEquals(List.of(), ssnConfidences(adapter, "Batch " + value), value);
             }
             assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 412-55-7531"));
+            // Task 0138 (owner 2026-11-30): area 9NN is an ITIN's and an ITIN is treated as an SSN, so it follows the
+            // normal SSN rules (was 0.75 labelled and nothing under "Batch").
+            assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 987-65-4320"));
+            assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 987-65-4320"));
             // Task 0103, kept by the owner on 2026-11-30 (0130 follow-up, option B): a value in the issued ranges the
             // document calls something else ("Batch") still goes to a person; only never-issued values are dropped.
             assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 412-55-7531"));

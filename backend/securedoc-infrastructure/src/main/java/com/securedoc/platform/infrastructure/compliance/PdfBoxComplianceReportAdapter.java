@@ -8,7 +8,6 @@ import com.securedoc.platform.application.compliance.ComplianceReportContent.Cou
 import com.securedoc.platform.application.compliance.ComplianceReportContent.ValueRow;
 import com.securedoc.platform.application.compliance.ComplianceReportContent.LabelValue;
 import com.securedoc.platform.application.port.out.ComplianceReportPdfPort;
-import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -30,7 +29,7 @@ import java.util.Map;
 
 /**
  * Lays out the compliance report with PDFBox on US Letter (task 0017 B3), following the design canvas: a cover, the
- * four sections, and in the full edition the appendix. IBM Plex Sans and Mono are embedded (subset) from
+ * five sections, and in the full edition the appendix. IBM Plex Sans and Mono are embedded (subset) from
  * {@code /fonts/ibm-plex/} on the classpath; nothing is loaded from the internet. The document is built in memory
  * (with a temp-file-only stream cache for large appendices) and returned as bytes; it is never stored.
  *
@@ -59,7 +58,7 @@ public class PdfBoxComplianceReportAdapter implements ComplianceReportPdfPort {
 
     @Override
     public byte[] render(ComplianceReportContent content, String fingerprint) {
-        try (PDDocument doc = new PDDocument(IOUtils.createTempFileOnlyStreamCache())) {
+        try (PDDocument doc = new PDDocument(com.securedoc.platform.infrastructure.pdf.WorkFolder.pdfScratch())) {
             Fonts fonts = new Fonts(doc);
             PDDocumentInformation info = doc.getDocumentInformation();
             info.setTitle("Compliance report");

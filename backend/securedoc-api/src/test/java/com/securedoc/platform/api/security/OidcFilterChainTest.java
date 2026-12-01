@@ -21,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -60,13 +61,41 @@ class OidcFilterChainTest {
                     .filter(name -> name.contains("BearerToken") || name.contains("Metadata") || name.contains("DPoP")
                             || name.contains("Login") || name.contains("Basic")).toList(), filters.toString());
 
+            // Task 0145: since deny by default the address is refused without sign-in (401), and still no metadata answers.
             MockFilterChain reached = new MockFilterChain();
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/.well-known/oauth-protected-resource");
             request.setServletPath("/.well-known/oauth-protected-resource");
             MockHttpServletResponse response = new MockHttpServletResponse();
             context.getBean(FilterChainProxy.class).doFilter(request, response, reached);
-            assertEquals("", response.getContentAsString(), "nothing answers before the application");
-            assertEquals(request.getServletPath(), ((jakarta.servlet.http.HttpServletRequest) reached.getRequest()).getServletPath());
+            assertEquals(401, response.getStatus());
+            assertFalse(response.getContentAsString().contains("resource"), "no metadata document");
+            assertNull(reached.getRequest(), "the application is not reached");
+        }
+    }
+
+    /** Task 0145 (REGISTER LV-012): deny by default; only the listed public addresses pass without sign-in. */
+    @Test
+    void everyAddressNeedsSignInButTheHealthAddress() throws Exception {
+        assertEquals(List.of("/actuator/health", "/actuator/health/**"), SecurityConfig.PUBLIC_PATHS);
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(Chain.class);
+            context.refresh();
+            FilterChainProxy chain = context.getBean(FilterChainProxy.class);
+            for (String path : List.of("/api/v1/packages", "/some-new-handler", "/admin", "/actuator/env", "/index.html")) {
+                MockFilterChain reached = new MockFilterChain();
+                MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+                request.setServletPath(path);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                chain.doFilter(request, response, reached);
+                assertEquals(401, response.getStatus(), path);
+                assertNull(reached.getRequest(), path + " does not reach the application");
+            }
+            MockFilterChain reached = new MockFilterChain();
+            MockHttpServletRequest health = new MockHttpServletRequest("GET", "/actuator/health");
+            health.setServletPath("/actuator/health");
+            chain.doFilter(health, new MockHttpServletResponse(), reached);
+            assertEquals("/actuator/health", ((jakarta.servlet.http.HttpServletRequest) reached.getRequest()).getServletPath());
         }
     }
 

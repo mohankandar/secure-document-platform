@@ -83,11 +83,7 @@ public final class PackageProcessingRecoveryService {
         pkg.fail();
         packageRepository.save(pkg);
         incidentService.recordRecoveryExhausted(tenantId, packageId, attempts, maxAttempts, correlationId);
-        try {
-            lifecycleService.recordTechnicalFailure(packageId, tenantId, correlationId);
-        } catch (RuntimeException ignored) {
-            // FAILED + incident state is authoritative; retention scheduling can be retried operationally.
-        }
+        // Task 0141 (owner Q2): a failed case that was not delivered keeps its files until IT acts.
         try {
             productTelemetryService.recoveryExhausted(tenantId, packageId, attempts, maxAttempts);
         } catch (RuntimeException ignored) {
@@ -111,11 +107,7 @@ public final class PackageProcessingRecoveryService {
         pkg.fail();
         packageRepository.save(pkg);
         incidentService.recordNothingPlanned(tenantId, packageId, correlationId);
-        try {
-            lifecycleService.recordTechnicalFailure(packageId, tenantId, correlationId);
-        } catch (RuntimeException ignored) {
-            // FAILED + incident state is authoritative; retention scheduling can be retried operationally.
-        }
+        // Task 0141 (owner Q2): a failed case that was not delivered keeps its files until IT acts.
         auditService.recordFailure(tenantId, SYSTEM_ACTOR, AuditAction.PACKAGE_PROCESSING_RECOVERY_EXHAUSTED,
                 "DocumentPackage", packageId.toString(), correlationId,
                 "Processing stopped, nothing planned: " + com.securedoc.platform.application.error.LvErrorCodes.auditDetail(
@@ -190,11 +182,7 @@ public final class PackageProcessingRecoveryService {
                         ? "Processing stopped: the tenant licence does not allow document processing"
                         : "Processing stopped: it could not be started after repeated tries",
                 metadata);
-        try {
-            lifecycleService.recordTechnicalFailure(packageId, tenantId, correlationId);
-        } catch (RuntimeException ignored) {
-            // FAILED + incident state is authoritative; retention scheduling can be retried operationally.
-        }
+        // Task 0141 (owner Q2): a failed case that was not delivered keeps its files until IT acts.
         auditService.recordFailure(tenantId, SYSTEM_ACTOR, AuditAction.DOCUMENT_PROCESSING_FAILED,
                 "DocumentPackage", packageId.toString(), correlationId,
                 TechnicalFailureClassifier.safeAuditDetail(stop, "Package processing stopped"));

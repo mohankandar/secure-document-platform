@@ -79,7 +79,7 @@ import java.util.UUID;
  * AI-first sensitive-content discovery and policy evaluation.
  *
  * <p>Every text-bearing document is independently analyzed by the semantic/AI port.
- * Deterministic recognizers run in parallel as supporting evidence and validation. The
+ * Deterministic recognizers run as well (one after the other) as supporting evidence and validation. The
  * two result sets are merged before confidence policy is applied; deterministic discovery
  * never gates whether AI gets a chance to find content.
  */
@@ -197,6 +197,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     public SensitiveDataDetectionService withContext(DocumentContext documentContext) {
         this.context = Objects.requireNonNull(documentContext);
+        return this;
+    }
+
+    /** Task 0140: when the AI's "nothing found" on a page is not believed. */
+    private EmptyAnswerCheck emptyAnswerCheck = EmptyAnswerCheck.defaults();
+
+    public SensitiveDataDetectionService withEmptyAnswerCheck(EmptyAnswerCheck check) {
+        this.emptyAnswerCheck = Objects.requireNonNull(check);
         return this;
     }
 
@@ -322,7 +330,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int unlocated = results.stream().mapToInt(PageBatchFindings.Result::unlocatedSemantic).max().orElse(0);
                 List<AiModel> textModels = results.stream().flatMap(r -> r.models().stream()).distinct().toList();
                 AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
-                        textModels, null);
+                        textModels, null, ownValuesOf(command, document));
                 result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
             }
             if (context != null) context.discard(document);
@@ -385,7 +393,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
                         found.findings().stream().map(PageBatchFindings.Candidate::of).toList(), pagesRead,
-                        found.models(), pagesByNumber);
+                        found.models(), pagesByNumber, ownValuesOf(command, document));
         return complete(command, document, tenantPolicy, all, found.unlocatedSemantic(), startedNanos, correlationId);
     }
 
@@ -406,7 +414,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private AllFindings withVision(Document document, TenantRedactionPolicy policy,
                                    List<PageBatchFindings.Candidate> text, Map<Integer, VisionPageResult> pagesRead,
-                                   List<AiModel> textModels, Map<Integer, PageText> pageTexts) {
+                                   List<AiModel> textModels, Map<Integer, PageText> pageTexts, Set<String> ownValues) {
         List<PageRoute> routes = vision == null ? List.of() : routesOf(document, policy);
         List<PageBatchFindings.Candidate> others = new ArrayList<>();
         Map<Integer, String> notRead = new java.util.TreeMap<>();
@@ -432,8 +440,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
-            List<PageBatchFindings.Candidate> read = VisionFindings.of(result, policy, page,
-                    route.reasons().contains(PageRoute.Reason.HANDWRITING), today);
+            List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
+                    page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
             if (result.read()) {
                 PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,
@@ -538,10 +546,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         semanticTypes.retainAll(com.securedoc.platform.domain.business.RedactionCatalog.askedOfAi());
         SensitiveContentAnalysisPort.AnalysisPolicy analysisPolicy =
                 new SensitiveContentAnalysisPort.AnalysisPolicy(semanticTypes, tenantPolicy.maskSsnLastFour());
-        SensitiveContentAnalysisPort.AnalysisOutput semanticOutput = hasTextBearingPage && !semanticTypes.isEmpty()
-                ? semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(
-                        command.tenantId(), semanticInputs, analysisPolicy))
-                : new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
+        SensitiveContentAnalysisPort.AnalysisOutput semanticOutput = new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
+        String aiNotRead = null;
+        if (hasTextBearingPage && !semanticTypes.isEmpty()) {
+            try {
+                semanticOutput = semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(
+                        command.tenantId(), semanticInputs, analysisPolicy));
+            } catch (com.securedoc.platform.application.exception.TechnicalDependencyException failure) {
+                // Task 0139 (owner): an AI answer of the wrong shape (after its retries), or no AI set up, sends the
+                // pages to a person; the rule readers' findings stay. An outage still waits (it is thrown on).
+                aiNotRead = aiPagesForAPerson(failure);
+                if (aiNotRead == null) throw failure;
+                log.warn("AI_PAGES_TO_PERSON document={} reasonCode={} pages={}", command.documentId(),
+                        failure.failureCode(), semanticInputs.size());
+            }
+        }
         DetectionOutput deterministicOutput = hasTextBearingPage
                 ? deterministicDetectionPort.detect(deterministicInputs)
                 : new DetectionOutput(List.of());
@@ -562,7 +581,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         mergedEntities = aiAloneGoesToAPerson(mergedEntities, aiNames);
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
-        if (!known.forms().isEmpty()) {
+        if (!known.forms().isEmpty() && aiNotRead == null) {
             SensitiveContentAnalysisPort.AnalysisOutput answered = knownNames(command, pagesByNumber, known, mergedEntities);
             answered.findings().forEach(f -> aiNames.add(f.analyzerName()));
             models.addAll(known.models());
@@ -572,6 +591,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 enabledTypes, aiNames, models, semanticResolution.matched());
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
+        if (aiNotRead != null) {
+            for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
+                if (!page.text().isBlank()) findings.add(pageForAPerson(document, page.pageNumber(), aiNotRead));
+            }
+        } else if (hasTextBearingPage && !semanticTypes.isEmpty()) {
+            // Task 0140 (LV-009): "nothing found" on a long page or a page with words written to a model goes to a
+            // person; the page may have told the model to find nothing.
+            Set<Integer> answered = new java.util.HashSet<>();
+            semanticOutput.findings().forEach(f -> answered.add(f.pageNumber()));
+            int suspicious = 0;
+            for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
+                if (page.text().isBlank() || answered.contains(page.pageNumber())) continue;
+                String why = emptyAnswerCheck.reason(page.text());
+                if (why == null) continue;
+                findings.add(pageForAPerson(document, page.pageNumber(), why));
+                suspicious++;
+            }
+            if (suspicious > 0) {
+                log.warn("AI_EMPTY_ANSWER_TO_PERSON document={} pages={}", command.documentId(), suspicious);
+            }
+        }
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -613,25 +653,41 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
      * spaces ignored, at least 4 characters) is never a finding of an ID-like kind, on the rules and the AI paths. A
-     * Sensitive field's value is not among them, so it is still found. The vision path is task 0131's.
+     * Sensitive field's value is not among them, so it is still found. Task 0147 (D14, D15): matched loosely in the page
+     * text ({@link CaseValuePlaces}); the vision path and the final check use the same places. Task 0147 (D16): a bank
+     * number with no bank words on its page is dropped too.
      */
     private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,
                                                              Map<Integer, PageText> pages, Set<String> ownValues) {
-        if (ownValues.isEmpty()) return entities;
         List<DetectedEntity> out = new ArrayList<>(entities.size());
         int dropped = 0;
+        int noBank = 0;
+        Map<Integer, List<int[]>> places = new java.util.HashMap<>();
+        Map<Integer, Boolean> bank = new java.util.HashMap<>();
         for (DetectedEntity e : entities) {
             PageText page = pages.get(e.pageNumber());
             EntityType type = parseEntityType(e.entityType());
-            if (page != null && ID_LIKE.contains(type) && e.startOffset() >= 0 && e.endOffset() <= page.text().length()
-                    && e.startOffset() < e.endOffset()
-                    && ownValues.contains(CaseOwnValues.normalized(page.text().substring(e.startOffset(), e.endOffset())))) {
+            // Task 0147 (D14, D15): the case's own value wherever OCR put it (split, one character off), not only an
+            // exact span; an ID-like finding over it is dropped.
+            if (page != null && ID_LIKE.contains(type) && !ownValues.isEmpty() && e.startOffset() < e.endOffset()
+                    && CaseValuePlaces.overlaps(places.computeIfAbsent(e.pageNumber(),
+                            n -> CaseValuePlaces.in(page.text(), ownValues)), e.startOffset(), e.endOffset())) {
                 dropped++;
+                continue;
+            }
+            // Task 0147 (D16): a bank number needs bank words on its page (the rules readers check this themselves;
+            // here for the AI's).
+            if (page != null && BankContext.bankKind(type)
+                    && (!bank.computeIfAbsent(e.pageNumber(), n -> BankContext.present(page.text()))
+                    || BankContext.phoneLike(page.text(), e.startOffset(), e.endOffset()))) {
+                noBank++;
                 continue;
             }
             out.add(e);
         }
-        if (dropped > 0) log.info("CASE_OWN_VALUES_NOT_FOUND dropped={}", dropped); // a count only, never a value
+        if (dropped > 0 || noBank > 0) {
+            log.info("CASE_OWN_VALUES_NOT_FOUND dropped={} noBankContext={}", dropped, noBank); // counts only, never a value
+        }
         return out;
     }
 
@@ -969,6 +1025,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return findings;
     }
 
+    /** Task 0139: the reason a page goes to a person when the AI could not read it; null when the failure is thrown on. */
+    static String aiPagesForAPerson(com.securedoc.platform.application.exception.TechnicalDependencyException failure) {
+        return switch (failure.failureCode()) {
+            case AI_INVALID_RESPONSE -> "AI_ANSWER_NOT_USABLE";
+            case AI_NOT_CONFIGURED -> "AI_NOT_CONFIGURED";
+            default -> null;
+        };
+    }
+
+    /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
+    private static Finding pageForAPerson(Document document, int pageNumber, String why) {
+        Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.UNREAD_PAGE,
+                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource("ai-page-check", why),
+                FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+        finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.How.PAGE, why));
+        return finding;
+    }
+
     private List<Finding> createOcrSafetyReviewFindings(
             List<OcrSensitiveFieldSafetyPolicy.ReviewSignal> reviewSignals,
             Document document, Map<Integer, PageText> pagesByNumber) {
@@ -1110,9 +1187,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     /**
      * Task 0047, item 3 (owner, 0044 answers 5): a value found both as an SSN and as an ITIN ("SSN or ITIN:
-     * 9NN-NN-NNNN") is one finding, the ITIN: an SSN never starts with 9, and an ITIN finding is only made for a
-     * 9NN value in the ITIN groups. The ITIN keeps the union of both spans, so the box never covers less than either.
-     * An ITIN finding exists only when the entity has ITIN on, so with ITIN off the SSN stays as it was.
+     * 9NN-NN-NNNN") is one finding, the ITIN: an ITIN finding is only made for a 9NN value in the ITIN groups. The
+     * ITIN keeps the union of both spans, so the box never covers less than either. An ITIN finding exists only when
+     * the entity has ITIN on, so with ITIN off the SSN stays as it was. Task 0138 (owner 2026-11-30: an ITIN is treated
+     * as an SSN, so a 9NN value is an SSN too): the ITIN keeps the higher of the two confidences, so folding never
+     * sends to a person a value the SSN rules cover.
      */
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {
         List<DetectedEntity> itins = new ArrayList<>();
@@ -1121,6 +1200,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
         if (itins.isEmpty()) return entities;
         java.util.Map<DetectedEntity, int[]> itinSpans = new java.util.IdentityHashMap<>();
+        java.util.Map<DetectedEntity, Double> itinConfidence = new java.util.IdentityHashMap<>();
         java.util.Set<DetectedEntity> foldedSsns = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (DetectedEntity ssn : entities) {
             if (parseEntityType(ssn.entityType()) != EntityType.SSN) continue;
@@ -1130,6 +1210,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int[] span = itinSpans.computeIfAbsent(itin, i -> new int[]{i.startOffset(), i.endOffset()});
                 span[0] = Math.min(span[0], ssn.startOffset());
                 span[1] = Math.max(span[1], ssn.endOffset());
+                itinConfidence.merge(itin, Math.max(itin.confidence(), ssn.confidence()), Math::max);
                 foldedSsns.add(ssn);
                 break;
             }
@@ -1140,7 +1221,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (foldedSsns.contains(e)) continue;
             int[] span = itinSpans.get(e);
             result.add(span == null ? e : new DetectedEntity(e.entityType(), e.pageNumber(), span[0], span[1],
-                    e.confidence(), e.detectorName(), e.detectorVersion()));
+                    itinConfidence.get(e), e.detectorName(), e.detectorVersion()));
         }
         return result;
     }

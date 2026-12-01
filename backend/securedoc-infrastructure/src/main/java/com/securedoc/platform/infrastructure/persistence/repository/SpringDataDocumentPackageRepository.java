@@ -45,7 +45,23 @@ public interface SpringDataDocumentPackageRepository extends JpaRepository<Docum
     /** Task 0111: cases still at the given status, not hidden, opened before the cut-off (all entities), oldest first. */
     List<DocumentPackageEntity> findByStatusAndCreatedAtBeforeAndDashboardHiddenAtIsNullOrderByCreatedAtAsc(String status, java.time.Instant before, Pageable pageable);
 
-    long countByTenantId(UUID tenantId);
+    /**
+     * Task 0137 (LV-023): CREATED, not hidden, opened before the cut-off, with no document and not an API submission,
+     * after the cursor {@code (afterKey, afterId)}, in the order {@code (created_at, id)}; all entities.
+     */
+    @Query(value = """
+            SELECT p.* FROM document_packages p
+             WHERE p.status = 'CREATED' AND p.created_at < :cutoff AND p.dashboard_hidden_at IS NULL
+               AND p.package_type <> 'API_SUBMISSION'
+               AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.package_id = p.id AND d.tenant_id = p.tenant_id)
+               AND (p.created_at, p.id) > (:afterKey, :afterId)
+             ORDER BY p.created_at, p.id
+             LIMIT :limit
+            """, nativeQuery = true)
+    List<DocumentPackageEntity> findEmptyCasesAfter(@Param("cutoff") java.time.Instant cutoff,
+                                                    @Param("afterKey") java.time.Instant afterKey,
+                                                    @Param("afterId") UUID afterId,
+                                                    @Param("limit") int limit);
 
     Optional<DocumentPackageEntity> findByTenantIdAndIntakeFingerprint(UUID tenantId, String intakeFingerprint);
 

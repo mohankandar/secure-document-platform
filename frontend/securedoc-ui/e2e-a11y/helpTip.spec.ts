@@ -14,7 +14,7 @@ const noteOf = async (page: Page, name: string) => page.locator(`[id="${await he
 test('every Business Administrator setting card has its "?"', async ({ page }) => {
   await signInAs(page, 'business', '/admin/policy');
   await expect(page.getByRole('region', { name: 'Sensitive data' })).toBeVisible();
-  for (const k of ['sensitiveData', 'presets', 'keepingAndDeleting', 'keepOriginals', 'keepRedacted', 'keepStopped', 'requireApproval',
+  for (const k of ['sensitiveData', 'presets', 'keepingAndDeleting', 'keepOriginals', 'keepRedacted', 'requireApproval',
     'reportTargets', 'minutesPerPage', 'reportBreakdown'] as const) {
     await expect(help(page, HELP[k].name), k).toBeVisible();
   }

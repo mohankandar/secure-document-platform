@@ -147,7 +147,7 @@ function Start-App([string] $dbPassword) {
     $env:SPRING_DATASOURCE_USERNAME = 'securedoc'
     $env:SPRING_DATASOURCE_PASSWORD = $dbPassword
     $env:SERVER_PORT = "$AppPort"
-    $env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+    $env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
     $env:SECUREDOC_LOG_DIR = (Join-Path $runDir 'logs')
@@ -359,9 +359,10 @@ try {
     # 0064: two searches that say how their pages were read and which AI models took part.
     $visionDigest = '70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb'
     $textDigest = '56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90'
-    $models = "aiModels=[qwen3.5:9b|text-1.3.0|$textDigest;qwen3-vl:8b-instruct|vision-prompt-v2|$visionDigest]"
+    # Task 0139: neutral model names (the product names no model); the digests stand for rows of builds before 0139.
+    $models = "aiModels=[text-model|text-1.3.0|$textDigest;vision-model|vision-prompt-v2|$visionDigest]"
     Audit 'DOCUMENT_DETECTION_COMPLETED' 'SUCCESS' $system 'Document' ([guid]::NewGuid()) "Detection completed: findings=3, decision=REVIEW, types={SSN=3}, textPages=55, signaturePages=50, visionPages=4, visionPagesToPerson=1, $models, routed=[p10:HANDWRITING@ocr0.91 p12:PICTURE->PERSON(LV-AI-008)]" $T $cases['C1']
-    Audit 'DOCUMENT_DETECTION_COMPLETED' 'SUCCESS' $system 'Document' ([guid]::NewGuid()) "Detection completed: findings=0, decision=ALLOW, types={}, textPages=5, signaturePages=0, visionPages=1, visionPagesToPerson=0, aiModels=[qwen3-vl:8b-instruct|vision-prompt-v2|$visionDigest], routed=[p1:PICTURE]" $T $cases['C2']
+    Audit 'DOCUMENT_DETECTION_COMPLETED' 'SUCCESS' $system 'Document' ([guid]::NewGuid()) "Detection completed: findings=0, decision=ALLOW, types={}, textPages=5, signaturePages=0, visionPages=1, visionPagesToPerson=0, aiModels=[vision-model|vision-prompt-v2|$visionDigest], routed=[p1:PICTURE]" $T $cases['C2']
     Audit 'PACKAGE_FINAL_APPROVED' 'SUCCESS' $actorId 'DocumentPackage' $cases['C2'] 'Final delivery approved' $T $cases['C2']
     Audit 'DOCUMENT_DOWNLOADED' 'DENIED' $actorId 'Artifact' ([guid]::NewGuid()) 'Original artifact access denied: no approved request' $T $cases['C1']
     Audit 'DOCUMENT_EXPORTED' 'SUCCESS' $system 'Document' ([guid]::NewGuid()) "Document exported: destination=LOCAL_FOLDER, filename=$fileMarker-loan-file.pdf" $T $cases['C1']
@@ -527,7 +528,7 @@ values ('$otherTenant', gen_random_uuid(), 'MANUAL_UPLOAD', 'COMPLETED', $T, $T,
         Check "0064: summary prints: $line" ($s.Contains($line))
     }
     $tight = $texts['SUMMARY'] -replace '\s+', ''
-    Check '0064: the report lists each AI model with its version and whole digest' ($tight.Contains($visionDigest) -and $tight.Contains($textDigest) -and $tight.Contains('qwen3-vl:8b-instruct') -and $tight.Contains('vision-prompt-v2'))
+    Check '0064: the report lists each AI model with its version and whole digest' ($tight.Contains($visionDigest) -and $tight.Contains($textDigest) -and $tight.Contains('vision-model') -and $tight.Contains('vision-prompt-v2'))
     Check '0064: the appendix says why a page was routed and what happened' (($texts['FULL'] -replace '\s+', '').Contains('p12:PICTURE->PERSON(LV-AI-008)'))
     $section2 = $s.Substring($s.IndexOf("2 $([char]0x00B7) Keeping and deleting"))
     $section2 = $section2.Substring(0, $section2.IndexOf('Proof that deletions ran'))
@@ -609,7 +610,7 @@ finally {
         docker rm -f $Container | Out-Null
         Write-Host "Removed throwaway container $Container"
     }
-    foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED',
+    foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_WARMUP_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_ENABLED', 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_LOG_DIR',
             'SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH',
             'SECUREDOC_BACKEND_URL', 'SECUREDOC_TENANT_ID', 'SECUREDOC_ACTOR_ID') {

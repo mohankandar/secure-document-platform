@@ -33,7 +33,7 @@ securedoc:
   ai:
     provider: ollama
     base-url: http://localhost:11434
-    model: qwen3.5:4b
+    model: qwen3.5:9b
     timeout-seconds: 180
     parallelism: 2
     page-max-attempts: 2
@@ -51,7 +51,7 @@ Equivalent environment variables:
 ```text
 SECUREDOC_AI_PROVIDER=ollama
 SECUREDOC_AI_BASE_URL=http://localhost:11434
-SECUREDOC_AI_MODEL=qwen3.5:4b
+SECUREDOC_AI_MODEL=qwen3.5:9b
 SECUREDOC_AI_OLLAMA_KEEP_ALIVE=30m
 SECUREDOC_AI_OLLAMA_STRUCTURED_OUTPUT=true
 SECUREDOC_AI_OLLAMA_THINKING_ENABLED=false
@@ -71,7 +71,7 @@ Pool mode is opt-in. A one-node deployment can continue using `base-url` exactly
 securedoc:
   ai:
     provider: ollama
-    model: qwen3.5:4b
+    model: qwen3.5:9b
     pool-enabled: true
     pool-node-urls: ai-1=http://ai-node-1:11434,ai-2=http://ai-node-2:11434
     pool-max-concurrent-per-node: 1
@@ -198,7 +198,7 @@ securedoc:
     tenant-profiles:
       "00000000-0000-0000-0000-000000000001":
         provider: ollama
-        model: qwen3.5:4b
+        model: qwen3.5:9b
         pool-enabled: true
         pool-node-urls: tenant-a-1=http://tenant-a-ai-1:11434,tenant-a-2=http://tenant-a-ai-2:11434
         pool-max-concurrent-per-node: 1

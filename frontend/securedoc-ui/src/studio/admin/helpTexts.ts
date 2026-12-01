@@ -34,10 +34,6 @@ export const HELP = {
     name: 'Keep redacted copies for',
     text: 'How long the redacted copy is kept after the case is exported, so it can be sent again if needed. The default is 24 hours, and the most allowed is shown under the field.',
   },
-  keepStopped: {
-    name: 'Keep stopped cases for',
-    text: 'How long a case that stopped or was rejected before delivery is kept; a stopped one can be fixed and finished meanwhile. The default is 7 days, and 3 to 7 days can be set (no file is kept longer than 7 days). After that its files are deleted.',
-  },
   requireApproval: {
     name: "Require a supervisor's approval",
     text: 'When on, every case waits in Approval until a supervisor signs off before it is delivered. It is off by default. Turning it on adds a step, and a record of who approved, to every case.',

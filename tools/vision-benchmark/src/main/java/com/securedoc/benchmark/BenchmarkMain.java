@@ -40,9 +40,10 @@ import java.util.concurrent.Future;
  *   summarize --results path\results.json                     rewrite summary.md from saved results
  *   probe     --root ... --models a,b [--with-text m]         requests at once, and text + vision resident (task 0040)
  * </pre>
- * Options for run: {@code --text-model qwen3.5:9b}, {@code --models a,b,c}, {@code --threshold 0.75},
- * {@code --ollama http://localhost:11434}, {@code --skip-text}, {@code --skip-vision}, {@code --only id,id},
- * {@code --prompt v1|v2}, {@code --boxes model=PIXELS|PER_MILLE|UNIT,...}.
+ * Options for run: {@code --text-model <name>} and {@code --models a,b,c} (task 0139: required, no model is named
+ * here), {@code --threshold 0.75}, {@code --ollama http://localhost:11434}, {@code --skip-text}, {@code --skip-vision},
+ * {@code --only id,id}, {@code --prompt v1|v2}, {@code --box-scale 1000|pixels|1} (default 1000, as the product asks),
+ * {@code --boxes model=PIXELS|PER_MILLE|UNIT,...}.
  *
  * <p>Console output and results hold ids, numbers, types and boxes only.
  */
@@ -53,7 +54,7 @@ public final class BenchmarkMain {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            System.out.println("usage: generate|run|summarize [options]  (see README.md)");
+            System.out.println("usage: generate|run|summarize|probe [options]  (see README.md; generate, run and probe need --root)");
             System.exit(2);
         }
         Map<String, String> opts = options(Arrays.copyOfRange(args, 1, args.length));
@@ -97,8 +98,10 @@ public final class BenchmarkMain {
         List<String> only = opts.containsKey("only") ? List.of(opts.get("only").split(",")) : List.of();
         List<SampleSet.Sample> chosen = samples.samples().stream().filter(s -> only.isEmpty() || only.contains(s.id())).toList();
         Ollama ollama = new Ollama(opts.getOrDefault("ollama", "http://localhost:11434"));
-        String textModel = opts.getOrDefault("text-model", "qwen3.5:9b");
-        List<String> visionModels = List.of(opts.getOrDefault("models", "qwen2.5vl:7b,qwen3-vl:8b-instruct,minicpm-v:8b").split(","));
+        // Task 0139: the models are given; none is named here.
+        String textModel = required(opts, "text-model"); // its digest and size are recorded even with --skip-text
+        List<String> visionModels = opts.containsKey("skip-vision") && !opts.containsKey("models") ? List.of()
+                : List.of(required(opts, "models").split(","));
 
         Results results = new Results();
         results.date = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
@@ -107,7 +110,7 @@ public final class BenchmarkMain {
         results.ollamaNumParallel = System.getenv().getOrDefault("OLLAMA_NUM_PARALLEL", "not set (server default)");
         String promptVersion = opts.getOrDefault("prompt", VisionClient.DEFAULT_PROMPT);
         Map<String, VisionClient.BoxConvention> boxes = boxOverrides(opts.get("boxes"));
-        VisionClient client = new VisionClient(ollama, promptVersion, boxes);
+        VisionClient client = new VisionClient(ollama, promptVersion, VisionClient.BoxConvention.forScale(opts.get("box-scale")), boxes);
         results.promptVersion = VisionClient.promptName(promptVersion);
         results.promptSha256 = VisionClient.promptSha256(promptVersion);
         for (String m : visionModels) results.boxConventions.put(m, client.convention(m).name());
@@ -191,7 +194,7 @@ public final class BenchmarkMain {
                 run.gpuBaselineMiB = GpuSampler.usedMiB();
                 run.loadSeconds = ollama.load(model);
                 // The first image request also loads the vision encoder (about a minute): do it once, untimed.
-                run.warmUpSeconds = warmUp(client, model, run.info.thinks());
+                run.warmUpSeconds = warmUp(client, model);
                 run.vramBytes = ollama.loadedVram();
                 List<BufferedImage> probePages = new ArrayList<>();
                 try (GpuSampler gpu = new GpuSampler()) {
@@ -211,7 +214,7 @@ public final class BenchmarkMain {
                         double secs = pages.stream().mapToDouble(Results.VisionPage::seconds).sum();
                         System.out.printf("vision %s %s: %d pages, %.1f s%n", model, doc.id, pages.size(), secs);
                     }
-                    run.concurrency = concurrency(client, model, run.info.thinks(), probePages);
+                    run.concurrency = concurrency(client, model, probePages);
                     run.gpuPeakMiB = gpu.peakMiB();
                 }
                 ollama.unload(model);
@@ -229,14 +232,14 @@ public final class BenchmarkMain {
         return renderer.renderImageWithDPI(index, dpi, ImageType.RGB);
     }
 
-    static double warmUp(VisionClient client, String model, boolean thinks) {
+    static double warmUp(VisionClient client, String model) {
         BufferedImage blank = new BufferedImage(850, 1100, BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = blank.createGraphics();
         g.setColor(java.awt.Color.WHITE);
         g.fillRect(0, 0, 850, 1100);
         g.dispose();
         try {
-            return client.ask(model, thinks, blank, 1).seconds();
+            return client.ask(model, blank, 1).seconds();
         } catch (Exception e) {
             return Double.NaN;
         }
@@ -255,7 +258,7 @@ public final class BenchmarkMain {
 
     private static Results.VisionPage askOnce(VisionClient client, Results.ModelRun run, String model, BufferedImage image, int page) {
         try {
-            VisionClient.Answer a = client.ask(model, run.info.thinks(), image, page);
+            VisionClient.Answer a = client.ask(model, image, page);
             if (a.parseFailed()) run.errors++;
             return new Results.VisionPage(page, a.seconds(), a.parseFailed(), null, a.promptTokens(), a.outputTokens(), a.items());
         } catch (Exception e) {
@@ -265,7 +268,7 @@ public final class BenchmarkMain {
     }
 
     /** Sends 1, 2 and 4 requests at once (two rounds each) and times them. */
-    static List<Results.ConcurrencyLevel> concurrency(VisionClient client, String model, boolean thinks, List<BufferedImage> pages)
+    static List<Results.ConcurrencyLevel> concurrency(VisionClient client, String model, List<BufferedImage> pages)
             throws InterruptedException {
         List<Results.ConcurrencyLevel> levels = new ArrayList<>();
         if (pages.isEmpty()) return levels;
@@ -277,9 +280,9 @@ public final class BenchmarkMain {
                 List<Future<Double>> futures = new ArrayList<>();
                 long start = System.nanoTime();
                 for (int i = 0; i < n; i++) {
-                    // Ollama answers a repeated identical image from its cache; mark each copy so every request is new.
+                    // A local server can answer a repeated identical image from its cache; mark each copy so every request is new.
                     BufferedImage image = marked(pages.get((round * n + i) % pages.size()), round * 10 + n * 100 + i);
-                    futures.add(pool.submit(() -> client.ask(model, thinks, image, 1).seconds()));
+                    futures.add(pool.submit(() -> client.ask(model, image, 1).seconds()));
                 }
                 for (Future<Double> f : futures) {
                     try {
@@ -307,7 +310,7 @@ public final class BenchmarkMain {
         JSON.writeValue(out.resolve("results.json").toFile(), results);
     }
 
-    /** {@code model=PIXELS|PER_MILLE|UNIT,...}: a box convention for a model whose trained convention is not the default. */
+    /** {@code model=PIXELS|PER_MILLE|UNIT,...}: a box convention for a named model that differs from {@code --box-scale}. */
     static Map<String, VisionClient.BoxConvention> boxOverrides(String spec) {
         Map<String, VisionClient.BoxConvention> out = new LinkedHashMap<>();
         if (spec == null || spec.isBlank()) return out;

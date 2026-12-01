@@ -16,10 +16,12 @@ import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiSettings, chatAnswer, modelList, requireSetting } from '../lib/ai-settings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
-// --real-ai: the local Ollama (text and vision models) instead of the stand-in; --only=a.pdf,b.pdf: just these files.
+// --real-ai: a real AI server (its link and models from SECUREDOC_AI_* or lexavault-ai.properties, see
+// ../lib/ai-settings.mjs) instead of the stand-in; --only=a.pdf,b.pdf: just these files.
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const realAi = flags.includes('--real-ai');
@@ -30,10 +32,13 @@ const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSH
 const container = 'lexavault-0099-pg';
 const [dbPort, appPort, aiPort] = [55499, 18099, 11599];
 const base = `http://localhost:${appPort}`;
-const aiUrl = realAi ? 'http://localhost:11434' : `http://localhost:${aiPort}`;
+// Task 0139: the product names no model. The stand-in offers a neutral name; a real server's names are given locally.
+const real = realAi ? aiSettings() : null;
+const aiUrl = realAi ? requireSetting(real.baseUrl, 'AI link', 'SECUREDOC_AI_BASE_URL') : `http://localhost:${aiPort}`;
 const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17';
 const ACTOR = '00000000-0000-0000-0000-000000000099';
-const MODEL = 'qwen3.5:9b';
+const MODEL = realAi ? requireSetting(real.model, 'text model', 'SECUREDOC_AI_MODEL') : 'text-model';
+const VISION_MODEL = realAi ? real.visionModel : ''; // none: pages routed to vision go to a person
 const HEADERS = { 'X-Tenant-Id': ENTITY, 'X-Actor-Id': ACTOR, 'X-Actor-Roles': 'DOCUMENT_PROCESSOR,BUSINESS_ADMIN,TENANT_IT_ADMIN' };
 /** The synthetic values of the files (README.md, long\*-expected.txt): never printed, only looked for. */
 const VALUES = ['512-34-8876', '287-65-4321', '318-40-2295', '401-22-7731', '03/14/1979', '11/02/1981', '01/25/1966',
@@ -65,9 +70,8 @@ async function call(method, path, body) {
 }
 
 const ai = createServer((req, res) => {
-  req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(req.url === '/api/chat'
-    ? JSON.stringify({ message: { content: JSON.stringify({ findings: [] }) }, done_reason: 'stop' })
-    : JSON.stringify({ models: [{ name: MODEL, model: MODEL }] })));
+  req.resume().on('end', () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(req.url === '/v1/chat/completions'
+    ? chatAnswer(JSON.stringify({ findings: [] })) : modelList(MODEL)));
 });
 
 async function startApp() {
@@ -78,9 +82,10 @@ async function startApp() {
     '--securedoc.platform-admin.watched-folder-coordination-enabled=false'], {
     cwd: run, stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'w'), openSync(join(run, 'logs', 'app.err'), 'w')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
-      SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-0099', SECUREDOC_AI_PROVIDER: 'ollama',
-      SECUREDOC_AI_OLLAMA_BASE_URL: aiUrl, SECUREDOC_AI_VISION_BASE_URL: aiUrl,
-      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
+      SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-0099', SECUREDOC_AI_PROVIDER: 'openai-compatible',
+      SECUREDOC_AI_BASE_URL: aiUrl, SECUREDOC_AI_VISION_BASE_URL: realAi ? real.visionBaseUrl : aiUrl,
+      SECUREDOC_AI_MODEL: MODEL, ...(VISION_MODEL ? { SECUREDOC_AI_VISION_MODEL: VISION_MODEL } : {}),
+      ...(realAi && real.apiKey ? { SECUREDOC_AI_API_KEY: real.apiKey } : {}), SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '1000',
       SECUREDOC_WATCHED_FOLDER_ROOT_PATH: watched, SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
       SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'), SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl') },

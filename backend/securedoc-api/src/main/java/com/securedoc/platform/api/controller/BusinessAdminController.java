@@ -145,7 +145,10 @@ public class BusinessAdminController {
         var principal = contextResolver.resolvePrincipal(request);
         service.updateLifecyclePolicy(principal.tenantId(), principal.actorId(),
                 contextResolver.resolveCorrelationId(request), body.originalRetentionHours(),
-                body.redactedCacheHours(), body.neverExportedHoldHours(), body.finalApprovalRequired());
+                body.redactedCacheHours(),
+                // Task 0141 (owner Q2): "Keep stopped cases for" is gone; the stored value stays as it is (no longer read).
+                service.getConfiguration(principal.tenantId()).lifecyclePolicy().neverExportedHoldHours(),
+                body.finalApprovalRequired());
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 

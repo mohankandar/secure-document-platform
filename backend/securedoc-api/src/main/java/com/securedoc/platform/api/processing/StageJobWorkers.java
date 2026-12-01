@@ -39,7 +39,7 @@ public class StageJobWorkers {
     /** Missed gates are looked for every this many poll intervals. */
     static final int OPEN_JOBS_CHECK_POLLS = 10;
     private volatile boolean running;
-    /** Task 0064: a check for open jobs that was under way when the server stopped starts no worker any more. */
+    /** Task 0064: set when the workers stop. Nothing reads it yet (CLEANUP CL-012), so it does not stop a late start. */
     private boolean stopped;
     private final ProcessingCapacity capacity;
     private final List<ElasticWorkers> workers = new ArrayList<>();
@@ -166,6 +166,8 @@ public class StageJobWorkers {
             service.releaseExpiredClaims();
             // Task 0116: during an AI server outage, whether the servers are back (at most once per probe interval).
             service.probeAiServers();
+            // Task 0142: during a storage outage, whether the storage can be used again.
+            service.probeStorage();
         } catch (RuntimeException failure) {
             log.warn("STAGE_JOB_CLAIM_SWEEP_FAILED type={} code={}", failure.getClass().getSimpleName(),
                     LvErrorCodes.forPlatformFailure(failure).code());

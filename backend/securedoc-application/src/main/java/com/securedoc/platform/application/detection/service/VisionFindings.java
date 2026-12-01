@@ -117,6 +117,32 @@ public final class VisionFindings {
         return page != null && evidence(type, widened(box), page, true, today) == null;
     }
 
+    /** Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). */
+    private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+
+    /**
+     * Task 0147 (owner, D14 to D16) on the vision path: a box whose words are the case's own value (matched loosely) is
+     * not an ID-like finding, and a bank number needs bank words on its page (a check line's own items are bank
+     * context themselves). Without the page's words nothing is dropped (fail closed).
+     */
+    static List<Candidate> notOwnNorWithoutBank(List<Candidate> found, PageText page, Set<String> ownValues) {
+        if (page == null || found.isEmpty()) return found;
+        boolean bank = BankContext.present(page.text());
+        List<Candidate> out = new ArrayList<>(found.size());
+        for (Candidate c : found) {
+            boolean checkLine = c.source() != null && "check-line".equals(c.source().detectorName());
+            if (BankContext.bankKind(c.type()) && !bank && !checkLine) continue;
+            BoundingBox box = c.location().hasBoundingBox() ? c.location().boundingBox() : null;
+            if (box != null && ID_LIKE.contains(c.type()) && ownValues != null && !ownValues.isEmpty()
+                    && !CaseValuePlaces.in(OcrLabelBinding.textIn(page, widened(box)).text(), ownValues).isEmpty()) {
+                continue;
+            }
+            out.add(c);
+        }
+        return out;
+    }
+
     /** Read words below this mean confidence are not clear enough to say a box holds no value. */
     static final double CLEAR_WORDS = 0.6;
 
@@ -126,6 +152,12 @@ public final class VisionFindings {
         if (page == null) return VISION_CONFIDENCE;
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0) return VISION_CONFIDENCE;
+        if (type == EntityType.DATE_OF_BIRTH) {
+            // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth,
+            // however unclearly it was read.
+            java.time.LocalDate date = ValueShapes.date(inside.text());
+            if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
+        }
         ValueShapes.Shape shape = ValueShapes.of(type, inside.text(), today);
         if (shape == null) return VISION_CONFIDENCE;
         return switch (shape) {

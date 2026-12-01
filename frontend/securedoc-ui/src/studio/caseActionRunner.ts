@@ -5,7 +5,7 @@ import { apiClient } from '../api/client';
 import { errorMessage, type CaseActionKind } from './data';
 import { useToast } from './toast';
 
-/** The confirmation words for each case action: the same in a Cases row and in the case panel. */
+/** The confirmation words for each case action, shown by the case panel. */
 export const CONFIRM_COPY: Partial<Record<CaseActionKind, { title: string; body: string; confirm: string }>> = {
   approve: { title: 'Release redacted documents?', body: 'Delivery starts immediately and cannot be recalled from the destination.', confirm: 'Approve delivery' },
   reprocess: { title: 'Process this case again?', body: 'Redaction runs again on the kept original and the result is sent again. This uses one of the allowed runs.', confirm: 'Process again' },
@@ -18,8 +18,8 @@ const DONE: Partial<Record<CaseActionKind, string>> = {
 };
 
 /**
- * Runs a case action (after its confirmation) and refreshes everything that shows the case. Shared by the Cases
- * rows and the case panel.
+ * Runs a case action (after its confirmation) and refreshes everything that shows the case. Used by the case panel
+ * (Cases rows have no action button since task 0108).
  */
 export function useCaseActionRunner(packageId: string, refresh?: () => Promise<unknown>) {
   const { mutate } = useSWRConfig();

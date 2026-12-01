@@ -7,7 +7,7 @@
 .DESCRIPTION
     1. Starts a THROWAWAY Postgres container (lexavault-0015-pg, 127.0.0.1:55415). It never
        touches securedoc-postgres or any other container named in CLAUDE.md.
-    2. Starts a mock Ollama whose answer contains the fake values (Start-FakeValueOllama.ps1).
+    2. Starts a stand-in AI server whose answer contains the fake values (Start-FakeValueOllama.ps1).
     3. Starts the built backend jar (LOCAL profile) against that database. Liquibase runs every
        migration, including 039. All runtime folders live in the run folder.
     4. pg_dump #1 (before any processing).
@@ -30,26 +30,33 @@
 #>
 [CmdletBinding()]
 param(
+    # Task 0146: the throwaway database container (default: this tool's own). Checked by the shared guard
+    # (TestTargetGuard.ps1) before anything runs: a container that holds real development data is refused.
+    [string] $Container = 'lexavault-0015-pg',
+    # Task 0146: check the target and stop (used by test-tools\lexavault-acceptance\Test-ToolGuards.ps1).
+    [switch] $TargetCheckOnly,
     [string] $JarPath,
     [string] $RunRoot = (Join-Path $env:TEMP 'lexavault-0015'),
     [int] $DbPort = 55415,
     [int] $AppPort = 18015,
     [int] $OllamaPort = 11499,
-    [string] $Model = 'qwen3.5:9b',
+    [string] $Model = 'text-model',  # task 0139: a neutral stand-in name; the product names no model
     [int] $ProcessingTimeoutSeconds = 180
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Task 0146: the shared guard (task 0136) keeps this tool off the containers that hold real development data.
+. (Join-Path $PSScriptRoot '..\lexavault-acceptance\helpers\TestTargetGuard.ps1')
+$Container = Assert-LvThrowawayContainer -Name $Container -Caller 'Invoke-NoRedactedValueCheck'
+if ($TargetCheckOnly) { Write-Output "target-ok container=$Container"; return }
+
 $here = $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $JarPath) { $JarPath = Join-Path $repoRoot 'backend\securedoc-api\target\securedoc-api-0.1.0-SNAPSHOT.jar' }
 if (-not (Test-Path -LiteralPath $JarPath)) { throw "Backend jar not found: $JarPath (build it first)." }
 
-$Container = 'lexavault-0015-pg'
-$Protected = @('securedoc-postgres', 'sdv-postgres', 'sdv-vault', 'lexa-keycloak', 'lexa-keycloak-db')
-if ($Protected -contains $Container) { throw "Refusing to use a protected container name." }
 
 $tenantId = '30216241-b724-5a3a-aef3-3034fd546d17'
 $actorId = '00000000-0000-0000-0000-000000000099'
@@ -151,7 +158,7 @@ try {
     Initialize-LexaVaultDatabase -Jar $JarPath -DbUrl "jdbc:postgresql://localhost:${DbPort}/securedoc" -DbUser 'securedoc' `
         -DbPassword $dbPassword -StateDir (Join-Path $runDir 'install')
 
-    # --- 2. mock Ollama with the fake values in its answer ----------------------------------
+    # --- 2. stand-in AI server with the fake values in its answer ----------------------------------
     $ollamaProcess = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Hidden `
         -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $here 'Start-FakeValueOllama.ps1'),
             '-Port', $OllamaPort, '-Model', $Model) `
@@ -160,10 +167,10 @@ try {
     $ollamaUp = $false
     while (-not $ollamaUp -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
-        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/api/tags" -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch { }
+        try { Invoke-RestMethod -Uri "http://127.0.0.1:$OllamaPort/v1/models" -TimeoutSec 2 | Out-Null; $ollamaUp = $true } catch { }
     }
-    if (-not $ollamaUp) { throw "mock Ollama did not start" }
-    Write-Host "Mock Ollama up on 127.0.0.1:$OllamaPort"
+    if (-not $ollamaUp) { throw "stand-in AI server did not start" }
+    Write-Host "Stand-in AI server up on 127.0.0.1:$OllamaPort"
 
     # --- test PDF ----------------------------------------------------------------------------
     $m2 = Join-Path $env:USERPROFILE '.m2\repository'
@@ -186,10 +193,10 @@ try {
     $env:SPRING_DATASOURCE_USERNAME = 'securedoc'
     $env:SPRING_DATASOURCE_PASSWORD = $dbPassword
     $env:SERVER_PORT = "$AppPort"
-    $env:SECUREDOC_AI_PROVIDER = 'ollama'
-    $env:SECUREDOC_AI_OLLAMA_BASE_URL = "http://localhost:$OllamaPort"
+    $env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+    $env:SECUREDOC_AI_BASE_URL = "http://localhost:$OllamaPort"
     $env:SECUREDOC_AI_MODEL = $Model
-    $env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+    $env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
     $env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
     $env:SECUREDOC_LOGGING_CONFIG = 'classpath:logback-json-rolling.xml'
@@ -390,7 +397,7 @@ finally {
         Write-Host "Removed throwaway container $Container"
     }
     foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
-            'SECUREDOC_AI_OLLAMA_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED',
+            'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_WARMUP_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_ENABLED', 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_LOGGING_CONFIG',
             'SECUREDOC_LOG_DIR', 'SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue

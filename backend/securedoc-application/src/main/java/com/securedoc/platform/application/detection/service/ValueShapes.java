@@ -74,10 +74,13 @@ public final class ValueShapes {
         return digits.length() >= 7 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
     }
 
-    /** SSA rules: area not 000, 666 or 9xx; group not 00; serial not 0000. */
+    /**
+     * SSA rules: area not 000 or 666; group not 00; serial not 0000. Task 0138 (owner 2026-11-30): area 9xx is valid; an
+     * ITIN uses it and is treated as an SSN.
+     */
     static boolean validSsn(String area, String group, String serial) {
         int a = Integer.parseInt(area);
-        return a != 0 && a != 666 && a < 900 && !"00".equals(group) && !"0000".equals(serial);
+        return a != 0 && a != 666 && !"00".equals(group) && !"0000".equals(serial);
     }
 
     private static Shape dateOfBirth(String t, String digits, LocalDate today) {
@@ -87,12 +90,15 @@ public final class ValueShapes {
         }
         if (digits.isEmpty()) return Shape.NONE;
         // "4243/1970": the day and month misread, the year still there.
-        Matcher year = YEAR.matcher(t);
+        // Task 0147 (D13): OCR's letters for digits read as digits, so "2O31" is a year too.
+        Matcher year = YEAR.matcher(t.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1'));
         if (year.find()) {
             int y = Integer.parseInt(year.group());
             if (y <= today.getYear() && y >= today.getYear() - 120 && digits.length() >= 6 && digits.length() <= 9) {
                 return Shape.DAMAGED;
             }
+            // Task 0147 (D13): a year in the future is an expiry date's, never a birth date's, damaged or not.
+            if (y > today.getYear()) return Shape.NONE;
         }
         return digits.length() >= 6 && digits.length() <= 8 ? Shape.DAMAGED : Shape.NONE;
     }

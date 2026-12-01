@@ -9,7 +9,7 @@ import { LoadErrorCard } from './failure';
 import { Sheet } from './admin/shared';
 import { useToast } from './toast';
 import {
-  RESEND_WORDS, WAITING_WORDS, dayAndTime, destinationLabel, groupCount, groupKind, isSplit, mostFrequentCode,
+  RESEND_WORDS, WAITING_WORDS, dayAndTime, destinationLabel, groupCount, groupKind, isSplit, listedOfTotal, mostFrequentCode,
   resendAllLabel, resendConfirmLabel, resendReasonLines, resendTitle, resendToast, type ExportJobView, type WaitingGroup,
 } from './exportRules';
 import { LvCodeLink } from './help/LvCodeLink';
@@ -57,6 +57,7 @@ function DestinationGroup({ group, index, now, primary, onQueued }: { group: Wai
   const headingId = `cf-wy-g${index}`;
   const split = groupKind(group) === 'split by barcode';
   const often = mostFrequentCode(group.countsByCode);
+  const shown = listedOfTotal(group.jobs.length, group.total);
   return (
     <section className="cf-wy-group" aria-labelledby={headingId} data-testid="waiting-group">
       <header className="cf-wy-head">
@@ -81,6 +82,7 @@ function DestinationGroup({ group, index, now, primary, onQueued }: { group: Wai
       <ul className="cf-wy-rows">
         {group.jobs.map((job) => <WaitingRow key={job.jobId} job={job} now={now} />)}
       </ul>
+      {shown && <p className="cf-muted cf-small" data-testid="waiting-shown">{shown}</p>}
       <ResendAllDialog open={confirming} group={group} onClose={() => setConfirming(false)} onQueued={onQueued} />
     </section>
   );

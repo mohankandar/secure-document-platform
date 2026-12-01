@@ -44,6 +44,46 @@ public interface PipelineJobRepository {
     List<PipelineJob> findByTenantIdAndStatus(TenantId tenantId, PipelineJobStatus status, int limit);
 
     /**
+     * Task 0137 (LV-024): the tenant's jobs of one status counted per destination and last code, by the store (no
+     * list cap): the count, the earliest first failure (the last change when the job never failed), the oldest
+     * creation and the earliest last change.
+     */
+    record StatusGroup(UUID destinationId, String lvCode, int count, java.time.Instant firstFailedAt,
+                       java.time.Instant oldestCreatedAt, java.time.Instant firstChangedAt) { }
+
+    /** Task 0137: see {@link StatusGroup}. This default counts {@link #findByTenantIdAndStatus} (the stores of the unit tests). */
+    default List<StatusGroup> countByStatusGrouped(TenantId tenantId, PipelineJobStatus status) {
+        Map<List<Object>, List<PipelineJob>> byKey = new java.util.LinkedHashMap<>();
+        for (PipelineJob job : findByTenantIdAndStatus(tenantId, status, Integer.MAX_VALUE)) {
+            byKey.computeIfAbsent(java.util.Arrays.asList(
+                            job.destinationId() == null ? null : job.destinationId().value(), job.lastLvCode()),
+                    k -> new java.util.ArrayList<>()).add(job);
+        }
+        List<StatusGroup> groups = new java.util.ArrayList<>();
+        byKey.forEach((key, jobs) -> groups.add(new StatusGroup((UUID) key.get(0), (String) key.get(1), jobs.size(),
+                jobs.stream().map(j -> j.firstFailedAt() != null ? j.firstFailedAt() : j.updatedAt())
+                        .filter(java.util.Objects::nonNull).min(java.util.Comparator.naturalOrder()).orElse(null),
+                jobs.stream().map(PipelineJob::createdAt).filter(java.util.Objects::nonNull)
+                        .min(java.util.Comparator.naturalOrder()).orElse(null),
+                jobs.stream().map(PipelineJob::updatedAt).filter(java.util.Objects::nonNull)
+                        .min(java.util.Comparator.naturalOrder()).orElse(null))));
+        return groups;
+    }
+
+    /**
+     * Task 0137 (LV-024): the tenant's jobs of one status for one destination (null: jobs without one) and, unless
+     * {@code lvCode} is null, with that last code; oldest first, at most {@code limit}.
+     */
+    default List<PipelineJob> findByStatusAndDestination(TenantId tenantId, PipelineJobStatus status,
+                                                         IntegrationConnectionId destinationId, String lvCode,
+                                                         int limit) {
+        return findByTenantIdAndStatus(tenantId, status, Integer.MAX_VALUE).stream()
+                .filter(j -> java.util.Objects.equals(j.destinationId(), destinationId))
+                .filter(j -> lvCode == null || lvCode.equals(j.lastLvCode()))
+                .limit(Math.max(1, limit)).toList();
+    }
+
+    /**
      * Claims the next due job of the stages: READY (always due, whatever the clock says; task 0038) or WAITING_RETRY
      * whose next try is due, whose destination is WORKING (or has no state), is not waiting for a 429's Retry-After,
      * and runs fewer jobs than its worker limit ({@code perDestinationLimit} less its 429 reduction, never below 1). In
@@ -113,7 +153,10 @@ public interface PipelineJobRepository {
     default void lockCaseGate(TenantId tenantId, PackageId packageId) {
     }
 
-    /** Task 0048: true when the case has any TEXT, FIND or REDACT job (it is processed by the staged pipeline). */
+    /**
+     * Task 0048: true when the case has a stage job (it is processed by the staged pipeline). The JDBC store counts
+     * TEXT, FIND, VISION and REDACT; this in-memory default leaves VISION out.
+     */
     default boolean hasStageJobs(TenantId tenantId, PackageId packageId) {
         return findByTenantIdAndPackageId(tenantId, packageId).stream()
                 .anyMatch(job -> job.stage() == PipelineStage.TEXT || job.stage() == PipelineStage.FIND
@@ -132,13 +175,8 @@ public interface PipelineJobRepository {
         return List.of();
     }
 
-    /** Task 0049: true while any TEXT, FIND or REDACT job of any case is still to be done. */
+    /** Task 0049: true while any TEXT, FIND, VISION or REDACT job of any case is still to be done. */
     default boolean hasOpenStageJobs() {
-        return false;
-    }
-
-    /** Task 0052: true while any EXPORT or SPLIT_EXPORT job of any case is still to be done (not DONE or STOPPED). */
-    default boolean hasOpenExportJobs() {
         return false;
     }
 

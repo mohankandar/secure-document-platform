@@ -11,9 +11,9 @@ import java.util.List;
 
 /**
  * Inbound port for running sensitive-data detection on a document.
- * Reads the EXTRACTED_TEXT artifact, runs deterministic detection rules,
- * creates Finding records, evaluates policy, and transitions the document
- * to its next state.
+ * Reads the original PDF's page text with positions (from the PDF or from OCR), runs the AI reader
+ * and the deterministic rules, creates Finding records, applies the confidence policy, and moves
+ * the document to its next state.
  */
 public interface DetectSensitiveDataUseCase {
 

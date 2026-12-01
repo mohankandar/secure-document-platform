@@ -338,7 +338,10 @@ class JdbcExportFollowupsPostgresTest {
 
         retention.setMaster(tenant, null, admin);
         assertTrue(retention.masterHours(tenant).isEmpty());
-        assertThrows(RuntimeException.class, () -> retention.setMaster(tenant, 73, admin), "1 to 72 hours");
+        // Task 0141 (owner Q17, migration 099): 1 to 168 hours.
+        retention.setMaster(tenant, 168, admin);
+        assertEquals(168, retention.masterHours(tenant).orElseThrow());
+        assertThrows(RuntimeException.class, () -> retention.setMaster(tenant, 169, admin), "1 to 168 hours");
     }
 
     private void insertSplitCopy(PackageId pkg, UUID document, UUID artifact, UUID delivery,

@@ -212,17 +212,6 @@ public final class Finding {
         updatedAt = Instant.now();
     }
 
-    /**
-     * Updates the finding's location with a new or corrected bounding box.
-     * Used during human review to provide spatial coordinates for redaction.
-     * Preserves the existing page number and offsets if the new location has the same page.
-     */
-    public void updateLocation(FindingLocation newLocation) {
-        Objects.requireNonNull(newLocation, "New location must not be null");
-        this.location = newLocation;
-        this.updatedAt = Instant.now();
-    }
-
     // --- Accessors ---
 
     public FindingId id() {
@@ -271,9 +260,5 @@ public final class Finding {
 
     public Instant updatedAt() {
         return updatedAt;
-    }
-
-    public boolean isActionable() {
-        return status == FindingStatus.DETECTED || status == FindingStatus.CONFIRMED;
     }
 }

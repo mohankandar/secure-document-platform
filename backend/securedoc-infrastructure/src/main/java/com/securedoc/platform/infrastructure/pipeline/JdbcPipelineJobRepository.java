@@ -345,6 +345,36 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
                 JdbcPipelineJobRepository::map);
     }
 
+    /** Task 0137 (LV-024): counted by the database, so no list cap leaves jobs out of a count. */
+    @Override
+    public List<StatusGroup> countByStatusGrouped(TenantId tenantId, PipelineJobStatus status) {
+        var params = new MapSqlParameterSource().addValue("tenantId", tenantId.value()).addValue("status", status.name());
+        return jdbc.query("""
+                SELECT destination_id, last_lv_code, count(*) AS n,
+                       min(COALESCE(first_failed_at, updated_at)) AS first_failed,
+                       min(created_at) AS oldest_created, min(updated_at) AS first_changed
+                  FROM pipeline_jobs WHERE tenant_id = :tenantId AND status = :status
+                 GROUP BY destination_id, last_lv_code
+                """, params, (rs, i) -> new StatusGroup(rs.getObject("destination_id", UUID.class),
+                rs.getString("last_lv_code"), rs.getInt("n"), instant(rs.getTimestamp("first_failed")),
+                instant(rs.getTimestamp("oldest_created")), instant(rs.getTimestamp("first_changed"))));
+    }
+
+    @Override
+    public List<PipelineJob> findByStatusAndDestination(TenantId tenantId, PipelineJobStatus status,
+                                                        IntegrationConnectionId destinationId, String lvCode, int limit) {
+        var params = new MapSqlParameterSource().addValue("tenantId", tenantId.value())
+                .addValue("status", status.name())
+                .addValue("destinationId", destinationId == null ? null : destinationId.value())
+                .addValue("lvCode", lvCode)
+                .addValue("limit", Math.max(1, limit));
+        String destination = destinationId == null ? "destination_id IS NULL" : "destination_id = :destinationId";
+        String code = lvCode == null ? "" : " AND last_lv_code = :lvCode";
+        return jdbc.query("SELECT " + COLUMNS + " FROM pipeline_jobs WHERE tenant_id = :tenantId AND status = :status AND "
+                + destination + code + " ORDER BY updated_at, queue_seq LIMIT :limit", params,
+                JdbcPipelineJobRepository::map);
+    }
+
     /**
      * Task 0036 (finding 1 of task 0035): the per-destination worker limit holds when workers claim at the same moment.
      * Task 0038: and a destination's jobs go out in queue order. Each try is one short transaction: find the next due
@@ -549,13 +579,6 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
     public boolean hasOpenStageJobs() {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pipeline_jobs"
                 + " WHERE stage IN ('TEXT', 'FIND', 'VISION', 'REDACT') AND status IN ('READY', 'RUNNING', 'WAITING_RETRY'))",
-                new MapSqlParameterSource(), Boolean.class));
-    }
-
-    @Override
-    public boolean hasOpenExportJobs() {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pipeline_jobs"
-                + " WHERE stage IN ('EXPORT', 'SPLIT_EXPORT') AND status NOT IN ('DONE', 'STOPPED'))",
                 new MapSqlParameterSource(), Boolean.class));
     }
 

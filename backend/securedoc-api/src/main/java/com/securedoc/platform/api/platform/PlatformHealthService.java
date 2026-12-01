@@ -2,7 +2,8 @@ package com.securedoc.platform.api.platform;
 
 import com.securedoc.platform.api.config.AiRuntimeProperties;
 import com.securedoc.platform.domain.error.LvErrorCode;
-import com.securedoc.platform.api.config.OllamaInferencePoolConfiguration;
+import com.securedoc.platform.api.config.AiServerPoolConfiguration;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.port.out.PackageLifecycleRepository;
 import com.securedoc.platform.application.port.out.IntegrationConnectionRepository;
 import com.securedoc.platform.application.port.out.PackageRepository;
@@ -208,95 +209,64 @@ public class PlatformHealthService {
         }
     }
 
+    /**
+     * Task 0139: the one connector. NOT_CONFIGURED when no AI link or text model is set (the pages that need the AI then
+     * go to a person); otherwise each server is asked for its models ({@code GET /v1/models}) and must offer the model.
+     */
     private PlatformHealthItem aiHealth(boolean probe) {
         String provider = safe(ai.getProvider()).toLowerCase();
-        boolean heuristic = "heuristic".equals(provider);
-        boolean poolConfigured = ai.isPoolEnabled() && notBlank(ai.getPoolNodeUrls());
-        boolean configured = notBlank(ai.getProvider())
-                && (heuristic || (notBlank(ai.getModel()) && (poolConfigured || notBlank(ai.getBaseUrl()))));
+        boolean heuristic = ai.isHeuristic();
+        boolean configured = heuristic || ai.isConfigured();
         if (!probe || heuristic || !configured) {
             return item("ai", "Sensitive-content AI", "AI", provider, configured ? "CONFIGURED" : "NOT_CONFIGURED",
                     configured, aiDetail());
         }
         try {
             var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-            if ("ollama".equals(provider) && ai.isPoolEnabled()) {
-                return ollamaPoolHealth(client, configured);
-            }
-
-            HttpRequest.Builder requestBuilder;
-            if ("ollama".equals(provider)) {
-                String base = ai.getBaseUrl().replaceAll("/+$", "");
-                requestBuilder = HttpRequest.newBuilder(URI.create(base + "/api/tags"));
-            } else if ("openai-compatible".equals(provider) || "openai_compatible".equals(provider) || "vllm".equals(provider)) {
-                requestBuilder = HttpRequest.newBuilder(openAiModelsEndpoint(ai.getBaseUrl()));
-                if (notBlank(ai.getApiKey())) {
-                    requestBuilder.header("Authorization", "Bearer " + ai.getApiKey());
+            List<String> links = ai.isPoolEnabled()
+                    ? AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).stream()
+                            .map(AiServerPoolConfiguration.NodeTarget::baseUrl).toList()
+                    : List.of(ai.getBaseUrl());
+            int ready = 0;
+            int reachable = 0;
+            for (String link : links) {
+                try {
+                    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(
+                            OpenAiCompatibleSensitiveContentAnalysisAdapter.serverRoot(link) + "/v1/models"));
+                    if (notBlank(ai.getApiKey())) request.header("Authorization", "Bearer " + ai.getApiKey());
+                    var response = client.send(request.timeout(Duration.ofSeconds(3)).GET().build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                        reachable++;
+                        if (offersModel(response.body(), ai.getModel())) ready++;
+                        else logProbeFailure("ai", "MODEL_MISSING", null);
+                    } else {
+                        logProbeFailure("ai", "HTTP_" + response.statusCode(), null);
+                    }
+                } catch (Exception failure) {
+                    // Aggregate health deliberately tolerates individual-server failure; the reason is logged.
+                    logProbeFailure("ai", failure instanceof IllegalArgumentException ? "CONFIGURATION_INVALID"
+                            : "UNREACHABLE", failure);
                 }
-            } else {
-                return item("ai", "Sensitive-content AI", "AI", provider, "NOT_CONFIGURED", false, aiDetail());
             }
-            var request = requestBuilder.timeout(Duration.ofSeconds(3)).GET().build();
-            int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            boolean ok = status >= 200 && status < 300;
-            if (!ok) logProbeFailure("ai", "HTTP_" + status, null);
-            return item("ai", "Sensitive-content AI", "AI", provider, ok ? "HEALTHY" : "UNHEALTHY", configured,
-                    aiDetail());
+            String detail = ai.isPoolEnabled() ? aiDetail() + "; ready nodes: " + ready + "/" + links.size()
+                    + "; reachable nodes: " + reachable + "/" + links.size() : aiDetail();
+            return item("ai", "Sensitive-content AI", "AI", provider, ready > 0 ? "HEALTHY" : "UNHEALTHY", configured,
+                    detail);
         } catch (Exception e) {
             logProbeFailure("ai", e instanceof IllegalArgumentException ? "CONFIGURATION_INVALID" : "UNREACHABLE", e);
             return item("ai", "Sensitive-content AI", "AI", provider, "UNHEALTHY", configured, aiDetail());
         }
     }
 
-    private PlatformHealthItem ollamaPoolHealth(HttpClient client, boolean configured) {
-        List<OllamaInferencePoolConfiguration.NodeTarget> nodes =
-                OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls());
-        int ready = 0;
-        int reachable = 0;
-        for (OllamaInferencePoolConfiguration.NodeTarget node : nodes) {
-            try {
-                String base = node.baseUrl().replaceAll("/+$", "");
-                var request = HttpRequest.newBuilder(URI.create(base + "/api/tags"))
-                        .timeout(Duration.ofSeconds(3)).GET().build();
-                var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    reachable++;
-                    if (ollamaResponseContainsModel(response.body(), ai.getModel())) {
-                        ready++;
-                    } else {
-                        logNodeFailure(node.id(), "MODEL_MISSING", null);
-                    }
-                } else {
-                    logNodeFailure(node.id(), "HTTP_" + response.statusCode(), null);
-                }
-            } catch (Exception failure) {
-                // Aggregate health deliberately tolerates individual-node failure; the node and reason are logged.
-                logNodeFailure(node.id(), "UNREACHABLE", failure);
-            }
-        }
-        boolean ok = ready > 0;
-        String detail = aiDetail() + "; ready nodes: " + ready + "/" + nodes.size()
-                + "; reachable nodes: " + reachable + "/" + nodes.size();
-        return item("ai", "Sensitive-content AI", "AI", "ollama",
-                ok ? "HEALTHY" : "UNHEALTHY", configured, detail);
-    }
-
-    private static void logNodeFailure(String nodeId, String code, Exception cause) {
-        log.warn("PLATFORM_HEALTH_CHECK_FAILED component=ai-node node={} code={} type={}", nodeId, code,
-                cause == null ? "none" : cause.getClass().getSimpleName());
-    }
-
-    private boolean ollamaResponseContainsModel(String responseBody, String requiredModel) {
+    private static boolean offersModel(String responseBody, String requiredModel) {
         if (responseBody == null || responseBody.isBlank() || requiredModel == null || requiredModel.isBlank()) {
             return false;
         }
         try {
             tools.jackson.databind.JsonNode root = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(responseBody);
-            for (tools.jackson.databind.JsonNode candidate : root.path("models")) {
-                if (requiredModel.equals(candidate.path("name").asString(""))
-                        || requiredModel.equals(candidate.path("model").asString(""))) {
-                    return true;
-                }
+            for (tools.jackson.databind.JsonNode candidate : root.path("data")) {
+                if (requiredModel.equals(candidate.path("id").asString(""))) return true;
             }
         } catch (Exception ignored) {
             return false;
@@ -307,34 +277,22 @@ public class PlatformHealthService {
     private String aiDetail() {
         String model = safe(ai.getModel());
         int tenantProfiles = ai.getTenantProfiles().size();
-        String base = model.isBlank() ? "Provider selected" : "Default model: " + model;
+        String base = model.isBlank() ? "No AI model set" : "Default model: " + model;
         if (ai.isPoolEnabled()) {
             int configuredNodes;
             try {
-                configuredNodes = OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls()).size();
+                configuredNodes = AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).size();
             } catch (RuntimeException invalid) {
                 // The pool parser writes its own fixed messages (no raw entry or URL user info, task 0023 B8).
                 log.warn("AI_POOL_CONFIGURATION_INVALID type={} detail={}", invalid.getClass().getSimpleName(),
                         com.securedoc.platform.application.exception.AuthoredMessages.messageOr(invalid, "none"));
                 configuredNodes = 0;
             }
-            base += "; inference pool: enabled; configured nodes: " + configuredNodes;
+            base += "; server pool: enabled; configured nodes: " + configuredNodes;
         } else {
-            base += "; inference pool: disabled";
+            base += "; server pool: disabled";
         }
         return base + "; tenant profiles: " + tenantProfiles;
-    }
-
-    private URI openAiModelsEndpoint(String baseUrl) {
-        String normalized = safe(baseUrl).replaceAll("/+$", "");
-        if (normalized.endsWith("/v1")) {
-            return URI.create(normalized + "/models");
-        }
-        if (normalized.endsWith("/chat/completions")) {
-            int index = normalized.lastIndexOf("/chat/completions");
-            return URI.create(normalized.substring(0, index) + "/models");
-        }
-        return URI.create(normalized + "/v1/models");
     }
 
     private PlatformHealthItem ocrHealth(boolean probe) {

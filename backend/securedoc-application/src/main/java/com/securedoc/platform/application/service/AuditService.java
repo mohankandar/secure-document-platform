@@ -123,14 +123,6 @@ public final class AuditService {
                 AuditOutcome.DENIED, correlationId, detail));
     }
 
-    /** As {@link #recordDeniedIndependently}, for a failed action. */
-    public void recordFailureIndependently(TenantId tenantId, ActorId actorId, AuditAction action,
-                                           String resourceType, String resourceId,
-                                           CorrelationId correlationId, String detail) {
-        auditPort.recordIndependently(build(tenantId, actorId, action, resourceType, resourceId, null,
-                AuditOutcome.FAILURE, correlationId, detail));
-    }
-
     /** What an unknown sensitivity level was sent for (task 0021). */
     public enum SensitivityScope { CASE, DOCUMENT }
 
@@ -174,8 +166,8 @@ public final class AuditService {
     }
 
     /**
-     * Strips potentially sensitive values from audit detail.
-     * Only structural/metadata information should be logged.
+     * Shortens an over-long audit detail. It does not remove values: callers must pass structural/metadata
+     * information only.
      */
     private String sanitizeDetail(String detail) {
         if (detail == null) {

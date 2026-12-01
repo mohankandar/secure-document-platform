@@ -61,12 +61,10 @@ test('0113 (U10): allowed values are edited as "code = name" lines; the codes st
   });
 });
 
-test('task 0115: no keep period goes above 7 days, and a stopped case is kept 3 to 7 days', () => {
-  const limits = { maxOriginals: KEEP_AT_MOST_HOURS, minStopped: 72, maxStopped: KEEP_AT_MOST_HOURS };
+test('task 0115/0141: no keep period goes above 7 days; there is no keep time for stopped cases', () => {
+  const limits = { maxOriginals: KEEP_AT_MOST_HOURS };
   assert.equal(KEEP_AT_MOST_HOURS, 168);
-  assert.equal(keepPeriodError({ originalRetentionHours: 168, neverExportedHoldHours: 168 }, limits), null);
-  assert.equal(keepPeriodError({ originalRetentionHours: 1, neverExportedHoldHours: 72 }, limits), null);
-  assert.equal(keepPeriodError({ originalRetentionHours: 169, neverExportedHoldHours: 168 }, limits), 'Originals can be kept for up to 7 days.');
-  assert.equal(keepPeriodError({ originalRetentionHours: 24, neverExportedHoldHours: 336 }, limits), 'Stopped cases are kept for 3 days to 7 days.');
-  assert.equal(keepPeriodError({ originalRetentionHours: 24, neverExportedHoldHours: 71 }, limits), 'Stopped cases are kept for 3 days to 7 days.');
+  assert.equal(keepPeriodError({ originalRetentionHours: 168 }, limits), null);
+  assert.equal(keepPeriodError({ originalRetentionHours: 1 }, limits), null);
+  assert.equal(keepPeriodError({ originalRetentionHours: 169 }, limits), 'Originals can be kept for up to 7 days.');
 });

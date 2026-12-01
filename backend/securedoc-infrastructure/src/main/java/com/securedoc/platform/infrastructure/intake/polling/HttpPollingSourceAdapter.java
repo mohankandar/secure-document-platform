@@ -1,5 +1,7 @@
 package com.securedoc.platform.infrastructure.intake.polling;
 
+import com.securedoc.platform.infrastructure.pdf.SealedWorkFile;
+
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.securedoc.platform.application.intake.command.UploadContent;
@@ -41,7 +43,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                                             "${lexavault.polling.max-answer-bytes:" + DEFAULT_MAX_ANSWER_BYTES + "}")
                                     int maxAnswerBytes) {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), mapper,
-                Path.of(System.getProperty("java.io.tmpdir"), "lexavault-polling-staging"), secrets, maxAnswerBytes);
+                null, secrets, maxAnswerBytes);
     }
 
     HttpPollingSourceAdapter(HttpClient client, ObjectMapper mapper, Path stagingRoot, IntegrationSecrets secrets) {
@@ -84,11 +86,11 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
             throw technical("RETRIEVAL_INVALID_CONTENT_TYPE", "Polling source document is not application/pdf", null);
         }
         try {
-            Files.createDirectories(stagingRoot);
-            Path temp = Files.createTempFile(stagingRoot, "poll-", ".pdf");
+            // Task 0144: an encrypted copy in the work folder (stagingRoot is null outside tests), key in memory only.
+            SealedWorkFile temp = SealedWorkFile.create(stagingRoot, "poll-");
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             long total = 0;
-            try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(temp, StandardOpenOption.TRUNCATE_EXISTING)) {
+            try (InputStream in = response.body(); OutputStream out = temp.openOutput()) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;
                 while ((read = in.read(buffer)) >= 0) {
@@ -100,11 +102,11 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                     digest.update(buffer, 0, read); out.write(buffer, 0, read);
                 }
             } catch (Exception e) {
-                Files.deleteIfExists(temp);
+                temp.close();
                 throw e;
             }
             String sha = HexFormat.of().formatHex(digest.digest());
-            return new RetrievedPollingDocument("application/pdf", sha, new FileUploadContent(temp, total), () -> Files.deleteIfExists(temp));
+            return new RetrievedPollingDocument("application/pdf", sha, new SealedUploadContent(temp, total), temp::close);
         } catch (Exception e) {
             if (e instanceof RuntimeException runtime) throw runtime;
             throw technical("RETRIEVAL_STAGING_FAILED", "Unable to stage retrieved PDF safely", e);
@@ -168,7 +170,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                 throw new IllegalArgumentException("Polling endpoint must use HTTP or HTTPS");
             }
             // Hardening (task 0110): outbound addresses limited, checked again after the name is resolved.
-            com.securedoc.platform.application.integration.OutboundAddressRule.check(c.endpoint(), c.allowedHosts())
+            com.securedoc.platform.application.integration.OutboundAddressRule.check(c.endpoint(), c.allowedHosts(), resolver)
                     .ifPresent(refusal -> { throw new AddressRefused(); });
             String baseText = c.endpoint().endsWith("/") ? c.endpoint().substring(0, c.endpoint().length()-1) : c.endpoint();
             return URI.create(baseText + relativePath);
@@ -176,6 +178,10 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
             throw technical("POLL_CONFIGURATION_ERROR", "Polling endpoint is not allowed", null);
         } catch (RuntimeException e) { throw technical("POLL_CONFIGURATION_ERROR", "Polling endpoint is invalid", e); }
     }
+
+    /** Test seam (task 0145): how host names are resolved for the address rule; the system resolver outside tests. */
+    static volatile com.securedoc.platform.application.integration.OutboundAddressRule.Resolver resolver =
+            com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
 
     private static final class AddressRefused extends RuntimeException {
         AddressRefused() { super(null, null, false, false); }
@@ -223,10 +229,10 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
         return value.isString() ? value.stringValue() : value.toString();
     }
 
-    private static final class FileUploadContent implements UploadContent {
-        private final Path path; private final long length;
-        private FileUploadContent(Path path, long length){this.path=path;this.length=length;}
-        @Override public InputStream openStream(){try{return Files.newInputStream(path);}catch(IOException e){throw new UncheckedIOException(e);}}
+    private static final class SealedUploadContent implements UploadContent {
+        private final SealedWorkFile file; private final long length;
+        private SealedUploadContent(SealedWorkFile file, long length){this.file=file;this.length=length;}
+        @Override public InputStream openStream(){try{return file.openInput();}catch(IOException e){throw new UncheckedIOException(e);}}
         @Override public long contentLength(){return length;}
     }
 
