@@ -355,12 +355,24 @@ public final class FinalPatternCheck {
     }
 
     private static String inOrder(Set<String> found) {
+        List<String> ordered = allKindCodes();
+        ordered.retainAll(found);
+        // Task 0150: stored as the finding's detector version; cut to fit with a mark rather than fail.
+        return com.securedoc.platform.domain.finding.DetectorSource.fitted(String.join(",", ordered));
+    }
+
+    /** Task 0150: every kind code the final check can name, in order (its longest detector version names them all). */
+    public static List<String> allKindCodes() {
         List<String> ordered = new ArrayList<>(new LinkedHashSet<>(CODES.values()));
         // Task 0103: what the vision model can name beyond the patterns, and a page it could not read.
         ordered.add("FACE");
         ordered.add(SecondCheck.UNREAD_CODE);
-        ordered.retainAll(found);
-        return String.join(",", ordered);
+        return ordered;
+    }
+
+    /** Task 0150: the detector version for these kind codes, as a final-check finding stores it. */
+    public static String versionFor(Set<String> found) {
+        return inOrder(found);
     }
 
     /** Every catalog kind with a pattern; several ID kinds share one name, as in the second check. */

@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 public final class LocalHeuristicSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 
     private static final String NAME = "local-semantic-heuristic";
-    private static final String VERSION = "1.1.0";
+    public static final String VERSION = "1.1.0";
 
     private static final Pattern LABELED_SSN = Pattern.compile(
             "(?i)(?:social\\s+security(?:\\s+number)?|ssn)\\s*[:#-]?\\s*(\\d{3}[- ]?\\d{2}[- ]?\\d{4})");

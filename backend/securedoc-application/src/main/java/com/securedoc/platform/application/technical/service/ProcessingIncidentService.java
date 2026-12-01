@@ -51,11 +51,42 @@ public final class ProcessingIncidentService {
     /** Task 0057: the same service; {@code references} logs a failure's code and gives its reference. */
     public ProcessingIncidentService withFailureReferences(
             java.util.function.Function<com.securedoc.platform.domain.error.LvErrorCode, String> references) {
+        Objects.requireNonNull(references);
+        this.failureReferences = (code, technical) -> references.apply(code);
+        return this;
+    }
+
+    /**
+     * Task 0150: as above; {@code references} also gets what the failure really was, safe to log
+     * ({@link #technicalDetail}), for the failure line.
+     */
+    public ProcessingIncidentService withFailureReferences(
+            java.util.function.BiFunction<com.securedoc.platform.domain.error.LvErrorCode, String, String> references) {
         this.failureReferences = Objects.requireNonNull(references);
         return this;
     }
 
-    private java.util.function.Function<com.securedoc.platform.domain.error.LvErrorCode, String> failureReferences = code -> null;
+    private java.util.function.BiFunction<com.securedoc.platform.domain.error.LvErrorCode, String, String> failureReferences =
+            (code, technical) -> null;
+
+    /**
+     * Task 0150 (owner: "we need proper logging"): what the failure really was, for the failure line:
+     * {@code type=<class> sqlState=<state> table=<table> correlation=<id>}; SQLSTATE and table only for a database
+     * failure, and the table only when the driver names it. The same correlation id is on the database driver's own
+     * line (logger {@code org.hibernate.orm.jdbc.error}). Never the failure's message or a value.
+     */
+    static String technicalDetail(Throwable failure, CorrelationId correlationId) {
+        StringBuilder text = new StringBuilder();
+        java.util.Optional<com.securedoc.platform.application.error.DatabaseFailure> database =
+                com.securedoc.platform.application.error.DatabaseFailure.of(failure);
+        if (database.isPresent()) {
+            text.append(database.get().logText());
+        } else if (failure != null) {
+            text.append("type=").append(failure.getClass().getSimpleName());
+        }
+        if (correlationId != null) text.append(text.isEmpty() ? "" : " ").append("correlation=").append(correlationId.value());
+        return text.isEmpty() ? null : text.toString();
+    }
 
     public ProcessingIncident recordFailure(TenantId tenantId,
                                             PackageId packageId,
@@ -84,7 +115,7 @@ public final class ProcessingIncidentService {
         // Task 0025: the LexaVault code, which can be more precise than the reason code (for example DELIVERY_IO).
         metadata.put("lvCode", classification.lvCode().code());
         // Task 0057: one reference for the log line, the recent failures and the incident (nothing without a source of them).
-        String reference = failureReferences.apply(classification.lvCode());
+        String reference = failureReferences.apply(classification.lvCode(), technicalDetail(failure, correlationId));
         if (reference != null) metadata.put("reference", reference);
         // Task 0039: the page a text-reading failure happened on, as a whole number only.
         TechnicalFailureClassifier.page(failure).ifPresent(page -> metadata.put("page", Integer.toString(page)));

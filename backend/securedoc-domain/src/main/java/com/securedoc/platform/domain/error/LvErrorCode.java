@@ -515,7 +515,11 @@ public enum LvErrorCode {
             Kind.REFUSED, "Source system, IT Admin", 413, false),
     SYS_016("LV-SYS-016", Area.SYS, "Server just started",
             "A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds.",
-            Kind.WAITING, "Nobody", 503, false);
+            Kind.WAITING, "Nobody", 503, false),
+    /** Task 0150 (D21): the database refused a write (SQLSTATE class 22 or 23: a value too long, a rule); not an outage. */
+    SYS_017("LV-SYS-017", Area.SYS, "Saving the work failed",
+            "The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details.",
+            Kind.STOPPED, "IT Admin", 500, false);
 
     /** The area a code belongs to, in the order the customer guide lists them. */
     public enum Area { INT, SCN, PRC, AI, RED, REV, DLV, AUT, LIC, CFG, SYS }

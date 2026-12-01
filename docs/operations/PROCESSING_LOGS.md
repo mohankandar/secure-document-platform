@@ -23,6 +23,16 @@ These INFO-level events are intentionally safe operational summaries. They must 
 
 Failure logs remain deliberately generic and direct operators to safe audit/technical-exception metadata instead of printing raw exception payloads.
 
+## The failure line (task 0150)
+
+A processing failure that becomes a Support incident writes one failure line with its code and reference. After the code's cause it says what really happened: the type of the failure, and for a database failure the database's SQLSTATE and, when the database names it, the table. It ends with the correlation id. It never holds the exception's message or a value.
+
+```text
+code=LV-SYS-017 ref=R-… cause="The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. (type=JpaSystemException sqlState=22001 correlation=<uuid>)"
+```
+
+The database driver writes its own error line (logger `org.hibernate.orm.jdbc.error`) before the failure is recorded. It carries the same `correlation=<uuid>`, so search for the correlation id to see both. SQLSTATE class 22 or 23 (a value too long, a refused rule) is LV-SYS-017, a LexaVault fault. A lost connection (class 08) and other database failures are LV-SYS-003 "Database not available".
+
 ## Example safe trace
 
 ```text

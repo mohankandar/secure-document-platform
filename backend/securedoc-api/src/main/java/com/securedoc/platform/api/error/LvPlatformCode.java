@@ -10,10 +10,21 @@ import java.util.OptionalInt;
  * Task 0057: a LexaVault code (LV-...) in the shared error shape (platform-errors, docs/design/error-codes.md section 3,
  * "map to it"). Names and texts are LexaVault's own; nothing is renamed.
  */
-public record LvPlatformCode(LvErrorCode lv) implements PlatformCode {
+public record LvPlatformCode(LvErrorCode lv, String technical) implements PlatformCode {
 
+    /**
+     * Task 0150: {@code technical} is what the failure really was, safe to log (for example
+     * {@code type=JpaSystemException sqlState=22001 table=findings correlation=…}, built by
+     * {@code ProcessingIncidentService.technicalDetail}); it follows the cause on the failure line. Never a message or
+     * a value. Null for none.
+     */
     public LvPlatformCode {
         Objects.requireNonNull(lv, "lv");
+        if (technical != null && technical.isBlank()) technical = null;
+    }
+
+    public LvPlatformCode(LvErrorCode lv) {
+        this(lv, null);
     }
 
     @Override
@@ -42,7 +53,7 @@ public record LvPlatformCode(LvErrorCode lv) implements PlatformCode {
 
     @Override
     public String cause() {
-        return lv.description();
+        return technical == null ? lv.description() : lv.description() + " (" + technical + ")";
     }
 
     @Override
