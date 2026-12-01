@@ -52,8 +52,20 @@ public record OperationalReportSnapshot(
     public record Intake(long totalBatches, long manual, long api, long watchedFolder, long scanner,
                          long waitingForTrigger, long duplicateObservations, long rejectedObservations) {}
 
+    /**
+     * Task 0154 (owner 30 Nov 2026): "Waiting for IT": cases not delivered that wait for IT (a failure with an open
+     * problem, or an export stopped for IT) and scans that never became a case; each with its oldest wait in hours.
+     * {@code waitingScans} is null when the scanner's count is not known (never shown as 0).
+     */
     public record Processing(long processing, long needsReview, long needsApproval,
-                             long completed, long technicalAttention, long rejected) {}
+                             long completed, long technicalAttention, long rejected,
+                             long waitingForIt, double waitingForItOldestHours,
+                             Long waitingScans, double waitingScansOldestHours) {
+        public Processing(long processing, long needsReview, long needsApproval,
+                          long completed, long technicalAttention, long rejected) {
+            this(processing, needsReview, needsApproval, completed, technicalAttention, rejected, 0, 0, null, 0);
+        }
+    }
 
     public record Export(long exportedPackages, long successfulExportCycles,
                          long pendingFinalApproval) {}

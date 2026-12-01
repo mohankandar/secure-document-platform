@@ -404,6 +404,25 @@ class ScanSessionServiceTest {
         assertThrows(ScanBridgeException.class, () -> service.get(second.sessionId()));
     }
 
+    /** Task 0154: the bridge counts its scans waiting for IT and the oldest wait; nothing else. */
+    @Test
+    void countsTheScansWaitingForItAndTheOldestWait() throws Exception {
+        Fixture fixture = fixture();
+        assertEquals(new ScanSessionService.AttentionSummary(0, null), fixture.service.attentionSummary());
+        var waiting = fixture.service.start(new StartScanSessionRequest(Map.of("contractNumber", "1")));
+        assertEquals(0, fixture.service.attentionSummary().count(), "a scan waiting for its operator is not for IT");
+        Path pdf = fixture.store.sessionDirectory(waiting.sessionId()).resolve("scan.pdf");
+        Files.write(pdf, minimalPdf());
+        fixture.service.markReady(waiting.sessionId(), new PreparedScan(UUID.randomUUID(), "scan.pdf", Files.size(pdf),
+                "abc", now, waiting.sessionId() + "/scan.pdf"));
+        fixture.service.queueForSubmission(waiting.sessionId());
+        fixture.service.beginDelivery(waiting.sessionId());
+        fixture.service.markAttentionRequired(waiting.sessionId(), "LEXAVAULT_ACCESS_DENIED");
+        assertEquals(new ScanSessionService.AttentionSummary(1, now), fixture.service.attentionSummary());
+        fixture.service.retryAttentionRequired(waiting.sessionId());
+        assertEquals(new ScanSessionService.AttentionSummary(0, null), fixture.service.attentionSummary(), "sent again: not waiting");
+    }
+
     private Fixture fixture() {
         ScanBridgeProperties props = properties();
         ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();

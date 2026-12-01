@@ -52,7 +52,7 @@ This area decides **who is calling** and **what they may do**.
    1. token must have none of the "person" claims (`requireMachine`, `:231-239`; claims list `SecurityProperties.java:21-23,55-61`, task 0054 SEC-7);
    2. entity = the one whose enabled PUSH_API (or SCANNER) ingestion connection with JWT or OAuth2-client-credentials auth names this client (`PlatformIdentityReads.java:54-66,127-165`), must be unique (library `MachineEntityAdmission.requireUnique`);
    3. no roles; audit records carry no display name (`:138`).
-3. All six machine endpoints are `@OpenEndpoint` ("machine caller, admitted by machine admission"), so the capability interceptor lets them through (`OpenEndpoint.java:21-33`).
+3. All seven machine endpoints (task 0154 added the scanner's attention summary) are `@OpenEndpoint` ("machine caller, admitted by machine admission"), so the capability interceptor lets them through (`OpenEndpoint.java:21-34`).
 
 ### Flow D: a refusal is recorded (never twice)
 1. Capability refusal: recorded by the interceptor, request marked (`CapabilityAuthorizationInterceptor.java:70-74`, `AccessDeniedAuditRecorder.markRecorded` `AccessDeniedAuditRecorder.java:41-43`).
@@ -121,7 +121,7 @@ This area decides **who is calling** and **what they may do**.
 - **Machine entity = unique enabled PUSH_API/SCANNER connection with bearer-token auth for this client** — `PlatformIdentityReads.java:54-66,145-165`; unreadable table → null → refused (`:161-164`). Task 0075. IN USE. Test: `TenantBoundaryInterceptorTest.theMachineRoutesAskForAMachine`, `TenantDiscoveryBoundaryTest.externalIntakeUsesMachinePrincipalInsteadOfHumanPrincipal`.
 - **Fixed role → capability map** — `ProductAuthorizationPolicy.java:14-76`. Processor: DASHBOARD_ACCESS, DOCUMENT_INTAKE, CASE_FIELD_SENSITIVE_VIEW, MANUAL_REVIEW, FINDING_DECISION, REDACTION_ADJUST, REVIEW_SUBMIT, EXPORT_RESEND. Supervisor: Processor's + PACKAGE_APPROVE_DELIVERY, PACKAGE_REPROCESS, PACKAGE_REMOVE_FROM_DASHBOARD. Business Admin: REPORT_EXECUTIVE_VIEW, REPORT_OPERATIONAL_VIEW, REPORT_EXPORT, COMPLIANCE_REPORT_SUMMARY, TENANT_POLICY_MANAGE, TENANT_IDENTIFIER_MANAGE. Report Viewer: REPORT_EXECUTIVE_VIEW. IT Admin: TENANT_INTEGRATION_MANAGE, TENANT_AUTH_MANAGE, TECHNICAL_EXCEPTION_VIEW, TECHNICAL_ADMIN_VIEW, TECHNICAL_RETRY, TECHNICAL_HOLD_MANAGE, AUDIT_VIEW, COMPLIANCE_REPORT_FULL. Platform Ops: TECHNICAL_EXCEPTION_VIEW, TECHNICAL_ADMIN_VIEW, AUDIT_VIEW, PLATFORM_DIAGNOSTICS, PLATFORM_OPERATIONS. Unknown names (ADMIN included) get nothing. Tasks 0017, 0028, 0061. IN USE. Test: `ProductAuthorizationPolicyTest` (each role, combinations, ADMIN and aliases give nothing). Matches `docs/product/AUTHORIZATION.md:18-42` (checked row by row).
 - **Role name normalisation at the identity boundary** — `ProductRole.fromIdentityName` (`ProductRole.java:15-29`): USER/REVIEWER→Processor, APPROVER→Supervisor. IN USE (`ProductEntityRoleCatalog.java:17`, LOCAL headers `RequestContextResolver.java:360`). Test: `RequestContextResolverSecurityTest.legacyIdentityAliasesNormalizeImmediatelyToCanonicalRoles`.
-- **Deny by default; every endpoint has a rule** — `CapabilityAuthorizationInterceptor.java:53-64`, `OpenEndpoint.java:9-33` (12 listed open endpoints). Task 0110. IN USE. Tests: `EveryEndpointHasARuleTest` (>100 endpoints; none without a rule; open list = marks), `CapabilityAuthorizationInterceptorTest.anEndpointWithoutARuleIsRefusedEvenForTheWidestRoleAndRecordedOnce`.
+- **Deny by default; every endpoint has a rule** — `CapabilityAuthorizationInterceptor.java:53-64`, `OpenEndpoint.java:9-34` (13 listed open endpoints; task 0154 added the scanner attention summary). Task 0110. IN USE. Tests: `EveryEndpointHasARuleTest` (>100 endpoints; none without a rule; open list = marks), `CapabilityAuthorizationInterceptorTest.anEndpointWithoutARuleIsRefusedEvenForTheWidestRoleAndRecordedOnce`.
 - **Sign-in on every route (task 0145, REGISTER LV-012)** — the OIDC chain permits only `SecurityConfig.PUBLIC_PATHS` (`/actuator/health`, `/actuator/health/**`) and Spring's error dispatch; every other address, inside `/api/v1` or not, needs a valid token (401 otherwise). The browser app is served apart and signs in itself, so the server has no sign-in callback or page to open. IN USE. Tests: `OidcFilterChainTest.everyAddressNeedsSignInButTheHealthAddress`, `EveryEndpointHasARuleTest.everyHandlerIsUnderTheApi` (every handler mapping, not only those under `/api/v1`).
 - **Capability refusals audited with route pattern only** — `CapabilityAuthorizationInterceptor.java:31-34,77-94` (route must match `[A-Za-z0-9/_\-{}.*:]{1,200}` or is `unknown`). Task 0018 A2. IN USE. Test: `CapabilityAuthorizationInterceptorTest.everyRefusalIsRecordedOnceAsDeniedWithCapabilityMethodAndRoutePatternOnly`.
 - **Other 403s audited once (TENANT_BOUNDARY / SERVICE)** — `AccessDeniedAuditRecorder.java`. Task U022 step 0. IN USE. Test: `AccessDeniedAuditRecorderTest`.
@@ -341,13 +341,14 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | OPEN | `GET /api/v1/external-intakes/{packageId}` | ExternalIntakeController.status :73 |
 | OPEN | `GET /api/v1/me` | CurrentUserController.currentUser :31 |
 | OPEN | `GET /api/v1/me/tenants` | OidcTenantDiscoveryController.list :78 |
-| OPEN | `GET /api/v1/scanner-intakes/{packageId}` | ScannerIntakeController.status :72 |
+| OPEN | `GET /api/v1/scanner-intakes/{packageId}` | ScannerIntakeController.status :93 |
 | OPEN | `POST /api/v1/compliance-reports` | ComplianceReportController.create :62 |
 | OPEN | `POST /api/v1/external-intakes` | ExternalIntakeController.create :32 |
 | OPEN | `POST /api/v1/external-intakes/{packageId}/documents/{externalSourceDocumentId}` | ExternalIntakeController.uploadDocument :44 |
 | OPEN | `POST /api/v1/me/entity` | EnteredEntityController.entered :37 |
-| OPEN | `POST /api/v1/scanner-intakes` | ScannerIntakeController.create :40 |
-| OPEN | `POST /api/v1/scanner-intakes/{packageId}/documents/{externalSourceDocumentId}` | ScannerIntakeController.uploadDocument :51 |
+| OPEN | `POST /api/v1/scanner-intakes` | ScannerIntakeController.create :61 |
+| OPEN | `POST /api/v1/scanner-intakes/attention-summary` | ScannerIntakeController.attentionSummary :48 (task 0154) |
+| OPEN | `POST /api/v1/scanner-intakes/{packageId}/documents/{externalSourceDocumentId}` | ScannerIntakeController.uploadDocument :72 |
 | PACKAGE_APPROVE_DELIVERY | `GET /api/v1/packages/{packageId}/derived-deliveries` | DerivedDeliveryController.list :23 |
 | PACKAGE_APPROVE_DELIVERY | `POST /api/v1/approvals/link/decide` | ApprovalLinkController.decide :53 |
 | PACKAGE_APPROVE_DELIVERY | `POST /api/v1/approvals/link/open` | ApprovalLinkController.open :47 |

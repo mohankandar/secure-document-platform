@@ -235,6 +235,19 @@ public final class CaseFieldCheckDecisions {
     }
 
     /** The person confirmed: this case's documents join the other case as its next batch; this case is cancelled. */
+    /** Task 0154: a cancelled case is closed like a rejected one (its files follow the keep settings from the cancel). */
+    private com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases;
+
+    public CaseFieldCheckDecisions withCancelledCases(com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases) {
+        this.cancelledCases = java.util.Objects.requireNonNull(cancelledCases);
+        return this;
+    }
+
+    private void closedByCancel(DocumentPackage pkg, com.securedoc.platform.domain.identity.ActorId actor,
+                                CorrelationId correlationId) {
+        if (cancelledCases != null) cancelledCases.cancelled(pkg.id(), pkg.tenantId(), actor, correlationId);
+    }
+
     private void move(AuthenticatedPrincipal principal, DocumentPackage pkg, PackageId otherId, BusinessRecordId record,
                       List<String> keys, CorrelationId correlationId, String why) {
         TenantId tenant = principal.tenantId();
@@ -259,6 +272,7 @@ public final class CaseFieldCheckDecisions {
         store.decide(tenant, pkg.id(), batch, State.CORRECTED, principal.actorId(), clock.instant());
         pkg.cancel();
         packages.save(pkg);
+        closedByCancel(pkg, principal.actorId(), correlationId);
         for (Document document : pkg.documents()) {
             for (Artifact artifact : artifacts.findByDocumentIdAndTenantId(document.id(), tenant)) {
                 if (artifact.status() == ArtifactStatus.DELETED) continue;

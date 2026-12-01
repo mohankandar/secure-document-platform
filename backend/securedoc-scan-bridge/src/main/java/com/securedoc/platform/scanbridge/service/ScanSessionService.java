@@ -435,6 +435,25 @@ public class ScanSessionService {
         return queued;
     }
 
+    /**
+     * Task 0154: how many scans wait for IT (ATTENTION_REQUIRED) and since when the oldest waits (the time it last
+     * needed a person; null when none). Only these two numbers leave the bridge.
+     */
+    public AttentionSummary attentionSummary() {
+        long count = 0;
+        Instant oldest = null;
+        for (ScanSession session : sessions.values()) {
+            if (session.status() != ScanSessionStatus.ATTENTION_REQUIRED) continue;
+            count++;
+            Instant since = session.lastDeliveryErrorAt() != null ? session.lastDeliveryErrorAt() : session.updatedAt();
+            if (since != null && (oldest == null || since.isBefore(oldest))) oldest = since;
+        }
+        return new AttentionSummary(count, count == 0 ? null : oldest);
+    }
+
+    /** Task 0154: the scans waiting for IT on this bridge. */
+    public record AttentionSummary(long count, Instant oldestSince) { }
+
     public long count(ScanSessionStatus status) {
         return sessions.values().stream().filter(session -> session.status() == status).count();
     }
