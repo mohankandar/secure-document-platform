@@ -162,6 +162,15 @@ public final class TriggerPackageProcessingService {
     }
 
     /** Task 0152: the document's findings that wait for a person (for the CASE_FINISHED line's reasons). */
+    /** Task 0156: why the case-field check holds the case, as codes, for the CASE_FINISHED line. */
+    java.util.List<String> fieldCheckReasons(com.securedoc.platform.domain.identity.PackageId packageId, TenantId tenantId) {
+        try {
+            return caseFieldGate.heldReasons(tenantId, packageId);
+        } catch (RuntimeException unread) {
+            return java.util.List.of();
+        }
+    }
+
     java.util.List<com.securedoc.platform.domain.finding.Finding> findingsForAPerson(DocumentId documentId, TenantId tenantId) {
         return findingRepository.findByDocumentIdAndTenantId(documentId, tenantId).stream()
                 .filter(finding -> finding.status() == FindingStatus.DETECTED).toList();

@@ -123,8 +123,8 @@ public class CaseFieldCheckController {
             // A sensitive field is decided only by someone who may see its value.
             boolean sensitiveHeld = pkg.businessRecordId()
                     .flatMap(r -> checks.view(principal.tenantId(), id, r, false))
-                    .map(v -> v.fields().stream().anyMatch(f -> f.hidden() && !"MATCHES".equals(f.outcome())
-                            && !"NOT_CHECKED".equals(f.outcome())))
+                    .map(v -> v.fields().stream().anyMatch(f -> f.hidden() && com.securedoc.platform.domain.casefield
+                            .check.CaseFieldTextCheck.Outcome.valueOf(f.outcome()).holds()))
                     .orElse(false);
             if (sensitiveHeld) {
                 throw new ValidationException(LvErrorCode.REV_002,
@@ -135,6 +135,31 @@ public class CaseFieldCheckController {
                 Boolean.TRUE.equals(body.confirmMove()), correlationId);
         return ResponseEntity.ok(new DecisionResponse(outcome.kind().name(),
                 outcome.otherCase() == null ? null : outcome.otherCase().toString(), outcome.resumed()));
+    }
+
+    /**
+     * Task 0156 (D20): where a field's value stands on one page of a document's redacted copy, as boxes the page viewer
+     * draws (fractions of the page), while the check waits for a person. A sensitive field's place only for those who
+     * may see sensitive case fields.
+     */
+    @GetMapping("/api/v1/packages/{packageId}/case-field-check/marks")
+    @RequireCapability(UserCapability.MANUAL_REVIEW)
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<com.securedoc.platform.application.port.out.PdfValueBoxesPort.Box>> marks(
+            @PathVariable String packageId, @RequestParam String documentId, @RequestParam int page,
+            @RequestParam String field, HttpServletRequest request) {
+        AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(request);
+        PackageId id = PackageId.of(UUID.fromString(packageId));
+        packageQuery.execute(id, principal);
+        DocumentPackage pkg = packages.findByIdAndTenantId(id, principal.tenantId()).orElseThrow();
+        if (pkg.businessRecordId().isEmpty()) return ResponseEntity.notFound().build();
+        boolean seesSensitive = authorization.has(principal, UserCapability.CASE_FIELD_SENSITIVE_VIEW);
+        boolean hiddenField = checks.view(principal.tenantId(), id, pkg.businessRecordId().get(), seesSensitive)
+                .map(v -> v.fields().stream().anyMatch(f -> f.key().equals(field) && f.hidden()))
+                .orElse(true);
+        if (hiddenField) return ResponseEntity.ok(List.of());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pages.marks(principal.tenantId(), id,
+                pkg.businessRecordId().get(), DocumentId.of(UUID.fromString(documentId)), page, field));
     }
 
     /** One page of a document's redacted copy (never the original), while the check waits for a person. */

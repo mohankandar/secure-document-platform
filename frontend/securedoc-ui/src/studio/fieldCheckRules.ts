@@ -1,9 +1,38 @@
 /**
  * Task 0107: the words of the case-field check in Review (owner-approved screen "Review · case-field mismatch"). Pure
  * functions, so the words are tested without the app.
+ * Task 0156 (owner 30 Nov, D19 and D20): each document's result (Matches, Close, Different, Not printed) with where it
+ * was read (typed text or a scan), how many documents agree with each value, "Use this value" only for a value cleaned
+ * to the field's format that a typed document shows, a reason filled in by either button, a confirmation before a
+ * contract number changes, and "Match 1 of N" only with two matches or more.
  */
 
-export interface FieldCheckPlace { documentId: string; page: number }
+export interface FieldCheckPlace { documentId: string; page: number; fieldKey?: string }
+
+/** Task 0156: one document's result for a field. */
+export interface FieldCheckResult {
+  documentId: string;
+  result: 'MATCHES' | 'CLOSE' | 'DIFFERENT' | 'NOT_PRINTED' | 'NOT_READ' | string;
+  source: 'TYPED' | 'OCR' | string | null;
+  page: number | null;
+  found: string | null;
+}
+
+/** Task 0156: a value the documents show, with how many agree; {@code offered} only for a typed value that fits the field. */
+export interface FieldCheckValue {
+  value: string;
+  cleaned: string | null;
+  entered: boolean;
+  documents: number;
+  typed: number;
+  scanned: number;
+  offered: boolean;
+  firstDocumentId: string | null;
+  firstPage: number | null;
+}
+
+/** Task 0156: a highlight on the page, as fractions of it. */
+export interface FieldCheckBox { left: number; top: number; width: number; height: number }
 
 export interface FieldCheckField {
   key: string;
@@ -15,12 +44,14 @@ export interface FieldCheckField {
   hidden: boolean;
   notPrinted: boolean;
   correctable: boolean;
-  outcome: 'MATCHES' | 'LOOKS_ALIKE' | 'NOT_FOUND' | 'NOT_CHECKED' | string;
+  outcome: 'MATCHES' | 'DIFFERENT' | 'CLOSE_UNCONFIRMED' | 'NOT_PRINTED' | 'NOT_READ' | 'LOOKS_ALIKE' | 'NOT_FOUND' | 'NOT_CHECKED' | string;
   entered: string | null;
   found: string | null;
   documentsWithValue: number;
   documentsRead: number;
   places: FieldCheckPlace[];
+  results?: FieldCheckResult[];
+  values?: FieldCheckValue[];
 }
 
 export interface FieldCheckDocument { documentId: string; fileName: string; pageCount: number }
@@ -59,6 +90,12 @@ export const FIELD_CHECK_WORDS = {
   rowStage: 'Field check',
   panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
   panelAfterFindings: 'Then the case field check:',
+  // Task 0156 (D20).
+  documentsHeading: 'Each document',
+  scanOnlyNotOffered: 'Read only from a scan: not offered as a correction.',
+  notOfferedFormat: "Doesn't fit the field's format: not offered.",
+  confirmChangeConsequence: 'Changing the contract number can move the documents to another case. The change and your reason go to the audit trail.',
+  confirmChangeLabel: 'Change it',
 } as const;
 
 /**
@@ -84,18 +121,100 @@ export function fieldCheckHeading(fields: Pick<FieldCheckField, 'outcome'>[]): s
   return `${open} case field${open === 1 ? " doesn't" : "s don't"} match the documents`;
 }
 
+/** The outcomes that hold a case (task 0156's, and those of checks recorded before it). */
 export function needsPerson(outcome: string): boolean {
-  return outcome === 'LOOKS_ALIKE' || outcome === 'NOT_FOUND';
+  return outcome === 'DIFFERENT' || outcome === 'CLOSE_UNCONFIRMED' || outcome === 'NOT_READ'
+    || outcome === 'LOOKS_ALIKE' || outcome === 'NOT_FOUND';
 }
 
 /** The status pill of one row; tone follows the case colours (stopped red, delivered green). */
 export function outcomeLabel(outcome: string): { text: string; tone: 'stopped' | 'delivered' | 'muted' } {
   switch (outcome) {
+    case 'DIFFERENT': return { text: "Doesn't match", tone: 'stopped' };
+    case 'CLOSE_UNCONFIRMED': return { text: 'Close · check', tone: 'stopped' };
+    case 'NOT_READ': return { text: 'Not read', tone: 'stopped' };
     case 'LOOKS_ALIKE': return { text: "Doesn't match", tone: 'stopped' };
     case 'NOT_FOUND': return { text: 'Not found', tone: 'stopped' };
     case 'MATCHES': return { text: 'Matches', tone: 'delivered' };
+    case 'NOT_PRINTED': return { text: 'Not printed', tone: 'muted' };
     default: return { text: 'Not checked', tone: 'muted' };
   }
+}
+
+/** Task 0156: one document's result in words, with where it was read: "Different · typed text", "Close · scan". */
+export function resultLabel(result: Pick<FieldCheckResult, 'result' | 'source'>): string {
+  const from = result.source === 'TYPED' ? ' · typed text' : result.source === 'OCR' ? ' · scan' : '';
+  switch (result.result) {
+    case 'MATCHES': return `Matches${from}`;
+    case 'CLOSE': return `Close${from}`;
+    case 'DIFFERENT': return `Different${from}`;
+    case 'NOT_READ': return 'Not read';
+    default: return 'Not printed';
+  }
+}
+
+/** Task 0156: how many documents show a value, and how they were read: "2 documents · 1 typed, 1 scan". */
+export function agreementLine(value: Pick<FieldCheckValue, 'documents' | 'typed' | 'scanned'>): string {
+  if (value.documents === 0) return 'No document';
+  const parts = [value.typed > 0 ? `${value.typed} typed` : '', value.scanned > 0 ? `${value.scanned} scan${value.scanned === 1 ? '' : 's'}` : '']
+    .filter(Boolean);
+  return `${value.documents} document${value.documents === 1 ? '' : 's'}${parts.length ? ` · ${parts.join(', ')}` : ''}`;
+}
+
+/** Task 0156 (D20): the values "Use this value" may fill in: cleaned to the field's format, shown by a typed document. */
+export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' | 'correctable'>): FieldCheckValue[] {
+  if (field.hidden || !field.correctable) return [];
+  return (field.values ?? []).filter((v) => !v.entered && v.offered && !!v.cleaned);
+}
+
+/** Task 0156 (D20): why a found value is not offered, or null when it is. */
+export function notOfferedWhy(value: FieldCheckValue): string | null {
+  if (value.entered || value.offered) return null;
+  if (!value.cleaned) return FIELD_CHECK_WORDS.notOfferedFormat;
+  if (value.typed === 0) return FIELD_CHECK_WORDS.scanOnlyNotOffered;
+  return null;
+}
+
+/** Task 0156 (D20): the reason "Use this value" fills in: "Corrected to the number printed in note.pdf, page 2". */
+export function correctedReason(value: Pick<FieldCheckValue, 'firstDocumentId' | 'firstPage'>, documents: FieldCheckDocument[]): string {
+  const doc = documents.find((d) => d.documentId === value.firstDocumentId);
+  if (!doc) return 'Corrected to the number printed in the documents';
+  return `Corrected to the number printed in ${doc.fileName}${value.firstPage ? `, page ${value.firstPage}` : ''}`;
+}
+
+/**
+ * Task 0156 (D20): the reason "Keep as entered" fills in when a document supports what was entered: "Kept as entered:
+ * matches note.pdf (typed); the scanned page was read differently". Empty when no document supports it: the person
+ * writes why (an override of the documents).
+ */
+export function keptReason(fields: FieldCheckField[], documents: FieldCheckDocument[]): string {
+  const parts: string[] = [];
+  for (const field of fields) {
+    if (!needsPerson(field.outcome)) continue;
+    const entered = (field.values ?? []).find((v) => v.entered);
+    if (!entered || entered.documents === 0) return '';
+    const doc = documents.find((d) => d.documentId === entered.firstDocumentId);
+    const how = entered.typed > 0 ? 'typed' : 'scan';
+    const scansDiffer = (field.results ?? []).some((r) => r.source === 'OCR' && (r.result === 'CLOSE' || r.result === 'DIFFERENT'));
+    parts.push(`matches ${doc ? doc.fileName : 'a document'} (${how})${scansDiffer ? '; the scanned page was read differently' : ''}`);
+  }
+  return parts.length ? `Kept as entered: ${parts.join('; ')}` : '';
+}
+
+/** Task 0156 (D20): the question before a contract number changes: "Change contract 610050223890 to 610050223891?". */
+export function contractChangeQuestion(from: string | null, to: string): string {
+  return from ? `Change contract ${from} to ${to}?` : `Change the contract number to ${to}?`;
+}
+
+/** Task 0156 (D20): the Primary field (the contract number) is about to change. */
+export function changesPrimary(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): FieldCheckField['key'] | null {
+  return fields.find((f) => f.primary && changed[f.key] !== undefined)?.key ?? null;
+}
+
+/** Task 0156 (D20): "Match 1 of 3"; the pager is shown only with two matches or more. */
+export function matchCounter(at: number, count: number): string | null {
+  if (count < 2) return null;
+  return `Match ${Math.max(0, at) + 1} of ${count}`;
 }
 
 /** The small line under a field's name: "Required · 12 characters", "Optional", "Required · list". */
@@ -112,11 +231,12 @@ export function fieldHint(field: Pick<FieldCheckField, 'required' | 'primary' | 
 /** The line under what was found: "2 of 4 documents · page 1, page 3" or "Not printed in documents · not checked". */
 export function foundLine(field: FieldCheckField): string {
   if (field.outcome === 'NOT_CHECKED') return field.notPrinted ? 'Not printed in documents · not checked' : 'Not checked';
-  if (field.outcome === 'NOT_FOUND') {
-    return field.documentsRead === 0 ? 'The case has no readable document'
+  if (field.outcome === 'NOT_PRINTED') return 'Not printed in the documents';
+  if (field.outcome === 'NOT_FOUND' || field.outcome === 'NOT_READ') {
+    return field.documentsRead === 0 || field.outcome === 'NOT_READ' ? 'The case has no readable document'
       : `Not in any of the ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}`;
   }
-  if (field.outcome === 'LOOKS_ALIKE') {
+  if (field.outcome === 'LOOKS_ALIKE' || field.outcome === 'DIFFERENT' || field.outcome === 'CLOSE_UNCONFIRMED') {
     const docs = new Set(field.places.map((p) => p.documentId)).size;
     const pages = field.places.map((p) => `page ${p.page}`).join(', ');
     return `${docs} of ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}${pages ? ` · ${pages}` : ''}`;
@@ -142,22 +262,24 @@ export function changedValues(fields: Pick<FieldCheckField, 'key' | 'entered' | 
   return out;
 }
 
-/** Where the page viewer starts: the first look-alike's page, else the first document's first page. */
+const shownOutcome = (outcome: string) => outcome === 'LOOKS_ALIKE' || outcome === 'DIFFERENT' || outcome === 'CLOSE_UNCONFIRMED';
+
+/** Where the page viewer starts: the first difference's page, else the first document's first page. */
 export function firstPlace(check: Pick<FieldCheck, 'fields' | 'documents'>): FieldCheckPlace | null {
   for (const field of check.fields) {
-    if (field.outcome === 'LOOKS_ALIKE' && field.places.length > 0) return field.places[0];
+    if (shownOutcome(field.outcome) && field.places.length > 0) return { ...field.places[0], fieldKey: field.key };
   }
   const doc = check.documents[0];
   return doc ? { documentId: doc.documentId, page: 1 } : null;
 }
 
-/** Every look-alike place in order, for "Next match". */
-export function matchPlaces(fields: Pick<FieldCheckField, 'outcome' | 'places'>[]): FieldCheckPlace[] {
+/** Every place where a value differs, in order, for Previous / Next match ("Match 1 of N"). */
+export function matchPlaces(fields: Pick<FieldCheckField, 'key' | 'outcome' | 'places'>[]): FieldCheckPlace[] {
   const out: FieldCheckPlace[] = [];
   for (const field of fields) {
-    if (field.outcome !== 'LOOKS_ALIKE') continue;
+    if (!shownOutcome(field.outcome)) continue;
     for (const p of field.places) {
-      if (!out.some((o) => o.documentId === p.documentId && o.page === p.page)) out.push(p);
+      if (!out.some((o) => o.documentId === p.documentId && o.page === p.page)) out.push({ ...p, fieldKey: field.key });
     }
   }
   return out;

@@ -1046,7 +1046,16 @@
 .cf-fc-page { flex: 1 1 360px; min-width: 0; background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); padding: 16px; }
 .cf-fc-caption { font-size: 13px; margin: 0 0 10px; }
 .cf-fc-img { display: block; width: 100%; height: auto; border: 1px solid var(--cf-line); border-radius: 4px; background: var(--cf-paper); }
-.cf-fc-pager { display: flex; gap: 8px; margin-top: 10px; }
+.cf-fc-pager { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+/* Task 0156 (D20): the value and the documents behind it, and the Review viewer inside the check. */
+.cf-fc-row[data-outcome='DIFFERENT'] .cf-fc-input, .cf-fc-row[data-outcome='CLOSE_UNCONFIRMED'] .cf-fc-input { border: 1.5px solid var(--cf-danger); }
+.cf-fc-value { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.cf-fc-docs { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cf-fc-docs li { display: flex; flex-direction: column; gap: 0; }
+.cf-fc-docs li[data-result='DIFFERENT'] > :first-child { color: var(--cf-danger); }
+.cf-fc-page.cf-viewer { display: flex; flex-direction: column; }
+.cf-fc-page .cf-viewer-canvas { max-height: 70vh; overflow: auto; }
+.cf-fc-page .cf-fc-img { border: 0; }
 @media (max-width: 900px) {
   .cf-fc-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .cf-fc-head { display: none; }

@@ -1,0 +1,344 @@
+package com.securedoc.platform.domain.casefield.check;
+
+import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Kind;
+import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0156 (owner 30 Nov 2026 13:09-13:14, 16:58; defects D19 and D20): the case-field check, new design. Its purpose is
+ * to catch a document that belongs to a <b>different</b> contract: a case is held only on a clear difference, never on a
+ * reading problem.
+ * <p>Each document gets a result per checked field:
+ * <ul>
+ *   <li><b>Matches</b>: the entered value is anywhere in the document (separators ignored, OCR look-alikes allowed, pieces
+ *       joined). Other numbers on the page don't count against it (a traded contract's old number is ignored).</li>
+ *   <li><b>Close</b> (OCR pages only): the value read in the field's own place is one character off.</li>
+ *   <li><b>Different</b>: the field's own place shows another value: on typed text any difference, on an OCR page two
+ *       characters or more.</li>
+ *   <li><b>Not printed</b>: the document doesn't carry the field. Never a mismatch.</li>
+ * </ul>
+ * The field's own place is the value after its label (the field's display name, matched loosely: "Contract No.",
+ * "Contract #", "CONTRACT NUMBER", "No.6100…"), on the same line or directly under it. Only numbers and ids have an own
+ * place; names, dates and amounts give Matches or Not printed (design chat, Q1).
+ * <p>The case holds when a document is Different, or when a Close needs confirming and nothing confirms it (the
+ * safeguard: contract numbers are issued in sequence, so one digit off may be a neighbouring contract). A Close of the
+ * Primary field, or of the only checked field, is confirmed by a typed document of the case that Matches it, or by
+ * another checked field that Matches exactly on the same document. Plain matching only, never AI, never a correction;
+ * values stay in memory and no {@code toString} carries one.
+ */
+public final class CaseFieldDocumentCheck {
+
+    /** One document's result for one field. */
+    public enum Result { MATCHES, CLOSE, DIFFERENT, NOT_PRINTED, NOT_READ }
+
+    /** Where the deciding text came from: the PDF's own text, or OCR (a scan or image page). */
+    public enum Source { TYPED, OCR }
+
+    /** One case field: its key, label (display name), kind, entered values, and whether it is the Primary field. */
+    public record Field(String key, String label, Kind kind, List<String> values, boolean primary) {
+        public Field {
+            Objects.requireNonNull(key);
+            Objects.requireNonNull(kind);
+            label = label == null ? "" : label;
+            values = values == null ? List.of() : values.stream().filter(v -> v != null && !v.isBlank()).toList();
+        }
+
+        boolean checked() {
+            return kind != Kind.NOT_CHECKED && !values.isEmpty();
+        }
+
+        boolean identifier() {
+            return kind == Kind.DIGITS || kind == Kind.IDENTIFIER;
+        }
+
+        @Override
+        public String toString() {
+            return "Field[" + key + ", " + kind + ", " + values.size() + " value(s)" + (primary ? ", primary" : "") + "]";
+        }
+    }
+
+    /** One page's text and whether OCR read it. */
+    public record Page(String text, boolean ocr) {
+        @Override
+        public String toString() {
+            return "Page[" + (ocr ? "OCR" : "typed") + "]";
+        }
+    }
+
+    /** A document's pages, page 1 first. No pages: its text could not be read. */
+    public record DocumentPages(UUID documentId, List<Page> pages) {
+        public DocumentPages {
+            Objects.requireNonNull(documentId);
+            pages = pages == null ? List.of() : List.copyOf(pages);
+        }
+
+        @Override
+        public String toString() {
+            return "DocumentPages[" + documentId + ", " + pages.size() + " page(s)]";
+        }
+    }
+
+    /**
+     * One document's result for one field. {@code page} is the page that decided (1 first), null for Not printed;
+     * {@code found} is the value as printed in the own place (Close, Different), for the Review screen only: never in
+     * {@link #toString()}.
+     */
+    public record DocumentResult(UUID documentId, String fieldKey, Result result, Source source, Integer page,
+                                 String found) {
+        @Override
+        public String toString() {
+            return "DocumentResult[" + documentId + ", " + fieldKey + ", " + result
+                    + (source == null ? "" : ", " + source) + (page == null ? "" : ", page " + page) + "]";
+        }
+    }
+
+    /** One field's outcome for the case, and each document's result. */
+    public record FieldOutcome(String key, Outcome outcome, List<DocumentResult> documents) {
+        public FieldOutcome {
+            documents = List.copyOf(documents);
+        }
+
+        @Override
+        public String toString() {
+            return "FieldOutcome[" + key + ", " + outcome + ", " + documents.size() + " document(s)]";
+        }
+    }
+
+    public record Checked(List<FieldOutcome> fields) {
+        public Checked {
+            fields = List.copyOf(fields);
+        }
+
+        /** A document is Different, or a Close is not confirmed, or nothing could be read: a person decides. */
+        public boolean held() {
+            return fields.stream().anyMatch(f -> f.outcome().holds());
+        }
+
+        public List<DocumentResult> documents() {
+            return fields.stream().flatMap(f -> f.documents().stream()).toList();
+        }
+    }
+
+    private CaseFieldDocumentCheck() {
+    }
+
+    public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+        Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
+        for (Field field : fields) {
+            if (!field.checked()) continue;
+            List<DocumentResult> results = new ArrayList<>();
+            for (DocumentPages document : documents) results.add(read(field, fields, document));
+            perField.put(field.key(), results);
+        }
+        long checkedFields = fields.stream().filter(Field::checked).count();
+        List<FieldOutcome> outcomes = new ArrayList<>();
+        for (Field field : fields) {
+            if (!field.checked()) {
+                outcomes.add(new FieldOutcome(field.key(), Outcome.NOT_CHECKED, List.of()));
+                continue;
+            }
+            List<DocumentResult> results = perField.get(field.key());
+            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields), results));
+        }
+        return new Checked(outcomes);
+    }
+
+    /** The case's outcome for one field, from its documents' results. */
+    private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
+                                  long checkedFields) {
+        if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
+        boolean needsConfirming = field.primary() || checkedFields == 1;
+        boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
+        for (DocumentResult close : results) {
+            if (close.result() != Result.CLOSE || !needsConfirming || typedMatch) continue;
+            boolean confirmed = perField.entrySet().stream()
+                    .filter(e -> !e.getKey().equals(field.key()))
+                    .flatMap(e -> e.getValue().stream())
+                    .anyMatch(r -> r.documentId().equals(close.documentId()) && r.result() == Result.MATCHES);
+            if (!confirmed) return Outcome.CLOSE_UNCONFIRMED;
+        }
+        if (results.stream().anyMatch(r -> r.result() == Result.MATCHES || r.result() == Result.CLOSE)) {
+            return Outcome.MATCHES;
+        }
+        // Nothing found: not printed, unless no document could be read at all (then nothing was compared).
+        if (results.stream().allMatch(r -> r.result() == Result.NOT_READ)) return Outcome.NOT_READ;
+        return Outcome.NOT_PRINTED;
+    }
+
+    /** One document's result for one field. */
+    static DocumentResult read(Field field, List<Field> all, DocumentPages document) {
+        UUID id = document.documentId();
+        if (document.pages().stream().allMatch(p -> p.text() == null || p.text().isBlank())) {
+            return new DocumentResult(id, field.key(), Result.NOT_READ, null, null, null);
+        }
+        if (!field.identifier()) {
+            for (int p = 0; p < document.pages().size(); p++) {
+                Page page = document.pages().get(p);
+                for (String value : field.values()) {
+                    if (Boolean.TRUE.equals(CaseFieldTextCheck.appears(field.kind(), value, page.text()))) {
+                        return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+                    }
+                }
+            }
+            return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+        }
+
+        Set<String> targets = new LinkedHashSet<>();
+        for (String v : field.values()) {
+            String t = LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v);
+            if (!t.isEmpty()) targets.add(t);
+        }
+        if (targets.isEmpty()) return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+        // Matches: the value anywhere in the document.
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            if (page.text() != null && LooseValues.places(page.text(), targets, 0).stream().anyMatch(x -> x.different() == 0)) {
+                return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+            }
+        }
+        // The field's own place: what stands after its label.
+        Set<String> others = otherValues(field, all);
+        DocumentResult close = null;
+        DocumentResult same = null;
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            for (String read : OwnPlace.values(field, page.text())) {
+                String normalized = LooseValues.normalized(read);
+                if (others.contains(LooseValues.folded(normalized))) continue; // another field's value
+                int distance = Integer.MAX_VALUE;
+                for (String t : targets) distance = Math.min(distance, LooseValues.distance(normalized, t));
+                if (distance == 0) {
+                    if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+                } else if (distance == 1 && page.ocr()) {
+                    if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, Source.OCR, p + 1, read);
+                } else {
+                    return new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+                }
+            }
+        }
+        if (same != null) return same;
+        if (close != null) return close;
+        return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+    }
+
+    private static Source source(Page page) {
+        return page.ocr() ? Source.OCR : Source.TYPED;
+    }
+
+    /** Other fields' values (folded): a value of another field read after a label is never this field's. */
+    private static Set<String> otherValues(Field field, List<Field> all) {
+        Set<String> out = new HashSet<>();
+        for (Field other : all) {
+            if (other == field) continue;
+            for (String v : other.values()) {
+                String n = LooseValues.normalized(v);
+                if (n.length() >= 4) out.add(LooseValues.folded(n));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The values printed in a field's own place on a page: after a label made of the field's display name (case and
+     * punctuation ignored; "Number", "No.", "No", "#", "Nbr", "Num" and "ID" are one word), on the same line or, when
+     * nothing follows it there, at the start of the next line. A value read there must look like the field's values
+     * (a number for a number, close to its length): a sentence that names the label is not a place.
+     */
+    static final class OwnPlace {
+        private static final Set<String> NUMBER_WORDS = Set.of("number", "no", "nbr", "num", "id", "#");
+        private static final String NUMBER = "(?:number|nbr|num|no\\.?|id|#)";
+        private static final Pattern LABEL_WORD = Pattern.compile("[\\p{L}\\d]+|#");
+        private static final Pattern DIGIT_PIECE = Pattern.compile("[0-9OoDQIl|SBZG]*[0-9][0-9OoDQIl|SBZG]*");
+        private static final Pattern ID_PIECE = Pattern.compile("[\\p{L}\\d]+");
+        private static final int LENGTH_SLACK = 3;
+
+        private OwnPlace() {
+        }
+
+        static Pattern label(String displayName) {
+            List<String> parts = new ArrayList<>();
+            Matcher m = LABEL_WORD.matcher(displayName == null ? "" : displayName);
+            while (m.find()) {
+                String w = m.group();
+                parts.add(NUMBER_WORDS.contains(w.toLowerCase(java.util.Locale.ROOT)) ? NUMBER : Pattern.quote(w));
+            }
+            if (parts.isEmpty()) return null;
+            // "No" never starts a longer word ("Notes"); a value may follow it at once ("No.6100").
+            return Pattern.compile("(?<![\\p{L}\\d])" + String.join("[\\s.:_\\-]*", parts) + "(?!\\p{L})",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        }
+
+        static List<String> values(Field field, String text) {
+            List<String> out = new ArrayList<>();
+            if (text == null || text.isBlank()) return out;
+            Pattern label = label(field.label());
+            if (label == null) return out;
+            int expected = field.values().stream()
+                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
+                    .max().orElse(0);
+            Matcher m = label.matcher(text);
+            while (m.find()) {
+                int lineEnd = text.indexOf('\n', m.end());
+                String rest = text.substring(m.end(), lineEnd < 0 ? text.length() : lineEnd);
+                String read = run(field.kind(), rest);
+                if (read.isEmpty() && rest.isBlank() && lineEnd >= 0) {
+                    // Directly under the label: the next line that has something on it.
+                    int start = lineEnd + 1;
+                    while (start < text.length()) {
+                        int end = text.indexOf('\n', start);
+                        String line = text.substring(start, end < 0 ? text.length() : end);
+                        if (!line.isBlank()) {
+                            read = run(field.kind(), line);
+                            break;
+                        }
+                        if (end < 0) break;
+                        start = end + 1;
+                    }
+                }
+                if (!read.isEmpty() && Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK) {
+                    out.add(read);
+                }
+            }
+            return out;
+        }
+
+        /**
+         * The value at the start of a line's rest (after ":", "#", "-" and spaces): pieces joined by single spaces, dashes,
+         * dots or slashes. A number's pieces hold a digit (OCR look-alikes allowed); an id's next piece after a space holds
+         * a digit, so a following word is not taken in.
+         */
+        static String run(Kind kind, String rest) {
+            int i = 0;
+            while (i < rest.length() && (Character.isWhitespace(rest.charAt(i)) || ":#=-–.".indexOf(rest.charAt(i)) >= 0)) i++;
+            Pattern piece = kind == Kind.DIGITS ? DIGIT_PIECE : ID_PIECE;
+            StringBuilder read = new StringBuilder();
+            int at = i;
+            while (at < rest.length()) {
+                int end = at;
+                while (end < rest.length() && (Character.isLetterOrDigit(rest.charAt(end)) || rest.charAt(end) == '|')) end++;
+                String p = rest.substring(at, end);
+                if (p.isEmpty() || !piece.matcher(p).matches()) break;
+                boolean afterSpace = read.length() > 0 && rest.charAt(at - 1) == ' ';
+                if (afterSpace && kind != Kind.DIGITS && !p.matches(".*\\d.*")) break;
+                read.append(rest, read.length() == 0 ? at : at - 1, end);
+                if (end >= rest.length()) break;
+                char joiner = rest.charAt(end);
+                if (" -./".indexOf(joiner) < 0) break;
+                if (end + 1 < rest.length() && (rest.charAt(end + 1) == ' ' || " -./".indexOf(rest.charAt(end + 1)) >= 0)) break;
+                at = end + 1;
+            }
+            return read.toString().trim();
+        }
+    }
+}

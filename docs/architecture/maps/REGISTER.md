@@ -261,8 +261,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-234](#lv-234) | IT changes the AI link and model names only in an install file and a restart; there is no screen for it in the app | low | IDEA | 09 platform-setup / 13b | task 0139 (owner Q15, Q18) | `backend/securedoc-api/src/main/resources/application.yml:13-16` |
 | [LV-235](#lv-235) | Second check with vision on but no vision model set up stops the document instead of sending the page to a person | medium | FIXED (0139) | 01 detection (redaction) | 0139 map update (01 redaction S13) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:294-301` |
 | [LV-236](#lv-236) | A licence's expiry date ("EXP 03/17/2031") was taken for a date of birth (34%) (D13) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D13), task 0147 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:651` |
-| [LV-237](#lv-237) | The case's member number, split by OCR ("148936221 30"), was taken for a bank account (61%) (D14) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71` |
-| [LV-238](#lv-238) | The case's contract number in an ID copy's title was taken for a bank account (70%) (D15) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71` |
+| [LV-237](#lv-237) | The case's member number, split by OCR ("148936221 30"), was taken for a bank account (61%) (D14) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147 | `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99` |
+| [LV-238](#lv-238) | The case's contract number in an ID copy's title was taken for a bank account (70%) (D15) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147 | `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99` |
 | [LV-239](#lv-239) | Bank account and routing numbers were found on pages with no bank context (ID copies) (D16) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D16), task 0147, round 5 bank items on ID copies | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:15-37` |
 | [LV-240](#lv-240) | The phone on the autopay form was partly boxed as a bank account ("Account Owner" above it counted as an account label) (D18) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D18), task 0147 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59` |
 | [LV-241](#lv-241) | Review opened for one case showed other cases' waiting case field checks (D17) | low | FIXED (0148) | 13a frontend-cases / 05 review | owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148 | `frontend/securedoc-ui/src/studio/reviewRules.ts:158-166` |
@@ -880,7 +880,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:30-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:72-95`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:251-253`.
 - Owner point 6, D10 member number. The bank-account prompt does not exclude member/contract/reference numbers either.
 - **Fixed in 0130 (text paths):** an account, routing, licence, passport or SSN finding equal to a non-sensitive case field value (letters and digits, 4 or more) is dropped after the rules and AI merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:649-708`); values from `CaseFieldService.get` (a sensitive value is never opened), wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:995-1007`. Vision path: task 0131. Test `DetectionScoring0130Test`.
-- **0147:** the v4 test (30 Nov) showed exact-span matching was not enough on OCR text (member number read "148936221 30", contract number "61 0098955906"): now matched loosely (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71`) on every path, vision and final check included. New entries LV-237 (D14) and LV-238 (D15).
+- **0147:** the v4 test (30 Nov) showed exact-span matching was not enough on OCR text (member number read "148936221 30", contract number "61 0098955906"): now matched loosely (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`) on every path, vision and final check included. New entries LV-237 (D14) and LV-238 (D15).
 
 ### LV-065
 
@@ -2427,7 +2427,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147; `610098955906-id-copy.pdf` p.1, "Member Number 14893622130". Same problem as LV-064 (task 0130), which matched exact spans only: see the 0147 note there.
 - Cause: the rule reader's unlabelled account number by shape (task 0103, 0.70) on OCR text; the detection service's case-value check (task 0130) dropped a finding only when its exact span equalled a case value, and OCR had split the value. The vision path and the final check did not use the case's values at all.
-- Evidence (the fix): `CaseValuePlaces` finds the case's own values in the page text loosely: letters and digits only, spaces, line breaks and - . / between pieces ignored, one OCR look-alike (O/D/Q for 0, I/L/| for 1, S 5, B 8, Z 2, G 6) or one other character off from 6 characters, never inside a longer number (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:19-24`, `:30-71`, `:73-91`). Used for the ID-like kinds (account, routing, licence, passport, SSN) on every path: rules and AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-145`), final check text search (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:317-321`, values wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1077-1090`) and its vision reading (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:327-328`). A Sensitive field's value is still never opened. And since LV-239 an ID copy (no bank words) gets no account at all.
+- Evidence (the fix): `CaseValuePlaces` finds the case's own values in the page text loosely: letters and digits only, spaces, line breaks and - . / between pieces ignored, one OCR look-alike (O/D/Q for 0, I/L/| for 1, S 5, B 8, Z 2, G 6) or one other character off from 6 characters, never inside a longer number (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:19-24`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:80-99`). Used for the ID-like kinds (account, routing, licence, passport, SSN) on every path: rules and AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-145`), final check text search (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:317-321`, values wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1077-1090`) and its vision reading (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:327-328`). A Sensitive field's value is still never opened. And since LV-239 an ID copy (no bank words) gets no account at all.
 - Tests: `CaseValuePlacesTest.theMemberNumberSplitAndOneDigitOffIsStillTheCasesOwn` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:32`), `.otherNumbersAreNot` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:41`), `Task0147FalseAlarmsDetectionTest.aCasesOwnValueIsNeverAnAccountEvenOnABankPage` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:149`), `ScannedPages0131Test.bankContextAndTheCasesOwnValuesOnTheVisionPath` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/ScannedPages0131Test.java:139`), `Task0147FalseAlarmsRulesTest.noBankContextNoBankNumbers` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:50`).
 
 ### LV-238
@@ -2437,7 +2437,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147; same page, "attached to Contract No. 610098955906". Same problem as LV-064 and LV-237.
 - Cause: the rule reader's unlabelled account by shape (0.70, task 0103). The contract number is a case field, but on the OCR page it was read "61 0098955906" (three of four Tesseract modes in the test files), so 0130's exact-span match failed, and with the value split the business label "Contract No." no longer stood right before the digits the reader took.
-- Evidence (the fix): as LV-237 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), plus no bank words on the page (LV-239).
+- Evidence (the fix): as LV-237 (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), plus no bank words on the page (LV-239).
 - Tests: `CaseValuePlacesTest.theContractNumberSplitByOcrIsStillTheCasesOwn` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:24`), `Task0147FalseAlarmsRulesTest.noBankContextNoBankNumbers` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:50`), `Task0147FalseAlarmsDetectionTest.aCasesOwnValueIsNeverAnAccountEvenOnABankPage` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:149`).
 
 ### LV-239
@@ -2555,6 +2555,52 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Evidence (the fix): a rolling file by default in `.run\logs` (daily, 50 MB, 7 days, 1 GB) and INFO by default (`Start-LexaVault-Local.ps1:8-12`, `:86-102`; `backend/securedoc-api/src/main/resources/logback-json-rolling.xml:126-128`, new `logback-local-rolling.xml`); installs: `docs/install/INSTALL.md`, "The log file". New lines: `STARTUP_SETTINGS`, `PIPELINE_STATUS` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/observability/OperationsLogLines.java:57`, `:83`), `CASE_FINISHED` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940`), `AI_REQUEST` and `AI_REQUEST_SLOW` (`AiRequestLog`). Quieter scan and scan-bridge wait lines.
 - Tests: `OperationsLogLinesTest` (4), `AiRequestLogTest` (5), `CaseFinishedLineTest` (4), `WatchedFolderQuietScanTest` (4), `OperationalContinuityPostgresTest.aCaseLeavingProcessingWritesOneCaseFinishedLine`, `AiOnlySsnSavedPostgresTest` (no value in any DEBUG line of a real detection run).
 - Limits: the per-stage times are per server (the job rows keep no start time); a case stopped by lost claims outside a job's run writes no `CASE_FINISHED`.
+
+### LV-250
+
+**The case-field check held cases on reading problems and let a document of another contract through (D19)**
+
+- Severity: high. Status: FIXED (0156). Area: 08 casefields-admin / 12 database / 03 pipeline.
+- Sources: owner 30 Nov 2026 13:00-13:14 (D19 and its second example; "Case field check: new design", `queue\DEFECTS-2026-11-30.md`), 16:58 (one identifier, passing on Close), the v6 test of 1 Dec (v6-02 CLEAR, v6-15 HELD, v6-25 and v6-28 HELD). Task 0156.
+- Cause: task 0107's check was per case, so:
+  - one document with the value was enough, and a document of another contract passed (v6-02);
+  - a look-alike anywhere held the case, so a typed note that matches did not outweigh a scan read one digit off (D19, v6-15);
+  - a value no document printed held the case (v6-25, v6-28).
+- Evidence (the fix): a result per document and field: Matches, Close (OCR only, one character off in the field's own place), Different (the own place shows another value: typed any difference, OCR two or more) or Not printed.
+  - The domain rule is in `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/CaseFieldDocumentCheck.java:136-245`, with the own place at `:258-343` and the safeguard for Close at `:158-177`.
+  - Typed or OCR comes from the page routes (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:295-312`).
+  - Each document's result is stored in `case_field_check_documents` (migration 102).
+  - 0147's loose matcher is shared from the domain (`LooseValues`).
+  - `CASE_FINISHED` gives `FIELD_CHECK:DIFFERENT` and `FIELD_CHECK:CLOSE_UNCONFIRMED`.
+- Tests:
+  - `CaseFieldDocumentCheckTest` (28);
+  - `CaseFieldCheckServiceTest` (20: D19, v6-02, not printed, not read; 3 old tests changed for the owner's new rule);
+  - `CaseFieldCheckDocumentsPostgresTest` (4);
+  - v7 field-check cases (`test-tools/v7-field-check/v7gen.mjs`, owner-run `--set v7`: 14 cases, 8 pass and 6 hold).
+- Choices for the design chat (QUEUE-A, 0156 plan check, Q1 and Q2):
+  - names, dates and amounts give Matches or Not printed only;
+  - the safeguard is for the Primary field, or the only checked one.
+
+### LV-251
+
+**The field-check screen offered a scan's misread as the correction and was hard to read (D20)**
+
+- Severity: medium. Status: FIXED (0156). Area: 13a frontend-cases / 08 casefields-admin / 05 review.
+- Sources: owner 30 Nov 2026 13:04-13:07 (D20 and "D20, more"; "Use this value" put the misread 610050223800 into the field). Task 0156.
+- Cause: what the old screen did:
+  - "Use this value" filled in the first look-alike as printed, spaces and wrong digit included, whatever its source;
+  - no document results were shown;
+  - the page was a small fixed image;
+  - Previous and Next were always shown;
+  - the reason was always typed by hand;
+  - a contract number changed without a question.
+- Evidence (the fix): the view gives each document's result and source, and each value with how many documents agree; a found value is cleaned to the field's format and offered only when it passes the field's rules and a typed document shows it (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:224-270`). The screen (`frontend/securedoc-ui/src/studio/FieldCheck.tsx`, words `frontend/securedoc-ui/src/studio/fieldCheckRules.ts`):
+  - both buttons fill in the reason;
+  - "Change contract X to Y?" before the contract number changes;
+  - the Review viewer's zoom (`frontend/securedoc-ui/src/studio/pageViewer.tsx`, shared, not copied);
+  - the value highlighted (new `GET .../case-field-check/marks`, PDFBox text positions on the redacted copy);
+  - "Match 1 of N" only with 2 or more matches.
+- Tests: `fieldCheckRules.test.ts` (18), `CaseFieldCheckServiceTest` (offered and not offered values, cleaning), `PdfBoxValueBoxesAdapterTest` (3).
 
 ## Source items with no entry of their own
 

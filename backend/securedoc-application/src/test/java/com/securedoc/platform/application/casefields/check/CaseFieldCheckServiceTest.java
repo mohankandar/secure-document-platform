@@ -26,7 +26,13 @@ import com.securedoc.platform.domain.artifact.ArtifactStatus;
 import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.audit.AuditRecord;
+import com.securedoc.platform.application.port.out.PageRouteRepository;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentResult;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Result;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Source;
+import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Kind;
 import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome;
+import com.securedoc.platform.domain.vision.PageRoute;
 import com.securedoc.platform.domain.document.Document;
 import com.securedoc.platform.domain.document.DocumentPackage;
 import com.securedoc.platform.domain.document.DocumentType;
@@ -84,6 +90,9 @@ class CaseFieldCheckServiceTest {
     private final Map<PackageId, DocumentPackage> packages = new HashMap<>();
     private final Map<DocumentId, String> texts = new HashMap<>();
     private final Map<String, Store.Row> checks = new LinkedHashMap<>();
+    private final Map<String, List<DocumentResult>> documentRows = new LinkedHashMap<>();
+    /** Task 0156: the pages read from their own text (typed); every other page counts as OCR. */
+    private final Set<String> typedPages = new LinkedHashSet<>();
     private final List<AuditRecord> audit = new ArrayList<>();
     private final List<PackageId> dispatched = new ArrayList<>();
     private Optional<PackageId> openCase = Optional.empty();
@@ -121,7 +130,7 @@ class CaseFieldCheckServiceTest {
         assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
         Store.Row row = checks.get(key(pkg, 0));
         assertEquals(State.HELD, row.state);
-        assertEquals(Outcome.LOOKS_ALIKE, row.outcomes.get("contract_number"));
+        assertEquals(Outcome.DIFFERENT, row.outcomes.get("contract_number"), "task 0156: another value in the own place");
         assertEquals(Outcome.MATCHES, row.outcomes.get("member_number"));
         assertEquals(AuditAction.CASE_FIELD_CHECK_HELD, audit.getLast().action());
         assertFalse(audit.getLast().detail().contains("779001127"), "the audit line names no value");
@@ -131,10 +140,20 @@ class CaseFieldCheckServiceTest {
     }
 
     @Test
-    void aValueFoundInNoDocumentHoldsTheCase() {
+    void aValueNoDocumentPrintsIsNotAMismatch() {
+        // Task 0156 (owner 30 Nov): "Not printed: the document doesn't carry the identifier. Never a mismatch." Before
+        // 0156 this case was held (NOT_FOUND); v6-25 and v6-28 were held that way.
         DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "A letter without numbers");
-        assertFalse(service().mayGoOn(pkg, CorrelationId.generate()));
-        assertEquals(Outcome.NOT_FOUND, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.NOT_PRINTED, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+        assertEquals(State.CLEAR, checks.get(key(pkg, 0)).state);
+    }
+
+    @Test
+    void aCaseWhoseDocumentsCanNotBeReadIsHeld() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "");
+        assertFalse(service().mayGoOn(pkg, CorrelationId.generate()), "nothing was compared: a person looks (fail closed)");
+        assertEquals(Outcome.NOT_READ, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
     }
 
     @Test
@@ -161,11 +180,12 @@ class CaseFieldCheckServiceTest {
 
     @Test
     void aNewBatchIsCheckedAgain() {
-        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "Contract 779001127009 / 79001127009");
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract number: 779001127009 / Member number: 79001127009");
         CaseFieldCheckService service = service();
         assertTrue(service.mayGoOn(pkg, CorrelationId.generate()));
         batch = 2;
-        texts.replaceAll((id, t) -> "Contract 779001127090 / 79001127009");
+        texts.replaceAll((id, t) -> "Contract number: 779001127090 / Member number: 79001127009");
         assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
         assertEquals(State.CLEAR, checks.get(key(pkg, 0)).state);
         assertEquals(State.HELD, checks.get(key(pkg, 2)).state);
@@ -182,7 +202,7 @@ class CaseFieldCheckServiceTest {
         var view = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow();
         assertEquals("HELD", view.state());
         var contract = view.fields().stream().filter(f -> f.key().equals("contract_number")).findFirst().orElseThrow();
-        assertEquals("LOOKS_ALIKE", contract.outcome());
+        assertEquals("DIFFERENT", contract.outcome());
         assertEquals("779001127009", contract.entered());
         assertEquals("779001127090", contract.found());
         assertEquals(2, contract.places().getFirst().page());
@@ -268,6 +288,95 @@ class CaseFieldCheckServiceTest {
                 CaseFieldCheckDecisions.Choice.KEEP, Map.of(), "why", false, CorrelationId.generate()));
     }
 
+    // ---- task 0156 ---------------------------------------------------------------------------------------------------
+
+    @Test
+    void d19aTypedNoteThatMatchesLetsAScanOneDigitOffPassAndEachDocumentsResultIsStored() {
+        // The owner's D19 example: entered 610050223890 = the typed promissory note; the scanned purchase agreement OCR
+        // read 610050223800. Before 0156 this held the case (LOOKS_ALIKE).
+        DocumentPackage pkg = caseWith(record("610050223890", "14893822130", null),
+                "PROMISSORY NOTE\nContract Number: 610050223890\nMember Number: 14893822130",
+                "PURCHASE AGREEMENT\nContract No. 610050223800");
+        typed(pkg, 1, 1);
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.MATCHES, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+        List<DocumentResult> stored = documentRows.get(key(pkg, 0));
+        DocumentResult note = stored.stream().filter(r -> r.fieldKey().equals("contract_number")
+                && r.documentId().equals(pkg.documents().get(0).id().value())).findFirst().orElseThrow();
+        DocumentResult scan = stored.stream().filter(r -> r.fieldKey().equals("contract_number")
+                && r.documentId().equals(pkg.documents().get(1).id().value())).findFirst().orElseThrow();
+        assertEquals(Result.MATCHES, note.result());
+        assertEquals(Source.TYPED, note.source());
+        assertEquals(Result.CLOSE, scan.result());
+        assertEquals(Source.OCR, scan.source());
+        assertFalse(audit.getLast().detail().contains("6100502238"), "the audit line names no value");
+    }
+
+    @Test
+    void aDocumentOfAnotherContractHoldsTheCaseEvenWhenTheOthersMatch() {
+        // v6-02: one document belongs to another contract. Before 0156 one matching document was enough (CLEAR).
+        DocumentPackage pkg = caseWith(record("610050223890", "14893822130", null),
+                "Contract Number: 610050223890\nMember Number: 14893822130",
+                "Contract Number: 610077441200\nMember Number: 14893822130");
+        typed(pkg, 1, 1);
+        typed(pkg, 2, 1);
+        assertFalse(service().mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.DIFFERENT, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+        assertEquals(List.of("DIFFERENT"), service().heldReasons(tenant, pkg.id()));
+    }
+
+    @Test
+    void theScreenListsEachDocumentAndOffersOnlyATypedValueCleanedToTheFieldsFormat() {
+        DocumentPackage pkg = caseWith(record("610050223890", "14893822130", null),
+                "Contract Number: 6100-5022-3891\nMember Number: 14893822130",
+                "Contract Number: 610050223890",
+                "Member Number: 148936221 30\nContract Number: 6100 5022 3777");
+        typed(pkg, 1, 1);
+        typed(pkg, 2, 1);
+        CaseFieldCheckService service = service();
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        var view = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow();
+        var contract = view.fields().stream().filter(f -> f.key().equals("contract_number")).findFirst().orElseThrow();
+        assertEquals(List.of("DIFFERENT", "MATCHES", "DIFFERENT"),
+                contract.results().stream().map(CaseFieldCheckService.DocumentResultView::result).toList());
+        assertEquals("TYPED", contract.results().get(0).source());
+        assertEquals("OCR", contract.results().get(2).source());
+        var entered = contract.values().get(0);
+        assertTrue(entered.entered());
+        assertEquals(1, entered.documents());
+        assertEquals(1, entered.typed());
+        var typedValue = contract.values().stream().filter(v -> "610050223891".equals(v.cleaned())).findFirst().orElseThrow();
+        assertTrue(typedValue.offered(), "a typed document's value, cleaned to digits, is offered");
+        assertEquals("6100-5022-3891", typedValue.value());
+        assertEquals(pkg.documents().get(0).id().value().toString(), typedValue.firstDocumentId());
+        assertEquals(1, typedValue.firstPage());
+        var scannedValue = contract.values().stream().filter(v -> "610050223777".equals(v.cleaned())).findFirst().orElseThrow();
+        assertFalse(scannedValue.offered(), "a value read only from a scan is never offered");
+        assertEquals(1, scannedValue.scanned());
+        var member = view.fields().stream().filter(f -> f.key().equals("member_number")).findFirst().orElseThrow();
+        assertEquals("MATCHES", member.outcome(), "the member number on the scan is Close, and Close on it passes");
+    }
+
+    @Test
+    void cleaningANumberDropsSeparatorsOnlyAndAnIdKeepsItsLetters() {
+        assertEquals("610050223890", CaseFieldCheckService.cleaned(Kind.DIGITS, " 6100-5022-3890 "));
+        assertEquals("14893622130", CaseFieldCheckService.cleaned(Kind.DIGITS, "148936221 30"));
+        assertEquals("61005O223800", CaseFieldCheckService.cleaned(Kind.DIGITS, "6100 5O22 3800"),
+                "a letter in a number stays, so the field's rules refuse it");
+        assertEquals("AB12345X", CaseFieldCheckService.cleaned(Kind.IDENTIFIER, "AB-12345/X"));
+    }
+
+    @Test
+    void aCleanedValueThatFailsTheFieldsRulesIsNotOffered() {
+        FieldSpec eightDigits = FieldSpec.builder("loan_number", "Loan number", FieldType.NUMBER).maxLength(8).build();
+        List<DocumentResult> results = List.of(new DocumentResult(UUID.randomUUID(), "loan_number", Result.DIFFERENT,
+                Source.TYPED, 1, "12345-6789"));
+        var values = CaseFieldCheckService.values(eightDigits, Kind.DIGITS, List.of("12345678"), results, true);
+        assertEquals(2, values.size());
+        assertNull(values.get(1).cleaned(), "123456789 has 9 digits: it fails the field's rules");
+        assertFalse(values.get(1).offered());
+    }
+
     // ---- set-up ------------------------------------------------------------------------------------------------------
 
     private DocumentPackage heldCase() {
@@ -318,7 +427,29 @@ class CaseFieldCheckServiceTest {
 
     private CaseFieldCheckService service() {
         return new CaseFieldCheckService(fields, settings, documents(), new CaseDocumentTexts(artifacts(), storage()),
-                batches(), new Store(), new AuditService(audit::add), Clock.systemUTC());
+                batches(), new Store(), new AuditService(audit::add), Clock.systemUTC()).withPageRoutes(routes());
+    }
+
+    /** Task 0156: a typed page has a route without OCR; an OCR page has its confidence. */
+    private PageRouteRepository routes() {
+        return new PageRouteRepository() {
+            @Override public void save(TenantId t, DocumentId d, List<PageRoute> r) { }
+            @Override public List<PageRoute> findByDocument(TenantId t, DocumentId d) {
+                String text = texts.get(d);
+                int pages = text == null ? 0
+                        : text.split(java.util.regex.Pattern.quote(TextExtractionService.PAGE_SEPARATOR), -1).length;
+                List<PageRoute> out = new ArrayList<>();
+                for (int p = 1; p <= pages; p++) {
+                    out.add(new PageRoute(p, PageRoute.Path.FAST, Set.of(),
+                            typedPages.contains(d + "/" + p) ? null : 0.9, List.of()));
+                }
+                return out;
+            }
+        };
+    }
+
+    private void typed(DocumentPackage pkg, int document, int page) {
+        typedPages.add(pkg.documents().get(document - 1).id() + "/" + page);
     }
 
     private CaseFieldCheckDecisions decisions() {
@@ -458,6 +589,14 @@ class CaseFieldCheckServiceTest {
             Set<PackageId> out = new LinkedHashSet<>();
             packages.keySet().forEach(p -> latest(t, p).filter(s -> s.state() == State.HELD).ifPresent(s -> out.add(p)));
             return out;
+        }
+
+        @Override public void recordDocuments(TenantId t, PackageId p, int b, List<DocumentResult> results) {
+            documentRows.putIfAbsent(p + "/" + b, List.copyOf(results));
+        }
+
+        @Override public List<DocumentResult> documents(TenantId t, PackageId p, int b) {
+            return documentRows.getOrDefault(p + "/" + b, List.of());
         }
     }
 }

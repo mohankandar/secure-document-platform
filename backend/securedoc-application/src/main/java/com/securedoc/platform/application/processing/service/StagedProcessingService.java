@@ -948,7 +948,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 List<com.securedoc.platform.domain.finding.Finding> waiting = new ArrayList<>();
                 for (Document document : documents) waiting.addAll(inline.findingsForAPerson(document.id(), tenantId));
                 boolean everyDocumentDone = documents.stream().allMatch(d -> d.status() == DocumentStatus.PROCESSED);
-                reasons = CaseFinishedLine.reviewReasons(waiting, everyDocumentDone);
+                reasons = CaseFinishedLine.reviewReasons(waiting, everyDocumentDone,
+                        inline.fieldCheckReasons(packageId, tenantId));
             }
             String lvCode = null;
             String reference = null;

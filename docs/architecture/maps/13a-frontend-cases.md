@@ -81,7 +81,15 @@ The screen only hides buttons the server would refuse; the server checks every r
 6. 409 `REVIEW_ALREADY_DECIDED` → removed from the queue, fixed message, move to next (`Review.tsx:148-151,107-114`, `reviewRules.ts:119-123`).
 7. `processingResumed` in an answer → toast "fully reviewed and back in processing" (`Review.tsx:116-119,144`).
 8. Case field check: shown when the queue is empty (or the filtered case has no findings) and a case is held (`Review.tsx:247-248,288-292`); `FieldCheckArea` → `GET /packages/<id>/case-field-check` (`data.ts:372-377`) → `FieldCheck` (F6b). With findings showing, the whole queue has a notice linking the held cases (`Review.tsx:294-298`). Task 0148 (D17): opened for one case (`?case=`) only that case's own check counts (`heldChecksInView` `reviewRules.ts:164-166`, used `Review.tsx:245-246`): a short line "This case also has a case field check, after its findings." (`Review.tsx:293`, `heldCheckNotice` `reviewRules.ts:158-161`) or nothing, never another case; the heading counts 1 and the panel lists no "Also waiting". Test: `e2e-a11y/screens0148.spec.ts`, `reviewRules.test.ts`.
-**F6b. FieldCheck** (`FieldCheck.tsx:20-127`): table of case fields (entered vs found, outcome pill); Save sends only changed, correctable, non-hidden values (`fieldCheckRules.ts:133-143`); a reason is required for Save and Keep (`FieldCheck.tsx:35-36`); `POST /packages/<id>/case-field-check/decision` (`client.ts:449`). Answer `MOVE_NEEDED` opens the "belongs to another open case" dialog and re-sends with `confirmMove: true` (`FieldCheck.tsx:43-46,121-122,129-140`). The redacted page beside it: `GET /packages/<id>/case-field-check/page?documentId=&page=` (`FieldCheck.tsx:147-148`, `client.ts:454-463`).
+**F6b. FieldCheck** (`FieldCheck.tsx`): table of case fields (entered vs found, outcome pill). **0156 (D20):**
+  - each field lists each document's result and where it was read (`FieldRow`, `resultLabel`), and each value with how many documents agree (`agreementLine`);
+  - "Use this value" is shown only for `offeredValues` (cleaned to the field's format, shown by a typed document) and fills in the cleaned value and `correctedReason`;
+  - Keep as entered fills in `keptReason` first when a document supports the entered value;
+  - a changed contract number asks `contractChangeQuestion` first (`ConfirmDialog`);
+  - the page viewer (`RedactedPage`) uses Review's zoom controls and box style (`pageViewer.tsx`, shared with `Review.tsx` `PageStage`) and draws the value's boxes from `GET …/case-field-check/marks`;
+  - Previous/Next with "Match 1 of N" only with 2+ matches (`matchCounter`).
+
+  Save sends only changed, correctable, non-hidden values (`changedValues`); Save sends only changed, correctable, non-hidden values (`fieldCheckRules.ts:133-143`); a reason is required for Save and Keep; `POST /packages/<id>/case-field-check/decision` (`client.ts:449`). Answer `MOVE_NEEDED` opens the "belongs to another open case" dialog and re-sends with `confirmMove: true` (`MoveDialog`). The redacted page beside it: `GET /packages/<id>/case-field-check/page?documentId=&page=` (`RedactedPage`, `client.ts` `getFieldCheckPage`).
 
 ### F7. Bulk approval (Cases › Approval box)
 1. `useBulkApprove` → `POST /bulk-approval/offer` with the waiting ids (`BulkApprove.tsx:15-28`, `client.ts:803`).
@@ -137,7 +145,7 @@ The screen only hides buttons the server would refuse; the server checks every r
 - **Page to check (UNREAD_PAGE)** — several boxes, a tick "I have reviewed this page" needed; Keep visible not offered. `Review.tsx:79-80,123-126,379-399`, `words.ts:160,224-232`. Task 0064/0074. IN USE. Test: `review.spec.ts` "task 0074", `keyboard0089.spec.ts`.
 - **Second check and final check banners** — `words.ts:267-349`, `Review.tsx:362-377`. Task 0083 (second check, off by default per owner), 0099, 0119. IN USE. Test: `words.test.ts` "task 0099", "task 0119"; `review.spec.ts` "task 0083".
 - **Why asked** — names the entity's auto-redaction threshold from the queue answer. `words.ts:362-376`. U004. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts`.
-- **Zoom** — 50…300 %, Fit = viewer width up to 150 %. `reviewRules.ts:132-150`. U020. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts` "zoom".
+- **Zoom** — 50…300 %, Fit = viewer width up to 150 %. `reviewRules.ts:132-150`; the controls and the mark style are `pageViewer.tsx` (`ZoomControls`, `boxStyle`), shared by Review and the case-field check (0156, moved out of `Review.tsx` unchanged). U020. IN USE. Test: `reviewRules.test.ts`, `review.spec.ts` "zoom".
 - **Page image handling** — object URL made/revoked in one effect; failed page says so with Try again. `pageImage.tsx`. Task 0101. IN USE. Test: `review.spec.ts` "0101 …".
 - **Case field check (FieldCheck)** — before export; Save corrected values or Keep as entered; reason required; never corrected by LexaVault; move to another open case after a confirm. `FieldCheck.tsx`, `fieldCheckRules.ts`. Task 0107 (owner-approved screen); one case per contract (0104; replaced: every scan or upload is its own case (owner, 29 Nov)). IN USE (Review). Test: `fieldCheckRules.test.ts` (words, changed values, places). **No e2e test** (search `git grep -n "case-field-check" frontend/securedoc-ui/e2e*`: none).
   - TO BUILD: cases are never joined, so the "move to another open case" choice goes (owner Q3)
@@ -190,7 +198,7 @@ Backend endpoints called from these screens (via `UI/api/client.ts` unless noted
 | GET `/review-items/{f}/page-preview` | 887 | `Review.tsx:460` | IN USE |
 | POST `/review-items/{f}/confirm` / `/dismiss` / `/page-checked` | 916 / 932 / 928 | `Review.tsx:136-140,177` | IN USE |
 | GET `/case-field-checks/held` | 441 | `data.ts:365` | IN USE |
-| GET `/packages/{id}/case-field-check`; POST `…/decision`; GET `…/page` | 446 / 450 / 455 | `data.ts:372`, `FieldCheck.tsx:40,148` | IN USE |
+| GET `/packages/{id}/case-field-check`; POST `…/decision`; GET `…/page`; GET `…/marks` (0156) | `getFieldCheck` / `decideFieldCheck` / `getFieldCheckPage` / `getFieldCheckMarks` | `data.ts:372`, `FieldCheck.tsx` | IN USE |
 | GET `/intake/identifier-definitions` | 229 | `data.ts:239` | IN USE |
 | POST `/packages`; POST `/packages/{id}/documents`; POST `/packages/{id}/submit` | 832 / 839 / 867 | `UploadCapture.tsx:97,107,121` | IN USE |
 | POST `/bulk-approval/offer`, POST `/bulk-approval` | 806 / 811 | `BulkApprove.tsx:17,45` | IN USE |
@@ -260,7 +268,7 @@ Unit (node `--test`, in `npm run test:vocabulary`, `package.json:13`; part of `t
 - `UI/studio/intakeRules.test.ts` — limits line, refusals, PDF header, page count fail-closed, `?id=`/`?for=`, scanner name, result words, code order, length stop, dropdown names.
 - `UI/studio/batchRules.test.ts` — possible versions, batch heading/summary, history threshold, New version badge.
 - `UI/studio/bulkApproveRules.test.ts` — own case blocked, maximum, result lines.
-- `UI/studio/fieldCheckRules.test.ts` — heading, pills, hints, found line, next step, changed values (never hidden/uncorrectable), first/next match, caption names the redacted copy; the case panel's waiting heading names the fields and never a value, the owner's "how to stop" words (0132).
+- `UI/studio/fieldCheckRules.test.ts` (18) — heading, pills, hints, found line, next step, changed values (never hidden/uncorrectable), first/next match, caption names the redacted copy; 0156: the new outcomes, each document's result, agreement, offered values only, both reasons, the contract question, "Match 1 of N"; the case panel's waiting heading names the fields and never a value, the owner's "how to stop" words (0132).
 - `UI/studio/caseColumns.test.ts` — the Cases list's columns: View menu order, ID track never shrinks, other columns give way, Source slot, measured widths, templates per width (0132).
 - `UI/studio/rejectRules.test.ts` — reasons equal the backend enum (reads Java source), who may reject, row reason.
 - `UI/studio/words.test.ts` — vocabulary, placeholders, page titles, sensitivity, final/second check, pause banner; some source-text assertions on `Desk.tsx`/`data.ts` (`:153-157`).
