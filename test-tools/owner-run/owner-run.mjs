@@ -36,6 +36,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting } from '../lib/ai-settings.mjs';
+/** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
+const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -204,7 +206,7 @@ function pdfboxClassPath() {
   const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
   const logging = join(m2, 'commons-logging', 'commons-logging');
   const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, '3.0.2', `${a}-3.0.2.jar`)),
+  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
     join(logging, version, `commons-logging-${version}.jar`)].join(';');
   return classPath;
 }

@@ -14,6 +14,8 @@ import { mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+/** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
+const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const target = (m) => join(root, 'backend', m, 'target', `${m}-0.1.0-SNAPSHOT.jar`);
@@ -176,7 +178,7 @@ try {
   const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
   const logging = join(m2, 'commons-logging', 'commons-logging');
   const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  const cp = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, '3.0.2', `${a}-3.0.2.jar`)), join(logging, version, `commons-logging-${version}.jar`)].join(';');
+  const cp = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)), join(logging, version, `commons-logging-${version}.jar`)].join(';');
   const pdf = join(run, 'scan.pdf');
   execFileSync('java', ['-cp', cp, join(root, 'test-tools', 'two-servers', 'MakeCasePdf.java'), pdf, 'typed', '1']);
   for (const d of ['work', 'problem', 'inbox']) mkdirSync(join(run, 'bridge', d), { recursive: true });
