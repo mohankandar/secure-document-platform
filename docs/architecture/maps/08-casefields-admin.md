@@ -59,7 +59,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 - New case screen reads definitions: `GET /api/v1/intake/identifier-definitions` → `api/controller/IntakeConfigurationController.java:24-31` → `CaseFieldService.definitions` `CaseFieldService.java:77-88` (refused when not set up or not exactly one Primary).
 
 ### F7. Case field check before export (task 0107)
-1. Case-level step after every document is PROCESSED: `app/processing/service/TriggerPackageProcessingService.java:228-240` calls `caseFieldGate.mayGoOn` **before** final approval (`:244-254`) and export queueing (`:257-269`). Gate = `CaseFieldCheckService` (`api/config/ApplicationServiceConfig.java:1337-1344`).
+1. Case-level step after every document is PROCESSED: `app/processing/service/TriggerPackageProcessingService.java:228-240` calls `caseFieldGate.mayGoOn` **before** final approval (`:244-254`) and export queueing (`:257-269`). Gate = `CaseFieldCheckService` (`api/config/ApplicationServiceConfig.java:1339-1346`).
 2. `app/casefields/check/CaseFieldCheckService.java:72-95`:
    a. no business record → go on (`:74`).
    b. batch number = latest case batch, 0 if none (`:154-156`); a stored check for this batch decides: HELD → stop, else go on (`:77-78`).
@@ -130,7 +130,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 - **Second check (task 0083)** — off by default (entity column default false, `TenantRedactionPolicyEntity.java:46-47`; `defaults` passes none → false via constructor chain `TenantRedactionPolicy.java:72-80`); FRCP 5.2 pack newly on turns it on (`BusinessAdminConfigurationService.java:287-289`, screen `policyRules.ts:37`), can be turned off. Read by `DocumentRedactionService.java:277`. Owner decision "second check off by default" — matches. IN USE. Test: OptInKindsPolicySaveTest.theFrcpPackTurnsTheSecondCheckOnAndItCanBeTurnedOffAgain.
 - **Vision on/off and routing threshold 0.50-0.99 (default on, 0.85)** — `dom/business/VisionSettings.java`; read by detection (`SensitiveDataDetectionService.java:277`) and text extraction routing. Task 0064. IN USE.
 - **Searchable redacted pages (default on)** — read by `DocumentRedactionService.java:262`. Task 0044. IN USE. Test: SearchableRedactedPagesSettingTest, SearchableRedactedPagesPolicyPostgresTest.
-- **Page batches (20 / 2)** — `dom/business/PageBatchSettings.java`; read by staged pipeline (`ApplicationServiceConfig.java:1411-1413`). Task 0049. IN USE. Test: PageBatchSettingsSaveTest.
+- **Page batches (20 / 2)** — `dom/business/PageBatchSettings.java`; read by staged pipeline (`ApplicationServiceConfig.java:1413-1415`). Task 0049. IN USE. Test: PageBatchSettingsSaveTest.
 - **Document context (default off; no pack turns it on)** — read by `app/detection/service/DocumentContext.java:71`. Task 0065. IN USE. Test: OptInKindsPolicySaveTest.theDocumentContextIsOffUntilTheEntityTurnsItOn.
 - **Final-check re-read (default on)** — read by `app/secondcheck/FinalPatternCheck.java:221`. Task 0119. IN USE.
 - **No-change save writes nothing** — `BusinessAdminConfigurationService.java:298-311,378-381,474-477`. Task 0017/0020. IN USE. Test: PolicySaveWithoutChangeTest; MinutesPerPageSettingTest.noRecordWhenNothingChanged….

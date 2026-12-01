@@ -1,0 +1,5156 @@
+{
+ "set": "v6",
+ "built": "2026-11-30T22:35:39",
+ "contracts": [
+  {
+   "n": 1,
+   "folder": "v6-01-timeshare-ferreira",
+   "family": "timeshare",
+   "company": "Smoky Pines Resort Ownership, LLC",
+   "mode": "digital",
+   "contract": "739991858704",
+   "member": "52606952471",
+   "entity": "001",
+   "borrower": "Wesley Ferreira",
+   "co_borrower": "",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 4
+  },
+  {
+   "n": 2,
+   "folder": "v6-02-timeshare-radcliffe",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "mixed",
+   "contract": "734297409110",
+   "member": "13522593499",
+   "entity": "005",
+   "borrower": "Bethany Radcliffe",
+   "co_borrower": "Yolanda Radcliffe",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "hold",
+   "note": "TRAP: the last document prints a different contract number (734264443514): the field check should hold",
+   "docs": 3
+  },
+  {
+   "n": 3,
+   "folder": "v6-03-timeshare-ferreira",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "scanned",
+   "contract": "739041529363",
+   "member": "84122413743",
+   "entity": "004",
+   "borrower": "Tamika Ferreira",
+   "co_borrower": "Rodney Ferreira",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 3
+  },
+  {
+   "n": 4,
+   "folder": "v6-04-timeshare-thibodeaux",
+   "family": "timeshare",
+   "company": "Smoky Pines Resort Ownership, LLC",
+   "mode": "digital",
+   "contract": "735984207712",
+   "member": "39939374285",
+   "entity": "005",
+   "borrower": "Elliot Thibodeaux",
+   "co_borrower": "",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 3
+  },
+  {
+   "n": 5,
+   "folder": "v6-05-timeshare-varga",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "mixed",
+   "contract": "732253320587",
+   "member": "67963679804",
+   "entity": "004",
+   "borrower": "Ethan Varga",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 4
+  },
+  {
+   "n": 6,
+   "folder": "v6-06-timeshare-rasmussen",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "scanned",
+   "contract": "737719443871",
+   "member": "27184499210",
+   "entity": "005",
+   "borrower": "Brianna Rasmussen",
+   "co_borrower": "",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash363)",
+   "docs": 3
+  },
+  {
+   "n": 7,
+   "folder": "v6-07-timeshare-varga",
+   "family": "timeshare",
+   "company": "Smoky Pines Resort Ownership, LLC",
+   "mode": "digital",
+   "contract": "733283851853",
+   "member": "45157829260",
+   "entity": "005",
+   "borrower": "Gwen Varga",
+   "co_borrower": "Valerie Varga",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 2
+  },
+  {
+   "n": 8,
+   "folder": "v6-08-timeshare-lindgren",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "mixed",
+   "contract": "732243107064",
+   "member": "36128571063",
+   "entity": "005",
+   "borrower": "Bethany Lindgren",
+   "co_borrower": "",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 4
+  },
+  {
+   "n": 9,
+   "folder": "v6-09-timeshare-mcallister",
+   "family": "timeshare",
+   "company": "Coral Ridge Vacation Club, Inc.",
+   "mode": "scanned",
+   "contract": "733747041226",
+   "member": "42259813513",
+   "entity": "002",
+   "borrower": "Corinne McAllister",
+   "co_borrower": "",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash363)",
+   "docs": 3
+  },
+  {
+   "n": 10,
+   "folder": "v6-10-timeshare-templeton",
+   "family": "timeshare",
+   "company": "Smoky Pines Resort Ownership, LLC",
+   "mode": "digital",
+   "contract": "735236104758",
+   "member": "81731320260",
+   "entity": "005",
+   "borrower": "Gwen Templeton",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 2
+  },
+  {
+   "n": 11,
+   "folder": "v6-11-bank-ferreira",
+   "family": "bank",
+   "company": "Great Plains Community Credit Union",
+   "mode": "digital",
+   "contract": "588085146156",
+   "member": "57627842809",
+   "entity": "002",
+   "borrower": "Owen Ferreira",
+   "co_borrower": "Kendra Ferreira",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 4
+  },
+  {
+   "n": 12,
+   "folder": "v6-12-bank-brandt",
+   "family": "bank",
+   "company": "Harborline Federal Savings Bank",
+   "mode": "mixed",
+   "contract": "587162608935",
+   "member": "91340513704",
+   "entity": "001",
+   "borrower": "Byron Brandt",
+   "co_borrower": "",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 4
+  },
+  {
+   "n": 13,
+   "folder": "v6-13-bank-whitlock",
+   "family": "bank",
+   "company": "Great Plains Community Credit Union",
+   "mode": "scanned",
+   "contract": "580038649820",
+   "member": "77032718147",
+   "entity": "000",
+   "borrower": "Allison Whitlock",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 3
+  },
+  {
+   "n": 14,
+   "folder": "v6-14-bank-rasmussen",
+   "family": "bank",
+   "company": "Harborline Federal Savings Bank",
+   "mode": "digital",
+   "contract": "584130093536",
+   "member": "20941775667",
+   "entity": "000",
+   "borrower": "Joanne Rasmussen",
+   "co_borrower": "",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 5
+  },
+  {
+   "n": 15,
+   "folder": "v6-15-bank-szymanski",
+   "family": "bank",
+   "company": "Great Plains Community Credit Union",
+   "mode": "mixed",
+   "contract": "581084919197",
+   "member": "10989260508",
+   "entity": "005",
+   "borrower": "Colleen Szymanski",
+   "co_borrower": "Rajesh Szymanski",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "TRAP: document 2 (scanned) prints the contract number one digit off (581084919107), as an OCR misread would; the typed documents are right: should pass",
+   "docs": 3
+  },
+  {
+   "n": 16,
+   "folder": "v6-16-bank-cordova",
+   "family": "bank",
+   "company": "Harborline Federal Savings Bank",
+   "mode": "scanned",
+   "contract": "588811154786",
+   "member": "12245404251",
+   "entity": "002",
+   "borrower": "Rodney Cordova",
+   "co_borrower": "Kendra Cordova",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 3
+  },
+  {
+   "n": 17,
+   "folder": "v6-17-bank-duquesne",
+   "family": "bank",
+   "company": "Great Plains Community Credit Union",
+   "mode": "digital",
+   "contract": "584826305736",
+   "member": "69933796444",
+   "entity": "001",
+   "borrower": "Imani Duquesne",
+   "co_borrower": "Yolanda Duquesne",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 3
+  },
+  {
+   "n": 18,
+   "folder": "v6-18-bank-ashby",
+   "family": "bank",
+   "company": "Harborline Federal Savings Bank",
+   "mode": "mixed",
+   "contract": "586267437476",
+   "member": "46144117285",
+   "entity": "000",
+   "borrower": "Bethany Ashby",
+   "co_borrower": "",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 4
+  },
+  {
+   "n": 19,
+   "folder": "v6-19-bank-sorensen",
+   "family": "bank",
+   "company": "Great Plains Community Credit Union",
+   "mode": "scanned",
+   "contract": "589262241288",
+   "member": "26736750119",
+   "entity": "003",
+   "borrower": "Yolanda Sorensen",
+   "co_borrower": "Bethany Sorensen",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 4
+  },
+  {
+   "n": 20,
+   "folder": "v6-20-bank-cordova",
+   "family": "bank",
+   "company": "Harborline Federal Savings Bank",
+   "mode": "digital",
+   "contract": "586473080980",
+   "member": "30907249813",
+   "entity": "001",
+   "borrower": "Gwen Cordova",
+   "co_borrower": "Allison Cordova",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash363)",
+   "docs": 3
+  },
+  {
+   "n": 21,
+   "folder": "v6-21-mortgage-cordova",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "digital",
+   "contract": "467370806426",
+   "member": "50829316763",
+   "entity": "004",
+   "borrower": "Gwen Cordova",
+   "co_borrower": "Nadia Cordova",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 4
+  },
+  {
+   "n": 22,
+   "folder": "v6-22-mortgage-ferreira",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "mixed",
+   "contract": "469266340407",
+   "member": "74616836366",
+   "entity": "001",
+   "borrower": "Colleen Ferreira",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 4
+  },
+  {
+   "n": 23,
+   "folder": "v6-23-mortgage-quintero",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "scanned",
+   "contract": "465903253765",
+   "member": "77271944761",
+   "entity": "004",
+   "borrower": "Tessa Quintero",
+   "co_borrower": "Wesley Quintero",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 4
+  },
+  {
+   "n": 24,
+   "folder": "v6-24-mortgage-eastman",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "digital",
+   "contract": "460903354907",
+   "member": "64183467501",
+   "entity": "000",
+   "borrower": "Imani Eastman",
+   "co_borrower": "",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash363)",
+   "docs": 3
+  },
+  {
+   "n": 25,
+   "folder": "v6-25-mortgage-varga",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "mixed",
+   "contract": "460885172886",
+   "member": "57307001251",
+   "entity": "003",
+   "borrower": "Marcus Varga",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 3
+  },
+  {
+   "n": 26,
+   "folder": "v6-26-mortgage-fairbrother",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "scanned",
+   "contract": "464718662643",
+   "member": "73959065750",
+   "entity": "002",
+   "borrower": "Yolanda Fairbrother",
+   "co_borrower": "",
+   "contract_printed_as": "dash363",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash363)",
+   "docs": 5
+  },
+  {
+   "n": 27,
+   "folder": "v6-27-mortgage-lindgren",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "digital",
+   "contract": "466487780767",
+   "member": "35860673316",
+   "entity": "001",
+   "borrower": "Leah Lindgren",
+   "co_borrower": "Priya Lindgren",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as dash444)",
+   "docs": 3
+  },
+  {
+   "n": 28,
+   "folder": "v6-28-mortgage-eastman",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "mixed",
+   "contract": "465249335111",
+   "member": "90185190339",
+   "entity": "000",
+   "borrower": "Leah Eastman",
+   "co_borrower": "",
+   "contract_printed_as": "dash444",
+   "field_check_expected": "pass",
+   "note": "TRAP: no document prints the contract number (\"PENDING ASSIGNMENT\"): the field check should pass as not printed",
+   "docs": 3
+  },
+  {
+   "n": 29,
+   "folder": "v6-29-mortgage-galbraith",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "scanned",
+   "contract": "461924190348",
+   "member": "33362842980",
+   "entity": "003",
+   "borrower": "Wesley Galbraith",
+   "co_borrower": "",
+   "contract_printed_as": "plain",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as plain)",
+   "docs": 3
+  },
+  {
+   "n": 30,
+   "folder": "v6-30-mortgage-sorensen",
+   "family": "mortgage",
+   "company": "Liberty Crest Home Lending, LLC",
+   "mode": "digital",
+   "contract": "469960076450",
+   "member": "83605085259",
+   "entity": "004",
+   "borrower": "Brianna Sorensen",
+   "co_borrower": "",
+   "contract_printed_as": "space444",
+   "field_check_expected": "pass",
+   "note": "every document carries the case contract number (printed as space444)",
+   "docs": 5
+  }
+ ],
+ "documents": [
+  {
+   "folder": "v6-01-timeshare-ferreira",
+   "contract": "739991858704",
+   "file": "739991858704-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "088-30-2299",
+     1
+    ],
+    [
+     "Date of birth",
+     "03/03/1960",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7399 9185 8704",
+     1
+    ],
+    [
+     "sale date",
+     "09/13/2026",
+     1
+    ],
+    [
+     "phone",
+     "(767) 555-0192",
+     1
+    ],
+    [
+     "signing date",
+     "09/13/2026",
+     2
+    ],
+    [
+     "signing date",
+     "09/13/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-01-timeshare-ferreira",
+   "contract": "739991858704",
+   "file": "739991858704-02-ts-rescission.pdf",
+   "type": "Timeshare rescission notice (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "7399 9185 8704",
+     1
+    ],
+    [
+     "reference number",
+     "RD-23504084",
+     1
+    ],
+    [
+     "signing date",
+     "09/13/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-01-timeshare-ferreira",
+   "contract": "739991858704",
+   "file": "739991858704-03-ts-autopay.pdf",
+   "type": "Timeshare autopay (bank)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "063824663",
+     1
+    ],
+    [
+     "Bank account number",
+     "9928470351",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "739991858704",
+     1
+    ],
+    [
+     "invoice number",
+     "MF-2027-5562447",
+     1
+    ],
+    [
+     "phone",
+     "(767) 555-0192",
+     1
+    ],
+    [
+     "signing date",
+     "09/13/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-01-timeshare-ferreira",
+   "contract": "739991858704",
+   "file": "739991858704-04-handwritten-profile.pdf",
+   "type": "Handwritten owner profile (scanned)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "03/03/1960",
+     1
+    ],
+    [
+     "SSN",
+     "088-30-2299",
+     1
+    ],
+    [
+     "Driver's license number",
+     "914 289 859",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "phone",
+     "(767) 555-0192",
+     1
+    ],
+    [
+     "email",
+     "wesley.ferreira42@example.net",
+     1
+    ],
+    [
+     "member number",
+     "52606952471",
+     1
+    ],
+    [
+     "contract number",
+     "7399 9185 8704",
+     1
+    ],
+    [
+     "other date",
+     "06/12",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-02-timeshare-radcliffe",
+   "contract": "734297409110",
+   "file": "734297409110-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "144-15-1973",
+     1
+    ],
+    [
+     "Date of birth",
+     "06/06/1963",
+     1
+    ],
+    [
+     "SSN",
+     "623-23-3283",
+     1
+    ],
+    [
+     "Date of birth",
+     "06/26/1950",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "734-297409-110",
+     1
+    ],
+    [
+     "sale date",
+     "09/23/2026",
+     1
+    ],
+    [
+     "phone",
+     "(514) 555-0118",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     2
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     2
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-02-timeshare-radcliffe",
+   "contract": "734297409110",
+   "file": "734297409110-02-ts-upgrade.pdf",
+   "type": "Timeshare upgrade / trade-in addendum",
+   "rendering": "scanned (noisy)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "734-297409-110",
+     1
+    ],
+    [
+     "traded contract number (business id)",
+     "732227493392",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-1973",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-02-timeshare-radcliffe",
+   "contract": "734297409110",
+   "file": "734297409110-03-card-auth.pdf",
+   "type": "Credit card authorization",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Credit card number",
+     "4055 4186 9778 3991",
+     1
+    ],
+    [
+     "CVV",
+     "483",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "734-264443-514",
+     1
+    ],
+    [
+     "card expiry",
+     "07/29",
+     1
+    ],
+    [
+     "zip",
+     "85069",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-03-timeshare-ferreira",
+   "contract": "739041529363",
+   "file": "739041529363-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "scanned (noisy)",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "459-72-9480",
+     1
+    ],
+    [
+     "Date of birth",
+     "01/08/1986",
+     1
+    ],
+    [
+     "SSN",
+     "407-15-0158",
+     1
+    ],
+    [
+     "Date of birth",
+     "04/01/1986",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7390-4152-9363",
+     1
+    ],
+    [
+     "sale date",
+     "08/15/2026",
+     1
+    ],
+    [
+     "phone",
+     "(664) 555-0182",
+     1
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     2
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     2
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": [
+    "459-72-9480",
+    "01/08/1986",
+    "407-15-0158",
+    "04/01/1986"
+   ]
+  },
+  {
+   "folder": "v6-03-timeshare-ferreira",
+   "contract": "739041529363",
+   "file": "739041529363-02-voided-check.pdf",
+   "type": "Voided check (image, MICR line)",
+   "rendering": "image, scanned",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "220877042",
+     1
+    ],
+    [
+     "Bank account number",
+     "3906467440500",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "check number",
+     "2417",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-03-timeshare-ferreira",
+   "contract": "739041529363",
+   "file": "739041529363-03-ts-rescission.pdf",
+   "type": "Timeshare rescission notice (control)",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "7390-4152-9363",
+     1
+    ],
+    [
+     "reference number",
+     "RD-45589757",
+     1
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     1
+    ],
+    [
+     "fax header phone",
+     "(850) 555-0144",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-04-timeshare-thibodeaux",
+   "contract": "735984207712",
+   "file": "735984207712-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "313-77-5244",
+     1
+    ],
+    [
+     "Date of birth",
+     "09/24/1978",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7359-8420-7712",
+     1
+    ],
+    [
+     "sale date",
+     "03/14/2026",
+     1
+    ],
+    [
+     "phone",
+     "(290) 555-0194",
+     1
+    ],
+    [
+     "signing date",
+     "03/14/2026",
+     2
+    ],
+    [
+     "signing date",
+     "03/14/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-04-timeshare-thibodeaux",
+   "contract": "735984207712",
+   "file": "735984207712-02-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "L879-644-94-847-9",
+     1
+    ],
+    [
+     "Date of birth",
+     "09/24/1978",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7359-8420-7712",
+     1
+    ],
+    [
+     "issue date",
+     "11/08/2021",
+     1
+    ],
+    [
+     "expiry date",
+     "09/24/2029",
+     1
+    ],
+    [
+     "document discriminator",
+     "9235421617",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-04-timeshare-thibodeaux",
+   "contract": "735984207712",
+   "file": "735984207712-03-ts-autopay.pdf",
+   "type": "Timeshare autopay (bank)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "285114562",
+     1
+    ],
+    [
+     "Bank account number",
+     "8778501045645",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "735984207712",
+     1
+    ],
+    [
+     "invoice number",
+     "MF-2027-9513491",
+     1
+    ],
+    [
+     "phone",
+     "(290) 555-0194",
+     1
+    ],
+    [
+     "signing date",
+     "03/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-05-timeshare-varga",
+   "contract": "732253320587",
+   "file": "732253320587-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "040-82-4708",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/03/1962",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "732253320587",
+     1
+    ],
+    [
+     "sale date",
+     "05/06/2026",
+     1
+    ],
+    [
+     "phone",
+     "(375) 555-0110",
+     1
+    ],
+    [
+     "signing date",
+     "05/06/2026",
+     2
+    ],
+    [
+     "signing date",
+     "05/06/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-05-timeshare-varga",
+   "contract": "732253320587",
+   "file": "732253320587-02-handwritten-profile.pdf",
+   "type": "Handwritten owner profile (scanned)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "08-03-62",
+     1
+    ],
+    [
+     "SSN",
+     "040-82-4708",
+     1
+    ],
+    [
+     "Driver's license number",
+     "E85630183",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "phone",
+     "(375) 555-0110",
+     1
+    ],
+    [
+     "email",
+     "ethan.varga60@example.net",
+     1
+    ],
+    [
+     "member number",
+     "67963679804",
+     1
+    ],
+    [
+     "contract number",
+     "7322 5332 0587",
+     1
+    ],
+    [
+     "other date",
+     "06/12",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-05-timeshare-varga",
+   "contract": "732253320587",
+   "file": "732253320587-03-card-auth.pdf",
+   "type": "Credit card authorization",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Credit card number",
+     "5535 5977 3869 2381",
+     1
+    ],
+    [
+     "CVV",
+     "286",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "732253320587",
+     1
+    ],
+    [
+     "card expiry",
+     "06/29",
+     1
+    ],
+    [
+     "zip",
+     "85077",
+     1
+    ],
+    [
+     "signing date",
+     "05/06/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-05-timeshare-varga",
+   "contract": "732253320587",
+   "file": "732253320587-04-ts-rescission.pdf",
+   "type": "Timeshare rescission notice (control)",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "732253320587",
+     1
+    ],
+    [
+     "reference number",
+     "RD-61122196",
+     1
+    ],
+    [
+     "signing date",
+     "05/06/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-06-timeshare-rasmussen",
+   "contract": "737719443871",
+   "file": "737719443871-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "scanned (photo)",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "310-47-7106",
+     1
+    ],
+    [
+     "Date of birth",
+     "07/05/1958",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "737-719443-871",
+     1
+    ],
+    [
+     "sale date",
+     "09/10/2026",
+     1
+    ],
+    [
+     "phone",
+     "(407) 555-0159",
+     1
+    ],
+    [
+     "signing date",
+     "09/10/2026",
+     2
+    ],
+    [
+     "signing date",
+     "09/10/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": [
+    "310-47-7106",
+    "07/05/1958"
+   ]
+  },
+  {
+   "folder": "v6-06-timeshare-rasmussen",
+   "contract": "737719443871",
+   "file": "737719443871-02-ts-upgrade.pdf",
+   "type": "Timeshare upgrade / trade-in addendum",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "737-719443-871",
+     1
+    ],
+    [
+     "traded contract number (business id)",
+     "731609286184",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-7106",
+     1
+    ],
+    [
+     "signing date",
+     "09/10/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-06-timeshare-rasmussen",
+   "contract": "737719443871",
+   "file": "737719443871-03-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image, scanned",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "70394715",
+     1
+    ],
+    [
+     "Date of birth",
+     "07/05/1958",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "737-719443-871",
+     1
+    ],
+    [
+     "issue date",
+     "11/19/2023",
+     1
+    ],
+    [
+     "expiry date",
+     "07/05/2031",
+     1
+    ],
+    [
+     "document discriminator",
+     "5263623190",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-07-timeshare-varga",
+   "contract": "733283851853",
+   "file": "733283851853-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "806-67-7888",
+     1
+    ],
+    [
+     "Date of birth",
+     "09/21/1962",
+     1
+    ],
+    [
+     "SSN",
+     "069-25-5611",
+     1
+    ],
+    [
+     "Date of birth",
+     "06/20/1985",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7332-8385-1853",
+     1
+    ],
+    [
+     "sale date",
+     "01/14/2026",
+     1
+    ],
+    [
+     "phone",
+     "(943) 555-0151",
+     1
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     2
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     2
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-07-timeshare-varga",
+   "contract": "733283851853",
+   "file": "733283851853-02-ts-autopay.pdf",
+   "type": "Timeshare autopay (bank)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "303813774",
+     1
+    ],
+    [
+     "Bank account number",
+     "675720518",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "733283851853",
+     1
+    ],
+    [
+     "invoice number",
+     "MF-2027-7381940",
+     1
+    ],
+    [
+     "phone",
+     "(943) 555-0151",
+     1
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-08-timeshare-lindgren",
+   "contract": "732243107064",
+   "file": "732243107064-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "655-05-2269",
+     1
+    ],
+    [
+     "Date of birth",
+     "02/19/1984",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "7322 4310 7064",
+     1
+    ],
+    [
+     "sale date",
+     "04/22/2026",
+     1
+    ],
+    [
+     "phone",
+     "(767) 555-0179",
+     1
+    ],
+    [
+     "signing date",
+     "04/22/2026",
+     2
+    ],
+    [
+     "signing date",
+     "04/22/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-08-timeshare-lindgren",
+   "contract": "732243107064",
+   "file": "732243107064-02-passport.pdf",
+   "type": "Passport data page (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Passport number",
+     "672177166",
+     1
+    ],
+    [
+     "Date of birth",
+     "19 FEB 1984",
+     1
+    ],
+    [
+     "Passport number (MRZ line)",
+     "6721771661",
+     1
+    ],
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "840219",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "passport expiry",
+     "25 JUL 2030",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-08-timeshare-lindgren",
+   "contract": "732243107064",
+   "file": "732243107064-03-ts-rescission.pdf",
+   "type": "Timeshare rescission notice (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "7322 4310 7064",
+     1
+    ],
+    [
+     "reference number",
+     "RD-58519038",
+     1
+    ],
+    [
+     "signing date",
+     "04/22/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-08-timeshare-lindgren",
+   "contract": "732243107064",
+   "file": "732243107064-04-voided-check.pdf",
+   "type": "Voided check (image, MICR line)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "244105499",
+     1
+    ],
+    [
+     "Bank account number",
+     "2102629921",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "check number",
+     "4595",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-09-timeshare-mcallister",
+   "contract": "733747041226",
+   "file": "733747041226-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "scanned (fax)",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "795-75-8090",
+     1
+    ],
+    [
+     "Date of birth",
+     "06/09/1965",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "733-747041-226",
+     1
+    ],
+    [
+     "sale date",
+     "10/18/2026",
+     1
+    ],
+    [
+     "phone",
+     "(530) 555-0189",
+     1
+    ],
+    [
+     "signing date",
+     "10/18/2026",
+     2
+    ],
+    [
+     "signing date",
+     "10/18/2026",
+     2
+    ],
+    [
+     "fax header phone",
+     "(850) 555-0144",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-09-timeshare-mcallister",
+   "contract": "733747041226",
+   "file": "733747041226-02-card-auth.pdf",
+   "type": "Credit card authorization",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [
+    [
+     "Credit card number",
+     "5330 9634 9766 7740",
+     1
+    ],
+    [
+     "CVV",
+     "807",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "733-747041-226",
+     1
+    ],
+    [
+     "card expiry",
+     "04/27",
+     1
+    ],
+    [
+     "zip",
+     "78733",
+     1
+    ],
+    [
+     "signing date",
+     "10/18/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "5330 9634 9766 7740",
+    "807"
+   ]
+  },
+  {
+   "folder": "v6-09-timeshare-mcallister",
+   "contract": "733747041226",
+   "file": "733747041226-03-handwritten-profile.pdf",
+   "type": "Handwritten owner profile (scanned)",
+   "rendering": "image, scanned",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "06/09/1965",
+     1
+    ],
+    [
+     "SSN",
+     "795-75-8090",
+     1
+    ],
+    [
+     "Driver's license number",
+     "26308072",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "phone",
+     "(530) 555-0189",
+     1
+    ],
+    [
+     "email",
+     "corinne.mcallister78@example.net",
+     1
+    ],
+    [
+     "member number",
+     "42259813513",
+     1
+    ],
+    [
+     "contract number",
+     "7337 4704 1226",
+     1
+    ],
+    [
+     "other date",
+     "06/12",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-10-timeshare-templeton",
+   "contract": "735236104758",
+   "file": "735236104758-01-ts-purchase.pdf",
+   "type": "Timeshare purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [
+    [
+     "SSN",
+     "859-98-3934",
+     1
+    ],
+    [
+     "Date of birth",
+     "01/11/1957",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "735236104758",
+     1
+    ],
+    [
+     "sale date",
+     "01/03/2026",
+     1
+    ],
+    [
+     "phone",
+     "(591) 555-0133",
+     1
+    ],
+    [
+     "signing date",
+     "01/03/2026",
+     2
+    ],
+    [
+     "signing date",
+     "01/03/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-10-timeshare-templeton",
+   "contract": "735236104758",
+   "file": "735236104758-02-ts-rescission.pdf",
+   "type": "Timeshare rescission notice (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "contract number",
+     "735236104758",
+     1
+    ],
+    [
+     "reference number",
+     "RD-80763067",
+     1
+    ],
+    [
+     "signing date",
+     "01/03/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-11-bank-ferreira",
+   "contract": "588085146156",
+   "file": "588085146156-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "171-30-7241",
+     1
+    ],
+    [
+     "Date of birth",
+     "02/14/1992",
+     1
+    ],
+    [
+     "Driver's license number",
+     "L0654043",
+     1
+    ],
+    [
+     "SSN",
+     "438-23-8043",
+     1
+    ],
+    [
+     "Date of birth",
+     "11/27/1981",
+     1
+    ],
+    [
+     "Driver's license number",
+     "X616-329-29-638-2",
+     1
+    ],
+    [
+     "EIN",
+     "88-8531190",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "5880 8514 6156",
+     1
+    ],
+    [
+     "phone",
+     "(630) 555-0180",
+     1
+    ],
+    [
+     "phone",
+     "(300) 555-0141",
+     1
+    ],
+    [
+     "signing date",
+     "05/10/2026",
+     1
+    ],
+    [
+     "signing date",
+     "05/10/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-11-bank-ferreira",
+   "contract": "588085146156",
+   "file": "588085146156-02-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "February 14, 1992",
+     1
+    ],
+    [
+     "Credit score",
+     "788",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "7241",
+     1
+    ],
+    [
+     "loan number",
+     "5880 8514 6156",
+     1
+    ],
+    [
+     "report reference",
+     "1790-519433-71",
+     1
+    ],
+    [
+     "signing date",
+     "05/10/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-11-bank-ferreira",
+   "contract": "588085146156",
+   "file": "588085146156-03-til-disclosure.pdf",
+   "type": "Truth in Lending disclosure (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "loan number",
+     "5880 8514 6156",
+     1
+    ],
+    [
+     "collateral reference",
+     "CR581521668",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-11-bank-ferreira",
+   "contract": "588085146156",
+   "file": "588085146156-04-paystub.pdf",
+   "type": "Pay stub",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "EIN",
+     "88-8531190",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "employee id",
+     "E717497",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-7241",
+     1
+    ],
+    [
+     "advice number",
+     "109246293",
+     1
+    ],
+    [
+     "masked account",
+     "****9056",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-12-bank-brandt",
+   "contract": "587162608935",
+   "file": "587162608935-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "723-09-2165",
+     1
+    ],
+    [
+     "Date of birth",
+     "07/22/1967",
+     1
+    ],
+    [
+     "Driver's license number",
+     "362140194",
+     1
+    ],
+    [
+     "EIN",
+     "12-1199200",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "5871-6260-8935",
+     1
+    ],
+    [
+     "phone",
+     "(912) 555-0181",
+     1
+    ],
+    [
+     "signing date",
+     "03/05/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-12-bank-brandt",
+   "contract": "587162608935",
+   "file": "587162608935-02-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "723-09-2165",
+     1
+    ],
+    [
+     "EIN",
+     "12-1199200",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "64556-111",
+     1
+    ],
+    [
+     "state employer id",
+     "92219632",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-12-bank-brandt",
+   "contract": "587162608935",
+   "file": "587162608935-03-bank-statement.pdf",
+   "type": "Bank statement",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "9766163098435",
+     1
+    ],
+    [
+     "Bank routing number",
+     "067814763",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "transaction reference",
+     "7785045125",
+     1
+    ],
+    [
+     "masked card",
+     "9753",
+     1
+    ],
+    [
+     "masked card",
+     "9753",
+     1
+    ],
+    [
+     "transaction reference",
+     "8185836248",
+     1
+    ],
+    [
+     "transaction reference",
+     "8441663514",
+     1
+    ],
+    [
+     "transaction reference",
+     "7034323858",
+     1
+    ],
+    [
+     "transaction reference",
+     "5645247988",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-12-bank-brandt",
+   "contract": "587162608935",
+   "file": "587162608935-04-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "362140194",
+     1
+    ],
+    [
+     "Date of birth",
+     "07/22/1967",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "5871-6260-8935",
+     1
+    ],
+    [
+     "issue date",
+     "06/09/2023",
+     1
+    ],
+    [
+     "expiry date",
+     "07/22/2031",
+     1
+    ],
+    [
+     "document discriminator",
+     "9718620041",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-13-bank-whitlock",
+   "contract": "580038649820",
+   "file": "580038649820-01-auto-ric.pdf",
+   "type": "Auto retail installment contract",
+   "rendering": "scanned (noisy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "876981790574",
+     1
+    ],
+    [
+     "Date of birth",
+     "10/23/1967",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "VIN",
+     "XG8F93U904WWPXT3N",
+     1
+    ],
+    [
+     "contract number",
+     "580038649820",
+     1
+    ],
+    [
+     "stock number",
+     "R37698",
+     1
+    ],
+    [
+     "signing date",
+     "06/07/2026",
+     1
+    ],
+    [
+     "signing date",
+     "06/07/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "876981790574",
+    "10/23/1967"
+   ]
+  },
+  {
+   "folder": "v6-13-bank-whitlock",
+   "contract": "580038649820",
+   "file": "580038649820-02-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "October 23, 1967",
+     1
+    ],
+    [
+     "Credit score",
+     "773",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "6833",
+     1
+    ],
+    [
+     "loan number",
+     "580038649820",
+     1
+    ],
+    [
+     "report reference",
+     "6842-884698-44",
+     1
+    ],
+    [
+     "signing date",
+     "06/07/2026",
+     1
+    ],
+    [
+     "fax header phone",
+     "(402) 555-0131",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-13-bank-whitlock",
+   "contract": "580038649820",
+   "file": "580038649820-03-til-disclosure.pdf",
+   "type": "Truth in Lending disclosure (control)",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "loan number",
+     "580038649820",
+     1
+    ],
+    [
+     "collateral reference",
+     "CR832153830",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-14-bank-rasmussen",
+   "contract": "584130093536",
+   "file": "584130093536-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "388-84-3266",
+     1
+    ],
+    [
+     "Date of birth",
+     "10/14/1979",
+     1
+    ],
+    [
+     "Driver's license number",
+     "J506-0851-1255-88",
+     1
+    ],
+    [
+     "EIN",
+     "94-1654840",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "5841 3009 3536",
+     1
+    ],
+    [
+     "phone",
+     "(443) 555-0136",
+     1
+    ],
+    [
+     "signing date",
+     "02/28/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-14-bank-rasmussen",
+   "contract": "584130093536",
+   "file": "584130093536-02-paystub.pdf",
+   "type": "Pay stub",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "EIN",
+     "94-1654840",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "employee id",
+     "E392595",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-3266",
+     1
+    ],
+    [
+     "advice number",
+     "995745584",
+     1
+    ],
+    [
+     "masked account",
+     "****8676",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-14-bank-rasmussen",
+   "contract": "584130093536",
+   "file": "584130093536-03-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "388-84-3266",
+     1
+    ],
+    [
+     "EIN",
+     "94-1654840",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "46790-716",
+     1
+    ],
+    [
+     "state employer id",
+     "68860202",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-14-bank-rasmussen",
+   "contract": "584130093536",
+   "file": "584130093536-04-voided-check.pdf",
+   "type": "Voided check (image, MICR line)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "049154014",
+     1
+    ],
+    [
+     "Bank account number",
+     "15518448676",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "check number",
+     "1394",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "049154014"
+   ]
+  },
+  {
+   "folder": "v6-14-bank-rasmussen",
+   "contract": "584130093536",
+   "file": "584130093536-05-passport.pdf",
+   "type": "Passport data page (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Passport number",
+     "830022201",
+     1
+    ],
+    [
+     "Date of birth",
+     "14 OCT 1979",
+     1
+    ],
+    [
+     "Passport number (MRZ line)",
+     "8300222018",
+     1
+    ],
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "791014",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "passport expiry",
+     "12 JUN 2032",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-15-bank-szymanski",
+   "contract": "581084919197",
+   "file": "581084919197-01-auto-ric.pdf",
+   "type": "Auto retail installment contract",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "G253-1328-8194-42",
+     1
+    ],
+    [
+     "Date of birth",
+     "04/06/1952",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "VIN",
+     "AMH93WFCJEDNVHV1E",
+     1
+    ],
+    [
+     "contract number",
+     "581084919197",
+     1
+    ],
+    [
+     "stock number",
+     "R30887",
+     1
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     1
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-15-bank-szymanski",
+   "contract": "581084919197",
+   "file": "581084919197-02-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "G253-1328-8194-42",
+     1
+    ],
+    [
+     "Date of birth",
+     "04/06/1952",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "581084919107",
+     1
+    ],
+    [
+     "issue date",
+     "09/16/2024",
+     1
+    ],
+    [
+     "expiry date",
+     "04/06/2032",
+     1
+    ],
+    [
+     "document discriminator",
+     "7356385658",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-15-bank-szymanski",
+   "contract": "581084919197",
+   "file": "581084919197-03-card-auth.pdf",
+   "type": "Credit card authorization",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Credit card number",
+     "5303 1785 8425 3741",
+     1
+    ],
+    [
+     "CVV",
+     "695",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "581084919197",
+     1
+    ],
+    [
+     "card expiry",
+     "10/29",
+     1
+    ],
+    [
+     "zip",
+     "53756",
+     1
+    ],
+    [
+     "signing date",
+     "01/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-16-bank-cordova",
+   "contract": "588811154786",
+   "file": "588811154786-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "296-41-3798",
+     1
+    ],
+    [
+     "Date of birth",
+     "12/27/1985",
+     1
+    ],
+    [
+     "Driver's license number",
+     "053 056 797",
+     1
+    ],
+    [
+     "SSN",
+     "121-48-3515",
+     1
+    ],
+    [
+     "Date of birth",
+     "07/03/1974",
+     1
+    ],
+    [
+     "Driver's license number",
+     "H58753679",
+     1
+    ],
+    [
+     "EIN",
+     "27-2660632",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "588811154786",
+     1
+    ],
+    [
+     "phone",
+     "(740) 555-0105",
+     1
+    ],
+    [
+     "phone",
+     "(981) 555-0185",
+     1
+    ],
+    [
+     "signing date",
+     "04/01/2026",
+     1
+    ],
+    [
+     "signing date",
+     "04/01/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "296-41-3798",
+    "12/27/1985",
+    "053 056 797",
+    "121-48-3515",
+    "07/03/1974",
+    "H58753679",
+    "27-2660632"
+   ]
+  },
+  {
+   "folder": "v6-16-bank-cordova",
+   "contract": "588811154786",
+   "file": "588811154786-02-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "December 27, 1985",
+     1
+    ],
+    [
+     "Credit score",
+     "652",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "3798",
+     1
+    ],
+    [
+     "loan number",
+     "588811154786",
+     1
+    ],
+    [
+     "report reference",
+     "1206-516893-46",
+     1
+    ],
+    [
+     "signing date",
+     "04/01/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "652"
+   ]
+  },
+  {
+   "folder": "v6-16-bank-cordova",
+   "contract": "588811154786",
+   "file": "588811154786-03-bank-statement.pdf",
+   "type": "Bank statement",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "683533625",
+     1
+    ],
+    [
+     "Bank routing number",
+     "037547439",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "transaction reference",
+     "6247394901",
+     1
+    ],
+    [
+     "transaction reference",
+     "8513862252",
+     1
+    ],
+    [
+     "transaction reference",
+     "4611011284",
+     1
+    ],
+    [
+     "masked card",
+     "4554",
+     1
+    ],
+    [
+     "transaction reference",
+     "6951368780",
+     1
+    ],
+    [
+     "transaction reference",
+     "7249418768",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "683533625",
+    "037547439"
+   ]
+  },
+  {
+   "folder": "v6-17-bank-duquesne",
+   "contract": "584826305736",
+   "file": "584826305736-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "550-13-6613",
+     1
+    ],
+    [
+     "Date of birth",
+     "05/23/1979",
+     1
+    ],
+    [
+     "Driver's license number",
+     "4173180",
+     1
+    ],
+    [
+     "SSN",
+     "099-02-8915",
+     1
+    ],
+    [
+     "Date of birth",
+     "10/25/1962",
+     1
+    ],
+    [
+     "Driver's license number",
+     "ZH694010",
+     1
+    ],
+    [
+     "EIN",
+     "94-0808072",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "584826305736",
+     1
+    ],
+    [
+     "phone",
+     "(724) 555-0170",
+     1
+    ],
+    [
+     "phone",
+     "(314) 555-0191",
+     1
+    ],
+    [
+     "signing date",
+     "02/02/2026",
+     1
+    ],
+    [
+     "signing date",
+     "02/02/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-17-bank-duquesne",
+   "contract": "584826305736",
+   "file": "584826305736-02-til-disclosure.pdf",
+   "type": "Truth in Lending disclosure (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "loan number",
+     "584826305736",
+     1
+    ],
+    [
+     "collateral reference",
+     "CR465754750",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-17-bank-duquesne",
+   "contract": "584826305736",
+   "file": "584826305736-03-voided-check.pdf",
+   "type": "Voided check (image, MICR line)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "072576290",
+     1
+    ],
+    [
+     "Bank account number",
+     "90522099224",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "check number",
+     "1192",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-18-bank-ashby",
+   "contract": "586267437476",
+   "file": "586267437476-01-auto-ric.pdf",
+   "type": "Auto retail installment contract",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "C1355793",
+     1
+    ],
+    [
+     "Date of birth",
+     "04/14/1965",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "VIN",
+     "DBNLLGHPR9Z9E2SRJ",
+     1
+    ],
+    [
+     "contract number",
+     "5862 6743 7476",
+     1
+    ],
+    [
+     "stock number",
+     "R35659",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-18-bank-ashby",
+   "contract": "586267437476",
+   "file": "586267437476-02-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "April 14, 1965",
+     1
+    ],
+    [
+     "Credit score",
+     "777",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "5380",
+     1
+    ],
+    [
+     "loan number",
+     "5862 6743 7476",
+     1
+    ],
+    [
+     "report reference",
+     "5309-431576-77",
+     1
+    ],
+    [
+     "signing date",
+     "09/23/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "777"
+   ]
+  },
+  {
+   "folder": "v6-18-bank-ashby",
+   "contract": "586267437476",
+   "file": "586267437476-03-paystub.pdf",
+   "type": "Pay stub",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "EIN",
+     "46-6033007",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "employee id",
+     "E902902",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-5380",
+     1
+    ],
+    [
+     "advice number",
+     "598693980",
+     1
+    ],
+    [
+     "masked account",
+     "****9189",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-18-bank-ashby",
+   "contract": "586267437476",
+   "file": "586267437476-04-til-disclosure.pdf",
+   "type": "Truth in Lending disclosure (control)",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "loan number",
+     "5862 6743 7476",
+     1
+    ],
+    [
+     "collateral reference",
+     "CR956348478",
+     1
+    ],
+    [
+     "fax header phone",
+     "(704) 555-0112",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-19-bank-sorensen",
+   "contract": "589262241288",
+   "file": "589262241288-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "209-58-6571",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/10/1997",
+     1
+    ],
+    [
+     "Driver's license number",
+     "97214927",
+     1
+    ],
+    [
+     "SSN",
+     "793-56-8876",
+     1
+    ],
+    [
+     "Date of birth",
+     "09/17/1961",
+     1
+    ],
+    [
+     "Driver's license number",
+     "S39381719",
+     1
+    ],
+    [
+     "EIN",
+     "74-8242648",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "589262241288",
+     1
+    ],
+    [
+     "phone",
+     "(916) 555-0120",
+     1
+    ],
+    [
+     "phone",
+     "(619) 555-0159",
+     1
+    ],
+    [
+     "signing date",
+     "08/11/2026",
+     1
+    ],
+    [
+     "signing date",
+     "08/11/2026",
+     1
+    ],
+    [
+     "fax header phone",
+     "(402) 555-0131",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "09/17/1961",
+    "74-8242648"
+   ]
+  },
+  {
+   "folder": "v6-19-bank-sorensen",
+   "contract": "589262241288",
+   "file": "589262241288-02-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "209-58-6571",
+     1
+    ],
+    [
+     "EIN",
+     "74-8242648",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "75081-379",
+     1
+    ],
+    [
+     "state employer id",
+     "60675552",
+     1
+    ],
+    [
+     "fax header phone",
+     "(402) 555-0131",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "209-58-6571"
+   ]
+  },
+  {
+   "folder": "v6-19-bank-sorensen",
+   "contract": "589262241288",
+   "file": "589262241288-03-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image, scanned",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "97214927",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/10/1997",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "589262241288",
+     1
+    ],
+    [
+     "issue date",
+     "11/20/2024",
+     1
+    ],
+    [
+     "expiry date",
+     "08/10/2032",
+     1
+    ],
+    [
+     "document discriminator",
+     "3286958564",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-19-bank-sorensen",
+   "contract": "589262241288",
+   "file": "589262241288-04-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "August 10, 1997",
+     1
+    ],
+    [
+     "Credit score",
+     "719",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "6571",
+     1
+    ],
+    [
+     "loan number",
+     "589262241288",
+     1
+    ],
+    [
+     "report reference",
+     "1127-118216-57",
+     1
+    ],
+    [
+     "signing date",
+     "08/11/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "719"
+   ]
+  },
+  {
+   "folder": "v6-20-bank-cordova",
+   "contract": "586473080980",
+   "file": "586473080980-01-bank-application.pdf",
+   "type": "Bank loan application",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "704-46-9829",
+     1
+    ],
+    [
+     "Date of birth",
+     "11/19/1967",
+     1
+    ],
+    [
+     "Driver's license number",
+     "81-997-3552",
+     1
+    ],
+    [
+     "SSN",
+     "587-51-6740",
+     1
+    ],
+    [
+     "Date of birth",
+     "06/04/1971",
+     1
+    ],
+    [
+     "Driver's license number",
+     "C40-338-577",
+     1
+    ],
+    [
+     "EIN",
+     "52-7524971",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "586-473080-980",
+     1
+    ],
+    [
+     "phone",
+     "(712) 555-0149",
+     1
+    ],
+    [
+     "phone",
+     "(770) 555-0175",
+     1
+    ],
+    [
+     "signing date",
+     "08/27/2026",
+     1
+    ],
+    [
+     "signing date",
+     "08/27/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-20-bank-cordova",
+   "contract": "586473080980",
+   "file": "586473080980-02-bank-statement.pdf",
+   "type": "Bank statement",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "6549646143741",
+     1
+    ],
+    [
+     "Bank routing number",
+     "243201873",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "transaction reference",
+     "4292274070",
+     1
+    ],
+    [
+     "transaction reference",
+     "7873600072",
+     1
+    ],
+    [
+     "masked card",
+     "4733",
+     1
+    ],
+    [
+     "transaction reference",
+     "4597996883",
+     1
+    ],
+    [
+     "masked card",
+     "4733",
+     1
+    ],
+    [
+     "transaction reference",
+     "4538010522",
+     1
+    ],
+    [
+     "transaction reference",
+     "1091419991",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-20-bank-cordova",
+   "contract": "586473080980",
+   "file": "586473080980-03-card-auth.pdf",
+   "type": "Credit card authorization",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Credit card number",
+     "6011 9884 3501 4733",
+     1
+    ],
+    [
+     "CVV",
+     "882",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "586-473080-980",
+     1
+    ],
+    [
+     "card expiry",
+     "07/31",
+     1
+    ],
+    [
+     "zip",
+     "80239",
+     1
+    ],
+    [
+     "signing date",
+     "08/27/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-21-mortgage-cordova",
+   "contract": "467370806426",
+   "file": "467370806426-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "643-09-4907",
+     1
+    ],
+    [
+     "Date of birth",
+     "03/17/1981",
+     1
+    ],
+    [
+     "ITIN",
+     "984-71-4046",
+     1
+    ],
+    [
+     "Date of birth",
+     "10/22/1957",
+     1
+    ],
+    [
+     "Bank account number",
+     "611143483441",
+     1
+    ],
+    [
+     "Bank account number",
+     "3546837172663",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "467370806426",
+     1
+    ],
+    [
+     "agency case number",
+     "475-3753311",
+     1
+    ],
+    [
+     "ULI",
+     "54938568340749482220",
+     1
+    ],
+    [
+     "phone",
+     "(445) 555-0134",
+     1
+    ],
+    [
+     "email",
+     "gwen.cordova43@example.net",
+     1
+    ],
+    [
+     "phone",
+     "(344) 555-0131",
+     1
+    ],
+    [
+     "email",
+     "nadia.cordova31@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "05/12/2026",
+     1
+    ],
+    [
+     "signing date",
+     "05/12/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-21-mortgage-cordova",
+   "contract": "467370806426",
+   "file": "467370806426-02-closing-disclosure.pdf",
+   "type": "Closing Disclosure (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "closing date",
+     "06/11/2026",
+     1
+    ],
+    [
+     "escrow file number",
+     "BH-840977",
+     1
+    ],
+    [
+     "loan number",
+     "467370806426",
+     1
+    ],
+    [
+     "mortgage insurance case number",
+     "6606324888",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-21-mortgage-cordova",
+   "contract": "467370806426",
+   "file": "467370806426-03-deed-of-trust.pdf",
+   "type": "Deed of trust (county recording)",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "parcel number",
+     "521-236-625-807",
+     1
+    ],
+    [
+     "recording instrument number",
+     "20261524795",
+     1
+    ],
+    [
+     "MERS MIN",
+     "1000400-0013123515-3",
+     1
+    ],
+    [
+     "loan number",
+     "467370806426",
+     1
+    ],
+    [
+     "notary commission number",
+     "HH 181906",
+     2
+    ],
+    [
+     "notary commission expiry",
+     "10/28/2028",
+     2
+    ],
+    [
+     "signing date",
+     "05/12/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-21-mortgage-cordova",
+   "contract": "467370806426",
+   "file": "467370806426-04-wire-instructions.pdf",
+   "type": "Escrow wire instructions",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "051591322",
+     1
+    ],
+    [
+     "Bank account number",
+     "7948019690",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-652056",
+     1
+    ],
+    [
+     "escrow file number (reference)",
+     "BH-287323",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-22-mortgage-ferreira",
+   "contract": "469266340407",
+   "file": "469266340407-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "829-34-9716",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/22/1965",
+     1
+    ],
+    [
+     "Bank account number",
+     "3865793763",
+     1
+    ],
+    [
+     "Bank account number",
+     "562799534",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "469266340407",
+     1
+    ],
+    [
+     "agency case number",
+     "453-4943004",
+     1
+    ],
+    [
+     "ULI",
+     "54931631796397627364",
+     1
+    ],
+    [
+     "phone",
+     "(695) 555-0154",
+     1
+    ],
+    [
+     "email",
+     "colleen.ferreira18@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "08/04/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-22-mortgage-ferreira",
+   "contract": "469266340407",
+   "file": "469266340407-02-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "829-34-9716",
+     1
+    ],
+    [
+     "EIN",
+     "91-3927819",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "84571-482",
+     1
+    ],
+    [
+     "state employer id",
+     "85877368",
+     1
+    ],
+    [
+     "fax header phone",
+     "(404) 555-0160",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "829-34-9716"
+   ]
+  },
+  {
+   "folder": "v6-22-mortgage-ferreira",
+   "contract": "469266340407",
+   "file": "469266340407-03-bank-statement.pdf",
+   "type": "Bank statement",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "3865793763",
+     1
+    ],
+    [
+     "Bank routing number",
+     "040671965",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "transaction reference",
+     "6369943841",
+     1
+    ],
+    [
+     "masked card",
+     "4336",
+     1
+    ],
+    [
+     "transaction reference",
+     "8526767457",
+     1
+    ],
+    [
+     "transaction reference",
+     "1974267875",
+     1
+    ],
+    [
+     "transaction reference",
+     "2300054533",
+     1
+    ],
+    [
+     "masked card",
+     "4336",
+     1
+    ],
+    [
+     "transaction reference",
+     "8168106232",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-22-mortgage-ferreira",
+   "contract": "469266340407",
+   "file": "469266340407-04-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "85131835",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/22/1965",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "469266340407",
+     1
+    ],
+    [
+     "issue date",
+     "01/15/2024",
+     1
+    ],
+    [
+     "expiry date",
+     "08/22/2032",
+     1
+    ],
+    [
+     "document discriminator",
+     "2140825206",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-23-mortgage-quintero",
+   "contract": "465903253765",
+   "file": "465903253765-01-re-purchase.pdf",
+   "type": "Real estate purchase agreement",
+   "rendering": "scanned (skew)",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "MLS number",
+     "38132739",
+     1
+    ],
+    [
+     "real estate license number",
+     "SP39655",
+     1
+    ],
+    [
+     "real estate license number",
+     "DB55844",
+     1
+    ],
+    [
+     "signing date",
+     "02/14/2026",
+     2
+    ],
+    [
+     "signing date",
+     "02/14/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-23-mortgage-quintero",
+   "contract": "465903253765",
+   "file": "465903253765-02-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "580-31-3003",
+     1
+    ],
+    [
+     "Date of birth",
+     "08/16/1974",
+     1
+    ],
+    [
+     "SSN",
+     "556-91-0652",
+     1
+    ],
+    [
+     "Date of birth",
+     "05/17/1977",
+     1
+    ],
+    [
+     "Bank account number",
+     "17261196218",
+     1
+    ],
+    [
+     "Bank account number",
+     "219941382669",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "4659-0325-3765",
+     1
+    ],
+    [
+     "agency case number",
+     "389-9811999",
+     1
+    ],
+    [
+     "ULI",
+     "54931201640501841802",
+     1
+    ],
+    [
+     "phone",
+     "(214) 555-0183",
+     1
+    ],
+    [
+     "email",
+     "tessa.quintero79@example.net",
+     1
+    ],
+    [
+     "phone",
+     "(811) 555-0191",
+     1
+    ],
+    [
+     "email",
+     "wesley.quintero10@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "02/14/2026",
+     1
+    ],
+    [
+     "signing date",
+     "02/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "580-31-3003",
+    "08/16/1974",
+    "556-91-0652",
+    "05/17/1977"
+   ]
+  },
+  {
+   "folder": "v6-23-mortgage-quintero",
+   "contract": "465903253765",
+   "file": "465903253765-03-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "August 16, 1974",
+     1
+    ],
+    [
+     "Credit score",
+     "665",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "3003",
+     1
+    ],
+    [
+     "loan number",
+     "4659-0325-3765",
+     1
+    ],
+    [
+     "report reference",
+     "1278-120579-77",
+     1
+    ],
+    [
+     "signing date",
+     "02/14/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "665"
+   ]
+  },
+  {
+   "folder": "v6-23-mortgage-quintero",
+   "contract": "465903253765",
+   "file": "465903253765-04-hoa-letter.pdf",
+   "type": "HOA estoppel certificate (control)",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-765446",
+     1
+    ],
+    [
+     "HOA account number",
+     "WCE-4230",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-24-mortgage-eastman",
+   "contract": "460903354907",
+   "file": "460903354907-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "762-75-4911",
+     1
+    ],
+    [
+     "Date of birth",
+     "03/04/1982",
+     1
+    ],
+    [
+     "Bank account number",
+     "42780604564",
+     1
+    ],
+    [
+     "Bank account number",
+     "3951892265706",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "460-903354-907",
+     1
+    ],
+    [
+     "agency case number",
+     "100-3290167",
+     1
+    ],
+    [
+     "ULI",
+     "54937178434507369660",
+     1
+    ],
+    [
+     "phone",
+     "(261) 555-0150",
+     1
+    ],
+    [
+     "email",
+     "imani.eastman58@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "11/09/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-24-mortgage-eastman",
+   "contract": "460903354907",
+   "file": "460903354907-02-deed-of-trust.pdf",
+   "type": "Deed of trust (county recording)",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "parcel number",
+     "193-873-225-486",
+     1
+    ],
+    [
+     "recording instrument number",
+     "20267774874",
+     1
+    ],
+    [
+     "MERS MIN",
+     "1000605-0902196575-2",
+     1
+    ],
+    [
+     "loan number",
+     "460-903354-907",
+     1
+    ],
+    [
+     "notary commission number",
+     "HH 895916",
+     2
+    ],
+    [
+     "notary commission expiry",
+     "04/27/2029",
+     2
+    ],
+    [
+     "signing date",
+     "11/09/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-24-mortgage-eastman",
+   "contract": "460903354907",
+   "file": "460903354907-03-passport.pdf",
+   "type": "Passport data page (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Passport number",
+     "508286797",
+     1
+    ],
+    [
+     "Date of birth",
+     "04 MAR 1982",
+     1
+    ],
+    [
+     "Passport number (MRZ line)",
+     "5082867970",
+     1
+    ],
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "820304",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "passport expiry",
+     "30 AUG 2034",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-25-mortgage-varga",
+   "contract": "460885172886",
+   "file": "460885172886-01-closing-disclosure.pdf",
+   "type": "Closing Disclosure (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "closing date",
+     "07/04/2026",
+     1
+    ],
+    [
+     "escrow file number",
+     "BH-847984",
+     1
+    ],
+    [
+     "loan number",
+     "460885172886",
+     1
+    ],
+    [
+     "mortgage insurance case number",
+     "9677181362",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-25-mortgage-varga",
+   "contract": "460885172886",
+   "file": "460885172886-02-wire-instructions.pdf",
+   "type": "Escrow wire instructions",
+   "rendering": "scanned (photo)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "266152763",
+     1
+    ],
+    [
+     "Bank account number",
+     "5449753475394",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-719622",
+     1
+    ],
+    [
+     "escrow file number (reference)",
+     "BH-794058",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "266152763",
+    "5449753475394"
+   ]
+  },
+  {
+   "folder": "v6-25-mortgage-varga",
+   "contract": "460885172886",
+   "file": "460885172886-03-hoa-letter.pdf",
+   "type": "HOA estoppel certificate (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-140028",
+     1
+    ],
+    [
+     "HOA account number",
+     "WCE-8406",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-26-mortgage-fairbrother",
+   "contract": "464718662643",
+   "file": "464718662643-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "scanned (noisy)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "468-09-1917",
+     1
+    ],
+    [
+     "Date of birth",
+     "11/15/1952",
+     1
+    ],
+    [
+     "Bank account number",
+     "670400885205",
+     1
+    ],
+    [
+     "Bank account number",
+     "942799154336",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "464-718662-643",
+     1
+    ],
+    [
+     "agency case number",
+     "181-7366100",
+     1
+    ],
+    [
+     "ULI",
+     "54935093339563208233",
+     1
+    ],
+    [
+     "phone",
+     "(782) 555-0132",
+     1
+    ],
+    [
+     "email",
+     "yolanda.fairbrother33@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "08/16/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "468-09-1917",
+    "11/15/1952",
+    "670400885205",
+    "942799154336"
+   ]
+  },
+  {
+   "folder": "v6-26-mortgage-fairbrother",
+   "contract": "464718662643",
+   "file": "464718662643-02-paystub.pdf",
+   "type": "Pay stub",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "EIN",
+     "20-0062113",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "employee id",
+     "E261576",
+     1
+    ],
+    [
+     "masked SSN",
+     "XXX-XX-1917",
+     1
+    ],
+    [
+     "advice number",
+     "482751153",
+     1
+    ],
+    [
+     "masked account",
+     "****5205",
+     1
+    ],
+    [
+     "fax header phone",
+     "(404) 555-0160",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-26-mortgage-fairbrother",
+   "contract": "464718662643",
+   "file": "464718662643-03-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "scanned (fax)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "468-09-1917",
+     1
+    ],
+    [
+     "EIN",
+     "20-0062113",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "39443-795",
+     1
+    ],
+    [
+     "state employer id",
+     "12312038",
+     1
+    ],
+    [
+     "fax header phone",
+     "(404) 555-0160",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "468-09-1917"
+   ]
+  },
+  {
+   "folder": "v6-26-mortgage-fairbrother",
+   "contract": "464718662643",
+   "file": "464718662643-04-credit-auth.pdf",
+   "type": "Credit report authorization (FCRA)",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "November 15, 1952",
+     1
+    ],
+    [
+     "Credit score",
+     "721",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "last four of SSN",
+     "1917",
+     1
+    ],
+    [
+     "loan number",
+     "464-718662-643",
+     1
+    ],
+    [
+     "report reference",
+     "9308-939891-51",
+     1
+    ],
+    [
+     "signing date",
+     "08/16/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "721"
+   ]
+  },
+  {
+   "folder": "v6-26-mortgage-fairbrother",
+   "contract": "464718662643",
+   "file": "464718662643-05-bank-statement.pdf",
+   "type": "Bank statement",
+   "rendering": "scanned (noisy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "670400885205",
+     1
+    ],
+    [
+     "Bank routing number",
+     "109316378",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "transaction reference",
+     "6424979045",
+     1
+    ],
+    [
+     "transaction reference",
+     "8093621210",
+     1
+    ],
+    [
+     "transaction reference",
+     "2806133106",
+     1
+    ],
+    [
+     "transaction reference",
+     "7973462028",
+     1
+    ],
+    [
+     "transaction reference",
+     "9551556432",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "670400885205",
+    "109316378"
+   ]
+  },
+  {
+   "folder": "v6-27-mortgage-lindgren",
+   "contract": "466487780767",
+   "file": "466487780767-01-re-purchase.pdf",
+   "type": "Real estate purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "MLS number",
+     "98350751",
+     1
+    ],
+    [
+     "real estate license number",
+     "SP55125",
+     1
+    ],
+    [
+     "real estate license number",
+     "DB74903",
+     1
+    ],
+    [
+     "signing date",
+     "03/25/2026",
+     2
+    ],
+    [
+     "signing date",
+     "03/25/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-27-mortgage-lindgren",
+   "contract": "466487780767",
+   "file": "466487780767-02-wire-instructions.pdf",
+   "type": "Escrow wire instructions",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "320717222",
+     1
+    ],
+    [
+     "Bank account number",
+     "360172275",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-691759",
+     1
+    ],
+    [
+     "escrow file number (reference)",
+     "BH-977562",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-27-mortgage-lindgren",
+   "contract": "466487780767",
+   "file": "466487780767-03-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "F77-932-099",
+     1
+    ],
+    [
+     "Date of birth",
+     "10/25/1987",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "4664-8778-0767",
+     1
+    ],
+    [
+     "issue date",
+     "05/15/2022",
+     1
+    ],
+    [
+     "expiry date",
+     "10/25/2030",
+     1
+    ],
+    [
+     "document discriminator",
+     "2634621230",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-28-mortgage-eastman",
+   "contract": "465249335111",
+   "file": "465249335111-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "019-49-0616",
+     1
+    ],
+    [
+     "Date of birth",
+     "03/07/1952",
+     1
+    ],
+    [
+     "Bank account number",
+     "4186362250943",
+     1
+    ],
+    [
+     "Bank account number",
+     "814657765552",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "PENDING ASSIGNMENT",
+     1
+    ],
+    [
+     "agency case number",
+     "999-4740790",
+     1
+    ],
+    [
+     "ULI",
+     "54937464967194491904",
+     1
+    ],
+    [
+     "phone",
+     "(336) 555-0135",
+     1
+    ],
+    [
+     "email",
+     "leah.eastman35@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "08/17/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-28-mortgage-eastman",
+   "contract": "465249335111",
+   "file": "465249335111-02-closing-disclosure.pdf",
+   "type": "Closing Disclosure (control)",
+   "rendering": "scanned (clean)",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "closing date",
+     "09/16/2026",
+     1
+    ],
+    [
+     "escrow file number",
+     "BH-390017",
+     1
+    ],
+    [
+     "loan number",
+     "PENDING ASSIGNMENT",
+     1
+    ],
+    [
+     "mortgage insurance case number",
+     "5332285447",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-28-mortgage-eastman",
+   "contract": "465249335111",
+   "file": "465249335111-03-voided-check.pdf",
+   "type": "Voided check (image, MICR line)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "277472704",
+     1
+    ],
+    [
+     "Bank account number",
+     "4186362250943",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "check number",
+     "3514",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-29-mortgage-galbraith",
+   "contract": "461924190348",
+   "file": "461924190348-01-deed-of-trust.pdf",
+   "type": "Deed of trust (county recording)",
+   "rendering": "scanned (skew)",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "parcel number",
+     "255-746-391-602",
+     1
+    ],
+    [
+     "recording instrument number",
+     "20267605210",
+     1
+    ],
+    [
+     "MERS MIN",
+     "1000219-1672725784-1",
+     1
+    ],
+    [
+     "loan number",
+     "461924190348",
+     1
+    ],
+    [
+     "notary commission number",
+     "HH 675438",
+     2
+    ],
+    [
+     "notary commission expiry",
+     "04/13/2029",
+     2
+    ],
+    [
+     "signing date",
+     "10/26/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-29-mortgage-galbraith",
+   "contract": "461924190348",
+   "file": "461924190348-02-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "454-23-9977",
+     1
+    ],
+    [
+     "Date of birth",
+     "03/12/1968",
+     1
+    ],
+    [
+     "Bank account number",
+     "224800256809",
+     1
+    ],
+    [
+     "Bank account number",
+     "2133256241",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "461924190348",
+     1
+    ],
+    [
+     "agency case number",
+     "597-3750807",
+     1
+    ],
+    [
+     "ULI",
+     "54938232390182249726",
+     1
+    ],
+    [
+     "phone",
+     "(680) 555-0119",
+     1
+    ],
+    [
+     "email",
+     "wesley.galbraith44@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "10/26/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "454-23-9977",
+    "03/12/1968",
+    "2133256241"
+   ]
+  },
+  {
+   "folder": "v6-29-mortgage-galbraith",
+   "contract": "461924190348",
+   "file": "461924190348-03-w2.pdf",
+   "type": "IRS Form W-2",
+   "rendering": "scanned (skew)",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "454-23-9977",
+     1
+    ],
+    [
+     "EIN",
+     "35-4452713",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "control number",
+     "56226-200",
+     1
+    ],
+    [
+     "state employer id",
+     "34347040",
+     1
+    ]
+   ],
+   "hard_for_ocr": [
+    "454-23-9977",
+    "35-4452713"
+   ]
+  },
+  {
+   "folder": "v6-30-mortgage-sorensen",
+   "contract": "469960076450",
+   "file": "469960076450-01-urla.pdf",
+   "type": "Mortgage application (URLA 1003)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "818-04-1436",
+     1
+    ],
+    [
+     "Date of birth",
+     "05/26/1996",
+     1
+    ],
+    [
+     "Bank account number",
+     "6246938760",
+     1
+    ],
+    [
+     "Bank account number",
+     "103773199974",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "4699 6007 6450",
+     1
+    ],
+    [
+     "agency case number",
+     "819-5906570",
+     1
+    ],
+    [
+     "ULI",
+     "54937853318308061286",
+     1
+    ],
+    [
+     "phone",
+     "(606) 555-0161",
+     1
+    ],
+    [
+     "email",
+     "brianna.sorensen95@example.net",
+     1
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-30-mortgage-sorensen",
+   "contract": "469960076450",
+   "file": "469960076450-02-re-purchase.pdf",
+   "type": "Real estate purchase agreement",
+   "rendering": "typed",
+   "pages": 2,
+   "expected": [],
+   "must_not": [
+    [
+     "MLS number",
+     "50200240",
+     1
+    ],
+    [
+     "real estate license number",
+     "SP75642",
+     1
+    ],
+    [
+     "real estate license number",
+     "DB89564",
+     1
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     2
+    ],
+    [
+     "signing date",
+     "08/15/2026",
+     2
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-30-mortgage-sorensen",
+   "contract": "469960076450",
+   "file": "469960076450-03-closing-disclosure.pdf",
+   "type": "Closing Disclosure (control)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [],
+   "must_not": [
+    [
+     "closing date",
+     "09/14/2026",
+     1
+    ],
+    [
+     "escrow file number",
+     "BH-397511",
+     1
+    ],
+    [
+     "loan number",
+     "4699 6007 6450",
+     1
+    ],
+    [
+     "mortgage insurance case number",
+     "5607854399",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-30-mortgage-sorensen",
+   "contract": "469960076450",
+   "file": "469960076450-04-wire-instructions.pdf",
+   "type": "Escrow wire instructions",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "255717384",
+     1
+    ],
+    [
+     "Bank account number",
+     "803974757",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "escrow file number",
+     "BH-276434",
+     1
+    ],
+    [
+     "escrow file number (reference)",
+     "BH-787131",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v6-30-mortgage-sorensen",
+   "contract": "469960076450",
+   "file": "469960076450-05-photo-id.pdf",
+   "type": "Driver license copy (image)",
+   "rendering": "image (photo copy)",
+   "pages": 1,
+   "expected": [
+    [
+     "Driver's license number",
+     "20675888",
+     1
+    ],
+    [
+     "Date of birth",
+     "05/26/1996",
+     1
+    ]
+   ],
+   "must_not": [
+    [
+     "contract number",
+     "4699 6007 6450",
+     1
+    ],
+    [
+     "issue date",
+     "01/25/2024",
+     1
+    ],
+    [
+     "expiry date",
+     "05/26/2032",
+     1
+    ],
+    [
+     "document discriminator",
+     "3658595525",
+     1
+    ]
+   ],
+   "hard_for_ocr": []
+  }
+ ]
+}
