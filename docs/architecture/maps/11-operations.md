@@ -120,7 +120,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ### Logging / observability
 - **MDC allow-list** — only 61 named keys may enter MDC; values cut to 200 chars. `APP/observability/StructuredLogContext.java:19-36`, `:198-201`. IN USE everywhere. Test: StructuredLogContextTest.
 - **Context passes to background threads** — `MdcTaskDecorator` → `StructuredLogContext.wrap` (allow-listed keys only). `API/observability/MdcTaskDecorator.java:7-11`; used in `ApplicationServiceConfig`. IN USE. Test: StructuredLogContextTest.
-- **JSON logs with explicit MDC key list** — `RES/logback-json.xml` (default, `RES/application.yml:329`), `RES/logback-json-rolling.xml` (local rolling file, 14 days / 2 GB cap), `RES/logback-local.xml` (readable console). Test: JsonLoggingConfigurationContractTest.
+- **JSON logs with explicit MDC key list** — `RES/logback-json.xml` (default, `RES/application.yml:331`), `RES/logback-json-rolling.xml` (local rolling file, 14 days / 2 GB cap), `RES/logback-local.xml` (readable console). Test: JsonLoggingConfigurationContractTest.
 - **Safe URLs in logs** — scheme/host/port/path only. `APP/observability/SafeUrls.java:17-33`. Task 0023 B8. IN USE (`API/config/AiServerPoolConfiguration.java`, renamed in 0139). Test: SafeUrlsTest.
 - **Correlation id** — see F1. `API/observability/RequestCorrelationFilter.java:20-50`. IN USE. Test: RequestCorrelationFilterTest.
 - **Display name never outlives the request** — `API/observability/RequestActorDisplayNameFilter.java:20-50`. Task 0016. IN USE. Test: AuditActorNameCaseIdApiTest.
@@ -176,7 +176,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 - **Plain explanations** — per reason code. `APP/technical/service/TechnicalFailureTaxonomy.java:47-90`. IN USE. Test: TechnicalExceptionQueryServiceStructuredIncidentTest.
 - **Legacy audit-based problem detail** — parses two detail formats. `APP/technical/service/TechnicalFailureAuditParser.java:15-52`. IN USE only for cases with no structured incident (before changelog 021). Test: TechnicalExceptionQueryServiceManualFallbackTest.
 - **Document position** — upload order, page only from `page`/`pageNumber` metadata. `APP/support/model/DocumentPosition.java:17-47`. Task 0038/0039. IN USE. Test: DocumentPositionTest, SupportDocumentPositionTest.
-- **Dependency checks** — model server (all configured servers; down / having problems; model must be listed; **0139:** asked with `GET {link}/v1/models`, the model must be one of `data[].id`; `MonitoringConfig.servers/server`, `API/monitoring/MonitoringConfig.java:54-71`; the AI outage wait also checks the vision server, its link defaulting to the AI link, and never waits when no AI is set up, `API/config/ApplicationServiceConfig.java:1444-1461`) and processing storage (missing, unreadable, disk 90/95 %, "not set up" is a problem not down). `API/monitoring/ModelServerCheck.java:26-128`, `API/monitoring/ProcessingStorageCheck.java:24-69`, `API/monitoring/MonitoringConfig.java:27-82`. Task 0057. IN USE. Test: MonitoringChecksTest.
+- **Dependency checks** — model server (all configured servers; down / having problems; model must be listed; **0139:** asked with `GET {link}/v1/models`, the model must be one of `data[].id`; `MonitoringConfig.servers/server`, `API/monitoring/MonitoringConfig.java:54-71`; the AI outage wait also checks the vision server, its link defaulting to the AI link, and never waits when no AI is set up, `API/config/ApplicationServiceConfig.java:1446-1463`) and processing storage (missing, unreadable, disk 90/95 %, "not set up" is a problem not down). `API/monitoring/ModelServerCheck.java:26-128`, `API/monitoring/ProcessingStorageCheck.java:24-69`, `API/monitoring/MonitoringConfig.java:27-82`. Task 0057. IN USE. Test: MonitoringChecksTest.
 - **Support › Status and diagnostic bundle** — `API/monitoring/SupportStatusController.java:53-75`. Task 0057. IN USE (`UI/studio/support/SupportStatus.tsx:24-33`). Test: MonitoringChecksTest.
 - **Admin › Health (older overview)** — DB/AI/OCR/storage/delivery probes + open problems list; failed probe → SYS-006 and a log line by code/type. `API/platform/PlatformHealthService.java:107-382`, `API/platform/PlatformHealthItem.java`, `API/platform/TechnicalExceptionItem.java`. Task 0023 C7/0026. IN USE (`UI/studio/admin/HealthArea.tsx:53`). Test: PlatformHealthFailureLoggingTest, PlatformHealthAuthorizationContractTest.
 
@@ -235,19 +235,19 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Settings and switches
 | Name | Stored | Read | Effect | Label |
 |---|---|---|---|---|
-| `securedoc.product-telemetry.mode` / `.installation-id` / `.application-version` | `RES/application.yml:226-232` | `API/config/ApplicationServiceConfig.java:211-215`, `API/monitoring/MonitoringConfig.java:80` | telemetry on/off; version also in diagnostic bundle | IN USE |
-| `securedoc.product-telemetry.output-path` | `application.yml:232` | `RES/logback-json.xml:6` only | telemetry file path | IN USE only with logback-json.xml; ignored by logback-json-rolling.xml (SUSPECT, below) |
+| `securedoc.product-telemetry.mode` / `.installation-id` / `.application-version` | `RES/application.yml:228-234` | `API/config/ApplicationServiceConfig.java:211-215`, `API/monitoring/MonitoringConfig.java:80` | telemetry on/off; version also in diagnostic bundle | IN USE |
+| `securedoc.product-telemetry.output-path` | `application.yml:234` | `RES/logback-json.xml:6` only | telemetry file path | IN USE only with logback-json.xml; ignored by logback-json-rolling.xml (SUSPECT, below) |
 | `securedoc.monitoring.storage-required` (true) / `.model-server-required` (false) | `application.yml:132-134` | `MonitoringConfig.java:50,75` | a down check refuses start-up | IN USE |
 | `platform.monitoring.*` (product-code, bundle-properties) | `application.yml:75-80` | shared platform | login-system check, bundle contents | IN USE |
-| `securedoc.notifications.app-base-url` | `application.yml:308` | `NotificationsProperties.appAddress` | nothing is sent without it | IN USE |
-| `securedoc.notifications.people-seen-within` (14d, 1-90) | `application.yml:310` | `LexaVaultNotificationsConfig.java:72` | recipient freshness | IN USE |
-| `securedoc.notifications.mail-ports` | `application.yml:311` | `LexaVaultNotificationsConfig.java:132` | allowed SMTP ports | IN USE |
-| `securedoc.notifications.check-interval-ms` | `application.yml:312`; field `NotificationsProperties.java:23` | `@Scheduled` placeholders (`OperationalNotices.java:118`, `DeliveryApprovals.java:150,173`) | check period | IN USE; the Java field/getter DOES NOTHING (getter never read) |
+| `securedoc.notifications.app-base-url` | `application.yml:310` | `NotificationsProperties.appAddress` | nothing is sent without it | IN USE |
+| `securedoc.notifications.people-seen-within` (14d, 1-90) | `application.yml:312` | `LexaVaultNotificationsConfig.java:72` | recipient freshness | IN USE |
+| `securedoc.notifications.mail-ports` | `application.yml:313` | `LexaVaultNotificationsConfig.java:132` | allowed SMTP ports | IN USE |
+| `securedoc.notifications.check-interval-ms` | `application.yml:314`; field `NotificationsProperties.java:23` | `@Scheduled` placeholders (`OperationalNotices.java:118`, `DeliveryApprovals.java:150,173`) | check period | IN USE; the Java field/getter DOES NOTHING (getter never read) |
 | `securedoc.notifications.microsoft-authority` | `NotificationsProperties.java` (default login.microsoftonline.com) | `LexaVaultNotificationsConfig.java:133` | national cloud | IN USE |
 | `platform.notifications.enabled` | shared | `NotificationsOn.java:13` | removes all notification beans | IN USE |
 | `platform.notifications.approvals.link-key-secret` | install settings | shared `Approvals` bean presence → `DeliveryApprovals.on()` | approval links on/off | IN USE |
-| `securedoc.secrets.directory` | `application.yml:315` | `AppSecretResolver` | `file:` secrets | IN USE |
-| `SECUREDOC_LOGGING_CONFIG` | `application.yml:329` | Spring | which logback file | IN USE |
+| `securedoc.secrets.directory` | `application.yml:317` | `AppSecretResolver` | `file:` secrets | IN USE |
+| `SECUREDOC_LOGGING_CONFIG` | `application.yml:331` | Spring | which logback file | IN USE |
 | Per entity: mail settings | `notification_mail_settings` | `MailSettingsStore` | e-mail on/off, server | IN USE |
 | Per entity: reporting targets + minutes per page | `reporting_tenant_settings` (written in Business Admin area) | `JpaOperationsReadAdapter.java:389-400`, `StoredNotices.java:59-69` | SLA targets, time saved; defaults 240 min/95 %/90 %/60 min/80 %/1.0 | IN USE |
 | Per entity: dashboard columns | `dashboard_column_settings` | `DashboardColumnConfigurationService`, `JpaOperationsReadAdapter.java:720-732` | old dashboard columns | IN USE (Cases area border) |
