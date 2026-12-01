@@ -15,6 +15,7 @@
  * Task 0133: --set real-v3 drops the 24 contract folders of watched-drops-real-v3 (their own manifests and PDFs) and scores
  * them against watched-drops-real-v3-expected.json, with two more sections: controls flagged and consistency per
  * document type. Without --set (or with --set run2) the round is the same as before.
+ * Task 0153: --set v6 drops the 30 folders of watched-drops-v6 and scores them against sets\watched-drops-v6-expected.json.
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
  * LOCAL mode against it, with a real AI server.
@@ -58,6 +59,12 @@ const SETS = {
   // queue folder beside test-pdfs (queue	est-sets).
   'real-v4': { folder: 'watched-drops-real-v4', prefix: /^$/, expected: '../queue/test-sets/watched-drops-real-v4-expected.json',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER'] },
+  // Task 0153: the design chat's v6 set (30 contracts, 104 documents), its expected file kept beside this tool (sets\).
+  // Each value has its page; each document also lists values that must NOT be covered (must_not). Scored as covered or
+  // missed (by kind, hard_for_ocr apart), must-not values wrongly covered, and the field-check traps.
+  v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    traps: ['v6-02', 'v6-15', 'v6-28'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -103,6 +110,7 @@ async function until(what, check, seconds) {
 /* ---------- the expected answers ---------- */
 /** One expected value: file, page, kind, value. From expected.json (files 01-13) and long\*-expected.txt. */
 function expectedValues() {
+  if (SET.format === 'v6') return v6Expected();
   if (SET.expected) return realExpected();
   const list = JSON.parse(readFileSync(join(here, 'expected.json'), 'utf8')).values.map((v) => ({ ...v }));
   const pageKinds = {};
@@ -134,7 +142,7 @@ const REAL_KINDS = { SSN: 'SSN', 'Date of birth': 'DATE_OF_BIRTH', 'Bank routing
   'Bank account number': 'BANK_ACCOUNT_NUMBER', 'Credit card number': 'CREDIT_CARD_NUMBER',
   "Driver's license number": 'DRIVERS_LICENSE_NUMBER', 'Credit score': 'CREDIT_SCORE' };
 function realExpected() {
-  const set = JSON.parse(readFileSync(join(testPdfs, SET.expected), 'utf8'));
+  const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
   const documents = new Map();
   for (const d of set.documents) {
@@ -155,6 +163,34 @@ function realExpected() {
   }
   return { list, pageKinds: {}, documents };
 }
+/**
+ * Task 0153: the v6 set. Per document: [label, value, page] to cover (expected) and not to cover (must_not), its rendering
+ * and the values OCR can't read on the made file (hard_for_ocr). A CVV or score counts only next to its label; a value of
+ * the passport's machine-readable lines (MRZ) runs into other characters there, so it counts anywhere on its page.
+ */
+const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
+  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH' };
+function v6Expected() {
+  const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
+  const list = [];
+  const mustNot = [];
+  const documents = new Map();
+  for (const d of set.documents) {
+    const kinds = new Set();
+    const hard = new Set(d.hard_for_ocr ?? []);
+    for (const [label, value, page] of d.expected) {
+      const kind = V6_KINDS[label];
+      if (!kind) throw new Error(`${SET.expected}: unknown label "${label}" (add it to V6_KINDS)`);
+      kinds.add(kind);
+      list.push({ file: d.file, page, kind, value, hard: hard.has(value), ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
+        ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) });
+    }
+    for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
+    documents.set(d.file, { type: d.type, kinds, controls: [], rendering: d.rendering });
+  }
+  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts };
+}
+
 /** Kinds that are numbers or dates: in a control document, one of these that the document should not hold is flagged. */
 const NUMBER_KINDS = ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'CREDIT_CARD_NUMBER',
   'CVV', 'PIN', 'CREDIT_SCORE', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER'];
@@ -215,6 +251,7 @@ function occurrences(expected, text) {
   if (!v) return 0;
   // A short number (a CVV, a score) counts only next to its label.
   if (expected.label) return (text.match(new RegExp(`${expected.label}\\W{0,4}${v}(?!\\d)`, 'gi')) ?? []).length;
+  if (expected.inside) return condense(text).split(v).length - 1;
   let n = 0;
   for (const line of text.split(/\r?\n/)) {
     const c = condense(line);
@@ -404,7 +441,7 @@ function enabledKinds() {
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label) {
-  const { list: expected, documents } = expectedValues();
+  const { list: expected, documents, mustNot, contracts } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {} };
   for (const d of drops) {
@@ -430,7 +467,14 @@ async function score(run, drops, label) {
       const out = delivered.find((x) => x.file === file);
       const result = { drop: d.name, file, delivered: Boolean(out), leaks: [], extra: [], pages: 0 };
       scored.files.push(result);
-      if (!out) continue;
+      if (SET.format === 'v6') result.v6 = { values: [], mustNot: [] };
+      if (!out) {
+        if (result.v6) {
+          for (const v of expected.filter((x) => x.file === file)) result.v6.values.push({ kind: v.kind, hard: v.hard, state: 'not delivered' });
+          for (const m of mustNot.filter((x) => x.file === file)) result.v6.mustNot.push({ what: m.what, state: 'not delivered' });
+        }
+        continue;
+      }
       const original = readPdf(join(run, 'prepared', d.name, file), join(run, 'read', 'original', d.name, file));
       const redacted = readPdf(out.path, join(run, 'read', label, out.cycle, d.name, file));
       result.pages = redacted.pages.length;
@@ -451,6 +495,7 @@ async function score(run, drops, label) {
         // read the same way from their renderings, so removed hidden text does not count: by OCR, or by the vision model
         // where the original page is an image (OCR can't read handwriting). A page LexaVault itself holds as
         // unreadable is left out: any reading of it is mostly noise.
+        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage);
         if (!before || unread.has(`${file}#${page.page}`)) continue;
         const look = imagePage ? vision : async (png) => ocr(png);
         const originalText = await look(before.image);
@@ -502,7 +547,91 @@ async function score(run, drops, label) {
     Object.assign(scored, controlsAndConsistency(cases, documents));
     scored.totals.controlsFlagged = scored.controls.reduce((n, c) => n + c.flagged.length, 0);
   }
+  if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
+  scored.timing = timing(run, cases);
   return scored;
+}
+
+/**
+ * Task 0153: time per stage, measured (not fixed). Per stage, from the jobs table: the jobs done and their time from
+ * queued to done; from the app's log: the time spent working (each stage's own durationMs line). Waiting = queued-to-done
+ * minus working. Per vision page: the VISION_PAGE_READ / VISION_PAGE_NOT_READ lines. Counts and seconds only.
+ */
+const WORK_LINES = { TEXT: /DOCUMENT_EXTRACTION_COMPLETED .*?durationMs=(\d+)/g, FIND: /DOCUMENT_DETECTION_COMPLETED .*?durationMs=(\d+)/g,
+  VISION: /VISION_PAGE_(?:READ|NOT_READ) .*?durationMs=(\d+)/g, REDACT: /DOCUMENT_REDACTION_COMPLETED .*?durationMs=(\d+)/g,
+  EXPORT: /PACKAGE_DELIVERY_COMPLETED .*?durationMs=(\d+)/g };
+function timing(run, cases) {
+  const ids = cases.map((c) => `'${c.packageId}'`).join(',') || 'null';
+  let log = '';
+  try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { /* no log */ }
+  const ms = (re) => [...log.matchAll(re)].map((m) => Number(m[1]));
+  const stages = rows(`select stage, count(*), coalesce(extract(epoch from sum(updated_at - created_at)), 0),
+    coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs
+    where package_id in (${ids}) and status = 'DONE' group by stage order by min(created_at)`).map(([stage, jobs, total, span]) => {
+    const work = WORK_LINES[stage] ? ms(WORK_LINES[stage]).reduce((a, b) => a + b, 0) / 1000 : null;
+    const queued = Number(total);
+    return { stage, jobs: Number(jobs), queuedToDone: Math.round(queued), working: work == null ? null : Math.round(work),
+      waiting: work == null ? null : Math.max(0, Math.round(queued - work)), span: Math.round(Number(span)) };
+  });
+  const pages = ms(WORK_LINES.VISION).sort((a, b) => a - b);
+  const at = (q) => (pages.length ? pages[Math.min(pages.length - 1, Math.floor(q * pages.length))] / 1000 : 0);
+  const [round] = rows(`select coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs where package_id in (${ids})`);
+  return { stages, visionPages: pages.length, visionAverage: pages.length ? pages.reduce((a, b) => a + b, 0) / pages.length / 1000 : 0,
+    visionMedian: at(0.5), visionP90: at(0.9), visionMax: pages.length ? pages.at(-1) / 1000 : 0,
+    roundSeconds: Math.round(Number(round?.[0] ?? 0)) };
+}
+
+/**
+ * Task 0153: one delivered page of the v6 set. A value to cover is covered when no reader (text layer, OCR, vision for an
+ * image page) reads it on the delivered page, else missed. A must-not value is wrongly covered when a reader reads it on
+ * the original page and none reads it on the delivered one; read on neither, it is unknown.
+ */
+async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage) {
+  const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
+  for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
+    v6.values.push({ kind: v.kind, hard: v.hard, page: page.page, state: (await readBy(v, methods)) ? 'missed' : 'covered' });
+  }
+  if (!before) return;
+  const originalMethods = [['text layer', () => before.text], ['OCR', () => ocr(before.image)]];
+  if (imagePage) originalMethods.push(['vision model', () => vision(before.image)]);
+  for (const m of mustNot.filter((x) => x.file === file && x.page === page.page)) {
+    const there = await readBy(m, originalMethods);
+    const still = await readBy(m, methods);
+    v6.mustNot.push({ what: m.what, page: page.page, state: still ? 'kept' : there ? 'wrongly covered' : 'unknown' });
+  }
+}
+
+/** Task 0153: the v6 totals: values covered and missed by kind (hard for OCR apart), must-not, cases, the traps. */
+function v6Totals(scored, cases, contracts) {
+  const values = scored.files.flatMap((f) => f.v6?.values ?? []);
+  const must = scored.files.flatMap((f) => f.v6?.mustNot ?? []);
+  const byKind = {};
+  for (const v of values) {
+    const k = (byKind[v.kind] ??= { covered: 0, missed: 0, notDelivered: 0, hardCovered: 0, hardMissed: 0 });
+    if (v.state === 'not delivered') k.notDelivered++;
+    else if (v.hard) k[v.state === 'covered' ? 'hardCovered' : 'hardMissed']++;
+    else k[v.state]++;
+  }
+  const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
+  const traps = (SET.traps ?? []).map((prefix) => {
+    const drop = scored.drops.find((d) => d.name.startsWith(prefix));
+    const contract = contracts?.find((c) => c.folder === drop?.name);
+    return { drop: drop?.name ?? prefix, expected: contract?.field_check_expected ?? '?', outcome: drop ? fieldCheckText(drop) : 'no drop' };
+  });
+  return {
+    values: values.length, covered: values.filter((v) => v.state === 'covered').length, missed: values.filter((v) => v.state === 'missed').length,
+    notDelivered: values.filter((v) => v.state === 'not delivered').length,
+    hard: values.filter((v) => v.hard).length, hardMissed: values.filter((v) => v.hard && v.state === 'missed').length,
+    byKind,
+    mustNot: must.length, wronglyCovered: must.filter((m) => m.state === 'wrongly covered').length,
+    mustNotUnknown: must.filter((m) => m.state === 'unknown').length, mustNotNotDelivered: must.filter((m) => m.state === 'not delivered').length,
+    wronglyCoveredWhat: Object.entries(must.filter((m) => m.state === 'wrongly covered').reduce((o, m) => ({ ...o, [m.what]: (o[m.what] ?? 0) + 1 }), {}))
+      .sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', '),
+    exported: cases.filter((c) => c.status === 'COMPLETED' && c.delivered > 0).length,
+    review: cases.filter(inReview).length,
+    stopped: cases.filter((c) => c.status === 'FAILED' || c.stuck).length,
+    traps,
+  };
 }
 
 /**
@@ -590,6 +719,24 @@ function markdown(s, before) {
       `| In Review with nothing in the Review queue (should be 0) | ${s.reviewWithoutReason?.length ?? 0}${s.reviewWithoutReason?.length ? `: ${s.reviewWithoutReason.join(', ')}` : ''} |`, '',
       `Target (round 5): 0 leaks, at most 2 of ${t.accepted} cases to Review. Here: ${t.leaks} leaks, ${t.casesToReview} to Review${t.leaks === 0 && t.casesToReview <= 2 ? ' (met)' : ' (not met)'}.`);
   }
+  if (s.v6) {
+    const v = s.v6;
+    lines.push('', '## v6 score (task 0153)', '',
+      `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
+      `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
+      `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
+      '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
+      ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
+      '', '| Trap | Field check expected | Outcome |', '|---|---|---|',
+      ...v.traps.map((x) => `| ${x.drop} | ${x.expected} | ${x.outcome} |`));
+  }
+  if (s.timing) {
+    const m = s.timing;
+    lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
+      `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`, '',
+      '| Stage | Jobs done | Queued to done (s, all jobs) | Working (s, from the log) | Waiting (s) | First queued to last done (s) |', '|---|---|---|---|---|---|',
+      ...m.stages.map((x) => `| ${x.stage} | ${x.jobs} | ${x.queuedToDone} | ${x.working ?? '-'} | ${x.waiting ?? '-'} | ${x.span} |`));
+  }
   if (before) {
     const b = before.totals;
     if (s.accepted) {
@@ -660,6 +807,12 @@ function consoleSummary(s, file) {
     say(`  To Review:         ${t.casesToReview} of ${t.accepted} cases (target: at most 2)`);
     say(`  Controls flagged:  ${t.controlsFlagged}`);
     say(`  Mixed (type/kind): ${s.consistency.filter((c) => c.mixed).map((c) => `${c.type} / ${c.kind}`).join('; ') || 'none'}`);
+  }
+  if (s.v6) {
+    const v = s.v6;
+    say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
+    say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown})`);
+    say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
   }
   say(`Scorecard: ${file}`);
 }
@@ -808,7 +961,7 @@ function jarIsCurrent() {
 
 /* ---------- the modes ---------- */
 async function round() {
-  for (const f of [jar, join(testPdfs, SET.folder), join(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+  for (const f of [jar, join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
   jarIsCurrent();
   if (mode === 'review') {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
