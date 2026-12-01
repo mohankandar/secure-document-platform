@@ -401,22 +401,32 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
 
         final HttpResponse<String> response;
         providerCallCount.incrementAndGet();
+        // Task 0152: AI_REQUEST (DEBUG) per request, AI_REQUEST_SLOW (WARN), and the counts for PIPELINE_STATUS.
+        long requestStarted = System.nanoTime();
+        AiRequestLog.started();
         try {
             response = AiServerRequestLimit.send(chatEndpoint,
                     () -> httpClient.send(request, HttpResponse.BodyHandlers.ofString()));
         } catch (HttpTimeoutException e) {
+            AiRequestLog.done(AiRequestLog.Kind.TEXT, AiRequestLog.millisSince(requestStarted), 0, 0, "TIMEOUT", false);
             throw technical(TechnicalFailureCode.AI_TIMEOUT, true, "AI server timed out", e);
         } catch (ConnectException e) {
+            AiRequestLog.done(AiRequestLog.Kind.TEXT, AiRequestLog.millisSince(requestStarted), 0, 0, "UNAVAILABLE", false);
             throw technical(TechnicalFailureCode.AI_UNAVAILABLE, true, "AI server is unavailable", e);
         } catch (IOException e) {
+            AiRequestLog.done(AiRequestLog.Kind.TEXT, AiRequestLog.millisSince(requestStarted), 0, 0, "IO_FAILED", false);
             throw technical(TechnicalFailureCode.AI_UNAVAILABLE, true, "AI server request failed", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw technical(TechnicalFailureCode.AI_UNAVAILABLE, false, "AI analysis was interrupted", e);
+        } finally {
+            AiRequestLog.ended();
         }
+        long requestMillis = AiRequestLog.millisSince(requestStarted);
 
         int status = response.statusCode();
         if (status < 200 || status >= 300) {
+            AiRequestLog.done(AiRequestLog.Kind.TEXT, requestMillis, 0, 0, "HTTP_" + status, false);
             if (status == 429) {
                 throw technical(TechnicalFailureCode.AI_RATE_LIMITED, true, "AI server is rate limited", null);
             }
@@ -431,6 +441,10 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
                     objectMapper, response.body(), "Invalid AI answer envelope");
             JsonNode choice = envelope.path("choices").path(0);
             String content = choice.path("message").path("content").asString(null);
+            AiRequestLog.done(AiRequestLog.Kind.TEXT, requestMillis,
+                    envelope.path("usage").path("prompt_tokens").asLong(0),
+                    envelope.path("usage").path("completion_tokens").asLong(0),
+                    choice.path("finish_reason").asString("none"), true);
             if ("length".equalsIgnoreCase(choice.path("finish_reason").asString(""))) {
                 // Task 0149: one clear line; counts and settings only, never page text.
                 log.warn("AI_ANSWER_CUT_SHORT provider={} model={} pages={} hasContent={} maxOutputTokens={} reasoningEffort={}"

@@ -156,6 +156,13 @@ public final class ProcessingIncidentService {
      * Task 0151: the reference IT was given for a case's latest incident (the one the failure line and Support show),
      * for "IT has been told (reference R-…)". Empty when there is none.
      */
+    /** Task 0152: the LV code of a case's latest incident (for the CASE_FINISHED line of a stopped case). */
+    public java.util.Optional<String> latestLvCode(PackageId packageId, TenantId tenantId) {
+        return repository.findLatestByPackageIdAndTenantId(packageId, tenantId)
+                .map(incident -> incident.safeMetadata().get("lvCode"))
+                .filter(code -> !code.isBlank());
+    }
+
     public java.util.Optional<String> latestReference(PackageId packageId, TenantId tenantId) {
         return repository.findLatestByPackageIdAndTenantId(packageId, tenantId)
                 .map(incident -> incident.safeMetadata().get("reference"))

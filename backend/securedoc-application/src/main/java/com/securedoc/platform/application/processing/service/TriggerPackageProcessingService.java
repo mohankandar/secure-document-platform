@@ -161,6 +161,12 @@ public final class TriggerPackageProcessingService {
         return recovered;
     }
 
+    /** Task 0152: the document's findings that wait for a person (for the CASE_FINISHED line's reasons). */
+    java.util.List<com.securedoc.platform.domain.finding.Finding> findingsForAPerson(DocumentId documentId, TenantId tenantId) {
+        return findingRepository.findByDocumentIdAndTenantId(documentId, tenantId).stream()
+                .filter(finding -> finding.status() == FindingStatus.DETECTED).toList();
+    }
+
     boolean hasDetectedFindings(DocumentId documentId, TenantId tenantId) {
         return findingRepository.findByDocumentIdAndTenantId(documentId, tenantId)
                 .stream()

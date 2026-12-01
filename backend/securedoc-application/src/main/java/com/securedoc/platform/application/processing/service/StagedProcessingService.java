@@ -506,6 +506,33 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     }
 
     private Outcome runInContext(PipelineJob job, CorrelationId correlationId) {
+        // Task 0152: this step's waiting and working time, for the case's CASE_FINISHED line. The case's status is
+        // compared before and after the whole run (its step and the gate after it): a step can move the case itself
+        // (REDACT completing it, a failure stopping it), so the gate alone does not see every move.
+        java.time.Instant startedAt = java.time.Instant.now();
+        PackageStatus before = caseStatus(job);
+        try {
+            return runTimed(job, correlationId);
+        } finally {
+            timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
+            PackageStatus after = caseStatus(job);
+            if (before != null && after != null && before != after) {
+                logCaseFinished(job.tenantId(), job.packageId(), before, after);
+            }
+        }
+    }
+
+    /** Task 0152: the case's status now, or null when it can't be read (never fails the run). */
+    private PackageStatus caseStatus(PipelineJob job) {
+        try {
+            return packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId())
+                    .map(DocumentPackage::status).orElse(null);
+        } catch (RuntimeException notRead) {
+            return null;
+        }
+    }
+
+    private Outcome runTimed(PipelineJob job, CorrelationId correlationId) {
         List<ArtifactStorageReference> stored = new ArrayList<>();
         List<ArtifactStorageReference> discarded = new ArrayList<>();
         if (job.stage() == PipelineStage.FIND && job.isPageBatch()) prepareFind(job, correlationId);
@@ -899,6 +926,40 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             } catch (RuntimeException ignored) {
                 // Product telemetry must never mask processing outcome.
             }
+        }
+    }
+
+    /** Task 0152: per case, the waiting and working time of the steps this server ran. */
+    private final CaseTimings timings = new CaseTimings();
+
+    /**
+     * Task 0152: one {@code CASE_FINISHED} line when a case leaves processing: outcome, documents, pages, time per stage
+     * (waiting and working), the Review reasons as codes, the LV code and reference when it stopped. Never values.
+     * A failure here never changes the case.
+     */
+    private void logCaseFinished(TenantId tenantId, PackageId packageId, PackageStatus before, PackageStatus after) {
+        String outcome = CaseFinishedLine.outcome(before, after);
+        if (outcome == null) return;
+        try {
+            List<Document> documents = documentRepository.findByPackageIdAndTenantId(packageId, tenantId);
+            int pages = documents.stream().mapToInt(Document::pageCount).sum();
+            List<String> reasons = List.of();
+            if ("REVIEW".equals(outcome)) {
+                List<com.securedoc.platform.domain.finding.Finding> waiting = new ArrayList<>();
+                for (Document document : documents) waiting.addAll(inline.findingsForAPerson(document.id(), tenantId));
+                boolean everyDocumentDone = documents.stream().allMatch(d -> d.status() == DocumentStatus.PROCESSED);
+                reasons = CaseFinishedLine.reviewReasons(waiting, everyDocumentDone);
+            }
+            String lvCode = null;
+            String reference = null;
+            if ("STOPPED".equals(outcome)) {
+                lvCode = incidents.latestLvCode(packageId, tenantId).orElse(null);
+                reference = incidents.latestReference(packageId, tenantId).orElse(null);
+            }
+            log.info(CaseFinishedLine.line(packageId, outcome, documents.size(), pages, timings.take(packageId), reasons,
+                    lvCode, reference));
+        } catch (RuntimeException notWritten) {
+            log.warn("CASE_FINISHED_NOT_WRITTEN package={} type={}", packageId, notWritten.getClass().getSimpleName());
         }
     }
 
