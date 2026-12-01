@@ -31,6 +31,8 @@ final class TechnicalFailureTaxonomy {
         if (code.startsWith("KEY_SERVICE_")) return "KEY_SERVICE";
         if (code.startsWith("ERASE_")) return "ERASE_LOG";
         if (code.equals("STORED_FILE_REFUSED")) return "STORED_FILE";
+        // Task 0150.
+        if (code.equals("DATABASE_WRITE_REFUSED")) return "DATABASE_WRITE_REFUSED";
         if (code.contains("TIMEOUT")) return "DEPENDENCY_TIMEOUT";
         if (code.contains("UNAVAILABLE")) return "DEPENDENCY_UNAVAILABLE";
         if (code.contains("RATE_LIMITED")) return "DEPENDENCY_RATE_LIMITED";
@@ -64,6 +66,7 @@ final class TechnicalFailureTaxonomy {
             case "STORED_FILE_REFUSED" -> "A stored file was not opened: it has no record of how it is protected, or it was changed (LV-SYS-012).";
             case "ERASE_REPLAY_REQUIRED" -> "The database was restored from a backup; no work is taken until the erase replay has run (LV-SYS-013).";
             case "ERASE_LOG_UNAVAILABLE" -> "The erase log could not be used, so nothing was erased (LV-SYS-014).";
+            case "DATABASE_WRITE_REFUSED" -> "The database refused to save part of the work (LV-SYS-017). This is a LexaVault fault, not an outage; the log line with this reference names the error type and the database's SQLSTATE. It is not retried automatically, because it would fail the same way. IT can retry the case from Support after the fix.";
             case "PROCESSING_DISPATCH_EXHAUSTED" -> "Processing could not be started after 3 tries, so the case was stopped. Automatic retries have ended.";
             case "PROCESSING_LICENSE_DENIED" -> "The tenant licence does not allow document processing, so the case was stopped. Check the licence, then retry.";
             case "REDACTION_VALUE_IN_OUTPUT_TEXT" -> "The final check found a value that was redacted in the text of the output, so the document was stopped and not delivered (LV-RED-005). Nothing about the value is recorded. Check the redacted pages, or turn searchable redacted pages off for the entity, then retry.";

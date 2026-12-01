@@ -60,6 +60,12 @@ public enum TechnicalFailureCode {
      * defect: the document stops and is not delivered, and the page is not sent back to the reviewer.
      */
     REDACTION_VALUE_LEFT_ON_CHECKED_PAGE,
+    /**
+     * Task 0150 (D21): the database refused a write (SQLSTATE class 22 or 23, for example a value too long). LexaVault's
+     * fault, not an outage. Not retried automatically (it would fail the same way); IT retries from Support after the
+     * fix. LV-SYS-017.
+     */
+    DATABASE_WRITE_REFUSED,
     UNKNOWN_TECHNICAL_FAILURE;
 
     /** The stable LexaVault code shown to IT Admin, where one is assigned (task 0021). */

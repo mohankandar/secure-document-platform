@@ -428,10 +428,22 @@ public final class SecondCheck {
     }
 
     private static String inOrder(Set<String> found) {
+        List<String> ordered = allKindCodes();
+        ordered.retainAll(found);
+        // Task 0150: stored as the finding's detector version; cut to fit with a mark rather than fail.
+        return com.securedoc.platform.domain.finding.DetectorSource.fitted(String.join(",", ordered));
+    }
+
+    /** Task 0150: every kind code the second check can name, in order. */
+    public static List<String> allKindCodes() {
         List<String> ordered = new ArrayList<>(CODES.values());
         ordered.add(UNREAD);
-        ordered.retainAll(found);
-        return String.join(",", ordered);
+        return ordered;
+    }
+
+    /** Task 0150: the detector version for these kind codes, as a second-check finding stores it. */
+    public static String versionFor(Set<String> found) {
+        return inOrder(found);
     }
 
     private static Map<Kind, String> codes() {

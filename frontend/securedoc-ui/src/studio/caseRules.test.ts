@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedDeletionNote, deliveryLabel, deliverySendAction, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
+import { closedDeletionNote, deliveryLabel, deliverySendAction, itToldLine, manualActionShown, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
 import { canContinueManually } from './support/supportRules.ts';
 
 // Capabilities as the backend grants them (ProductAuthorizationPolicy), per role.
@@ -145,4 +145,21 @@ test('a closed case says its keep setting, counted from the close (task 0154)', 
   assert.equal(closedDeletionNote(36), '(36 hours after the case was closed)');
   assert.equal(closedDeletionNote(undefined), '(after the case was closed)');
   assert.doesNotMatch(closedDeletionNote(24), /without delivery|Delivered/, 'the real status stays elsewhere; no "delivered" here');
+});
+
+test('task 0151: a stopped case says IT has been told, with the incident reference; no line without one', () => {
+  assert.equal(itToldLine('FAILED', 'R-01JABCDEF'), 'IT has been told (reference R-01JABCDEF).');
+  assert.equal(itToldLine('FAILED', ''), null);
+  assert.equal(itToldLine('FAILED', undefined), null);
+  assert.equal(itToldLine('PENDING_REVIEW', 'R-01JABCDEF'), null, 'only a stopped case');
+});
+
+test('task 0151: Continue manually shows for a case stopped in FIND when the server says eligible, never without its answer', () => {
+  // The answer for D21's case: stopped in FIND (DATABASE_WRITE_REFUSED), its file fine.
+  const findStop = { eligible: true, reason: '', itReference: 'R-01JD21' };
+  assert.equal(manualActionShown('manual-fallback', findStop), true);
+  assert.equal(itToldLine('FAILED', findStop.itReference), 'IT has been told (reference R-01JD21).');
+  assert.equal(manualActionShown('manual-fallback', { eligible: false }), false);
+  assert.equal(manualActionShown('manual-fallback', undefined), false, 'not before the answer');
+  assert.equal(manualActionShown('reprocess', undefined), true, 'other actions are not affected');
 });

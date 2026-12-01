@@ -9,7 +9,7 @@ import { errorMessage } from '../data';
 import { useToast } from '../toast';
 import { CONFIRM_COPY } from '../caseActionRunner';
 import { ConfirmDialog, when } from '../admin/shared';
-import { MORE_ACTIONS, SUPPORT_CAPS, fromIncident, fromTechnical, problemActions, type ProblemView } from './supportRules';
+import { MORE_ACTIONS, SUPPORT_CAPS, fromIncident, fromTechnical, noAutomaticRetryHint, problemActions, type ProblemView } from './supportRules';
 import { LvText } from '../help/LvCodeLink';
 import './support.css';
 
@@ -115,6 +115,9 @@ function ProblemPage({ view, caps, tenantId, refresh }: { view: ProblemView; cap
               <button type="button" className="cf-btn" data-variant="solid" disabled={busy} onClick={() => setPending({ action: 'REPROCESS', label: retryCopy.confirm, consequence: retryCopy.body, danger: false })}>
                 Retry processing
               </button>
+            )}
+            {noAutomaticRetryHint(view, actions) && (
+              <p className="cf-pb-hint">{noAutomaticRetryHint(view, actions)}</p>
             )}
             {actions.manualHint && (
               <p className="cf-pb-hint">A Document Processor or Supervisor can also finish it with “Continue manually” from the case.</p>

@@ -1,0 +1,159 @@
+package com.securedoc.platform.api.observability;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.core.Appender;
+import ch.qos.logback.core.FileAppender;
+import com.securedoc.platform.ai.analysis.AiRequestLog;
+import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
+import com.securedoc.platform.domain.pipeline.PipelineStage;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+
+/**
+ * Task 0152: two log lines that answer "what is this server set to?" and "stuck or slow?". Codes, counts, names of
+ * settings and times only: never a document value, a key, a password or a path of the AI link.
+ * <ul>
+ *   <li>{@code STARTUP_SETTINGS} once, when the app is ready: the AI link's host (no path, no key), the text and vision
+ *   model names, reasoning effort, parallelism, page batch, work folder, log file, log level.</li>
+ *   <li>{@code PIPELINE_STATUS} every 2 minutes, only while there is work: per stage the jobs waiting and running, AI
+ *   requests in flight on this server, and the average AI answer time over the last 2 minutes, text and vision apart.</li>
+ * </ul>
+ */
+@Component
+@ConditionalOnProperty(name = "securedoc.logging.operations-lines-enabled", havingValue = "true", matchIfMissing = true)
+public class OperationsLogLines {
+
+    static final Duration STATUS_WINDOW = Duration.ofMinutes(2);
+    /** The stages PIPELINE_STATUS names, in order. */
+    static final List<PipelineStage> STAGES = List.of(PipelineStage.TEXT, PipelineStage.FIND, PipelineStage.VISION,
+            PipelineStage.REDACT, PipelineStage.EXPORT);
+
+    private static final org.slf4j.Logger log = LoggerFactory.getLogger(OperationsLogLines.class);
+
+    private final Environment environment;
+    private final PipelineJobRepository jobs;
+
+    public OperationsLogLines(Environment environment, PipelineJobRepository jobs) {
+        this.environment = environment;
+        this.jobs = jobs;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void startupSettings() {
+        log.info(startupSettingsLine());
+    }
+
+    String startupSettingsLine() {
+        String effort = environment.getProperty("securedoc.ai.reasoning-effort", "");
+        String visionModel = environment.getProperty("securedoc.ai.vision.model", "");
+        return "STARTUP_SETTINGS aiProvider=" + word(environment.getProperty("securedoc.ai.provider", ""), "none")
+                + " aiHost=" + host(environment.getProperty("securedoc.ai.base-url", ""))
+                + " textModel=" + word(environment.getProperty("securedoc.ai.model", ""), "none")
+                + " visionHost=" + host(environment.getProperty("securedoc.ai.vision.base-url", "").isBlank()
+                        ? environment.getProperty("securedoc.ai.base-url", "")
+                        : environment.getProperty("securedoc.ai.vision.base-url", ""))
+                + " visionModel=" + word(visionModel, "none")
+                + " reasoningEffort=" + word(effort, "not-set")
+                + " parallelism=" + word(environment.getProperty("securedoc.ai.parallelism", ""), "default")
+                + " requestsAtOnce=" + word(environment.getProperty("securedoc.ai.requests-at-once", ""), "learned")
+                + " pageBatch=" + word(environment.getProperty("securedoc.ai.page-batch-size", ""), "default")
+                + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
+                + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
+                + " logFile=" + logFile()
+                + " logLevel=" + logLevel();
+    }
+
+    @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
+            fixedDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}")
+    public void pipelineStatus() {
+        try {
+            String line = pipelineStatusLine(jobs.countOpenByStage(), AiRequestLog.inFlight(),
+                    AiRequestLog.averageMillis(AiRequestLog.Kind.TEXT, STATUS_WINDOW),
+                    AiRequestLog.averageMillis(AiRequestLog.Kind.VISION, STATUS_WINDOW));
+            if (line != null) log.info(line);
+        } catch (RuntimeException notCounted) {
+            log.debug("PIPELINE_STATUS_NOT_COUNTED type={}", notCounted.getClass().getSimpleName());
+        }
+    }
+
+    /** The line, or null when there is no work (nothing waiting, running or in flight): an idle server writes nothing. */
+    static String pipelineStatusLine(Map<PipelineStage, Map<PipelineJobStatus, Integer>> open, int aiInFlight,
+                                     OptionalLong textAverageMs, OptionalLong visionAverageMs) {
+        StringBuilder stages = new StringBuilder();
+        int total = 0;
+        for (PipelineStage stage : STAGES) {
+            Map<PipelineJobStatus, Integer> counts = open.getOrDefault(stage, Map.of());
+            int running = counts.getOrDefault(PipelineJobStatus.RUNNING, 0);
+            int waiting = counts.getOrDefault(PipelineJobStatus.READY, 0) + counts.getOrDefault(PipelineJobStatus.WAITING_RETRY, 0)
+                    + counts.getOrDefault(PipelineJobStatus.PAUSED, 0);
+            total += running + waiting;
+            stages.append(' ').append(stage.name()).append("=waiting:").append(waiting).append("/running:").append(running);
+        }
+        if (total == 0 && aiInFlight == 0) return null;
+        return "PIPELINE_STATUS" + stages + " aiInFlight=" + aiInFlight
+                + " aiTextAvgMs=" + (textAverageMs.isPresent() ? textAverageMs.getAsLong() : "none")
+                + " aiVisionAvgMs=" + (visionAverageMs.isPresent() ? visionAverageMs.getAsLong() : "none")
+                + " windowMinutes=" + STATUS_WINDOW.toMinutes();
+    }
+
+    /** Host and port of a link, never its path, query or user part; "none" when unset, "not-a-link" when unreadable. */
+    static String host(String link) {
+        if (link == null || link.isBlank()) return "none";
+        try {
+            URI uri = URI.create(link.trim());
+            if (uri.getHost() == null) return "not-a-link";
+            return uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
+        } catch (IllegalArgumentException notALink) {
+            return "not-a-link";
+        }
+    }
+
+    /** A setting's plain value (a model name, a number); anything with spaces or odd characters is not printed. */
+    static String word(String value, String fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        String v = value.trim();
+        return v.matches("[A-Za-z0-9._:/@+\\-]{1,128}") ? v : "set";
+    }
+
+    private static String path(String value) {
+        if (value == null || value.isBlank()) return "none";
+        try {
+            return Path.of(value.trim()).toAbsolutePath().normalize().toString().replace(' ', '_');
+        } catch (RuntimeException notAPath) {
+            return "set";
+        }
+    }
+
+    /** The file the log is written to, from the logging set-up itself; "none" for console only. */
+    static String logFile() {
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
+        for (Logger logger : context.getLoggerList()) {
+            for (Iterator<Appender<ch.qos.logback.classic.spi.ILoggingEvent>> it = logger.iteratorForAppenders(); it.hasNext(); ) {
+                if (it.next() instanceof FileAppender<?> file && file.getFile() != null) {
+                    return path(file.getFile());
+                }
+            }
+        }
+        return "none";
+    }
+
+    private static String logLevel() {
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
+        return String.valueOf(context.getLogger("com.securedoc.platform").getEffectiveLevel());
+    }
+}

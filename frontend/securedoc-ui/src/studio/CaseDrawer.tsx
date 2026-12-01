@@ -28,7 +28,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { closedDeletionNote, deliveryLabel, deliverySendAction, filesDeletedLine, processingStepOf } from './caseRules';
+import { closedDeletionNote, deliveryLabel, deliverySendAction, filesDeletedLine, itToldLine, manualActionShown, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -75,7 +75,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
   const openCheck: CaseAction = { kind: 'review', label: FIELD_CHECK_WORDS.openCheck, primary: true };
   const actions = pkg ? [...caseActions(pkg.status, caps, life, reprocessing, openFindings.length),
     ...(fieldCheckHeld && openFindings.length === 0 ? [openCheck] : [])]
-    .filter(action => action.kind !== 'manual-fallback' || manualEligibility.data?.eligible === true) : [];
+    .filter(action => manualActionShown(action.kind, manualEligibility.data)) : [];
   // Task 0048: which processing step the case is at (Text, Find, Review, Redact, Exporting), in words.
   const step = pkg ? processingStepOf(pkg.status, pkg.documents.map(d => d.status), exporting,
     caps.includes(CAP.review) ? openFindings.length : undefined) : null;
@@ -111,6 +111,7 @@ export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
             pkg={pkg}
             life={life}
             technical={technical.data}
+            itTold={itToldLine(pkg.status, manualEligibility.data?.itReference)}
             stage={stage}
             status={pkg.status}
             reprocessing={reprocessing}
@@ -222,8 +223,10 @@ function Timeline({ stage, status, exporting }: { stage: StageKey; status: strin
   );
 }
 
-function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, packageId, openFindings, fieldCheckLine, actions, busy, confirming, onAction, onConfirm, onCancel }: {
+function NextStep({ pkg, life, technical, itTold, stage, status, reprocessing, caps, packageId, openFindings, fieldCheckLine, actions, busy, confirming, onAction, onConfirm, onCancel }: {
   pkg: PackageDetail; life: PackageLifecycleSummary | undefined; technical: TechnicalExceptionDetail | undefined;
+  /** Task 0151: "IT has been told (reference R-...)" for a stopped case, or null. */
+  itTold: string | null;
   stage: StageKey; status: string; reprocessing: boolean; caps: string[]; packageId: string; openFindings: number;
   /** Task 0132 (D1): the waiting case field check in words ("Contract number doesn't match the documents"), or null. */
   fieldCheckLine: string | null;
@@ -254,6 +257,7 @@ function NextStep({ pkg, life, technical, stage, status, reprocessing, caps, pac
         <span className="cf-eyebrow">{settled ? 'Done' : 'Next step'} · {info.label}{stage === 'stopped' && status === 'FAILED' && <> · <span data-testid="with-it">{CASE_TAGS.withIt}</span></>}</span>
         <p className="cf-next-heading">{heading}</p>
         <p className="cf-next-body">{body}</p>
+        {itTold && <p className="cf-next-body" data-testid="it-told">{itTold}</p>}
       </div>
 
       {stage === 'redacting' && <span className="cf-next-pulse" aria-hidden="true" />}

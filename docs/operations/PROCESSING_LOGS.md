@@ -23,6 +23,16 @@ These INFO-level events are intentionally safe operational summaries. They must 
 
 Failure logs remain deliberately generic and direct operators to safe audit/technical-exception metadata instead of printing raw exception payloads.
 
+## The failure line (task 0150)
+
+A processing failure that becomes a Support incident writes one failure line with its code and reference. After the code's cause it says what really happened: the type of the failure, and for a database failure the database's SQLSTATE and, when the database names it, the table. It ends with the correlation id. It never holds the exception's message or a value.
+
+```text
+code=LV-SYS-017 ref=R-… cause="The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. (type=JpaSystemException sqlState=22001 correlation=<uuid>)"
+```
+
+The database driver writes its own error line (logger `org.hibernate.orm.jdbc.error`) before the failure is recorded. It carries the same `correlation=<uuid>`, so search for the correlation id to see both. SQLSTATE class 22 or 23 (a value too long, a refused rule) is LV-SYS-017, a LexaVault fault. A lost connection (class 08) and other database failures are LV-SYS-003 "Database not available".
+
 ## Example safe trace
 
 ```text
@@ -37,3 +47,26 @@ PACKAGE_PROCESSING_FINISHED package=<uuid> status=COMPLETED durationMs=...
 ```
 
 The exact ordering of extraction and AI/detection log lines follows the processing call order. Do not add raw finding values merely to make troubleshooting easier.
+
+## Reading the log (task 0152)
+
+**Where it is.** A local start (`Start-LexaVault-Local.ps1`, `start-local.cmd`) writes the log to `<repo>\.run\logs\` by default: `securedoc-platform.json` (one JSON line per event) or, with `-LoggingFormat Readable`, `securedoc-platform.log`. The file rolls over daily and at 50 MB; 7 days are kept, 1 GB in all. `-NoFileLog` writes to the console only. The app's own level is INFO by default (`-LogLevel DEBUG` for more). The start summary prints the file's path. Installs: `docs/install/INSTALL.md`, "The log file".
+
+**The lines to look for.** All of them hold codes, counts, ids and times only: never a document value, a name, page text, a file name or an exception message.
+
+| Line | When | What it says |
+|---|---|---|
+| `STARTUP_SETTINGS` | once, when the app is ready | AI host (no path, no key), text and vision model names, reasoning effort, parallelism, requests at once, page batch, work folder, log file, log level |
+| `PIPELINE_STATUS` | every 2 minutes, only while there is work | per stage (TEXT, FIND, VISION, REDACT, EXPORT) the jobs waiting and running; AI requests in flight on this server; the average AI answer time of the last 2 minutes, text and vision apart |
+| `CASE_FINISHED` | when a case leaves processing | case id; outcome `EXPORTED`, `REVIEW`, `APPROVAL`, `STOPPED` (or `CLOSED`); documents; pages; per stage the time waiting and working on this server; for Review the reasons as codes (for example `FINAL_CHECK:SSN`, `VISION_SCORE:SSN`, `LOW_CONFIDENCE:BANK_ACCOUNT_NUMBER`, `NO_PLACE_FOUND:DATE_OF_BIRTH`, `PAGE_CHECK:GROUP_INCOMPLETE`, `FIELD_CHECK`); for Stopped the LV code and the reference |
+| `AI_REQUEST` | each AI request, at DEBUG | kind (TEXT or VISION), time, tokens in and out, finish reason (or `TIMEOUT`, `HTTP_503` and the like) |
+| `AI_REQUEST_SLOW` | WARN, an AI request more than 3 times the running average of its kind | the same, with the average |
+| `code=LV-… ref=… cause="…"` | a failure | see "The failure line" above |
+
+A scheduled watched-folder scan writes `WATCHED_FOLDER_SCAN_COMPLETED` at INFO only when it accepted, rejected or skipped a file, or found something new; the same file waiting for its trigger is not repeated (DEBUG). The scanner bridge writes `SCAN_BRIDGE_ACCEPTANCE_PENDING` once when a wait begins.
+
+**"Stuck or slow?"**
+- No `PIPELINE_STATUS` line for a while: nothing is waiting or running. A case that is not moving is waiting for a person (look for its `CASE_FINISHED … outcome=REVIEW`) or it stopped (`outcome=STOPPED code=…`, and the failure line with the same `ref`).
+- `PIPELINE_STATUS` with the same jobs waiting, none running, line after line: nothing takes the work. Check that the workers run and that the AI servers are up (the Cases banner says when work waits for them).
+- Jobs running but slowly: `aiTextAvgMs` / `aiVisionAvgMs` show the AI's answer time; `AI_REQUEST_SLOW` lines show single slow requests. `CASE_FINISHED … time=` shows where a case spent its time, waiting or working, per stage.
+- Search by the case id (`case=` in `CASE_FINISHED`, `package=` elsewhere) or by the correlation id to see one case's lines.

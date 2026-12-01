@@ -41,7 +41,7 @@ public class FindingEntity {
     @Column(name = "detector_name", nullable = false)
     private String detectorName;
 
-    @Column(name = "detector_version")
+    @Column(name = "detector_version", length = com.securedoc.platform.domain.finding.DetectorSource.MAX_VERSION_LENGTH) // task 0150
     private String detectorVersion;
 
     /** Task 0064 (migration 080): the path(s) that found it, and the AI model(s) that took part. */

@@ -224,6 +224,14 @@ public interface PipelineJobRepository {
     /** Task 0036: the same jobs counted per destination id and status (Support's "Waiting": each state on its own). */
     Map<UUID, Map<PipelineJobStatus, Integer>> countOpenByDestinationAndStatus(TenantId tenantId);
 
+    /**
+     * Task 0152: every entity's open jobs (READY, RUNNING, WAITING_RETRY, PAUSED) counted per stage and status, for
+     * the PIPELINE_STATUS line. Empty where the store can't count.
+     */
+    default Map<com.securedoc.platform.domain.pipeline.PipelineStage, Map<PipelineJobStatus, Integer>> countOpenByStage() {
+        return Map.of();
+    }
+
     /** Task 0116: the entity's cases with a job waiting for this reason (its detail), e.g. the AI servers. */
     default int countCasesWaiting(TenantId tenantId, String detail) {
         return 0;

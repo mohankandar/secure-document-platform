@@ -176,3 +176,21 @@ export function filesDeletedLine(life: { filesDeleted?: string | null; filesDele
     ?? (life.filesDeleted === 'DELIVERED' ? FILES_DELETED_REASON.KEEP_PERIOD_ENDED : 'Its files were deleted; nothing more can be done with it here.');
   return { status, reason };
 }
+
+/**
+ * Task 0151 (owner rule): a stopped case says IT already knows, with the reference IT was given (the case's latest
+ * Support incident). Nobody has to "send it to IT". Null when the case isn't stopped or no reference is known.
+ */
+export function itToldLine(status: string, reference: string | null | undefined): string | null {
+  const ref = (reference ?? '').trim();
+  return status === 'FAILED' && ref ? `IT has been told (reference ${ref}).` : null;
+}
+
+/**
+ * Task 0151: "Continue manually" shows only when the server says the case can be continued by hand. Since 0151 that
+ * no longer depends on the step that stopped (a FIND, TEXT or REDACT stop counts as much as an AI one); only the
+ * file itself, or a step still running, refuses it.
+ */
+export function manualActionShown(kind: string, eligibility: { eligible: boolean } | undefined): boolean {
+  return kind !== 'manual-fallback' || eligibility?.eligible === true;
+}
