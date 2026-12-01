@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0156-field-check-design`, from `origin/next` `4b74534c` (the integration head after round 7a/7b).
-Outcome: **DONE on the branch.** B's first v6 + v7 run found v6-02 not held; fixed (below). Waiting for B's re-run of v6, then the merge slot.
+Outcome: **DONE.** B's first v6 + v7 run found v6-02 not held; fixed (below), and B's re-run passed. Merged into `next` under the merge slot.
 
 ## Plan check (QUEUE-A, 10:55)
 The places were confirmed. The plan was written in QUEUE-A with two questions for the design chat, and the work went on with the plan's answers:
@@ -111,6 +111,10 @@ The places were confirmed. The plan was written in QUEUE-A with two questions fo
   | Scan bridge | 149 | 0 |
   | Infrastructure | 285 | 2 |
   | API | 1167 | 8 |
+- **Pre-merge proof (merge slot, branch `438a4a13` = `origin/next` `e738fe35` + 0156), `mvn -o -Pdev-build clean verify` with PostgreSQL tests:**
+  - First run, alongside the frontend browser suites: BUILD FAILURE, 2 timing tests in the API module failed: `VisionModelAdapterTest.anAnswerLaterThanTheLimitIsNotRead:108` ("the next page is asked as usual") and `WorkersThatGrowTest.workersRiseToTheHighestAndDropBackWithoutStoppingAJob:137` ("no more than two after the number came down: 3"). Neither touches the field check, and neither test was changed.
+  - Re-run on the idle machine: BUILD SUCCESS, domain 176, application 533, scan bridge 149, infrastructure 285 (2 skipped), API 1167 (8 skipped), 0 failed. Both tests passed.
+  - Frontend `npm run test:standalone`: all passed (auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110, a11y 456).
 - **Data dictionary:** regenerated with `scripts\Update-LexaVault-DataDictionary.ps1` (123 tables, every column described). `DataDictionaryPostgresTest` passes.
 - **Frontend:** `npm run test:standalone`, all passed:
 
@@ -130,6 +134,11 @@ The places were confirmed. The plan was written in QUEUE-A with two questions fo
   - v6-15, v6-25, v6-28 pass, as needed. No v6 case newly holds (27 with a result, all CLEAR; v6-08, v6-14, v6-24 stopped as in the baseline). Leaks and coverage as the baseline.
   - **v6-02 did not hold.** Its card authorization prints the other contract as "Account / Contract 734-264443-514", without "Number", so the label was not found and the document counted Not printed.
 - **Fix after B's run:** a trailing number word may be left out of the label when the value read holds a digit (`OwnPlace.label`, `shortLabel`). Two tests added (30 in all). Before the change, every v6 and v7 document's text layer was scanned for "contract" or "member" followed by a number other than the case's: only v6-02's card authorization has one, so no other typed document changes. Scanned pages are checked by B's re-run.
+- **B's v6 re-run on `f3255055` (QUEUE-A, 15:36, round `20261201-200729`, corrected expected file 235 / 419):**
+  - v6-02 **holds**: `contract_number=DIFFERENT member_number=MATCHES documents=MATCHES:4,DIFFERENT:1,NOT_PRINTED:1`, review reason `FIELD_CHECK:DIFFERENT`.
+  - v6-15, v6-25, v6-28 pass. No case newly holds (27 field-check lines: 26 CLEAR, 1 HELD). v6-08, v6-14, v6-24 stopped as in the baseline.
+  - Before review: 0 leaks; to Review 23 of 30 (baseline 25).
+  - As proposed: covered 191, missed 14 (SSN 8), not delivered 30 of 235; wrongly covered 15 of 419. One more labelled last-four SSN is left readable than in the baseline re-score (13 missed): that is detection, not the field check.
 - **owner-run and the corrected v6 file:** the corrected `watched-drops-v6-expected.json` (235 to cover / 419 must-not, from `queue	est-sets`) is now in `test-tools/owner-run/sets/`, and `V6_KINDS` maps its labelled last-four SSN label to SSN (owner-run stopped on it before).
 
 ## Not in this task
