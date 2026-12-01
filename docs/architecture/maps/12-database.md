@@ -214,7 +214,7 @@ See the big table under "Main flows". Columns of note:
 - **OUT OF DATE comments**:
   - `JdbcCaseViewStore.java:15` and the test `CaseViewStorePostgresTest` say "migration 089"; the table is made by `CL/093` (089 is allowed hosts).
   - `JpaWatchedFolderSettingsRepositoryAdapter.java:38` says "the column has no check constraint"; `CL/042` L80 adds `ck_watched_folder_settings_sensitivity_level`.
-  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1347-1359`; owner decision "staged pipeline only").
+  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1349-1361`; owner decision "staged pipeline only").
   - `OutboxDomainEventPublisher.java:37` mentions a named external messaging product; harmless but the outbox itself is unfinished.
 
 ## Suspect bugs, gaps and risks

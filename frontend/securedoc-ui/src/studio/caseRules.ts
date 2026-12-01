@@ -8,6 +8,7 @@
 import { ACTION_WORDS, NEXT_STEP, PROCESSING_STEP_WORDS, findingsToReview, sentenceCase } from './words.ts';
 import { canContinueManually } from './support/supportRules.ts';
 import { isLvCode, lvEntry } from './lvCodes.ts';
+import { HOUR_UNITS, durationText } from './admin/adminRules.ts';
 
 export const CAPS = {
   review: 'MANUAL_REVIEW',
@@ -157,6 +158,15 @@ const FILES_DELETED_REASON: Record<string, string> = {
   REJECTED: 'A person rejected it; nothing was exported.',
   CANCELLED: 'It was cancelled; nothing was exported.',
 };
+
+/**
+ * Task 0154 (owner 30 Nov 2026): a case closed without delivery (rejected, closed by Support, cancelled) keeps its files
+ * for the entity's keep setting, counted from the close: "(1 day after the case was closed)".
+ */
+export function closedDeletionNote(originalKeepHours: number | null | undefined): string {
+  if (!originalKeepHours || originalKeepHours < 1) return '(after the case was closed)';
+  return `(${durationText(originalKeepHours, HOUR_UNITS)} after the case was closed)`;
+}
 
 export function filesDeletedLine(life: { filesDeleted?: string | null; filesDeletedReason?: string | null } | undefined):
   { status: string; reason: string } | null {

@@ -44,9 +44,14 @@ class ExternalIntakeMaintenanceServiceTest {
         List<AuditRecord> audits = new ArrayList<>();
         Clock clock = Clock.fixed(created.plus(Duration.ofHours(25)), ZoneOffset.UTC);
 
+        List<String> cancelled = new ArrayList<>();
         ExternalIntakeMaintenanceService service = new ExternalIntakeMaintenanceService(intakes, packages, artifacts,
-                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audits::add), clock);
-        boolean changed = service.expireIfDue(intake, actor, CorrelationId.generate());
+                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audits::add), clock)
+                .withCancelledCases((p, t, a, c) -> cancelled.add(p + "/" + t + "/" + a + "/" + c));
+        CorrelationId correlationId = CorrelationId.generate();
+        boolean changed = service.expireIfDue(intake, actor, correlationId);
+        // Task 0154: a cancel is closed like a rejection (any files left follow the keep settings from the cancel).
+        assertEquals(List.of(pkg.id() + "/" + tenant + "/" + actor + "/" + correlationId), cancelled);
 
         assertTrue(changed);
         assertEquals(ExternalIntakeStatus.INCOMPLETE_EXPIRED, intake.status());

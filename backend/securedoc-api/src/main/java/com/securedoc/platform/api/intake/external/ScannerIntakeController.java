@@ -29,13 +29,34 @@ public class ScannerIntakeController {
     private final ScannerIntakeTransactionBoundary transactions;
     private final RequestContextResolver contextResolver;
     private final TenantRepository tenants;
+    private final com.securedoc.platform.application.intake.external.ScannerAttentionReports attention;
 
     public ScannerIntakeController(ScannerIntakeTransactionBoundary transactions, RequestContextResolver contextResolver,
-                                   TenantRepository tenants) {
+                                   TenantRepository tenants,
+                                   com.securedoc.platform.application.intake.external.ScannerAttentionReports attention) {
         this.transactions = transactions;
         this.contextResolver = contextResolver;
         this.tenants = tenants;
+        this.attention = attention;
     }
+
+    /**
+     * Task 0154 (design chat 1 Dec 2026): the bridge's count of scans waiting for IT (ATTENTION_REQUIRED) and since when
+     * the oldest waits; nothing else. Kept in memory for the daily "Stuck cases" summary and the report's "Waiting for
+     * IT" line. Same sign-in and scanner-source check as sending a scan.
+     */
+    @com.securedoc.platform.api.security.OpenEndpoint("machine caller, admitted by machine admission")
+    @PostMapping("/attention-summary")
+    public ResponseEntity<Void> attentionSummary(@RequestBody AttentionSummaryRequest request,
+                                                 HttpServletRequest httpRequest) {
+        AuthenticatedPrincipal principal = contextResolver.resolveIntegrationPrincipal(httpRequest);
+        attention.report(principal, request == null ? null : request.attentionCount(),
+                request == null ? null : request.oldestAttentionSince());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Only the two numbers are read and kept; anything else sent is dropped. */
+    public record AttentionSummaryRequest(Long attentionCount, java.time.Instant oldestAttentionSince) { }
 
     @com.securedoc.platform.api.security.OpenEndpoint("machine caller, admitted by machine admission")
     @PostMapping

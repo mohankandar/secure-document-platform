@@ -43,9 +43,10 @@ public class CaseFieldCheckConfig {
                                                            CaseBatchIntake batches, PackageRepository packages,
                                                            FindingRepository findings, ArtifactRepository artifacts,
                                                            StoragePort storage, ErasurePort erasure,
-                                                           @Lazy PackageProcessingDispatcher dispatcher, AuditService audit) {
+                                                           @Lazy PackageProcessingDispatcher dispatcher, AuditService audit,
+                                                           com.securedoc.platform.application.lifecycle.service.PackageLifecycleService lifecycle) {
         return new CaseFieldCheckDecisions(checks, store, fields, batchStore, batches, packages, findings, artifacts,
-                storage, erasure, dispatcher, audit, Clock.systemUTC());
+                storage, erasure, dispatcher, audit, Clock.systemUTC()).withCancelledCases(lifecycle::recordCancelled);
     }
 
     @Bean

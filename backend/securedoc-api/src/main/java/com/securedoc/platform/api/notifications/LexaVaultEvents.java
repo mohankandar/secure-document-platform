@@ -53,19 +53,20 @@ public final class LexaVaultEvents {
     public static final EventTypeId ERASE_LOG_STOP = EventTypeId.of("system.erase-log-stop");
     public static final EventTypeId POLICY_CHANGED = EventTypeId.of("security.redaction-policy-changed");
     /**
-     * Task 0141 (owner Q12): one alert per problem that keeps cases from being delivered (an export to one destination
-     * failing with one code, or one kind of processing failure), with the number of cases waiting. Told at once; ended
-     * without a Recovered message.
+     * Task 0141 (owner Q12): one alert per problem that kept cases from being delivered. Task 0154 (owner 30 Nov 2026):
+     * retired, because an outage already mails at once (two mails for one outage); a stored condition ends silently.
      */
-    public static final EventTypeId STUCK_PROBLEM = EventTypeId.of("stuck.problem");
+    static final EventTypeId STUCK_PROBLEM = EventTypeId.of("stuck.problem");
     /**
-     * Task 0141 (owner Q12): "Stuck cases": one summary a day of every case still stuck (how many, the oldest, how many
-     * problems), only while some are. It can't be switched off (critical); its frequency can be changed.
+     * Task 0141 (owner Q12): "Stuck cases": one summary of every case still waiting for IT (how many, the oldest, how many
+     * problems), only while some are; no Recovered. It can't be switched off (critical). Task 0154 (owner 30 Nov 2026):
+     * sent once a day at a set time in the entity's time zone (default 08:00), see {@link StuckSummaryTime}.
      */
     public static final EventTypeId STUCK_CASES = EventTypeId.of("stuck.cases");
     /** Task 0141: event types no longer offered; a condition of one still stored is ended without a message. */
     public static final List<EventTypeId> RETIRED = List.of(EventTypeId.of("export.cases-need-it"),
-            EventTypeId.of("retention.undelivered-a-day"), EventTypeId.of("retention.undelivered-deletion-soon"));
+            EventTypeId.of("retention.undelivered-a-day"), EventTypeId.of("retention.undelivered-deletion-soon"),
+            STUCK_PROBLEM);
     public static final String FAILURES_IN_AN_HOUR = "failuresInAnHour";
 
     /** Counts of waiting work: repeated while there is some, ended without a word when there is none. */
@@ -77,7 +78,7 @@ public final class LexaVaultEvents {
             AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
 
     /** Task 0141 (owner Q12): stuck cases; raised like the others, but ended without a Recovered message. */
-    public static final List<EventTypeId> STUCK = List.of(STUCK_PROBLEM, STUCK_CASES);
+    public static final List<EventTypeId> STUCK = List.of(STUCK_CASES);
 
     /** The technical messages an IT Admin sets per entity. */
     public static final List<EventTypeId> TECHNICAL = Stream.of(OPERATIONAL.stream(), STUCK.stream(), Stream.of(FILES_REJECTED))
@@ -89,12 +90,19 @@ public final class LexaVaultEvents {
 
     /** The agreed default: told when it has lasted 15 minutes, again every 4 hours. */
     private static final ConditionTiming LASTING = ConditionTiming.DEFAULT;
+    /**
+     * Task 0154 (owner 30 Nov 2026): an outage (destination paused or needing IT, all destinations unreachable, storage
+     * stopped, source unreachable, repeated failures) is told to IT at once, then every 4 hours, and once when it ends.
+     */
+    static final ConditionTiming OUTAGE = new ConditionTiming(Duration.ZERO, Duration.ofHours(4));
     private static final ConditionTiming EVERY_4_HOURS = new ConditionTiming(Duration.ZERO, Duration.ofHours(4));
     /** Task 0116. */
     static final ConditionTiming AI_OUTAGE = new ConditionTiming(Duration.ofMinutes(15), Duration.ofHours(4));
-    private static final ConditionTiming ONCE_A_DAY = new ConditionTiming(Duration.ZERO, Duration.ofHours(24));
-    /** Task 0141: the summary: first after an hour (after the per-problem alerts), then once a day. */
-    static final ConditionTiming DAILY_SUMMARY = new ConditionTiming(Duration.ofHours(1), Duration.ofHours(24));
+    /**
+     * Task 0154: the summary is told at once when reported; it is reported once a day, from the set time, under a key
+     * of that day ({@link StuckSummaryTime}), so the 24 hours only keep one day's key from repeating.
+     */
+    static final ConditionTiming DAILY_SUMMARY = new ConditionTiming(Duration.ZERO, Duration.ofHours(24));
     private static final ConditionTiming AFTER_30_MINUTES =
             new ConditionTiming(Duration.ofMinutes(30), Duration.ofHours(4));
 
@@ -104,21 +112,21 @@ public final class LexaVaultEvents {
     public static EventCatalogue catalogue() {
         EventCatalogue.Builder c = EventCatalogue.builder(IT_ADMIN);
         LicensingEvents.register(c, IT_ADMIN, BUSINESS_ADMIN);
-        c.register(technical(DESTINATION_PAUSED, "Destination paused").critical().continuous(LASTING).build());
-        c.register(technical(DESTINATION_NEEDS_IT, "Destination needs IT").critical().continuous(LASTING).build());
-        c.register(technical(DESTINATIONS_UNREACHABLE, "Destinations can not be reached").critical().continuous(LASTING)
+        c.register(technical(DESTINATION_PAUSED, "Destination paused").critical().continuous(OUTAGE).build());
+        c.register(technical(DESTINATION_NEEDS_IT, "Destination needs IT").critical().continuous(OUTAGE).build());
+        c.register(technical(DESTINATIONS_UNREACHABLE, "Destinations can not be reached").critical().continuous(OUTAGE)
                 .build());
         c.register(technical(DESTINATION_BUSY, "Destination busy for more than 30 minutes")
                 .schedule(Schedule.immediately()).continuous(AFTER_30_MINUTES).build());
-        c.register(technical(STORAGE_STOPPED, "Processing stopped, storage not usable").critical().continuous(LASTING)
+        c.register(technical(STORAGE_STOPPED, "Processing stopped, storage not usable").critical().continuous(OUTAGE)
                 .build());
         c.register(technical(INTAKE_STOPPED, "Intake stopped, too little free space").critical().continuous(LASTING)
                 .build());
         c.register(technical(SOURCE_UNREACHABLE, "Intake source can not be reached").schedule(Schedule.immediately())
-                .continuous(LASTING).build());
+                .continuous(OUTAGE).build());
         c.register(technical(FILES_REJECTED, "File rejected at intake").schedule(Schedule.every4Hours()).build());
         c.register(technical(REPEATED_FAILURES, "Repeated processing failures").schedule(Schedule.immediately())
-                .continuous(LASTING).count("cases", "Problems in the last hour")
+                .continuous(OUTAGE).count("cases", "Problems in the last hour")
                 .threshold(FAILURES_IN_AN_HOUR, "Problems in an hour", 3, 1, 1000).build());
         c.register(technical(OVER_TARGET, "Cases over the time target").schedule(Schedule.every4Hours()).continuous(LASTING)
                 .count("cases", "Cases").build());
@@ -129,11 +137,11 @@ public final class LexaVaultEvents {
         c.register(technical(ERASE_LOG_STOP, "Erase log not usable, or a restore waiting for its replay").critical()
                 .continuous(LASTING).build());
         c.register(technical(DISK_ALMOST_FULL, "Disk almost full").critical().continuous(LASTING).build());
-        // Task 0141 (owner Q12): per problem at once (a reminder at most once a day), and one daily summary.
-        c.register(technical(STUCK_PROBLEM, "Cases stuck on a problem").critical().continuous(ONCE_A_DAY)
-                .count("cases", "Cases waiting").build());
+        // Task 0141 (owner Q12), 0154: one daily summary (the per-problem alert is retired: outages mail at once).
         c.register(technical(STUCK_CASES, "Stuck cases").critical().continuous(DAILY_SUMMARY)
-                .count("cases", "Cases stuck").count("problems", "Problems").time("oldest", "Oldest since").build());
+                .count("cases", "Cases stuck").count("problems", "Problems").count("scans", "Scans waiting")
+                .time("oldest", "Oldest since")
+                .threshold(StuckSummaryTime.HOUR, "Sent daily at (hour, 0-23)", StuckSummaryTime.DEFAULT_HOUR, 0, 23).build());
         c.register(work(REVIEW_WAITING, "Cases waiting for review", PROCESSOR, SUPERVISOR));
         c.register(work(REVIEW_PAST_TARGET, "Cases waiting past the review target", PROCESSOR, SUPERVISOR));
         c.register(work(APPROVALS_WAITING, "Cases waiting for approval", SUPERVISOR));
