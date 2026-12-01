@@ -37,7 +37,7 @@ public class PdfBoxDerivedPdfBuilderAdapter implements DerivedPdfBuilderPort {
             // Task 0057: pages of a marked output make a marked file.
             com.securedoc.platform.infrastructure.redaction.NonProductionMark.carry(source, output);
             outputPath = PdfBoxTempFileSupport.newOutputPath("lexavault-derived-output-");
-            output.save(outputPath.toFile());
+            PdfBoxTempFileSupport.saveInto(output, outputPath);
             result = TempFileReplayableContent.owned(outputPath);
             outputPath = null;
             return result;

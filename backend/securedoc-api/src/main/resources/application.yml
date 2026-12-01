@@ -160,6 +160,8 @@ securedoc:
       base-url: ${SECUREDOC_AI_VISION_BASE_URL:}
       model: ${SECUREDOC_AI_VISION_MODEL:}
       timeout-seconds: ${SECUREDOC_AI_VISION_TIMEOUT_SECONDS:180}
+      # Task 0153: the vision answer's limit (tokens). A page whose answer is still cut short is read in two halves.
+      max-output-tokens: ${SECUREDOC_AI_VISION_MAX_OUTPUT_TOKENS:4096}
     # Page-level execution is bounded and configurable. Transient failures retry only the
     # affected page; successful pages are not replayed.
     parallelism: ${SECUREDOC_AI_PARALLELISM:2}

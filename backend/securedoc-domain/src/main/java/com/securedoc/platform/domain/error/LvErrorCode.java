@@ -310,7 +310,7 @@ public enum LvErrorCode {
             "The original is no longer kept, or the case reached its limit of runs.",
             Kind.REFUSED, "Nobody", 400, false),
     REV_008("LV-REV-008", Area.REV, "Can't continue by hand",
-            "Continuing manually is only for cases stopped at the AI step.",
+            "This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages).", // task 0151
             Kind.REFUSED, "Reviewer", 400, false),
     REV_009("LV-REV-009", Area.REV, "Page doesn't exist",
             "The page asked for isn't in the document.",
@@ -515,7 +515,11 @@ public enum LvErrorCode {
             Kind.REFUSED, "Source system, IT Admin", 413, false),
     SYS_016("LV-SYS-016", Area.SYS, "Server just started",
             "A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds.",
-            Kind.WAITING, "Nobody", 503, false);
+            Kind.WAITING, "Nobody", 503, false),
+    /** Task 0150 (D21): the database refused a write (SQLSTATE class 22 or 23: a value too long, a rule); not an outage. */
+    SYS_017("LV-SYS-017", Area.SYS, "Saving the work failed",
+            "The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details.",
+            Kind.STOPPED, "IT Admin", 500, false);
 
     /** The area a code belongs to, in the order the customer guide lists them. */
     public enum Area { INT, SCN, PRC, AI, RED, REV, DLV, AUT, LIC, CFG, SYS }

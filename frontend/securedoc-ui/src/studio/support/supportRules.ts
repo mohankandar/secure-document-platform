@@ -377,7 +377,7 @@ export function fromIncident(d: IncidentLike, when: When): ProblemView {
       field('Business impact', d.businessImpact),
       field('Business outcome', d.businessOutcome),
       field('Continued manually', d.businessContinuityUsed ? 'yes' : 'no'),
-      field('Retry allowed', d.retryable ? 'yes' : 'no'),
+      field('Automatic retry', d.retryable ? 'yes' : 'no'), // task 0150: what the server does by itself
       field('Attempts', d.attemptCount),
       field('Correlation', d.correlationId),
       field('Case', d.packageId),
@@ -438,7 +438,7 @@ export function fromTechnical(d: TechnicalLike, when: When): ProblemView {
       field('Category', d.failureCategory),
       field('Status', d.status),
       field('Incident status', d.incidentStatus),
-      field('Retry allowed', d.retryable ? 'yes' : 'no'),
+      field('Automatic retry', d.retryable ? 'yes' : 'no'), // task 0150: what the server does by itself
       field('Failed', d.failedAt),
       field('Correlation', d.correlationId),
       field('Case', d.packageId),
@@ -481,6 +481,16 @@ export function problemActions(view: ProblemView, caps: readonly string[], other
     return { retry: open && has(SUPPORT_CAPS.retry), keep: open && has(SUPPORT_CAPS.hold), manualHint };
   }
   return { retry: view.retryable && !view.closed && has(SUPPORT_CAPS.retry), keep: false, manualHint };
+}
+
+/**
+ * Task 0150: beside Retry processing, when the server does not retry the failure by itself (for example LV-SYS-017, a
+ * write the database refused: it would fail the same way). IT's retry is the override, after the cause is fixed.
+ */
+export function noAutomaticRetryHint(view: Pick<ProblemView, 'retryable'>, actions: Pick<ProblemActions, 'retry'>): string | null {
+  return actions.retry && !view.retryable
+    ? 'It is not retried automatically, because it would fail the same way. Retry processing once the cause is fixed.'
+    : null;
 }
 
 /** The close actions, with the words the confirmation uses. Task 0141 (owner Q2): a case not delivered is kept until IT closes it; then its files go 7 days later. */

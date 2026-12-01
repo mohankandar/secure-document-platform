@@ -25,6 +25,9 @@ import com.securedoc.platform.domain.identity.*;
 import com.securedoc.platform.domain.vo.Checksum;
 import com.securedoc.platform.domain.vo.FileName;
 import com.securedoc.platform.domain.vo.MimeType;
+import com.securedoc.platform.application.port.out.OriginalPdfPagesPort;
+import com.securedoc.platform.domain.processing.ProcessingIncident;
+import com.securedoc.platform.domain.processing.ProcessingStage;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -45,11 +48,107 @@ class ManualFallbackServiceTest {
         assertTrue(f.audit.records.isEmpty(), "read-only eligibility must not produce activity");
     }
 
+    /** Task 0151 (owner rule): the step that stopped no longer matters; only the file does. Was: only AI_ANALYSIS. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"SENSITIVE_DETECTION", "REDACTION", "VERIFICATION",
+            "AI_ANALYSIS", "UNKNOWN"})
+    void aStoppedCaseWhoseFileOpensIsEligibleWhateverStepStopped(String failedStage) {
+        Fixture f = new Fixture(failedStage);
+        assertDoesNotThrow(() -> f.service.validateEligibility(f.command()));
+        assertEquals(PackageStatus.FAILED, f.pkg.status());
+        assertEquals(DocumentStatus.FAILED, f.document.status());
+        assertEquals(1, f.opened.size(), "the kept original was opened");
+    }
+
     @Test
-    void eligibilityRejectsFailuresOutsideAiAnalysisWithoutChangingState() {
-        Fixture f = new Fixture("REDACTION");
-        assertThrows(ValidationException.class, () -> f.service.validateEligibility(
-                new ManualFallbackCommand(f.pkg.id(), f.tenantId, f.actorId, f.correlationId)));
+    void d21sCaseStoppedInFindCanBeContinuedAndSaysTheReferenceItWasGiven() {
+        Fixture f = new Fixture("SENSITIVE_DETECTION");
+        f.incidents.reference = "R-01JD21";
+        assertDoesNotThrow(() -> f.service.validateEligibility(f.command()));
+        assertEquals(Optional.of("R-01JD21"), f.service.itReference(f.command()));
+        f.service.execute(f.command());
+        assertEquals(DocumentStatus.REDACTING, f.document.status());
+        assertTrue(f.audit.records.stream().anyMatch(r -> r.detail() != null
+                && r.detail().contains("failedStage=SENSITIVE_DETECTION")), "the audit names the real stage");
+    }
+
+    @Test
+    void aDocumentStoppedWhileItsTextWasReadTakesItsPagesFromTheOriginalAndCanBeRedactedByHand() {
+        Fixture f = new Fixture("TEXT_EXTRACTION", false);
+        f.originalPages = List.of(Page.of(1, 612, 792), Page.of(2, 612, 792), Page.of(3, 595, 842));
+        assertEquals(0, f.document.pageCount(), "TEXT stopped: no pages were read");
+        assertDoesNotThrow(() -> f.service.validateEligibility(f.command()));
+        assertEquals(0, f.document.pageCount(), "the check changes nothing");
+
+        f.service.execute(f.command());
+        assertEquals(DocumentStatus.REDACTING, f.document.status());
+        assertEquals(3, f.document.pageCount(), "the pages come from the kept original");
+        var region = f.service.execute(new AddManualRedactionRegionCommand(f.pkg.id(), f.document.id(), 3,
+                EntityType.SSN, 0.10, 0.20, 0.25, 0.04, f.tenantId, f.actorId, f.correlationId));
+        assertEquals(FindingStatus.CONFIRMED, f.findings.findByIdAndTenantId(region.findingId(), f.tenantId).orElseThrow().status());
+    }
+
+    @Test
+    void refusedWhenTheOriginalIsMissing() {
+        Fixture f = new Fixture("SENSITIVE_DETECTION");
+        f.artifacts.original.delete();
+        assertRefused(f, "it is missing");
+    }
+
+    @Test
+    void refusedWhenTheStoredFileCannotBeReadBack() {
+        Fixture f = new Fixture("SENSITIVE_DETECTION");
+        f.storageFails = true;
+        assertRefused(f, "it is missing");
+    }
+
+    @Test
+    void refusedWhenTheOriginalIsDamaged() {
+        Fixture f = new Fixture("SENSITIVE_DETECTION");
+        f.problem = OriginalPdfPagesPort.Problem.DAMAGED;
+        assertRefused(f, "it is damaged");
+    }
+
+    @Test
+    void refusedWhenTheOriginalIsPasswordProtected() {
+        Fixture f = new Fixture("TEXT_EXTRACTION", false);
+        f.problem = OriginalPdfPagesPort.Problem.PASSWORD_PROTECTED;
+        assertRefused(f, "it is password-protected");
+    }
+
+    @Test
+    void refusedWhenTheOriginalHasNoPages() {
+        Fixture f = new Fixture("TEXT_EXTRACTION", false);
+        f.problem = OriginalPdfPagesPort.Problem.NO_PAGES;
+        assertRefused(f, "it has no pages");
+    }
+
+    @Test
+    void refusedWhileAStepOnTheCaseIsStillRunning() {
+        Fixture f = new Fixture("SENSITIVE_DETECTION");
+        Document running = Document.create(f.tenantId, f.pkg.id(), FileName.of("second.pdf"), MimeType.pdf(), 100,
+                Checksum.sha256("second"), DocumentType.PDF);
+        running.startExtraction();
+        f.documents.others.add(running);
+        ValidationException refused = assertThrows(ValidationException.class, () -> f.service.validateEligibility(f.command()));
+        assertTrue(refused.getMessage().contains("still running"), refused.getMessage());
+    }
+
+    @Test
+    void withoutAWayToOpenTheFileUnknownPagesAreRefused() {
+        Fixture f = new Fixture("TEXT_EXTRACTION", false);
+        ManualFallbackService plain = new ManualFallbackService(f.packages, f.documents, f.findings, f.artifacts,
+                new FakePolicyRepository(), f.audit, f.technical, f.dispatcher, new AuditService(f.audit));
+        ValidationException refused = assertThrows(ValidationException.class, () -> plain.validateEligibility(f.command()));
+        assertTrue(refused.getMessage().contains("no known pages"), refused.getMessage());
+    }
+
+    private static void assertRefused(Fixture f, String why) {
+        ValidationException refused = assertThrows(ValidationException.class, () -> f.service.validateEligibility(f.command()));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.REV_008, refused.lvCode());
+        assertEquals("This case can't be continued by hand: the document itself can't be opened (" + why + ").",
+                refused.getMessage());
+        assertThrows(ValidationException.class, () -> f.service.execute(f.command()));
         assertEquals(PackageStatus.FAILED, f.pkg.status());
         assertEquals(DocumentStatus.FAILED, f.document.status());
     }
@@ -71,15 +170,6 @@ class ManualFallbackServiceTest {
         assertEquals("MANUAL_FALLBACK", finding.detectorSource().detectorName());
         assertTrue(finding.location().hasBoundingBox());
         assertTrue(f.audit.records.stream().noneMatch(r -> r.detail() != null && r.detail().contains("123-45")));
-    }
-
-    @Test
-    void rejectsFallbackForNonAiTechnicalFailure() {
-        Fixture f = new Fixture("REDACTION");
-        assertThrows(ValidationException.class, () -> f.service.execute(
-                new ManualFallbackCommand(f.pkg.id(), f.tenantId, f.actorId, f.correlationId)));
-        assertEquals(PackageStatus.FAILED, f.pkg.status());
-        assertEquals(DocumentStatus.FAILED, f.document.status());
     }
 
     @Test
@@ -119,13 +209,27 @@ class ManualFallbackServiceTest {
         final MutableArtifactRepository artifacts;
         final MutableAudit audit = new MutableAudit();
         final CapturingDispatcher dispatcher = new CapturingDispatcher();
+        final GetTechnicalExceptionQuery technical;
         final ManualFallbackService service;
+        final FakeIncidents incidents = new FakeIncidents();
+        /** Task 0151: what the kept original holds, as the PDF port reads it. */
+        List<Page> originalPages = List.of(Page.of(1, 612, 792), Page.of(2, 612, 792));
+        OriginalPdfPagesPort.Problem problem;
+        boolean storageFails;
+        final List<ArtifactStorageReference> opened = new ArrayList<>();
 
         Fixture(String failedStage) {
+            this(failedStage, true);
+        }
+
+        /** {@code pagesRead}: false when the document stopped before or while its text was read. */
+        Fixture(String failedStage, boolean pagesRead) {
             pkg.addDocument(document); pkg.submit(); pkg.startProcessing();
             document.startExtraction();
-            document.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic page one"),
-                    Page.withText(2, 612, 792, "synthetic page two")));
+            if (pagesRead) {
+                document.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic page one"),
+                        Page.withText(2, 612, 792, "synthetic page two")));
+            }
             document.fail(); pkg.fail();
 
             Artifact original = Artifact.create(tenantId, document.id(), ArtifactType.ORIGINAL,
@@ -133,12 +237,58 @@ class ManualFallbackServiceTest {
             original.markAvailable(ArtifactStorageReference.local("fallback.pdf"));
             artifacts = new MutableArtifactRepository(original);
 
-            GetTechnicalExceptionQuery technical = (packageId, queryTenant) -> new TechnicalExceptionDetail(
+            technical = (packageId, queryTenant) -> new TechnicalExceptionDetail(
                     packageId, document.id(), "FAILED", "DEPENDENCY_RESPONSE_ERROR", failedStage,
                     "AI", "AI_INVALID_RESPONSE", false, 2, Instant.now(), correlationId.toString(),
                     Instant.now().plusSeconds(3600), "safe diagnostic");
+            com.securedoc.platform.application.port.out.StoragePort storage =
+                    new com.securedoc.platform.application.port.out.StoragePort() {
+                @Override public ArtifactStorageReference store(TenantId tenant, String path, java.io.InputStream content,
+                                                                long sizeBytes, String mimeType) {
+                    throw new UnsupportedOperationException();
+                }
+                @Override public java.io.InputStream retrieve(ArtifactStorageReference reference) {
+                    if (storageFails) throw new IllegalStateException("not stored");
+                    opened.add(reference);
+                    return new java.io.ByteArrayInputStream("%PDF-fake".getBytes());
+                }
+                @Override public void delete(ArtifactStorageReference reference) { }
+            };
+            OriginalPdfPagesPort pdf = content -> problem != null ? OriginalPdfPagesPort.Result.refused(problem)
+                    : OriginalPdfPagesPort.Result.of(originalPages);
             service = new ManualFallbackService(packages, documents, findings, artifacts,
-                    new FakePolicyRepository(), audit, technical, dispatcher, new AuditService(audit));
+                    new FakePolicyRepository(), audit, technical, dispatcher, new AuditService(audit),
+                    incidents.service()).withOriginalPages(storage, pdf);
+        }
+
+        ManualFallbackCommand command() {
+            return new ManualFallbackCommand(pkg.id(), tenantId, actorId, correlationId);
+        }
+    }
+
+    /** The latest incident's reference, as ProcessingIncidentService reads it from its repository. */
+    private static final class FakeIncidents {
+        String reference;
+
+        com.securedoc.platform.application.technical.service.ProcessingIncidentService service() {
+            com.securedoc.platform.application.port.out.ProcessingIncidentRepository none =
+                    com.securedoc.platform.application.port.out.ProcessingIncidentRepository.none();
+            com.securedoc.platform.application.port.out.ProcessingIncidentRepository latest =
+                    (com.securedoc.platform.application.port.out.ProcessingIncidentRepository) java.lang.reflect.Proxy.newProxyInstance(
+                            getClass().getClassLoader(),
+                            new Class<?>[]{com.securedoc.platform.application.port.out.ProcessingIncidentRepository.class},
+                            (proxy, method, args) -> {
+                                if (method.getName().equals("findLatestByPackageIdAndTenantId")) {
+                                    if (reference == null) return Optional.empty();
+                                    return Optional.of(ProcessingIncident.open((TenantId) args[1], (PackageId) args[0], null,
+                                            ProcessingStage.SENSITIVE_DETECTION, "DATABASE", "DATABASE_WRITE_REFUSED",
+                                            "DATABASE_WRITE_REFUSED", false, 1, CorrelationId.generate(), "Document processing failed",
+                                            java.util.Map.of(), java.util.Map.of("reference", reference), Instant.now()));
+                                }
+                                return method.invoke(none, args);
+                            });
+            return new com.securedoc.platform.application.technical.service.ProcessingIncidentService(latest,
+                    com.securedoc.platform.application.port.out.ProcessingFingerprintProvider.empty());
         }
     }
 
@@ -154,10 +304,17 @@ class ManualFallbackServiceTest {
 
     private static final class MutableDocumentRepository implements DocumentRepository {
         private Document document;
+        /** Task 0151: other documents of the case (for example one still running). */
+        final List<Document> others = new ArrayList<>();
         MutableDocumentRepository(Document document) { this.document = document; }
-        @Override public void save(Document value) { document = value; }
+        @Override public void save(Document value) { if (value.id().equals(document.id())) document = value; }
         @Override public Optional<Document> findByIdAndTenantId(DocumentId id, TenantId tenantId) { return document.id().equals(id) && document.tenantId().equals(tenantId) ? Optional.of(document) : Optional.empty(); }
-        @Override public List<Document> findByPackageIdAndTenantId(PackageId packageId, TenantId tenantId) { return document.packageId().equals(packageId) && document.tenantId().equals(tenantId) ? List.of(document) : List.of(); }
+        @Override public List<Document> findByPackageIdAndTenantId(PackageId packageId, TenantId tenantId) {
+            if (!document.packageId().equals(packageId) || !document.tenantId().equals(tenantId)) return List.of();
+            List<Document> all = new ArrayList<>(List.of(document));
+            all.addAll(others);
+            return all;
+        }
     }
 
     private static final class MutableFindingRepository implements FindingRepository {

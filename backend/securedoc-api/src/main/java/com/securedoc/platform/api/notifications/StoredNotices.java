@@ -40,6 +40,19 @@ public class StoredNotices {
     private final ObjectProvider<IntakeGate> space;
     private final TransactionTemplate transaction;
     private final String node;
+    /** Task 0154: the entity's time zone for the daily summary (else the server's). */
+    private com.securedoc.platform.application.port.out.EntityTimeZonePort zones =
+            com.securedoc.platform.application.port.out.EntityTimeZonePort.NONE;
+    /** Task 0154: scans waiting for IT (not known until the scanner's service is connected). */
+    private com.securedoc.platform.application.port.out.ScanAttentionPort scans =
+            com.securedoc.platform.application.port.out.ScanAttentionPort.NOT_KNOWN;
+    private java.time.Clock clock = java.time.Clock.systemUTC();
+
+    /** Test seam (task 0154): the time the daily summary is checked against. */
+    public StoredNotices atClock(java.time.Clock clock) {
+        this.clock = java.util.Objects.requireNonNull(clock);
+        return this;
+    }
 
     public StoredNotices(JdbcTemplate jdbc, NotificationSettings settings, ObjectProvider<DependencyStatus> health, ObjectProvider<IntakeGate> space,
                          PlatformTransactionManager transactions, @Value("${securedoc.logging.node-id:unknown}") String node) {
@@ -49,6 +62,16 @@ public class StoredNotices {
         this.space = space;
         this.transaction = new TransactionTemplate(transactions);
         this.node = node != null && node.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}") ? node : "server";
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void zones(com.securedoc.platform.application.port.out.EntityTimeZonePort zones) {
+        if (zones != null) this.zones = zones;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void scans(com.securedoc.platform.application.port.out.ScanAttentionPort scans) {
+        if (scans != null) this.scans = scans;
     }
 
     /** What is going on in the entity now. */
@@ -94,36 +117,40 @@ public class StoredNotices {
     }
 
     /**
-     * Task 0141 (owner Q2, Q12): cases that can't be delivered until IT acts. A case not delivered is never deleted
-     * automatically, so IT hears of it: one alert per problem with the number of cases waiting, and one summary of all of
-     * them (how many, how many problems, the oldest). A problem is an export to one destination that failed with one code
-     * (its jobs wait for IT), or one kind of processing failure (stage and reason) of failed cases not yet closed.
+     * Task 0141 (owner Q2, Q12): cases that can't be delivered until IT acts; a case not delivered is never deleted
+     * automatically, so IT hears of it. A problem is an export to one destination that failed with one code (its jobs
+     * wait for IT), or one kind of processing failure (stage and reason) of failed cases not yet closed.
+     * Task 0154 (owner 30 Nov 2026): no message per problem (an outage mails at once); one summary a day at the set hour
+     * in the entity's time zone ({@link StuckSummaryTime}): how many cases, how many problems, the oldest wait, and the
+     * scans waiting for IT. Only while something waits; no names, no content.
      */
     List<NotificationEvent> stuck(TenantId entity) {
-        List<NotificationEvent> out = new ArrayList<>();
-        long cases = 0;
+        long problems = 0;
         java.time.Instant oldest = null;
         for (var row : jdbc.queryForList(STUCK_EXPORTS_SQL, entity.value())) {
-            Object destination = row.get("destination_id");
-            String id = "export:" + (destination == null ? "none" : destination) + ":" + row.get("last_lv_code");
-            out.add(event(entity, LexaVaultEvents.STUCK_PROBLEM, "/support/export").identifier(problem(id))
-                    .count("cases", ((Number) row.get("cases")).longValue()).build());
+            problems++;
             oldest = earlier(oldest, row.get("since"));
         }
         for (var row : jdbc.queryForList(STUCK_PROCESSING_SQL, entity.value())) {
-            String id = "processing:" + row.get("stage") + ":" + row.get("reason_code");
-            out.add(event(entity, LexaVaultEvents.STUCK_PROBLEM, "/support/incidents").identifier(problem(id))
-                    .count("cases", ((Number) row.get("cases")).longValue()).build());
+            problems++;
             oldest = earlier(oldest, row.get("since"));
         }
-        if (!out.isEmpty()) {
-            cases = number(STUCK_CASES_SQL, entity.value(), entity.value());
-            var summary = event(entity, LexaVaultEvents.STUCK_CASES, "/support/incidents").count("cases", cases)
-                    .count("problems", out.size());
-            if (oldest != null) summary.time("oldest", oldest);
-            out.add(summary.build());
+        long cases = problems == 0 ? 0 : number(STUCK_CASES_SQL, entity.value(), entity.value());
+        var waitingScans = scans.waiting(entity);
+        long scanCount = waitingScans.map(com.securedoc.platform.application.port.out.ScanAttentionPort.Waiting::count).orElse(0L);
+        if (scanCount > 0 && waitingScans.get().oldest() != null) {
+            oldest = oldest == null || waitingScans.get().oldest().isBefore(oldest) ? waitingScans.get().oldest() : oldest;
         }
-        return out;
+        if (cases + scanCount == 0) return List.of();
+        long hour = settings == null ? StuckSummaryTime.DEFAULT_HOUR : settings.threshold(EntityNotifications.tenant(entity),
+                EntityNotifications.entity(entity), LexaVaultEvents.STUCK_CASES, StuckSummaryTime.HOUR);
+        var day = StuckSummaryTime.dayKey(clock.instant(), zones.effective(entity).orElse(java.time.ZoneId.systemDefault()), hour);
+        if (day.isEmpty()) return List.of();
+        var summary = event(entity, LexaVaultEvents.STUCK_CASES, "/support/incidents").identifier(RecordIdentifier.of(day.get()))
+                .count("cases", cases).count("problems", problems);
+        if (waitingScans.isPresent()) summary.count("scans", scanCount);
+        if (oldest != null) summary.time("oldest", oldest);
+        return List.of(summary.build());
     }
 
     /** Export jobs waiting for IT, per destination and code: the cases and since when. */
@@ -147,18 +174,6 @@ public class StoredNotices {
             + " left join package_lifecycles l on l.package_id = p.id"
             + " where i.tenant_id = ? and i.status not in ('RESOLVED', 'AUTO_CLOSED') and p.status = 'FAILED'"
             + " and l.technical_hold_until is null and l.purged_at is null) stuck";
-
-    /** A problem's key as an identifier: as it is when it fits, otherwise a short hash of it (same problem, same key). */
-    static RecordIdentifier problem(String key) {
-        String clean = key.replaceAll("[^A-Za-z0-9._:/#-]", "-");
-        if (clean.length() <= 64) return RecordIdentifier.of(clean);
-        try {
-            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return RecordIdentifier.of(clean.substring(0, clean.indexOf(':') + 1) + java.util.HexFormat.of().formatHex(h, 0, 12));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
 
     private static java.time.Instant earlier(java.time.Instant oldest, Object since) {
         java.time.Instant at = since instanceof java.sql.Timestamp t ? t.toInstant()

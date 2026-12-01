@@ -111,4 +111,4 @@ Raise it higher when the case is stopped and can't be retried or continued by ha
 
 ## 10. Logs
 
-One JSON event per line. A valid `X-Correlation-Id` is kept for the request; every answer has `X-Request-Id`, and an error the same value as `reference`. Local starts: `-LogLevel TRACE|DEBUG|INFO|WARN|ERROR`, `-LoggingFormat Readable`, `-EnableRollingFileLog` (daily and 100 MB files, 14 periods, 2 GB). Log keeping has nothing to do with document keeping.
+One JSON event per line. A valid `X-Correlation-Id` is kept for the request; every answer has `X-Request-Id`, and an error the same value as `reference`. Local starts: `-LogLevel TRACE|DEBUG|INFO|WARN|ERROR` (INFO by default), `-LoggingFormat Readable`, and a log file in `.run\logs` by default (`-NoFileLog` turns it off; daily and 50 MB files, 7 days, 1 GB; task 0152). Installs: `docs/install/INSTALL.md`, "The log file". Log keeping has nothing to do with document keeping.

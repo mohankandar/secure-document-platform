@@ -84,8 +84,17 @@ SECUREDOC_WORK_FOLDER=/var/lib/lexavault/storage/.work                 # working
 PLATFORM_ERASELOG_LOCATION=/var/lib/lexavault-erase-log                 # outside the database and its backups (ERASE_LOG.md)
 PLATFORM_CRYPTO_VAULT_ADDRESS=https://vault.internal:8200               # the key service, with LexaVault's own login
 PLATFORM_CRYPTO_VAULT_ROLEID=...  PLATFORM_CRYPTO_VAULT_SECRETIDFILE=... # AppRole, policy platform-crypto-app (KEY_SERVICE.md)
+SECUREDOC_LOGGING_CONFIG=classpath:logback-json-rolling.xml             # the log file (task 0152); leave out for console only
+SECUREDOC_LOG_DIR=/var/log/lexavault                                    # where the log file goes
 java -jar lexavault.jar
 ```
+
+**The log file (task 0152).** With the two logging settings above, LexaVault writes its log, one JSON line per event, to
+`$SECUREDOC_LOG_DIR/securedoc-platform.json` as well as to the console. The file is rotated daily and at 50 MB; 7 days are
+kept, 1 GB in all. `SECUREDOC_LOG_MAX_FILE_SIZE`, `SECUREDOC_LOG_MAX_HISTORY` (days) and `SECUREDOC_LOG_TOTAL_SIZE_CAP`
+change those limits. The folder needs to be writable by the LexaVault account only. The log never holds document values,
+names or page text: codes, counts, ids and times only. How to read it: `docs/operations/PROCESSING_LOGS.md`. A deployment
+whose platform collects the console log can leave both settings out.
 
 `SECUREDOC_WORK_FOLDER` holds the short-lived working copies of documents while a step runs (PDF steps, OCR, decrypted
 copies, uploads). Keep it inside the protected storage area, on a disk only the LexaVault account and the backup see; the

@@ -496,6 +496,43 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     public Outcome run(PipelineJob job) {
         Objects.requireNonNull(job, "job");
         CorrelationId correlationId = CorrelationId.generate();
+        // Task 0150: every line written while the job runs carries its correlation id, the database driver's own error
+        // line too, so it can be matched with the failure line (which names the same id).
+        try (var ignored = com.securedoc.platform.application.observability.StructuredLogContext.open(Map.of(
+                "correlationId", correlationId.value(), "tenantId", job.tenantId().value(),
+                "packageId", job.packageId().value()))) {
+            return runInContext(job, correlationId);
+        }
+    }
+
+    private Outcome runInContext(PipelineJob job, CorrelationId correlationId) {
+        // Task 0152: this step's waiting and working time, for the case's CASE_FINISHED line. The case's status is
+        // compared before and after the whole run (its step and the gate after it): a step can move the case itself
+        // (REDACT completing it, a failure stopping it), so the gate alone does not see every move.
+        java.time.Instant startedAt = java.time.Instant.now();
+        PackageStatus before = caseStatus(job);
+        try {
+            return runTimed(job, correlationId);
+        } finally {
+            timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
+            PackageStatus after = caseStatus(job);
+            if (before != null && after != null && before != after) {
+                logCaseFinished(job.tenantId(), job.packageId(), before, after);
+            }
+        }
+    }
+
+    /** Task 0152: the case's status now, or null when it can't be read (never fails the run). */
+    private PackageStatus caseStatus(PipelineJob job) {
+        try {
+            return packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId())
+                    .map(DocumentPackage::status).orElse(null);
+        } catch (RuntimeException notRead) {
+            return null;
+        }
+    }
+
+    private Outcome runTimed(PipelineJob job, CorrelationId correlationId) {
         List<ArtifactStorageReference> stored = new ArrayList<>();
         List<ArtifactStorageReference> discarded = new ArrayList<>();
         if (job.stage() == PipelineStage.FIND && job.isPageBatch()) prepareFind(job, correlationId);
@@ -522,9 +559,15 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             log.warn("PIPELINE_JOB_CLAIM_LOST job={} stage={} package={} claimToken={} reasonCode=RESULT_NOT_SAVED",
                     job.id(), job.stage(), job.packageId(), job.claimToken());
             return Outcome.CLAIM_LOST;
-        } catch (RuntimeException notSaved) {
+        } catch (RuntimeException notSavedOrDatabase) {
             // The step's writes could not be committed (for example a database error left the transaction unusable).
             // Record the failure as inline does, in a new transaction, still fenced by the claim number.
+            // Task 0150: a database failure inside the step comes here too (DatabaseFailureInStep), so its incident is
+            // written once, in this new transaction, never in the aborted one.
+            ProcessingStage failedStage = notSavedOrDatabase instanceof DatabaseFailureInStep inStep
+                    ? inStep.stage : processingStage(job.stage());
+            RuntimeException notSaved = notSavedOrDatabase instanceof DatabaseFailureInStep inStep
+                    ? inStep.cause : notSavedOrDatabase;
             deleteStored(stored);
             // Task 0142: a storage refusal that passes, met outside the step's own handling: the job waits.
             if (StorageOutage.outageKind(notSaved) && storageOutage.confirms(job.tenantId(), notSaved)) {
@@ -534,7 +577,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 transactions.inNewTransaction(() -> {
                     Document document = documentRepository.findByIdAndTenantId(job.documentId(), job.tenantId())
                             .orElse(null);
-                    recordStepFailure(job, document, processingStage(job.stage()), notSaved, correlationId);
+                    recordStepFailure(job, document, failedStage, notSaved, correlationId);
                     finishOrThrow(job, LvErrorCodes.forPlatformFailure(notSaved).code(), "STEP_NOT_SAVED",
                             correlationId);
                     return null;
@@ -631,6 +674,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             if (StorageOutage.outageKind(failure.cause) && storageOutage.confirms(job.tenantId(), failure.cause)) {
                 throw new WaitForStorage();
             }
+            // Task 0150: a database failure left this transaction unusable: recorded once, in a new one (run).
+            if (LvErrorCodes.isDatabaseFailure(failure.cause)) throw new DatabaseFailureInStep(failure.stage, failure.cause);
             recordStepFailure(job, document, failure.stage, failure.cause, correlationId);
             code = LvErrorCodes.forPlatformFailure(failure.cause).code();
             detail = "STEP_FAILED";
@@ -638,6 +683,9 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers();
             if (StorageOutage.outageKind(failure) && storageOutage.confirms(job.tenantId(), failure)) {
                 throw new WaitForStorage();
+            }
+            if (LvErrorCodes.isDatabaseFailure(failure)) {
+                throw new DatabaseFailureInStep(processingStage(job.stage()), failure);
             }
             recordStepFailure(job, document, processingStage(job.stage()), failure, correlationId);
             code = LvErrorCodes.forPlatformFailure(failure).code();
@@ -881,6 +929,40 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         }
     }
 
+    /** Task 0152: per case, the waiting and working time of the steps this server ran. */
+    private final CaseTimings timings = new CaseTimings();
+
+    /**
+     * Task 0152: one {@code CASE_FINISHED} line when a case leaves processing: outcome, documents, pages, time per stage
+     * (waiting and working), the Review reasons as codes, the LV code and reference when it stopped. Never values.
+     * A failure here never changes the case.
+     */
+    private void logCaseFinished(TenantId tenantId, PackageId packageId, PackageStatus before, PackageStatus after) {
+        String outcome = CaseFinishedLine.outcome(before, after);
+        if (outcome == null) return;
+        try {
+            List<Document> documents = documentRepository.findByPackageIdAndTenantId(packageId, tenantId);
+            int pages = documents.stream().mapToInt(Document::pageCount).sum();
+            List<String> reasons = List.of();
+            if ("REVIEW".equals(outcome)) {
+                List<com.securedoc.platform.domain.finding.Finding> waiting = new ArrayList<>();
+                for (Document document : documents) waiting.addAll(inline.findingsForAPerson(document.id(), tenantId));
+                boolean everyDocumentDone = documents.stream().allMatch(d -> d.status() == DocumentStatus.PROCESSED);
+                reasons = CaseFinishedLine.reviewReasons(waiting, everyDocumentDone);
+            }
+            String lvCode = null;
+            String reference = null;
+            if ("STOPPED".equals(outcome)) {
+                lvCode = incidents.latestLvCode(packageId, tenantId).orElse(null);
+                reference = incidents.latestReference(packageId, tenantId).orElse(null);
+            }
+            log.info(CaseFinishedLine.line(packageId, outcome, documents.size(), pages, timings.take(packageId), reasons,
+                    lvCode, reference));
+        } catch (RuntimeException notWritten) {
+            log.warn("CASE_FINISHED_NOT_WRITTEN package={} type={}", packageId, notWritten.getClass().getSimpleName());
+        }
+    }
+
     private void decide(TenantId tenantId, PackageId packageId, CorrelationId correlationId) {
         // Task 0119: the case's jobs are read first, before the case and its documents. A job and its document's result
         // are saved together, so a job read as finished always has its document's new state in the reads after it (the
@@ -1113,6 +1195,22 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     }
 
     /** A step's use case failed in a known stage (the incident records that stage, as inline). */
+    /**
+     * Task 0150 (D21): a database failure met inside a step. The step's transaction can no longer be used (PostgreSQL
+     * 25P02 for every later statement), so nothing is recorded in it: {@link #run} rolls it back and records the
+     * failure once, in a new transaction.
+     */
+    private static final class DatabaseFailureInStep extends RuntimeException {
+        private final ProcessingStage stage;
+        private final RuntimeException cause;
+
+        DatabaseFailureInStep(ProcessingStage stage, RuntimeException cause) {
+            super(cause.getClass().getSimpleName(), cause, false, false);
+            this.stage = stage;
+            this.cause = cause;
+        }
+    }
+
     private static final class StepFailure extends RuntimeException {
         private final ProcessingStage stage;
         private final RuntimeException cause;

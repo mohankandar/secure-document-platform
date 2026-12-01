@@ -58,7 +58,8 @@ class ClientMistakeResponsesTest {
                 context);
         mvc = MockMvcBuilders.standaloneSetup(new ExternalIntakeController(intake, context),
                         new ScannerIntakeController(mock(ScannerIntakeTransactionBoundary.class), context,
-                                mock(com.securedoc.platform.application.port.out.TenantRepository.class)), packages)
+                                mock(com.securedoc.platform.application.port.out.TenantRepository.class),
+                                mock(com.securedoc.platform.application.intake.external.ScannerAttentionReports.class)), packages)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

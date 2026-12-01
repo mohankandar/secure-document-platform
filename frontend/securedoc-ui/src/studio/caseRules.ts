@@ -8,6 +8,7 @@
 import { ACTION_WORDS, NEXT_STEP, PROCESSING_STEP_WORDS, findingsToReview, sentenceCase } from './words.ts';
 import { canContinueManually } from './support/supportRules.ts';
 import { isLvCode, lvEntry } from './lvCodes.ts';
+import { HOUR_UNITS, durationText } from './admin/adminRules.ts';
 
 export const CAPS = {
   review: 'MANUAL_REVIEW',
@@ -158,6 +159,15 @@ const FILES_DELETED_REASON: Record<string, string> = {
   CANCELLED: 'It was cancelled; nothing was exported.',
 };
 
+/**
+ * Task 0154 (owner 30 Nov 2026): a case closed without delivery (rejected, closed by Support, cancelled) keeps its files
+ * for the entity's keep setting, counted from the close: "(1 day after the case was closed)".
+ */
+export function closedDeletionNote(originalKeepHours: number | null | undefined): string {
+  if (!originalKeepHours || originalKeepHours < 1) return '(after the case was closed)';
+  return `(${durationText(originalKeepHours, HOUR_UNITS)} after the case was closed)`;
+}
+
 export function filesDeletedLine(life: { filesDeleted?: string | null; filesDeletedReason?: string | null } | undefined):
   { status: string; reason: string } | null {
   if (!life?.filesDeleted) return null;
@@ -165,4 +175,22 @@ export function filesDeletedLine(life: { filesDeleted?: string | null; filesDele
   const reason = FILES_DELETED_REASON[life.filesDeletedReason ?? '']
     ?? (life.filesDeleted === 'DELIVERED' ? FILES_DELETED_REASON.KEEP_PERIOD_ENDED : 'Its files were deleted; nothing more can be done with it here.');
   return { status, reason };
+}
+
+/**
+ * Task 0151 (owner rule): a stopped case says IT already knows, with the reference IT was given (the case's latest
+ * Support incident). Nobody has to "send it to IT". Null when the case isn't stopped or no reference is known.
+ */
+export function itToldLine(status: string, reference: string | null | undefined): string | null {
+  const ref = (reference ?? '').trim();
+  return status === 'FAILED' && ref ? `IT has been told (reference ${ref}).` : null;
+}
+
+/**
+ * Task 0151: "Continue manually" shows only when the server says the case can be continued by hand. Since 0151 that
+ * no longer depends on the step that stopped (a FIND, TEXT or REDACT stop counts as much as an AI one); only the
+ * file itself, or a step still running, refuses it.
+ */
+export function manualActionShown(kind: string, eligibility: { eligible: boolean } | undefined): boolean {
+  return kind !== 'manual-fallback' || eligibility?.eligible === true;
 }

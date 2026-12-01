@@ -427,6 +427,8 @@ export interface PackageLifecycleSummary {
   /** Task 0115: after the files are deleted: the current batch was delivered or not. */
   filesDeleted?: 'DELIVERED' | 'NOT_DELIVERED' | null;
   filesDeletedReason?: 'KEEP_PERIOD_ENDED' | 'NOT_DELIVERED_IN_TIME' | 'REJECTED' | 'CANCELLED' | null;
+  /** Task 0154: the entity's keep setting for originals; a closed case's files follow it from the close. */
+  originalKeepHours?: number | null;
 }
 
 export type DashboardStage =
@@ -541,6 +543,11 @@ export interface OperationalReports {
     completed: number;
     technicalAttention: number;
     rejected: number;
+    /** Task 0154: cases waiting for IT now and the oldest wait (hours); scans null when not known. */
+    waitingForIt?: number;
+    waitingForItOldestHours?: number;
+    waitingScans?: number | null;
+    waitingScansOldestHours?: number;
   };
   export: {
     exportedPackages: number;

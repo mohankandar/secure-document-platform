@@ -32,6 +32,22 @@ class PdfBoxDerivedPdfBuilderAdapterTest {
     }
 
     @Test
+    void savesWithoutPdfboxOverwriteWarning() throws Exception {
+        // Task 0155: saved into the pre-created work file through a stream.
+        var pdfbox = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PDDocument.class);
+        var warnings = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        warnings.start();
+        pdfbox.addAppender(warnings);
+        try (var derived = new PdfBoxDerivedPdfBuilderAdapter().build(new ByteArrayInputStream(pdfWithPages("A", "B")),
+                List.of(1, 2))) {
+            assertTrue(derived.contentLength() > 0);
+        } finally {
+            pdfbox.detachAppender(warnings);
+        }
+        assertTrue(warnings.list.isEmpty(), "PDFBox warned: " + warnings.list);
+    }
+
+    @Test
     void rejectsPageOutsideRedactedMaster() throws Exception {
         byte[] source = pdfWithPages("ONLY");
         assertThrows(IllegalArgumentException.class,

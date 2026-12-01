@@ -66,7 +66,7 @@ ORDER BY occurred_at;
 
 ## 6. Logs
 
-JSON, one event per line; also the default of local starts (`-LoggingFormat Readable` for plain text, `-LogLevel`, `-EnableRollingFileLog`: daily and 100 MB files, 14 periods, 2 GB).
+JSON, one event per line; also the default of local starts (`-LoggingFormat Readable` for plain text, `-LogLevel`, INFO by default). Local starts also write a log file in `.run\logs` by default (`-NoFileLog` for console only): daily and 50 MB files, 7 days, 1 GB (task 0152). Reading it: `docs/operations/PROCESSING_LOGS.md`.
 
 Fields when known: service, environment, tenantId, actorId, correlationId, ref, requestId, packageId, documentId, incidentId, eventName, stage, component, failureCategory, reasonCode, provider, model, attempt, maxAttempts, retryable, durationMs, status, decision, scope, businessOutcome, and counters such as pageCount, batchCount, providerCalls, pageRetries, findingCount. The list is fixed in `logback-json.xml`.
 

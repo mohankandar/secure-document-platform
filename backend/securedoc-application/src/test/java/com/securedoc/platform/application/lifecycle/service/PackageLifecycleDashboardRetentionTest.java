@@ -99,8 +99,59 @@ class PackageLifecycleDashboardRetentionTest {
         assertSame(pkg, packages.pkg, "durable package metadata must remain; retention only changes visibility/artifacts");
     }
 
+    /**
+     * Task 0154 (owner 30 Nov 2026): a rejected, Support-closed or cancelled case deletes each file at its own keep
+     * setting, counted from the close (original; redacted copy): 24 h / 5 days, 5 days / 24 h, 7 days / 7 days.
+     */
     @Test
-    void aFailedCaseClosedBySupportIsPurgedSevenDaysLaterAndLeavesTheDashboardButKeepsDurablePackage() {
+    void rejectedSupportClosedAndCancelledCasesDeleteEachFileAtItsOwnKeepSettingAfterTheClose() {
+        int[][] settings = {{24, 120}, {120, 24}, {168, 168}};
+        for (int[] keep : settings) {
+            for (String closedBy : java.util.List.of("REJECTED", "SUPPORT", "CANCELLED")) {
+                TenantId tenantId = TenantId.generate();
+                ActorId actorId = ActorId.generate();
+                DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId,
+                        PackageMetadata.empty());
+                pkg.addDocument(Document.create(tenantId, pkg.id(), FileName.of("closed.pdf"), MimeType.pdf(), 64,
+                        Checksum.sha256("closed-" + closedBy), DocumentType.PDF));
+                pkg.submit();
+                pkg.startProcessing();
+                if ("SUPPORT".equals(closedBy)) pkg.fail();
+                if ("CANCELLED".equals(closedBy)) pkg.cancel();
+                MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+                PackageLifecycleService service = new PackageLifecycleService(
+                        new FixedPolicyRepository(tenantId, keep[0], keep[1]), lifecycles, new CapturingExportRepository(),
+                        new MutablePackageRepository(pkg), new CapturingVisibility(), new EmptyDocumentRepository(),
+                        new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(
+                                new MutableArtifactRepository(), new CapturingStorage()), new AuditService(new CapturingAudit()));
+
+                Instant before = Instant.now();
+                switch (closedBy) {
+                    case "REJECTED" -> service.recordRejection(pkg.id(), tenantId, CorrelationId.generate());
+                    case "SUPPORT" -> service.scheduleDeletionAfterSupportClosed(pkg.id(), tenantId, actorId,
+                            CorrelationId.generate());
+                    default -> service.recordCancelled(pkg.id(), tenantId, actorId, CorrelationId.generate());
+                }
+                Instant after = Instant.now();
+
+                PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
+                String what = closedBy + " " + keep[0] + "h/" + keep[1] + "h";
+                assertBetween(before.plus(Duration.ofHours(keep[0])), after.plus(Duration.ofHours(keep[0])),
+                        lifecycle.technicalHoldUntil().orElseThrow(), what + ": original");
+                assertBetween(before.plus(Duration.ofHours(keep[1])), after.plus(Duration.ofHours(keep[1])),
+                        lifecycle.redactedDeleteAt().orElseThrow(), what + ": redacted copy");
+                assertTrue(lifecycle.originalDeleteAt().isEmpty(), what + ": not marked as delivered");
+            }
+        }
+    }
+
+    private static void assertBetween(Instant from, Instant to, Instant actual, String what) {
+        assertFalse(actual.isBefore(from), what + " not before " + from + ": " + actual);
+        assertFalse(actual.isAfter(to), what + " not after " + to + ": " + actual);
+    }
+
+    @Test
+    void aFailedCaseClosedBySupportIsPurgedAfterTheKeepSettingAndLeavesTheDashboardButKeepsDurablePackage() {
         TenantId tenantId = TenantId.generate();
         ActorId actorId = ActorId.generate();
         DocumentPackage pkg = DocumentPackage.create(
@@ -122,12 +173,14 @@ class PackageLifecycleDashboardRetentionTest {
                 new EmptyDocumentRepository(), new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(new MutableArtifactRepository(), new CapturingStorage()), new AuditService(audit));
 
         CorrelationId correlationId = CorrelationId.generate();
-        // Task 0141 (owner Q2): a failed case has no deletion time until Support closes it; then 7 days.
+        // Task 0141 (owner Q2): a failed case has no deletion time until Support closes it. Task 0154: then the keep
+        // setting for originals (24 h here), counted from the close (it was a fixed 7 days in 0141).
+        Instant before = Instant.now();
         service.scheduleDeletionAfterSupportClosed(pkg.id(), tenantId, actorId, correlationId);
         PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
         Instant holdUntil = lifecycle.technicalHoldUntil().orElseThrow();
-        assertTrue(Duration.between(Instant.now(), holdUntil).compareTo(Duration.ofDays(7).minusMinutes(1)) > 0,
-                "7 days after closing");
+        assertFalse(holdUntil.isBefore(before.plus(Duration.ofHours(24))), "24 hours after closing");
+        assertTrue(holdUntil.isBefore(Instant.now().plus(Duration.ofHours(24)).plusSeconds(1)), "not later");
 
         var result = service.execute(new PurgeDueRetentionCommand(
                 holdUntil, 100, actorId, CorrelationId.generate()));
@@ -515,18 +568,23 @@ class PackageLifecycleDashboardRetentionTest {
     private static final class FixedPolicyRepository implements TenantLifecyclePolicyRepository {
         private final TenantId tenantId;
         private final int originalRetentionHours;
+        private final int redactedCacheHours;
 
         private FixedPolicyRepository(TenantId tenantId, int originalRetentionHours) {
+            this(tenantId, originalRetentionHours, TenantLifecyclePolicy.DEFAULT_REDACTED_CACHE_HOURS);
+        }
+
+        private FixedPolicyRepository(TenantId tenantId, int originalRetentionHours, int redactedCacheHours) {
             this.tenantId = tenantId;
             this.originalRetentionHours = originalRetentionHours;
+            this.redactedCacheHours = redactedCacheHours;
         }
 
         @Override
         public Optional<TenantLifecyclePolicy> findByTenantId(TenantId requestedTenantId) {
             return requestedTenantId.equals(tenantId)
                     ? Optional.of(new TenantLifecyclePolicy(
-                    tenantId, originalRetentionHours,
-                    TenantLifecyclePolicy.DEFAULT_REDACTED_CACHE_HOURS,
+                    tenantId, originalRetentionHours, redactedCacheHours,
                     TenantLifecyclePolicy.DEFAULT_NEVER_EXPORTED_HOLD_HOURS,
                     false, Instant.now()))
                     : Optional.empty();

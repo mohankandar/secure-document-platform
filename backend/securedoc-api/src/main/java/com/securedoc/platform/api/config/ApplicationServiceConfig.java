@@ -221,8 +221,9 @@ public class ApplicationServiceConfig {
                                                                ProductTelemetryService productTelemetryService) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
                 productTelemetryService)
-                .withFailureReferences(code -> com.documentplatform.errors.FailureLog.record(
-                        new com.securedoc.platform.api.error.LvPlatformCode(code)));
+                // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
+                .withFailureReferences((code, technical) -> com.documentplatform.errors.FailureLog.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical)));
     }
 
 
@@ -247,6 +248,13 @@ public class ApplicationServiceConfig {
             DocumentRepository documentRepository) {
         return new SupportIncidentQueryService(supportIncidentSearchRepository, processingIncidentRepository,
                 packageLifecycleRepository, documentRepository);
+    }
+
+    /** Task 0154: the scans waiting for IT as each Scan Bridge reports them (in memory; not known until reported). */
+    @Bean
+    public com.securedoc.platform.application.intake.external.ScannerAttentionReports scannerAttentionReports(
+            IntegrationConnectionService integrationConnectionService) {
+        return new com.securedoc.platform.application.intake.external.ScannerAttentionReports(integrationConnectionService);
     }
 
     @Bean
@@ -303,10 +311,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             AuditService auditService,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner,
+            PackageLifecycleService packageLifecycleService) {
         return new ExternalIntakeMaintenanceService(externalIntakeRepository, packageRepository,
                 artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort)
-                .withHeldBatches(heldBatchJoiner);
+                .withHeldBatches(heldBatchJoiner).withCancelledCases(packageLifecycleService::recordCancelled);
     }
 
     /** Task 0104: a machine intake for a contract with an open case joins it once all its documents have arrived. */
@@ -318,10 +327,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.StoragePort storagePort,
             com.securedoc.platform.application.port.out.ErasurePort erasure,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            PackageProcessingDispatcher packageProcessingDispatcher) {
+            PackageProcessingDispatcher packageProcessingDispatcher,
+            PackageLifecycleService packageLifecycleService) {
         return new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(caseBatchStore, caseBatchIntake,
                 packageRepository, artifactRepository, storagePort, erasure, packageDashboardVisibilityPort,
-                packageProcessingDispatcher);
+                packageProcessingDispatcher).withCancelledCases(packageLifecycleService::recordCancelled);
     }
 
     @Bean
@@ -483,7 +493,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.intake.IntakeGate intakeGate,
             PdfIntakeValidationPort pdfIntakeValidationPort,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
-            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake) {
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageLifecycleService packageLifecycleService) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -493,6 +504,7 @@ public class ApplicationServiceConfig {
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
                 .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
                         caseFields::contractKeys);
@@ -1016,10 +1028,11 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String baseUrl,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String model,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
             AiRuntimeProperties ai) {
         return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
                 Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort());
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
     }
 
     /** Task 0139: the vision model's link: its own when set, else the AI link. */
@@ -1051,6 +1064,7 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int visionMaxOutputTokens,
             AiRuntimeProperties ai,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
@@ -1060,7 +1074,7 @@ public class ApplicationServiceConfig {
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort());
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
         // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
         return new DocumentRedactionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1167,10 +1181,14 @@ public class ApplicationServiceConfig {
             GetTechnicalExceptionQuery technicalExceptionQuery,
             PackageProcessingDispatcher packageProcessingDispatcher,
             AuditService auditService,
-            ProcessingIncidentService processingIncidentService) {
+            ProcessingIncidentService processingIncidentService,
+            StoragePort storagePort,
+            com.securedoc.platform.application.port.out.OriginalPdfPagesPort originalPdfPagesPort) {
         return new ManualFallbackService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, tenantRedactionPolicyRepository, auditQueryPort, technicalExceptionQuery,
-                packageProcessingDispatcher, auditService, processingIncidentService);
+                packageProcessingDispatcher, auditService, processingIncidentService)
+                // Task 0151: eligibility opens the kept original; pages never read come from the file.
+                .withOriginalPages(storagePort, originalPdfPagesPort);
     }
 
     @Bean

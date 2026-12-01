@@ -8,7 +8,7 @@ import { Notice, Spinner } from '../atoms';
 import { useToast } from '../toast';
 import { onArrowKeys } from '../arrowKeys';
 import { ErrorBoundary, LoadErrorCard, checked, isRecord } from '../failure';
-import { axisTicks, bucketDate, hours, labelledBuckets, pct, ratio } from './reportRules';
+import { axisTicks, bucketDate, hours, labelledBuckets, pct, ratio, waitingForItLine } from './reportRules';
 import { isTimeSaved, timeSavedWords } from './timeSavedRules';
 import { ComplianceReportButton } from '../compliance/ComplianceReport';
 import { complianceEdition } from '../compliance/complianceRules';
@@ -498,6 +498,7 @@ function Pipeline({ r, links }: { r: OperationalReports; links: boolean }) {
           </li>
         ))}
       </ul>
+      <p className="cf-rp-target-detail" data-testid="waiting-for-it"><strong>Waiting for IT:</strong> {waitingForItLine(p)}</p>
     </Section>
   );
 }

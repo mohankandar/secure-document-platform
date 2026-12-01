@@ -356,9 +356,7 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
                         includeObservations(source, outcome) ? number(observations[0]) : 0,
                         includeObservations(source, outcome) ? number(observations[1]) : 0,
                         includeObservations(source, outcome) ? number(observations[2]) : 0),
-                new OperationalReportSnapshot.Processing(
-                        overview.processing(), overview.needsReview(), overview.needsApproval(), overview.exported(),
-                        overview.technicalAttention(), overview.rejected()),
+                processingWithWaitingForIt(tenantId, now, overview),
                 new OperationalReportSnapshot.Export(number(export[0]), number(export[1]), overview.needsApproval()),
                 new OperationalReportSnapshot.Retention(
                         number(retention[0]), number(retention[1]), number(retention[2]), number(retention[3]),
@@ -384,6 +382,56 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
                 dimensions,
                 timeSaved
         );
+    }
+
+    /** Task 0154: scans waiting for IT (not known until the scanner's service is connected). */
+    private com.securedoc.platform.application.port.out.ScanAttentionPort scans =
+            com.securedoc.platform.application.port.out.ScanAttentionPort.NOT_KNOWN;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void scans(com.securedoc.platform.application.port.out.ScanAttentionPort scans) {
+        if (scans != null) this.scans = scans;
+    }
+
+    /**
+     * Task 0154 (owner 30 Nov 2026): the report line "Waiting for IT": the entity's cases that wait for IT now (the same
+     * cases as the daily "Stuck cases" summary: an export stopped for IT, or a failure with an open problem, not closed
+     * and not deleted), each once, and the oldest wait; plus the scans waiting for IT when their count is known.
+     */
+    private OperationalReportSnapshot.Processing processingWithWaitingForIt(TenantId tenantId, Instant now,
+                                                                         DashboardOverview overview) {
+        Query waiting = entityManager.createNativeQuery(WAITING_FOR_IT_SQL).setParameter("tenant", tenantId.value());
+        Object[] row = row(waiting.getSingleResult());
+        long cases = number(row[0]);
+        double oldestHours = hoursSince(row[1], now);
+        var scanWait = scans.waiting(tenantId);
+        Long scanCount = scanWait.map(com.securedoc.platform.application.port.out.ScanAttentionPort.Waiting::count).orElse(null);
+        double scanOldest = scanWait.map(w -> w.oldest() == null ? 0.0 : hoursSince(w.oldest(), now)).orElse(0.0);
+        return new OperationalReportSnapshot.Processing(
+                overview.processing(), overview.needsReview(), overview.needsApproval(), overview.exported(),
+                overview.technicalAttention(), overview.rejected(), cases, oldestHours, scanCount, scanOldest);
+    }
+
+    static final String WAITING_FOR_IT_SQL = """
+            select count(distinct w.package_id), min(w.since) from (
+              select package_id, coalesce(first_failed_at, updated_at) as since from pipeline_jobs
+               where tenant_id = :tenant and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT'
+                 and last_lv_code is not null
+              union all
+              select i.package_id, i.first_observed_at from processing_incidents i
+                join document_packages p on p.id = i.package_id and p.tenant_id = i.tenant_id
+                left join package_lifecycles l on l.package_id = p.id
+               where i.tenant_id = :tenant and i.status not in ('RESOLVED', 'AUTO_CLOSED') and p.status = 'FAILED'
+                 and l.technical_hold_until is null and l.purged_at is null
+            ) w
+            """;
+
+    private static double hoursSince(Object at, Instant now) {
+        Instant since = at instanceof java.sql.Timestamp t ? t.toInstant()
+                : at instanceof java.time.OffsetDateTime o ? o.toInstant()
+                : at instanceof Instant i ? i : null;
+        if (since == null || since.isAfter(now)) return 0.0;
+        return java.time.Duration.between(since, now).toMinutes() / 60.0;
     }
 
     private Object[] reportingSettings(UUID tenant) {

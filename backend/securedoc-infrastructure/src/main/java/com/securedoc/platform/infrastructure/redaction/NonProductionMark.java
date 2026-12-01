@@ -3,7 +3,6 @@ package com.securedoc.platform.infrastructure.redaction;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSName;
-import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -129,12 +128,10 @@ public final class NonProductionMark {
         if (streams.isEmpty()) return;
         int depth = 0;
         int lowest = 0;
-        try (var content = page.getContents()) {
-            for (Object token : new PDFStreamParser(content.readAllBytes()).parse()) {
-                if (!(token instanceof Operator operator)) continue;
-                if (operator.getName().equals("q")) depth++;
-                if (operator.getName().equals("Q")) lowest = Math.min(lowest, --depth);
-            }
+        for (Object token : PageContent.tokens(page)) {
+            if (!(token instanceof Operator operator)) continue;
+            if (operator.getName().equals("q")) depth++;
+            if (operator.getName().equals("Q")) lowest = Math.min(lowest, --depth);
         }
         int before = 1 - lowest;
         streams.add(0, operators(document, "q\n".repeat(before)));

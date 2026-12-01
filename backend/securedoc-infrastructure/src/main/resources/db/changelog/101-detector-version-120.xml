@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0150 (D21): findings.detector_version was VARCHAR(50) since 002. The AI reader's version with its checks
+        ("1.5.0;validation=SUPPORTS;plausibility=PASS;label=OWN", 53 characters) did not fit, the insert failed with
+        22001 and the case stopped. Widened to 120, as document_intelligence_bundles.detector_version (023); the domain
+        (DetectorSource.MAX_VERSION_LENGTH) refuses anything longer. Old rows are not changed: the column only grows.
+        The column keeps its remark from 090 (a type change does not drop a column comment).
+        No new table or column. Included right after 100 in the master changelog, not at its end, so the roll-back tests
+        that count change sets from the end need no new count.
+    -->
+    <changeSet id="101-01-detector-version-120" author="lexavault">
+        <sql>
+            ALTER TABLE findings ALTER COLUMN detector_version TYPE VARCHAR(120)
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE findings ALTER COLUMN detector_version TYPE VARCHAR(50) USING left(detector_version, 50)
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

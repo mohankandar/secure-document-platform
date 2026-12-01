@@ -219,4 +219,14 @@ LexaVault always takes documents in; a flood only makes processing take longer. 
 
 While the queue is long, the watched folder and polling also check less often and take fewer files each time; the files wait at the source.
 
+## Scanner only: scans waiting for IT
+
+`POST /api/v1/scanner-intakes/attention-summary`, with the same sign-in and source check as a scan (LV-AUT-008 otherwise). Body:
+
+```json
+{ "attentionCount": 2, "oldestAttentionSince": "2026-12-01T03:00:00Z" }
+```
+
+The Scan Bridge sends how many of its scans need IT (they could not be delivered) and since when the oldest waits. `oldestAttentionSince` is required when the count is above 0. A count below 0, a missing time or a time in the future is refused with `400` `LV-SCN-003`. Answer: `204`. Nothing else is sent: no session ids, names, file names or case values. The bridge reports at start, when the count changes, and every 15 minutes. LexaVault keeps the latest report per scanner source in memory. IT's daily "Stuck cases" summary and the report's "Waiting for IT" line count these scans. With no report since LexaVault started, or one older than an hour, they show "scans not known", never 0.
+
 Backend tenant/source checks are authoritative; UI or client-side hiding is never a security boundary.

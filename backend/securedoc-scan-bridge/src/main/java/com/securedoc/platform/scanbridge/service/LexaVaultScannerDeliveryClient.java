@@ -125,6 +125,25 @@ public class LexaVaultScannerDeliveryClient {
         }
     }
 
+    /**
+     * Task 0154 (design chat 1 Dec 2026): tells LexaVault how many scans wait for IT here and since when the oldest
+     * waits, for IT's daily summary and the report. Only the two numbers: no session ids, names, file names or values.
+     */
+    public void reportAttention(long count, Instant oldestSince) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("attentionCount", count);
+        if (count > 0 && oldestSince != null) body.put("oldestAttentionSince", oldestSince.toString());
+        try {
+            HttpRequest request = requestBuilder("/scanner-intakes/attention-summary")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(objectMapper.writeValueAsBytes(body)))
+                    .build();
+            send(request);
+        } catch (JacksonException ex) {
+            throw DeliveryException.terminal("LEXAVAULT_REQUEST_SERIALIZATION_FAILED", ex);
+        }
+    }
+
     private HttpRequest.BodyPublisher filePublisher(Path pdf) {
         try {
             return HttpRequest.BodyPublishers.ofFile(pdf);

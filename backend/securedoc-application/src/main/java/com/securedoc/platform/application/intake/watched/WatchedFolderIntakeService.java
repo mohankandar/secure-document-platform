@@ -110,6 +110,19 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     }
 
     /** Task 0102: a case a refused drop left half-made is closed out of the dashboard, kept in reports. */
+    /** Task 0154: a cancelled case is closed like a rejected one (its files follow the keep settings from the cancel). */
+    private com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases;
+
+    public WatchedFolderIntakeService withCancelledCases(com.securedoc.platform.application.lifecycle.service.CancelledCases cancelledCases) {
+        this.cancelledCases = java.util.Objects.requireNonNull(cancelledCases);
+        return this;
+    }
+
+    private void closedByCancel(DocumentPackage pkg, com.securedoc.platform.domain.identity.ActorId actor,
+                                CorrelationId correlationId) {
+        if (cancelledCases != null) cancelledCases.cancelled(pkg.id(), pkg.tenantId(), actor, correlationId);
+    }
+
     public WatchedFolderIntakeService withDashboardVisibility(PackageDashboardVisibilityPort dashboardVisibility) {
         this.dashboardVisibility = Objects.requireNonNull(dashboardVisibility);
         return this;
@@ -489,6 +502,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             }
             halfMade.cancel();
             packageRepository.save(halfMade);
+            closedByCancel(halfMade, principal.actorId(), correlationId);
             auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.PACKAGE_CANCELLED,
                     "DocumentPackage", halfMade.id().toString(), halfMade.id(), correlationId,
                     "Refused at intake: reasonCode=" + reason + ", drop=" + dropReference(candidate));

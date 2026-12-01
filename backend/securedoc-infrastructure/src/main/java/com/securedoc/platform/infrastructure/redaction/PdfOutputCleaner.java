@@ -132,9 +132,7 @@ final class PdfOutputCleaner {
         if (!(resources.getDictionaryObject(XOBJECT) instanceof COSDictionary objects)) return;
         Set<String> used = new HashSet<>();
         Set<COSBase> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        try (var content = page.getContents()) {
-            if (content != null) drawn(new PDFStreamParser(content.readAllBytes()).parse(), used);
-        }
+        drawn(PageContent.tokens(page), used);
         // Forms, patterns and drawn characters without a resource list of their own use the page's.
         collectDrawn(resources, used, seen);
         for (COSName name : new ArrayList<>(objects.keySet())) {
@@ -234,10 +232,7 @@ final class PdfOutputCleaner {
     /** A page's content can be several streams that only together are well formed. */
     private static void rewritePage(PDDocument output, PDPage page, COSBase contents) throws IOException {
         if (contents == null) return;
-        List<Object> tokens;
-        try (var content = page.getContents()) {
-            tokens = new PDFStreamParser(content.readAllBytes()).parse();
-        }
+        List<Object> tokens = PageContent.tokens(page);
         if (!withoutMarks(tokens)) return;
         var stream = new org.apache.pdfbox.pdmodel.common.PDStream(output);
         try (OutputStream out = stream.createOutputStream(COSName.FLATE_DECODE)) {

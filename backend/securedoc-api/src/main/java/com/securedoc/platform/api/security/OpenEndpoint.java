@@ -28,6 +28,7 @@ public @interface OpenEndpoint {
             "ExternalIntakeController.status",
             "ExternalIntakeController.uploadDocument",
             "OidcTenantDiscoveryController.list",
+            "ScannerIntakeController.attentionSummary",
             "ScannerIntakeController.create",
             "ScannerIntakeController.status",
             "ScannerIntakeController.uploadDocument");
