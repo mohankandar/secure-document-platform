@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 11 | 23 |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 21 | 74 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 12 | 24 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 22 | 75 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 40 | **243** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 42 | **245** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -268,6 +268,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-241](#lv-241) | Review opened for one case showed other cases' waiting case field checks (D17) | low | FIXED (0148) | 13a frontend-cases / 05 review | owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148 | `frontend/securedoc-ui/src/studio/reviewRules.ts:158-166` |
 | [LV-242](#lv-242) | The AI connector sent no thinking switch: a thinking model thought on every request and its answers came back empty or cut short (0139 regression) | high | FIXED (0149) | 01 detection | round-6 benchmark (B, 30 Nov 2026), task 0149 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:373-375` |
 | [LV-243](#lv-243) | PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document | medium | FIXED (0155) | 01 detection / 16 cross-cutting | v6 owner run 30 Nov 2026 (40 read errors, 92 warnings), task 0155 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:24-37` |
+| [LV-246](#lv-246) | An SSN only the AI found, valid, with its own label, stopped the case in FIND: its detector version (53 characters) did not fit `findings.detector_version` (50) (D21) | high | FIXED (0150) | 01 detection / 12 database | owner v6 test 30 Nov 2026 (v6-11, v6-13, v6-26), task 0150 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/101-detector-version-120.xml:14-23` |
+| [LV-247](#lv-247) | A write the database refused was logged and shown as "Database not available" (LV-SYS-003), with the real error unlinked, the incident first written in the aborted transaction and classified UNKNOWN | medium | FIXED (0150) | 11 operations / 03 pipeline | owner v6 test 30 Nov 2026 (owner: "we need proper logging"), task 0150 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177` |
 
 ## Entries
 
@@ -2489,6 +2491,28 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Cause (warning): the output file is made first by `Files.createTempFile` (unique name, owner-only, task 0144), and `save(File)` warns when its file already exists. Nothing read it while it was written.
 - Evidence (the fix): `PageContent` reads each content stream on its own and joins them (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:24-37`); `getContents()` is no longer used in main code, and its 5 callers use `PageContent.tokens`: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfWholeFileCheck.java:64`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/NonProductionMark.java:131`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfOutputCleaner.java:135,235`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:175`. Outputs are saved into the pre-created file through a stream (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:54-59`): redaction (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:150`), decryption (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:44`), split PDFs (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/PdfBoxDerivedPdfBuilderAdapter.java:40`). The Scanner Bridge deletes its part file before saving and never warned.
 - Tests: `PageContentAcrossStreamsTest` (`backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/redaction/PageContentAcrossStreamsTest.java`; 5 of its 7 tests fail on the old code through the logged short read (the 2 that test the helper alone pass there), and `finalCheckSeesAValueSplitOverTwoStreamsAfterTheFirst16Kb` also by its answer: CLEAN on the old code), `ParallelRedactionV6Test` (12 redactions of 6 v6 files, typed and scanned, at once with text layer and mark: page count, every page renders, every box black, no warning and no short read; fails on the old code), `PdfBoxTempFileSupportSaveTest`, `PdfBoxDecryptionAdapterTest.theDecryptedCopyIsSavedWithoutPdfboxOverwriteWarning`, `PdfBoxDerivedPdfBuilderAdapterTest.savesWithoutPdfboxOverwriteWarning`.
+
+### LV-246
+
+**An SSN only the AI found, valid, with its own label, stopped the case in FIND: its detector version (53 characters) did not fit `findings.detector_version` (50) (D21)**
+
+- Severity: high. Status: FIXED (0150). Area: 01 detection / 12 database.
+- Sources: owner v6 test 30 Nov 2026 22:48-22:51: v6-26 `464718662643` (document 4, credit authorisation), v6-13 `580038649820` (document 2), v6-11 `588085146156` (document 2) stopped in FIND with LV-SYS-003; the owner's retry of v6-26 at 00:07 failed the same way. Task 0150.
+- Cause: PostgreSQL `22001 value too long for type character varying(50)` on `insert into findings`, then `25P02` for every later statement. The AI reader's version with its checks and 0130's own-label mark is `1.5.0;validation=SUPPORTS;plausibility=PASS;label=OWN` (53). When the rules find the same value the merge sets `merged-v1`, so it hit exactly the values only the AI found. Nothing leaked; the case stopped.
+- Evidence (the fix): `findings.detector_version` VARCHAR(120) (`backend/securedoc-infrastructure/src/main/resources/db/changelog/101-detector-version-120.xml:14-23`; `FindingEntity` length 120). `DetectorSource` refuses a version over 120 (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/DetectorSource.java:25-27`); the AI version is built in one place and its analyzer part cut to keep the marks (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:721`); the final and second checks' kind lists and a vision model's version are cut to fit with `~`.
+- Tests: `AiOnlySsnSavedPostgresTest` (`backend/securedoc-api/src/test/java/com/securedoc/install/AiOnlySsnSavedPostgresTest.java:125`; an AI-only valid SSN with its own label and no rule finding is saved, covered at 0.80 or more, and FIND goes on; on the old column it fails with the owner's error), `DetectorVersionLengthTest` (every detector's longest version fits; 8), `DetectorSourceVersionLengthTest` (5).
+- Proof in the real run: queue B re-runs v6-11, v6-13 and v6-26 in the round-7 benchmark (expected: through or to Review, none stops).
+
+### LV-247
+
+**A write the database refused was logged and shown as "Database not available" (LV-SYS-003), with the real error unlinked, the incident first written in the aborted transaction and classified UNKNOWN**
+
+- Severity: medium. Status: FIXED (0150). Area: 11 operations / 03 pipeline.
+- Sources: the same three v6 cases (LV-246); the database was up. Owner: "we need proper logging". Task 0150.
+- Cause: `LvErrorCodes.infrastructure` mapped every database failure type to LV-SYS-003. The failure line held only the code and cause; the real error was a WARN on `org.hibernate.orm.jdbc.error` with nothing linking them (the staged workers set no correlation id in the log context). The step's own failure handling wrote the incident inside the aborted transaction (`PROCESSING_INCIDENT_SAVE_FAILED`), then the new-transaction path recorded it with the later 25P02 (LV-SYS-003). `TechnicalFailureClassifier` made it `UNKNOWN`/`UNKNOWN_TECHNICAL_FAILURE`, "Retry allowed: no".
+- Evidence (the fix): SQLSTATE class 22 or 23 → new **LV-SYS-017 "Saving the work failed"** (Stopped, IT Admin); class 08 and the rest stay LV-SYS-003 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177`, `DatabaseFailure.java`). The failure line carries `type= sqlState= table= correlation=` after the cause, never a message or value (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:78`, `LvPlatformCode`); every staged run puts its correlation id in the log context, so the driver's line has the same id (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:501`). A database failure in a step is recorded once, in a new transaction (`StagedProcessingService.java:651`, `:661`, `:553`). Classified as dependency DATABASE, `DATABASE_WRITE_REFUSED`, stage named, not retried automatically; Support shows "Automatic retry: no" and says IT can retry once the cause is fixed (`frontend/securedoc-ui/src/studio/support/supportRules.ts:380`).
+- Tests: `OperationalContinuityPostgresTest.aWriteTheDatabaseRefusesIsOneIncidentInSupportWithItsCodeAndNoFailedIncidentSave` (on the old code: `PROCESSING_INCIDENT_SAVE_FAILED` logged and the job ends LV-SYS-003), `LvErrorCodesTest` (`task0150…`, 4), `ProcessingIncidentServiceTest` (2), `supportRules.test.ts` (task 0150).
+- Not in this item: the API's own failure line (`FailureReferences`, from an API answer) still carries the code only; it has no exception to read.
 
 ## Source items with no entry of their own
 

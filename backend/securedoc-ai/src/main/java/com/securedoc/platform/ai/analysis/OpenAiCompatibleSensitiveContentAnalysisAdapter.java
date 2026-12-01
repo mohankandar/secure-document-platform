@@ -50,7 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleSensitiveContentAnalysisAdapter.class);
-    private static final String VERSION = "1.5.0"; // 1.5.0: task 0140 (the page is untrusted data); 1.4.0: task 0103
+    public static final String VERSION = "1.5.0"; // 1.5.0: task 0140 (the page is untrusted data); 1.4.0: task 0103
     /** Recorded with the findings and in the logs: the connector, never a product or a model family. */
     static final String PROVIDER = "ai";
     private static final int MAX_BATCH_SIZE = 8;

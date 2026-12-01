@@ -62,13 +62,14 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    limit, fair order), then `FIRST_WITHOUT_DESTINATION_SQL` `:155-165` (`FOR UPDATE SKIP LOCKED`), then `TAKE_SQL` `:180-189`
    (status RUNNING, `claim_token + 1`, `claim_until = now + lease`).
 4. `runWithRenewal` `API/processing/StageJobWorkers.java:143` renews the claim every third of the lease (`RENEW_SQL` `INF/pipeline/JdbcPipelineJobRepository.java:205`).
-5. `StagedProcessingService.run` `APP/.../StagedProcessingService.java:496`:
-   - FIND page batch: `prepareFind` outside a transaction `:520` (detection map).
-   - VISION: `readVisionPage` outside a transaction `:540` (detection map). An outage-kind failure that the AI check confirms → `waitForAiServers` `:479`, `:1017`.
-   - One new transaction with `StagedStepScope.tracking` `:481-484` → `runStep` `:562`.
-6. `runStep` `:562`: refuses if the claim is not current `:563`; a case not open → job STOPPED `CASE_NOT_OPEN` `:565-568`;
-   then by stage: `text` `:610`, `find` `:700`, `vision` `:716`, `redact` `:736`. Failures: `recordStepFailure` `:771`
-   (incident + document FAILED); AI outage → `WaitForAiServers` `:596`, `:601`. Last write: fenced `finishOrThrow` `:788` (`FINISH_SQL` `INF/...:218-234`).
+5. `StagedProcessingService.run` `APP/.../StagedProcessingService.java:496`: **0150:** the whole run carries the job's correlation id (and entity, case) in the log context (`StructuredLogContext.open`, `:501-505`), so the database driver's own error line has the same `correlation=` as the failure line. Then `runInContext` `:508`:
+   - FIND page batch: `prepareFind` outside a transaction `:511` (detection map).
+   - VISION: `readVisionPage` outside a transaction `:512` (detection map). An outage-kind failure that the AI check confirms → `waitForAiServers` `:514`.
+   - One new transaction with `StagedStepScope.tracking` `:516` → `runStep` `:611`.
+   - The step's writes not committed (`catch (RuntimeException notSavedOrDatabase)` `:535`): the failure is recorded in a **new** transaction (`recordStepFailure` `:553`, `finishOrThrow` with the failure's code, detail `STEP_NOT_SAVED`).
+6. `runStep` `:611`: refuses if the claim is not current `:612`; a case not open → job STOPPED `CASE_NOT_OPEN` `:616`;
+   then by stage: `text` `:671`, `find` `:761`, `vision` `:777`, `redact` `:797`. Failures: `recordStepFailure` `:832`
+   (incident + document FAILED); AI outage → `WaitForAiServers` `:645`, `:656`. **0150 (D21):** a database failure (`LvErrorCodes.isDatabaseFailure`) is not recorded here: the step's transaction is unusable (PostgreSQL 25P02 for every later statement), so it is rethrown as `DatabaseFailureInStep` (`:651`, `:661`, class `:1142`) and recorded once by the new-transaction path above. Before 0150 the first incident write ran in the aborted transaction (`PROCESSING_INCIDENT_SAVE_FAILED`) and the job ended with the later 25P02 as LV-SYS-003. Last write: fenced `finishOrThrow` `:849` (`FINISH_SQL` `INF/...:218-234`).
 7. Calls into other areas (see detection map / extraction / redaction maps):
    - TEXT → `StartDocumentProcessingUseCase` (`DocumentProcessingService.execute` `APP/processing/service/DocumentProcessingService.java:69`, takes the `doc-processing:<id>` lock) then
      `ExtractDocumentTextUseCase.execute` / `extractBatch` / `completeFromBatches` (`StagedProcessingService.java:670`, `:732-733`), then `queueFind` `:330`.

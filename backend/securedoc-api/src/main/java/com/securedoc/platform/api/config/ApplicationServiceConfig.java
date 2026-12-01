@@ -221,8 +221,9 @@ public class ApplicationServiceConfig {
                                                                ProductTelemetryService productTelemetryService) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
                 productTelemetryService)
-                .withFailureReferences(code -> com.documentplatform.errors.FailureLog.record(
-                        new com.securedoc.platform.api.error.LvPlatformCode(code)));
+                // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
+                .withFailureReferences((code, technical) -> com.documentplatform.errors.FailureLog.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical)));
     }
 
 
