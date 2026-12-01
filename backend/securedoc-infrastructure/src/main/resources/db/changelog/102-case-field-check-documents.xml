@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0156 (owner 30 Nov 2026, D19 and D20; migration 102 given by the task): the case-field check now has a result
+        per document and field (Matches, Close, Different, Not printed, Not read), with where it was read (typed text or
+        OCR) and the page. case_field_checks keeps the state per case and batch; this table holds the documents' results of
+        each check. Never a value and never the text found: the Review screen reads those again, in memory, when it opens.
+        Checks recorded before 0156 have no rows here.
+
+        Included right after 101 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="102-01-case-field-check-documents" author="lexavault">
+        <createTable tableName="case_field_check_documents">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="check_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_field_check_documents_check"
+                             referencedTableName="case_field_checks" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="document_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_field_check_documents_document"
+                             referencedTableName="documents" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="field_key" type="VARCHAR(100)"><constraints nullable="false"/></column>
+            <column name="result" type="VARCHAR(16)"><constraints nullable="false"/></column>
+            <column name="source" type="VARCHAR(8)"/>
+            <column name="page_number" type="INT"/>
+        </createTable>
+        <addUniqueConstraint tableName="case_field_check_documents" columnNames="check_id, document_id, field_key"
+                             constraintName="uq_case_field_check_documents"/>
+        <createIndex tableName="case_field_check_documents" indexName="idx_case_field_check_documents_document">
+            <column name="document_id"/>
+        </createIndex>
+        <sql>ALTER TABLE case_field_check_documents ADD CONSTRAINT ck_case_field_check_documents_result
+             CHECK (result IN ('MATCHES', 'CLOSE', 'DIFFERENT', 'NOT_PRINTED', 'NOT_READ'))</sql>
+        <sql>ALTER TABLE case_field_check_documents ADD CONSTRAINT ck_case_field_check_documents_source
+             CHECK (source IS NULL OR source IN ('TYPED', 'OCR'))</sql>
+        <rollback>
+            <dropTable tableName="case_field_check_documents"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
+    <changeSet id="102-02-comments" author="lexavault" runOnChange="true">
+        <setTableRemarks tableName="case_field_check_documents" remarks="Each document's result in a case-field check (task 0156): per document and checked field, whether the document matches the entered value, shows it one character off on a scan (Close), shows another value in the field's own place (Different), does not print it, or could not be read. The case is held only when a document is Different or a Close is not confirmed. Field keys and results only, never a value."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="id" remarks="Unique id of the row."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="tenant_id" remarks="The entity (tenant) the case belongs to."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="check_id" remarks="The check (case_field_checks.id) this result belongs to."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="document_id" remarks="The document (documents.id) that was read."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="field_key" remarks="The case field's key (case field definitions), never its value."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="result" remarks="MATCHES (the entered value is in the document), CLOSE (a scan reads the field's own place one character off), DIFFERENT (the field's own place shows another value: any difference on typed text, two characters or more on a scan), NOT_PRINTED (the document does not carry the field; never a mismatch) or NOT_READ (the document's text could not be read)."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="source" remarks="Where the deciding text came from: TYPED (the PDF's own text) or OCR (a scan or image page; also a page with no reading record). Empty for NOT_PRINTED and NOT_READ."/>
+        <setColumnRemarks tableName="case_field_check_documents" columnName="page_number" remarks="The page (1 first) that decided the result; empty for NOT_PRINTED and NOT_READ."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="outcomes" remarks="Per field key, written as key=OUTCOME separated by commas. Since task 0156: MATCHES, DIFFERENT, CLOSE_UNCONFIRMED (a scan one character off that nothing confirms), NOT_PRINTED, NOT_READ or NOT_CHECKED; checks recorded before it read MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED. Keys and outcomes only, never a value."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="state" remarks="CLEAR (no document shows another value and every scan one character off is confirmed), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values)."/>
+    </changeSet>
+</databaseChangeLog>

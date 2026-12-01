@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useSWR, { useSWRConfig } from 'swr';
-import { Minus, MousePointerSquareDashed, Plus, X } from 'lucide-react';
+import { MousePointerSquareDashed, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewFoundText } from '../types';
 import { CAP, caseTitle, errorMessage, useFieldCheck, useHeldFieldChecks, usePackages, useReviewQueue } from './data';
 import FieldCheck from './FieldCheck';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, pageCheckLabel, pageCheckWhy, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
-import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, OWN_FIELD_CHECK_LINE } from './reviewRules';
+import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, fitWidth, OWN_FIELD_CHECK_LINE } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
+import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
 import { ConfirmDialog } from './admin/shared';
 import { useToast } from './toast';
@@ -20,7 +21,7 @@ import { REVIEW_KEY_ZONE, TYPING_OR_DIALOG } from './shortcuts';
 /** Task 0111 (U9): why Redact is unavailable on a finding that has no place yet. */
 const REDACT_NEEDS_BOX = 'Draw the box first.';
 
-type Zoom = 'fit' | number;
+// Task 0156: the zoom and the page marks are shared with the case-field check (pageViewer.tsx).
 
 /** The found text only when the server sent a usable one; anything else hides the row (fail closed). */
 function foundTextOf(item: FocusedReviewItem): ReviewFoundText | null {
@@ -529,20 +530,13 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
     canvas.scrollTo({ left: Math.max(0, x - canvas.clientWidth / 2), top: Math.max(0, y - canvas.clientHeight / 2) });
   }, [fx, fy, shownWidth]);
 
-  const step = (direction: 1 | -1) => { if (percent !== null) onZoom(nextZoom(percent, direction)); };
-
   return (
     <section className="cf-viewer" aria-label={`Page ${item.pageNumber} of ${item.fileName}`}>
       <div className="cf-viewer-bar">
         <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}</span>
         <div className="cf-viewer-tools">
           {draft && <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onDraft(null)}>Clear mark</button>}
-          <div className="cf-zoom" role="group" aria-label="Zoom">
-            <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => step(-1)} disabled={percent === null} aria-label="Zoom out"><Minus size={14} aria-hidden="true" /></button>
-            <span className="cf-zoom-value cf-mono" aria-live="polite">{percent === null ? '—' : `${percent}%`}</span>
-            <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => step(1)} disabled={percent === null} aria-label="Zoom in"><Plus size={14} aria-hidden="true" /></button>
-            <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onZoom('fit')} aria-pressed={zoom === 'fit'}>Fit</button>
-          </div>
+          <ZoomControls percent={percent} zoom={zoom} onZoom={onZoom} />
         </div>
       </div>
       {/* U026 (WCAG 2.1.1): the page can be scrolled by keyboard when zoomed in. */}
@@ -582,10 +576,6 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
       </div>
     </section>
   );
-}
-
-function boxStyle(box: ReviewBoundingBox): React.CSSProperties {
-  return { left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` };
 }
 
 /** Task 0107: the case-field check of one held case, with links to the other held cases. */

@@ -16,6 +16,8 @@
  * them against watched-drops-real-v3-expected.json, with two more sections: controls flagged and consistency per
  * document type. Without --set (or with --set run2) the round is the same as before.
  * Task 0153: --set v6 drops the 30 folders of watched-drops-v6 and scores them against sets\watched-drops-v6-expected.json.
+ * Task 0156: --set v7 drops the field-check cases of watched-drops-v7 (built by test-tools\v7-field-check\v7gen.mjs) and
+ * scores each one pass or hold against sets\watched-drops-v7-expected.json.
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
  * LOCAL mode against it, with a real AI server.
@@ -65,6 +67,11 @@ const SETS = {
   v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
     traps: ['v6-02', 'v6-15', 'v6-28'] },
+  // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
+  // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
+  // contract and member numbers as must-not (business identifiers are never redacted).
+  v7: { folder: 'watched-drops-v7', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7-expected.json'), format: 'v6',
+    kindsOn: [], traps: 'all' },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -169,7 +176,9 @@ function realExpected() {
  * the passport's machine-readable lines (MRZ) runs into other characters there, so it counts anywhere on its page.
  */
 const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
-  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH' };
+  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
+  // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
+  'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 function v6Expected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
@@ -613,10 +622,15 @@ function v6Totals(scored, cases, contracts) {
     else k[v.state]++;
   }
   const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
-  const traps = (SET.traps ?? []).map((prefix) => {
+  const trapList = SET.traps === 'all' ? (contracts ?? []).map((c) => c.folder) : (SET.traps ?? []);
+  const traps = trapList.map((prefix) => {
     const drop = scored.drops.find((d) => d.name.startsWith(prefix));
     const contract = contracts?.find((c) => c.folder === drop?.name);
-    return { drop: drop?.name ?? prefix, expected: contract?.field_check_expected ?? '?', outcome: drop ? fieldCheckText(drop) : 'no drop' };
+    // Task 0156: pass = the check let the case go on (CLEAR), hold = it waits for a person (HELD).
+    const state = drop?.fieldCheck?.state;
+    const as = state === 'HELD' ? 'hold' : state ? 'pass' : null;
+    return { drop: drop?.name ?? prefix, expected: contract?.field_check_expected ?? '?', outcome: drop ? fieldCheckText(drop) : 'no drop',
+      ok: as !== null && as === contract?.field_check_expected };
   });
   return {
     values: values.length, covered: values.filter((v) => v.state === 'covered').length, missed: values.filter((v) => v.state === 'missed').length,
@@ -727,8 +741,9 @@ function markdown(s, before) {
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
       ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
-      '', '| Trap | Field check expected | Outcome |', '|---|---|---|',
-      ...v.traps.map((x) => `| ${x.drop} | ${x.expected} | ${x.outcome} |`));
+      '', '| Trap | Field check expected | Outcome | As expected |', '|---|---|---|---|',
+      ...v.traps.map((x) => `| ${x.drop} | ${x.expected} | ${x.outcome} | ${x.ok ? 'yes' : '**no**'} |`),
+      '', `Field-check cases as expected: **${v.traps.filter((x) => x.ok).length} of ${v.traps.length}**.`);
   }
   if (s.timing) {
     const m = s.timing;
@@ -1090,6 +1105,8 @@ try {
 /** Task 0107: "HELD: contract_number LOOKS_ALIKE" or "CLEAR"; keys and outcomes only. */
 function fieldCheckText(d) {
   if (!d.fieldCheck) return '-';
-  const open = Object.entries(d.fieldCheck.outcomes ?? {}).filter(([, o]) => o === 'LOOKS_ALIKE' || o === 'NOT_FOUND');
+  // Task 0156: the outcomes that hold a case (DIFFERENT, CLOSE_UNCONFIRMED, NOT_READ), and those of checks before it.
+  const open = Object.entries(d.fieldCheck.outcomes ?? {})
+    .filter(([, o]) => ['DIFFERENT', 'CLOSE_UNCONFIRMED', 'NOT_READ', 'LOOKS_ALIKE', 'NOT_FOUND'].includes(o));
   return `${d.fieldCheck.state}${open.length ? `: ${open.map(([k, o]) => `${k} ${o}`).join(', ')}` : ''}${d.typo ? ' (typo on purpose)' : ''}`;
 }

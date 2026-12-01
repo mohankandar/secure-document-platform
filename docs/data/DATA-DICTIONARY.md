@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-122 tables, 1162 columns.
+123 tables, 1170 columns.
 
 ## LexaVault tables
 
@@ -23,6 +23,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_batch_holds`](#case_batch_holds) | A machine intake (API, polling, scanner) for a contract with an open case: its documents are received into a hidden holding case and join the contract's case as its next batch once all have arrived (task 0104). The holding case is never processed. |
 | [`case_batches`](#case_batches) | One arrival of files into a case (task 0104): a case is the contract, and each later delivery of documents for it is its next batch, processed and delivered on its own. |
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
+| [`case_field_check_documents`](#case_field_check_documents) | Each document's result in a case-field check (task 0156): per document and checked field, whether the document matches the entered value, shows it one character off on a scan (Close), shows another value in the field's own place (Different), does not print it, or could not be read. The case is held only when a document is Different or a Close is not confirmed. Field keys and results only, never a value. |
 | [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
@@ -388,6 +389,29 @@ Keyed fingerprint of a case's key case fields (primary and required), so a batch
   - `idx_case_contract_keys_lookup`: `btree (tenant_id, key_fingerprint)`
   - `uq_case_contract_keys_package_key` (unique): `btree (package_id, key_fingerprint)`
 
+### case_field_check_documents
+
+Each document's result in a case-field check (task 0156): per document and checked field, whether the document matches the entered value, shows it one character off on a scan (Close), shows another value in the field's own place (Different), does not print it, or could not be read. The case is held only when a document is Different or a Close is not confirmed. Field keys and results only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the row. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
+| `check_id` | uuid | yes |  | The check (case_field_checks.id) this result belongs to. |
+| `document_id` | uuid | yes |  | The document (documents.id) that was read. |
+| `field_key` | character varying(100) | yes |  | The case field's key (case field definitions), never its value. |
+| `result` | character varying(16) | yes |  | MATCHES (the entered value is in the document), CLOSE (a scan reads the field's own place one character off), DIFFERENT (the field's own place shows another value: any difference on typed text, two characters or more on a scan), NOT_PRINTED (the document does not carry the field; never a mismatch) or NOT_READ (the document's text could not be read). |
+| `source` | character varying(8) |  |  | Where the deciding text came from: TYPED (the PDF's own text) or OCR (a scan or image page; also a page with no reading record). Empty for NOT_PRINTED and NOT_READ. |
+| `page_number` | integer |  |  | The page (1 first) that decided the result; empty for NOT_PRINTED and NOT_READ. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `check_id` → `case_field_checks` (id), on delete cascade
+  - `document_id` → `documents` (id), on delete cascade
+- Indexes:
+  - `idx_case_field_check_documents_document`: `btree (document_id)`
+  - `uq_case_field_check_documents` (unique): `btree (check_id, document_id, field_key)`
+
 ### case_field_checks
 
 Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value.
@@ -398,8 +422,8 @@ Before export, the case's entered field values looked for in the text read from 
 | `tenant_id` | uuid | yes |  | The entity (tenant) the case belongs to. |
 | `package_id` | uuid | yes |  | The case (document_packages.id) that was checked. |
 | `batch_number` | integer | yes |  | The case's batch (case_batches.batch_number) the check was made for; 0 for a case without batches. A new batch is checked again. |
-| `state` | character varying(16) | yes |  | CLEAR (every checked field found, no look-alike), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values). |
-| `outcomes` | character varying(4000) | yes |  | Per field key: MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED, written as key=OUTCOME separated by commas. Keys and outcomes only, never a value. |
+| `state` | character varying(16) | yes |  | CLEAR (no document shows another value and every scan one character off is confirmed), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values). |
+| `outcomes` | character varying(4000) | yes |  | Per field key, written as key=OUTCOME separated by commas. Since task 0156: MATCHES, DIFFERENT, CLOSE_UNCONFIRMED (a scan one character off that nothing confirms), NOT_PRINTED, NOT_READ or NOT_CHECKED; checks recorded before it read MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED. Keys and outcomes only, never a value. |
 | `checked_at` | timestamp with time zone | yes |  | When the documents were checked. |
 | `decided_at` | timestamp with time zone |  |  | When a person decided a held check; empty otherwise. |
 | `decided_by` | character varying(255) |  |  | The actor id of the person who decided; empty otherwise. The reason is in the audit trail. |
@@ -410,6 +434,7 @@ Before export, the case's entered field values looked for in the text read from 
 - Indexes:
   - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
   - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
+- Referenced by: `case_field_check_documents`
 
 ### case_instructions
 
@@ -792,7 +817,7 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
-- Referenced by: `artifacts`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `vault_entries`
+- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `vault_entries`
 
 ### enterprise_identity_connection_history
 
