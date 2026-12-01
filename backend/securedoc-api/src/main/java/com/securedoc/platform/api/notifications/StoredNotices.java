@@ -70,7 +70,7 @@ public class StoredNotices {
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void scans(com.securedoc.platform.application.port.out.ScanAttentionPort scans) {
+    public void scans(com.securedoc.platform.application.port.out.ScanAttentionPort scans) {
         if (scans != null) this.scans = scans;
     }
 

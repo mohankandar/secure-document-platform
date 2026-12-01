@@ -750,6 +750,61 @@ class NotificationsAppPostgresTest {
         jdbc.update("delete from document_packages where id in (?, ?, ?, ?, ?)", one, two, three, failed, closed);
     }
 
+    /**
+     * Task 0154 (design chat 1 Dec 2026): a Scan Bridge reports its scans waiting for IT under its scanner sign-in; the
+     * daily summary and the report's "Waiting for IT" line count them. Without a report they are not known, never 0.
+     */
+    @Test
+    @Order(10) // after the stuck-cases test, which expects scans not known
+    void aScanBridgeReportsItsScansWaitingForItAndOnlyAScannerSourceMay() throws Exception {
+        UUID entity = b;
+        var unknown = waitingScansInTheReport(entity).get("waitingScans");
+        assertTrue(unknown == null || unknown.isNull(), "nothing reported yet: not known");
+        String body = "{\"attentionCount\":2,\"oldestAttentionSince\":\"" + java.time.Instant.now().minus(java.time.Duration.ofHours(5)) + "\"}";
+        assertEquals(403, scanner(entity, "bridge-unbound", body).statusCode(), "no scanner source for this client");
+        app.getBean(com.securedoc.platform.application.port.out.IntegrationConnectionRepository.class).save(
+                com.securedoc.platform.domain.integration.IntegrationConnection.create(TenantId.of(entity), "Front desk scanner", null,
+                        com.securedoc.platform.domain.integration.IntegrationPurpose.INGESTION_SOURCE,
+                        com.securedoc.platform.domain.integration.IntegrationDirection.INBOUND,
+                        com.securedoc.platform.domain.integration.IntegrationProviderType.SCANNER,
+                        com.securedoc.platform.domain.integration.IntegrationAuthenticationType.NONE,
+                        "bridge-0154", null, null, null, 60, 2, 24, 1, 10_000_000L, 100,
+                        com.securedoc.platform.domain.integration.IntegrationAcknowledgementMode.NONE, true, java.time.Instant.now()));
+        assertEquals(403, scanner(A, "bridge-0154", body).statusCode(), "another entity's scanner");
+        assertEquals(400, scanner(entity, "bridge-0154", "{\"attentionCount\":-1}").statusCode(), "a wrong count");
+        assertEquals(204, scanner(entity, "bridge-0154", body).statusCode());
+
+        var report = waitingScansInTheReport(entity);
+        assertEquals(2, report.get("waitingScans").asLong(), "the report counts the scans");
+        assertTrue(report.get("waitingScansOldestHours").asDouble() >= 4.9, "and their oldest wait");
+        List<NotificationEvent> stuck = stuckOf(entity);
+        assertEquals(1, stuck.size(), "scans alone are enough for the summary");
+        assertEquals(2L, stuck.get(0).counts().get("scans"));
+        assertEquals(0L, stuck.get(0).counts().get("cases"));
+
+        assertEquals(204, scanner(entity, "bridge-0154", "{\"attentionCount\":0}").statusCode());
+        assertEquals(0, waitingScansInTheReport(entity).get("waitingScans").asLong(), "zero is known");
+        assertEquals(List.of(), stuckOf(entity), "nothing waits: no summary");
+    }
+
+    private static HttpResponse<String> scanner(UUID entity, String client, String body) {
+        try {
+            return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                            + "/api/v1/scanner-intakes/attention-summary"))
+                    .header("X-Tenant-Id", entity.toString()).header("X-Actor-Id", UUID.randomUUID().toString())
+                    .header("X-Integration-Client", client).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static tools.jackson.databind.JsonNode waitingScansInTheReport(UUID entity) throws Exception {
+        HttpResponse<String> response = call(entity, BUS, "BUSINESS_ADMIN", "GET", "/api/v1/operations/reports", null);
+        assertEquals(200, response.statusCode(), response.body());
+        return new tools.jackson.databind.ObjectMapper().readTree(response.body()).get("processing");
+    }
+
     /** Stuck notices at noon today (after the summary hour), unless a time is given. */
     private static List<NotificationEvent> stuckOf(UUID entity) {
         return stuckOf(entity, java.time.LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant());
@@ -761,6 +816,7 @@ class NotificationsAppPostgresTest {
                 beans.getBeanProvider(DependencyStatus.class), beans.getBeanProvider(IntakeGate.class),
                 app.getBean(PlatformTransactionManager.class), "this-server");
         notices.atClock(java.time.Clock.fixed(at, java.time.ZoneOffset.UTC));
+        notices.scans(app.getBean(com.securedoc.platform.application.port.out.ScanAttentionPort.class));
         return notices.goingOn(TenantId.of(entity)).stream().filter(e -> e.type().value().startsWith("stuck.")).toList();
     }
 

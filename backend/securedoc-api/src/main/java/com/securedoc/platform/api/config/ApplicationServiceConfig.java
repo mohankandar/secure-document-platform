@@ -249,6 +249,13 @@ public class ApplicationServiceConfig {
                 packageLifecycleRepository, documentRepository);
     }
 
+    /** Task 0154: the scans waiting for IT as each Scan Bridge reports them (in memory; not known until reported). */
+    @Bean
+    public com.securedoc.platform.application.intake.external.ScannerAttentionReports scannerAttentionReports(
+            IntegrationConnectionService integrationConnectionService) {
+        return new com.securedoc.platform.application.intake.external.ScannerAttentionReports(integrationConnectionService);
+    }
+
     @Bean
     public IntegrationConnectionService integrationConnectionService(
             IntegrationConnectionRepository integrationConnectionRepository,

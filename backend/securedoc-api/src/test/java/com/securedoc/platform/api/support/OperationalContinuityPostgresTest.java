@@ -597,6 +597,18 @@ class OperationalContinuityPostgresTest {
         assertEquals(before + 1, stopped.waitingForIt(), "the stopped case waits for IT");
         assertTrue(stopped.waitingForItOldestHours() >= 0);
         assertNull(stopped.waitingScans(), "the scanner's count is not known here: not shown as 0");
+        // Task 0154: scans reported by a bridge are added to the line, with their own oldest wait.
+        JpaOperationsReadAdapter adapter = context.getBean(JpaOperationsReadAdapter.class);
+        adapter.scans(entity -> java.util.Optional.of(new com.securedoc.platform.application.port.out.ScanAttentionPort.Waiting(
+                3, Instant.now().minus(2, ChronoUnit.HOURS))));
+        try {
+            var withScans = operations.execute(principal(), from, to, "ALL", "ALL").processing();
+            assertEquals(3L, withScans.waitingScans());
+            assertTrue(withScans.waitingScansOldestHours() >= 1.9 && withScans.waitingScansOldestHours() <= 2.1);
+            assertEquals(stopped.waitingForIt(), withScans.waitingForIt(), "scans are not cases");
+        } finally {
+            adapter.scans(com.securedoc.platform.application.port.out.ScanAttentionPort.NOT_KNOWN);
+        }
         support.action(incidentOf(pkg).id(), null, action("RESOLVE_NO_REPROCESS"), request);
         assertEquals(before, operations.execute(principal(), from, to, "ALL", "ALL").processing().waitingForIt(),
                 "closed by Support: its deletion time runs, it waits for nobody");
