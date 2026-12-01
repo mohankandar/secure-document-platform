@@ -48,9 +48,19 @@ final class CaseFinishedLine {
      * kinds, a page check's reason, a placement's reason, else the score ({@code VISION_SCORE:<kind>} for the vision
      * model, {@code LOW_CONFIDENCE:<kind>} otherwise). {@code FIELD_CHECK} when nothing waits but the case does
      * (only the case field check holds a case whose documents are all done).
+     * <p>Task 0156: when the case-field check holds the case, its outcome codes: {@code FIELD_CHECK:DIFFERENT},
+     * {@code FIELD_CHECK:CLOSE_UNCONFIRMED} (beside any findings that wait).
      */
     static List<String> reviewReasons(List<Finding> waitingForAPerson, boolean everyDocumentDone) {
+        return reviewReasons(waitingForAPerson, everyDocumentDone, List.of());
+    }
+
+    static List<String> reviewReasons(List<Finding> waitingForAPerson, boolean everyDocumentDone,
+                                      List<String> fieldCheckReasons) {
         TreeSet<String> reasons = new TreeSet<>();
+        for (String code : fieldCheckReasons == null ? List.<String>of() : fieldCheckReasons) {
+            if (CODE.matcher(code).matches()) reasons.add("FIELD_CHECK:" + code);
+        }
         for (Finding finding : waitingForAPerson) {
             String detector = finding.detectorSource().detectorName();
             String version = finding.detectorSource().version();

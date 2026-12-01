@@ -4,7 +4,7 @@ import { selectedOidcTenant, oidcTenantContextRevision } from './tenantContext';
 import { beginWrite } from './pendingWork';
 import type { PolicyEstimate } from '../studio/admin/policyRules';
 import type { CaseView, CaseViewSettings } from '../studio/caseView';
-import type { FieldCheck } from '../studio/fieldCheckRules';
+import type { FieldCheck, FieldCheckBox } from '../studio/fieldCheckRules';
 import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
@@ -451,6 +451,11 @@ class ApiClient {
   }
 
   /** Task 0107: one page of a document's redacted copy (never the original). */
+  /** Task 0156 (D20): where a field's value stands on a page of the redacted copy, for the highlight. */
+  async getFieldCheckMarks(packageId: string, documentId: string, page: number, field: string): Promise<FieldCheckBox[]> {
+    return this.request(`/packages/${packageId}/case-field-check/marks?documentId=${encodeURIComponent(documentId)}&page=${page}&field=${encodeURIComponent(field)}`);
+  }
+
   async getFieldCheckPage(packageId: string, documentId: string, page: number): Promise<Blob> {
     const url = `${this.baseUrl}/packages/${packageId}/case-field-check/page?documentId=${encodeURIComponent(documentId)}&page=${page}`;
     const response = await fetch(url, {

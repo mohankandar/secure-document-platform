@@ -1,6 +1,9 @@
 package com.securedoc.platform.infrastructure.persistence.adapter;
 
 import com.securedoc.platform.application.port.out.CaseFieldCheckStore;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentResult;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Result;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Source;
 import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.PackageId;
@@ -21,7 +24,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Table case_field_checks (migration 095, task 0107). Field keys and outcomes only, never a value. */
+/**
+ * Table case_field_checks (migration 095, task 0107) and case_field_check_documents (migration 102, task 0156). Field
+ * keys, outcomes and results only, never a value.
+ */
 @Repository
 public class JdbcCaseFieldCheckStore implements CaseFieldCheckStore {
     private static final String COLUMNS = "batch_number, state, outcomes, checked_at";
@@ -83,6 +89,40 @@ public class JdbcCaseFieldCheckStore implements CaseFieldCheckStore {
         Set<PackageId> out = new LinkedHashSet<>();
         ids.forEach(id -> out.add(PackageId.of(id)));
         return out;
+    }
+
+    @Override
+    public void recordDocuments(TenantId tenantId, PackageId packageId, int batchNumber, List<DocumentResult> results) {
+        if (results.isEmpty()) return;
+        UUID checkId = jdbc.query("select id from case_field_checks where tenant_id = :tenant and package_id = :package"
+                        + " and batch_number = :batch", params(tenantId, packageId).addValue("batch", batchNumber),
+                (rs, n) -> rs.getObject("id", UUID.class)).stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("No case-field check recorded for this batch"));
+        MapSqlParameterSource[] rows = results.stream().map(r -> new MapSqlParameterSource("id", UUID.randomUUID())
+                .addValue("tenant", tenantId.value()).addValue("check", checkId).addValue("document", r.documentId())
+                .addValue("key", r.fieldKey()).addValue("result", r.result().name())
+                .addValue("source", r.source() == null ? null : r.source().name())
+                .addValue("page", r.page())).toArray(MapSqlParameterSource[]::new);
+        jdbc.batchUpdate("""
+                insert into case_field_check_documents (id, tenant_id, check_id, document_id, field_key, result, source,
+                                                        page_number)
+                values (:id, :tenant, :check, :document, :key, :result, :source, :page)
+                on conflict (check_id, document_id, field_key) do nothing
+                """, rows);
+    }
+
+    @Override
+    public List<DocumentResult> documents(TenantId tenantId, PackageId packageId, int batchNumber) {
+        return jdbc.query("""
+                select d.document_id, d.field_key, d.result, d.source, d.page_number
+                from case_field_check_documents d join case_field_checks c on c.id = d.check_id
+                where c.tenant_id = :tenant and c.package_id = :package and c.batch_number = :batch
+                order by d.field_key, d.document_id
+                """, params(tenantId, packageId).addValue("batch", batchNumber), (rs, n) -> new DocumentResult(
+                rs.getObject("document_id", UUID.class), rs.getString("field_key"),
+                Result.valueOf(rs.getString("result")),
+                rs.getString("source") == null ? null : Source.valueOf(rs.getString("source")),
+                (Integer) rs.getObject("page_number"), null));
     }
 
     private static MapSqlParameterSource params(TenantId tenantId, PackageId packageId) {

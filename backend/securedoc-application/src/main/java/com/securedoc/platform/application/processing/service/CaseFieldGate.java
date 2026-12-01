@@ -14,4 +14,13 @@ public interface CaseFieldGate {
 
     /** True when the case may go on to approval or export; false when it waits for a person. */
     boolean mayGoOn(DocumentPackage pkg, CorrelationId correlationId);
+
+    /**
+     * Task 0156: why the case's newest check holds it, as outcome codes (DIFFERENT, CLOSE_UNCONFIRMED ...); empty when it
+     * does not hold it, or for a check that gives no codes.
+     */
+    default java.util.List<String> heldReasons(com.securedoc.platform.domain.identity.TenantId tenantId,
+                                               com.securedoc.platform.domain.identity.PackageId packageId) {
+        return java.util.List.of();
+    }
 }

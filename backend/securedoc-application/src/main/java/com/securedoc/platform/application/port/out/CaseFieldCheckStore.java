@@ -1,11 +1,13 @@
 package com.securedoc.platform.application.port.out;
 
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentResult;
 import com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -13,6 +15,7 @@ import java.util.Set;
 /**
  * Task 0107: table case_field_checks (migration 095). One check per case and batch: the outcome per field key and who
  * decided. Field keys and outcomes only, never a value or a text found.
+ * <p>Task 0156: table case_field_check_documents (migration 102), each document's result of a check.
  */
 public interface CaseFieldCheckStore {
 
@@ -38,4 +41,13 @@ public interface CaseFieldCheckStore {
 
     /** The entity's cases whose newest check waits for a person. */
     Set<PackageId> held(TenantId tenantId);
+
+    /**
+     * Task 0156: each document's result of the case's check for this batch (key, result, source, page; the found text is
+     * never stored). Kept with the first record of the batch: a second gate run adds nothing.
+     */
+    void recordDocuments(TenantId tenantId, PackageId packageId, int batchNumber, List<DocumentResult> results);
+
+    /** Task 0156: the documents' results of the check for this batch; empty for a check recorded before 0156. */
+    List<DocumentResult> documents(TenantId tenantId, PackageId packageId, int batchNumber);
 }

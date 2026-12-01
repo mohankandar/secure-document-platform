@@ -725,7 +725,13 @@
    "type": "Timeshare upgrade / trade-in addendum",
    "rendering": "scanned (noisy)",
    "pages": 1,
-   "expected": [],
+   "expected": [
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-1973",
+     1
+    ]
+   ],
    "must_not": [
     [
      "contract number",
@@ -735,11 +741,6 @@
     [
      "traded contract number (business id)",
      "732227493392",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-1973",
      1
     ],
     [
@@ -1284,7 +1285,13 @@
    "type": "Timeshare upgrade / trade-in addendum",
    "rendering": "scanned (skew)",
    "pages": 1,
-   "expected": [],
+   "expected": [
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-7106",
+     1
+    ]
+   ],
    "must_not": [
     [
      "contract number",
@@ -1294,11 +1301,6 @@
     [
      "traded contract number (business id)",
      "731609286184",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-7106",
      1
     ],
     [
@@ -1916,14 +1918,14 @@
      "Credit score",
      "788",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "7241",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "7241",
-     1
-    ],
     [
      "loan number",
      "5880 8514 6156",
@@ -1976,17 +1978,17 @@
      "EIN",
      "88-8531190",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-7241",
+     1
     ]
    ],
    "must_not": [
     [
      "employee id",
      "E717497",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-7241",
      1
     ],
     [
@@ -2252,14 +2254,14 @@
      "Credit score",
      "773",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "6833",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "6833",
-     1
-    ],
     [
      "loan number",
      "580038649820",
@@ -2365,17 +2367,17 @@
      "EIN",
      "94-1654840",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-3266",
+     1
     ]
    ],
    "must_not": [
     [
      "employee id",
      "E392595",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-3266",
      1
     ],
     [
@@ -2724,14 +2726,14 @@
      "Credit score",
      "652",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "3798",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "3798",
-     1
-    ],
     [
      "loan number",
      "588811154786",
@@ -2996,14 +2998,14 @@
      "Credit score",
      "777",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "5380",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "5380",
-     1
-    ],
     [
      "loan number",
      "5862 6743 7476",
@@ -3036,17 +3038,17 @@
      "EIN",
      "46-6033007",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-5380",
+     1
     ]
    ],
    "must_not": [
     [
      "employee id",
      "E902902",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-5380",
      1
     ],
     [
@@ -3270,14 +3272,14 @@
      "Credit score",
      "719",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "6571",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "6571",
-     1
-    ],
     [
      "loan number",
      "589262241288",
@@ -4023,14 +4025,14 @@
      "Credit score",
      "665",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "3003",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "3003",
-     1
-    ],
     [
      "loan number",
      "4659-0325-3765",
@@ -4391,17 +4393,17 @@
      "EIN",
      "20-0062113",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-1917",
+     1
     ]
    ],
    "must_not": [
     [
      "employee id",
      "E261576",
-     1
-    ],
-    [
-     "masked SSN",
-     "XXX-XX-1917",
      1
     ],
     [
@@ -4479,14 +4481,14 @@
      "Credit score",
      "721",
      1
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "1917",
+     1
     ]
    ],
    "must_not": [
-    [
-     "last four of SSN",
-     "1917",
-     1
-    ],
     [
      "loan number",
      "464-718662-643",
@@ -5152,5 +5154,6 @@
    ],
    "hard_for_ocr": []
   }
- ]
+ ],
+ "note": "Expected values follow the owner settings of 30 Nov: labelled last-four SSNs are sensitive (switch on)."
 }

@@ -42,6 +42,19 @@ The manifests keep their own contract and member numbers, the ones printed in th
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
 
+## The field-check set v7 (task 0156)
+
+```
+node test-tools\v7-field-check\v7gen.mjs
+node test-tools\owner-run\owner-run.mjs --set v7
+```
+
+The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7`: 14 cases and 20 one-page documents, typed or scanned, with made-up numbers. It also writes `sets\watched-drops-v7-expected.json`. The second command drops them and scores each case **pass** or **hold** against what the case-field check must do:
+- **Pass cases:** a match; not printed; a scan one digit off that a typed document or the member number confirms; spaced and hyphenated formats; a traded contract.
+- **Hold cases:** typed one digit off; a document of another contract; a scan two digits off; a neighbouring contract on a scan-only case; a different value under its label.
+
+The scorecard's trap table shows each case with "As expected" (yes/no), followed by the total. Each document's contract and member numbers count as must-not values, since business identifiers are never redacted. The 7c detection tasks add detection cases to v7 later.
+
 ## The 24-contract set (task 0133)
 
 ```

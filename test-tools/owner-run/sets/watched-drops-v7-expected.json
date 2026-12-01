@@ -1,0 +1,588 @@
+{
+  "set": "v7",
+  "part": "field check (task 0156)",
+  "built": "2026-12-01",
+  "contracts": [
+    {
+      "n": 1,
+      "folder": "v7-01-digital-matches",
+      "mode": "digital",
+      "contract": "729904100037",
+      "member": "52601300041",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "the typed note prints the entered contract and member number",
+      "docs": 1
+    },
+    {
+      "n": 2,
+      "folder": "v7-02-digital-one-digit-off",
+      "mode": "digital",
+      "contract": "729904100074",
+      "member": "52601300082",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "DIFFERENT"
+      },
+      "note": "typed text one digit off is another contract (any difference on typed text)",
+      "docs": 1
+    },
+    {
+      "n": 3,
+      "folder": "v7-03-digital-not-printed",
+      "mode": "digital",
+      "contract": "729904100111",
+      "member": "52601300123",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "NOT_PRINTED"
+      },
+      "note": "no document prints the identifiers: never a mismatch (v6-25, v6-28)",
+      "docs": 1
+    },
+    {
+      "n": 4,
+      "folder": "v7-04-digital-other-contract",
+      "mode": "digital",
+      "contract": "729904100148",
+      "member": "52601300164",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "DIFFERENT"
+      },
+      "note": "one document belongs to another contract (v6-02): it holds even though the note matches",
+      "docs": 2
+    },
+    {
+      "n": 5,
+      "folder": "v7-05-mixed-scan-one-off-d19",
+      "mode": "mixed",
+      "contract": "729904100185",
+      "member": "52601300205",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "D19: the typed note matches; the scanned agreement reads one digit off (Close): typed decides",
+      "docs": 2
+    },
+    {
+      "n": 6,
+      "folder": "v7-06-mixed-scan-two-off",
+      "mode": "mixed",
+      "contract": "729904100222",
+      "member": "52601300246",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "DIFFERENT"
+      },
+      "note": "the scan reads two digits off: a clear difference holds even with a typed match",
+      "docs": 2
+    },
+    {
+      "n": 7,
+      "folder": "v7-07-mixed-d19-member-split",
+      "mode": "mixed",
+      "contract": "729904100259",
+      "member": "52601300287",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "D19's second example: the ID copy's OCR splits the member number and reads one digit off",
+      "docs": 2
+    },
+    {
+      "n": 8,
+      "folder": "v7-08-scanned-close-confirmed",
+      "mode": "scanned",
+      "contract": "729904100296",
+      "member": "52601300328",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "a scan one digit off, with the member number exact on the same document (the safeguard)",
+      "docs": 1
+    },
+    {
+      "n": 9,
+      "folder": "v7-09-scanned-neighbour-contract",
+      "mode": "scanned",
+      "contract": "729904100333",
+      "member": "52601300369",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "CLOSE_UNCONFIRMED"
+      },
+      "note": "a neighbouring contract one digit apart on a scan-only case, nothing else on it to confirm",
+      "docs": 1
+    },
+    {
+      "n": 10,
+      "folder": "v7-10-scanned-two-off",
+      "mode": "scanned",
+      "contract": "729904100370",
+      "member": "52601300410",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "DIFFERENT"
+      },
+      "note": "a scan two digits off is a clear difference",
+      "docs": 1
+    },
+    {
+      "n": 11,
+      "folder": "v7-11-scanned-not-printed",
+      "mode": "scanned",
+      "contract": "729904100407",
+      "member": "52601300451",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "NOT_PRINTED"
+      },
+      "note": "the scanned letter prints no identifier",
+      "docs": 1
+    },
+    {
+      "n": 12,
+      "folder": "v7-12-formats",
+      "mode": "mixed",
+      "contract": "729904100444",
+      "member": "52601300492",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "hyphenated, spaced and joined to its label (\"No.\") the number still matches",
+      "docs": 3
+    },
+    {
+      "n": 13,
+      "folder": "v7-13-traded-contract",
+      "mode": "digital",
+      "contract": "729904100481",
+      "member": "52601300533",
+      "entity": "001",
+      "field_check_expected": "pass",
+      "field_check_outcome": {
+        "contract_number": "MATCHES"
+      },
+      "note": "the new contract number is printed; the traded (old) number on the same page is ignored and not redacted",
+      "docs": 1
+    },
+    {
+      "n": 14,
+      "folder": "v7-14-value-under-label",
+      "mode": "digital",
+      "contract": "729904100518",
+      "member": "52601300574",
+      "entity": "001",
+      "field_check_expected": "hold",
+      "field_check_outcome": {
+        "contract_number": "DIFFERENT"
+      },
+      "note": "the value under its label (\"CONTRACT NUMBER\" on its own line) differs",
+      "docs": 1
+    }
+  ],
+  "documents": [
+    {
+      "folder": "v7-01-digital-matches",
+      "contract": "729904100037",
+      "file": "729904100037-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100037",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300041",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-02-digital-one-digit-off",
+      "contract": "729904100074",
+      "file": "729904100074-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100075",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300082",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-03-digital-not-printed",
+      "contract": "729904100111",
+      "file": "729904100111-01-letter.pdf",
+      "type": "letter",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-04-digital-other-contract",
+      "contract": "729904100148",
+      "file": "729904100148-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100148",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300164",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-04-digital-other-contract",
+      "contract": "729904100148",
+      "file": "729904100148-02-agreement.pdf",
+      "type": "agreement",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729905110248",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-05-mixed-scan-one-off-d19",
+      "contract": "729904100185",
+      "file": "729904100185-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100185",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300205",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-05-mixed-scan-one-off-d19",
+      "contract": "729904100185",
+      "file": "729904100185-02-agreement.pdf",
+      "type": "agreement",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100195",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-06-mixed-scan-two-off",
+      "contract": "729904100222",
+      "file": "729904100222-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100222",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300246",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-06-mixed-scan-two-off",
+      "contract": "729904100222",
+      "file": "729904100222-02-agreement.pdf",
+      "type": "agreement",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904101232",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-07-mixed-d19-member-split",
+      "contract": "729904100259",
+      "file": "729904100259-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100259",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300287",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-07-mixed-d19-member-split",
+      "contract": "729904100259",
+      "file": "729904100259-02-id-copy.pdf",
+      "type": "id-copy",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "526013012 87",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-08-scanned-close-confirmed",
+      "contract": "729904100296",
+      "file": "729904100296-01-note.pdf",
+      "type": "note",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100297",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300328",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-09-scanned-neighbour-contract",
+      "contract": "729904100333",
+      "file": "729904100333-01-agreement.pdf",
+      "type": "agreement",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100334",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-10-scanned-two-off",
+      "contract": "729904100370",
+      "file": "729904100370-01-note.pdf",
+      "type": "note",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904200380",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300410",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-11-scanned-not-printed",
+      "contract": "729904100407",
+      "file": "729904100407-01-letter.pdf",
+      "type": "letter",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-12-formats",
+      "contract": "729904100444",
+      "file": "729904100444-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "7299-0410-0444",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300492",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-12-formats",
+      "contract": "729904100444",
+      "file": "729904100444-02-agreement.pdf",
+      "type": "agreement",
+      "rendering": "scan",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "7299 0410 0444",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-12-formats",
+      "contract": "729904100444",
+      "file": "729904100444-03-addendum.pdf",
+      "type": "addendum",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "7299-0410-0444",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-13-traded-contract",
+      "contract": "729904100481",
+      "file": "729904100481-01-note.pdf",
+      "type": "note",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100481",
+          1
+        ],
+        [
+          "business identifier",
+          "52601300533",
+          1
+        ],
+        [
+          "business identifier",
+          "729904210591",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    },
+    {
+      "folder": "v7-14-value-under-label",
+      "contract": "729904100518",
+      "file": "729904100518-01-agreement.pdf",
+      "type": "agreement",
+      "rendering": "typed",
+      "pages": 1,
+      "expected": [],
+      "must_not": [
+        [
+          "business identifier",
+          "729904100529",
+          1
+        ]
+      ],
+      "hard_for_ocr": []
+    }
+  ]
+}
