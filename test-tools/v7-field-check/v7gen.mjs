@@ -7,7 +7,7 @@
  *   node test-tools/v7-field-check/v7gen.mjs [--out <folder>] [--expected <file>]
  *
  * Defaults: --out C:\dev\lexavault\test-pdfs\watched-drops-v7 (owner-run's --test-pdfs folder), --expected
- * test-tools\owner-run\sets\watched-drops-v7-expected.json. Needs Java 21 and PDFBox 3.0.2 in the local Maven repository
+ * test-tools\owner-run\sets\watched-drops-v7-expected.json. Needs Java 21 and PDFBox (the backend's pdfbox.version) in the local Maven repository
  * (a backend build puts it there). Every company, person and number is made up; nothing is read from a real document.
  *
  * "typed" documents carry PDF text; "scan" documents are a picture of the text (LexaVault reads them with OCR, so the check
@@ -15,10 +15,12 @@
  * well OCR reads the page.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+/** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
+const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -117,7 +119,7 @@ function pdfboxClassPath() {
   const m2 = join(process.env.USERPROFILE ?? process.env.HOME, '.m2', 'repository');
   const logging = join(m2, 'commons-logging', 'commons-logging');
   const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  const jars = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, '3.0.2', `${a}-3.0.2.jar`)),
+  const jars = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
     join(logging, version, `commons-logging-${version}.jar`)];
   for (const j of jars) if (!existsSync(j)) throw new Error(`not found: ${j} (build the backend once)`);
   return jars.join(process.platform === 'win32' ? ';' : ':');
