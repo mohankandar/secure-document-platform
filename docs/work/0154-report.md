@@ -58,7 +58,7 @@ No migration: holds that 0141 set for closed cases are at most 7 days, within ev
 ## Commands run and results
 Second run, after the scans were added (1 Dec):
 - Backend: `mvn -o -Pdev-build verify` in `backend/` (reactor only; PostgreSQL tests on a throwaway `lv-c-0154b-pg`, removed afterwards), branch only, as a pre-check: **BUILD SUCCESS**. The first try had 1 failure: `EveryEndpointHasARuleTest` (the open-endpoint list did not name the new endpoint). That list is the deliberate guard, so I added `ScannerIntakeController.attentionSummary` to `OpenEndpoint.LISTED` (main code, not the test); the second try passed.
-- Pre-merge test under the merge slot (Round-Process §14, origin/next + 0154): MERGE_TEST_RESULT.
+- Pre-merge test under the merge slot (Round-Process §14, origin/next `0e07c7a2` + 0154, after merging `next` into the branch): backend `mvn -o -Pdev-build clean verify` with PostgreSQL tests on `lv-c-0154b-pg`: **BUILD SUCCESS**: domain 146, application 527, scan bridge 149, infrastructure 282 (2 skipped), API 1163 (8 skipped), 0 failed. Frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`): auth 10, vocabulary 286, ui-framework 8, oidc-signin 237, tablet 110, a11y 456, all passed. check-refs 0 broken; product-name guard clean.
 - Targeted first: `ScannerAttentionReportsTest` 8 passed; `ScannerAttentionReporterTest` 3 and `ScanSessionServiceTest` 20 passed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
 - Frontend: no frontend file changed in the second run (the screens already show a known count); the first run's results stand.
@@ -105,7 +105,7 @@ See the commit (`git show --stat`). Maps:
 - `REGISTER.md`: 0154 notes on LV-013 and LV-204; 07 #15 settled.
 
 ## Commits
-Two commits on `feature/0154-deletion-alerts` (see `git log`): the rules, then the scans. Merged into `next` with `--no-ff`.
+Two commits on `feature/0154-deletion-alerts` (see `git log`): the rules, then the scans; plus two merges of `next` into the branch (conflicts in `CaseDrawer.tsx`, `caseRules.test.ts` and `OperationalContinuityPostgresTest` with 0150/0151: both sides kept). Merged into `next` with `--no-ff` under the merge slot.
 
 ## Not done, and why
 - **Edge case:** if everything waiting is fixed during the day and a new problem starts later that day, the summary is sent a second time that day (a new condition under the same day's key). I left it: the mail is still correct, and avoiding it would need a stored "sent today" mark.
