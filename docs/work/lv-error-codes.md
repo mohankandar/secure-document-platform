@@ -145,7 +145,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-REV-005 | Only the assigned reviewer can do this | This review is assigned to someone else. | Not allowed | Reviewer | 403 | 155, 171, 173 |
 | LV-REV-006 | Box not valid | The box is outside the page or has no size. | Refused | Reviewer | 400 | 143, 148, 159, 165, 168 |
 | LV-REV-007 | Can't process again | The original is no longer kept, or the case reached its limit of runs. | Refused | Nobody | 400 | 146, 199 |
-| LV-REV-008 | Can't continue by hand | Continuing manually is only for cases stopped at the AI step. | Refused | Reviewer | 400 | 151 |
+| LV-REV-008 | Can't continue by hand | This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages). | Refused | Reviewer | 400 | 151, 0151 |
 | LV-REV-009 | Page doesn't exist | The page asked for isn't in the document. | Refused | Nobody | 400 | 0025 (review page out of range) |
 | LV-REV-010 | Rejected: wrong document | A person rejected the case: it holds the wrong document. | Stopped | Source system | — | 0071 |
 | LV-REV-011 | Rejected: unreadable | A person rejected the case: its document is unreadable. | Stopped | Source system | — | 0071 |

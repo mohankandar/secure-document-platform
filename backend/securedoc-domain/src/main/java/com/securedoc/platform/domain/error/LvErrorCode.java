@@ -310,7 +310,7 @@ public enum LvErrorCode {
             "The original is no longer kept, or the case reached its limit of runs.",
             Kind.REFUSED, "Nobody", 400, false),
     REV_008("LV-REV-008", Area.REV, "Can't continue by hand",
-            "Continuing manually is only for cases stopped at the AI step.",
+            "This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages).", // task 0151
             Kind.REFUSED, "Reviewer", 400, false),
     REV_009("LV-REV-009", Area.REV, "Page doesn't exist",
             "The page asked for isn't in the document.",

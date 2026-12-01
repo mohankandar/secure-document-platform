@@ -1354,16 +1354,17 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 ### LV-REV-008 Can't continue by hand
 
-- **Means:** Continuing manually is only for cases stopped at the AI step.
+- **Means:** This case can't be continued by hand: the document itself can't be opened (missing, damaged, password-protected or no pages).
 - **Kind:** Refused
 - **Who acts:** Reviewer
 - **HTTP status:** 400
-- **Support tells the customer:** Continuing by hand works only for cases stopped at the AI step. Please check on the Problem page where this case stopped.
+- **Support tells the customer:** This case can't be continued by hand because the document file itself can't be opened. Please send the document again, or ask your IT Admin to look at it.
 
 **What to do:**
 
-1. Check on the Problem page where the case stopped.
-2. If it stopped somewhere else, follow the code shown there, or ask your IT Admin to retry processing.
+1. Read the reason on the case panel: the file is missing, damaged, password-protected or has no pages, or a step on the case is still running.
+2. If a step is still running, wait until the case has stopped, then continue it by hand.
+3. Otherwise send the document again as a readable PDF without a password, or ask your IT Admin to look at it (IT has the case's reference).
 ### LV-REV-009 Page doesn't exist
 
 - **Means:** The page asked for isn't in the document.

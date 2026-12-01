@@ -934,7 +934,8 @@ class ApiClient {
 
   // --- Business continuity manual fallback ---
 
-  async getManualFallbackEligibility(packageId: string): Promise<{ eligible: boolean; reason: string }> {
+  /** Task 0151: also the reference IT was given for the stopped case ("IT has been told"), empty when none. */
+  async getManualFallbackEligibility(packageId: string): Promise<{ eligible: boolean; reason: string; itReference?: string }> {
     return this.request(`/packages/${packageId}/manual-fallback/eligibility`);
   }
 

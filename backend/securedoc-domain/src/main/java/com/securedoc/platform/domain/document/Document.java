@@ -201,6 +201,25 @@ public final class Document {
      * Prepares a failed document for full-document manual redaction without discarding
      * the extraction/OCR page metadata needed for page-safe rendering and verification.
      */
+    /**
+     * Task 0151: a failed document whose pages were never read (it stopped before or while its text was read) gets
+     * them from its kept original, so a person can redact it by hand. Only while FAILED and with no known pages.
+     */
+    public void knowPagesFromOriginal(List<Page> originalPages) {
+        Objects.requireNonNull(originalPages, "Pages must not be null");
+        if (status != DocumentStatus.FAILED) {
+            throw new IllegalStateException("Only a failed document takes its pages from the original");
+        }
+        if (!pages.isEmpty()) {
+            throw new IllegalStateException("The document's pages are already known");
+        }
+        if (originalPages.isEmpty()) {
+            throw new IllegalArgumentException("The original has no pages");
+        }
+        pages.addAll(originalPages);
+        updatedAt = Instant.now();
+    }
+
     public void prepareForManualFallback() {
         if (status != DocumentStatus.FAILED) {
             throw new IllegalStateException("Only a failed document can enter manual fallback");
