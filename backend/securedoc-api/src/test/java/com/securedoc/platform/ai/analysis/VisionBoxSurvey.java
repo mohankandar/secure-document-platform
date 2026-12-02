@@ -39,6 +39,8 @@ import java.util.Properties;
  * photo, skew and image documents is read by the vision model three ways: the image as before 0164 (no turn, 1400 px),
  * as the product shows it now (upright, 1400 px) and upright at 2000 px. Per page: how many expected values have a box
  * on them (the value's place on the page, from OCR, inside a box put back on the page), items, seconds. Counts only.
+ * With {@code -Dsurvey.items=<csv>} also each item's kind and box (on the page, and on the image as the model gave it)
+ * and each expected value's place by kind; boxes only, never a value.
  */
 class VisionBoxSurvey {
 
@@ -59,7 +61,11 @@ class VisionBoxSurvey {
         TesseractOcrAdapter tesseract = new TesseractOcrAdapter(new TesseractOcrProperties());
         PdfPageImageAdapter product = new PdfPageImageAdapter(tesseract);
         JsonNode docs = JsonMapper.builder().build().readTree(new File(expected)).path("documents");
-        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(Path.of(out), StandardCharsets.UTF_8))) {
+        String itemsOut = System.getProperty("survey.items");
+        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(Path.of(out), StandardCharsets.UTF_8));
+             PrintWriter iw = itemsOut == null ? null
+                     : new PrintWriter(Files.newBufferedWriter(Path.of(itemsOut), StandardCharsets.UTF_8))) {
+            if (iw != null) iw.println("file,page,variant,what,kind,left,top,width,height,imageLeft,imageTop,imageWidth,imageHeight");
             w.println("file,page,rendering,variant,expected,located,boxed,items,incomplete,read,seconds,turn");
             for (JsonNode d : docs) {
                 String rendering = d.path("rendering").asString();
@@ -68,9 +74,20 @@ class VisionBoxSurvey {
                 Path pdf = Path.of(set, d.path("folder").asString(), d.path("file").asString());
                 byte[] bytes = Files.readAllBytes(pdf);
                 for (int page = 1; page <= d.path("pages").asInt(1); page++) {
-                    List<String> values = new ArrayList<>();
-                    for (JsonNode e : d.path("expected")) if (e.get(2).asInt() == page) values.add(e.get(1).asString());
+                    List<String> values = new ArrayList<>(), kinds = new ArrayList<>();
+                    for (JsonNode e : d.path("expected")) {
+                        if (e.get(2).asInt() != page) continue;
+                        values.add(e.get(1).asString());
+                        kinds.add(e.get(0).asString().replaceAll("[^A-Za-z ]", "").trim());
+                    }
                     List<BoundingBox> places = places(tesseract, bytes, page, values);
+                    if (iw != null) {
+                        for (int i = 0; i < places.size(); i++) {
+                            BoundingBox b = places.get(i);
+                            if (b != null) iw.printf(Locale.ROOT, "%s,%d,ocr,place,\"%s\",%.4f,%.4f,%.4f,%.4f,,,,%n",
+                                    d.path("file").asString(), page, kinds.get(i), b.left(), b.top(), b.width(), b.height());
+                        }
+                    }
                     for (String variant : List.of("before-1400", "upright-1400", "upright-2000")) {
                         PageImagePort.PageImage image = switch (variant) {
                             case "before-1400" -> plain(bytes, page, 1400);
@@ -78,7 +95,17 @@ class VisionBoxSurvey {
                             default -> product.render(new ByteArrayInputStream(bytes), page, 2000);
                         };
                         long started = System.nanoTime();
-                        VisionPageResult result = VisionPageReader.onPage(model.read(image, page), image);
+                        VisionPageResult raw = model.read(image, page);
+                        VisionPageResult result = VisionPageReader.onPage(raw, image);
+                        if (iw != null && result.read()) {
+                            for (int i = 0; i < result.items().size(); i++) {
+                                BoundingBox b = result.items().get(i).box(), r = raw.items().get(i).box();
+                                iw.printf(Locale.ROOT, "%s,%d,%s,item,%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f%n",
+                                        d.path("file").asString(), page, variant, result.items().get(i).kind(), b.left(),
+                                        b.top(), b.width(), b.height(), r.left(), r.top(), r.width(), r.height());
+                            }
+                            iw.flush();
+                        }
                         double seconds = (System.nanoTime() - started) / 1e9;
                         int boxed = 0, located = 0;
                         for (BoundingBox place : places) {

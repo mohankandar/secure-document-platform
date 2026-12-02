@@ -30,9 +30,10 @@ import java.util.regex.Pattern;
 /**
  * Task 0064: one page as an image, in memory only (the same rendering the redaction draws its boxes on).
  *
- * <p>Task 0164 (owner D8): the image the vision model sees is turned upright first: a quarter turn when Tesseract's
- * orientation detection is sure the page lies on its side or upside down, then the deskew of
- * {@link PageStraightener}. The image carries its {@link PageTurn}, so the model's boxes are put back on the page.
+ * <p>Task 0164 (owner D8, and owner 2 Dec 08:07, option a): the image the vision model sees is turned only by a quarter
+ * turn, when Tesseract's orientation detection is sure the page lies on its side or upside down (and OCR confirms it).
+ * It is not deskewed: on a straightened image the model put credit-score boxes a table row high (v6, v6b), so only
+ * OCR deskews. The image carries its {@link PageTurn}, so the model's boxes are put back on the page.
  * A check line is only taken where OCR reads machine-readable evidence on it (an ABA-valid routing number or the
  * line's own symbols).</p>
  */
@@ -47,7 +48,7 @@ public class PdfPageImageAdapter implements PageImagePort {
     /** Null: no orientation check and no OCR of a check line (the line is taken on its shape, as before 0164). */
     private final TesseractOcrAdapter tesseract;
 
-    /** Without Tesseract: deskew only. */
+    /** Without Tesseract: no turn at all. */
     public PdfPageImageAdapter() {
         this(null);
     }
@@ -145,15 +146,12 @@ public class PdfPageImageAdapter implements PageImagePort {
             BufferedImage seen = image;
             try {
                 int quarter = tesseract == null ? 0 : confirmedQuarterTurn(image, page);
-                double skew = PageStraightener.skewDegrees(quarter == 0 ? image : PageStraightener.turn(image, quarter));
-                double degrees = quarter + skew;
                 PageTurn turn = PageTurn.none(image.getWidth(), image.getHeight());
-                if (degrees != 0) {
-                    // A quarter turn and the deskew about the same centre are one turn by their sum.
-                    seen = PageStraightener.turn(image, degrees);
-                    turn = new PageTurn(degrees, image.getWidth(), image.getHeight(), seen.getWidth(), seen.getHeight());
-                    log.info("VISION_PAGE_STRAIGHTENED page={} quarterTurn={} skewDegrees={}", page, quarter,
-                            String.format(Locale.ROOT, "%.1f", skew));
+                if (quarter != 0) {
+                    // Owner 2 Dec (option a): a quarter turn only; the model is not shown a deskewed page.
+                    seen = PageStraightener.turn(image, quarter);
+                    turn = new PageTurn(quarter, image.getWidth(), image.getHeight(), seen.getWidth(), seen.getHeight());
+                    log.info("VISION_PAGE_TURNED page={} quarterTurn={}", page, quarter);
                 }
                 return new PageImage(png(seen), seen.getWidth(), seen.getHeight(), turn);
             } finally {

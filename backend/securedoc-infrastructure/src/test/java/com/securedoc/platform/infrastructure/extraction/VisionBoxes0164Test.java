@@ -79,19 +79,19 @@ class VisionBoxes0164Test {
     }
 
     /**
-     * DET-17 (v6b: the date-of-birth box on a skewed photo landed on the first name): the model is shown the page turned
-     * upright, and its box for the date of birth is put back on the date on the page as it is. The "model" here is
-     * OCR of the image it is given, which boxes the date where it sees it.
+     * DET-17 (v6b: the date-of-birth box on a skewed photo landed on the first name). Owner 2 Dec 08:07 (option a): the
+     * model is shown a skewed page as it is, not deskewed (on deskewed credit authorisations it put the score's box a
+     * table row high); only OCR deskews. A box on the image is the box on the page and holds the date. The "model" here
+     * is OCR of the image it is given, which boxes the date where it sees it.
      */
     @Test
-    void theDateOfBirthsBoxOnASkewedPhotoLandsOnTheDateOnThePage() throws Exception {
+    void aSkewedPhotoIsShownAsItIsAndTheDateOfBirthsBoxLandsOnTheDate() throws Exception {
         TesseractOcrAdapter tesseract = new TesseractOcrAdapter(new TesseractOcrProperties());
         double skew = 3.2;
         BufferedImage photo = idPhoto(skew);
         byte[] pdf = pdfOf(photo);
         PageImagePort.PageImage seen = new PdfPageImageAdapter(tesseract).render(new ByteArrayInputStream(pdf), 1, 1400);
-        assertTrue(seen.turn() != null && seen.turn().turned(), "the photo is turned upright");
-        assertEquals(-skew, seen.turn().degrees(), 0.3);
+        assertFalse(seen.turn().turned(), "a skewed page is not deskewed for the vision model");
 
         BoundingBox onImage = boxOf(tesseract, seen, DATE);
         Assumptions.assumeTrue(onImage != null, "Tesseract is not installed here");

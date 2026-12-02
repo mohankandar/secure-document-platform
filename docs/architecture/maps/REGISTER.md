@@ -272,7 +272,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-257](#lv-257) | A word only containing "sign" or "initial" ("design", "assign") made ink a signature; DocuSign and the PDF's signature fields were not used | low | FIXED (0164) | 01 detection | audit 0161 R18 (owner D7) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:536-566` |
 | [LV-258](#lv-258) | No deskew or orientation step before OCR or the vision model: boxes on skewed photos landed on the wrong row | high | FIXED (0164) | 01 detection | audit 0161 M9 (owner D8); v6b `734688162053-01` | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-104` |
 | [LV-259](#lv-259) | A vision box outside the 0-1000 scale was clamped onto the page's edge, not refused | medium | FIXED (0164) | 01 detection | audit 0161 M8, audit bug 6 (owner D8) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:360-376` |
-| [LV-260](#lv-260) | The check-line finder added two bank items on any line-shaped row of a vision page | medium | FIXED (0164) | 01 detection | audit 0161 M17 (owner D8) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:87-134` |
+| [LV-260](#lv-260) | The check-line finder added two bank items on any line-shaped row of a vision page | medium | FIXED (0164) | 01 detection | audit 0161 M17 (owner D8) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:88-135` |
 | [LV-261](#lv-261) | The vision path's date drop was off on HANDWRITING pages (53 of 54 scanned vision pages) | medium | FIXED (0164) | 01 detection | audit 0161 M20, audit bug 7 (owner D7) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:162-166` |
 | medium | 48 | 2 | 0 | 0 | 0 | 3 | 25 | 78 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
@@ -2638,8 +2638,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: FIXED (0164). Area: 01 detection.
 - Sources: assumption audit 0161 M9; owner decision D8; owner's v6b test (the date-of-birth box on the skewed photo `734688162053-01` landed on the first name). Task 0164.
-- Evidence (the fix): `PageStraightener` finds the skew from the page's own rows and turns the image upright (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-135`); Tesseract's orientation detection is asked when OCR reads a page poorly (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:57-76`, `:125-170`) and for every vision image, where OCR must confirm the turn (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:137-212`); places go back to the page through `PageTurn` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PageTurn.java:36-58`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:62-70`).
-- Tests: `PageStraightenerTest` (5), `VisionBoxes0164Test.theDateOfBirthsBoxOnASkewedPhotoLandsOnTheDateOnThePage` (DET-17).
+- Evidence (the fix): `PageStraightener` finds the skew from the page's own rows and turns the image upright (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-135`); Tesseract's orientation detection is asked when OCR reads a page poorly (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:57-76`, `:125-170`) and for every vision image, where OCR must confirm the turn (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:138-210`); owner 2 Dec 08:07 (option a): the vision image gets the quarter turn only, never the deskew (on deskewed pages the model put credit-score boxes a table row high), so OCR alone is deskewed; places go back to the page through `PageTurn` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PageTurn.java:36-58`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:62-70`).
+- Tests: `PageStraightenerTest` (5), `VisionBoxes0164Test.aSkewedPhotoIsShownAsItIsAndTheDateOfBirthsBoxLandsOnTheDate` (DET-17).
 
 ### LV-259
 
@@ -2656,7 +2656,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: FIXED (0164). Area: 01 detection.
 - Sources: assumption audit 0161 M17; owner decision D8. Task 0164.
-- Evidence (the fix): a line is taken only when OCR of its strip reads a MICR symbol or an ABA-valid routing number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:87-134`); otherwise `CHECK_LINE_NOT_TAKEN` and the model's own items stay.
+- Evidence (the fix): a line is taken only when OCR of its strip reads a MICR symbol or an ABA-valid routing number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:88-135`); otherwise `CHECK_LINE_NOT_TAKEN` and the model's own items stay.
 - Test: `VisionBoxes0164Test.aCheckLineIsTakenOnlyWithItsMachineReadableEvidence`.
 
 ### LV-261
