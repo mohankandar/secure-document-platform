@@ -103,7 +103,9 @@ Outcome: **DONE.** The benchmark found three gaps. All three are fixed and re-ru
   | Scan bridge | 149 | 0 |
   | Infrastructure | 295 | 107 |
   | API | 1164 | 160 |
-- **Pre-merge test (merge slot):** PREMERGE
+- **Pre-merge test (merge slot):** the branch `59c26407` is `origin/next` `63e9483c` plus 0162 (`next` had not moved). Merged as `4b229386`.
+  - **Backend:** `mvn -o -Pdev-build clean verify` against a throwaway PostgreSQL (`lv-b-0162-pg`): BUILD SUCCESS, 0 failed. Domain 176, application 569, scan bridge 149, infrastructure 295 (2 skipped), API 1168 (8 skipped).
+  - **Frontend:** `npm run test:standalone`, all passed: auth 10, vocabulary 294, ui-framework 8 (`tsc --noEmit` clean), oidc-signin 237, tablet 110, a11y 456.
 - **Benchmark on `30dbc642`** (owner-run, corrected v6 file 235 / 419). Baselines: v6 `20261201-200729`, real-v3 `20261201-224625`, real-v4 `20261201-215742`, v7 `20261201-182728`.
   - **Leaks before review: 0 in every set.**
   - **As proposed** (the stand-in accepts everything): v6 11 (baseline 14); real-v3, real-v4 and v7 0.
@@ -118,7 +120,7 @@ Outcome: **DONE.** The benchmark found three gaps. All three are fixed and re-ru
   - `b4d1c757`: A's notes. `KIND_UNSURE` added, and OCR edge marks are ignored in a shape.
   - `5594d1dd`: the row is followed word by word. A sloping scan line cut "Social Security number ending in ####" and "born <date>" on v6's 4 scanned credit authorisations. With Tesseract word boxes, outside the app, the reader now covers both on all four.
   - `41eee833`: routing is strong on its ABA check digit alone, as D3 says. My first version also required a range banks use, so v4's labelled autopay numbers (ranges 15 and 36) went to a person.
-- **Re-run on `41eee833` (v6, real-v4):** RERUN
+- **Re-run on `41eee833` (v6, real-v4):** waiting for `lexavault-0106-pg`, which C's 0164 benchmark is using. It will be added here afterwards (docs only).
 - **Known, by decision or not 0162:**
   - **ID-copy dates of birth (real-v3 1 file, real-v4 2 files).** OCR reads no "DOB" label on these cards, so the date has no own label (D1, D5: the layout guess is gone). The rules drop it, and the AI's proposal goes to a person below 0.80. 0163 will give it `NO_OWN_LABEL`.
   - **3 v6 cases stopped on passport photo IDs** (`REDACTION_VALUE_IN_OUTPUT_TEXT`). The same 3 stopped in the baseline.
