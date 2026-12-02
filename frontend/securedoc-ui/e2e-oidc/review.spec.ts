@@ -410,6 +410,98 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
 });
 
 /*
+ * Task 0173 (owner round-7 test, 1 Dec): ticking "I have reviewed this page" leaves focus on the box, an input, and
+ * Review dropped every key while focus was in an input: R did nothing although the button worked. A checkbox is not a
+ * typing field; R now completes the page check exactly as the button does.
+ */
+async function openPageChecks(page: Page) {
+  const sent: { id: string; reviewed: boolean; boxes: unknown[] }[] = [];
+  const confirmed: string[] = [];
+  const dismissed: string[] = [];
+  const items = [
+    { ...finding('p1', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageNumber: 2, foundBy: ['PAGE_CHECK'] },
+    { ...finding('p2', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageNumber: 5, foundBy: ['PAGE_CHECK'] },
+  ];
+  await openReview(page, confirmed, dismissed, items);
+  await page.route('**/api/v1/review-items/*/page-checked', async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/')[4];
+    const body = JSON.parse(route.request().postData() || '{}');
+    sent.push({ id, reviewed: body.reviewed, boxes: body.boxes });
+    items.splice(items.findIndex((i) => i.findingId === id), 1);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, packageId: CASE_A.packageId, status: 'DISMISSED', processingResumed: items.length === 0 }) });
+  });
+  await expect(panel(page)).toContainText('page 2');
+  return { sent, confirmed, dismissed, tick: panel(page).getByRole('checkbox', { name: 'I have reviewed this page' }) };
+}
+
+test('task 0173: R after ticking the box with the mouse or with Space completes the page check, as the button does', async ({ page }) => {
+  const { sent, confirmed, dismissed, tick } = await openPageChecks(page);
+  await tick.click();
+  await expect(tick).toBeChecked();
+  await expect(tick).toBeFocused();
+  await page.keyboard.press('r');
+  await expect.poll(() => sent).toEqual([{ id: 'p1', reviewed: true, boxes: [] }]);
+  // The next page, ticked with the keyboard.
+  await expect(panel(page)).toContainText('page 5');
+  await expect(tick).not.toBeChecked();
+  await tick.focus();
+  await page.keyboard.press('Space');
+  await expect(tick).toBeChecked();
+  await page.keyboard.press('r');
+  await expect.poll(() => sent.map((s) => s.id)).toEqual(['p1', 'p2']);
+  expect(sent[1]).toEqual({ id: 'p2', reviewed: true, boxes: [] });
+  expect(confirmed).toEqual([]);
+  expect(dismissed).toEqual([]);
+});
+
+test('task 0173: after ticking, V, Shift R, J and K do what they do from the queue', async ({ page }) => {
+  const { sent, confirmed, dismissed, tick } = await openPageChecks(page);
+  await tick.click();
+  await expect(tick).toBeFocused();
+  // A page check has no "Keep visible" and no "Redact all like this": V and Shift R send nothing and open nothing.
+  await page.keyboard.press('Shift+R');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('v');
+  await expect(panel(page)).toContainText('page 2');
+  // J and K move through the queue.
+  await tick.focus();
+  await page.keyboard.press('j');
+  await expect(panel(page)).toContainText('page 5');
+  await tick.focus();
+  await page.keyboard.press('Space');
+  await expect(tick).toBeChecked();
+  await page.keyboard.press('k');
+  await expect(panel(page)).toContainText('page 2');
+  await page.waitForTimeout(300);
+  expect(sent).toEqual([]);
+  expect(confirmed).toEqual([]);
+  expect(dismissed).toEqual([]);
+});
+
+test('task 0173: R in a text field in the decision panel still types "r" and does nothing else', async ({ page }) => {
+  const { sent, confirmed, dismissed, tick } = await openPageChecks(page);
+  await tick.click();
+  // Review has no text field of its own: one is put into the decision panel, inside the key zone.
+  await panel(page).evaluate((el) => {
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.setAttribute('aria-label', 'Probe field');
+    el.appendChild(field);
+  });
+  const field = panel(page).getByRole('textbox', { name: 'Probe field' });
+  await field.focus();
+  await page.keyboard.type('rvjk');
+  await page.keyboard.press('Shift+R');
+  await expect(field).toHaveValue('rvjkR');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(panel(page)).toContainText('page 2');
+  await page.waitForTimeout(300);
+  expect(sent).toEqual([]);
+  expect(confirmed).toEqual([]);
+  expect(dismissed).toEqual([]);
+});
+
+/*
  * Task 0101 (owner test U1): the page showed once, then only its alt text or a spinner after moving between findings,
  * cases or leaving Review. The dev server runs React.StrictMode, which mounts every component twice: a page already in
  * the cache got its object URL revoked by the first unmount while the second still showed it.

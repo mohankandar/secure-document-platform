@@ -16,7 +16,7 @@ import { ConfirmDialog } from './admin/shared';
 import { useToast } from './toast';
 import { RejectCase } from './RejectCase';
 import { useUnsavedWork } from './unsavedWork';
-import { REVIEW_KEY_ZONE, TYPING_OR_DIALOG } from './shortcuts';
+import { REVIEW_KEY_ZONE, REVIEW_TYPING_OR_DIALOG } from './shortcuts';
 
 /** Task 0111 (U9): why Redact is unavailable on a finding that has no place yet. */
 const REDACT_NEEDS_BOX = 'Draw the box first.';
@@ -199,7 +199,7 @@ export default function Review({ caps }: { caps: string[] }) {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || confirmingBulk) return;
       const target = event.target as HTMLElement;
-      if (target.closest(TYPING_OR_DIALOG)) return;
+      if (target.closest(REVIEW_TYPING_OR_DIALOG)) return;
       // U027 (WCAG 2.1.4): the keys work only while focus is in the queue, the page viewer or the decision panel.
       if (!target.closest(REVIEW_KEY_ZONE) && event.key !== 'Escape') return;
       const key = event.key.toLowerCase();
