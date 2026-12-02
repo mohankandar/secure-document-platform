@@ -16,6 +16,12 @@ test('a server error is tried again, and the answer after it is returned', async
   assert.deepEqual(told, [1, 2]);
 });
 
+test('each try is told its number, so a retry may ask differently', async () => {
+  const seen = [];
+  await retrying(async (n) => { seen.push(n); if (n < 2) throw serverError(500); return 'read'; }, noWait);
+  assert.deepEqual(seen, [1, 2]);
+});
+
 test('at most three tries; the last server error is thrown', async () => {
   let calls = 0;
   await assert.rejects(retrying(async () => { calls++; throw serverError(503); }, noWait), /HTTP 503/);

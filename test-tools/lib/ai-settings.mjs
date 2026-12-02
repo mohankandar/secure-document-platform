@@ -95,14 +95,15 @@ export async function chat(baseUrl, body, { apiKey = '', signal, reasoningEffort
 
 /**
  * Runs {@code fn} again after a server error (HTTP 5xx), at most {@code tries} times in all, waiting {@code waitMs}
- * between. Any other error, or the last server error, is thrown. {@code onRetry(n, error)} is told of each retry.
+ * between. {@code fn(n)} is told which try it is (1, 2, 3), so a retry may ask differently. Any other error, or the
+ * last server error, is thrown. {@code onRetry(n, error)} is told of each retry.
  * The server's error text is never kept: it may quote the page.
  */
 export async function retrying(fn, { tries = 3, waitMs = 20000, onRetry = () => {},
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   for (let n = 1; ; n++) {
     try {
-      return await fn();
+      return await fn(n);
     } catch (e) {
       if (!(e?.status >= 500) || n >= tries) throw e;
       onRetry(n, e);

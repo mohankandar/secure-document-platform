@@ -263,9 +263,12 @@ async function vision(png) {
   if (!existsSync(cache)) {
     // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
     // (it was keep_alive in the request).
-    // A server error mid-answer on one page (HTTP 500, seen in task 0166's v7x round) is read again, twice at most;
-    // the same request on its own was answered. The scorecard counts these retries.
-    const answer = await retrying(() => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+    // Task 0166: a server error mid-answer (HTTP 500) is read again, twice at most. Seen in the v7x round on a redacted
+    // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
+    // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
+    // so every other page reads as before. The scorecard counts these retries.
+    const answer = await retrying((n) => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+      ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
       messages: [{ role: 'user', content: [
         { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
         { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
