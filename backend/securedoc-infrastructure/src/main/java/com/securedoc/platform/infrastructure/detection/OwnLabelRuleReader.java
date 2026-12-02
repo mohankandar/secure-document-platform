@@ -45,6 +45,9 @@ final class OwnLabelRuleReader {
     /** E4: "ending in 1234", "last four of SSN: 1234", "SSN (last four only) 1234". */
     private static final Pattern LAST_FOUR = Pattern.compile(
             "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+in|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?(?<![\\d-])(\\d{4})(?![\\d-])");
+    /** Task 0167: four digits with the last-four label right after them ("1234 (last four of SSN)", "1234 - SSN last 4"). */
+    private static final Pattern FOUR_THEN_LABEL = Pattern.compile(
+            "(?<![\\d-])(\\d{4})(?![\\d-])(?=[ \\t]*[(\\[:=-]?[ \\t]*(?i:last[ \\t]+(?:four|4)|ssn|social))");
     /** E4: "XXX-XX-1234", "***-**-1234": the visible four. */
     private static final Pattern MASKED_SSN = Pattern.compile(
             "(?<![\\w-])[Xx*•#]{3}[-– .]?[Xx*•#]{2}[-– .]?(\\d{4})(?![\\w-])");
@@ -99,12 +102,18 @@ final class OwnLabelRuleReader {
     }
 
     void detect(PageInput input, List<DetectedEntity> results) {
+        detect(input, null, results);
+    }
+
+    /** Task 0167: {@code previous} is the page before (null when not at hand), for a label at its foot. */
+    void detect(PageInput input, PageInput previous, List<DetectedEntity> results) {
         String text = input.text();
         if (text.isBlank()) return;
-        PageWords page = input.spans().isEmpty() ? PageWords.fromText(text)
-                : PageWords.fromPageText(new PageText(input.pageNumber(), 0, 0, text, input.spans()));
+        PageWords page = words(input);
+        PageWords before = previous == null || previous.text().isBlank()
+                || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
         LocalDate today = LocalDate.now(clock);
-        Page p = new Page(input.pageNumber(), text, page, today, results);
+        Page p = new Page(input.pageNumber(), text, page, before, today, results);
         // First: a split value's first piece alone may have the shape of a shorter value of its kind ("48201").
         splitAfterLabel(p);
         ssns(p);
@@ -124,7 +133,22 @@ final class OwnLabelRuleReader {
         damagedAfterLabel(p);
     }
 
-    private record Page(int number, String text, PageWords words, LocalDate today, List<DetectedEntity> results) {
+    private static PageWords words(PageInput input) {
+        return input.spans().isEmpty() ? PageWords.fromText(input.text())
+                : PageWords.fromPageText(new PageText(input.pageNumber(), 0, 0, input.text(), input.spans()));
+    }
+
+    private record Page(int number, String text, PageWords words, PageWords previous, LocalDate today,
+                        List<DetectedEntity> results) {
+        /** The kind's label words are on this page, or on the page before (task 0167, a label at its foot). */
+        boolean mayBeLabelled(EntityType kind) {
+            return OwnLabelRule.mayBeLabelled(kind, words)
+                    || (previous != null && OwnLabelRule.mayBeLabelled(kind, previous));
+        }
+
+        Evidence evidence(EntityType kind, ValueShape shape, ValuePlace place, boolean unsure) {
+            return OwnLabelRule.evidence(kind, shape, words, place, unsure, previous);
+        }
     }
 
     // ----------------------------------------------------------------------------------------------------- the kinds
@@ -150,8 +174,8 @@ final class OwnLabelRuleReader {
     }
 
     private void lastFours(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.SSN, p.words())) return;
-        for (Pattern pattern : List.of(LAST_FOUR, MASKED_SSN)) {
+        if (!p.mayBeLabelled(EntityType.SSN)) return;
+        for (Pattern pattern : List.of(LAST_FOUR, MASKED_SSN, FOUR_THEN_LABEL)) {
             Matcher m = pattern.matcher(p.text());
             while (m.find()) {
                 decide(p, EntityType.SSN, m.start(1), m.end(1), ValueShape.VALID, false,
@@ -161,7 +185,7 @@ final class OwnLabelRuleReader {
     }
 
     private void datesOfBirth(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.DATE_OF_BIRTH, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.DATE_OF_BIRTH)) return;
         Matcher m = NUMERIC_DATE.matcher(p.text());
         while (m.find()) {
             String raw = m.group();
@@ -212,7 +236,7 @@ final class OwnLabelRuleReader {
     }
 
     private void scores(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.CREDIT_SCORE, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.CREDIT_SCORE)) return;
         Matcher m = SCORE.matcher(p.text());
         while (m.find()) {
             String raw = m.group(1);
@@ -231,10 +255,10 @@ final class OwnLabelRuleReader {
             if (digits.length() != 9 || realDigits(raw) < 7) continue;
             if (digits.chars().distinct().count() == 1) continue; // "000000000": a blank field, no number
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, digits, p.today());
-            if (shape != ValueShape.STRONG && !OwnLabelRule.mayBeLabelled(EntityType.BANK_ROUTING_NUMBER, p.words())) {
+            if (shape != ValueShape.STRONG && !p.mayBeLabelled(EntityType.BANK_ROUTING_NUMBER)) {
                 continue;
             }
-            Evidence evidence = OwnLabelRule.evidence(EntityType.BANK_ROUTING_NUMBER, shape, p.words(),
+            Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
                     ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
             Outcome outcome = OwnLabelRule.decide(evidence);
             // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
@@ -247,7 +271,7 @@ final class OwnLabelRuleReader {
     }
 
     private void accounts(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER)) return;
         Matcher m = ACCOUNT.matcher(p.text());
         while (m.find()) {
             String value = m.group(1);
@@ -266,7 +290,7 @@ final class OwnLabelRuleReader {
     }
 
     private void itins(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.ITIN, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.ITIN)) return;
         Matcher m = ITIN.matcher(p.text());
         while (m.find()) {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
@@ -276,7 +300,7 @@ final class OwnLabelRuleReader {
     }
 
     private void eins(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.EIN, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.EIN)) return;
         Matcher m = EIN.matcher(p.text());
         while (m.find()) {
             if (!OptInPatternDetector.isValidEinPrefix(Integer.parseInt(m.group(1)))) continue;
@@ -286,7 +310,7 @@ final class OwnLabelRuleReader {
     }
 
     private void licences(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.DRIVERS_LICENSE_NUMBER, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.DRIVERS_LICENSE_NUMBER)) return;
         Matcher m = LICENCE.matcher(p.text());
         while (m.find()) {
             if (!OptInPatternDetector.plausibleLicense(m.group(1))) continue;
@@ -295,7 +319,7 @@ final class OwnLabelRuleReader {
     }
 
     private void passports(Page p) {
-        if (!OwnLabelRule.mayBeLabelled(EntityType.PASSPORT_NUMBER, p.words())) return;
+        if (!p.mayBeLabelled(EntityType.PASSPORT_NUMBER)) return;
         Matcher m = PASSPORT.matcher(p.text());
         while (m.find()) {
             if (!OptInPatternDetector.plausiblePassport(m.group(1))) continue;
@@ -305,7 +329,7 @@ final class OwnLabelRuleReader {
 
     /** CVV (3-4 digits) and PIN (4-6 digits): only with their own label; no "near a card" guess any more (R100). */
     private void shortCodes(Page p, EntityType kind, int min, int max) {
-        if (!OwnLabelRule.mayBeLabelled(kind, p.words())) return;
+        if (!p.mayBeLabelled(kind)) return;
         Matcher m = SHORT_NUMBER.matcher(p.text());
         while (m.find()) {
             int length = m.group(1).length();
@@ -325,12 +349,12 @@ final class OwnLabelRuleReader {
             String second = m.group(2).strip();
             for (EntityType kind : LABELLED_KINDS) {
                 // An SSN split after a dash is one value of the SSN pattern, covered as a whole.
-                if (kind == EntityType.SSN || !OwnLabelRule.mayBeLabelled(kind, p.words())) continue;
+                if (kind == EntityType.SSN || !p.mayBeLabelled(kind)) continue;
                 String glue = first.endsWith("/") || first.endsWith("-") ? "" : kind == EntityType.CREDIT_CARD_NUMBER ? " " : "";
                 ValueShape shape = OwnLabelRule.shapeOf(kind, first + glue + second, p.today());
                 if (shape != ValueShape.VALID && shape != ValueShape.STRONG) continue;
                 if (known(p, kind, m.start(1), m.end(2))) break;
-                Evidence evidence = OwnLabelRule.evidence(kind, shape, p.words(), ValuePlace.ofText(m.start(1),
+                Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                         m.start(1) + first.length()), true);
                 if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
                 Outcome outcome = OwnLabelRule.decide(evidence);
@@ -356,11 +380,11 @@ final class OwnLabelRuleReader {
                 List<EntityType> kinds = pattern == SPACED_CODE ? List.of(EntityType.CVV, EntityType.PIN) : LABELLED_KINDS;
                 if (pattern == SPACED_CODE && OptInPatternDetector.partOfGroupedNumber(p.text(), m.start(1), m.end(1))) continue;
                 for (EntityType kind : kinds) {
-                    if (known(p, kind, m.start(1), m.end(1)) || !OwnLabelRule.mayBeLabelled(kind, p.words())) continue;
+                    if (known(p, kind, m.start(1), m.end(1)) || !p.mayBeLabelled(kind)) continue;
                     String read = pattern == SPACED_CODE ? raw.replace(" ", "") : mapped(kind, raw);
                     ValueShape shape = OwnLabelRule.shapeOf(kind, read, p.today());
                     if (shape != ValueShape.VALID && shape != ValueShape.STRONG) continue;
-                    Evidence evidence = OwnLabelRule.evidence(kind, shape, p.words(), ValuePlace.ofText(m.start(1),
+                    Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                             m.end(1)), true);
                     if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
                     add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(evidence), DETECTOR_NAME);
@@ -402,8 +426,7 @@ final class OwnLabelRuleReader {
     // --------------------------------------------------------------------------------------------------- decisions
 
     private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
-        Outcome outcome = OwnLabelRule.decide(OwnLabelRule.evidence(kind, shape, p.words(),
-                ValuePlace.ofText(start, end), unsure));
+        Outcome outcome = OwnLabelRule.decide(p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure));
         add(p, kind, start, end, outcome, detector);
     }
 

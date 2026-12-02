@@ -33,6 +33,40 @@ class OwnLabelRuleEvaluateTest {
         return eval(kind, page, value, 1);
     }
 
+    // -------------------------------------------------------------------------------------------- task 0167
+
+    @Test
+    @DisplayName("Task 0167: a label right after the value, ending the row or closing a bracket, is its own")
+    void labelAfterTheValue() {
+        String page = "Applicant 04/05/1961 is the birthday";
+        int at = page.indexOf("04/05/1961");
+        Evidence e = OwnLabelRule.evidence(EntityType.DATE_OF_BIRTH, ValueShape.VALID, PageWords.fromText(page),
+                ValuePlace.ofText(at, at + 10), false);
+        assertEquals(new FoundLabel("birthday", LabelPlace.AFTER_ON_ROW, EntityType.DATE_OF_BIRTH), e.ownLabel());
+        assertEquals(Decision.COVER, eval(EntityType.DATE_OF_BIRTH, "J. Sample 04/05/1961 (DOB)", "04/05/1961").decision());
+        // A label followed by a number starts the next field.
+        assertEquals(Decision.DROP,
+                eval(EntityType.DATE_OF_BIRTH, "Applicant 04/05/1961 birthday party 06/07/2020", "04/05/1961").decision());
+    }
+
+    @Test
+    @DisplayName("Task 0167: the last label at the foot of the page before owns the first number at the top of the page")
+    void labelOnThePageBefore() {
+        PageWords before = PageWords.fromText("Notes\nThe borrower's date of birth follows");
+        String text = "File, page 2\n04/05/1961";
+        int at = text.indexOf("04/05/1961");
+        Evidence e = OwnLabelRule.evidence(EntityType.DATE_OF_BIRTH, ValueShape.VALID, PageWords.fromText(text),
+                ValuePlace.ofText(at, at + 10), false, before);
+        assertEquals(new FoundLabel("date of birth", LabelPlace.PREVIOUS_PAGE, EntityType.DATE_OF_BIRTH), e.ownLabel());
+        Evidence alone = OwnLabelRule.evidence(EntityType.DATE_OF_BIRTH, ValueShape.VALID, PageWords.fromText(text),
+                ValuePlace.ofText(at, at + 10), false);
+        assertEquals(null, alone.ownLabel(), "without the page before");
+        // The last label on the page before is of another kind: nothing crosses.
+        PageWords other = PageWords.fromText("Date of birth follows below\nReference number");
+        assertEquals(null, OwnLabelRule.evidence(EntityType.DATE_OF_BIRTH, ValueShape.VALID, PageWords.fromText(text),
+                ValuePlace.ofText(at, at + 10), false, other).ownLabel());
+    }
+
     // -------------------------------------------------------------------------------------------- own label, D4
 
     @Test

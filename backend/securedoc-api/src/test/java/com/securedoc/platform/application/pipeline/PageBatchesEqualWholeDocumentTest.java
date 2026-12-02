@@ -150,17 +150,25 @@ class PageBatchesEqualWholeDocumentTest {
             assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == page
                     && f.entityType() == EntityType.SSN).count(), "SSN on page " + page);
         }
-        // A date of birth on page 21 has its label only at the foot of page 20. Task 0163 (owner D2, D4): the AI only
-        // proposes, and the own-label rule looks for the label on the value's own page; a weak shape with no label
-        // there is no finding, with or without shared pages, as in the whole-document run.
-        assertEquals(0, batched.findings.stream().filter(f -> f.location().pageNumber() == 21
-                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "a label on the page before is not its own");
+        // A date of birth on page 21: its row is "Applicant 04/22/1961 is the birthday". Task 0163 (owner D2, D4): the AI
+        // only proposes and the own-label rule decides; task 0167: a label right after the value is its own, so the
+        // rules cover it on its own page (checked below, with and without shared pages).
+        assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == 21
+                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "its own label after it is on its own page");
         Run noOverlap = new Run();
         noOverlap.readInBatches();
         noOverlap.settings = new PageBatchSettings(20, 0);
         noOverlap.find.completeFromBatches(noOverlap.detectCommand(), noOverlap.searchBatches());
-        assertEquals(0, noOverlap.findings.stream().filter(f -> f.location().pageNumber() == 21
-                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "without shared pages too");
+        // Task 0167 (was 0162: "without shared pages it is missed", then "a person decides"): the date's row is
+        // "Applicant 04/22/1961 is the birthday", a label right after the value, so the rules cover it on its own page,
+        // with or without shared pages.
+        List<com.securedoc.platform.domain.finding.Finding> alone = noOverlap.findings.stream()
+                .filter(f -> f.location().pageNumber() == 21 && f.entityType() == EntityType.DATE_OF_BIRTH).toList();
+        assertEquals(1, alone.size(), "its own label after it is on its own page");
+        assertEquals(com.securedoc.platform.domain.finding.FindingStatus.CONFIRMED, alone.get(0).status());
+        assertEquals(com.securedoc.platform.domain.finding.FindingStatus.CONFIRMED, batched.findings.stream()
+                .filter(f -> f.location().pageNumber() == 21 && f.entityType() == EntityType.DATE_OF_BIRTH)
+                .findFirst().orElseThrow().status(), "covered without a person");
         assertEquals(whole.findings.stream().filter(f -> f.entityType() == EntityType.DATE_OF_BIRTH).count(),
                 batched.findings.stream().filter(f -> f.entityType() == EntityType.DATE_OF_BIRTH).count());
 
