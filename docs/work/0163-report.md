@@ -88,6 +88,11 @@ New or changed, with scenario ids:
   - `aLabelOnTheLineAboveStillGoesToAPerson` became `aLabelOnTheLineAboveIsItsOwnLabel` (D4: covered);
   - `aKindWithoutAFormatCheckStillGoesToAPerson` became `aLabelledAccountNumberIsCoveredThoughItHasNoCheckDigit` (D1).
 - `LabelFreeDetectionHardSetTest` and `OptInPatternKindsDetectionTest`: "confirmed exactly when the score is at least 0.80" became "confirmed exactly when the placement names no reason".
+- `PageBatchesEqualWholeDocumentTest`: the document's only dates of birth are labelled at the foot of the page before.
+  - The AI only proposes, and the rule looks for the label on the value's own page (D4), so these dates are no finding. On 0162 alone they went to a person.
+  - The test now asserts no finding with and without shared pages. The policy-change case uses SSN instead.
+  - Asked as Q3 (QUEUE-A 20:14): should a label at the foot of the previous page count?
+  - **Design chat 20:45:** yes, narrowly, in B's task 0167 after 0162. The last label on a page owns the first value of its kind at the top of the next page; a label right after the value on its row, with only filler between, owns it. No change in 0163; this test changes again with 0167.
 
 **Seen on the evaluator while coding (reported to B in QUEUE-B 19:42):**
 - **ITIN label read as SSN.** "ITIN" is found as an SSN label, so for kind ITIN it is a label of something else and the value is dropped. That is a leak with SSN off and ITIN on.
