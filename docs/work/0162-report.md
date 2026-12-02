@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0162-own-label-rule`, from `origin/next` `63e9483c` (round 7c).
-Outcome: **DONE.** The benchmark found three gaps. All three are fixed and re-run (below). Merged into `next` under the merge slot.
+Outcome: **DONE.** The benchmark found three gaps. All three are fixed. The re-run (below, added 2026-12-02) confirms two; the sloping-scan fix held on 1 of the 4 credit authorisations in the app. Merged into `next` under the merge slot.
 
 ## Plan check (QUEUE-B, 19:45)
 - The places were confirmed at `63e9483c`. The plan was written in QUEUE-B.
@@ -118,9 +118,12 @@ Outcome: **DONE.** The benchmark found three gaps. All three are fixed and re-ru
   - **v7:** unchanged (0 of 29 must-not values covered).
 - **Found by the benchmark and fixed:**
   - `b4d1c757`: A's notes. `KIND_UNSURE` added, and OCR edge marks are ignored in a shape.
-  - `5594d1dd`: the row is followed word by word. A sloping scan line cut "Social Security number ending in ####" and "born <date>" on v6's 4 scanned credit authorisations. With Tesseract word boxes, outside the app, the reader now covers both on all four.
+  - `5594d1dd`: the row is followed word by word. A sloping scan line cut "Social Security number ending in ####" and "born <date>" on v6's 4 scanned credit authorisations. With Tesseract word boxes, outside the app, the reader now covers both on all four. **In the app's round it held on 1 of 4** (re-run, below).
   - `41eee833`: routing is strong on its ABA check digit alone, as D3 says. My first version also required a range banks use, so v4's labelled autopay numbers (ranges 15 and 36) went to a person.
-- **Re-run on `41eee833` (v6, real-v4):** waiting for `lexavault-0106-pg`, which C's 0164 benchmark is using. It will be added here afterwards (docs only).
+- **Re-run (added 2026-12-02, docs only):** done as part of 0167's round (0167 `f91937e1` = 0162's fixes + 0167; v6, real-v4, v7). Scorecards `20261202-052828` (v6), `-055514` (real-v4) and `-062307` (v7), in lv-b-0166 `test-tools/owner-run/results/`.
+  - **real-v4:** 0 leaks; to Review 3 of 24 (was 4). The labelled autopay routing number is covered. The rest are the two ID-copy dates of birth (below) and one unread page.
+  - **v6, as proposed:** 12 leaks (was 11). **The credit authorisation fix holds in 1 of 4 cases only**: the SSN and date of birth still leak on 3 of them. Run on Tesseract's own words for these scans (300 dpi, outside the app), the rules cover all four, on either slope. So what the app read on those 3 scans differs. That needs a round with its database kept; it is not settled here. The other new leak: 2 licence numbers on a bank application, labelled "Driver Lic. No.", a label missing from the table (fixed in 0167 `b4f12543`). The AI had proposed them in 0162's round and not in this one.
+  - **v7:** unchanged (0 leaks, 0 of 29 must-not values covered).
 - **Known, by decision or not 0162:**
   - **ID-copy dates of birth (real-v3 1 file, real-v4 2 files).** OCR reads no "DOB" label on these cards, so the date has no own label (D1, D5: the layout guess is gone). The rules drop it, and the AI's proposal goes to a person below 0.80. 0163 will give it `NO_OWN_LABEL`.
   - **3 v6 cases stopped on passport photo IDs** (`REDACTION_VALUE_IN_OUTPUT_TEXT`). The same 3 stopped in the baseline.
