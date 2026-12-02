@@ -131,6 +131,40 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
+    @DisplayName("Routing: check digit and a bank range is STRONG; the check digit alone VALID (labelled: covered)")
+    void routingWithAnUnusedRange() {
+        // 151000001 and 361000008 pass the ABA check; no bank uses the ranges 15 and 36.
+        assertEquals(ValueShape.STRONG, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "021000021", TODAY));
+        assertEquals(ValueShape.VALID, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "151000001", TODAY));
+        assertEquals(ValueShape.NONE, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "151000002", TODAY));
+        assertEquals(Decision.COVER,
+                eval(EntityType.BANK_ROUTING_NUMBER, "Routing Number 361000008", "361000008").decision());
+        assertEquals(Decision.DROP, eval(EntityType.BANK_ROUTING_NUMBER, "Batch total 361000008", "361000008").decision());
+    }
+
+    @Test
+    @DisplayName("A skewed scan line: the row is followed word by word, so a label far left on a sloping line still owns")
+    void skewedLineFollowedWordByWord() {
+        // v6 credit authorisation: the line rises about 0.002 per word; "Social" is 0.006 above the value's top.
+        String[] words = {"born", "Social", "Security", "number", "ending", "in", "7531,"};
+        double[] lefts = {0.215, 0.378, 0.421, 0.476, 0.527, 0.574, 0.590};
+        double[] tops = {0.169, 0.163, 0.162, 0.160, 0.159, 0.158, 0.157};
+        StringBuilder text = new StringBuilder();
+        List<TextSpan> spans = new ArrayList<>();
+        for (int i = 0; i < words.length; i++) {
+            if (i > 0) text.append(' ');
+            int start = text.length();
+            text.append(words[i]);
+            spans.add(new TextSpan(start, text.length(), lefts[i], tops[i], 0.008 * words[i].length(), 0.010, 0.95));
+        }
+        PageWords page = PageWords.fromPageText(new PageText(1, 1000, 1400, text.toString(), spans));
+        int at = text.indexOf("7531");
+        Evidence evidence = OwnLabelRule.evidence(EntityType.SSN, ValueShape.VALID, page, ValuePlace.ofText(at, at + 4),
+                false);
+        assertEquals("Social Security number", evidence.ownLabel().words());
+    }
+
+    @Test
     @DisplayName("Queue A 19:42 (3): no gap limit on a row: \"ITIN\" at 0.10 labels a value at 0.25 (D4, by position)")
     void noGapLimitOnARow() {
         PageWords page = ocrRow(new String[] {"ITIN", "912-78-1234"}, new double[] {0.10, 0.25});

@@ -6,6 +6,7 @@ import com.securedoc.platform.domain.finding.EntityType;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -115,8 +116,10 @@ public final class OwnLabelRule {
                         ? ValueShape.VALID : ValueShape.NONE;
             }
             case CREDIT_CARD_NUMBER -> card(t, digits);
-            case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
-                    && routingPrefix(digits) ? ValueShape.STRONG : ValueShape.NONE;
+            // Like a card: check digit and a range banks use → STRONG; the check digit alone → VALID (covered with its
+            // own label, dropped without one, D3).
+            case BANK_ROUTING_NUMBER -> digits.length() != 9 || !t.matches("[0-9 -]+") || !aba(digits) ? ValueShape.NONE
+                    : routingPrefix(digits) ? ValueShape.STRONG : ValueShape.VALID;
             case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
                     ? ValueShape.VALID : ValueShape.NONE;
             case CREDIT_SCORE -> {
@@ -310,13 +313,31 @@ public final class OwnLabelRule {
     private record Match(List<PageWord> words, LabelPlace place, Set<EntityType> kinds) {
     }
 
+    /**
+     * The words left of {@code first} on its row, reading left to right. The row is followed word by word: each word is
+     * on the same row as its right-hand neighbour ({@link PageRows#sameRow}), so a scan's slope along a long line does
+     * not cut the row (a label twelve words to the left may sit a line-height higher than the value).
+     */
+    private static List<PageWord> rowLeftOf(PageWords page, PageWord first, Set<PageWord> inValue) {
+        List<PageWord> candidates = page.words().stream()
+                .filter(w -> !inValue.contains(w) && w.left() + w.width() / 2 < first.left())
+                .sorted(Comparator.comparingDouble(PageWord::left).reversed()).toList();
+        List<PageWord> row = new ArrayList<>();
+        PageWord current = first;
+        for (PageWord w : candidates) {
+            if (w.left() + w.width() / 2 < current.left() && PageRows.sameRow(w, current)) {
+                row.add(w);
+                current = w;
+            }
+        }
+        Collections.reverse(row);
+        return row;
+    }
+
     private static Found sameRowBefore(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord first = value.get(0);
         Set<PageWord> inValue = new HashSet<>(value);
-        List<PageWord> left = page.words().stream()
-                .filter(w -> !inValue.contains(w) && PageRows.sameRow(w, first)
-                        && w.left() + w.width() / 2 < first.left())
-                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> left = rowLeftOf(page, first, inValue);
         boolean cellStart = left.isEmpty() || cellGap(page, left.get(left.size() - 1), first);
         int i = left.size() - 1;
         boolean border = false;
