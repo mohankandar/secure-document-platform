@@ -94,6 +94,51 @@ class OwnLabelRuleEvaluateTest {
         assertEquals(Outcome.cover("SSN"), byBox);
     }
 
+    /** OCR words, one span per word, on one row at the given x positions. */
+    private static PageWords ocrRow(String[] words, double[] lefts) {
+        StringBuilder text = new StringBuilder();
+        List<TextSpan> spans = new ArrayList<>();
+        for (int i = 0; i < words.length; i++) {
+            if (i > 0) text.append(' ');
+            int start = text.length();
+            text.append(words[i]);
+            spans.add(new TextSpan(start, text.length(), lefts[i], 0.100, 0.012 * words[i].length(), 0.015, 0.95));
+        }
+        return PageWords.fromPageText(new PageText(1, 1000, 1400, text.toString(), spans));
+    }
+
+    @Test
+    @DisplayName("Queue A 19:42 (1): an ITIN label is own for both SSN and ITIN, as text and as a box")
+    void itinLabelOwnForBoth() {
+        assertEquals(Decision.COVER, eval(EntityType.ITIN, "ITIN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.COVER, eval(EntityType.SSN, "ITIN 912-78-1234", "912-78-1234").decision());
+        PageWords page = ocrRow(new String[] {"ITIN", "912-78-1234"}, new double[] {0.10, 0.20});
+        assertEquals(Decision.COVER,
+                OwnLabelRule.evaluate(EntityType.ITIN, page, ValuePlace.ofBox(0.199, 0.099, 0.14, 0.017), TODAY)
+                        .decision());
+    }
+
+    @Test
+    @DisplayName("Queue A 19:42 (2): OCR marks around an SSN (\"| _535- 78-1205\") do not spoil its shape")
+    void ocrMarksAroundAValue() {
+        assertEquals(ValueShape.STRONG, OwnLabelRule.shapeOf(EntityType.SSN, "| _535- 78-1205", TODAY));
+        assertEquals(ValueShape.STRONG, OwnLabelRule.shapeOf(EntityType.SSN, "_535- 78-1205", TODAY));
+        PageWords page = ocrRow(new String[] {"Social", "Security", "No.", "|", "_535-", "78-1205"},
+                new double[] {0.10, 0.19, 0.30, 0.36, 0.38, 0.46});
+        Outcome outcome = OwnLabelRule.evaluate(EntityType.SSN, page, ValuePlace.ofBox(0.375, 0.099, 0.17, 0.017),
+                TODAY);
+        assertEquals(Decision.COVER, outcome.decision());
+    }
+
+    @Test
+    @DisplayName("Queue A 19:42 (3): no gap limit on a row: \"ITIN\" at 0.10 labels a value at 0.25 (D4, by position)")
+    void noGapLimitOnARow() {
+        PageWords page = ocrRow(new String[] {"ITIN", "912-78-1234"}, new double[] {0.10, 0.25});
+        assertEquals(Decision.COVER,
+                OwnLabelRule.evaluate(EntityType.ITIN, page, ValuePlace.ofBox(0.249, 0.099, 0.14, 0.017), TODAY)
+                        .decision());
+    }
+
     @Test
     @DisplayName("ID card field codes: \"3 DOB\", \"4d DLN\"; \"4a ISS\" and \"4b EXP\" are other dates (DET-11)")
     void idCardFieldCodes() {

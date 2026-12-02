@@ -96,7 +96,10 @@ public final class OwnLabelRule {
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
     public static ValueShape shapeOf(EntityType kind, String valueText, LocalDate today) {
         if (kind == null || valueText == null) return ValueShape.NONE;
-        String t = valueText.strip().replaceAll("\\s+", " ");
+        // OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value.
+        String t = valueText.strip().replaceAll("\\s+", " ")
+                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
+                .replaceAll(" ?([-–]) ?", "$1");
         String digits = t.replaceAll("\\D", "");
         if ((kind == EntityType.SSN || kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ACCOUNT_NUMBER)
                 && MASK.matcher(t).find() && digits.length() <= 4) {
