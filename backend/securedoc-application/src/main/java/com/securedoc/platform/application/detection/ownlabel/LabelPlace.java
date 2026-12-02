@@ -4,8 +4,18 @@ package com.securedoc.platform.application.detection.ownlabel;
 public enum LabelPlace {
     /** Before the value on the same row, with only filler between ("SSN: 123-45-6789", "born on July 17, 1971"). */
     SAME_ROW_BEFORE,
-    /** Right after the value on its row, in brackets ("12-3456789 (EIN)"). */
+    /** Right after the value on its row, in brackets ("12-3456789 (EIN)", "1234 (last four of SSN)"). */
     AFTER_IN_BRACKETS,
+    /**
+     * Task 0167: right after the value on its row, only filler between, no number after it ("04/05/1961 is the
+     * birthday"). A label followed by a number on its row starts the next field and is not this value's label.
+     */
+    AFTER_ON_ROW,
+    /**
+     * Task 0167: the last label at the foot of the page before, with no value of its kind after it there, for the first
+     * number at the top of this page that nothing labels on its own page.
+     */
+    PREVIOUS_PAGE,
     /** Directly above the value: a form field's caption on the row above, starting over the value. */
     LINE_ABOVE,
     /** A column header further up in the same column (E10), the rows between being the column's other values. */
