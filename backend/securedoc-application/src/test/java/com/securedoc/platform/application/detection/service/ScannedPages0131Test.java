@@ -218,19 +218,15 @@ class ScannedPages0131Test {
     }
 
     @Test
-    void bankNumbersOverANameOrADateOnALicenceAreDroppedAndUnclearWordsOnAHandwrittenPageKeepThem() {
+    void bankNumbersOverANameOrADateOnALicenceAreDroppedOnEveryVisionPage() {
         PageText page = new Page(1).row(0.226, "NAME", 0.387, "MARCHETTI,", 0.452, "JESSICA", 0.556)
                 .row(0.197, "12/05/1978", 0.452).build();
         assertTrue(of(page, item(Kind.BANK_ACCOUNT, 0.550, 0.218, 0.080, 0.025)).isEmpty(), "a name: no account");
         assertTrue(of(page, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "a date: no routing");
-        // Round-1 benchmark: every scanned page is routed HANDWRITING for its noise; clearly read words still decide.
-        assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.BANK_ACCOUNT, 0.550, 0.218,
-                0.080, 0.025)), false), policy(), page, true, TODAY).isEmpty(), "a clearly read name on a noisy scan");
-        // A date OCR is unsure of, on a page with handwriting: maybe a handwritten number misread; kept.
+        // Task 0164 (owner D7, audit M20; changed from 0131's "kept on a handwritten page"): a date OCR is unsure of is
+        // still no routing number, on every vision page.
         PageText unsure = new Page(1).confidence(0.2).row(0.197, "12/05/1978", 0.452).build();
-        assertEquals(1, VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.ROUTING_NUMBER, 0.446,
-                0.193, 0.100, 0.020)), false), policy(), unsure, true, TODAY).size());
-        assertTrue(of(unsure, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "no handwriting: dropped");
+        assertTrue(of(unsure, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "a date: dropped");
         // Round 3 (610087916827): a check-line "account" over the card's "NC 28296": a state and its ZIP code.
         PageText city = new Page(1).row(0.277, "CHARLOTTE,", 0.464, "NC", 0.573, "28296", 0.600).build();
         assertTrue(of(city, item(Kind.BANK_ACCOUNT, 0.566, 0.276, 0.078, 0.024)).isEmpty(), "a ZIP code: no account");
@@ -238,7 +234,8 @@ class ScannedPages0131Test {
         // The final check's reading of a finished page uses the same rule.
         assertTrue(VisionFindings.holdsNoValue(EntityType.BANK_ACCOUNT_NUMBER, box(0.550, 0.218, 0.080, 0.025), page,
                 TODAY));
-        assertFalse(VisionFindings.holdsNoValue(EntityType.BANK_ROUTING_NUMBER, box(0.446, 0.193, 0.100, 0.020), unsure,
+        // Task 0164 (owner D7, audit M20; was assertFalse): the final check's reading uses the same date drop.
+        assertTrue(VisionFindings.holdsNoValue(EntityType.BANK_ROUTING_NUMBER, box(0.446, 0.193, 0.100, 0.020), unsure,
                 TODAY));
     }
 
@@ -299,7 +296,7 @@ class ScannedPages0131Test {
 
     private static List<Candidate> of(PageText page, VisionPageResult.Item item) {
         return VisionFindings.of(VisionPageResult.read(page.pageNumber(), VISION, List.of(item), false), policy(), page,
-                false, TODAY);
+                TODAY);
     }
 
     /** Every kind the vision model names, at the default threshold. */

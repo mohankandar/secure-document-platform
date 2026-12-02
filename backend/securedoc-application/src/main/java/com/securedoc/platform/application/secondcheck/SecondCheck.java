@@ -291,7 +291,8 @@ public final class SecondCheck {
             }
             return Set.of(UNREAD);
         }
-        VisionPageResult result = visionModel.read(image, number);
+        VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
+                visionModel.read(image, number), image);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
             if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {

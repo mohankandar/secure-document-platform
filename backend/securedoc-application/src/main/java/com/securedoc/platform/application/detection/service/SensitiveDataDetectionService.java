@@ -441,7 +441,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
             PageText page = words.get(route.page());
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
-                    page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
+                    page, today), page, ownValues);
             others.addAll(read);
             if (result.read()) {
                 PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,

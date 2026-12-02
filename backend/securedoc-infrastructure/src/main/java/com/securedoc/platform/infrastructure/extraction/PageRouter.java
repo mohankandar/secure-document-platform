@@ -35,7 +35,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Task 0064: the per-page routing checks of the vision benchmark (reports 0033 and 0040), moved into the product
@@ -54,17 +53,19 @@ import java.util.regex.Pattern;
  *       0.05) or mostly mid-grey (more than 45% of pixels between 60 and 200). Connected picture tiles that
  *       cover at least 1.5% of the page are a picture region.</li>
  *   <li><b>Handwriting and signatures</b>: the page rendered at 100 dpi; ink is any pixel darker than 170.
- *       Ink explained by typed text is removed (text-layer glyph boxes on digital pages; OCR words with
- *       confidence 0.6 or more on scans), and so are long straight lines (form lines, 40 px or more) and
- *       picture regions. What is left is grouped into regions (5 px cells, joined across 2 cells). A region of
- *       at least 30 ink pixels, 8 px high and 15 px wide is unexplained ink. It counts as a <b>signature</b>
- *       when a typed word containing "sign" or "initial" sits on the same row to its left or just below it,
- *       and as <b>handwriting</b> otherwise.</li>
+ *       Ink explained by typed text is removed (text-layer glyph boxes on digital pages; on scans every OCR word
+ *       holding a letter or digit, however sure OCR was of it: task 0164), and so are long straight lines (form
+ *       lines, 40 px or more) and picture regions. What is left is grouped into regions (5 px cells, joined across
+ *       2 cells). A region of at least 30 ink pixels, 8 px high and 15 px wide is unexplained ink. It counts as a
+ *       <b>signature</b> when a signature label word ("Signature", "Initials", "Sign here", "DocuSigned by") sits on
+ *       the same row to its left, just below it, or ("DocuSigned by") just above it, or when it lies in one of the
+ *       PDF's own signature fields; otherwise as <b>handwriting</b>, but only when it has the shape of writing
+ *       (task 0164, owner D7): letter-sized stroke marks, at least two of them or one long joined word, that make up
+ *       most of its ink. Specks, scan lines, fax texture, shading, stamps and boxes are not writing.</li>
  * </ol>
  */
 final class PageRouter {
 
-    static final int MIN_NATIVE_CHARS = 32;
     static final double SCAN_COVERAGE = 0.85;
 
     static final int PICTURE_DPI = 72;
@@ -77,7 +78,6 @@ final class PageRouter {
 
     static final int INK_DPI = 100;
     static final int INK_LEVEL = 170;
-    static final double OCR_WORD_EXPLAINS = 0.6;
     static final int LINE_RUN = 40;
     static final int CELL = 5;
     static final int JOIN_CELLS = 2;
@@ -85,7 +85,25 @@ final class PageRouter {
     static final int REGION_MIN_HEIGHT = 8;
     static final int REGION_MIN_WIDTH = 15;
 
-    private static final Pattern SIGN_LABEL = Pattern.compile("(?i).*(sign|initial).*");
+    /**
+     * Task 0164 (owner D7): signature labels are whole words, never a word that only contains "sign" ("design",
+     * "assign", "consignment") or "initial" ("initially").
+     */
+    private static final Set<String> SIGN_WORDS = Set.of("sign", "signs", "signed", "signature", "signatures",
+            "initial", "initials", "initialed", "initialled", "docusigned");
+    /** DocuSign prints "DocuSigned by:" above the signature it frames. */
+    private static final String SIGNED_ABOVE = "docusigned";
+
+    /** Task 0164: writing is made of letter-sized stroke marks (at 100 dpi). */
+    static final int LETTER_MIN_HEIGHT = 5;
+    static final int LETTER_MAX_HEIGHT = 45;
+    static final double LETTER_MAX_ASPECT = 8;
+    static final double LETTER_MIN_FILL = 0.08;
+    static final double LETTER_MAX_FILL = 0.7;
+    /** One joined mark at least this much wider than high is a written word on its own. */
+    static final double JOINED_WORD_ASPECT = 2.5;
+    /** Letter marks must make up at least this share of a region's ink. */
+    static final double LETTER_SHARE = 0.5;
 
     /** Below this share of text-layer words found by OCR, layer and image disagree. */
     static final double LAYER_AGREEMENT_MIN = 0.5;
@@ -100,6 +118,11 @@ final class PageRouter {
         this.properties = properties;
     }
 
+    /** Task 0164 (audit R10): the same "enough stored text" number as the text reading, from its setting. */
+    int minNativeChars() {
+        return Math.max(1, properties.getMinNativeCharacters());
+    }
+
     /** A word with a normalized box (0..1, top-left). */
     record Word(String text, double left, double top, double width, double height, double confidence) {
     }
@@ -111,7 +134,12 @@ final class PageRouter {
     PageRoute route(PDDocument document, PDFRenderer renderer, int index, OcrPort.OcrPageOutput recognized,
                     boolean readable, double ocrThreshold) {
         try {
-            return check(document, renderer, index, recognized, readable, ocrThreshold);
+            PageRoute route = check(document, renderer, index, recognized, readable, ocrThreshold);
+            // Task 0164: one line per page, so a benchmark can be read from the log (no text, no values).
+            log.info("PAGE_ROUTED page={} path={} reasons={} ocrConfidence={} signatures={}", route.page(), route.path(),
+                    route.reasons(), route.ocrConfidence() == null ? "none"
+                            : String.format(Locale.ROOT, "%.3f", route.ocrConfidence()), route.signatures().size());
+            return route;
         } catch (IOException | RuntimeException failed) {
             // Never the message: only the page and the type.
             log.warn("PAGE_ROUTING_CHECK_FAILED page={} type={}", index + 1, failed.getClass().getSimpleName());
@@ -130,12 +158,13 @@ final class PageRouter {
         Double ocrConfidence = null;
         double agreement = -1;
         List<Word> ocrWords = List.of();
-        if (scanned || layerChars < MIN_NATIVE_CHARS) {
+        int minNative = minNativeChars();
+        if (scanned || layerChars < minNative) {
             OcrPort.OcrPageOutput out = recognized != null ? recognized : recognize(renderer, index);
             if (!out.text().isBlank()) ocrConfidence = out.confidence();
             else if (!blank(renderer, index)) ocrConfidence = 0.0;
             ocrWords = words(out);
-            if (scanned && layerChars >= MIN_NATIVE_CHARS) agreement = agreement(layerWords, ocrWords);
+            if (scanned && layerChars >= minNative) agreement = agreement(layerWords, ocrWords);
         }
 
         List<double[]> pictures = pictureRegions(renderer.renderImageWithDPI(index, PICTURE_DPI, ImageType.RGB));
@@ -143,15 +172,17 @@ final class PageRouter {
         // On a scan the text layer is not what is visible; only OCR words explain ink there.
         List<Word> explaining = new ArrayList<>(scanned ? List.of() : layerWords);
         for (Word w : ocrWords) {
-            if (w.confidence() >= OCR_WORD_EXPLAINS) explaining.add(w);
+            if (explains(w)) explaining.add(w);
         }
         List<Word> labels = new ArrayList<>(scanned ? List.of() : layerWords);
         labels.addAll(ocrWords);
+        List<double[]> fields = scanned ? List.of() : PdfSignatureFields.on(document, index);
         boolean handwriting = false;
         List<BoundingBox> signatures = new ArrayList<>();
-        for (double[] region : inkRegions(inkImage, explaining, pictures)) {
-            if (nearSignatureLabel(region, labels)) signatures.add(box(region));
-            else handwriting = true;
+        for (Ink ink : inkRegions(inkImage, explaining, pictures)) {
+            double[] region = ink.box();
+            if (inSignatureField(region, fields) || nearSignatureLabel(region, labels)) signatures.add(box(region));
+            else if (ink.writing()) handwriting = true;
         }
 
         Set<PageRoute.Reason> reasons = EnumSet.noneOf(PageRoute.Reason.class);
@@ -340,7 +371,23 @@ final class PageRouter {
 
     // --- unexplained ink ---------------------------------------------------------------------------
 
-    static List<double[]> inkRegions(BufferedImage gray, List<Word> explaining, List<double[]> pictures) {
+    /**
+     * Task 0164: whether an OCR word explains the ink under it. Any word with a letter or digit does, however unsure
+     * OCR was of it: typed text OCR read poorly (fax, noise, skew) is still typed text, not handwriting. Marks OCR
+     * read as no word at all, or as bare symbols, stay unexplained.
+     */
+    static boolean explains(Word word) {
+        for (int i = 0; i < word.text().length(); i++) {
+            if (Character.isLetterOrDigit(word.text().charAt(i))) return true;
+        }
+        return false;
+    }
+
+    /** An unexplained-ink region (page shares) and whether it has the shape of writing (task 0164). */
+    record Ink(double[] box, boolean writing, int letters, int inkPixels, int letterPixels) {
+    }
+
+    static List<Ink> inkRegions(BufferedImage gray, List<Word> explaining, List<double[]> pictures) {
         int w = gray.getWidth(), h = gray.getHeight();
         boolean[][] ink = new boolean[h][w];
         for (int y = 0; y < h; y++) {
@@ -380,16 +427,73 @@ final class PageRouter {
         boolean[][] cells = new boolean[rows][cols];
         for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) cells[y][x] = count[y][x] >= 3;
 
-        List<double[]> regions = new ArrayList<>();
+        List<Ink> regions = new ArrayList<>();
         for (int[] c : components(cells, JOIN_CELLS)) {
             int inkPixels = 0;
             for (int y = c[1]; y <= c[3]; y++) for (int x = c[0]; x <= c[2]; x++) if (cells[y][x]) inkPixels += count[y][x];
             int pxW = (c[2] - c[0] + 1) * CELL, pxH = (c[3] - c[1] + 1) * CELL;
             if (inkPixels >= REGION_MIN_INK && pxH >= REGION_MIN_HEIGHT && pxW >= REGION_MIN_WIDTH) {
-                regions.add(new double[]{(double) c[0] * CELL / w, (double) c[1] * CELL / h, (double) pxW / w, (double) pxH / h});
+                double[] box = {(double) c[0] * CELL / w, (double) c[1] * CELL / h, (double) pxW / w, (double) pxH / h};
+                regions.add(shape(keep, cells, c, box));
             }
         }
         return regions;
+    }
+
+    /**
+     * Task 0164 (owner D7): the region's own ink marks (8-connected pixels of its cells). A letter mark is 5 to 45 px
+     * high (at 100 dpi), at most 8 times as wide as high, and a stroke (8 to 70 % of its box inked): specks are too
+     * small, scan lines and slanted rules too long and thin, shading and solid blocks too full. Writing: at least two
+     * letter marks, or one joined mark 2.5 times as wide as high (a written word), making up half its ink or more.
+     */
+    private static Ink shape(boolean[][] keep, boolean[][] cells, int[] c, double[] box) {
+        int x0 = c[0] * CELL, y0 = c[1] * CELL;
+        int x1 = Math.min(keep[0].length - 1, (c[2] + 1) * CELL - 1), y1 = Math.min(keep.length - 1, (c[3] + 1) * CELL - 1);
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        boolean[][] seen = new boolean[bh][bw];
+        int[] stack = new int[bw * bh * 2 + 2];
+        int ink = 0, letters = 0, letterPixels = 0;
+        boolean joinedWord = false;
+        for (int y = 0; y < bh; y++) {
+            for (int x = 0; x < bw; x++) {
+                if (seen[y][x] || !inRegion(keep, cells, x0 + x, y0 + y)) continue;
+                int minX = x, maxX = x, minY = y, maxY = y, n = 0, sp = 0;
+                stack[sp++] = x;
+                stack[sp++] = y;
+                seen[y][x] = true;
+                while (sp > 0) {
+                    int cy = stack[--sp], cx = stack[--sp];
+                    n++;
+                    minX = Math.min(minX, cx); maxX = Math.max(maxX, cx); minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            int nx = cx + dx, ny = cy + dy;
+                            if (nx < 0 || ny < 0 || nx >= bw || ny >= bh || seen[ny][nx]
+                                    || !inRegion(keep, cells, x0 + nx, y0 + ny)) continue;
+                            seen[ny][nx] = true;
+                            stack[sp++] = nx;
+                            stack[sp++] = ny;
+                        }
+                    }
+                }
+                ink += n;
+                int mw = maxX - minX + 1, mh = maxY - minY + 1;
+                double fill = n / (double) (mw * mh);
+                if (mh >= LETTER_MIN_HEIGHT && mh <= LETTER_MAX_HEIGHT && mw <= LETTER_MAX_ASPECT * mh
+                        && fill >= LETTER_MIN_FILL && fill <= LETTER_MAX_FILL) {
+                    letters++;
+                    letterPixels += n;
+                    if (mw >= JOINED_WORD_ASPECT * mh) joinedWord = true;
+                }
+            }
+        }
+        boolean writing = (letters >= 2 || joinedWord) && ink > 0 && letterPixels >= LETTER_SHARE * ink;
+        return new Ink(box, writing, letters, ink, letterPixels);
+    }
+
+    /** Unexplained ink in a cell that counted for the region. */
+    private static boolean inRegion(boolean[][] keep, boolean[][] cells, int x, int y) {
+        return keep[y][x] && cells[y / CELL][x / CELL];
     }
 
     private static void clear(boolean[][] mask, double l, double t, double bw, double bh, int pad) {
@@ -399,17 +503,35 @@ final class PageRouter {
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) mask[y][x] = false;
     }
 
+    /** Task 0164: the word itself is a signature label ("Signature:", "Initials", "Sign", "DocuSigned"). */
+    static boolean signatureWord(String text) {
+        return SIGN_WORDS.contains(token(text));
+    }
+
     static boolean nearSignatureLabel(double[] region, List<Word> labels) {
         double rl = region[0], rt = region[1], rr = region[0] + region[2], rb = region[1] + region[3];
         for (Word word : labels) {
-            if (!SIGN_LABEL.matcher(word.text()).matches()) continue;
+            if (!signatureWord(word.text())) continue;
             double wcY = word.top() + word.height() / 2;
             double wr = word.left() + word.width();
             boolean sameRowLeft = wcY >= rt - region[3] && wcY <= rb + region[3] * 0.5
                     && wr <= rl + 0.02 && rl - wr < 0.35;
             boolean below = word.top() >= rb - 0.005 && word.top() - rb < 0.035
                     && word.left() < rr && wr > rl - 0.05;
-            if (sameRowLeft || below) return true;
+            double wb = word.top() + word.height();
+            boolean docuSignedAbove = SIGNED_ABOVE.equals(token(word.text())) && wb <= rt + 0.005 && rt - wb < 0.035
+                    && word.left() < rr && wr > rl - 0.05;
+            if (sameRowLeft || below || docuSignedAbove) return true;
+        }
+        return false;
+    }
+
+    /** Task 0164: most of the region lies inside one of the PDF's own signature fields (page shares). */
+    static boolean inSignatureField(double[] region, List<double[]> fields) {
+        for (double[] f : fields) {
+            double w = Math.min(region[0] + region[2], f[0] + f[2]) - Math.max(region[0], f[0]);
+            double h = Math.min(region[1] + region[3], f[1] + f[3]) - Math.max(region[1], f[1]);
+            if (w > 0 && h > 0 && w * h >= 0.5 * region[2] * region[3]) return true;
         }
         return false;
     }

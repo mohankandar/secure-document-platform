@@ -56,6 +56,18 @@ public final class VisionPageReader {
         return VisionPageResult.read(result.page(), result.model(), items, result.incomplete());
     }
 
+    /**
+     * Task 0164 (owner D8): the model read the image turned upright; its boxes are put back on the page as it is.
+     */
+    public static VisionPageResult onPage(VisionPageResult result, PageImagePort.PageImage image) {
+        if (!result.read() || image.turn() == null || !image.turn().turned()) return result;
+        java.util.List<VisionPageResult.Item> items = new java.util.ArrayList<>(result.items().size());
+        for (VisionPageResult.Item item : result.items()) {
+            items.add(new VisionPageResult.Item(item.kind(), image.onPage(item.box()), item.checkLine()));
+        }
+        return VisionPageResult.read(result.page(), result.model(), items, result.incomplete());
+    }
+
     /** Nearly all of the first lies in the second, so dropping the first uncovers nothing. */
     private static boolean inside(com.securedoc.platform.domain.finding.FindingLocation.BoundingBox item, com.securedoc.platform.domain.finding.FindingLocation.BoundingBox place) {
         double w = Math.min(item.left() + item.width(), place.left() + place.width()) - Math.max(item.left(), place.left());
@@ -83,7 +95,7 @@ public final class VisionPageReader {
         VisionPageResult result;
         try (content) {
             PageImagePort.PageImage image = images.render(content, page, VisionModelPort.IMAGE_LONG_SIDE);
-            result = model.read(image, page);
+            result = onPage(model.read(image, page), image);
             if (result.read()) result = withCheckLines(result, original.storageReference());
         } catch (IOException | RuntimeException notRendered) {
             if (Thread.currentThread().isInterrupted()) {

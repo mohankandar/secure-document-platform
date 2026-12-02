@@ -69,9 +69,10 @@ class PageRouterTest {
         g.drawPolyline(new int[]{400, 420, 440, 460, 480, 500}, new int[]{700, 680, 710, 675, 705, 690}, 6); // a scribble
         g.dispose();
         PageRouter.Word typed = new PageRouter.Word("Typed", 95 / 850.0, 180 / 1100.0, 100 / 850.0, 30 / 1100.0, 0.95);
-        List<double[]> regions = PageRouter.inkRegions(page, List.of(typed), List.of());
+        List<PageRouter.Ink> regions = PageRouter.inkRegions(page, List.of(typed), List.of());
         assertEquals(1, regions.size());
-        assertTrue(regions.get(0)[1] > 0.6 && regions.get(0)[1] < 0.65);
+        assertTrue(regions.get(0).box()[1] > 0.6 && regions.get(0).box()[1] < 0.65);
+        assertTrue(regions.get(0).writing(), "a scribble has the shape of writing");
     }
 
     @Test

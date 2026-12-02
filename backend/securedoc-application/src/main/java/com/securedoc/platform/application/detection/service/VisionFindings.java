@@ -73,7 +73,7 @@ public final class VisionFindings {
 
     /** The page's vision findings, of the kinds the entity redacts; a page that needs a person says so. */
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy) {
-        return of(result, policy, null, false, LocalDate.now(ZoneOffset.UTC));
+        return of(result, policy, null, LocalDate.now(ZoneOffset.UTC));
     }
 
     /**
@@ -83,17 +83,15 @@ public final class VisionFindings {
      * evidence ({@link OcrLabelBinding#LABEL_BOUND_CONFIDENCE}); anything else keeps {@link #VISION_CONFIDENCE}. Without
      * the page's text, or with no words in the box (handwriting, a poor scan), the item stays as the model gave it.
      *
-     * @param page        the page's text with word places; null: none
-     * @param handwriting the page has handwriting: a box OCR reads as words is never dropped
+     * @param page the page's text with word places; null: none
      */
-    static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
-                              LocalDate today) {
+    static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
             EntityType type = type(item.kind(), policy.enabledEntityTypes());
             if (type == null) continue;
             BoundingBox box = widened(item.box());
-            Double confidence = evidence(type, box, page, handwriting, today);
+            Double confidence = evidence(type, box, page, today);
             if (confidence == null) continue;
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
                     confidence, item.checkLine() ? new DetectorSource("check-line", "1")
@@ -111,10 +109,10 @@ public final class VisionFindings {
 
     /**
      * Task 0131: the box holds, read clearly, no value of the kind, or a masked one (the final check's reading of a
-     * finished page). Words read unclearly, or none: false. Never a date exception (the page may be handwritten).
+     * finished page). Words read unclearly, or none: false.
      */
     public static boolean holdsNoValue(EntityType type, BoundingBox box, PageText page, LocalDate today) {
-        return page != null && evidence(type, widened(box), page, true, today) == null;
+        return page != null && evidence(type, widened(box), page, today) == null;
     }
 
     /** Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). */
@@ -147,8 +145,7 @@ public final class VisionFindings {
     static final double CLEAR_WORDS = 0.6;
 
     /** The item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). */
-    private static Double evidence(EntityType type, BoundingBox box, PageText page, boolean handwriting,
-                                   LocalDate today) {
+    private static Double evidence(EntityType type, BoundingBox box, PageText page, LocalDate today) {
         if (page == null) return VISION_CONFIDENCE;
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0) return VISION_CONFIDENCE;
@@ -162,10 +159,10 @@ public final class VisionFindings {
         if (shape == null) return VISION_CONFIDENCE;
         return switch (shape) {
             case MASKED -> null;
-            // Words read clearly are no handwriting in the box, whatever the page's route says (on scans every page
-            // is routed HANDWRITING for its noise). A date is a clear reading of another kind even where OCR is unsure of
-            // its words, but not on a page with handwriting, where a handwritten number can be misread as one.
-            case NONE -> inside.confidence() >= CLEAR_WORDS || (!handwriting && ValueShapes.date(inside.text()) != null)
+            // Words read clearly are no value of the kind. A date is a clear reading of another kind even where OCR
+            // is unsure of its words: task 0164 (owner D7, audit M20) drops it on every vision page, a page routed
+            // HANDWRITING too (the route said so of 53 of 54 scanned vision pages, for their noise).
+            case NONE -> inside.confidence() >= CLEAR_WORDS || ValueShapes.date(inside.text()) != null
                     ? null : VISION_CONFIDENCE;
             // Owner decision 2: a value in its own labelled field; DAMAGED: OCR misread a digit of it (owner asked).
             case VALID, DAMAGED -> OcrLabelBinding.labelLeftOf(page, type, box)

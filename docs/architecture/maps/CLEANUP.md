@@ -1394,7 +1394,8 @@ removed: see LV-206
 
 - Candidate: `PageRouter.MIN_NATIVE_CHARS = 32` vs setting `min-native-characters`
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 OCR.
-- Evidence: `PageRouter.java:67`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:231` (register LV-196).
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:231` (register LV-196).
+- Done in 0164: the constant is gone; the router reads the setting (`PageRouter.minNativeChars`).
 
 ### CL-172
 
