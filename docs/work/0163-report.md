@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0163-rule-not-number`, from `origin/next` `63e9483c`; B's 0162 evaluator merged in (`898adcfa`, `caeb28fa`).
-Outcome: **IN PROGRESS.** Items 2 to 6 coded and tested on the branch. Waiting on 0162's rule readers; then the full test and the merge after 0162.
+Outcome: **DONE.** Items 2 to 6 built and tested; merged into `next` after 0162, under the merge slot. Item 9 (benchmark) is for B or an owner-run, together with 0165.
 
 ## Plan check (QUEUE-A, 19:14)
 The places named in the task were checked at `63e9483c`. Two questions were written, and the work went on with the first answer:
@@ -100,7 +100,14 @@ New or changed, with scenario ids:
 - **Gap on a row.** A label-to-value gap of 0.12 of the page width finds no label.
 
 ## Proof
-(to come: the full backend with PostgreSQL tests, frontend standalone, data dictionary, check-refs, and the old-code runs)
+Pre-merge (§14), merge slot taken 22:59. The branch is `origin/next` `45643e66` (0162 merged) + 0163.
+- `cd backend; mvn -o -Pdev-build clean verify` with a throwaway PostgreSQL (`lv-a-0163-pg`, own port, removed afterwards):
+  - **First run:** 1 failure. `ScannedPages0131Test.aValueInItsOwnLabelledFieldIsDecidedByTheRule` expected a person for 0131's split SSN. B's later 0162 fix (`b4d1c757`, OCR edge marks) covers it again, so the test now expects covered (`70e9a8a1`).
+  - **Second run:** domain 176, application 580, scan bridge 149, infrastructure 295 (2 skipped), API 1171 (8 skipped). 1 failure: `DataDictionaryPostgresTest`, because the committed dictionary was not yet regenerated for migration 103.
+- Data dictionary: `scripts\Update-LexaVault-DataDictionary.ps1` (123 tables, every column described; `findings.label_words` added), committed `91972df5`. `DataDictionaryPostgresTest` then passes (3 of 3) against the same throwaway database.
+- `cd frontend/securedoc-ui; npm run test:standalone`: 0 failed (auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110, a11y 456). No frontend change in 0163.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- On the old code: the new service test and the bug-1 test fail (see Tests).
 
 ## Not in this task
 - DET-21's "nothing for a truly blank field" (Q2): waits for 0164's ink evidence.
