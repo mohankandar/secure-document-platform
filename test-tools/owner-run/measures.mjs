@@ -53,6 +53,16 @@ export function personReasons(findings) {
   return out;
 }
 
+/** Task 0166: where the reasons to a person came from, counted (the column exists since 0105 but may be empty). */
+export function reasonSourceOf(findings) {
+  const toPerson = findings.filter((f) => f.toPerson);
+  const own = toPerson.filter((f) => f.reasonFrom === 'finding').length;
+  if (!toPerson.length) return 'no finding went to a person';
+  if (own === toPerson.length) return "the finding's reason code";
+  if (!own) return "Review's reason: the build stored no reason code on these findings";
+  return `the finding's reason code for ${own}, Review's reason for ${toPerson.length - own}`;
+}
+
 const count = (list, test) => list.filter(test).length;
 
 /**

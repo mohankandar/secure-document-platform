@@ -38,7 +38,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting } from '../lib/ai-settings.mjs';
-import { measures, measuresMarkdown } from './measures.mjs';
+import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
@@ -582,7 +582,6 @@ async function score(run, drops, label) {
   }
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
   scored.timing = timing(run, cases);
-  scored.personReasonStored = Boolean(hasPersonReason);
   return scored;
 }
 
@@ -734,7 +733,8 @@ async function findingsOf(packageId) {
     from findings f join documents d on d.id = f.document_id where d.package_id = '${packageId}' order by 3, 2, 1`)
     .map(([id, kind, page, status, place, personReason, checksum, box]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
       ...(box ? { box: box.split(' ').map(Number) } : {}),
-      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '', checksum,
+      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '',
+      ...(waiting.has(id) ? { reasonFrom: personReason ? 'finding' : 'review' } : {}), checksum,
       ...(masked.has(id) ? { maskedCard: true } : {}) }));
   return { list, toPerson: list.filter((f) => f.toPerson).length };
 }
@@ -753,8 +753,9 @@ function measuresOf(s, before) {
     mustNot: s.files.some((f) => f.v6) ? s.files.flatMap((f) => f.v6?.mustNot ?? []) : null,
     traps: s.v6?.traps?.length ? s.v6.traps : null, timing: s.timing, cases: s.drops.filter((d) => d.packageId),
     expectedPerson: s.expectedPerson ?? [], expectedPageChecks: s.expectedPageChecks ?? [],
-    reasonSource: s.personReasonStored ? "the finding's reason code" : "Review's reason; the finding's own reason code once 0163 stores it" });
+    reasonSource: reasonSourceOf(findingsOfCard(first ?? s)) });
 }
+
 
 function markdown(s, before) {
   const t = s.totals;

@@ -1,7 +1,7 @@
 // Task 0166: tests for owner-run's measures (node --test test-tools/owner-run/measures.test.mjs). Small made-up scorecards, no values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boxAccuracy, boxOnValue, falsePageChecks, measures, measuresMarkdown, personReasons } from './measures.mjs';
+import { boxAccuracy, boxOnValue, falsePageChecks, measures, measuresMarkdown, personReasons, reasonSourceOf } from './measures.mjs';
 
 test('a box is on its value when it covers the centre and half the area', () => {
   const value = [0.40, 0.10, 0.10, 0.02];
@@ -105,4 +105,12 @@ test('v7x: values expected to reach a person and pages expected to be checked ar
   const lines = measuresMarkdown(m, 'v7x').join('\n');
   assert.match(lines, /Expected to reach a person \(OTHER_LABEL_CLAIMS 1, STRONG_SHAPE_NO_LABEL 1\) \| 1 of 2/);
   assert.match(lines, /Expected page checks \| 1 of 1 there/);
+});
+
+test('the reason source names where each reason came from (the column may exist and be empty)', () => {
+  const f = (from) => ({ toPerson: true, reasonFrom: from });
+  assert.equal(reasonSourceOf([]), 'no finding went to a person');
+  assert.equal(reasonSourceOf([f('finding'), f('finding'), { toPerson: false }]), "the finding's reason code");
+  assert.equal(reasonSourceOf([f('review'), f('review')]), "Review's reason: the build stored no reason code on these findings");
+  assert.equal(reasonSourceOf([f('finding'), f('review'), f('review')]), "the finding's reason code for 1, Review's reason for 2");
 });
