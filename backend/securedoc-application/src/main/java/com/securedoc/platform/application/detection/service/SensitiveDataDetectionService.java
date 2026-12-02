@@ -617,12 +617,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
 
-        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
+        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
                 semanticResolution.unlocated().size(), semanticResolution.droppedByRule(),
                 deterministicOutput.entities().size(),
                 ocrSafety.locatedEntities().size(), ocrSafety.reviewSignals().size(),
-                ocrSafety.strongLabelCount(), ocrSafety.spatialScoreCandidateCount(), mergedEntities.size(),
+                ocrSafety.strongLabelCount(), ocrSafety.spatialScoreCandidateCount(), ocrSafety.blankFields(),
+                mergedEntities.size(),
                 buildDiscoveryCounts(semanticOutput.findings()), buildDetectedEntityCounts(deterministicOutput.entities()),
                 buildDetectedEntityPageTypeCounts(semanticResolution.located(), enabledTypes),
                 buildDetectedEntityPageTypeCounts(deterministicOutput.entities(), enabledTypes));
@@ -1093,7 +1094,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         for (OcrSensitiveFieldSafetyPolicy.ReviewSignal signal : reviewSignals) {
             // Task 0105, steps 2b to 2d: the value's own words, else the field area beside its label; a person checks it.
             FindingPlacements.Placed placed = FindingPlacements.ofUnsureField(pagesByNumber.get(signal.pageNumber()),
-                    signal.pageNumber(), signal.valueStart(), signal.valueEnd(), signal.labelStart(), signal.labelEnd());
+                    signal.pageNumber(), signal.valueStart(), signal.valueEnd(), signal.labelStart(), signal.labelEnd(),
+                    signal.marks());
             Finding finding = Finding.create(
                     document.tenantId(), document.id(), signal.entityType(),
                     placed.location(),

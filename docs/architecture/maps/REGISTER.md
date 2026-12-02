@@ -93,10 +93,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:189-192` |
 | [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131; score no longer decides, 0163) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:763-768` |
 | [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:1021-1028` |
-| [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
+| [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:42` |
 | [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131; removed 0163) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.groupIncomplete` (removed in 0163) |
 | [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:58` |
-| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
+| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:46-49` |
 | [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
 | [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | FIXED (0165) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:393-416` |
 | [LV-075](#lv-075) | The final check reads different OCR than detection did (redacted 150-DPI image upscaled), so a new misreading becomes a page check or a failed document | medium | OPEN | 01 detection | 01 redaction S2 | `PdfBoxBurnFlatRedactionAdapter.java:274-292` |
@@ -934,7 +934,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S1, 01 DETECTION-MAP #5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:194-197`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:779`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:779`.
 - Only the score decides; the placement reason is never read for routing.
 
 ### LV-070
@@ -965,7 +965,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: `OcrLabelBinding` binds SSN and date of birth to their label on the same OCR row from the word places (no separator, table cells, OCR-misread "pop" for DOB, split values) and the ID-card layout; located at 0.90 through the guard. The guard's own FIELD_LINE rule is unchanged.
 - Sources: 01 OCR S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:45-48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:154-167`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:46-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:156-169`.
 - SSN/DOB/card never become findings here, only 0.50 review signals. Explains D10 (DOB) and D11 (table row).
 
 ### LV-073
@@ -974,7 +974,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S7, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:249-251`, `PageRouter.java:203`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:251-253`, `PageRouter.java:203`.
 - LAYER_DISAGREES sends the page to vision, but a poor scanner layer can hide values from the rule and AI readers. Unsure how often in the owner's set.
 
 ### LV-074
@@ -2060,7 +2060,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0164). Area: 01 detection.
 - Sources: 01 OCR S10; audit 0161 R10 (owner D7).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:231`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:233`.
 - Reader and router could disagree.
 - The fix: the router reads the setting (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:130-132`). Test: `PageRouting0164Test.theRoutersStoredTextNumberIsTheSetting`.
 

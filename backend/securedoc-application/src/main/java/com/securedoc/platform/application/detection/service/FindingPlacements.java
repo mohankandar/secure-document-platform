@@ -57,6 +57,19 @@ final class FindingPlacements {
      * with the reason. Without either place, a person places it (step 2d).
      */
     static Placed ofUnsureField(PageText page, int pageNumber, int valueStart, int valueEnd, int labelStart, int labelEnd) {
+        return ofUnsureField(page, pageNumber, valueStart, valueEnd, labelStart, labelEnd, null);
+    }
+
+    /**
+     * E6 (owner, after task 0164): with {@code marks}, a blank label's field area holds ink no reader could read; boxed
+     * over the field area and the marks, a person checks it ({@link FindingPlacement#UNREADABLE_AFTER_LABEL}).
+     */
+    static Placed ofUnsureField(PageText page, int pageNumber, int valueStart, int valueEnd, int labelStart, int labelEnd,
+                                FindingLocation.BoundingBox marks) {
+        if (marks != null && (valueStart < 0 || valueEnd <= valueStart)) {
+            return new Placed(FindingLocation.withBounds(pageNumber, 0, 0, marks),
+                    FindingPlacement.forPerson(Reader.OCR, Method.PATTERN, How.LABEL_FIELD_AREA, UNSURE_FIELD));
+        }
         if (page != null && valueStart >= 0 && valueEnd > valueStart) {
             var box = FindingLocationMapper.resolveBoundingBox(page, valueStart, valueEnd);
             if (box.isPresent()) {
