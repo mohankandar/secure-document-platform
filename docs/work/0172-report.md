@@ -40,7 +40,7 @@ A date in a vision box of another kind is still dropped, also when its character
 
 ## Every leak as proposed, and why
 Matched by case from the app log (`PROPOSAL_DROPPED`) and the scorecard's findings; codes only.
-- **Photo-ID dates of birth: proposed, then dropped by the rule** (v6 9, v6b 8): v6 `735984207712-02`, `737719443871-03`, `587162608935-04`, `581084919197-02`, `589262241288-03`, `469266340407-04`, `466487780767-03`, `469960076450-05`; v6b `736519420825-02`, `734688162053-03`, `589752746184-04`, `584415992889-02`, `584947863492-03`, `461540817921-04`, `466906496876-03`, `462404939072-05`.
+- **Photo-ID dates of birth: proposed, then dropped by the rule** (v6 8, v6b 8): v6 `735984207712-02`, `737719443871-03`, `587162608935-04`, `581084919197-02`, `589262241288-03`, `469266340407-04`, `466487780767-03`, `469960076450-05`; v6b `736519420825-02`, `734688162053-03`, `589752746184-04`, `584415992889-02`, `584947863492-03`, `461540817921-04`, `466906496876-03`, `462404939072-05`.
   - Nearly all were dropped as **`OTHER_LABEL`**: a weak shape (a date) under the label of something else (task 0163's rule, kept by 0168 part 3 and 0172). The AI's proposal was often dropped the same way.
   - Some vision boxes were dropped as `SHAPE_NOT_VALID`: the box's words were not a date. On `737719443871-03` that is the only drop.
   - **This corrects my 1.4 note** (0168 report): there I said the model did not propose the date on `735984207712-02`. It did, and it was dropped.
