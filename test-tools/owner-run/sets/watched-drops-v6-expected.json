@@ -1,6 +1,7 @@
 {
  "set": "v6",
  "built": "2026-11-30T22:35:39",
+ "settings": {"mask_ssn_last_four": true},
  "contracts": [
   {
    "n": 1,
