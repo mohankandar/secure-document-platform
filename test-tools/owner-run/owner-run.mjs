@@ -37,7 +37,7 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, ren
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiSettings, chat, listModels, requireSetting } from '../lib/ai-settings.mjs';
+import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
@@ -255,17 +255,27 @@ function ocr(png) {
   }
   return readFileSync(cache, 'utf8');
 }
+/** Task 0166: the scorer's vision reads retried after a server error, this round. */
+let visionRetries = 0;
 /** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
 async function vision(png) {
   const cache = `${png}.vision.txt`;
   if (!existsSync(cache)) {
     // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
     // (it was keep_alive in the request).
-    const answer = await chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+    // Task 0166: a server error mid-answer (HTTP 500) is read again, twice at most. Seen in the v7x round on a redacted
+    // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
+    // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
+    // so every other page reads as before. The scorecard counts these retries.
+    const answer = await retrying((n) => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+      ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
       messages: [{ role: 'user', content: [
         { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
         { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
-    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
+    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }), { onRetry: (n, e) => {
+      visionRetries++;
+      console.log(`  the vision model: ${e.message}; reading the page again (${n} of 2)`);
+    } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
     writeFileSync(cache, answer.content);
   }
   const text = readFileSync(cache, 'utf8');
@@ -582,6 +592,7 @@ async function score(run, drops, label) {
   }
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
   scored.timing = timing(run, cases);
+  scored.scoringVisionRetries = visionRetries;
   return scored;
 }
 
@@ -794,7 +805,8 @@ function markdown(s, before) {
   if (s.timing) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
-      `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`, '',
+      `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`
+        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : ''), '',
       '| Stage | Jobs done | Queued to done (s, all jobs) | Working (s, from the log) | Waiting (s) | First queued to last done (s) |', '|---|---|---|---|---|---|',
       ...m.stages.map((x) => `| ${x.stage} | ${x.jobs} | ${x.queuedToDone} | ${x.working ?? '-'} | ${x.waiting ?? '-'} | ${x.span} |`));
   }
