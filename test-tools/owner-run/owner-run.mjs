@@ -69,6 +69,11 @@ const SETS = {
   v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
     traps: ['v6-02', 'v6-15', 'v6-28'] },
+  // Task 0164: v6b, the same kinds and layout as v6 (photo, skew and image copies); its expected file is kept in the queue
+  // folder beside test-pdfs (queue\test-sets), as for real-v4.
+  v6b: { folder: 'watched-drops-v6b', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6b-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    traps: ['v6b-02', 'v6b-15', 'v6b-28'] },
   // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
   // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
   // contract and member numbers as must-not (business identifiers are never redacted).
