@@ -2619,7 +2619,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: assumption audit 0161 R13; owner decision D7 / E12 (1 Dec 2026 19:04). Task 0164.
 - Cause: on a scan only OCR words at confidence 0.6 or more explained ink, and any unexplained region counted as handwriting, so typed words read unsurely (fax, noise, skew), specks and slanted rules sent the page to vision (`VisionFindings` even said scans are routed HANDWRITING "for their noise").
 - Evidence (the fix): every OCR word holding a letter or digit explains its ink (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:379-384`); what is left counts as handwriting only with the shape of writing: letter-sized stroke marks, two or more or one joined written word, making up half its ink (`:449-497`).
-- Measured (all pages of v6 and v6b, before the vision model; `RoutingSurvey`): HANDWRITING on v6's 40 scanned typed pages 38 → 7; v6 pages to vision 54 → 34. Every ID, passport and check copy still goes to vision; 2 of the 6 "handwritten" profile pages (v6 and v6b) go the fast path, because OCR reads the generator's handwriting font clearly (0.89-0.91).
+- Measured (all pages of v6 and v6b, before the vision model; `RoutingSurvey`): HANDWRITING on v6's 40 scanned typed pages 34 → 7; v6 pages to vision 54 → 34. Every ID, passport and check copy still goes to vision; 2 of the 6 "handwritten" profile pages (v6 and v6b) go the fast path, because OCR reads the generator's handwriting font clearly (0.89-0.91).
 - Tests: `PageRouting0164Test` (DET-18, DET-19).
 
 ### LV-257
