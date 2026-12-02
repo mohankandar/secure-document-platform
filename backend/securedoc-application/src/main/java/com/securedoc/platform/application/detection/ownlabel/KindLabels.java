@@ -16,8 +16,13 @@ import java.util.Set;
  */
 final class KindLabels {
 
-    /** A label phrase and the kind it names (null: the label of something else). */
-    record Phrase(List<String> words, EntityType kind) {
+    /** A label phrase and the kinds it names (empty: the label of something else). */
+    record Phrase(List<String> words, Set<EntityType> kinds) {
+        /** The kind to report: {@code wanted} when the phrase names it, else its first kind, else null. */
+        EntityType kindFor(EntityType wanted) {
+            if (kinds.contains(wanted)) return wanted;
+            return kinds.isEmpty() ? null : kinds.iterator().next();
+        }
     }
 
     /**
@@ -25,7 +30,18 @@ final class KindLabels {
      * "SSN (last four only) …"). Marks alone (":", "-", "…") normalise to the empty word.
      */
     static final Set<String> FILLER = Set.of("", "no", "number", "num", "nr", "nbr", "is", "on", "was", "ending", "in",
-            "last", "four", "4", "digits", "digit", "only", "the", "of", "el", "de");
+            "last", "four", "4", "digits", "digit", "only", "the", "of", "el", "de", "file");
+
+    /**
+     * True for a word that may stand between a label and its value: a filler word (also as OCR misreads it, "N0."), or
+     * a word in brackets ("Credit score (Experian): 742").
+     */
+    static boolean filler(PageWord w) {
+        String k = key(w);
+        String t = w.text().strip();
+        return FILLER.contains(k) || FILLER.contains(lettersFor(k, 'i')) || t.startsWith("(") || t.endsWith(")")
+                || t.endsWith("):");
+    }
 
     /** An ID card's field code before its label ("3 DOB", "4d DLN", "4a ISS"). */
     static boolean fieldCode(String norm) {
@@ -44,23 +60,31 @@ final class KindLabels {
 
     private static Map<EntityType, List<List<String>>> own() {
         Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);
-        List<List<String>> itin = List.of(p("itin"), p("individual", "taxpayer", "identification", "number"),
+        List<List<String>> itin = List.of(p("itin"), p("numero", "itin"), p("número", "itin"), p("individual", "taxpayer", "identification", "number"),
                 p("individual", "taxpayer", "identification"), p("individual", "taxpayer", "id"),
                 p("indiv", "taxpayer", "id"));
         List<List<String>> ssn = new ArrayList<>(List.of(p("ssn"), p("s.s.n"), p("ss"), p("ssn's"),
                 p("social", "security"), p("social", "security", "number"), p("social", "security", "no"),
                 p("soc", "sec"), p("soc.sec"), p("socsec"), p("seguro", "social"), p("numero", "de", "seguro", "social"),
                 p("número", "de", "seguro", "social")));
+        ssn.add(p("ssn/itin"));
+        ssn.add(p("ssn", "or", "itin"));
+        ssn.add(p("itin", "or", "ssn"));
+        ssn.add(p("social", "security", "number", "or", "itin"));
+        ssn.add(p("itin/ssn"));
         ssn.addAll(itin); // task 0138: an ITIN is treated as an SSN; its label is an SSN label.
         m.put(EntityType.SSN, List.copyOf(ssn));
         List<List<String>> itinOwn = new ArrayList<>(itin);
         itinOwn.add(p("itin", "or", "ssn"));
         itinOwn.add(p("ssn", "or", "itin"));
+        itinOwn.add(p("ssn/itin"));
+        itinOwn.add(p("social", "security", "number", "or", "itin"));
+        itinOwn.add(p("itin/ssn"));
         m.put(EntityType.ITIN, List.copyOf(itinOwn));
         // "pop", "d0b", "do8": how OCR reads a small bold "DOB" on a card.
         m.put(EntityType.DATE_OF_BIRTH, List.of(p("dob"), p("d.o.b"), p("pop"), p("d0b"), p("do8"),
                 p("date", "of", "birth"), p("dateof", "birth"), p("date", "ofbirth"), p("birth", "date"),
-                p("birthdate"), p("born"), p("birthday"), p("b-date"), p("fecha", "de", "nacimiento"), p("f.nac"),
+                p("birthdate"), p("born"), p("birthday"), p("b-date"), p("b'date"), p("bdate"), p("fecha", "de", "nacimiento"), p("f.nac"),
                 p("nacido"), p("nacida")));
         m.put(EntityType.CREDIT_CARD_NUMBER, List.of(p("card", "number"), p("card", "no"), p("card"),
                 p("credit", "card"), p("debit", "card"), p("credit", "card", "number"), p("debit", "card", "number"),
@@ -81,17 +105,20 @@ final class KindLabels {
         m.put(EntityType.EIN, List.of(p("ein"), p("fein"), p("e.i.n"),
                 p("employer", "identification", "number"), p("employer", "id"), p("employer", "identification"),
                 p("federal", "tax", "id"), p("federal", "employer", "id"), p("tax", "id"), p("tin"),
-                p("business", "tax", "id")));
+                p("business", "tax", "id"), p("fed", "employer"), p("federal", "employer"),
+                p("numero", "de", "identificacion", "patronal"), p("número", "de", "identificación", "patronal")));
         // "pl", "d1": how OCR reads a small bold "DL" on a card.
         m.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(p("dl"), p("d.l"), p("dln"), p("pl"), p("d1"),
                 p("driver's", "license"), p("drivers", "license"), p("driver", "license"), p("driver's", "licence"),
-                p("drivers", "licence"), p("driver", "licence"), p("operator's", "license"),
-                p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number")));
+                p("drivers", "licence"), p("driver", "licence"), p("drv", "lic"), p("dr", "lic"), p("operator's", "license"),
+                p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number"),
+                p("dlno"), p("dl-no"), p("license-number"), p("licence-number")));
         m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),
-                p("passport", "no")));
-        m.put(EntityType.CVV, List.of(p("cvv"), p("cvv2"), p("cvc"), p("cvc2"), p("cv2"), p("csc"), p("cvn"),
+                p("passport", "no"), p("pp")));
+        // "cwv": how OCR reads "CVV" in an image (the hard set's IMAGE case).
+        m.put(EntityType.CVV, List.of(p("cvv"), p("cwv"), p("cvv2"), p("cvc"), p("cvc2"), p("cv2"), p("csc"), p("cvn"),
                 p("card", "security", "code"), p("card", "verification", "code"), p("card", "code"),
-                p("security", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad")));
+                p("security", "code"), p("sec", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad")));
         m.put(EntityType.PIN, List.of(p("pin"), p("p.i.n"), p("nip"), p("pin", "code"),
                 p("personal", "identification", "number")));
         return m;
@@ -110,12 +137,13 @@ final class KindLabels {
                 p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("policy"),
                 p("claim"), p("case"), p("invoice"), p("order"), p("contract"), p("customer"), p("customer", "id"),
                 p("tracking"), p("serial"), p("batch"), p("lot"), p("part"), p("receipt"), p("ticket"),
-                p("employee"), p("employee", "id"), p("student"), p("patient"), p("file"), p("application"),
+                p("employee"), p("employee", "id"), p("student"), p("patient"), p("file", "number"), p("file", "no"), p("application"),
                 p("document"), p("form"), p("check"), p("cheque"), p("phone"), p("telephone"), p("tel"), p("fax"),
                 p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("street"),
                 p("apt"), p("suite"), p("unit"), p("page"), p("account", "owner"), p("account", "holder"),
                 p("account", "name"), p("account", "type"), p("account", "information"), p("account", "info"),
-                p("name", "on", "account"), p("business", "license"), p("license", "plate"), p("signed"),
+                p("name", "on", "account"), p("business", "license"), p("business", "license", "number"),
+                p("professional", "license", "number"), p("contractor", "license", "number"), p("business", "licence", "number"), p("license", "plate"), p("signed"),
                 p("date", "signed"), p("signature", "date"), p("effective"), p("effective", "date"), p("statement"),
                 p("statement", "date"), p("payment"), p("payment", "date"), p("due"), p("due", "date"), p("closing"),
                 p("closing", "date"), p("date"), p("dated"), p("amount"), p("total"), p("balance"), p("class"),
@@ -124,15 +152,31 @@ final class KindLabels {
     }
 
     private static List<Phrase> all() {
+        java.util.Map<List<String>, Set<EntityType>> byWords = new java.util.LinkedHashMap<>();
+        OWN.forEach((kind, phrases) -> phrases.forEach(words ->
+                byWords.computeIfAbsent(words, w -> java.util.EnumSet.noneOf(EntityType.class)).add(kind)));
+        OTHER.forEach(words -> byWords.putIfAbsent(words, java.util.EnumSet.noneOf(EntityType.class)));
         List<Phrase> all = new ArrayList<>();
-        OWN.forEach((kind, phrases) -> phrases.forEach(words -> all.add(new Phrase(words, kind))));
-        OTHER.forEach(words -> all.add(new Phrase(words, null)));
+        byWords.forEach((words, kinds) -> all.add(new Phrase(words, Set.copyOf(kinds))));
         all.sort((a, b) -> Integer.compare(b.words().size(), a.words().size()));
         return List.copyOf(all);
     }
 
     private static List<String> p(String... words) {
         return List.of(words);
+    }
+
+    /** True when {@code w} reads as the label word, also as OCR misreads it with digits ("Acc0unt", "Rout1ng"). */
+    static boolean matches(String labelWord, PageWord w) {
+        String k = key(w);
+        if (labelWord.equals(k)) return true;
+        return k.chars().anyMatch(Character::isLetter) && (labelWord.equals(lettersFor(k, 'i'))
+                || labelWord.equals(lettersFor(k, 'l')));
+    }
+
+    /** OCR's digits for letters in a word: 0 for o, 1 for i or l, 5 for s, 8 for b. */
+    static String lettersFor(String k, char one) {
+        return k.replace('0', 'o').replace('1', one).replace('5', 's').replace('8', 'b');
     }
 
     /** A word as labels compare it: lower case, typographic apostrophe straightened, a trailing "#" dropped. */

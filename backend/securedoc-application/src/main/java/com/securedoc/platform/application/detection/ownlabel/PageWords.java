@@ -48,26 +48,52 @@ public final class PageWords {
         return new PageWords(t, words, false);
     }
 
-    /** Read words with boxes; a span holding several words is split by its characters. No spans: as plain text. */
+    /** Words with boxes need at least this share of the page's words, or the page is read as plain text. */
+    private static final double MIN_PLACED_SHARE = 0.9;
+
+    /**
+     * Read words with boxes. A word is the text between spaces; its box is the union of the parts of the spans inside
+     * it (typed pages give one span per character, OCR one per word, a form field one for its whole value: a span is cut
+     * by its characters). No spans, or too few words placed: as plain text.
+     */
     public static PageWords fromPageText(PageText page) {
         if (page == null) return fromText("");
         String t = page.text();
         if (page.spans().isEmpty()) return fromText(t);
+        List<TextSpan> spans = page.spans().stream()
+                .filter(s -> s.startOffset() >= 0 && s.endOffset() <= t.length() && s.endOffset() > s.startOffset())
+                .sorted(Comparator.comparingInt(TextSpan::startOffset)).toList();
         List<PageWord> words = new ArrayList<>();
-        for (TextSpan span : page.spans()) {
-            if (span.startOffset() < 0 || span.endOffset() > t.length() || span.endOffset() <= span.startOffset()) {
-                continue;
+        int total = 0;
+        int from = 0;
+        Matcher m = WORD.matcher(t);
+        while (m.find()) {
+            total++;
+            while (from < spans.size() && spans.get(from).endOffset() <= m.start()) from++;
+            double left = Double.MAX_VALUE;
+            double top = Double.MAX_VALUE;
+            double right = -Double.MAX_VALUE;
+            double bottom = -Double.MAX_VALUE;
+            double confidence = 1.0;
+            for (int i = from; i < spans.size() && spans.get(i).startOffset() < m.end(); i++) {
+                TextSpan s = spans.get(i);
+                int a = Math.max(s.startOffset(), m.start());
+                int b = Math.min(s.endOffset(), m.end());
+                if (b <= a) continue;
+                int length = s.endOffset() - s.startOffset();
+                double x0 = s.left() + s.width() * (a - s.startOffset()) / length;
+                double x1 = s.left() + s.width() * (b - s.startOffset()) / length;
+                left = Math.min(left, x0);
+                right = Math.max(right, x1);
+                top = Math.min(top, s.top());
+                bottom = Math.max(bottom, s.top() + s.height());
+                confidence = Math.min(confidence, s.confidence());
             }
-            int length = span.endOffset() - span.startOffset();
-            Matcher m = WORD.matcher(t).region(span.startOffset(), span.endOffset());
-            while (m.find()) {
-                double from = (double) (m.start() - span.startOffset()) / length;
-                double to = (double) (m.end() - span.startOffset()) / length;
-                words.add(new PageWord(m.group(), m.start(), m.end(), span.left() + from * span.width(), span.top(),
-                        (to - from) * span.width(), span.height(), span.confidence()));
+            if (right > left && bottom > top) {
+                words.add(new PageWord(m.group(), m.start(), m.end(), left, top, right - left, bottom - top, confidence));
             }
         }
-        words.sort(Comparator.comparingInt(PageWord::start));
+        if (total == 0 || words.size() < total * MIN_PLACED_SHARE) return fromText(t);
         return new PageWords(t, words, true);
     }
 
@@ -82,6 +108,25 @@ public final class PageWords {
     /** True when the words carry real boxes (read pages); false for plain text (rows are text lines). */
     public boolean boxesKnown() {
         return boxesKnown;
+    }
+
+    private java.util.Set<String> keys;
+
+    /** The page's words as labels compare them, once. */
+    java.util.Set<String> keys() {
+        if (keys == null) {
+            java.util.Set<String> k = new java.util.HashSet<>();
+            for (PageWord w : words) {
+                String key = KindLabels.key(w);
+                k.add(key);
+                if (key.chars().anyMatch(Character::isLetter)) {
+                    k.add(KindLabels.lettersFor(key, 'i'));
+                    k.add(KindLabels.lettersFor(key, 'l'));
+                }
+            }
+            keys = k;
+        }
+        return keys;
     }
 
     /** The words that share characters with {@code place} (text) or whose centre lies in it (box), in text order. */

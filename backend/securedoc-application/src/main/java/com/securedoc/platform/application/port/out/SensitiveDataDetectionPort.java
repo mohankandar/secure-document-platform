@@ -12,6 +12,12 @@ import java.util.List;
 public interface SensitiveDataDetectionPort {
 
     /**
+     * Task 0162 (E4): the detector name of a labelled SSN last four ("SSN ending in 1234", "XXX-XX-1234"). The caller
+     * keeps such a finding only when the entity treats labelled last fours as sensitive.
+     */
+    String SSN_LAST_FOUR_DETECTOR = "own-label-rule-last-four";
+
+    /**
      * Detects sensitive data in the given text pages.
      *
      * @param pages the extracted text pages to scan
@@ -22,7 +28,7 @@ public interface SensitiveDataDetectionPort {
     /**
      * Input representing a single page of extracted text.
      */
-    record PageInput(int pageNumber, String text) {
+    record PageInput(int pageNumber, String text, List<TextExtractionPort.TextSpan> spans) {
         public PageInput {
             if (pageNumber < 1) {
                 throw new IllegalArgumentException("Page number must be >= 1");
@@ -30,6 +36,12 @@ public interface SensitiveDataDetectionPort {
             if (text == null) {
                 text = "";
             }
+            spans = spans == null ? List.of() : List.copyOf(spans);
+        }
+
+        /** Text only: labels are found by text lines (task 0162). */
+        public PageInput(int pageNumber, String text) {
+            this(pageNumber, text, List.of());
         }
 
         /** Page number and length only: page text holds the values being redacted (task 0015). */

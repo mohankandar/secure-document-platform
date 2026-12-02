@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPort, SensitiveDataValidationPort {
 
     private static final String DETECTOR_NAME = "local-rule-based";
-    private static final String DETECTOR_VERSION = "1.9.0"; // 1.9.0: task 0103 (by what a value is)
+    private static final String DETECTOR_VERSION = "2.0.0"; // 2.0.0: task 0162 (own label and shape); 1.9.0: task 0103
 
     // SSN pattern: 3 digits, separator, 2 digits, separator, 4 digits
     private static final Pattern SSN_PATTERN = Pattern.compile("\\b(\\d{3})[- ](\\d{2})[- ](\\d{4})\\b");
@@ -117,7 +117,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             "(?<![A-Za-z0-9])[0-9lIO|o](?:[ -]?[0-9lIO|o]){12,18}(?![A-Za-z0-9])");
 
     private final OptInPatternDetector optInPatterns = new OptInPatternDetector();
-    private final LockedItemDetector lockedItems = new LockedItemDetector();
+    private final OwnLabelRuleReader ownLabelRule = new OwnLabelRuleReader(java.time.Clock.systemDefaultZone());
 
     @Override
     public DetectionOutput detect(List<PageInput> pages) {
@@ -330,23 +330,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
 
     private void detectInPage(PageInput page, List<DetectedEntity> results) {
         String text = page.text();
-
-        detectSsns(text, page.pageNumber(), results);
-        // Task 0103: by what a value is; labels only raise confidence.
-        detectSsnsByShape(text, page.pageNumber(), results);
         detectPattern(text, EMAIL_PATTERN, "EMAIL_ADDRESS", 0.90, page.pageNumber(), results);
         detectPattern(text, PHONE_PATTERN, "PHONE_NUMBER", 0.85, page.pageNumber(), results);
-        detectDatesOfBirth(text, page.pageNumber(), results);
-        detectDatesByShape(text, page.pageNumber(), results);
-        detectCreditCards(text, page.pageNumber(), results);
-        detectCardsByShape(text, page.pageNumber(), results);
-        detectCreditScores(text, page.pageNumber(), results);
-        detectScoresByLabel(text, page.pageNumber(), results);
-        // Task 0043: the opt-in pattern kinds, after the V1 detectors and independent of them. Their findings carry
-        // their own detector name, and the detection service drops them unless the entity switched the kind on.
-        optInPatterns.detect(text, page.pageNumber(), results);
-        // Task 0062: card security codes and PINs, dropped the same way for an entity without the locked items.
-        lockedItems.detect(text, page.pageNumber(), results);
+        // Kept as is (task 0162 item 6): routing and account on a check's MICR line, by the line's own fields. First, so
+        // the own-label rule leaves those values to it.
+        optInPatterns.detectCheckLinesOnly(text, page.pageNumber(), results);
+        // Task 0162 (owner D1-D4): every kind found by its shape and decided by the one own-label rule. The scores,
+        // character windows and unlabelled guesses of tasks 0069-0147 are gone (old detectors no longer called).
+        ownLabelRule.detect(page, results);
     }
 
     private void detectDatesOfBirth(String text, int pageNumber, List<DetectedEntity> results) {

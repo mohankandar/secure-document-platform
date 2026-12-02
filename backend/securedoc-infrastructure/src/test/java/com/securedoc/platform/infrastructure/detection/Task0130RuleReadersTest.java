@@ -39,10 +39,11 @@ class Task0130RuleReadersTest {
 
     @Test
     void aValidCardNumberUnderABusinessLabelIsKeptForAPerson() {
-        // A statement may call the card number "Account number"; dropping it would leak it.
+        // A statement may call the card number "Account number"; dropping it would leak it. Task 0162 (DET-14): a card
+        // with its check digit and an issuer prefix labelled "Account number" is a card and covered (was 0.75).
         List<DetectedEntity> found = of("Account number 4111 1111 1111 1111\n", "CREDIT_CARD_NUMBER");
         assertEquals(1, found.size());
-        assertEquals(0.75, found.get(0).confidence(), 1e-9);
+        assertEquals(0.95, found.get(0).confidence(), 1e-9);
     }
 
     @Test
@@ -65,7 +66,8 @@ class Task0130RuleReadersTest {
     @Test
     void anSsnWithItsLabelOrWithoutAnyLabelIsStillCovered() {
         assertEquals(0.95, of("SSN: 287-65-4321\n", "SSN").get(0).confidence(), 1e-9);
-        assertEquals(0.90, of("Notes 287-65-4321\n", "SSN").get(0).confidence(), 1e-9);
+        // Task 0162 (D3): no label, strong shape: a person (STRONG_SHAPE_NO_LABEL); was covered at 0.90.
+        assertEquals(0.70, of("Notes 287-65-4321\n", "SSN").get(0).confidence(), 1e-9);
     }
 
     // ------------------------------------------------------------------ items 3 and 4: the validator
