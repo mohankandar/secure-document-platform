@@ -1319,7 +1319,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             PageText page = pagesByNumber.get(entity.pageNumber());
             if (page != null) {
                 var box = FindingLocationMapper.resolveBoundingBox(
-                        page, entity.startOffset(), entity.endOffset());
+                        page, entity.startOffset(), entity.endOffset(), entity.detectorName());
                 if (box.isPresent()) {
                     location = FindingLocation.withBounds(
                             entity.pageNumber(), entity.startOffset(), entity.endOffset(), box.get());

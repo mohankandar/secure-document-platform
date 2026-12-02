@@ -18,6 +18,15 @@ public interface SensitiveDataDetectionPort {
     String SSN_LAST_FOUR_DETECTOR = "own-label-rule-last-four";
 
     /**
+     * Task 0169: the detector name of a value read from a passport's MRZ line 2. The line is printed in a fixed-width
+     * font, so the box is the value's share of the line ({@code FindingLocationMapper.resolveMrzBox}), not the OCR word.
+     */
+    String MRZ_DETECTOR = "own-label-rule-mrz";
+
+    /** Task 0169: the characters of a passport's MRZ line (TD3). */
+    int MRZ_LINE_CHARACTERS = 44;
+
+    /**
      * Detects sensitive data in the given text pages.
      *
      * @param pages the extracted text pages to scan
