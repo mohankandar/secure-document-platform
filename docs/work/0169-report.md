@@ -164,4 +164,20 @@ Note on running a single test: the editor's Java tooling also writes class files
 
 Map: `01-detection/03-orchestration.md` (agreement merge). No other product's name or behaviour in code.
 
+**Merge.** Slot taken after A's 0168 parts 3/3a and E6 (`next` `c73999b7`).
+- origin/next `c73999b7` merged into the branch (`f4f347e9`). The Java code merged without a conflict. `03-orchestration.md` conflicted on the same bullet: A's text and citations kept, the follow-up added with citations into the merged code.
+- Pre-merge on `f4f347e9`, `mvn -Pdev-build clean verify` with the PostgreSQL tests against a throwaway `lv-c-0169f-pg` (removed): BUILD SUCCESS, 0 failed.
+
+  | Module | Tests | Skipped |
+  |---|---|---|
+  | domain | 176 | 0 |
+  | application | 601 | 0 |
+  | scan bridge | 149 | 0 |
+  | infrastructure | 332 | 2 |
+  | API | 1208 | 8 |
+
+- Frontend: no file under `frontend/` changed since its last full pass (0169's pre-merge, `ce3b68b7`).
+- check-refs: 0 broken.
+- Merged into `next` with `--no-ff` and pushed.
+
 No other product's name or behaviour in code.
