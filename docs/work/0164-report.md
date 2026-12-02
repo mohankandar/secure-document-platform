@@ -111,7 +111,11 @@ Owner-run, models from `lexavault-ai.properties`; jars from whole-reactor `packa
 - real-v3 and real-v4 were not run again: option (a) changes only the vision image of a skewed page, and on the `7ca78982` run neither set had a leak.
 
 ## Merge
-`origin/next` `a3d0e8da` (0162, 0163, 0165) merged into the branch (`64c98c12`, first prepared in a separate worktree so the benchmark's jar and branch stay as built). Conflicts: `VisionFindings` and `ScannedPages0131Test` take next's version (0163 made the same M20 change; 0165's `decideModelBox` replaces `holdsNoValue`); `SensitiveDataDetectionService` takes next's call; the maps keep both sides' text, REGISTER sections in id order (LV-252 to 264), and line citations into `TesseractOcrAdapter`, `SecondCheck`, `SDDS` and `VisionFindings` re-pointed to the merged files. On the merge: domain 176, application 579, infrastructure 312 (107 PostgreSQL skipped), 0 failed; check-refs 0 broken.
+Prepared in a separate worktree (lv-c-base, branch `merge-0164`), so the benchmark's jars and branch stayed as built.
+- `origin/next` `a3d0e8da` (0162, 0163, 0165): `VisionFindings` and `ScannedPages0131Test` take next's version (0163 made the same M20 change; 0165's `decideModelBox` replaces `holdsNoValue`); `SensitiveDataDetectionService` takes next's call; the maps keep both sides' text, REGISTER sections in id order, citations re-pointed.
+- `origin/next` `e96c5569` (0166, 0167, 0170): `owner-run.mjs` and its README take next's version (0166 already holds `--set v6b`, with the corrected v6b file in `sets\`).
+- `origin/next` `01f42f9d` (A's 0168): `TesseractOcrAdapter` merged without a conflict and **keeps both**: 0168's row rebuild (`buildVisualLines` by Tesseract's own lines, `rowGap`, `Piece`) and 0164's deskew, `onPage`, orientation and page mean. In `04-ocr-vision.md` the row-rebuild entry is 0168's text, the page-mean and deskew entries 0164's; every `TesseractOcrAdapter` citation re-pointed to the merged file (and two older bare ones, `:55-62` and `:147-152`, corrected). `CLEANUP.md`: 0168's text.
+- On the merge: see "Commands run and results" (pre-merge test). check-refs 0 broken.
 
 ## Tests
 New:

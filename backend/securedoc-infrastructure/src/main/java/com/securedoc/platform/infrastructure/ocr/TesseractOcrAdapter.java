@@ -329,56 +329,78 @@ public class TesseractOcrAdapter implements OcrPort {
      * Reconstructs OCR reading order from visual geometry rather than Tesseract block order.
      * This is deliberately page-layout neutral: it does not know anything about SSNs, DOBs,
      * cards or scores. It only preserves label/value adjacency for ordinary forms and tables.
+     *
+     * <p>Task 0168: built from Tesseract's own lines, never word by word. Tesseract follows a sloping scan line; a row
+     * band that grew with every word (the earlier rebuild) soon spanned two text rows on a slope and then took in the
+     * next row's words too, so a whole paragraph became one line with its rows interleaved, and no rule saw
+     * "born &lt;date&gt;" or "ending in &lt;four&gt;" (v6's sloping credit authorisations). Now each Tesseract line stays
+     * whole, and lines of different blocks join one visual row only as {@link #rowGap} allows.</p>
      */
     private List<VisualLine> buildVisualLines(List<WordRow> words) {
         if (words.isEmpty()) {
             return List.of();
         }
 
-        List<WordRow> ordered = new ArrayList<>(words);
-        ordered.sort(Comparator
-                .comparingDouble(WordRow::verticalCenter)
-                .thenComparingInt(WordRow::left));
+        java.util.Map<String, Piece> byTesseractLine = new java.util.LinkedHashMap<>();
+        for (WordRow word : words) {
+            byTesseractLine.computeIfAbsent(word.block() + ":" + word.paragraph() + ":" + word.line(),
+                    key -> new Piece()).add(word);
+        }
+        List<Piece> pieces = new ArrayList<>(byTesseractLine.values());
+        for (Piece piece : pieces) piece.sortLeftToRight();
+        pieces.sort(Comparator.comparingDouble(Piece::leftCenter).thenComparingInt(Piece::left));
 
         List<VisualLine> lines = new ArrayList<>();
-        for (WordRow word : ordered) {
+        for (Piece piece : pieces) {
             VisualLine best = null;
-            double bestCenterGap = Double.MAX_VALUE;
-
-            // Since words are sorted by vertical center, only recent lines can reasonably match.
-            for (int i = lines.size() - 1; i >= 0; i--) {
-                VisualLine line = lines.get(i);
-                double centerGap = Math.abs(word.verticalCenter() - line.verticalCenter());
-                if (centerGap > Math.max(12.0, word.height() * 2.0)
-                        && word.top() > line.bottom()) {
-                    break;
-                }
-                if (sameVisualRow(line, word) && centerGap < bestCenterGap) {
+            double bestGap = Double.MAX_VALUE;
+            for (VisualLine line : lines) {
+                double gap = rowGap(line, piece);
+                if (gap < bestGap) {
                     best = line;
-                    bestCenterGap = centerGap;
+                    bestGap = gap;
                 }
             }
-
             if (best == null) {
-                lines.add(new VisualLine(word));
+                lines.add(new VisualLine(piece));
             } else {
-                best.add(word);
+                best.add(piece);
             }
         }
 
-        lines.sort(Comparator
-                .comparingInt(VisualLine::top)
-                .thenComparingDouble(VisualLine::verticalCenter));
-        for (VisualLine line : lines) {
-            line.sortLeftToRight();
-        }
+        lines.sort(Comparator.comparingDouble(VisualLine::leftCenter).thenComparingInt(VisualLine::top));
         return lines;
     }
 
-    /** Task 0162 (owner D4): the one "same row" definition, shared with label binding. */
-    private boolean sameVisualRow(VisualLine line, WordRow word) {
-        return com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(line.top(), line.height(),
-                word.top(), word.height());
+    /**
+     * Task 0168: how far {@code piece} (one Tesseract line) lies from where {@code line} runs on, as a share of the
+     * taller word; {@link Double#MAX_VALUE} when they are not one visual row: they overlap across the page (two rows of
+     * one column), or their nearer ends, each carried on along its own line's slope, are further apart than the one
+     * "same row" tolerance (task 0162, owner D4: {@code PageRows.CENTRE_TOLERANCE} of the taller height).
+     */
+    static double rowGap(VisualLine line, Piece piece) {
+        Piece near = null;
+        int nearGap = Integer.MAX_VALUE;
+        for (Piece other : line.pieces()) {
+            int gap = Math.max(other.left(), piece.left()) - Math.min(other.right(), piece.right());
+            if (gap < 0) return Double.MAX_VALUE;
+            if (gap < nearGap) {
+                near = other;
+                nearGap = gap;
+            }
+        }
+        if (near == null) return Double.MAX_VALUE;
+        boolean pieceIsRight = piece.left() >= near.right();
+        WordRow end = pieceIsRight ? near.last() : near.first();
+        WordRow start = pieceIsRight ? piece.first() : piece.last();
+        double x = pieceIsRight ? start.left() : start.right();
+        double xEnd = pieceIsRight ? end.right() : end.left();
+        double byLine = end.verticalCenter() + near.slope() * (x - xEnd);
+        double byPiece = start.verticalCenter() + piece.slope() * (xEnd - x);
+        double taller = Math.max(end.height(), start.height());
+        double gap = Math.min(Math.abs(start.verticalCenter() - byLine), Math.abs(end.verticalCenter() - byPiece));
+        return gap <= com.securedoc.platform.application.detection.ownlabel.PageRows.CENTRE_TOLERANCE * taller
+                ? gap / taller : Double.MAX_VALUE;
     }
 
     private static int parseInt(String value) {
@@ -418,6 +440,14 @@ public class TesseractOcrAdapter implements OcrPort {
             return top + (height / 2.0);
         }
 
+        int right() {
+            return left + width;
+        }
+
+        double horizontalCenter() {
+            return left + (width / 2.0);
+        }
+
         /** Position only: the OCR word may be a found value (task 0015). */
         @Override
         public String toString() {
@@ -425,45 +455,78 @@ public class TesseractOcrAdapter implements OcrPort {
         }
     }
 
-    private static final class VisualLine {
+    /** Task 0168: one Tesseract line, its words left to right. */
+    static final class Piece {
         private final List<WordRow> words = new ArrayList<>();
-        private int top;
-        private int bottom;
-
-        private VisualLine(WordRow first) {
-            words.add(first);
-            top = first.top();
-            bottom = first.bottom();
-        }
 
         void add(WordRow word) {
             words.add(word);
-            top = Math.min(top, word.top());
-            bottom = Math.max(bottom, word.bottom());
-        }
-
-        List<WordRow> words() {
-            return words;
-        }
-
-        int top() {
-            return top;
-        }
-
-        int bottom() {
-            return bottom;
-        }
-
-        int height() {
-            return Math.max(1, bottom - top);
-        }
-
-        double verticalCenter() {
-            return top + (height() / 2.0);
         }
 
         void sortLeftToRight() {
             words.sort(Comparator.comparingInt(WordRow::left));
+        }
+
+        WordRow first() {
+            return words.get(0);
+        }
+
+        WordRow last() {
+            return words.get(words.size() - 1);
+        }
+
+        int left() {
+            return first().left();
+        }
+
+        int right() {
+            int right = 0;
+            for (WordRow w : words) right = Math.max(right, w.right());
+            return right;
+        }
+
+        double leftCenter() {
+            return first().verticalCenter();
+        }
+
+        /** Rise per pixel along the line, from its first and last word; 0 for one word. */
+        double slope() {
+            double run = last().horizontalCenter() - first().horizontalCenter();
+            return words.size() < 2 || run <= 0 ? 0.0 : (last().verticalCenter() - first().verticalCenter()) / run;
+        }
+    }
+
+    /** One visual row: Tesseract lines side by side, read left to right. */
+    private static final class VisualLine {
+        private final List<Piece> pieces = new ArrayList<>();
+
+        private VisualLine(Piece first) {
+            pieces.add(first);
+        }
+
+        void add(Piece piece) {
+            pieces.add(piece);
+            pieces.sort(Comparator.comparingInt(Piece::left));
+        }
+
+        List<Piece> pieces() {
+            return pieces;
+        }
+
+        List<WordRow> words() {
+            List<WordRow> words = new ArrayList<>();
+            for (Piece piece : pieces) words.addAll(piece.words);
+            return words;
+        }
+
+        int top() {
+            int top = Integer.MAX_VALUE;
+            for (Piece piece : pieces) for (WordRow w : piece.words) top = Math.min(top, w.top());
+            return top;
+        }
+
+        double leftCenter() {
+            return pieces.get(0).leftCenter();
         }
     }
 }

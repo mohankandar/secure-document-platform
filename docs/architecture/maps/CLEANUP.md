@@ -431,9 +431,9 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 ### CL-028
 
-- Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`)
+- Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`). **Task 0168: block, paragraph and line are now read (the row rebuild groups by Tesseract's own lines); only `word` is left.**
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:410-425`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:432-456`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029

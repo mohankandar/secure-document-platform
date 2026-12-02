@@ -2777,3 +2777,23 @@ Every suspect id from the maps and every review id is either in an entry above o
 | DOC-003, IR-19 | The two answers to owner question 4 contradicted each other. | Settled by the owner's 20:52 answer (Northwind and demo-okta removed from the repo); see LV-209. |
 | IR-20 | Duplicate rule vs undelivered rule did not say whether a case waiting for IT is "in progress". | Settled by owner Q16 (20:52): the resend is accepted; in LV-082. |
 | IR-27 | Q7, Q9 and Q10 had no answer line. | Q3 19:17 answers them; LV-081 asks for the answer to be written under each. |
+
+### LV-265
+
+**The OCR row rebuild merged a sloping paragraph into one line**
+
+- Severity: high. Status: FIXED (0168). Area: 01 detection (OCR).
+- Sources: owner v6b test; 0167 benchmark (B, QUEUE-B 01:40): SSN last four and written-out date of birth left readable as proposed on 3 of v6's 4 sloping credit authorisations.
+- Cause: words were grouped one by one into a row band that grew with each word. On a slope the band soon spanned two text rows and took in the next row's words, so the consent paragraph became one line with its rows interleaved; "born <date>" and "ending in <four>" were never side by side for the rules. Same at 220 and 300 dpi.
+- Evidence (the fix): rows built from Tesseract's own lines, joined across blocks along their slope (`buildVisualLines`, `rowGap`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java`).
+- Test: `TesseractOcrAdapterSpatialReadingOrderTest.aSlopingParagraphKeepsEachRowWholeSoItsLabelsStayWithTheirValues`, `.aLabelAndItsValueInTwoBlocksStayOneRowOnASlope`, `.twoRowsOfOneColumnNeverJoin` (all three fail on the old rebuild).
+
+### LV-266
+
+**Common label spellings were missing from the label table**
+
+- Severity: medium. Status: FIXED (0168). Area: 01 detection (rules).
+- Sources: 0167 benchmark (2 licence numbers under "Driver Lic. No."); task 0168 part 2.
+- Cause: under D3 a weak shape with no label it knows is dropped, so a spelling the table lacks is a leak (v6's "Account to Draft" was one).
+- Evidence (the fix): `KindLabels` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java`).
+- Test: `Task0168LabelSpellingsTest`.

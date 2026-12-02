@@ -72,6 +72,9 @@ final class KindLabels {
         ssn.add(p("itin", "or", "ssn"));
         ssn.add(p("social", "security", "number", "or", "itin"));
         ssn.add(p("itin/ssn"));
+        // Task 0168 (D4, a wider list): "S.S.#", "Social Sec. No.", "SSN/TIN", the military "SSAN".
+        ssn.addAll(List.of(p("s.s"), p("social", "sec"), p("social", "security", "account", "number"),
+                p("social", "security", "account"), p("ssn/tin"), p("tin/ssn"), p("ssan")));
         ssn.addAll(itin); // task 0138: an ITIN is treated as an SSN; its label is an SSN label.
         m.put(EntityType.SSN, List.copyOf(ssn));
         List<List<String>> itinOwn = new ArrayList<>(itin);
@@ -85,42 +88,60 @@ final class KindLabels {
         m.put(EntityType.DATE_OF_BIRTH, List.of(p("dob"), p("d.o.b"), p("pop"), p("d0b"), p("do8"),
                 p("date", "of", "birth"), p("dateof", "birth"), p("date", "ofbirth"), p("birth", "date"),
                 p("birthdate"), p("born"), p("birthday"), p("b-date"), p("b'date"), p("bdate"), p("fecha", "de", "nacimiento"), p("f.nac"),
-                p("nacido"), p("nacida")));
+                p("nacido"), p("nacida"),
+                // Task 0168: "D/O/B", "D-O-B", "Birth Dt", "Dt. of Birth".
+                p("d/o/b"), p("d-o-b"), p("birth", "dt"), p("dt", "of", "birth")));
         m.put(EntityType.CREDIT_CARD_NUMBER, List.of(p("card", "number"), p("card", "no"), p("card"),
                 p("credit", "card"), p("debit", "card"), p("credit", "card", "number"), p("debit", "card", "number"),
                 p("payment", "card"), p("cc"), p("pan"), p("visa"), p("mastercard"), p("master", "card"), p("amex"),
                 p("american", "express"), p("discover"), p("tarjeta"), p("numero", "de", "tarjeta"),
-                p("número", "de", "tarjeta")));
+                p("número", "de", "tarjeta"),
+                // Task 0168: "Visa/MC", "MC".
+                p("visa/mc"), p("visa/mastercard"), p("mc")));
         m.put(EntityType.CREDIT_SCORE, List.of(p("credit", "score"), p("fico"), p("fico", "score"),
                 p("vantagescore"), p("vantage", "score"), p("beacon"), p("beacon", "score"), p("empirica"),
                 p("credit", "rating"), p("your", "credit", "score"), p("puntaje", "de", "credito"),
                 p("puntaje", "de", "crédito"), p("puntuacion", "de", "credito"), p("puntuación", "de", "crédito")));
         m.put(EntityType.BANK_ROUTING_NUMBER, List.of(p("routing"), p("routing", "number"), p("aba"),
                 p("aba", "routing"), p("rtn"), p("r/t"), p("transit", "number"), p("routing/transit"),
-                p("routing", "transit"), p("bank", "routing"), p("bnk", "rte"), p("ruta"), p("numero", "de", "ruta")));
+                p("routing", "transit"), p("bank", "routing"), p("bnk", "rte"), p("ruta"), p("numero", "de", "ruta"),
+                // Task 0168: "ABA/Routing", "Transit/Routing", "Routing & Transit", "Transit No.".
+                p("aba/routing"), p("routing/aba"), p("transit/routing"), p("transit")));
         m.put(EntityType.BANK_ACCOUNT_NUMBER, List.of(p("account"), p("account", "number"), p("acct"), p("acc"),
                 p("a/c"), p("checking"), p("savings"), p("checking", "account"), p("savings", "account"),
                 p("bank", "account"), p("deposit", "account"), p("cuenta"), p("numero", "de", "cuenta"),
-                p("número", "de", "cuenta")));
+                p("número", "de", "cuenta"),
+                // Task 0168: "DDA" (demand deposit account), v6's "Account to Draft".
+                p("dda"), p("demand", "deposit", "account"), p("account", "to", "draft")));
         m.put(EntityType.EIN, List.of(p("ein"), p("fein"), p("e.i.n"),
                 p("employer", "identification", "number"), p("employer", "id"), p("employer", "identification"),
                 p("federal", "tax", "id"), p("federal", "employer", "id"), p("tax", "id"), p("tin"),
                 p("business", "tax", "id"), p("fed", "employer"), p("federal", "employer"),
-                p("numero", "de", "identificacion", "patronal"), p("número", "de", "identificación", "patronal")));
+                p("numero", "de", "identificacion", "patronal"), p("número", "de", "identificación", "patronal"),
+                // Task 0168: "F.E.I.N.", "Fed ID".
+                p("f.e.i.n"), p("fed", "id"), p("fed", "tax", "id")));
         // "pl", "d1": how OCR reads a small bold "DL" on a card.
         m.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(p("dl"), p("d.l"), p("dln"), p("pl"), p("d1"),
                 p("driver's", "license"), p("drivers", "license"), p("driver", "license"), p("driver's", "licence"),
                 p("drivers", "licence"), p("driver", "licence"), p("drv", "lic"), p("dr", "lic"),
                 p("driver", "lic"), p("driver's", "lic"), p("drivers", "lic"), // "Driver Lic. No." (0167 benchmark, v6 bank application)
                 p("operator's", "license"),
+                // Task 0168: "Operators License", "Operator License", "CDL" (commercial). "License #" or "Lic. No." alone
+                // stays no licence label (task 0047; v6's real-estate "License #" must not be covered).
+                p("operators", "license"), p("operator", "license"), p("operator's", "licence"),
+                p("operators", "licence"), p("operator", "licence"), p("cdl"),
                 p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number"),
                 p("dlno"), p("dl-no"), p("license-number"), p("licence-number")));
         m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),
-                p("passport", "no"), p("pp")));
+                p("passport", "no"), p("pp"),
+                // Task 0168: "PPT No.", "Passport Card No." (whole, so "Card No." is not read as a card label).
+                p("ppt"), p("passport", "card"), p("passport", "card", "no"), p("passport", "card", "number")));
         // "cwv": how OCR reads "CVV" in an image (the hard set's IMAGE case).
         m.put(EntityType.CVV, List.of(p("cvv"), p("cwv"), p("cvv2"), p("cvc"), p("cvc2"), p("cv2"), p("csc"), p("cvn"),
                 p("card", "security", "code"), p("card", "verification", "code"), p("card", "code"),
-                p("security", "code"), p("sec", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad")));
+                p("security", "code"), p("sec", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad"),
+                // Task 0168: "CVV/CVC". "CID" alone stays out: alone it is often a customer id (task 0062 asks card words).
+                p("cvv/cvc"), p("cvc/cvv")));
         m.put(EntityType.PIN, List.of(p("pin"), p("p.i.n"), p("nip"), p("pin", "code"),
                 p("personal", "identification", "number")));
         return m;
