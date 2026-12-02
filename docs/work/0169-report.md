@@ -97,6 +97,34 @@ Task item 2:
 - `check-refs.py`: 0 broken.
 
 ## Merge
-To follow under the slot.
+Slot taken at 12:52 (MERGE-SLOT). `origin/next` was still `8b34090a`, this branch's base, so the pre-merge tree is the branch tip `a16faa10` with no merge needed in between.
+
+Pre-merge test on `a16faa10`:
+- **Backend**, `mvn -Pdev-build clean verify` in `backend/` (whole reactor), with the PostgreSQL tests against a throwaway container `lv-c-0169m-pg` (removed after): **BUILD SUCCESS**, 0 failed.
+
+  | Module | Tests | Skipped |
+  |---|---|---|
+  | domain | 176 | 0 |
+  | application | 590 | 0 |
+  | scan bridge | 149 | 0 |
+  | infrastructure | 332 | 2 |
+  | API | 1196 | 8 |
+
+- **Frontend**, `npm run test:standalone` in `frontend/securedoc-ui` with `LV_E2E_PORT_BASE=15375`: 0 failed.
+
+  | Suite | Passed |
+  |---|---|
+  | auth | 10 |
+  | vocabulary | 294 |
+  | ui-framework | 8 |
+  | oidc-signin | 237 |
+  | tablet | 110 |
+  | a11y | 456 |
+
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+Merged into `next` with `--no-ff` and pushed.
+
+**Follow-up (design chat 12:58), on its own branch:** an AI SSN proposal on a place the rules read as a labelled last four is judged as a last four, so it no longer overrides the rules' cover (the v7x paystub). To be merged before B's full 7c benchmark.
 
 No other product's name or behaviour in code.
