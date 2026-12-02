@@ -43,6 +43,22 @@ class AutoConfirm0163Test {
         }
     }
 
+    /**
+     * Item 2 (D1), DET-05/DET-06: the rule decides, not the score. A value with its own label and a valid shape is covered
+     * at any score; one a rule sent to a person waits at any score. The entity's threshold is stored, unused.
+     */
+    @Test
+    void theRulesDecisionDecidesNotTheScore() {
+        FindingPlacement covered = FindingPlacement.automatic(Reader.OCR, Method.PATTERN, How.READER_WORDS)
+                .decided(null, "Date of birth");
+        assertTrue(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.31, covered), POLICY),
+                "covered at a score far under 0.80");
+        FindingPlacement person = FindingPlacement.automatic(Reader.PDF_TEXT, Method.AI_MODEL, How.READER_WORDS)
+                .decided("NO_OWN_LABEL", null);
+        assertFalse(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.99, person), POLICY),
+                "a person decides at a score of 0.99");
+    }
+
     @Test
     void aPlacedFindingOverTheLineIsStillCoveredAndTheOtherRulesStand() {
         FindingPlacement placed = FindingPlacement.automatic(Reader.PDF_TEXT, Method.PATTERN, How.READER_WORDS);
@@ -55,6 +71,22 @@ class AutoConfirm0163Test {
                 ReviewMode.REVIEW_ALL, true, Instant.now());
         assertFalse(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.95, placed), all),
                 "review all");
+    }
+
+    /** Item 2: the reason and the label words travel through the page-batch files; old four-part text still reads. */
+    @Test
+    void theDecisionSurvivesThePageBatchFiles() {
+        FindingPlacement p = FindingPlacement.automatic(Reader.OCR, Method.PATTERN, How.READER_WORDS)
+                .decided("SHAPE_NOT_VALID", "Date  of birth|x");
+        FindingPlacement back = FindingPlacement.decode(p.encode());
+        org.junit.jupiter.api.Assertions.assertEquals("SHAPE_NOT_VALID", back.reason());
+        org.junit.jupiter.api.Assertions.assertEquals("Date of birth/x", back.labelWords(), "one space, no separator");
+        FindingPlacement old = FindingPlacement.decode("OCR|PATTERN|READER_WORDS|");
+        org.junit.jupiter.api.Assertions.assertNull(old.labelWords());
+        org.junit.jupiter.api.Assertions.assertNull(old.reason());
+        org.junit.jupiter.api.Assertions.assertEquals("MODEL_BOX_IMPLAUSIBLE", FindingPlacement.forPerson(Reader.VISION,
+                Method.AI_MODEL, How.MODEL_BOX, "MODEL_BOX_IMPLAUSIBLE").decided(null, "SSN").reason(),
+                "a placement step's reason stays when the rule would cover");
     }
 
     private static Finding finding(EntityType type, double confidence, FindingPlacement placement) {

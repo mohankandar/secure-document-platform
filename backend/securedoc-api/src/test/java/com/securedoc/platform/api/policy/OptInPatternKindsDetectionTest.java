@@ -181,7 +181,9 @@ class OptInPatternKindsDetectionTest {
         for (Finding f : savedFindings) {
             assertTrue(f.location().hasBoundingBox(), "every pattern finding is located");
             boolean confirmed = f.status() == FindingStatus.CONFIRMED;
-            assertEquals(f.confidence().value() >= 0.80, confirmed, "auto-confirmed exactly when at or above 0.80");
+            // Task 0163 (D1): auto-confirmed exactly when the rule found no reason for a person.
+            assertEquals(f.placement() == null || f.placement().reason() == null, confirmed,
+                    "auto-confirmed exactly when no reason for a person");
         }
         assertTrue(savedFindings.stream().anyMatch(f -> f.entityType() == EntityType.BANK_ROUTING_NUMBER
                 && f.status() == FindingStatus.DETECTED), "the corrected OCR misread goes to a person");

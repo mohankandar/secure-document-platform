@@ -1,6 +1,12 @@
 package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
+import com.securedoc.platform.application.detection.ownlabel.Outcome;
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
+import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
+import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
+import com.securedoc.platform.application.detection.ownlabel.ValueShape;
 import com.securedoc.platform.application.detection.service.PageBatchFindings.Candidate;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.AiModel;
@@ -77,14 +83,13 @@ public final class VisionFindings {
     }
 
     /**
-     * As {@link #of(VisionPageResult, TenantRedactionPolicy)}, with what the page's text shows inside each box (task 0131,
-     * owner decisions 2 and 4): an item whose box holds a masked value (D3) or, read clearly, no value of its kind (D10's
-     * bank numbers on a licence) is dropped; a value of its kind in its own labelled field on the row has the label
-     * evidence ({@link OcrLabelBinding#LABEL_BOUND_CONFIDENCE}); anything else keeps {@link #VISION_CONFIDENCE}. Without
-     * the page's text, or with no words in the box (handwriting, a poor scan), the item stays as the model gave it.
+     * As {@link #of(VisionPageResult, TenantRedactionPolicy)}, with what the page's text shows inside each box. Task 0163
+     * (owner decisions D1, D2, E1): the model only proposes; each box is decided by the own-label rule on the page's words
+     * ({@link #decide}). The score is a number for the logs only.
      *
-     * @param page        the page's text with word places; null: none
-     * @param handwriting the page has handwriting: a box OCR reads as words is never dropped
+     * @param page        the page's text with word places; null: none (every item then goes to a person)
+     * @param handwriting the page was routed for handwriting; task 0163: no longer part of the decision (it switched
+     *                    the date drop off on almost every scanned page, 0161 M20)
      */
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
                               LocalDate today) {
@@ -93,16 +98,17 @@ public final class VisionFindings {
             EntityType type = type(item.kind(), policy.enabledEntityTypes());
             if (type == null) continue;
             BoundingBox box = widened(item.box());
-            Double confidence = evidence(type, box, page, handwriting, today);
-            if (confidence == null) continue;
+            Decision decision = decide(type, box, page, item.checkLine(), today);
+            if (decision == null) continue;
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
             if (stoodIn(item.kind(), type)) {
                 placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
                         FindingPlacement.KIND_UNSURE);
             }
+            placement = placement.decided(decision.reason(), decision.labelWords());
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
-                    confidence, item.checkLine() ? new DetectorSource("check-line", "1")
+                    decision.reason() == null ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE, item.checkLine() ? new DetectorSource("check-line", "1")
                     : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
                     FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
                     placement));
@@ -156,7 +162,57 @@ public final class VisionFindings {
     /** Read words below this mean confidence are not clear enough to say a box holds no value. */
     static final double CLEAR_WORDS = 0.6;
 
-    /** The item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). */
+    /** Task 0163: the own-label rule's decision on one vision box. {@code reason} null: covered. */
+    record Decision(String reason, String labelWords) {
+    }
+
+    /** Kinds that are pictures, not words: the rule has nothing to read. */
+    private static final Set<EntityType> PICTURES = java.util.EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO);
+
+    /**
+     * Task 0163 (D1, D2, E1): what the own-label rule says of a vision box, from the page's words at its place. Null:
+     * dropped (neither own label nor valid shape, read clearly; a masked value; task 0147's future or issue/expiry date).
+     * <ul>
+     *   <li>own label and valid shape: covered;</li>
+     *   <li>its own label beside it, but the words in the box are no value of its kind: {@code BOX_WORDS_NOT_KIND}, the
+     *   box is in the wrong place and a person draws it (E1, the v6b date of birth boxed on a first name);</li>
+     *   <li>no words known or none in the box, words read unclearly, a picture kind: a person decides;</li>
+     *   <li>a check-line item (the MICR line) is never dropped: covered or a person.</li>
+     * </ul>
+     */
+    static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+        if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+        if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        if (type == EntityType.DATE_OF_BIRTH) {
+            // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth.
+            LocalDate date = ValueShapes.date(inside.text());
+            if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
+        }
+        Outcome outcome = OwnLabelRule.evaluate(type, PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
+        if (outcome.covers()) return new Decision(null, outcome.labelWords());
+        if (outcome.forAPerson()) {
+            // Words with no digit at all are not a misread value: the box is on something else.
+            ReasonCode reason = outcome.reason() == ReasonCode.SHAPE_NOT_VALID && !inside.text().matches("(?s).*\\d.*")
+                    ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
+            return new Decision(reason.name(), outcome.labelWords());
+        }
+        if (OwnLabelRule.shapeOf(type, inside.text(), today) == ValueShape.MASKED) return null;
+        if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+        // A date is a reading of another kind however unsure OCR is of it (audit bug 7, 0161 M20: the handwriting
+        // exception no longer switches this off).
+        if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) return null;
+        // Read unclearly (handwriting, a poor scan): the words can't say there is no value; a person looks.
+        if (inside.confidence() < CLEAR_WORDS) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        return null;
+    }
+
+    /**
+     * Task 0131: the item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). Task
+     * 0163: used only by the final check's {@link #holdsNoValue} (its own task, 0165); detection uses {@link #decide}.
+     */
     private static Double evidence(EntityType type, BoundingBox box, PageText page, boolean handwriting,
                                    LocalDate today) {
         if (page == null) return VISION_CONFIDENCE;

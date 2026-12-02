@@ -29,7 +29,11 @@ public record ReviewItemSummary(
         java.util.List<String> secondCheck,
         /* Task 0131: why the vision page check holds this page (TEXT_NOT_READABLE, ITEM_NOT_PLACED, GROUP_INCOMPLETE before 0163,
            an LV code, VISION_OFF); null for every other item. A code, never a value. */
-        String pageCheck
+        String pageCheck,
+        /* Task 0163 (D1): why a person decides (the own-label rule's or a placement step's code); null when none. */
+        String reasonCode,
+        /* Task 0163 (D1): the label phrase the rule saw, as printed; never a value. Null when none. */
+        String labelWords
 ) {
     public ReviewItemSummary {
         foundBy = foundBy == null ? java.util.List.of() : java.util.List.copyOf(foundBy);
@@ -39,21 +43,30 @@ public record ReviewItemSummary(
     public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
                              EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
                              ReviewBoundingBoxSummary boundingBox, ReviewReason reason, ReviewFoundText foundText,
+                             java.util.List<String> foundBy, java.util.List<String> secondCheck, String pageCheck) {
+        this(findingId, packageId, documentId, fileName, entityType, confidence, pageNumber, hasBoundingBox,
+                boundingBox, reason, foundText, foundBy, secondCheck, pageCheck, null, null);
+    }
+
+    public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
+                             EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
+                             ReviewBoundingBoxSummary boundingBox, ReviewReason reason, ReviewFoundText foundText,
                              java.util.List<String> foundBy, java.util.List<String> secondCheck) {
         this(findingId, packageId, documentId, fileName, entityType, confidence, pageNumber, hasBoundingBox,
-                boundingBox, reason, foundText, foundBy, secondCheck, null);
+                boundingBox, reason, foundText, foundBy, secondCheck, null, null, null);
     }
 
     public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
                              EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
                              ReviewBoundingBoxSummary boundingBox, ReviewReason reason, ReviewFoundText foundText) {
         this(findingId, packageId, documentId, fileName, entityType, confidence, pageNumber, hasBoundingBox,
-                boundingBox, reason, foundText, java.util.List.of(), null, null);
+                boundingBox, reason, foundText, java.util.List.of(), null, null, null, null);
     }
 
     public ReviewItemSummary withFoundText(ReviewFoundText text) {
         return new ReviewItemSummary(findingId, packageId, documentId, fileName, entityType,
-                confidence, pageNumber, hasBoundingBox, boundingBox, reason, text, foundBy, secondCheck, pageCheck);
+                confidence, pageNumber, hasBoundingBox, boundingBox, reason, text, foundBy, secondCheck, pageCheck,
+                reasonCode, labelWords);
     }
 
     @Override

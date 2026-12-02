@@ -319,9 +319,10 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         } else {
             TenantRedactionPolicy policy = tenantRedactionPolicyRepository.findByTenantId(document.tenantId())
                     .orElseGet(() -> TenantRedactionPolicy.defaults(document.tenantId()));
+            // Task 0163 (D1): a finding a rule or a placement step sent to a person, not a score under the threshold.
             if (policy.reviewMode() == ReviewMode.REVIEW_ALL) {
                 reason = ReviewReason.POLICY_REVIEW;
-            } else if (finding.confidence().value() < policy.autoRedactThreshold()) {
+            } else if (finding.placement() != null && finding.placement().reason() != null) {
                 reason = ReviewReason.LOW_CONFIDENCE;
             } else {
                 reason = ReviewReason.POLICY_REVIEW;
@@ -335,7 +336,9 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 finding.confidence().value(), finding.location().pageNumber(),
                 finding.location().hasBoundingBox(), boxSummary, reason, null,
                 finding.origin().paths().stream().map(Enum::name).toList(),
-                checkKinds(finding), pageCheckReason(finding));
+                checkKinds(finding), pageCheckReason(finding),
+                finding.placement() == null ? null : finding.placement().reason(),
+                finding.placement() == null ? null : finding.placement().labelWords());
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */

@@ -141,13 +141,17 @@ class ScannedPages0131Test {
         PageText id = new Page(1).row(0.044, "Copy", 0.10, "of", 0.14, "Identification", 0.17, "attached", 0.30, "to", 0.38,
                         "Contract", 0.41, "No.", 0.50).row(0.068, "Member", 0.10, "Number", 0.16, "148936221", 0.232, "30", 0.32)
                 .row(0.20, "STATE", 0.20, "OF", 0.27, "FL", 0.30, "DRIVER", 0.34, "LICENSE", 0.42).build();
-        List<Candidate> account = of(id, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
-        assertEquals(1, account.size(), "the model's item, before the rule");
+        // Task 0163 (D4): "Member Number" is the label of something else; the own-label rule drops the item first.
+        assertTrue(of(id, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026)).isEmpty(), "the rule: Member is not an account");
+        // The bank-context filter itself, on an item placed directly:
+        List<Candidate> account = List.of(vision(EntityType.BANK_ACCOUNT_NUMBER, box(0.230, 0.064, 0.083, 0.026), 0.75));
         assertTrue(VisionFindings.notOwnNorWithoutBank(account, id, Set.of()).isEmpty(), "no bank words on the page");
         // A picture page OCR read too little of (a photo of a check): too little to rule a bank number out, kept.
         PageText photo = new Page(1).row(0.068, "148936221", 0.232).build();
-        assertEquals(1, VisionFindings.notOwnNorWithoutBank(of(photo, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026)),
-                photo, Set.of()).size(), "too little text: kept (fail closed)");
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(account, photo, Set.of()).size(),
+                "too little text: kept (fail closed)");
+        // Task 0163 (D3, owner 12:48): the rule drops an unlabelled account, however little text the page has.
+        assertTrue(of(photo, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026)).isEmpty(), "weak and unlabelled");
         PageText bank = new Page(1).row(0.068, "Savings", 0.10, "Account", 0.16, "148936221", 0.232).build();
         List<Candidate> onBank = of(bank, item(Kind.BANK_ACCOUNT, 0.230, 0.064, 0.083, 0.026));
         assertEquals(1, VisionFindings.notOwnNorWithoutBank(onBank, bank, Set.of()).size(), "bank words: kept");
@@ -189,8 +193,8 @@ class ScannedPages0131Test {
      */
     @Test
     void anItinOverTheCasesOwnValueIsDroppedOnTheVisionPath() {
-        PageText page = new Page(1).row(0.30, "Taxpayer", 0.10, "ID", 0.17, "912-78-1234", 0.25).build();
-        List<Candidate> itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30,
+        PageText page = new Page(1).row(0.30, "ITIN", 0.10, "912-78-1234", 0.20).build();
+        List<Candidate> itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30,
                 0.083, 0.012)), false), policyOf(EntityType.ITIN), page, false, TODAY);
         assertEquals(1, itin.size());
         assertEquals(EntityType.ITIN, itin.get(0).type());
@@ -206,13 +210,14 @@ class ScannedPages0131Test {
      */
     @Test
     void aKindTheEntityTurnedOffIsNeverCoveredAsTheKindItCantBeToldFrom() {
-        PageText page = new Page(1).row(0.30, "Number", 0.10, "912-78-1234", 0.25).build();
-        Candidate itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30, 0.083,
+        PageText page = new Page(1).row(0.30, "ITIN", 0.10, "912-78-1234", 0.20).build();
+        PageText ssnPage = new Page(1).row(0.30, "SSN", 0.10, "912-78-1234", 0.20).build();
+        Candidate itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
                 0.012)), false), policyOf(EntityType.ITIN), page, false, TODAY).get(0);
         assertEquals(EntityType.ITIN, itin.type());
         assertEquals(FindingPlacement.KIND_UNSURE, itin.placement().reason());
-        Candidate ssn = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30, 0.083,
-                0.012)), false), policyOf(EntityType.SSN, EntityType.ITIN), page, false, TODAY).get(0);
+        Candidate ssn = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
+                0.012)), false), policyOf(EntityType.SSN, EntityType.ITIN), ssnPage, false, TODAY).get(0);
         assertEquals(EntityType.SSN, ssn.type());
         assertNull(ssn.placement().reason(), "the model's own kind is on: nothing to doubt");
 
@@ -222,7 +227,53 @@ class ScannedPages0131Test {
         assertEquals(FindingPlacement.KIND_UNSURE, passport.placement().reason());
         Candidate licence = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.GOVERNMENT_ID, 0.25,
                 0.30, 0.083, 0.012)), false), policyOf(EntityType.DRIVERS_LICENSE_NUMBER), null, false, TODAY).get(0);
-        assertNull(licence.placement().reason());
+        assertEquals("CHARACTERS_UNSURE", licence.placement().reason(), "no page words: a person, but not KIND_UNSURE");
+    }
+
+    // ------------------------------------------------------------ task 0163 items 2-3: the rule decides a vision box
+
+    /** DET-05: own label and valid shape in the box's words: covered, with the label words; no reason. */
+    @Test
+    void aVisionBoxOverALabelledValidValueIsCovered() {
+        PageText page = new Page(1).row(0.30, "SSN", 0.10, "287-65-4321", 0.20).build();
+        List<Candidate> found = of(page, item(Kind.SSN, 0.20, 0.30, 0.083, 0.012));
+        assertEquals(1, found.size());
+        assertNull(found.get(0).placement().reason(), "covered without a person");
+        assertEquals("SSN", found.get(0).placement().labelWords());
+    }
+
+    /**
+     * DET-17 (E1, the v6b date of birth boxed on a first name): its own label is beside the box, the words in it are no
+     * date: the box is in the wrong place, a person draws it.
+     */
+    @Test
+    void aBoxBesideItsLabelThatHoldsNoValueOfItsKindIsForAPersonToDraw() {
+        PageText page = new Page(1).row(0.30, "DOB", 0.10, "MARIA", 0.20).build();
+        List<Candidate> found = of(page, item(Kind.DATE_OF_BIRTH, 0.20, 0.30, 0.04, 0.012));
+        assertEquals(1, found.size());
+        assertEquals("BOX_WORDS_NOT_KIND", found.get(0).placement().reason());
+    }
+
+    /** DET-06 (D3): a strong shape with no label goes to a person; a weak one with no label is dropped. */
+    @Test
+    void anUnlabelledValueInAVisionBoxIsDecidedByTheStrengthOfItsShape() {
+        PageText ssn = new Page(1).row(0.30, "Notes", 0.10, "287-65-4321", 0.20).build();
+        List<Candidate> strong = of(ssn, item(Kind.SSN, 0.20, 0.30, 0.083, 0.012));
+        assertEquals(1, strong.size());
+        assertEquals("STRONG_SHAPE_NO_LABEL", strong.get(0).placement().reason());
+        PageText account = new Page(1).row(0.30, "Notes", 0.10, "4410098765", 0.20).build();
+        assertTrue(of(account, item(Kind.BANK_ACCOUNT, 0.20, 0.30, 0.075, 0.012)).isEmpty(), "weak and unlabelled");
+    }
+
+    /** No words in the box, or none known: the characters could not be read; a person decides (never dropped). */
+    @Test
+    void aBoxWithNoWordsGoesToAPerson() {
+        PageText page = new Page(1).row(0.30, "Notes", 0.10).build();
+        List<Candidate> empty = of(page, item(Kind.SSN, 0.50, 0.60, 0.083, 0.012));
+        assertEquals("CHARACTERS_UNSURE", empty.get(0).placement().reason());
+        List<Candidate> unknown = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.5, 0.6,
+                0.083, 0.012)), false), policy(), null, false, TODAY);
+        assertEquals("CHARACTERS_UNSURE", unknown.get(0).placement().reason());
     }
 
     private static TenantRedactionPolicy policyOf(EntityType first, EntityType... more) {
@@ -248,10 +299,10 @@ class ScannedPages0131Test {
         // Round-1 benchmark: every scanned page is routed HANDWRITING for its noise; clearly read words still decide.
         assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.BANK_ACCOUNT, 0.550, 0.218,
                 0.080, 0.025)), false), policy(), page, true, TODAY).isEmpty(), "a clearly read name on a noisy scan");
-        // A date OCR is unsure of, on a page with handwriting: maybe a handwritten number misread; kept.
+        // A date OCR is unsure of: task 0163 (audit bug 7, 0161 M20) drops it on a handwriting page too (it was kept).
         PageText unsure = new Page(1).confidence(0.2).row(0.197, "12/05/1978", 0.452).build();
-        assertEquals(1, VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.ROUTING_NUMBER, 0.446,
-                0.193, 0.100, 0.020)), false), policy(), unsure, true, TODAY).size());
+        assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.ROUTING_NUMBER, 0.446,
+                0.193, 0.100, 0.020)), false), policy(), unsure, true, TODAY).isEmpty());
         assertTrue(of(unsure, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "no handwriting: dropped");
         // Round 3 (610087916827): a check-line "account" over the card's "NC 28296": a state and its ZIP code.
         PageText city = new Page(1).row(0.277, "CHARLOTTE,", 0.464, "NC", 0.573, "28296", 0.600).build();
@@ -264,31 +315,31 @@ class ScannedPages0131Test {
                 TODAY));
     }
 
+    /**
+     * Task 0131's labelled-field cases, decided since task 0163 (D1) by the own-label rule instead of a score: the reason
+     * on the placement says what a person must decide; no reason: covered.
+     */
     @Test
-    void aValidOrDamagedValueInItsOwnLabelledFieldReachesTheThresholdAndAnUnlabelledOneWaits() {
+    void aValueInItsOwnLabelledFieldIsDecidedByTheRule() {
         // 610050223890: the co-purchaser SSN, split by OCR, found only by vision.
-        Page p = new Page(1).row(0.316, "Social", 0.129, "Security", 0.179, "No.", 0.234, "|", 0.262, "_535-", 0.266,
-                "78-1205", 0.304);
-        PageText page = p.build();
-        List<Candidate> found = of(page, item(Kind.SSN, 0.262, 0.314, 0.100, 0.022));
-        assertEquals(OcrLabelBinding.LABEL_BOUND_CONFIDENCE, found.get(0).confidence(), 1e-9);
-        assertTrue(found.get(0).confidence() >= policy().autoRedactThreshold());
+        PageText page = new Page(1).row(0.316, "Social", 0.129, "Security", 0.179, "No.", 0.234, "|", 0.262, "_535-",
+                0.266, "78-1205", 0.304).build();
+        // Task 0163: the box's words "| _535- 78-1205" are no valid SSN to the rule (OCR noise), so a person decides.
+        assertEquals("SHAPE_NOT_VALID / Social Security No", reason(of(page, item(Kind.SSN, 0.262, 0.314, 0.100, 0.022))));
 
         // 610099717670: "Date of Birth 4243/1970": the day and month misread.
         PageText damaged = new Page(1).row(0.300, "Date", 0.50, "of", 0.53, "Birth", 0.55, "4243/1970.", 0.60).build();
-        assertEquals(OcrLabelBinding.LABEL_BOUND_CONFIDENCE,
-                of(damaged, item(Kind.DATE_OF_BIRTH, 0.595, 0.296, 0.09, 0.02)).get(0).confidence(), 1e-9);
+        assertEquals("SHAPE_NOT_VALID / Date of Birth", reason(of(damaged, item(Kind.DATE_OF_BIRTH, 0.595, 0.296, 0.09, 0.02))));
 
         PageText unlabelled = new Page(1).row(0.3, "Ref", 0.1, "735-99-1014", 0.6).build();
-        assertEquals(VisionFindings.VISION_CONFIDENCE,
-                of(unlabelled, item(Kind.SSN, 0.595, 0.296, 0.09, 0.02)).get(0).confidence(), 1e-9,
-                "no label on the row: a person decides");
+        assertEquals("OTHER_LABEL_CLAIMS / Ref", reason(of(unlabelled, item(Kind.SSN, 0.595, 0.296, 0.09, 0.02))));
         PageText empty = new Page(1).row(0.8, "Signature", 0.1).build();
-        assertEquals(VisionFindings.VISION_CONFIDENCE,
-                of(empty, item(Kind.SSN, 0.5, 0.3, 0.1, 0.02)).get(0).confidence(), 1e-9, "no words in the box: kept");
-        assertEquals(VisionFindings.VISION_CONFIDENCE, VisionFindings.of(VisionPageResult.read(1, VISION,
-                List.of(item(Kind.SSN, 0.262, 0.314, 0.1, 0.022)), false), policy()).get(0).confidence(), 1e-9,
-                "without the page's text: as before");
+        assertEquals("CHARACTERS_UNSURE / null", reason(of(empty, item(Kind.SSN, 0.5, 0.3, 0.1, 0.02))), "no words in the box");
+    }
+
+    private static String reason(List<Candidate> found) {
+        if (found.isEmpty()) return "DROPPED";
+        return found.get(0).placement().reason() + " / " + found.get(0).placement().labelWords();
     }
 
     // --------------------------------------------------------------------- item 6: one value, one finding (D8)

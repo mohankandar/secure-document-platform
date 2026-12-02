@@ -180,15 +180,17 @@ class LabelFreeDetectionHardSetTest {
         }
     }
 
+    /** Task 0163 (D1): the status follows the own-label rule's decision on the placement, not the score. */
     @Test
-    void everyFindingIsAboveOrBelowTheThresholdAsItsStatusSays() {
+    void everyFindingsStatusIsWhatTheRuleDecided() {
         for (Finding f : saved) {
             if (!f.location().hasBoundingBox()) {
                 assertEquals(FindingStatus.DETECTED, f.status(), "a finding without a place waits for a person");
                 continue;
             }
             if (RedactionCatalog.alwaysReviewed().contains(f.entityType())) continue;
-            assertEquals(f.confidence().value() >= 0.80, f.status() == FindingStatus.CONFIRMED, f.entityType().name());
+            assertEquals(f.placement() == null || f.placement().reason() == null,
+                    f.status() == FindingStatus.CONFIRMED, f.entityType().name());
         }
         assertTrue(saved.size() > 0);
     }
