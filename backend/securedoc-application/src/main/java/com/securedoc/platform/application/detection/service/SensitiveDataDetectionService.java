@@ -443,11 +443,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
                     page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
-            if (result.read()) {
-                PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,
-                        policy.enabledEntityTypes(), result.model(), VisionFindings.ssnPlausible(page, text));
-                if (incomplete != null) others.add(incomplete);
-            }
         }
         List<Finding> findings = new ArrayList<>();
         for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others)) {
@@ -646,9 +641,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return out;
     }
 
-    /** Task 0130 (owner decision 6): the kinds a case's own number can be taken for. */
+    /**
+     * Task 0130 (owner decision 6): the kinds a case's own number can be taken for. Task 0163 (audit bug 4): ITIN too;
+     * {@code itinWinsOverSsn} runs first, so an SSN folded into an ITIN must not escape this drop.
+     */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN);
 
     /**
      * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
@@ -771,6 +770,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return output;
     }
 
+    /**
+     * Whether a finding is covered without a person: review mode "uncertain only", not a kind a person always decides
+     * (task 0072: names), the score, a trusted box, and (task 0163, audit bug 2, 0160 V12) no placement step that asked
+     * for a person, such as {@code MODEL_BOX_IMPLAUSIBLE}.
+     */
+    static boolean autoConfirms(Finding finding, TenantRedactionPolicy tenantPolicy) {
+        return tenantPolicy.reviewMode() == ReviewMode.UNCERTAIN_ONLY
+                && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(finding.entityType())
+                && finding.confidence().value() >= tenantPolicy.autoRedactThreshold()
+                && finding.location().hasBoundingBox()
+                && (finding.placement() == null || finding.placement().reason() == null);
+    }
+
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */
     private DetectSensitiveDataResult complete(DetectSensitiveDataCommand command, Document document,
                                                TenantRedactionPolicy tenantPolicy, AllFindings all,
@@ -788,12 +800,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)
                     ? com.securedoc.platform.domain.business.RedactionStyle.REMOVE_FULLY
                     : tenantPolicy.styleOf(finding.entityType()));
-            boolean autoConfirmAllowed = tenantPolicy.reviewMode() == ReviewMode.UNCERTAIN_ONLY;
-            // Task 0072: a name is always a person's decision.
-            if (autoConfirmAllowed
-                    && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(finding.entityType())
-                    && finding.confidence().value() >= tenantPolicy.autoRedactThreshold()
-                    && finding.location().hasBoundingBox()) {
+            if (autoConfirms(finding, tenantPolicy)) {
                 finding.confirm(SYSTEM_ACTOR, "Auto-confirmed by tenant confidence policy");
             }
         }
@@ -1192,14 +1199,24 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             String sourceName = independentAgreement
                     ? existing.detectorName() + "+" + candidate.detectorName()
                     : existing.detectorName();
+            // Task 0163 (audit bug 1, 0160 O21): one reader's two readings of a value stay that reader's, with its
+            // marks; the own-label one wins, so a labelled value never loses its label in a merge.
+            String version = independentAgreement ? "merged-v1" : ownLabelFirst(existing, candidate);
 
             merged.set(existingIndex, new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, "merged-v1"));
+                    confidence, sourceName, version));
         }
         return merged;
+    }
+
+    /** The version of the reading its own label owns, else the first one's. */
+    private static String ownLabelFirst(DetectedEntity existing, DetectedEntity candidate) {
+        boolean candidateOwn = candidate.detectorVersion() != null && candidate.detectorVersion().contains(OWN_LABEL_MARK);
+        boolean existingOwn = existing.detectorVersion() != null && existing.detectorVersion().contains(OWN_LABEL_MARK);
+        return candidateOwn && !existingOwn ? candidate.detectorVersion() : existing.detectorVersion();
     }
 
     /**

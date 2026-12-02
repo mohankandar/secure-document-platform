@@ -42,8 +42,11 @@ final class FindingPlacements {
         return FindingPlacement.automatic(reader, method, matched ? How.MATCHED_WORDS : How.READER_WORDS);
     }
 
-    /** Why a person checks an OCR field the guard could not settle. Stored; never rename it. */
-    static final String UNSURE_FIELD = "OCR_FIELD_UNSURE";
+    /**
+     * Why a person checks an OCR field the guard could not settle. Stored; never rename it. Task 0163 (E6): new findings
+     * say {@link FindingPlacement#UNREADABLE_AFTER_LABEL}; rows saved before keep {@code OCR_FIELD_UNSURE}.
+     */
+    static final String UNSURE_FIELD = FindingPlacement.UNREADABLE_AFTER_LABEL;
 
     /** A place and how it was found. */
     record Placed(FindingLocation location, FindingPlacement placement) { }

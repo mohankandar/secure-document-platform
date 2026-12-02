@@ -103,6 +103,21 @@ class DetectionScoring0130Test {
         assertEquals(FindingStatus.CONFIRMED, f.status(), "D12: licence format supported, label on its line");
     }
 
+    /**
+     * Task 0163, audit bug 1 (0160 O21), DET-05: the same AI reading one labelled value twice (two overlapping answers)
+     * merged into one finding and lost its own-label mark, so the cap sent a labelled value to a person.
+     */
+    @Test
+    void twoReadingsOfOneLabelledValueByTheSameAiKeepItsOwnLabel() {
+        pageText = "Borrower SSN: 287-65-4321";
+        aiAnswer = List.of(ai("SSN", "287-65-4321", 0.90), ai("SSN", "287-65-4321", 0.85));
+        List<Finding> ssn = run(NO_RULES, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertEquals(1, ssn.size(), "one value, one finding");
+        assertTrue(ssn.get(0).detectorSource().version().contains(";label=OWN"), "the mark survives the merge");
+        assertEquals(FindingStatus.CONFIRMED, ssn.get(0).status());
+    }
+
     @Test
     void aLabelOnTheLineAboveStillGoesToAPerson() {
         Finding f = aiAlone("Social Security Number\n287-65-4321", "SSN", "287-65-4321", 0.90, EntityType.SSN);

@@ -13,6 +13,7 @@ import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.FindingLocation;
 import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
 import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.finding.FindingPlacement;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
@@ -179,33 +180,54 @@ class ScannedPages0131Test {
         assertTrue(evaluation.reviewSignals().isEmpty());
     }
 
-    // ------------------------------------------------------------------------ item 1: the ID-copy page check (D10)
+    // ------------------------------------------------------- task 0163: the kind fallback and ITIN (audit bugs 3, 4)
 
+    /**
+     * Task 0163, audit bug 4 (0160 V23), DET-13: an SSN item the entity takes as an ITIN (SSN off, ITIN on) over the
+     * case's own value is dropped like every other ID-like kind. (Task 0131's GROUP_INCOMPLETE test that stood here is
+     * gone with the check, task 0163 item 4.)
+     */
     @Test
-    void aLicenceWithADateOfBirthAndNoSsnIsNotHeldButAPageWithAnSsnLabelStillIs() {
-        Candidate dob = vision(EntityType.DATE_OF_BIRTH, box(0.45, 0.19, 0.09, 0.02), 0.90);
-        PageText licence = new Page(1).row(0.12, "DRIVER", 0.36, "LICENSE", 0.46).row(0.17, "DL", 0.38, "114523902", 0.44)
-                .row(0.20, "DOB", 0.38, "03/11/1986", 0.44).build();
-        Candidate dl = text(EntityType.DRIVERS_LICENSE_NUMBER, licence, "114523902");
-        assertFalse(VisionFindings.ssnPlausible(licence, List.of(dl)));
-        assertNull(VisionFindings.groupIncomplete(1, List.of(dl), List.of(dob), BOTH, VISION,
-                VisionFindings.ssnPlausible(licence, List.of(dl))), "a licence never has an SSN");
+    void anItinOverTheCasesOwnValueIsDroppedOnTheVisionPath() {
+        PageText page = new Page(1).row(0.30, "Taxpayer", 0.10, "ID", 0.17, "912-78-1234", 0.25).build();
+        List<Candidate> itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30,
+                0.083, 0.012)), false), policyOf(EntityType.ITIN), page, false, TODAY);
+        assertEquals(1, itin.size());
+        assertEquals(EntityType.ITIN, itin.get(0).type());
+        assertTrue(VisionFindings.notOwnNorWithoutBank(itin, page, Set.of("912781234")).isEmpty(),
+                "the case's own value: dropped");
+        assertEquals(1, VisionFindings.notOwnNorWithoutBank(itin, page, Set.of("93170012131")).size(),
+                "another case value: kept");
+    }
 
-        PageText form = new Page(1).row(0.2, "Borrower", 0.1, "SSN", 0.2).row(0.3, "Date", 0.1, "of", 0.15, "Birth",
-                0.18, "03/11/1986", 0.3).build();
-        Candidate held = VisionFindings.groupIncomplete(1, List.of(), List.of(dob), BOTH, VISION,
-                VisionFindings.ssnPlausible(form, List.of()));
-        assertNotNull(held, "an SSN belongs on this page");
-        assertEquals("GROUP_INCOMPLETE", held.source().version());
+    /**
+     * Task 0163, audit bug 3 (0160 V14), DET-13: the model's SSN taken as an ITIN, or its government ID taken as a
+     * passport, because the entity turned the model's own kind off, never covers it without a person.
+     */
+    @Test
+    void aKindTheEntityTurnedOffIsNeverCoveredAsTheKindItCantBeToldFrom() {
+        PageText page = new Page(1).row(0.30, "Number", 0.10, "912-78-1234", 0.25).build();
+        Candidate itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30, 0.083,
+                0.012)), false), policyOf(EntityType.ITIN), page, false, TODAY).get(0);
+        assertEquals(EntityType.ITIN, itin.type());
+        assertEquals(FindingPlacement.KIND_UNSURE, itin.placement().reason());
+        Candidate ssn = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.25, 0.30, 0.083,
+                0.012)), false), policyOf(EntityType.SSN, EntityType.ITIN), page, false, TODAY).get(0);
+        assertEquals(EntityType.SSN, ssn.type());
+        assertNull(ssn.placement().reason(), "the model's own kind is on: nothing to doubt");
 
-        // An SSN-shaped number no reader classified makes an SSN plausible too.
-        PageText shaped = new Page(1).row(0.2, "Ref", 0.1, "123-45-6789", 0.2).build();
-        assertTrue(VisionFindings.ssnPlausible(shaped, List.of()));
-        // An SSN found without a date of birth holds the page as before.
-        assertNotNull(VisionFindings.groupIncomplete(1, List.of(), List.of(vision(EntityType.SSN,
-                box(0.1, 0.1, 0.1, 0.02), 0.75)), BOTH, VISION, false));
-        // Without the page's text: held (fail closed).
-        assertTrue(VisionFindings.ssnPlausible(null, List.of()));
+        Candidate passport = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.GOVERNMENT_ID, 0.25,
+                0.30, 0.083, 0.012)), false), policyOf(EntityType.PASSPORT_NUMBER), null, false, TODAY).get(0);
+        assertEquals(EntityType.PASSPORT_NUMBER, passport.type());
+        assertEquals(FindingPlacement.KIND_UNSURE, passport.placement().reason());
+        Candidate licence = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.GOVERNMENT_ID, 0.25,
+                0.30, 0.083, 0.012)), false), policyOf(EntityType.DRIVERS_LICENSE_NUMBER), null, false, TODAY).get(0);
+        assertNull(licence.placement().reason());
+    }
+
+    private static TenantRedactionPolicy policyOf(EntityType first, EntityType... more) {
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(first, more), 0.8,
+                com.securedoc.platform.domain.business.ReviewMode.UNCERTAIN_ONLY, true, java.time.Instant.now());
     }
 
     // -------------------------------------------------------------------------- item 5: what a vision box holds (D3)
@@ -317,13 +339,6 @@ class ScannedPages0131Test {
     private static Candidate vision(EntityType type, BoundingBox box, double confidence) {
         return new Candidate(type, FindingLocation.withBounds(1, 0, 0, box), confidence,
                 new DetectorSource("vision", "vision-prompt-v2"), FindingOrigin.of(DetectionPath.VISION, List.of(VISION)));
-    }
-
-    private static Candidate text(EntityType type, PageText page, String value) {
-        int start = page.text().indexOf(value);
-        return new Candidate(type, FindingLocation.withBounds(page.pageNumber(), start, start + value.length(),
-                box(0.4, 0.1, 0.1, 0.02)), 0.9, new DetectorSource("rules", "1"),
-                FindingOrigin.of(DetectionPath.TEXT, List.of()));
     }
 
     private static BoundingBox box(double l, double t, double w, double h) {

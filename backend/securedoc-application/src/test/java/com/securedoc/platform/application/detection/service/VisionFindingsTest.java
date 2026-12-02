@@ -11,6 +11,10 @@ import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.FindingLocation;
 import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
 import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.finding.FindingPlacement;
+import com.securedoc.platform.domain.finding.FindingPlacement.How;
+import com.securedoc.platform.domain.finding.FindingPlacement.Method;
+import com.securedoc.platform.domain.finding.FindingPlacement.Reader;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
@@ -59,12 +63,14 @@ class VisionFindingsTest {
                 List.of(vision(EntityType.SSN, box(0.10, 0.40, 0.20, 0.02)))).size());
         assertEquals(2, VisionFindings.merge(List.of(text),
                 List.of(vision(EntityType.DATE_OF_BIRTH, box(0.28, 0.20, 0.20, 0.02)))).size(), "touching, other kind");
-        // Another kind at the very same place is one box: the text path's kind is kept.
+        // Another kind at the very same place is one box: the text path's kind is kept, and a person decides it
+        // (task 0163, E11).
         List<Candidate> same = VisionFindings.merge(List.of(text),
                 List.of(vision(EntityType.DATE_OF_BIRTH, box(0.10, 0.20, 0.20, 0.02))));
         assertEquals(1, same.size());
         assertEquals(EntityType.SSN, same.get(0).type());
         assertEquals(0.82, same.get(0).confidence(), 1e-9, "another kind is not agreement");
+        assertEquals(FindingPlacement.KINDS_DISAGREE, same.get(0).placement().reason());
     }
 
     @Test
@@ -175,28 +181,68 @@ class VisionFindingsTest {
     }
 
     /**
-     * Task 0103 (owner's run 2, long-60 pages 23 and 32): the SSN of a handwritten note was found and the date of birth
-     * next to it was not. One value of a person's group without the other sends the page to a person.
+     * Task 0163 (E11), DET-16: a vision finding over a value the text path covers merges into it, no second item, and
+     * keeps the text path's own placement.
      */
     @Test
-    void aVisionPageWithAnSsnAndNoDateOfBirthGoesToAPerson() {
-        Set<EntityType> both = EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH);
-        Candidate ssn = vision(EntityType.SSN, box(0.1, 0.2, 0.27, 0.03));
-        Candidate dob = vision(EntityType.DATE_OF_BIRTH, box(0.1, 0.29, 0.25, 0.03));
+    void aVisionFindingOverACoveredValueOfItsKindMergesIntoIt() {
+        Candidate text = placed(text(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02), 0.95),
+                FindingPlacement.automatic(Reader.PDF_TEXT, Method.PATTERN, How.READER_WORDS));
+        Candidate vision = placed(vision(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02)),
+                FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL, How.MODEL_BOX));
+        List<Candidate> merged = VisionFindings.merge(List.of(text), List.of(vision));
+        assertEquals(1, merged.size());
+        assertNull(merged.get(0).placement().reason());
+        assertEquals(Reader.PDF_TEXT, merged.get(0).placement().reader());
+    }
 
-        Candidate held = VisionFindings.groupIncomplete(1, List.of(), List.of(ssn), both, VISION);
-        assertEquals(EntityType.UNREAD_PAGE, held.type());
-        assertEquals(1, held.location().pageNumber());
-        assertFalse(held.location().hasBoundingBox(), "a page for a person, never redacted or delivered by itself");
-        assertEquals("GROUP_INCOMPLETE", held.source().version());
+    /**
+     * Task 0163 (E11, replaces 0160 V38 "the text kind wins"), DET-16: another kind at the very same place is one box,
+     * and a person decides which kind it is.
+     */
+    @Test
+    void anotherKindAtTheSamePlaceGoesToAPerson() {
+        Candidate text = placed(text(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02), 0.95),
+                FindingPlacement.automatic(Reader.PDF_TEXT, Method.PATTERN, How.READER_WORDS));
+        Candidate vision = placed(vision(EntityType.DATE_OF_BIRTH, box(0.10, 0.20, 0.20, 0.02)),
+                FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL, How.MODEL_BOX));
+        List<Candidate> merged = VisionFindings.merge(List.of(text), List.of(vision));
+        assertEquals(1, merged.size());
+        assertEquals(FindingPlacement.KINDS_DISAGREE, merged.get(0).placement().reason());
+        // One family (an SSN and an ITIN, a licence and a passport) is one kind: no disagreement.
+        Candidate itin = placed(vision(EntityType.ITIN, box(0.10, 0.20, 0.20, 0.02)),
+                FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL, How.MODEL_BOX));
+        assertNull(VisionFindings.merge(List.of(text), List.of(itin)).get(0).placement().reason());
+    }
 
-        assertNull(VisionFindings.groupIncomplete(1, List.of(), List.of(ssn, dob), both, VISION), "the group is whole");
-        assertNull(VisionFindings.groupIncomplete(1, List.of(text(EntityType.DATE_OF_BIRTH, box(0.1, 0.29, 0.25, 0.03),
-                0.9)), List.of(ssn), both, VISION), "the text path found the date");
-        assertNull(VisionFindings.groupIncomplete(1, List.of(), List.of(), both, VISION), "nothing of the group");
-        assertNull(VisionFindings.groupIncomplete(1, List.of(), List.of(ssn), EnumSet.of(EntityType.SSN), VISION),
-                "the entity does not redact dates of birth");
-        assertNull(VisionFindings.groupIncomplete(2, List.of(), List.of(ssn), both, VISION), "another page");
+    /**
+     * Task 0163, audit bug 2 (0160 V12): a box the model drew implausibly asks for a person; merged into a value the text
+     * path placed itself, the text's place stands. An OCR field the guard could not settle, merged with a box the model
+     * placed, takes the model's place.
+     */
+    @Test
+    void aReasonForAPersonStaysUnlessTheOtherReaderPlacedTheValue() {
+        Candidate text = placed(text(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02), 0.95),
+                FindingPlacement.automatic(Reader.PDF_TEXT, Method.PATTERN, How.READER_WORDS));
+        Candidate implausible = placed(vision(EntityType.SSN, box(0.10, 0.20, 0.0015, 0.02)),
+                VisionFindings.modelBox(box(0.10, 0.20, 0.0015, 0.02), false));
+        assertEquals(VisionFindings.IMPLAUSIBLE_BOX, implausible.placement().reason());
+        assertNull(VisionFindings.merge(List.of(text), List.of(implausible)).get(0).placement().reason());
+
+        Candidate unsure = placed(text(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02), 0.50), FindingPlacement.forPerson(
+                Reader.OCR, Method.PATTERN, How.READER_WORDS, FindingPlacement.UNREADABLE_AFTER_LABEL));
+        Candidate model = placed(vision(EntityType.SSN, box(0.10, 0.20, 0.20, 0.02)),
+                FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL, How.MODEL_BOX));
+        assertNull(VisionFindings.merge(List.of(unsure), List.of(model)).get(0).placement().reason());
+        // A doubt about the kind is not settled by another reader's box.
+        Candidate stoodIn = placed(vision(EntityType.ITIN, box(0.10, 0.20, 0.20, 0.02)), FindingPlacement.forPerson(
+                Reader.VISION, Method.AI_MODEL, How.MODEL_BOX, FindingPlacement.KIND_UNSURE));
+        assertEquals(FindingPlacement.KIND_UNSURE,
+                VisionFindings.merge(List.of(stoodIn), List.of(model)).get(0).placement().reason());
+    }
+
+    private static Candidate placed(Candidate c, FindingPlacement placement) {
+        return new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(), placement);
     }
 
     private static TenantRedactionPolicy policy(EntityType first, EntityType... more) {

@@ -95,11 +95,17 @@ public final class VisionFindings {
             BoundingBox box = widened(item.box());
             Double confidence = evidence(type, box, page, handwriting, today);
             if (confidence == null) continue;
+            FindingPlacement placement = modelBox(box, item.checkLine());
+            // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
+            if (stoodIn(item.kind(), type)) {
+                placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
+                        FindingPlacement.KIND_UNSURE);
+            }
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
                     confidence, item.checkLine() ? new DetectorSource("check-line", "1")
                     : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
                     FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
-                    modelBox(box, item.checkLine())));
+                    placement));
         }
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
@@ -117,9 +123,13 @@ public final class VisionFindings {
         return page != null && evidence(type, widened(box), page, true, today) == null;
     }
 
-    /** Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). */
+    /**
+     * Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). Task 0163 (audit bug 4,
+     * 0160 V23): ITIN too, the kind an SSN item becomes when the entity has only ITIN on.
+     */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN);
 
     /**
      * Task 0147 (owner, D14 to D16) on the vision path: a box whose words are the case's own value (matched loosely) is
@@ -174,30 +184,6 @@ public final class VisionFindings {
     }
 
     /**
-     * Task 0131 (D10): whether a Social Security number may be on the page: an SSN or Social Security label in its
-     * text, or an SSN-shaped number no finding covers. Without the page's text: yes (fail closed).
-     */
-    static boolean ssnPlausible(PageText page, List<Candidate> found) {
-        if (page == null) return true;
-        String text = page.text();
-        if (SSN_LABEL.matcher(text).find()) return true;
-        java.util.regex.Matcher shape = SSN_SHAPE.matcher(text);
-        while (shape.find()) {
-            int start = shape.start();
-            int end = shape.end();
-            boolean covered = found.stream().anyMatch(c -> c.location().pageNumber() == page.pageNumber()
-                    && c.location().startOffset() < end && start < c.location().endOffset());
-            if (!covered) return true;
-        }
-        return false;
-    }
-
-    private static final java.util.regex.Pattern SSN_LABEL = java.util.regex.Pattern.compile(
-            "(?i)\\b(?:ssn|s\\.s\\.n|ss#|social\\W{0,3}security|soc\\.?\\s*sec)\\b");
-    private static final java.util.regex.Pattern SSN_SHAPE = java.util.regex.Pattern.compile(
-            "(?<![\\d-])(?:\\d{3}[- ]\\d{2}[- ]\\d{4}|\\d{9})(?![\\d-])");
-
-    /**
      * Task 0100 (R4): a page the text reader could not read (not blank). What the vision model said of it stays, and a
      * person still checks the whole page: its reading can't be trusted, so it is never delivered on the model's word.
      */
@@ -205,39 +191,8 @@ public final class VisionFindings {
         return unread(page, "TEXT_NOT_READABLE", models);
     }
 
-    /**
-     * Task 0103 (owner's run 2, long-60 pages 23 and 32): a person's values come together (SSN and date of birth). On a
-     * page the vision model read, when one of them was found (by the model or the text) and another kind of the group
-     * that the entity redacts was not, a person checks the page: the model may have missed it. Null when the group is
-     * whole or absent.
-     *
-     * <p>Task 0131 (D10): a date of birth without an SSN holds the page only where an SSN may be on it
-     * ({@link #ssnPlausible}); a licence has a date of birth and never an SSN. An SSN without a date of birth holds it as
-     * before.</p>
-     */
-    static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
-                                     AiModel model) {
-        return groupIncomplete(page, text, vision, enabled, model, true);
-    }
-
-    static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
-                                     AiModel model, boolean ssnPlausible) {
-        Set<EntityType> wanted = java.util.EnumSet.noneOf(EntityType.class);
-        if (enabled.contains(EntityType.SSN) || enabled.contains(EntityType.ITIN)) wanted.add(EntityType.SSN);
-        if (enabled.contains(EntityType.DATE_OF_BIRTH)) wanted.add(EntityType.DATE_OF_BIRTH);
-        if (wanted.size() < 2) return null;
-        Set<EntityType> found = java.util.EnumSet.noneOf(EntityType.class);
-        for (List<Candidate> all : List.of(text, vision)) {
-            for (Candidate c : all) {
-                if (c.location().pageNumber() != page) continue;
-                if (c.type() == EntityType.SSN || c.type() == EntityType.ITIN) found.add(EntityType.SSN);
-                if (c.type() == EntityType.DATE_OF_BIRTH) found.add(EntityType.DATE_OF_BIRTH);
-            }
-        }
-        if (found.isEmpty() || found.containsAll(wanted)) return null;
-        if (!found.contains(EntityType.SSN) && !ssnPlausible) return null;
-        return unread(page, "GROUP_INCOMPLETE", model == null ? List.of() : List.of(model));
-    }
+    // Task 0163 (D5, owner 1 Dec 12:53): the "SSN and date of birth come together" page check (GROUP_INCOMPLETE, tasks
+    // 0103 and 0131) is gone: it held a page on a guess about what it should hold. Rows saved with it stay readable.
 
     /** A page for a person: it has no place, so it can never be redacted or delivered without a decision. */
     private static Candidate unread(int page, String why, List<AiModel> models) {
@@ -261,6 +216,15 @@ public final class VisionFindings {
             case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
             case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
         };
+    }
+
+    /**
+     * Task 0163 (audit bug 3, 0160 V14): the entity's kind stands in for the model's own, which the entity turned off (an
+     * SSN taken as an ITIN, a licence as a passport). The model can't tell them apart, so a person decides.
+     */
+    static boolean stoodIn(VisionPageResult.Kind kind, EntityType type) {
+        return (kind == VisionPageResult.Kind.SSN && type == EntityType.ITIN)
+                || (kind == VisionPageResult.Kind.GOVERNMENT_ID && type == EntityType.PASSPORT_NUMBER);
     }
 
     private static EntityType first(Set<EntityType> enabled, EntityType... types) {
@@ -388,8 +352,30 @@ public final class VisionFindings {
         if (agreement) confidence = Math.min(1.0, confidence + AGREEMENT_BOOST);
         return new Candidate(a.type(), FindingLocation.withBounds(a.location().pageNumber(),
                 a.location().startOffset(), a.location().endOffset(), both), confidence, a.source(),
-                a.origin().with(b.origin()), a.placement() != null ? a.placement() : b.placement());
+                a.origin().with(b.origin()), placement(a, b));
     }
+
+    /**
+     * The merged finding's placement. Task 0163 (E11): two kinds that are not one family at one place go to a person,
+     * {@code KINDS_DISAGREE} (the text kind no longer wins silently). Otherwise the first one's, unless it asks for a
+     * person and the other reader placed the value itself.
+     */
+    private static FindingPlacement placement(Candidate a, Candidate b) {
+        FindingPlacement first = a.placement() != null ? a.placement() : b.placement();
+        if (!sameFamily(a.type(), b.type())) {
+            FindingPlacement base = first != null ? first : FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL,
+                    How.MODEL_BOX);
+            return FindingPlacement.forPerson(base.reader(), base.method(), base.how(), FindingPlacement.KINDS_DISAGREE);
+        }
+        if (a.placement() != null && a.placement().reason() != null && !KIND_REASONS.contains(a.placement().reason())
+                && b.placement() != null && b.placement().reason() == null) {
+            return b.placement();
+        }
+        return first;
+    }
+
+    /** Reasons about the kind, not the place: another reader's box does not settle them. */
+    private static final Set<String> KIND_REASONS = Set.of(FindingPlacement.KIND_UNSURE, FindingPlacement.KINDS_DISAGREE);
 
     // -------------------------------------------------------------------------------- the file of one vision job
 

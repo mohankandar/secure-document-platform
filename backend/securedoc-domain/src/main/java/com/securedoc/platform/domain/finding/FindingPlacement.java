@@ -61,6 +61,17 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
     /** Reasons a person is needed. Stored; never rename one. */
     public static final String NO_PLACE = "NO_PLACE_FOUND";
     public static final String LABEL_WITHOUT_VALUE = "LABEL_WITHOUT_VALUE";
+    /** Task 0163 (E6): marks after a sensitive field's label that no reader could read or settle. */
+    public static final String UNREADABLE_AFTER_LABEL = "UNREADABLE_AFTER_LABEL";
+    /** Task 0163 (E11): two readers name different kinds at one place. */
+    public static final String KINDS_DISAGREE = "KINDS_DISAGREE";
+    /** Task 0163 (D2, E1): the words under a vision box hold no value of its kind; the person draws the box. */
+    public static final String BOX_WORDS_NOT_KIND = "BOX_WORDS_NOT_KIND";
+    /**
+     * Task 0163 (audit bug 3, 0160 V14): the vision model named a kind the entity turned off, and only a kind it can't
+     * tell from it (ITIN for SSN, passport for licence) is on: never covered without a person.
+     */
+    public static final String KIND_UNSURE = "KIND_UNSURE";
 
     public FindingPlacement {
         Objects.requireNonNull(reader, "reader");
