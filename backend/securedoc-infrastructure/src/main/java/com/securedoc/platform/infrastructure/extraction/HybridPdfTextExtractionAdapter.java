@@ -214,7 +214,9 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                             span.left(), span.top(), span.width(), span.height(), span.confidence()))
                     .toList();
 
-            var visualRegions = SolidDarkRectangleDetector.detect(image);
+            List<VisualRegion> visualRegions = new ArrayList<>(SolidDarkRectangleDetector.detect(image));
+            visualRegions.addAll(FieldInk.regions(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
+                    ImageType.GRAY), output));
             return new Recognized(new PageText(pageNumber, pageWidth, pageHeight,
                     output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence()), output,
                     !noText && !tooPoor);

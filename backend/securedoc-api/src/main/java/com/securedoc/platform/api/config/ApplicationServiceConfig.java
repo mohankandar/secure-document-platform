@@ -1156,10 +1156,12 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             ArtifactRepository artifactRepository,
             StoragePort storagePort,
-            com.securedoc.platform.application.intake.CasePriorityService casePriorityService) {
+            com.securedoc.platform.application.intake.CasePriorityService casePriorityService,
+            com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellingStore) {
         return new FocusedReviewService(packageRepository, documentRepository, findingRepository,
                 tenantRedactionPolicyRepository, packageProcessingDispatcher, auditService,
-                new ReviewFoundTextReader(artifactRepository, storagePort)).withPriorities(casePriorityService);
+                new ReviewFoundTextReader(artifactRepository, storagePort)).withPriorities(casePriorityService)
+                .withLabelSpellings(labelSpellingStore); // task 0168 part 3a
     }
 
     @Bean

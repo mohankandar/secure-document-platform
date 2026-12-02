@@ -75,7 +75,17 @@ public interface TextExtractionPort {
 
     /** Provider-neutral non-text page evidence used only for safe spatial reasoning. */
     enum VisualRegionType {
-        SOLID_DARK_RECTANGLE
+        SOLID_DARK_RECTANGLE,
+        /**
+         * E6 (owner, after task 0164): ink on an OCR page that no OCR word with a letter or digit explains, form lines
+         * and table rules apart. Marks a reader could not read.
+         */
+        UNEXPLAINED_INK,
+        /**
+         * E6: the whole page; says the page's ink was checked, so a field with neither a word nor unexplained ink in it
+         * is truly blank. Without it nothing is known about the ink, and a blank field stays held (fail closed).
+         */
+        INK_CHECKED
     }
 
     /**
