@@ -1230,6 +1230,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
             // Task 0163 (D1): a reader that sends the value to a person wins (fail closed), with its reason and label.
             DetectedEntity decides = existing.reasonCode() != null || candidate.reasonCode() == null ? existing : candidate;
+            // Task 0169 follow-up (design chat 12:58): on a place the rules read as a labelled last four, an SSN the AI
+            // proposed there is that last four. Judged as a full SSN it fails the shape check (SHAPE_NOT_VALID), which
+            // says nothing against the last four: the rules' cover decides. Any other reason still sends it to a person.
+            DetectedEntity lastFour = coveringLastFour(existing, candidate);
+            if (lastFour != null) decides = lastFour;
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
@@ -1239,6 +1244,25 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     confidence, sourceName, version, decides.reasonCode(), labelWords));
         }
         return merged;
+    }
+
+    /**
+     * Task 0169 follow-up: of two overlapping SSN readings, the rules' labelled last four that covers, when the other one
+     * goes to a person only for its shape as a full SSN; else null.
+     */
+    private static DetectedEntity coveringLastFour(DetectedEntity a, DetectedEntity b) {
+        for (DetectedEntity[] pair : new DetectedEntity[][]{{a, b}, {b, a}}) {
+            DetectedEntity rule = pair[0];
+            DetectedEntity other = pair[1];
+            boolean lastFour = rule.detectorName() != null && java.util.Arrays.asList(rule.detectorName().split("\\+"))
+                    .contains(SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR);
+            if (lastFour && rule.reasonCode() == null && EntityType.SSN.name().equals(rule.entityType())
+                    && com.securedoc.platform.application.detection.ownlabel.ReasonCode.SHAPE_NOT_VALID.name()
+                    .equals(other.reasonCode())) {
+                return rule;
+            }
+        }
+        return null;
     }
 
     /** The version of the reading its own label owns, else the first one's. */
