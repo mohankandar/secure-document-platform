@@ -1016,10 +1016,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
                                  DetectedEntity e) {
         PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
-        // Task 0168 part 3: an AI value is a proposal, never dropped for want of a label the rules know (LABEL_NOT_RECOGNISED).
-        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()),
-                today);
-        if (outcome.dropped()) return null;
+        // Task 0168 part 3, task 0172: an AI value is a proposal; with a valid shape it is never dropped for want of a
+        // label the rules know (LABEL_NOT_RECOGNISED); with neither its own label nor a valid shape it is dropped (D1).
+        ValuePlace place = ValuePlace.ofText(e.startOffset(), e.endOffset());
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today);
+        if (outcome.dropped()) {
+            log.info("PROPOSAL_DROPPED path=AI kind={} page={} reason={}", type, e.pageNumber(),
+                    OwnLabelRule.proposalDropReason(type, pageWords, place, today));
+            return null;
+        }
         return new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(), e.confidence(),
                 e.detectorName(), e.detectorVersion(), outcome.forAPerson() ? outcome.reason().name() : null,
                 outcome.labelWords());

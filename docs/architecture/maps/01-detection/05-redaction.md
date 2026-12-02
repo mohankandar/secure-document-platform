@@ -121,7 +121,7 @@ Label: IN USE (`DRS:441-444`). Tests: `PdfBoxSelectivePermanentRedactionTest.ver
 | `TextExtractionFailedEvent` | `TextExtractionService.java:422,467` | nobody |
 | `DocumentDetectionCompletedEvent` | `SensitiveDataDetectionService.java:807` | nobody |
 | `FindingDetectedEvent` (one per finding) | `SensitiveDataDetectionService.java:811-814` | nobody |
-| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1488` | nobody |
+| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1493` | nobody |
 | `RedactionCompletedEvent` | `DRS:546-549` | nobody |
 | `RedactionFailedEvent` | `DRS:801-804` | nobody |
 The only `DomainEventPublisher` is `OutboxDomainEventPublisher` (`securedoc-infrastructure/.../event/OutboxDomainEventPublisher.java:41,53-68`), which writes a row with status PENDING into `outbox_events` (`OutboxEventEntity.java:12`). Its own comment: "events stay in outbox for future relay" (`:37`). No code reads `outbox_events` (search `git grep -n outbox_events` -> only the entity, the Liquibase changelog and docs; `SpringDataOutboxEventRepository` has no query methods; no `@EventListener` anywhere). The schema comment itself says "no code in LexaVault moves it further yet" (`securedoc-infrastructure/src/main/resources/db/changelog/090-schema-comments.xml:174-179`). Label for all seven: **DOES NOTHING** (written only; useful only as a raw record).

@@ -98,8 +98,13 @@ public final class OwnLabelRule {
      * Task 0168 part 3 (owner 2 Dec 07:51): as {@link #evaluate}, for a value the AI or the vision model proposed. A
      * proposal is never dropped for want of a label the rules know: it goes to a person as {@link
      * ReasonCode#LABEL_NOT_RECOGNISED}, with the words before it on its row ({@link #unknownLabelWords}). Still dropped:
-     * a masked value, and a weak shape under the label of something else (labels of something else still win). D3's
-     * drop for a weak shape with no label stays for the rules alone.
+     * a masked value, and a weak shape under the label of something else (labels of something else still win).
+     *
+     * <p>Task 0172 (design chat 14:25, D1): only a real value is kept for want of a label. A proposal with no label the
+     * rules know goes to a person as {@code LABEL_NOT_RECOGNISED} only when its characters have a valid shape for its
+     * kind ({@link #shapeOf}); with no valid shape (a name or a ZIP code proposed as an account) it is dropped, as D1
+     * says, unless its characters were read unsurely ({@link #proposalReadUnsurely}): then a person,
+     * {@code CHARACTERS_UNSURE}, never dropped.</p>
      */
     public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
@@ -108,7 +113,40 @@ public final class OwnLabelRule {
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
         Outcome outcome = decide(evidence);
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
-        return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
+        if (evidence.shape() == ValueShape.VALID) {
+            return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
+        }
+        if (proposalReadUnsurely(page, place, value)) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, null);
+        return outcome;
+    }
+
+    /**
+     * Task 0172: why {@link #evaluateProposal} dropped a proposal, for the log (a code, never a value): {@code MASKED},
+     * {@code OTHER_LABEL} (a weak shape under the label of something else) or {@code SHAPE_NOT_VALID} (D1: neither its
+     * own label nor a valid shape, read clearly).
+     */
+    public static String proposalDropReason(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        ValueShape shape = shapeOf(kind, text, today);
+        if (shape == ValueShape.MASKED) return "MASKED";
+        return evidence(kind, shape, page, place, false).hasOtherLabel() ? "OTHER_LABEL"
+                : ReasonCode.SHAPE_NOT_VALID.name();
+    }
+
+    /** Task 0172: below this mean word confidence the characters in a proposed box can't say there is no value. */
+    public static final double CLEAR_BOX_WORDS = 0.6;
+
+    /**
+     * Task 0172: the proposal's characters can't be judged: no words at its place, a word under {@link
+     * #UNSURE_WORD_CONFIDENCE}, or (a vision box) its words' mean under {@link #CLEAR_BOX_WORDS}, as task 0163 had it.
+     * A page known only as text (typed) is read surely.
+     */
+    static boolean proposalReadUnsurely(PageWords page, ValuePlace place, List<PageWord> value) {
+        if (value.isEmpty()) return true;
+        if (!page.boxesKnown()) return false;
+        if (value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE)) return true;
+        return place.isBox() && value.stream().mapToDouble(PageWord::confidence).average().orElse(0) < CLEAR_BOX_WORDS;
     }
 
     /** At most this many words before a value are kept as the label the rules did not know. */
