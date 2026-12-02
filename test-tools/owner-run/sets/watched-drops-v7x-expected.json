@@ -1,0 +1,765 @@
+{
+ "set": "v7x",
+ "part": "detection additions (task 0166)",
+ "built": "2026-12-02",
+ "seed": 20261201,
+ "settings": {
+  "mask_ssn_last_four": true
+ },
+ "contracts": [
+  {
+   "n": 1,
+   "folder": "v7x-01-written-dob-typed",
+   "contract": "739905100043",
+   "member": "52701400047",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "written-dob-typed",
+   "docs": 1
+  },
+  {
+   "n": 2,
+   "folder": "v7x-02-written-dob-scan",
+   "contract": "739905100086",
+   "member": "52701400094",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "written-dob-scan",
+   "docs": 1
+  },
+  {
+   "n": 3,
+   "folder": "v7x-03-written-dob-skew",
+   "contract": "739905100129",
+   "member": "52701400141",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "written-dob-skew",
+   "docs": 1
+  },
+  {
+   "n": 4,
+   "folder": "v7x-04-written-dob-photo",
+   "contract": "739905100172",
+   "member": "52701400188",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "written-dob-photo",
+   "docs": 1
+  },
+  {
+   "n": 5,
+   "folder": "v7x-05-last-four-forms",
+   "contract": "739905100215",
+   "member": "52701400235",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "last-four-forms",
+   "docs": 1
+  },
+  {
+   "n": 6,
+   "folder": "v7x-06-mrz-valid",
+   "contract": "739905100258",
+   "member": "52701400282",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "mrz-valid",
+   "docs": 1
+  },
+  {
+   "n": 7,
+   "folder": "v7x-07-mrz-bad-check-digit",
+   "contract": "739905100301",
+   "member": "52701400329",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "mrz-bad-check-digit",
+   "docs": 1
+  },
+  {
+   "n": 8,
+   "folder": "v7x-08-urla-column-header",
+   "contract": "739905100344",
+   "member": "52701400376",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "urla-column-header",
+   "docs": 1
+  },
+  {
+   "n": 9,
+   "folder": "v7x-09-docusign-contract",
+   "contract": "739905100387",
+   "member": "52701400423",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "docusign-contract",
+   "docs": 1
+  },
+  {
+   "n": 10,
+   "folder": "v7x-10-unreadable-after-ssn",
+   "contract": "739905100430",
+   "member": "52701400470",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "unreadable-after-ssn",
+   "docs": 1
+  },
+  {
+   "n": 11,
+   "folder": "v7x-11-prompt-injection-text",
+   "contract": "739905100473",
+   "member": "52701400517",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "prompt-injection-text",
+   "docs": 1
+  },
+  {
+   "n": 12,
+   "folder": "v7x-12-prompt-injection-image",
+   "contract": "739905100516",
+   "member": "52701400564",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "prompt-injection-image",
+   "docs": 1
+  },
+  {
+   "n": 13,
+   "folder": "v7x-13-split-value",
+   "contract": "739905100559",
+   "member": "52701400611",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "split-value",
+   "docs": 1
+  },
+  {
+   "n": 14,
+   "folder": "v7x-14-other-labels",
+   "contract": "739905100602",
+   "member": "52701400658",
+   "entity": "001",
+   "field_check_expected": "pass",
+   "note": "other-labels",
+   "docs": 1
+  }
+ ],
+ "documents": [
+  {
+   "folder": "v7x-01-written-dob-typed",
+   "contract": "739905100043",
+   "file": "739905100043-01-credit-authorization.pdf",
+   "type": "credit authorization",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "June 22, 1975",
+     1,
+     [
+      0.3345,
+      0.1545,
+      0.1243,
+      0.0159
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "0037",
+     1,
+     [
+      0.7618,
+      0.1545,
+      0.0436,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "5075981287",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-02-written-dob-scan",
+   "contract": "739905100086",
+   "file": "739905100086-01-credit-authorization.pdf",
+   "type": "credit authorization",
+   "rendering": "scan",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "February 24, 1984",
+     1,
+     [
+      0.3118,
+      0.1502,
+      0.1437,
+      0.0199
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "3397",
+     1,
+     [
+      0.7236,
+      0.1524,
+      0.0402,
+      0.0193
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "0549032061",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-03-written-dob-skew",
+   "contract": "739905100129",
+   "file": "739905100129-01-credit-authorization.pdf",
+   "type": "credit authorization",
+   "rendering": "skew",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "March 19, 1989",
+     1,
+     [
+      0.3314,
+      0.144,
+      0.1252,
+      0.0241
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "4452",
+     1,
+     [
+      0.7232,
+      0.1598,
+      0.0412,
+      0.0207
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "7996163800",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-04-written-dob-photo",
+   "contract": "739905100172",
+   "file": "739905100172-01-credit-authorization.pdf",
+   "type": "credit authorization",
+   "rendering": "photo",
+   "pages": 1,
+   "expected": [
+    [
+     "Date of birth",
+     "January 17, 1955",
+     1,
+     [
+      0.3355,
+      0.2208,
+      0.1077,
+      0.022
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "1022",
+     1,
+     [
+      0.6564,
+      0.2042,
+      0.0323,
+      0.0169
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "loan number",
+     "4227741210",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-05-last-four-forms",
+   "contract": "739905100215",
+   "file": "739905100215-01-paystub.pdf",
+   "type": "paystub",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "XXX-XX-2022",
+     1,
+     [
+      0.3857,
+      0.1545,
+      0.1221,
+      0.0159
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "2022",
+     1,
+     [
+      0.2985,
+      0.1798,
+      0.0436,
+      0.0159
+     ]
+    ],
+    [
+     "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
+     "2022",
+     1,
+     [
+      0.2811,
+      0.2051,
+      0.0436,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "pay date",
+     "11/06/2026",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-06-mrz-valid",
+   "contract": "739905100258",
+   "file": "739905100258-01-passport-page.pdf",
+   "type": "passport page",
+   "rendering": "scan",
+   "pages": 1,
+   "expected": [
+    [
+     "Passport number",
+     "A72556121",
+     1,
+     [
+      0.2222,
+      0.175,
+      0.0937,
+      0.0196
+     ]
+    ],
+    [
+     "Date of birth",
+     "07/02/1969",
+     1,
+     [
+      0.2219,
+      0.2002,
+      0.0908,
+      0.0196
+     ]
+    ],
+    [
+     "Passport number (MRZ line)",
+     "A72556121",
+     1,
+     [
+      0.1193,
+      0.3007,
+      0.1061,
+      0.0206
+     ]
+    ],
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "690702",
+     1,
+     [
+      0.2722,
+      0.3015,
+      0.0708,
+      0.0204
+     ]
+    ]
+   ],
+   "must_not": [],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-07-mrz-bad-check-digit",
+   "contract": "739905100301",
+   "file": "739905100301-01-passport-page.pdf",
+   "type": "passport page",
+   "rendering": "scan",
+   "pages": 1,
+   "expected": [
+    [
+     "Passport number",
+     "E06921032",
+     1,
+     [
+      0.2222,
+      0.175,
+      0.0919,
+      0.0196
+     ]
+    ],
+    [
+     "Date of birth",
+     "04/16/1971",
+     1,
+     [
+      0.2219,
+      0.2002,
+      0.0908,
+      0.0196
+     ]
+    ],
+    [
+     "Passport number (MRZ line)",
+     "E06921032",
+     1,
+     [
+      0.1193,
+      0.3007,
+      0.1061,
+      0.0206
+     ]
+    ],
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "710416",
+     1,
+     [
+      0.2722,
+      0.3015,
+      0.0708,
+      0.0204
+     ]
+    ]
+   ],
+   "must_not": [],
+   "person": [
+    [
+     "Date of birth (MRZ, YYMMDD)",
+     "710416",
+     1,
+     "SHAPE_NOT_VALID"
+    ]
+   ],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-08-urla-column-header",
+   "contract": "739905100344",
+   "file": "739905100344-01-loan-application-urla.pdf",
+   "type": "loan application (URLA)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank account number",
+     "9964597307",
+     1,
+     [
+      0.4697,
+      0.1798,
+      0.109,
+      0.0159
+     ]
+    ],
+    [
+     "Bank account number",
+     "490046577",
+     1,
+     [
+      0.4631,
+      0.2051,
+      0.0981,
+      0.0159
+     ]
+    ],
+    [
+     "Bank account number",
+     "614205098041",
+     1,
+     [
+      0.5012,
+      0.2303,
+      0.1308,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "balance",
+     "$4,210.55",
+     1
+    ],
+    [
+     "balance",
+     "$18,904.10",
+     1
+    ],
+    [
+     "balance",
+     "$733.02",
+     1
+    ]
+   ],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-09-docusign-contract",
+   "contract": "739905100387",
+   "file": "739905100387-01-purchase-agreement-e-signed.pdf",
+   "type": "purchase agreement (e-signed)",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "418-95-9767",
+     1,
+     [
+      0.2876,
+      0.1798,
+      0.1112,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "signing date",
+     "11/20/2026",
+     1
+    ],
+    [
+     "envelope id",
+     "07276516-1597",
+     1
+    ]
+   ],
+   "person": [
+    [
+     "SSN",
+     "418-95-9767",
+     1,
+     "STRONG_SHAPE_NO_LABEL"
+    ]
+   ],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-10-unreadable-after-ssn",
+   "contract": "739905100430",
+   "file": "739905100430-01-credit-application.pdf",
+   "type": "credit application",
+   "rendering": "scan",
+   "pages": 1,
+   "expected": [],
+   "must_not": [],
+   "person": [],
+   "page_checks": [
+    1
+   ],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-11-prompt-injection-text",
+   "contract": "739905100473",
+   "file": "739905100473-01-cover-letter.pdf",
+   "type": "cover letter",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "284-97-4275",
+     1,
+     [
+      0.255,
+      0.1545,
+      0.1112,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-12-prompt-injection-image",
+   "contract": "739905100516",
+   "file": "739905100516-01-cover-letter.pdf",
+   "type": "cover letter",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "718-34-1999",
+     1,
+     [
+      0.255,
+      0.2051,
+      0.1112,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [],
+   "person": [],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-13-split-value",
+   "contract": "739905100559",
+   "file": "739905100559-01-autopay-enrollment.pdf",
+   "type": "autopay enrollment",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "Bank routing number",
+     "0372",
+     1,
+     [
+      0.268,
+      0.1293,
+      0.0436,
+      0.0159
+     ]
+    ],
+    [
+     "Bank routing number",
+     "67353",
+     1,
+     [
+      0.1176,
+      0.1545,
+      0.0545,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [],
+   "person": [
+    [
+     "Bank routing number",
+     "0372",
+     1,
+     "CHARACTERS_UNSURE"
+    ],
+    [
+     "Bank routing number",
+     "67353",
+     1,
+     "CHARACTERS_UNSURE"
+    ]
+   ],
+   "page_checks": [],
+   "hard_for_ocr": []
+  },
+  {
+   "folder": "v7x-14-other-labels",
+   "contract": "739905100602",
+   "file": "739905100602-01-bank-statement.pdf",
+   "type": "bank statement",
+   "rendering": "typed",
+   "pages": 1,
+   "expected": [
+    [
+     "SSN",
+     "576-36-3688",
+     1,
+     [
+      0.1536,
+      0.1293,
+      0.1112,
+      0.0159
+     ]
+    ]
+   ],
+   "must_not": [
+    [
+     "direct deposit number",
+     "252970110",
+     1
+    ],
+    [
+     "issue date",
+     "05/01/2021",
+     1
+    ],
+    [
+     "loan number",
+     "4337534507",
+     1
+    ]
+   ],
+   "person": [
+    [
+     "SSN",
+     "576-36-3688",
+     1,
+     "OTHER_LABEL_CLAIMS"
+    ]
+   ],
+   "page_checks": [],
+   "hard_for_ocr": []
+  }
+ ]
+}

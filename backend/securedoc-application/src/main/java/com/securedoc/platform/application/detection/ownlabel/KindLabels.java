@@ -110,7 +110,9 @@ final class KindLabels {
         // "pl", "d1": how OCR reads a small bold "DL" on a card.
         m.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(p("dl"), p("d.l"), p("dln"), p("pl"), p("d1"),
                 p("driver's", "license"), p("drivers", "license"), p("driver", "license"), p("driver's", "licence"),
-                p("drivers", "licence"), p("driver", "licence"), p("drv", "lic"), p("dr", "lic"), p("operator's", "license"),
+                p("drivers", "licence"), p("driver", "licence"), p("drv", "lic"), p("dr", "lic"),
+                p("driver", "lic"), p("driver's", "lic"), p("drivers", "lic"), // "Driver Lic. No." (0167 benchmark, v6 bank application)
+                p("operator's", "license"),
                 p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number"),
                 p("dlno"), p("dl-no"), p("license-number"), p("licence-number")));
         m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),

@@ -82,7 +82,7 @@ export async function chat(baseUrl, body, { apiKey = '', signal, reasoningEffort
     // Task 0149: sent when set, as the app does.
     body: JSON.stringify({ stream: false, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}), ...body }),
   });
-  if (!res.ok) throw new Error(`AI server answered HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`AI server answered HTTP ${res.status}`), { status: res.status });
   const r = await res.json();
   const choice = r.choices?.[0] ?? {};
   return {
@@ -91,6 +91,25 @@ export async function chat(baseUrl, body, { apiKey = '', signal, reasoningEffort
     promptTokens: r.usage?.prompt_tokens ?? null,
     completionTokens: r.usage?.completion_tokens ?? null,
   };
+}
+
+/**
+ * Runs {@code fn} again after a server error (HTTP 5xx), at most {@code tries} times in all, waiting {@code waitMs}
+ * between. {@code fn(n)} is told which try it is (1, 2, 3), so a retry may ask differently. Any other error, or the
+ * last server error, is thrown. {@code onRetry(n, error)} is told of each retry.
+ * The server's error text is never kept: it may quote the page.
+ */
+export async function retrying(fn, { tries = 3, waitMs = 20000, onRetry = () => {},
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (let n = 1; ; n++) {
+    try {
+      return await fn(n);
+    } catch (e) {
+      if (!(e?.status >= 500) || n >= tries) throw e;
+      onRetry(n, e);
+      await sleep(waitMs);
+    }
+  }
 }
 
 /** The answer-schema field of a chat request (the app's own form: name "answer", strict). */
