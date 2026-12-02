@@ -116,10 +116,9 @@ public final class OwnLabelRule {
                         ? ValueShape.VALID : ValueShape.NONE;
             }
             case CREDIT_CARD_NUMBER -> card(t, digits);
-            // Like a card: check digit and a range banks use → STRONG; the check digit alone → VALID (covered with its
-            // own label, dropped without one, D3).
-            case BANK_ROUTING_NUMBER -> digits.length() != 9 || !t.matches("[0-9 -]+") || !aba(digits) ? ValueShape.NONE
-                    : routingPrefix(digits) ? ValueShape.STRONG : ValueShape.VALID;
+            // D3 as decided: a valid ABA check digit is a strong shape (no range check: the decision names none).
+            case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
+                    ? ValueShape.STRONG : ValueShape.NONE;
             case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
                     ? ValueShape.VALID : ValueShape.NONE;
             case CREDIT_SCORE -> {

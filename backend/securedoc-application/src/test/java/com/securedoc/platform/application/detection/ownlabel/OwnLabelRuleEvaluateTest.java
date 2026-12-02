@@ -131,15 +131,16 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Routing: check digit and a bank range is STRONG; the check digit alone VALID (labelled: covered)")
+    @DisplayName("Routing (D3): a valid ABA check digit is strong, whatever its first two digits; labelled: covered")
     void routingWithAnUnusedRange() {
-        // 151000001 and 361000008 pass the ABA check; no bank uses the ranges 15 and 36.
+        // 151000001 and 361000008 pass the ABA check; v4's autopay forms carry such ranges (15, 36).
         assertEquals(ValueShape.STRONG, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "021000021", TODAY));
-        assertEquals(ValueShape.VALID, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "151000001", TODAY));
+        assertEquals(ValueShape.STRONG, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "151000001", TODAY));
         assertEquals(ValueShape.NONE, OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, "151000002", TODAY));
         assertEquals(Decision.COVER,
                 eval(EntityType.BANK_ROUTING_NUMBER, "Routing Number 361000008", "361000008").decision());
-        assertEquals(Decision.DROP, eval(EntityType.BANK_ROUTING_NUMBER, "Batch total 361000008", "361000008").decision());
+        assertEquals(ReasonCode.STRONG_SHAPE_NO_LABEL,
+                eval(EntityType.BANK_ROUTING_NUMBER, "Notes were filed 361000008", "361000008").reason());
     }
 
     @Test
