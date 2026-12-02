@@ -10,7 +10,7 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 
 ## 1. The whole journey in ten steps
 
-1. **TEXT job** (`SPS:610-625`): each page becomes text with word positions. Pages with real PDF text use it; scanned pages are read by **OCR** (Tesseract). Some pages are also sent to the **vision model**: pages with a picture, handwriting, low OCR confidence (< 0.85), a text layer that disagrees with the image, unreadable pages, or failed checks (`PageRouter.java:157-168`). Every scanned ID copy goes to vision because of its photo.
+1. **TEXT job** (`SPS:610-625`): each page becomes text with word positions. Pages with real PDF text use it; scanned pages are read by **OCR** (Tesseract). Some pages are also sent to the **vision model**: pages with a picture, handwriting, low OCR confidence (< 0.85), a text layer that disagrees with the image, unreadable pages, or failed checks (`PageRouter.java:200-211`). Every scanned ID copy goes to vision because of its photo. **0164:** handwriting is only ink with the shape of writing that no OCR word explains (fax texture, noise and typed words read unsurely no longer count); OCR and the vision model read pages turned upright (deskew, orientation), with their places put back on the page (`04-ocr-vision.md`).
 2. **FIND job**, two text readers on every page, one after the other (`SDDS:529-624`):
    - the **AI reader** (the customer's language model through the one OpenAI-compatible connector, task 0139) is asked for the enabled kinds. **0139:** an answer of the wrong shape (after its retries), or no AI set up, no longer fails the document: the rule findings stay and every text page goes to a person as a page to check (`SDDS:547-561`, `586-590`); an AI outage still waits;
    - the **rule readers** (`LRB`, `OPT`, `LockedItemDetector`): patterns, labels and format checks.
@@ -91,7 +91,7 @@ Verified by the design chat: ✔ (whole-repo search re-run). Others: evidence in
 **Duplicates** (merge, keep one)
 - Two generations of rules run side by side for SSN, DOB, card and score (`LRB` old rules vs task 0103 "by shape" rules).
 - Four business-label lists with different contents (`LRB:87-89`, `LRB:422-426`, `OPT:100-103`, `OPT:341-345`) plus the one in `SCPP`; two Luhn implementations, three OCR digit maps, several SSN label patterns, four box-overlap helpers. (0130: `LRB` and `SCPP` share one list, `BusinessIdentifierLabels`; `OPT`'s two remain.)
-- `PageRouter.MIN_NATIVE_CHARS` (32) vs the `min-native-characters` setting.
+- `PageRouter.MIN_NATIVE_CHARS` (32) vs the `min-native-characters` setting. (0164: the router reads the setting.)
 
 **Out of date (docs/comments)**
 - `docs/operations/REDACTION_CATALOG.md` (opt-in kinds "pattern only"; "dashes ignored"); `SDDS` class comment "run in parallel"; `DetectSensitiveDataUseCase` Javadoc; `PageRouter` Javadoc numbers; `PdfBoxTextExtractionAdapter` "OCR deferred"; `DRS` step list and fail-closed comment; `SCPP` class comment. (0130: corrected.)

@@ -2,13 +2,19 @@ package com.securedoc.platform.infrastructure.ocr;
 
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
+import com.securedoc.platform.application.port.out.PageTurn;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,8 +47,130 @@ public class TesseractOcrAdapter implements OcrPort {
         this.tempRoot = root;
     }
 
+    /**
+     * Task 0164 (owner D8): the page is turned upright before Tesseract reads it (deskew, {@link PageStraightener}),
+     * and the words' places are put back on the page as it is. A page read poorly is asked for its orientation (a page
+     * on its side or upside down); when Tesseract is sure of a quarter turn, the page is read that way too and the
+     * better reading is kept. An upright page is read from the bytes as given, exactly as before.
+     */
     @Override
     public OcrPageOutput recognize(OcrPageInput input) {
+        BufferedImage page = decode(input.imageBytes());
+        if (page == null) return read(input);
+        PageStraightener.Straightened upright = PageStraightener.straighten(page);
+        OcrPageOutput out = read(input, upright);
+        if (out.confidence() < properties.getMinimumPageConfidence()) {
+            int quarter = quarterTurn(page);
+            if (quarter != 0) {
+                BufferedImage turned = PageStraightener.turn(page, quarter);
+                PageTurn first = new PageTurn(quarter, page.getWidth(), page.getHeight(), turned.getWidth(),
+                        turned.getHeight());
+                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned)), first);
+                log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
+                        input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
+                        String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
+                if (other.confidence() > out.confidence()) out = other;
+            }
+        }
+        return out;
+    }
+
+    /** The page as Tesseract reads it once turned upright, with its places on the page as given. */
+    private OcrPageOutput read(OcrPageInput input, PageStraightener.Straightened upright) {
+        if (!upright.turn().turned()) return read(input);
+        log.debug("OCR_PAGE_STRAIGHTENED page={} degrees={}", input.pageNumber(),
+                String.format(java.util.Locale.ROOT, "%.1f", upright.turn().degrees()));
+        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), png(upright.image()), "image/png",
+                upright.image().getWidth(), upright.image().getHeight()));
+        return onPage(out, upright.turn());
+    }
+
+    /** The words' places read on a turned image, put back on the page. */
+    static OcrPageOutput onPage(OcrPageOutput out, PageTurn turn) {
+        if (!turn.turned()) return out;
+        List<OcrTextSpan> spans = new ArrayList<>(out.spans().size());
+        for (OcrTextSpan span : out.spans()) {
+            double[] b = turn.toPage(span.left(), span.top(), span.width(), span.height());
+            spans.add(new OcrTextSpan(span.startOffset(), span.endOffset(), b[0], b[1], b[2], b[3], span.confidence()));
+        }
+        return new OcrPageOutput(out.text(), spans, out.confidence());
+    }
+
+    private static BufferedImage decode(byte[] bytes) {
+        try {
+            return ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private static byte[] png(BufferedImage image) {
+        try {
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", png)) throw new IOException("not written");
+            return png.toByteArray();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** Below this, Tesseract's orientation answer is not trusted (its own scale; about 2 is a clear answer). */
+    static final double ORIENTATION_MIN_CONFIDENCE = 2.0;
+
+    /**
+     * Task 0164: the quarter turn (90, 180 or 270 degrees, clockwise) that sets the page upright, by Tesseract's
+     * orientation detection; 0 when the page is upright, Tesseract is unsure, or the detection is not installed or
+     * fails (the page is then read as it is).
+     */
+    public int quarterTurn(BufferedImage page) {
+        Path tempDir = null;
+        try {
+            tempDir = tempRoot == null ? WorkFolder.newDirectory("securedoc-osd-")
+                    : Files.createTempDirectory(tempRoot, "securedoc-osd-");
+            Path imagePath = tempDir.resolve("page.png");
+            Files.write(imagePath, png(page));
+            Process process = new ProcessBuilder(List.of(properties.getExecutable(), imagePath.toString(), "stdout",
+                    "--psm", "0")).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            byte[] answer;
+            try (InputStream in = process.getInputStream()) {
+                answer = in.readNBytes(4096);
+            }
+            if (!process.waitFor(Math.max(1, properties.getTimeoutSeconds()), TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return 0;
+            }
+            if (process.exitValue() != 0) return 0;
+            return quarterTurn(new String(answer, StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (IOException | RuntimeException failed) {
+            log.debug("OCR_ORIENTATION_NOT_KNOWN failureType={}", failed.getClass().getSimpleName());
+            return 0;
+        } finally {
+            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
+
+    /** Reads Tesseract's orientation answer ("Rotate: 90", "Orientation confidence: 7.5"). */
+    static int quarterTurn(String answer) {
+        int rotate = 0;
+        double confidence = 0;
+        for (String line : answer.split("\\R")) {
+            String[] parts = line.split(":", 2);
+            if (parts.length < 2) continue;
+            try {
+                if (parts[0].trim().equals("Rotate")) rotate = Integer.parseInt(parts[1].trim());
+                if (parts[0].trim().equals("Orientation confidence")) confidence = Double.parseDouble(parts[1].trim());
+            } catch (NumberFormatException notANumber) {
+                return 0;
+            }
+        }
+        return (rotate == 90 || rotate == 180 || rotate == 270) && confidence >= ORIENTATION_MIN_CONFIDENCE ? rotate : 0;
+    }
+
+    /** One Tesseract reading of the image as given. */
+    OcrPageOutput read(OcrPageInput input) {
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
@@ -185,10 +313,10 @@ public class TesseractOcrAdapter implements OcrPort {
                     spans.add(new OcrTextSpan(start, end, left, top, width, height, word.confidence()));
                 }
 
-                if (word.confidence() > 0.0) {
-                    confidenceSum += word.confidence();
-                    confidenceCount++;
-                }
+                // Task 0164 (audit R-OCR mean): every word counts, a word Tesseract scored 0 or -1 as 0, so a page full
+                // of unreadable words does not read as a clear page.
+                confidenceSum += Math.max(0.0, word.confidence());
+                confidenceCount++;
             }
         }
 
