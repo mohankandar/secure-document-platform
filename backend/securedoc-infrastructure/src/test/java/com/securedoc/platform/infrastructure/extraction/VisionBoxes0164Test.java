@@ -107,6 +107,24 @@ class VisionBoxes0164Test {
         assertTrue(onPage.height() < 0.045, "the box stays on the date's row, not the name's: " + onPage);
     }
 
+    /**
+     * A page lying on its side is shown to the model upright: Tesseract's orientation answer, confirmed by OCR reading
+     * the turned page clearly better (on v6b the answer alone turned three upright passports upside down).
+     */
+    @Test
+    void aPageOnItsSideIsShownUprightAndAnUprightOneIsNotTurned() throws Exception {
+        TesseractOcrAdapter tesseract = new TesseractOcrAdapter(new TesseractOcrProperties());
+        BufferedImage upright = idPhoto(0);
+        PageImagePort.PageImage seen = new PdfPageImageAdapter(tesseract)
+                .render(new ByteArrayInputStream(pdfOf(PageStraightener.turn(upright, 90))), 1, 1400);
+        Assumptions.assumeTrue(seen.turn() != null && seen.turn().turned() || tesseract.quarterTurn(
+                PageStraightener.turn(upright, 90)) != 0, "Tesseract orientation data is not installed here");
+        assertEquals(270.0, seen.turn().degrees(), 0.5);
+        PageImagePort.PageImage notTurned = new PdfPageImageAdapter(tesseract)
+                .render(new ByteArrayInputStream(pdfOf(upright)), 1, 1400);
+        assertFalse(notTurned.turn().turned(), "an upright page stays as it is");
+    }
+
     /** The upright page needs no turn: the model sees the page as it is. */
     @Test
     void anUprightPageIsShownAsItIs() throws Exception {

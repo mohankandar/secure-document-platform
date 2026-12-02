@@ -144,7 +144,7 @@ public class PdfPageImageAdapter implements PageImagePort {
                     .renderImageWithDPI(page - 1, longSidePixels * 72f / longPoints, ImageType.RGB);
             BufferedImage seen = image;
             try {
-                int quarter = tesseract == null ? 0 : tesseract.quarterTurn(image);
+                int quarter = tesseract == null ? 0 : confirmedQuarterTurn(image, page);
                 double skew = PageStraightener.skewDegrees(quarter == 0 ? image : PageStraightener.turn(image, quarter));
                 double degrees = quarter + skew;
                 PageTurn turn = PageTurn.none(image.getWidth(), image.getHeight());
@@ -161,6 +161,54 @@ public class PdfPageImageAdapter implements PageImagePort {
                 seen.flush();
             }
         }
+    }
+
+    /** Upside down: OCR must read the turned page this much better (mean word confidence) before it is turned. */
+    static final double TURN_MIN_GAIN = 0.10;
+    /** On its side: at least this share of the words OCR reads (4 or more characters) stand upright (taller than wide). */
+    static final double SIDEWAYS_WORDS = 0.6;
+
+    /**
+     * Task 0164: Tesseract's orientation answer alone is not trusted on a vision image (on v6b it turned all three
+     * upright passport copies upside down). Each turn is confirmed by OCR of the image as it is: upside down only when
+     * OCR reads the turned image clearly better; on its side (Tesseract reads sideways rows almost as well) only when most
+     * of the words it reads stand upright on the image, as words of a page on its side do.
+     */
+    private int confirmedQuarterTurn(BufferedImage image, int page) {
+        int quarter = tesseract.quarterTurn(image);
+        if (quarter == 0) return 0;
+        try {
+            OcrPort.OcrPageOutput asIs = tesseract.recognize(new OcrPort.OcrPageInput(page, png(image), "image/png",
+                    image.getWidth(), image.getHeight()));
+            boolean confirmed;
+            String measure;
+            if (quarter == 180) {
+                BufferedImage turned = PageStraightener.turn(image, quarter);
+                double after = tesseract.recognize(new OcrPort.OcrPageInput(page, png(turned), "image/png",
+                        turned.getWidth(), turned.getHeight())).confidence();
+                confirmed = after >= asIs.confidence() + TURN_MIN_GAIN;
+                measure = String.format(Locale.ROOT, "confidenceAsIs=%.3f confidenceTurned=%.3f", asIs.confidence(), after);
+            } else {
+                double share = uprightWords(asIs, image.getWidth(), image.getHeight());
+                confirmed = share >= SIDEWAYS_WORDS;
+                measure = String.format(Locale.ROOT, "uprightWordShare=%.2f", share);
+            }
+            log.info("VISION_PAGE_ORIENTATION page={} quarterTurn={} {} turned={}", page, quarter, measure, confirmed);
+            return confirmed ? quarter : 0;
+        } catch (IOException | RuntimeException notRead) {
+            return 0;
+        }
+    }
+
+    /** The share of words of 4 or more characters whose box is taller than wide on the image; 0 when there are none. */
+    static double uprightWords(OcrPort.OcrPageOutput read, int width, int height) {
+        int words = 0, upright = 0;
+        for (OcrPort.OcrTextSpan span : read.spans()) {
+            if (span.endOffset() - span.startOffset() < 4) continue;
+            words++;
+            if (span.height() * height > span.width() * width) upright++;
+        }
+        return words == 0 ? 0 : upright / (double) words;
     }
 
     private static byte[] png(BufferedImage image) throws IOException {
