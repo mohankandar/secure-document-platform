@@ -198,9 +198,15 @@ public final class VisionFindings {
                 ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
         if (outcome.covers()) return new Decision(null, outcome.labelWords());
         if (outcome.forAPerson()) {
-            if (outcome.reason() == ReasonCode.LABEL_NOT_RECOGNISED) {
+            // Task 0172: kept for want of a label (a valid shape) or for unsure characters, with no label of its own.
+            boolean unlabelled = outcome.reason() == ReasonCode.LABEL_NOT_RECOGNISED
+                    || outcome.reason() == ReasonCode.CHARACTERS_UNSURE && outcome.labelWords() == null;
+            if (unlabelled) {
                 // A date is a reading of another kind however unsure OCR is of it (audit bug 7, 0161 M20).
-                if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) return null;
+                if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) {
+                    dropped(type, page, "DATE_OF_OTHER_KIND");
+                    return null;
+                }
                 // The check line (MICR) has no label by nature.
                 if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
             }
@@ -209,11 +215,21 @@ public final class VisionFindings {
                     ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
             return new Decision(reason.name(), outcome.labelWords());
         }
-        // Dropped: a masked value, or a weak shape under the label of something else (labels of something else win).
+        // Dropped: a masked value, a weak shape under the label of something else (labels of something else win), or
+        // (task 0172, D1) neither its own label nor a valid shape, read clearly.
         if (checkLine && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED) {
             return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         }
+        dropped(type, page, OwnLabelRule.proposalDropReason(type, PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today));
         return null;
+    }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);
+
+    /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
+    private static void dropped(EntityType type, PageText page, String reason) {
+        log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
     }
 
     /**

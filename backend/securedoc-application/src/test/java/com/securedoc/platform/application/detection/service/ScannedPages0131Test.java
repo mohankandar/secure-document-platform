@@ -257,9 +257,9 @@ class ScannedPages0131Test {
     }
 
     /**
-     * DET-06 (D3): a strong shape with no label goes to a person. Task 0168 part 3 (owner 2 Dec 07:51; it was dropped):
-     * a weak one with no label the rules know goes to a person too, LABEL_NOT_RECOGNISED, here with no label words
-     * ("Notes" is not a label's end).
+     * DET-06 (D3): a strong shape with no label goes to a person. Task 0168 part 3, task 0172 (it was dropped): a valid
+     * one with no label the rules know goes to a person too, LABEL_NOT_RECOGNISED, here with no label words ("Notes" is
+     * not a label's end). An invalid one is dropped (D1; {@code bankNumbersOverANameOrADate...}).
      */
     @Test
     void anUnlabelledValueInAVisionBoxIsDecidedByTheStrengthOfItsShape() {
@@ -303,13 +303,12 @@ class ScannedPages0131Test {
     void bankNumbersOverANameOrADateOnALicenceAreDroppedAndUnclearWordsOnAHandwrittenPageKeepThem() {
         PageText page = new Page(1).row(0.226, "NAME", 0.387, "MARCHETTI,", 0.452, "JESSICA", 0.556)
                 .row(0.197, "12/05/1978", 0.452).build();
-        // Task 0168 part 3 (owner 2 Dec 07:51; it was dropped): a box on a name is still a proposal; a person decides.
-        assertEquals("LABEL_NOT_RECOGNISED", of(page, item(Kind.BANK_ACCOUNT, 0.550, 0.218, 0.080, 0.025)).get(0)
-                .placement().reason(), "a name: a person, never covered");
+        // Task 0172 (D1; 0168 part 3 had sent it to a person): neither its own label nor a valid shape, read clearly.
+        assertTrue(of(page, item(Kind.BANK_ACCOUNT, 0.550, 0.218, 0.080, 0.025)).isEmpty(), "a name: no account");
         assertTrue(of(page, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "a date: no routing");
         // Round-1 benchmark: every scanned page is routed HANDWRITING for its noise; clearly read words still decide.
-        assertEquals(1, VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.BANK_ACCOUNT, 0.550, 0.218,
-                0.080, 0.025)), false), policy(), page, true, TODAY).size(), "a clearly read name on a noisy scan: a person");
+        assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.BANK_ACCOUNT, 0.550, 0.218,
+                0.080, 0.025)), false), policy(), page, true, TODAY).isEmpty(), "a clearly read name on a noisy scan");
         // A date OCR is unsure of: task 0163 (audit bug 7, 0161 M20) drops it on a handwriting page too (it was kept).
         PageText unsure = new Page(1).confidence(0.2).row(0.197, "12/05/1978", 0.452).build();
         assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.ROUTING_NUMBER, 0.446,
@@ -317,9 +316,8 @@ class ScannedPages0131Test {
         assertTrue(of(unsure, item(Kind.ROUTING_NUMBER, 0.446, 0.193, 0.100, 0.020)).isEmpty(), "no handwriting: dropped");
         // Round 3 (610087916827): a check-line "account" over the card's "NC 28296": a state and its ZIP code.
         PageText city = new Page(1).row(0.277, "CHARLOTTE,", 0.464, "NC", 0.573, "28296", 0.600).build();
-        // Task 0168 part 3 (owner 2 Dec 07:51; it was dropped): still a proposal; a person decides, never covered.
-        assertEquals("LABEL_NOT_RECOGNISED", of(city, item(Kind.BANK_ACCOUNT, 0.566, 0.276, 0.078, 0.024)).get(0)
-                .placement().reason(), "a ZIP code: a person");
+        // Task 0172 (D1; 0168 part 3 had sent it to a person): "NC 28296" is no account's shape, read clearly.
+        assertTrue(of(city, item(Kind.BANK_ACCOUNT, 0.566, 0.276, 0.078, 0.024)).isEmpty(), "a ZIP code: no account");
         assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.BANK_ACCOUNT_NUMBER, "4410098765", TODAY));
         // The final check's reading of a finished page uses the same rule (task 0165: the same decision, not a score):
         // a name under an account box and an unsure date under a routing box are no value there.
