@@ -33,7 +33,7 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 | **AI reader alone** (rules didn't find it) | **capped at 0.75** (`SDDS:627-647`, task 0103) | **Never** | Since 0130: **bound to its own label on its line and supported by its kind's check: at least 0.80, yes** (`SDDS:933-942`).
 | AI value held by plausibility check | capped at 0.75 (`SDDS:930`) | Never |
 | **Vision model alone** | 0.75 (`VF:41`); task 0131: **0.90** when the OCR words in its box hold a value of its kind in its own labelled field on the row (`VF:150-174`); **dropped** when the box holds a masked value or, read clearly, no value of its kind | 0.90: yes; 0.75: never |
-| OCR label binding (task 0131): SSN or DOB bound to its label on the same OCR row (no separator, table cell, "pop" for DOB, split value), or a licence's one birth date | 0.90 (`OcrLabelBinding.java:32`), not lowered by word confidence | Yes |
+| OCR label binding (task 0131): SSN or DOB bound to its label on the same OCR row (no separator, table cell, "pop" for DOB, split value); 0162 removed the licence's "one birth date" layout guess (D5) | 0.90 (`OcrLabelBinding.java:32`), not lowered by word confidence | Yes |
 | Any other value on an OCR page | lowered to the OCR word confidence (`SDDS:1275-1289`) | Often not on noisy scans |
 | OCR field guard signal | 0.50, "a person should look" | Never (unless threshold ≤ 0.50: see suspects) |
 | Page check (`UNREAD_PAGE`) | 0.00 | Never |

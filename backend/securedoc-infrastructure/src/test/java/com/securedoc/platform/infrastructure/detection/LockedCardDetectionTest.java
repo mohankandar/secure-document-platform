@@ -22,42 +22,46 @@ class LockedCardDetectionTest {
     void r1PaidByCardWithItsExpiryAndCode() {
         String text = "Balance: $38,214.55\nApplication fee paid by card: 4111 1111 1111 1111  exp 08/29  CVV 123\n"
                 + "Credit score (Experian): 742";
-        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95 CREDIT_SCORE=742@0.85 CVV=123@0.95", found(text));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95 CREDIT_SCORE=742@0.95 CVV=123@0.95", found(text));
     }
 
     @Test
     void r2TheCardAsOcrReadsIt() {
         assertEquals("CREDIT_CARD_NUMBER=41111111 1111 1111@0.95",
                 found("09/11 Card 41111111 1111 1111 purchase -86.20"));
-        // l, I, | for 1 and O for 0, up to three of them.
-        assertEquals("CREDIT_CARD_NUMBER=4lll 1111 1111 1111@0.95", found("Card 4lll 1111 1111 1111 purchase"));
-        assertEquals("CREDIT_CARD_NUMBER=4000 O566 5566 5556@0.95", found("Card 4000 O566 5566 5556"));
+        // l, I, | for 1 and O for 0, up to three of them. Task 0162 (D1): guessed characters go to a person
+        // (CHARACTERS_UNSURE; was covered at 0.95).
+        assertEquals("CREDIT_CARD_NUMBER=4lll 1111 1111 1111@0.7", found("Card 4lll 1111 1111 1111 purchase"));
+        assertEquals("CREDIT_CARD_NUMBER=4000 O566 5566 5556@0.7", found("Card 4000 O566 5566 5556"));
         assertEquals("", found("Card 4III IIII 1111 1111"), "too many letters: not read as a number");
         // Task 0103: card words and an issuer's digits, but the check digit fails (OCR may have misread one): a person.
-        assertEquals("CREDIT_CARD_NUMBER=4lll 1111 1111 1112@0.6", found("Card 4lll 1111 1111 1112 purchase"));
+        // Task 0162: SHAPE_NOT_VALID at the one "person" value 0.70 (was 0.60).
+        assertEquals("CREDIT_CARD_NUMBER=4lll 1111 1111 1112@0.7", found("Card 4lll 1111 1111 1112 purchase"));
     }
 
     @Test
     void r3TheHiddenLinesOfTheOwnersFile() {
         assertEquals("SSN=512-34-8876@0.95", found("Hidden: borrower SSN 512-34-8876 account 4820193746"));
-        assertEquals("DATE_OF_BIRTH=03/14/1979@0.9 CREDIT_CARD_NUMBER=4111111111111111@0.95",
+        assertEquals("DATE_OF_BIRTH=03/14/1979@0.95 CREDIT_CARD_NUMBER=4111111111111111@0.95",
                 found("tiny text DOB 03/14/1979 card 4111111111111111"));
     }
 
     @Test
-    void aCardWithoutALabelIsCovered() {
-        // Task 0103 (owner's rule; was "for a person at 0.75" in 0099): covered, with or without a label or grouping.
-        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.9", found("Posted 4111 1111 1111 1111 on 10/02"));
-        assertEquals("CREDIT_CARD_NUMBER=3782 822463 10005@0.9", found("Posted 3782 822463 10005"));
-        assertEquals("CREDIT_CARD_NUMBER=4111111111111111@0.9", found("Posted 4111111111111111"));
+    void aCardWithoutALabelGoesToAPerson() {
+        // Task 0162 (owner D3, DET-06): a strong shape with no label goes to a person (STRONG_SHAPE_NO_LABEL). Task 0103
+        // covered it at 0.90.
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.7", found("Posted 4111 1111 1111 1111 on 10/02"));
+        assertEquals("CREDIT_CARD_NUMBER=3782 822463 10005@0.7", found("Posted 3782 822463 10005"));
+        assertEquals("CREDIT_CARD_NUMBER=4111111111111111@0.7", found("Posted 4111111111111111"));
     }
 
     @Test
     void numbersThatAreNoCardAreLeftAlone() {
         // Task 0103: a valid card number the document calls something else is held for a person, never dropped.
+        // Task 0162 (D10): OTHER_LABEL_CLAIMS, at 0.70 (was 0.75).
         for (String text : List.of("Contract Number: 4111111111111111", "Ref 4111111111111111",
                 "Contract number 4111 1111 1111 1111")) {
-            assertTrue(found(text).matches("CREDIT_CARD_NUMBER=[0-9 ]+@0.75"), text);
+            assertTrue(found(text).matches("CREDIT_CARD_NUMBER=[0-9 ]+@0.7"), text);
         }
         for (String text : List.of("Account 1234 5678 9012 3456",
                 "Order 12-3456 shipped 3 boxes; invoice 512 34 88", "Tracking 9400 1000 0000 0000 0000 00",

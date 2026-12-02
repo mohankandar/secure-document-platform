@@ -113,7 +113,7 @@ public final class OwnLabelRule {
             }
             case CREDIT_CARD_NUMBER -> card(t, digits);
             case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
-                    ? ValueShape.STRONG : ValueShape.NONE;
+                    && routingPrefix(digits) ? ValueShape.STRONG : ValueShape.NONE;
             case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
                     ? ValueShape.VALID : ValueShape.NONE;
             case CREDIT_SCORE -> {
@@ -156,7 +156,7 @@ public final class OwnLabelRule {
 
     private static boolean itinGroup(String group) {
         int g = Integer.parseInt(group);
-        return (g >= 50 && g <= 65) || (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
+        return (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
     }
 
     private static ValueShape card(String t, String digits) {
@@ -202,6 +202,12 @@ public final class OwnLabelRule {
         if (d.length() != 9 || d.chars().distinct().count() == 1) return false;
         int sum = 3 * (n(d, 0) + n(d, 3) + n(d, 6)) + 7 * (n(d, 1) + n(d, 4) + n(d, 7)) + (n(d, 2) + n(d, 5) + n(d, 8));
         return sum % 10 == 0;
+    }
+
+    /** Valid first two digits of a routing number (Federal Reserve districts, thrift and electronic ranges). */
+    public static boolean routingPrefix(String digits) {
+        int two = Integer.parseInt(digits.substring(0, 2));
+        return two <= 12 || (two >= 21 && two <= 32) || (two >= 61 && two <= 72) || two == 80;
     }
 
     private static int n(String d, int i) {
@@ -250,6 +256,19 @@ public final class OwnLabelRule {
     // ---------------------------------------------------------------------------------------------------- the label
 
     /**
+     * False when no word of the page starts a label of {@code kind}: then no value of the kind on the page has its own
+     * label, and a weak shape is dropped without looking further (a fast path for the rule readers).
+     */
+    public static boolean mayBeLabelled(EntityType kind, PageWords page) {
+        java.util.Set<String> keys = page.keys();
+        for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
+            if (keys.contains(phrase.get(0))) return true;
+        }
+        // DET-14: a card may carry an account label.
+        return kind == EntityType.CREDIT_CARD_NUMBER && mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER, page);
+    }
+
+    /**
      * What the page shows about the value at {@code place}: its own label and a competing label of something else, by
      * position (same row before, in brackets right after, the row directly above, the column header, an ID card's field
      * code), never by character distance.
@@ -268,18 +287,24 @@ public final class OwnLabelRule {
         }
         FoundLabel own = null;
         FoundLabel other = null;
-        for (FoundLabel label : found.labels) {
-            boolean isOwn = label.kind() == kind
+        for (Match match : found.labels) {
+            boolean isOwn = match.kinds().contains(kind)
                     || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
-                    && label.kind() == EntityType.BANK_ACCOUNT_NUMBER); // DET-14: a card labelled "Account Number"
-            if (isOwn && own == null) own = label;
-            else if (!isOwn && other == null) other = label;
+                    && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
+            if (isOwn && own == null) own = label(match.words(), match.place(), kind);
+            else if (!isOwn && other == null) {
+                other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
+            }
         }
         return new Evidence(own, shape, other, charactersUnsure);
     }
 
     /** Labels found at one place; {@code cellStart}: nothing labels the value on its row and it starts its own cell. */
-    private record Found(List<FoundLabel> labels, boolean cellStart) {
+    private record Found(List<Match> labels, boolean cellStart) {
+    }
+
+    /** A label found for the value, with the kinds its phrase names. */
+    private record Match(List<PageWord> words, LabelPlace place, Set<EntityType> kinds) {
     }
 
     private static Found sameRowBefore(EntityType kind, PageWords page, List<PageWord> value) {
@@ -291,20 +316,28 @@ public final class OwnLabelRule {
                 .sorted(Comparator.comparingDouble(PageWord::left)).toList();
         boolean cellStart = left.isEmpty() || cellGap(page, left.get(left.size() - 1), first);
         int i = left.size() - 1;
+        boolean border = false;
         while (i >= 0) {
             Phrase phrase = phraseEndingAt(left, i);
             if (phrase != null) {
                 int startIndex = i - phrase.words().size() + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
                         ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
-                return new Found(List.of(label(left.subList(startIndex, i + 1), place, phrase.kind())), false);
+                return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
             PageWord w = left.get(i);
-            if (KindLabels.FILLER.contains(KindLabels.key(w)) || sameKindValue(kind, w)) {
+            if (w.text().equals("|")) {
+                // A table's cell border: a row header further left still labels the row ("Date of Birth | 01/15/1980");
+                // blocked after it, the value starts its own cell and its column header may label it.
+                border = true;
                 i--;
                 continue;
             }
-            return new Found(List.of(), cellStart);
+            if (KindLabels.filler(w) || sameKindValue(kind, w)) {
+                i--;
+                continue;
+            }
+            return new Found(List.of(), cellStart || border);
         }
         return new Found(List.of(), true);
     }
@@ -328,7 +361,7 @@ public final class OwnLabelRule {
         List<PageWord> inside = right.subList(0, close + 1);
         Phrase phrase = phraseEndingAt(inside, inside.size() - 1);
         if (phrase == null || phrase.words().size() != inside.size()) return new Found(List.of(), false);
-        return new Found(List.of(label(inside, LabelPlace.AFTER_IN_BRACKETS, phrase.kind())), false);
+        return new Found(List.of(new Match(inside, LabelPlace.AFTER_IN_BRACKETS, phrase.kinds())), false);
     }
 
     /** The caption on the row directly above, or the column header further up (E10), the cells between holding values. */
@@ -349,6 +382,9 @@ public final class OwnLabelRule {
             List<PageWord> row = aboveWords.stream().filter(w -> !seen.contains(w) && PageRows.sameRow(w, anchor))
                     .sorted(Comparator.comparingDouble(PageWord::left)).toList();
             seen.addAll(row);
+            List<Match> labels = choose(page, hitsIn(page, row, rowIndex == 0 ? LabelPlace.LINE_ABOVE
+                    : LabelPlace.COLUMN_HEADER), first, x0 - skew, x1 + skew);
+            if (!labels.isEmpty()) return new Found(labels, false);
             List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
             if (cell.isEmpty()) {
                 // An empty cell in the column; past two in a row the value has no column above it.
@@ -357,9 +393,7 @@ public final class OwnLabelRule {
                 continue;
             }
             emptyCells = 0;
-            List<FoundLabel> labels = labelsIn(cell, rowIndex == 0 ? LabelPlace.LINE_ABOVE : LabelPlace.COLUMN_HEADER);
-            if (!labels.isEmpty()) return new Found(labels, false);
-            boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.FILLER.contains(KindLabels.key(w)));
+            boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.filler(w));
             if (!values) return new Found(List.of(), false);
             rowIndex++;
         }
@@ -375,8 +409,8 @@ public final class OwnLabelRule {
         if (cell.isEmpty()) return cell;
         int from = row.indexOf(cell.get(0));
         int to = row.indexOf(cell.get(cell.size() - 1));
-        while (from > 0 && !cellGap(page, row.get(from - 1), row.get(from))) from--;
-        while (to < row.size() - 1 && !cellGap(page, row.get(to), row.get(to + 1))) to++;
+        while (from > 0 && !cellGap(page, row.get(from - 1), row.get(from)) && !row.get(from - 1).text().equals("|")) from--;
+        while (to < row.size() - 1 && !cellGap(page, row.get(to), row.get(to + 1)) && !row.get(to + 1).text().equals("|")) to++;
         return row.subList(from, to + 1);
     }
 
@@ -386,17 +420,21 @@ public final class OwnLabelRule {
         return page.boxesKnown() ? gap > Math.max(leftWord.height(), rightWord.height()) * 1.2 : gap >= 2;
     }
 
-    /** The labels in a cell, reading left to right, the longest phrase at each word. */
-    private static List<FoundLabel> labelsIn(List<PageWord> cell, LabelPlace place) {
-        List<FoundLabel> labels = new ArrayList<>();
+    /** A label found in a row, with its left and right edge. */
+    private record Hit(Match label, double left, double right) {
+    }
+
+    /** The labels in a row, reading left to right, the longest phrase at each word. */
+    private static List<Hit> hitsIn(PageWords page, List<PageWord> row, LabelPlace place) {
+        List<Hit> hits = new ArrayList<>();
         int i = 0;
-        while (i < cell.size()) {
+        while (i < row.size()) {
             Phrase match = null;
             for (Phrase phrase : KindLabels.ALL) {
                 int n = phrase.words().size();
-                if (i + n > cell.size()) continue;
+                if (i + n > row.size()) continue;
                 boolean same = true;
-                for (int k = 0; k < n && same; k++) same = phrase.words().get(k).equals(KindLabels.key(cell.get(i + k)));
+                for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(i + k));
                 if (same) {
                     match = phrase;
                     break;
@@ -407,11 +445,61 @@ public final class OwnLabelRule {
                 continue;
             }
             int n = match.words().size();
-            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(cell.get(i - 1))) ? LabelPlace.ID_FIELD_CODE : place;
-            labels.add(label(cell.subList(i, i + n), at, match.kind()));
+            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1))) ? LabelPlace.ID_FIELD_CODE : place;
+            List<PageWord> words = row.subList(i, i + n);
+            if (endsItsCell(page, row, i + n)) {
+                hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
+            }
             i += n;
         }
-        return labels;
+        return hits;
+    }
+
+    /**
+     * True when the words of {@code row} from {@code from} up to the next cell gap are filler, words in brackets or the
+     * start of another label: a caption ends with its label ("Date of Birth (mm/dd/yyyy)"); "EIN applied for" is no
+     * caption.
+     */
+    private static boolean endsItsCell(PageWords page, List<PageWord> row, int from) {
+        for (int j = from; j < row.size(); j++) {
+            if (cellGap(page, row.get(j - 1), row.get(j))) return true;
+            PageWord w = row.get(j);
+            if (w.text().equals("|")) return true;
+            if (KindLabels.filler(w)) continue;
+            return startsALabel(row, j);
+        }
+        return true;
+    }
+
+    private static boolean startsALabel(List<PageWord> row, int j) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (j + n > row.size()) continue;
+            boolean same = true;
+            for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(j + k));
+            if (same) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The labels of a row above that stand over the value: those over its span (box pages); on a page known only as
+     * text, where character columns don't line up, a header row's labels go with the value row's values in order when
+     * there are as many of each. Two different labels over one value both count (TWO_LABELS_CLAIM).
+     */
+    private static List<Match> choose(PageWords page, List<Hit> hits, PageWord first, double x0, double x1) {
+        if (hits.isEmpty()) return List.of();
+        if (!page.boxesKnown()) {
+            List<PageWord> values = page.words().stream().filter(w -> PageRows.sameRow(w, first) && w.hasDigit())
+                    .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+            int k = values.indexOf(first);
+            if (hits.size() > 1 && hits.size() == values.size() && k >= 0) return List.of(hits.get(k).label());
+        }
+        List<Match> over = new ArrayList<>();
+        for (Hit h : hits) {
+            if (Math.min(h.right(), x1) > Math.max(h.left(), x0)) over.add(h.label());
+        }
+        return over;
     }
 
     /** The longest label phrase whose last word is {@code words[i]}. */
@@ -421,7 +509,7 @@ public final class OwnLabelRule {
             if (i - n + 1 < 0) continue;
             boolean same = true;
             for (int k = 0; k < n && same; k++) {
-                same = phrase.words().get(k).equals(KindLabels.key(words.get(i - n + 1 + k)));
+                same = KindLabels.matches(phrase.words().get(k), words.get(i - n + 1 + k));
             }
             if (same) return phrase;
         }

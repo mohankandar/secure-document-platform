@@ -247,14 +247,10 @@ public class TesseractOcrAdapter implements OcrPort {
         return lines;
     }
 
+    /** Task 0162 (owner D4): the one "same row" definition, shared with label binding. */
     private boolean sameVisualRow(VisualLine line, WordRow word) {
-        int overlap = Math.max(0,
-                Math.min(line.bottom(), word.bottom()) - Math.max(line.top(), word.top()));
-        int minHeight = Math.max(1, Math.min(line.height(), word.height()));
-        double overlapRatio = (double) overlap / minHeight;
-        double centerGap = Math.abs(word.verticalCenter() - line.verticalCenter());
-        double centerTolerance = Math.max(4.0, 0.65 * Math.max(line.height(), word.height()));
-        return overlapRatio >= 0.35 || centerGap <= centerTolerance;
+        return com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(line.top(), line.height(),
+                word.top(), word.height());
     }
 
     private static int parseInt(String value) {

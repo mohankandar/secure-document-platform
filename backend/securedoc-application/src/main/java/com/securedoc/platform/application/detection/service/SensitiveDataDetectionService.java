@@ -566,7 +566,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 : new DetectionOutput(List.of());
 
         SemanticResolution semanticResolution = resolveSemanticDiscoveries(semanticOutput.findings(), pagesByNumber, enabledTypes, tenantPolicy.maskSsnLastFour());
-        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicOutput.entities(), enabledTypes);
+        // Task 0162 (E4): a labelled last four of an SSN is a finding only with "Treat labeled last-four SSNs as sensitive".
+        List<DetectedEntity> deterministicEntities = deterministicOutput.entities().stream()
+                .filter(e -> tenantPolicy.maskSsnLastFour()
+                        || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
+                .toList();
+        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
@@ -1369,7 +1374,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     private List<PageInput> buildDeterministicInputs(Map<Integer, PageText> pagesByNumber) {
         List<PageInput> inputs = new ArrayList<>(pagesByNumber.size());
-        pagesByNumber.values().forEach(page -> inputs.add(new PageInput(page.pageNumber(), page.text())));
+        pagesByNumber.values().forEach(page -> inputs.add(new PageInput(page.pageNumber(), page.text(), page.spans())));
         if (inputs.isEmpty()) {
             inputs.add(new PageInput(1, ""));
         }

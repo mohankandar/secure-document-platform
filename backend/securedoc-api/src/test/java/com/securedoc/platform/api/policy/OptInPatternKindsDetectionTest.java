@@ -265,12 +265,15 @@ class OptInPatternKindsDetectionTest {
             Map<EntityType, List<Finding>> ssnOnly = runWith(EnumSet.of(EntityType.SSN));
             assertEquals(Set.of(EntityType.SSN), ssnOnly.keySet(), label + "ITIN off: an SSN");
             assertEquals(1, ssnOnly.get(EntityType.SSN).size());
-            assertEquals(FindingStatus.CONFIRMED, ssnOnly.get(EntityType.SSN).get(0).status(), label + "covered");
+            // Task 0162 (owner D3): labelled, covered; with no label a person decides (was covered too).
+            assertEquals(label.startsWith("ITIN") ? FindingStatus.CONFIRMED : FindingStatus.DETECTED,
+                    ssnOnly.get(EntityType.SSN).get(0).status(), label + "covered or for a person");
 
             Map<EntityType, List<Finding>> both = runWith(EnumSet.of(EntityType.SSN, EntityType.ITIN));
             List<Finding> all = both.values().stream().flatMap(List::stream).toList();
             assertEquals(1, all.size(), label + "both on: one finding");
-            assertEquals(FindingStatus.CONFIRMED, all.get(0).status(), label + "both on: covered, never lowered");
+            assertEquals(label.startsWith("ITIN") ? FindingStatus.CONFIRMED : FindingStatus.DETECTED, all.get(0).status(),
+                    label + "both on: as with ITIN off, never lowered");
         }
     }
 
