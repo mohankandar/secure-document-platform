@@ -125,6 +125,43 @@ Pre-merge test on `a16faa10`:
 
 Merged into `next` with `--no-ff` and pushed.
 
-**Follow-up (design chat 12:58), on its own branch:** an AI SSN proposal on a place the rules read as a labelled last four is judged as a last four, so it no longer overrides the rules' cover (the v7x paystub). To be merged before B's full 7c benchmark.
+## Follow-up: an AI SSN on a labelled last four (design chat 12:58)
+Branch `fix/0169-ai-last-four`, from `next` `6c6433c5` (after the 0169 merge).
+
+**Cause.** On v7x's paystub the text model proposed `XXX-XX-2022` and line 2's `2022` as SSNs, each with an SSN word in its context.
+- As last-four proposals, their four digits are placed at every place they stand. `byRule` then judges each place as a full SSN: own label, shape not valid, so `SHAPE_NOT_VALID`.
+- The readers' merge (0163, D1: a reader that sends the value to a person wins) let that override the rules' labelled last four, which covers the same place.
+- Result: 2 of the 3 last fours went to a person, and the case waited for Review.
+
+**Fix** (`SensitiveDataDetectionService.mergeEvidence`, `coveringLastFour`). Where the rules' labelled last four covers and the other reading goes to a person only for `SHAPE_NOT_VALID`, the last four decides, covered.
+- Any other reason still sends the value to a person.
+- With the last-four switch off, the rules' last fours are no findings, so the AI's reading stands as before.
+- A reading of another kind is never merged with it.
+
+**Tests** (`DetectionScoring0130Test`, through the product's detection service with the real rules):
+- `anAiSsnOnALabelledLastFourIsThatLastFourAndCovered`: all three covered. On the old merge it gives DETECTED, DETECTED, CONFIRMED, as on v7x.
+- `withoutTheRulesLastFourTheAisShapeStillSendsItToAPerson`.
+- `aFullSsnTheAiReadsWhereTheRulesSeeALastFourStillGoesToAPersonForAnyOtherReason`.
+- 16 of 16 pass.
+
+Note on running a single test: the editor's Java tooling also writes class files into `target`, so a non-clean Maven test run can use stale classes. The old-code checks were redone with `clean`, and every full build here is `clean verify`.
+
+**Build.** `mvn -Pdev-build clean verify`: BUILD SUCCESS, 0 failed.
+
+| Module | Tests | Skipped (PostgreSQL) |
+|---|---|---|
+| domain | 176 | 0 |
+| application | 590 | 0 |
+| scan bridge | 149 | 0 |
+| infrastructure | 332 | 107 |
+| API | 1195 | 160 |
+
+**v7x** (`20261202-185943`, `1c6eeebd`):
+- The paystub is delivered automatically: its 3 last fours are covered, none to a person (0169's round: 2 to a person).
+- Leaks: 0 before review and as proposed.
+- Values: 28 of 28 covered as proposed; must-not wrongly covered 0 of 13.
+- Cases: 0 stopped; to Review 7 → 6 of 14; extra words unchanged (6).
+
+Map: `01-detection/03-orchestration.md` (agreement merge). No other product's name or behaviour in code.
 
 No other product's name or behaviour in code.
