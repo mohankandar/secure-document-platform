@@ -75,6 +75,11 @@ const SETS = {
   v6b: { folder: 'watched-drops-v6b', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6b-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
     traps: ['v6b-02', 'v6b-15', 'v6b-28'] },
+  // Task 0170: v6c, the owner's validation set (v6b's generator, a new seed), run first by the owner. Its expected file
+  // follows the owner's settings: EIN, ITIN and passport are off (settings.kinds_off; their values are must-not).
+  v6c: { folder: 'watched-drops-v6c', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6c-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6c-02', 'v6c-15', 'v6c-28'] },
   // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
   // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
   // contract and member numbers as must-not (business identifiers are never redacted).
@@ -953,7 +958,11 @@ async function switchKindsOn(kinds, settings = null) {
     return (await res.json()).sensitiveDataPolicy;
   };
   const policy = await read();
-  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])];
+  // Task 0170: kinds the expected file needs off (settings.kinds_off): switched off, and the round stops if one stays on.
+  const off = settings?.kinds_off ?? [];
+  const clash = kinds.filter((k) => off.includes(k));
+  if (clash.length) throw new Error(`the set switches on ${clash.join(', ')}, which its expected file needs off`);
+  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])].filter((k) => !off.includes(k));
   const { lockedItemsOn, ...rest } = policy; // the server's to say, never sent (as the Admin screen does)
   // Task 0166: the setting the set's expected file was made for (a labelled last four is covered or not).
   const lastFour = settings?.mask_ssn_last_four;
@@ -964,6 +973,9 @@ async function switchKindsOn(kinds, settings = null) {
   const on = enabledKinds();
   const missing = kinds.filter((k) => !on.includes(k));
   if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
+  const stillOn = off.filter((k) => on.includes(k));
+  if (stillOn.length) throw new Error(`still on after saving the policy (the expected file needs them off): ${stillOn.join(', ')}`);
+  if (off.length) say(`Off for the round's entity (the expected file's setting): ${off.join(', ')}`);
   if (lastFour != null) {
     const stored = sql(`select mask_ssn_last_four from tenant_redaction_policies where tenant_id = '${ENTITY}'`);
     if (stored !== (lastFour ? 't' : 'f')) throw new Error(`"Treat labeled last-four SSNs as sensitive" is ${stored}, the expected file needs ${lastFour}`);

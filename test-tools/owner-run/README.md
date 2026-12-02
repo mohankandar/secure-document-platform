@@ -64,6 +64,16 @@ node test-tools\owner-run\owner-run.mjs --set v6b
 
 30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. Both expected files are in `sets\` (v6b's is the design chat's corrected file, 227 to cover, 418 must-not; its generator is `test-tools\v6b\v6bgen.py`). Each names the "Treat labeled last-four SSNs as sensitive" setting it was made for (`settings.mask_ssn_last_four`, on for both: a labelled last four is a value to cover); the round sets the entity to it before any drop and stops if it does not hold.
 
+## The v6c set: the owner's validation set (task 0170)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6c
+```
+
+The same 30 layouts, document types and traps as v6b, with new people and values (seed 198172148). PDFs are in `C:\dev\lexavault\test-pdfs\watched-drops-v6c` (and its zip). **The owner runs it first:** don't run it through the app before that. Its expected file (`sets\`) follows the owner's settings: labelled last fours are covered, and EIN, ITIN and passport are off, so their values are must-not (`settings.kinds_off`). The round switches those kinds off before any drop and stops if one stays on. 209 to cover, 452 must-not, 40 hard for OCR.
+
+How it was built (`test-tools\v6b\`): `SETNAME=v6c LAST_FOUR=on python v6bgen.py OUT 198172148` (Pillow, reportlab, poppler and the Debian fonts, in a throwaway Linux container). Then `python kinds_off.py OUT\_index.json EIN ITIN PASSPORT_NUMBER`, then `python sets\check_v6.py OUT --annotate` (Tesseract) for the values OCR can't read. `kinds_off.py` is tested by `kinds_off_test.py`.
+
 ## The v7 additions (task 0166)
 
 ```
