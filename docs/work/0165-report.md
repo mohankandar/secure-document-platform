@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0165-final-check-same-rule`, from `feature/0163-rule-not-number` `ddac2523` (0163 on B's 0162).
-Outcome: **IN PROGRESS.** Items 2 to 6 coded and tested on the branch. It merges after 0163, which waits for 0162 in `next`. Then the full test, and the benchmark (item 7).
+Outcome: **DONE, benchmark to come.** Items 2 to 6 built and tested; merged into `next` after 0163, under the merge slot. Item 7 (v6 and v6b benchmark) is for B or an owner-run.
 
 ## Plan check (QUEUE-A, 21:53)
 Places checked: `FinalPatternCheck.search`, `SecondCheck.readImage` and `readText`, `DocumentRedactionService` (before review, before keeping, LV-RED-005), `FocusedReviewService` (page checks). Two questions were written, and the work went on as planned:
@@ -85,11 +85,15 @@ New:
 
 ## Proof
 On the branch (`868002fb`):
-- `cd backend; mvn -o -Pdev-build clean test`: BUILD SUCCESS. 2376 run, 0 failed, 267 skipped (the PostgreSQL tests, no database in this run). By module: domain 176, application 574, infrastructure 149, scan bridge 295 (107 skipped), API 1182 (160 skipped).
+- `cd backend; mvn -o -Pdev-build clean test`: BUILD SUCCESS. 2376 run, 0 failed, 267 skipped (the PostgreSQL tests, no database in this run). By module: domain 176, application 574, scan bridge 149, infrastructure 295 (107 skipped), API 1182 (160 skipped).
 - **Old code:** `FinalCheck0165Test` copied alone onto `ddac2523` (a throwaway worktree, since removed) fails 8 of 12. Every v6b leak shape fails (written-out date with "ending in", "XXX-XX-####", passport and MRZ dates), as do DET-27, the held value's box, the reasons and the before-review case. The four "raise nothing" tests pass there too.
 - `python docs/architecture/maps/check-refs.py .`: 6720 references, 0 broken.
 
-To come before the merge (§14): the full backend with a throwaway PostgreSQL on `origin/next` + 0163 + 0165, frontend `test:standalone` (no frontend change), check-refs again.
+Pre-merge (§14), same merge slot as 0163. The branch is `origin/next` `7d2f2892` (0162 and 0163 merged) + 0165 (`c63c7a79`):
+- `cd backend; mvn -o -Pdev-build clean verify` with a throwaway PostgreSQL (`lv-a-0163-pg`, removed afterwards): BUILD SUCCESS, 0 failed. Domain 176, application 579, scan bridge 149, infrastructure 295 (2 skipped), API 1186 (8 skipped).
+- Frontend: no file under `frontend/` differs from the tree that passed `npm run test:standalone` for 0163 at 23:3x (auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110, a11y 456; 0 failed), so it was not run again.
+- No migration in 0165; the data dictionary is unchanged (its test passes in the run above).
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## Not in this task
 - Item 7 (benchmark v6 and v6b: 0 leaks as delivered, 0 false page checks): B or an owner-run, after the merge.
