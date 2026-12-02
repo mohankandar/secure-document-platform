@@ -84,7 +84,12 @@ New:
 - `ScannedPages0131Test`: the two `holdsNoValue` lines use `decideModelBox`. Both boxes still hold no value; the unsure date under a routing box was kept before, and is dropped since 0163 bug 7.
 
 ## Proof
-(to come: the full backend with PostgreSQL tests, frontend standalone, check-refs, the old-code run of the new leak tests)
+On the branch (`868002fb`):
+- `cd backend; mvn -o -Pdev-build clean test`: BUILD SUCCESS. 2376 run, 0 failed, 267 skipped (the PostgreSQL tests, no database in this run). By module: domain 176, application 574, infrastructure 149, scan bridge 295 (107 skipped), API 1182 (160 skipped).
+- **Old code:** `FinalCheck0165Test` copied alone onto `ddac2523` (a throwaway worktree, since removed) fails 8 of 12. Every v6b leak shape fails (written-out date with "ending in", "XXX-XX-####", passport and MRZ dates), as do DET-27, the held value's box, the reasons and the before-review case. The four "raise nothing" tests pass there too.
+- `python docs/architecture/maps/check-refs.py .`: 6720 references, 0 broken.
+
+To come before the merge (§14): the full backend with a throwaway PostgreSQL on `origin/next` + 0163 + 0165, frontend `test:standalone` (no frontend change), check-refs again.
 
 ## Not in this task
 - Item 7 (benchmark v6 and v6b: 0 leaks as delivered, 0 false page checks): B or an owner-run, after the merge.
