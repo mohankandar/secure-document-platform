@@ -64,6 +64,9 @@ public interface SensitiveDataDetectionPort {
      * A single detected sensitive entity.
      * Contains safe metadata only: type, page, offsets, confidence and detector. It never carries
      * the found value, in full, masked or in part (task 0015).
+     *
+     * <p>Task 0162: {@code reasonCode} (an {@code OwnLabelRule} reason, for a finding a person decides) and
+     * {@code labelWords} (the label phrase as printed, never the value) are null when the reader gives none.</p>
      */
     record DetectedEntity(
             String entityType,
@@ -72,8 +75,15 @@ public interface SensitiveDataDetectionPort {
             int endOffset,
             double confidence,
             String detectorName,
-            String detectorVersion
+            String detectorVersion,
+            String reasonCode,
+            String labelWords
     ) {
+        public DetectedEntity(String entityType, int pageNumber, int startOffset, int endOffset, double confidence,
+                              String detectorName, String detectorVersion) {
+            this(entityType, pageNumber, startOffset, endOffset, confidence, detectorName, detectorVersion, null, null);
+        }
+
         public DetectedEntity {
             if (entityType == null || entityType.isBlank()) {
                 throw new IllegalArgumentException("EntityType must not be blank");
