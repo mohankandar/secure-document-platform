@@ -130,4 +130,14 @@ class Task0167LabelPositionsTest {
                 new PageInput(3, "04/05/1961"));
         assertEquals("", found(gap, 2, "DATE_OF_BIRTH"), "page 2 is not the page before page 3");
     }
+
+    // ------------------------------------------------------------------------------------- found by the benchmark
+
+    @Test
+    @DisplayName("\"Driver Lic. No.\" labels a licence number (v6 bank application; the AI did not always propose it)")
+    void driverLicAbbreviated() {
+        String rows = "Address 1234 Copper Ridge Dr, Sacramento, CA 95814\nDriver Lic. No. L0123456 State CA";
+        assertEquals("L0123456@0.95", found(rows, "DRIVERS_LICENSE_NUMBER"));
+        assertEquals("X123-456-72-345-0@0.95", found("Driver's Lic. X123-456-72-345-0 State FL", "DRIVERS_LICENSE_NUMBER"));
+    }
 }
