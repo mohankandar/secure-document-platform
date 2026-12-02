@@ -79,10 +79,11 @@ This area is the machinery around the product, not the product itself.
 
 ## Features and rules
 
-- **Development vs production build** — `-Pdev-build` sets `licence.build=dev`; default `production` (`backend/pom.xml:34, 80-85`). The app and setup jars take `META-INF/platform/licence-keys.json` and `licence-build.properties` from `backend/licence-build/<licence.build>/` with filtering (`backend/securedoc-api/pom.xml:209-217`, `backend/securedoc-setup/pom.xml:51-60`). Production folder has no keys file yet, so a production build refuses every licence (`backend/licence-build/production/META-INF/platform/licence-build.properties:1-2`). Task 0054. IN USE (every build). Test: `LicenceBuildTest` (production build refuses dev-signed licence; dev build ships the demo key; production is default).
-- **platform-core version** — `platform.version` 1.3.0 imports `platform-bom` from GitHub Packages `https://maven.pkg.github.com/mohankandar/platform-core` (`backend/pom.xml:30, 56-75`). Task 0041/0094. IN USE. Docs say 1.1.0/1.0.0: OUT OF DATE docs (see below).
+- **Development vs production build** — `-Pdev-build` sets `licence.build=dev`; default `production` (`backend/pom.xml:34, 83-88`). The app and setup jars take `META-INF/platform/licence-keys.json` and `licence-build.properties` from `backend/licence-build/<licence.build>/` with filtering (`backend/securedoc-api/pom.xml:209-217`, `backend/securedoc-setup/pom.xml:51-60`). Production folder has no keys file yet, so a production build refuses every licence (`backend/licence-build/production/META-INF/platform/licence-build.properties:1-2`). Task 0054. IN USE (every build). Test: `LicenceBuildTest` (production build refuses dev-signed licence; dev build ships the demo key; production is default).
+- **platform-core version** — `platform.version` 1.3.0 imports `platform-bom` from GitHub Packages `https://maven.pkg.github.com/mohankandar/platform-core` (`backend/pom.xml:30, 59-78`). Task 0041/0094. IN USE. Docs say 1.1.0/1.0.0: OUT OF DATE docs (see below).
 - **Pinned versions** — Spring Boot 4.2.0, Jackson 3.1.8, Liquibase 4.29.2 (last open-source release that does not report usage) (`backend/pom.xml:38-43`). Task 0056. IN USE.
-- **Surefire pinned 3.5.2** for all modules (`backend/pom.xml:88-94`). IN USE.
+- **PDFBox 3.0.8, one property** — `pdfbox.version` (`backend/pom.xml:44-46`) used by `securedoc-infrastructure` and `securedoc-scan-bridge` (their `pdfbox` dependency; `pdfbox-io` and `fontbox` come with it at the same version). The test tools that read PDFs with PDFBox take the same version from `backend/pom.xml` (`owner-run.mjs`, `intake-paths.mjs`, `first-entity.mjs`, `load-run.mjs`, `vision-probe.mjs`, `v7-field-check/v7gen.mjs`, `Invoke-ComplianceReportCheck.ps1`, `Invoke-NoRedactedValueCheck.ps1`, `Invoke-PolicyEstimateCheck.ps1`, `Invoke-TwoServerCheck.ps1`; they need the jars in the local Maven cache, so build the backend once first). Task 0157 (was 3.0.2 in both poms; 3.0.8 joins a page's content streams past 16 KB, REGISTER LV-243). IN USE. Test: `PageContentAcrossStreamsTest.pdfboxItselfJoinsEveryStreamPast16Kb` (fails on a downgrade).
+- **Surefire pinned 3.5.2** for all modules (`backend/pom.xml:91-97`). IN USE.
 - **App-jar classpath allow-list** — only listed platform-* jars allowed in the app jar (`Build-LexaVault-All.ps1:120`, `.sh:105`). Task 0041/0054/0087. IN USE (CI `build-script`). Test: the CI job itself.
 - **Licence-key check of built jars** — `Build-LexaVault-All.ps1:129-151`, `.sh:113-135`. Task 0054. IN USE.
 - **Development-build gate for local starts** — `Test-LexaVaultDevelopmentBuild` (`scripts/lib/LexaVaultTools.ps1:46-57`) used by `Initialize-LexaVaultDatabase` (`:127-131`). IN USE (every local start and most test tools). The bash `Initialize-LexaVault-LocalDatabase.sh` has **no** such check (it relies on setup refusing; comment `:63-64`).
@@ -193,8 +194,8 @@ Test tools (`test-tools/**`), all started by hand, each with its own throwaway c
 
 | Name | Where stored | Where read | Effect | Label |
 |---|---|---|---|---|
-| Maven profile `dev-build` / property `licence.build` | `backend/pom.xml:34,80-85` | `securedoc-api/pom.xml:211`, `securedoc-setup/pom.xml:53` | which licence keys the jars trust | IN USE |
-| `platform.version` | `backend/pom.xml:30` | BOM import `:64-70` | platform-core 1.3.0 | IN USE |
+| Maven profile `dev-build` / property `licence.build` | `backend/pom.xml:34,83-88` | `securedoc-api/pom.xml:211`, `securedoc-setup/pom.xml:53` | which licence keys the jars trust | IN USE |
+| `platform.version` | `backend/pom.xml:30` | BOM import `:67-73` | platform-core 1.3.0 | IN USE |
 | `PLATFORM_CORE_READ_TOKEN` (repo secret) | GitHub | `ci.yml:52-72` etc., `install-proof.yml:57-80` | read platform-core packages | IN USE |
 | `GITHUB_PACKAGES_TOKEN` (user env) | owner machine | `~/.m2/settings.xml` (`docs/install/BUILD.md:23-36`) | local builds | IN USE |
 | `LEXAVAULT_TEST_PG_URL/_USER/_PASSWORD` | CI env `ci.yml:38-40` | backend PostgreSQL tests | turns PostgreSQL tests on | IN USE |

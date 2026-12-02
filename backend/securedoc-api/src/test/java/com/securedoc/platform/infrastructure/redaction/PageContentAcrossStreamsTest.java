@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Task 0155: a page with several content streams and more than 16 KB of drawing. PDFBox 3.0.2's
  * {@code PDPage.getContents()} stops at 16384 bytes on such a page; every place that reads a page's drawing must see
- * all of it. Each test below draws the thing that matters after the first 16 KB.
+ * all of it. Each test below draws the thing that matters after the first 16 KB. Task 0157 moved to PDFBox 3.0.8,
+ * which fixes it at the source; the workaround stays as a guard.
  */
 class PageContentAcrossStreamsTest {
 
@@ -75,6 +76,22 @@ class PageContentAcrossStreamsTest {
             assertEquals(filler().length() + 1 + after.length(), all.length);
             assertTrue(new String(all, StandardCharsets.ISO_8859_1).endsWith(after));
             assertEquals("ET", ((Operator) last(PageContent.tokens(page))).getName());
+        }
+    }
+
+    /**
+     * Task 0157: PDFBox 3.0.8 itself joins a page's streams past 16 KB (3.0.2 stopped at 16384 bytes). Our code still
+     * reads each stream on its own ({@link PageContent}); this test only shows a downgrade of PDFBox.
+     */
+    @Test
+    void pdfboxItselfJoinsEveryStreamPast16Kb() throws Exception {
+        String after = "BT /F1 12 Tf 72 700 Td (AFTER) Tj ET";
+        try (PDDocument document = Loader.loadPDF(sourcePdf(after));
+             var in = document.getPage(0).getContents()) {
+            String joined = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertTrue(joined.length() > 16_384, "PDFBox stopped at " + joined.length() + " bytes: downgraded below 3.0.8?");
+            assertTrue(joined.length() >= filler().length() + after.length(), "joined " + joined.length() + " bytes");
+            assertTrue(joined.stripTrailing().endsWith(after), "the second stream is read to its end");
         }
     }
 

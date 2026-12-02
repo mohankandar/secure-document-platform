@@ -16,6 +16,7 @@ import java.util.List;
  * <p>Task 0155: never {@code PDPage.getContents()}. In PDFBox 3.0.2 it stops at 16384 bytes when a page has several
  * content streams (it logs "read() returns -1" and the rest is missing). A redacted page with its text layer and a
  * test mark has three streams, so a check or clean-up that read it that way saw only part of the page.
+ * Task 0157: PDFBox 3.0.8 fixes it at the source; this class stays so a downgrade can't bring the fault back.
  */
 final class PageContent {
     private PageContent() {}

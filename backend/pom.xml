@@ -41,6 +41,9 @@
         <!-- Open source (Apache-2.0). Spring Boot 4.2 manages 5.0.4, which is FSL-1.1-ALv2 (not open source); 4.30 and later
              report usage to the vendor unless switched off, so this is the last release that does not. -->
         <liquibase.version>4.29.2</liquibase.version>
+        <!-- Task 0157: one PDFBox line (pdfbox; pdfbox-io and fontbox come with it) for securedoc-infrastructure and
+             securedoc-scan-bridge. 3.0.8 joins a page's content streams past 16 KB (3.0.2 stopped at 16384 bytes, LV-243). -->
+        <pdfbox.version>3.0.8</pdfbox.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
