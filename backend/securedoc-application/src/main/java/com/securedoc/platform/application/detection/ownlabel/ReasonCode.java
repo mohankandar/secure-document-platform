@@ -22,5 +22,7 @@ public enum ReasonCode {
     /** Raised by the orchestration (0163, E11): two readers name different kinds on the same spot. */
     KINDS_DISAGREE,
     /** Raised by the orchestration (0163, E1): a proposed box whose words do not hold a value of its kind. */
-    BOX_WORDS_NOT_KIND
+    BOX_WORDS_NOT_KIND,
+    /** Raised by the orchestration (0163, audit bug 3): the reader's own kind is off for the entity, so a person decides. */
+    KIND_UNSURE
 }
