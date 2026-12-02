@@ -2,7 +2,7 @@
 
 Date: 2026-12-02
 Branch: `feature/0168-sloping-scan-labels`, from `origin/next` `eb47885a`.
-Outcome: **DONE, round to come.** Parts 1 and 2 built, tested and merged into `next` under the merge slot. The v6/v6b round (1.4) runs once 0164 is in `next`: v6b `589297433583-02` needs 0164's straightening as well (below).
+Outcome: **DONE; round done (1.4), with leaks outside 0168 (below).** Parts 1 and 2 built, tested and merged into `next` under the merge slot. The v6/v6b round (1.4) runs once 0164 is in `next`: v6b `589297433583-02` needs 0164's straightening as well (below).
 
 ## Plan check (QUEUE-A, 08:05)
 The places were checked at `eb47885a`. The cause of part 1 was found before the plan was written, with a survey that needed no database (below), so the round with its database kept (1.1) was not needed for the diagnosis. A v6/v6b round on the fix proves 1.4. Two spellings were to be checked, not guessed: "TIN (SSN)" and "Lic. No." alone.
@@ -92,9 +92,21 @@ Already covered, now tested: "SS#", "Soc. Sec. No.", "Social Security #", "TIN (
 - **Pre-merge (§14)**, slot taken at 08:32. The branch is `origin/next` `e96c5569` + 0168 (merge `23d6b516`).
   - `cd backend; mvn -o -Pdev-build clean verify` with a throwaway PostgreSQL: **BUILD SUCCESS**, 0 failed. Domain 176, application 590, scan bridge 149, infrastructure 305 (2 skipped), API 1189 (8 skipped).
   - The frontend was not run again: no frontend file changed in 0168 or on `next` since its last passing run (0163: auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110, a11y 456).
-- **To come (1.4):** v6 and v6b with owner-run on `next` once 0164 is in (the two together). Target: these documents covered, 0 leaks before review and as proposed on these shapes.
+- **1.4, the v6/v6b round** on `next` `8b34090a` (0168 + 0164), `lexavault-0106-pg`, 2 Dec 11:20-12:15 (v6 `20261202-161708`, v6b `20261202-164821`):
+  - **0168's shape: met.** The SSN last four and the date of birth are covered on all 4 v6 sloping credit authorisations and both v6b ones, before review and as proposed.
+  - **Not met on the same pages:** v6 `588811154786-02`, the credit score leaks as proposed (before review the case was held). The OCR reads the score's table row without its "Score" label, with and without 0168 (survey on 0164's `34b9a63d` and on `next`: the same row text). The score was covered by the vision box in C's 0164 round.
+  - **Other leaks:** v6 5 before review, 18 as proposed; v6b 4 before review, 10 as proposed. Before review they are all photo-ID dates of birth (v6 5 of 8, v6b 4).
+  - **Cause of the photo-ID leaks (not 0168):** OCR reads none of the ID card's small field labels ("DOB"), the same text with and without 0168 (survey on `e96c5569` and on `next`). The vision model boxes the date. Since 0163 a vision box is decided by the own-label rule (`VisionFindings.decide`): no label it knows and words read clearly → dropped. Before 0164 (B's v6 round `20261202-052828`, `6b321279`) the same boxes went to a person and were covered as proposed. With 0164 they are dropped and the case exports with the date readable. C's 0164 round (`34b9a63d`) did not contain 0162/0163, so it could not show this. The credit-score leak above looks the same (a printed label OCR does not read). For the design chat: which change is wanted (an ID card's dates, a table cell's label that only the vision model reads).
 
-## Not in this task
-- E6 (a truly blank SSN field raises nothing): still mine, after 0164.
+## E6, after 0164 (a truly blank field raises nothing)
+Branch `feature/e6-blank-field` from `next` `8b34090a`, commit `2888798c`; plan check QUEUE-A 11:18.
+- **Evidence:** OCR pages carry the ink no OCR word explains (`FieldInk`: 0164's `PageRouter.inkRegions` at 100 dpi, form lines and table rules removed, every OCR word with a letter or digit explaining its ink) as `UNEXPLAINED_INK` regions, and one `INK_CHECKED` region that says the check ran. Geometry only.
+- **Rule** (`OcrSensitiveFieldSafetyPolicy.blankField`), for a strong label whose value OCR read as nothing, in its field area (`FindingPlacements.fieldArea`):
+  - ink no OCR word explains → a person, `UNREADABLE_AFTER_LABEL`, boxed over the field and the marks;
+  - no OCR word and no such ink, on a page whose ink was checked → nothing (counted as `ocrGuardBlankFields` in `FINDING_EVIDENCE_SUMMARY`);
+  - an OCR word in it (a value put on another text line), or no ink check → held as before, `LABEL_WITHOUT_VALUE` (fail closed).
+- **Tests:** `BlankFieldGuardE6Test` (4, the rule on a page's words and regions) and `BlankFieldE6Test` (3, a scanned page through the app's text reading with a given OCR answer: blank field, marks in the field, a garbled value on another text line). On the old code every case was held.
+- **Proof:** `cd backend; mvn -o -Pdev-build clean verify` with a throwaway PostgreSQL (`lv-a-e6-pg`, removed): BUILD SUCCESS, 0 failed (domain 176, application 594, scan bridge 149, infrastructure 322 / 2 skipped, API 1193 / 8 skipped). `check-refs` 0 broken. No frontend file changed.
+- **Not yet on a round:** no v6/v6b round with E6. Not merged (QUEUE-A).
 
 No other product's name or behaviour in code.
