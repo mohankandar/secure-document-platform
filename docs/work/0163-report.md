@@ -96,7 +96,7 @@ New or changed, with scenario ids:
 
 **Seen on the evaluator while coding (reported to B in QUEUE-B 19:42):**
 - **ITIN label read as SSN.** "ITIN" is found as an SSN label, so for kind ITIN it is a label of something else and the value is dropped. That is a leak with SSN off and ITIN on.
-- **OCR noise.** The `|` and `_` around 0131's split SSN make its shape fail: a person decides, where 0131 covered it.
+- **OCR noise.** The `|` and `_` around 0131's split SSN made its shape fail. **Fixed by B in 0162** (`b4d1c757`): it is covered again, and `ScannedPages0131Test.aValueInItsOwnLabelledFieldIsDecidedByTheRule` says so (changed after the merge of `next` at `45643e66`).
 - **Gap on a row.** A label-to-value gap of 0.12 of the page width finds no label.
 
 ## Proof

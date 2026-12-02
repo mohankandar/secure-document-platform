@@ -325,8 +325,8 @@ class ScannedPages0131Test {
         // 610050223890: the co-purchaser SSN, split by OCR, found only by vision.
         PageText page = new Page(1).row(0.316, "Social", 0.129, "Security", 0.179, "No.", 0.234, "|", 0.262, "_535-",
                 0.266, "78-1205", 0.304).build();
-        // Task 0163: the box's words "| _535- 78-1205" are no valid SSN to the rule (OCR noise), so a person decides.
-        assertEquals("SHAPE_NOT_VALID / Social Security No", reason(of(page, item(Kind.SSN, 0.262, 0.314, 0.100, 0.022))));
+        // Task 0163 on 0162: the rule's shape ignores OCR's edge marks ("|", "_"), so own label and valid shape: covered.
+        assertEquals("null / Social Security No", reason(of(page, item(Kind.SSN, 0.262, 0.314, 0.100, 0.022))));
 
         // 610099717670: "Date of Birth 4243/1970": the day and month misread.
         PageText damaged = new Page(1).row(0.300, "Date", 0.50, "of", 0.53, "Birth", 0.55, "4243/1970.", 0.60).build();
