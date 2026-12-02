@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 13 | 25 |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 25 | 78 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 26 | 79 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 46 | **249** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 47 | **250** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -274,9 +274,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-259](#lv-259) | A vision box outside the 0-1000 scale was clamped onto the page's edge, not refused | medium | FIXED (0164) | 01 detection | audit 0161 M8, audit bug 6 (owner D8) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:360-376` |
 | [LV-260](#lv-260) | The check-line finder added two bank items on any line-shaped row of a vision page | medium | FIXED (0164) | 01 detection | audit 0161 M17 (owner D8) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:88-135` |
 | [LV-261](#lv-261) | The vision path's date drop was off on HANDWRITING pages (53 of 54 scanned vision pages) | medium | FIXED (0164) | 01 detection | audit 0161 M20, audit bug 7 (owner D7) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:205-207` |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 25 | 78 |
+| [LV-267](#lv-267) | A second printed copy of a value (a passport's MRZ line, a repeated last four) was never found, so never boxed, and LV-RED-005 stopped the document | medium | FIXED (0169) | 01 detection | v7x (B, QUEUE-B 05:40), task 0169 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:211-247` |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 26 | 79 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 46 | **249** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 47 | **250** |
 
 ## Entries
 
@@ -2797,3 +2798,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: under D3 a weak shape with no label it knows is dropped, so a spelling the table lacks is a leak (v6's "Account to Draft" was one).
 - Evidence (the fix): `KindLabels` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java`).
 - Test: `Task0168LabelSpellingsTest`.
+
+### LV-267
+
+**A second printed copy of a value was never found, so never boxed, and LV-RED-005 stopped the document**
+
+- Severity: medium (fail-closed: nothing was delivered, but every such document stops). Status: FIXED (0169). Area: 01 detection (rules).
+- Sources: v7x round `20261202-102129` (B, QUEUE-B 05:40): the labelled last-four paystub and both MRZ passports stopped with `REDACTION_VALUE_IN_OUTPUT_TEXT` (`found=PASSPORT_NUMBER@p1 form=INSIDE_WORD`, `SSN@p1 form=WORD_RUN`, both `in=PAGE_TEXT`); task 0169.
+- Cause: not the text layer. A redacted page is a picture and its text layer is OCR of the already-blacked-out picture (map 05, "Searchable layer"), so the layer held only what was still visible. Each stopped document had 2 findings, both boxed (`expectedRedactions=2 coveredRedactions=2`), while its page printed 3 values (the paystub) or 4 (each passport). (1) Passports (scans): OCR read the MRZ line's "<" filler as "ese" (and puts spaces into the line), so the strict 44-character MRZ pattern never matched: the MRZ copies of the passport number and date of birth were not found. (2) Paystub (typed): "Verified by phone: 2022 (last four of SSN)": "phone:" before the value was read as another field's label and dropped it, although the label in brackets right after it names the value.
+- Evidence (the fix): the MRZ is matched line by line with its spaces taken out, offsets mapped back; the first 28 characters must be read as printed, the filler may be damaged (`mrz`, `mrzLine`, `MRZ_LINE`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:88-96,211-247`); a bracketed label after the value naming its kind outranks a label of another kind before it (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:301-309`). LV-RED-005 is unchanged.
+- Test: `Task0169CopiesTest` (rule reader on the v7x texts; 5 of 7 fail on the old code), `Task0169PrintedCopiesTest` (read, detect, burn with the OCR layer, LV-RED-005, on typed and scanned pages; 4 of 5 fail on the old code).

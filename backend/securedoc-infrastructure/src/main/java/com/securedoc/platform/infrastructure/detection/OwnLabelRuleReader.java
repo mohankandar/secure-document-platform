@@ -85,10 +85,15 @@ final class OwnLabelRuleReader {
             EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
-    /** E7: a passport's second MRZ line (TD3), 44 characters; OCR may leave spaces at its ends. */
+    /**
+     * E7: a passport's second MRZ line (TD3), 44 characters, matched on one line with its spaces taken out (OCR puts
+     * spaces into it: "A725561213USA6 907 020F..."). Task 0169: the first 28 characters (number, check digit,
+     * nationality, date of birth, check digit, sex, expiry, check digit) must be read as printed; the rest (optional
+     * data and the last check digits, mostly "&lt;" filler) may be OCR-damaged: on v7x OCR read "&lt;&lt;&lt;&lt;&lt;&lt;"
+     * as "ese", and the whole line was missed.
+     */
     private static final Pattern MRZ_LINE = Pattern.compile(
-            "(?m)^[ \\t]*([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])([A-Z0-9<]{14})"
-                    + "([0-9<])(\\d)[ \\t]*$");
+            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S{14,18}");
     private static final Pattern DATE_SHAPE = Pattern.compile("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}");
     private static final Pattern PHONE_SHAPE = Pattern.compile("1?-?\\d{3}-\\d{3}-\\d{4}|\\d{3}-\\d{4}");
     private static final Pattern ZIP4_SHAPE = Pattern.compile("\\d{5}-\\d{4}");
@@ -204,21 +209,41 @@ final class OwnLabelRuleReader {
 
     /** E7: the date of birth (positions 14-19) and the passport number (1-9) by their fixed place and check digits. */
     private void mrz(Page p) {
-        Matcher m = MRZ_LINE.matcher(p.text());
-        while (m.find()) {
-            FoundLabel dobLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.DATE_OF_BIRTH);
-            boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
-            LocalDate dob = mrzDate(m.group(4), p.today());
-            ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
-            add(p, EntityType.DATE_OF_BIRTH, m.start(4), m.end(4),
-                    OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, false)), DETECTOR_NAME);
-            String number = m.group(1).replace("<", "");
-            if (number.isEmpty()) continue;
-            FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
-            ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
-            add(p, EntityType.PASSPORT_NUMBER, m.start(1), m.start(1) + number.length(),
-                    OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, false)), DETECTOR_NAME);
+        String text = p.text();
+        int from = 0;
+        while (from <= text.length()) {
+            int newline = text.indexOf('\n', from);
+            int to = newline < 0 ? text.length() : newline;
+            mrzLine(p, from, to);
+            if (newline < 0) break;
+            from = newline + 1;
         }
+    }
+
+    /** One line, its spaces taken out; a place in the joined line maps back to the page text through {@code at}. */
+    private void mrzLine(Page p, int from, int to) {
+        StringBuilder joined = new StringBuilder(to - from);
+        int[] at = new int[to - from];
+        for (int i = from; i < to; i++) {
+            char c = p.text().charAt(i);
+            if (Character.isWhitespace(c)) continue;
+            at[joined.length()] = i;
+            joined.append(c);
+        }
+        Matcher m = MRZ_LINE.matcher(joined);
+        if (!m.matches()) return;
+        FoundLabel dobLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.DATE_OF_BIRTH);
+        boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
+        LocalDate dob = mrzDate(m.group(4), p.today());
+        ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
+        add(p, EntityType.DATE_OF_BIRTH, at[m.start(4)], at[m.end(4) - 1] + 1,
+                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, false)), DETECTOR_NAME);
+        String number = m.group(1).replace("<", "");
+        if (number.isEmpty()) return;
+        FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
+        ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
+        add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
+                OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, false)), DETECTOR_NAME);
     }
 
     private void cards(Page p) {

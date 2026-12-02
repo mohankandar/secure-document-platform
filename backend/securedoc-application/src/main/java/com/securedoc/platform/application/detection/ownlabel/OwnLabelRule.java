@@ -298,6 +298,14 @@ public final class OwnLabelRule {
         if (found.labels.isEmpty()) {
             Found after = afterOnRow(page, value);
             if (!after.labels.isEmpty()) found = after;
+        } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
+            // Task 0169: a label in brackets right after the value names this value itself ("Verified by phone: 1234
+            // (last four of SSN)"); it outranks a label of something else before it, which names the field.
+            Found after = afterOnRow(page, value);
+            if (after.labels.stream().anyMatch(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
+                    && m.kinds().contains(kind))) {
+                found = after;
+            }
         }
         if (found.labels.isEmpty() && found.cellStart) {
             found = above(page, value);
