@@ -299,12 +299,17 @@ public final class OwnLabelRule {
             Found after = afterOnRow(page, value);
             if (!after.labels.isEmpty()) found = after;
         } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
-            // Task 0169: a label in brackets right after the value names this value itself ("Verified by phone: 1234
-            // (last four of SSN)"); it outranks a label of something else before it, which names the field.
+            // Task 0169 (design chat 12:06): a label in brackets right after the value that names its kind decides when
+            // the value cannot be what the label before names ("Verified by phone: 2022 (last four of SSN)": four digits
+            // are no phone number). When it could be both, both labels stand and a person decides (TWO_LABELS_CLAIM).
             Found after = afterOnRow(page, value);
-            if (after.labels.stream().anyMatch(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
-                    && m.kinds().contains(kind))) {
-                found = after;
+            Match bracket = after.labels.stream().filter(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
+                    && m.kinds().contains(kind)).findFirst().orElse(null);
+            if (bracket != null) {
+                String valueText = joined(value);
+                boolean fitsBefore = found.labels.stream().anyMatch(m -> fitsLabel(m, valueText));
+                found = fitsBefore ? new Found(List.of(bracket, found.labels.get(0)), false)
+                        : new Found(List.of(bracket), false);
             }
         }
         if (found.labels.isEmpty() && found.cellStart) {
@@ -325,6 +330,32 @@ public final class OwnLabelRule {
             }
         }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    private static final Set<String> PHONE_WORDS = Set.of("phone", "telephone", "tel", "fax", "mobile", "cell");
+    private static final Set<String> ZIP_WORDS = Set.of("zip", "postal");
+    private static final Set<String> DATE_WORDS = Set.of("date", "dated", "issued", "issue", "iss", "exp", "expires",
+            "expiry", "expiration", "valid", "signed", "effective", "due", "closing", "statement", "payment");
+    private static final Pattern YEAR = Pattern.compile("^(19|20)\\d{2}$");
+
+    /**
+     * Task 0169: could the value be what this label names? A label of a kind: always (it is that kind's own label). A
+     * label of something else with a shape we can test: a phone label takes 7 or more digits, a zip label 5 or 9, a date
+     * label a date or a year. Any other label of something else: yes, so the value goes to a person rather than being
+     * decided by the bracket after it.
+     */
+    private static boolean fitsLabel(Match label, String valueText) {
+        if (!label.kinds().isEmpty()) return true;
+        Set<String> words = new HashSet<>();
+        label.words().forEach(w -> words.add(KindLabels.key(w)));
+        String digits = valueText.replaceAll("\\D", "");
+        if (words.stream().anyMatch(PHONE_WORDS::contains)) return digits.length() >= 7;
+        if (words.stream().anyMatch(ZIP_WORDS::contains)) return digits.length() == 5 || digits.length() == 9;
+        if (words.stream().anyMatch(DATE_WORDS::contains)) {
+            String t = valueText.strip();
+            return date(t) != null || YEAR.matcher(t).matches();
+        }
+        return true;
     }
 
     /** Labels found at one place; {@code cellStart}: nothing labels the value on its row and it starts its own cell. */

@@ -232,18 +232,23 @@ final class OwnLabelRuleReader {
         }
         Matcher m = MRZ_LINE.matcher(joined);
         if (!m.matches()) return;
+        // Task 0169: the box is the value's share of the 44 characters (FindingLocationMapper.resolveMrzBox). With more or
+        // fewer characters read, a share is not sure to hold the value: a person decides (CHARACTERS_UNSURE), with the
+        // OCR word's box, instead of the whole line being covered.
+        boolean unsure = joined.length() != SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
+        String detector = SensitiveDataDetectionPort.MRZ_DETECTOR;
         FoundLabel dobLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.DATE_OF_BIRTH);
         boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
         LocalDate dob = mrzDate(m.group(4), p.today());
         ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
         add(p, EntityType.DATE_OF_BIRTH, at[m.start(4)], at[m.end(4) - 1] + 1,
-                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, false)), DETECTOR_NAME);
+                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure)), detector);
         String number = m.group(1).replace("<", "");
         if (number.isEmpty()) return;
         FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
         ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
         add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
-                OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, false)), DETECTOR_NAME);
+                OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
     }
 
     private void cards(Page p) {

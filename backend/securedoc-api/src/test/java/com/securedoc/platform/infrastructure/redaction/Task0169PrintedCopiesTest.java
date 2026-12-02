@@ -10,6 +10,7 @@ import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.De
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import com.securedoc.platform.application.port.out.TextExtractionPort;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.FindingLocation;
 import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAdapter;
 import com.securedoc.platform.infrastructure.extraction.HybridPdfTextExtractionAdapter;
@@ -96,6 +97,51 @@ class Task0169PrintedCopiesTest {
         assertTrue(run.result().safe(), () -> "LV-RED-005: " + run.result().failureCode() + " " + run.result().found());
         assertFalse(run.outputText().contains("A72556121"), "no passport number in the text layer");
         assertFalse(run.outputText().contains("690702"), "no MRZ date of birth in the text layer");
+        assertMrzKeepsItsOtherFields(run);
+    }
+
+    /**
+     * Design chat 12:06: only the values' characters are covered; the MRZ's nationality (characters 11-13), sex (21) and
+     * expiry (22-27) stay readable: no box lies over more than a fifth of any of their character cells. A cell is the
+     * character's own place on a typed page, else its 1/44 share of the line (OCR gives one place per word).
+     */
+    private static void assertMrzKeepsItsOtherFields(Run run) {
+        PageText page = run.page();
+        String text = page.text();
+        int lineStart = -1;
+        for (int from = 0; from < text.length(); ) {
+            int end = text.indexOf('\n', from);
+            if (end < 0) end = text.length();
+            if (text.substring(from, end).replaceAll("\\s", "").contains("F3101012")) {
+                lineStart = from;
+                break;
+            }
+            from = end + 1;
+        }
+        assertTrue(lineStart >= 0, run::read);
+        int lineEnd = text.indexOf('\n', lineStart) < 0 ? text.length() : text.indexOf('\n', lineStart);
+        List<Integer> at = new ArrayList<>();
+        for (int i = lineStart; i < lineEnd; i++) if (!Character.isWhitespace(text.charAt(i))) at.add(i);
+        double lineLeft = Double.MAX_VALUE, lineRight = -Double.MAX_VALUE;
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() >= lineEnd || span.endOffset() <= lineStart) continue;
+            lineLeft = Math.min(lineLeft, span.left());
+            lineRight = Math.max(lineRight, span.left() + span.width());
+        }
+        double pitch = (lineRight - lineLeft) / at.size();
+        for (int index : List.of(10, 11, 12, 20, 21, 22, 23, 24, 25, 26)) {
+            int offset = at.get(index);
+            TextSpan own = page.spans().stream().filter(sp -> sp.startOffset() <= offset && offset < sp.endOffset())
+                    .findFirst().orElseThrow();
+            double left = own.endOffset() - own.startOffset() == 1 ? own.left() : lineLeft + index * pitch;
+            double width = own.endOffset() - own.startOffset() == 1 ? own.width() : pitch;
+            for (RedactionTarget t : run.targets()) {
+                boolean sameRow = t.top() < own.top() + own.height() && own.top() < t.top() + t.height();
+                double overlap = Math.min(left + width, t.left() + t.width()) - Math.max(left, t.left());
+                assertTrue(!sameRow || overlap <= width / 5,
+                        "MRZ character " + (index + 1) + " is covered by a box (" + overlap / width + " of its cell)");
+            }
+        }
     }
 
     @Test
@@ -105,6 +151,8 @@ class Task0169PrintedCopiesTest {
         assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "DATE_OF_BIRTH:690702"), run.sortedCovered(), run::read);
         assertTrue(run.result().safe(), () -> "LV-RED-005: " + run.result().failureCode() + " " + run.result().found());
         assertTrue(run.outputText().contains("A72556121"), "the visual zone's number stays readable with passport off");
+        assertFalse(run.covered().stream().anyMatch(c -> c.startsWith("PASSPORT")), "passport off: no number box");
+        assertMrzKeepsItsOtherFields(run);
     }
 
     @Test
@@ -117,6 +165,18 @@ class Task0169PrintedCopiesTest {
         assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "DATE_OF_BIRTH:690702", "PASSPORT_NUMBER:A72556121",
                 "PASSPORT_NUMBER:A72556121"), run.sortedCovered(), run::read);
         assertTrue(run.result().safe(), () -> "LV-RED-005: " + run.result().failureCode() + " " + run.result().found());
+        assertMrzKeepsItsOtherFields(run);
+    }
+
+    @Test
+    @DisplayName("DET-10: an MRZ line OCR read with the wrong number of characters goes to a person, not covered whole")
+    void anMrzLineOfTheWrongLengthGoesToAPerson() throws Exception {
+        String[] lines = PASSPORT.clone();
+        lines[6] = "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02";
+        Run run = run(typed(lines), ALL_ON);
+        assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "PASSPORT_NUMBER:A72556121"), run.sortedCovered(), run::read);
+        assertEquals(List.of("DATE_OF_BIRTH:690702/CHARACTERS_UNSURE", "PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE"),
+                run.held().stream().sorted().toList());
     }
 
     // ------------------------------------------------------------------------------------------------------ DET-27
@@ -134,7 +194,9 @@ class Task0169PrintedCopiesTest {
 
     // ------------------------------------------------------------------------------------------------- the pipeline
 
-    private record Run(List<String> covered, VerificationResult result, String outputText, String read) {
+    private record Run(List<String> covered, List<String> held, VerificationResult result, String outputText,
+                       String read, PageText page, List<RedactionTarget> targets) {
+
         List<String> sortedCovered() {
             return covered.stream().sorted().toList();
         }
@@ -146,14 +208,20 @@ class Task0169PrintedCopiesTest {
         List<PageInput> inputs = pages.stream().map(p -> new PageInput(p.pageNumber(), p.text(), p.spans())).toList();
         List<DetectedEntity> found = rules.detect(inputs).entities();
         List<String> covered = new ArrayList<>();
+        List<String> held = new ArrayList<>();
         List<RedactionTarget> targets = new ArrayList<>();
         Map<String, String> values = new LinkedHashMap<>();
         for (DetectedEntity e : found) {
-            if (!kindsOn.contains(e.entityType()) || e.reasonCode() != null) continue;
+            if (!kindsOn.contains(e.entityType())) continue;
             PageText page = pages.get(e.pageNumber() - 1);
             String value = page.text().substring(e.startOffset(), e.endOffset());
+            if (e.reasonCode() != null) {
+                held.add(e.entityType() + ":" + value.replaceAll("\\s", "") + "/" + e.reasonCode());
+                continue;
+            }
+            // As the detection service does: an MRZ value gets its share of the line, anything else its words' place.
             FindingLocation.BoundingBox box = FindingLocationMapper.resolveBoundingBox(page, e.startOffset(),
-                    e.endOffset()).orElseThrow(() -> new AssertionError("no box for " + e.entityType()));
+                    e.endOffset(), e.detectorName()).orElseThrow(() -> new AssertionError("no box for " + e.entityType()));
             targets.add(RedactionTarget.of(e.pageNumber(), box.left(), box.top(), box.width(), box.height()));
             values.put(value, e.entityType() + "@p" + e.pageNumber());
             covered.add(e.entityType() + ":" + value.replaceAll("\\s", "")); // OCR may put spaces into a value
@@ -169,7 +237,7 @@ class Task0169PrintedCopiesTest {
         try (PDDocument doc = Loader.loadPDF(redacted)) {
             text = new PDFTextStripper().getText(doc);
         }
-        return new Run(covered, result, text, pages.get(0).text());
+        return new Run(covered, held, result, text, pages.get(0).text(), pages.get(0), targets);
     }
 
     // ---------------------------------------------------------------------------------------------------- the pages
@@ -200,7 +268,7 @@ class Task0169PrintedCopiesTest {
 
     /** A page that is only a picture (200 DPI), as a scanner gives it: the product reads it with OCR. */
     private static byte[] scanned(String... lines) throws Exception {
-        int dpi = 200;
+        int dpi = 300;
         BufferedImage image = new BufferedImage((int) (W / 72 * dpi), (int) (H / 72 * dpi), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         g.setColor(Color.WHITE);

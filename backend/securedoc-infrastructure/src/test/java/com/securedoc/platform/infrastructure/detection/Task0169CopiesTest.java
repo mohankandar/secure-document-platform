@@ -1,13 +1,18 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.service.FindingLocationMapper;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Task 0169: the three v7x documents the final check stopped (REDACTION_VALUE_IN_OUTPUT_TEXT) each had a printed copy
@@ -54,6 +59,15 @@ class Task0169CopiesTest {
         assertEquals("", found("Pay Date: 2022 (year)", "SSN"));
     }
 
+    @Test
+    @DisplayName("DET-09: when the value could be what the label before names too, both labels stand: a person decides")
+    void aValueThatFitsBothLabelsGoesToAPerson() {
+        // Nine digits after "phone:" could be a phone number: "(SSN)" after it does not decide alone.
+        assertEquals("412557531@0.7/TWO_LABELS_CLAIM", found("Verified by phone: 412557531 (SSN)", "SSN"));
+        // A year after a date label could be the date.
+        assertEquals("2022@0.7/TWO_LABELS_CLAIM", found("Pay Date: 2022 (last four of SSN)", "SSN"));
+    }
+
     /** Tesseract's reading of v7x-06 (valid MRZ): the filler "<<<<<<" of line 2 came out as "ese". */
     private static final String PASSPORT_SCAN = """
             PASSPORT
@@ -76,9 +90,50 @@ class Task0169CopiesTest {
     @DisplayName("DET-10: OCR put spaces into the MRZ line: the values are still found, each over its own characters")
     void anMrzLineWithSpaces() {
         String scan = PASSPORT_SCAN.replace("A725561213USA6907020F3101012<<<<<<ese<<<<<02",
-                "A725561213USA6 907 020F3101012<<<<<cc<cc<c<c<<02");
+                "A725561213USA6 907 020F3101012<<<<<<ese<<<<<02");
         assertEquals("07/02/1969@0.95 6 907 02@0.95", found(scan, "DATE_OF_BIRTH"));
         assertEquals("A72556121@0.95 A72556121@0.95", found(scan, "PASSPORT_NUMBER"));
+    }
+
+    @Test
+    @DisplayName("DET-10: an MRZ line not read as 44 characters goes to a person (its share of the line is not sure)")
+    void anMrzLineOfTheWrongLengthGoesToAPerson() {
+        String scan = PASSPORT_SCAN.replace("A725561213USA6907020F3101012<<<<<<ese<<<<<02",
+                "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02");
+        assertEquals("07/02/1969@0.95 690702@0.7/CHARACTERS_UNSURE", found(scan, "DATE_OF_BIRTH"));
+        assertEquals("A72556121@0.7/CHARACTERS_UNSURE A72556121@0.95", found(scan, "PASSPORT_NUMBER"));
+    }
+
+    @Test
+    @DisplayName("DET-10: an MRZ value's box is its share of the line, even when OCR gives the whole line one place")
+    void anMrzValuesBoxIsItsShareOfTheLine() {
+        String line = "A725561213USA6907020F3101012<<<<<<ese<<<<<02";
+        String text = "Passport No. A72556121\n" + line;
+        int start = text.indexOf(line);
+        // OCR: one word, one place, for the whole line: 0.10 to 0.54 of the page width (0.01 a character).
+        var page = new PageText(1, 1000, 1000, text,
+                List.of(new TextSpan(start,
+                        start + line.length(), 0.10, 0.50, 0.44, 0.02, 0.9)));
+        var dob = FindingLocationMapper.resolveBoundingBox(
+                page, start + 13, start + 19, SensitiveDataDetectionPort.MRZ_DETECTOR).orElseThrow();
+        // Characters 14-19 (index 13-18): 0.23 to 0.29, with the usual 0.002 pad.
+        assertEquals(0.228, dob.left(), 1e-9);
+        assertEquals(0.064, dob.width(), 1e-9);
+        assertTrue(dob.left() > 0.10 + 13 * 0.01 - 0.0025, "the nationality's last letter is not covered");
+        var number = FindingLocationMapper.resolveBoundingBox(
+                page, start, start + 9, SensitiveDataDetectionPort.MRZ_DETECTOR).orElseThrow();
+        assertEquals(0.098, number.left(), 1e-9);
+        assertEquals(0.094, number.width(), 1e-9);
+        // Any other detector: the OCR word's place, the whole line.
+        var whole = FindingLocationMapper.resolveBoundingBox(
+                page, start, start + 9, "own-label-rule").orElseThrow();
+        assertTrue(whole.width() > 0.44, "without the MRZ detector the whole word is the box");
+        // Not 44 characters: no share (the reader has sent it to a person; the word's place stands).
+        String longer = line + "<<";
+        var page46 = new PageText(1, 1000, 1000, longer,
+                List.of(new TextSpan(0, longer.length(),
+                        0.10, 0.50, 0.46, 0.02, 0.9)));
+        assertTrue(FindingLocationMapper.resolveMrzBox(page46, 13, 19).isEmpty());
     }
 
     @Test
