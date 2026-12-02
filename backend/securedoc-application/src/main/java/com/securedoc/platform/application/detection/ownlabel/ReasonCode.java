@@ -24,5 +24,10 @@ public enum ReasonCode {
     /** Raised by the orchestration (0163, E1): a proposed box whose words do not hold a value of its kind. */
     BOX_WORDS_NOT_KIND,
     /** Raised by the orchestration (0163, audit bug 3): the reader's own kind is off for the entity, so a person decides. */
-    KIND_UNSURE
+    KIND_UNSURE,
+    /**
+     * Task 0168 part 3 (owner 2 Dec 07:51): an AI or vision proposal whose label the rules do not know, or that only the
+     * model could read. Never dropped (D2: AI and vision only propose); a person decides, with the page's label words.
+     */
+    LABEL_NOT_RECOGNISED
 }

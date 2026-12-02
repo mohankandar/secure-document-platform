@@ -780,6 +780,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                                CorrelationId correlationId) {
         List<Finding> findings = all.findings();
         Set<EntityType> enabledTypes = tenantPolicy.enabledEntityTypes();
+        // Task 0168 part 3: 3 or more proposals with a label the rules do not know on a page are one page item; their
+        // label spellings are logged per entity (words only).
+        LabelsNotRecognised.markAndLog(findings, String.valueOf(document.tenantId()));
         // Per-finding policy. Only findings that individually meet confidence AND have a trusted
         // location are auto-confirmed. Low-confidence/unlocated findings remain DETECTED for review.
         for (Finding finding : findings) {
@@ -1007,12 +1010,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * Task 0163 (D1, D2): an AI value checked with the own-label rule at its place on the page. Own label and valid shape:
      * kept with no reason (covered); one of the two: kept with the rule's reason and label words (a person decides);
-     * neither: null (dropped). Never a value in the reason or the label words.
+     * neither: a person, LABEL_NOT_RECOGNISED (task 0168 part 3); dropped (null) only when masked or under the label of
+     * something else. Never a value in the reason or the label words.
      */
     static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
                                  DetectedEntity e) {
         PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
-        Outcome outcome = OwnLabelRule.evaluate(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()), today);
+        // Task 0168 part 3: an AI value is a proposal, never dropped for want of a label the rules know (LABEL_NOT_RECOGNISED).
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()),
+                today);
         if (outcome.dropped()) return null;
         return new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(), e.confidence(),
                 e.detectorName(), e.detectorVersion(), outcome.forAPerson() ? outcome.reason().name() : null,

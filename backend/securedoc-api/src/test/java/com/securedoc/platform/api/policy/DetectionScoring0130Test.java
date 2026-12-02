@@ -145,12 +145,16 @@ class DetectionScoring0130Test {
         assertEquals(null, f.placement().reason());
     }
 
-    /** Task 0163 (D2, D3), DET-06: the AI only proposes; an unlabelled weak value is dropped, a strong one waits. */
+    /**
+     * Task 0163 (D2, D3), DET-06: the AI only proposes; a strong unlabelled value waits for a person. Task 0168 part 3
+     * (owner 2 Dec 07:51; it was dropped): a weak one with no label the rules know waits too, LABEL_NOT_RECOGNISED.
+     */
     @Test
     void anUnlabelledAiValueIsDecidedByTheStrengthOfItsShape() {
-        pageText = "Notes 4410098765 see file";
-        aiAnswer = List.of(ai("BANK_ACCOUNT_NUMBER", "4410098765", 0.95));
-        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER)), "weak, no label: dropped");
+        Finding weak = aiAlone("Notes 4410098765 see file", "BANK_ACCOUNT_NUMBER", "4410098765", 0.95,
+                EntityType.BANK_ACCOUNT_NUMBER);
+        assertEquals(FindingStatus.DETECTED, weak.status(), "weak, no label: a person, never covered");
+        assertEquals("LABEL_NOT_RECOGNISED", weak.placement().reason());
         Finding ssn = aiAlone("Notes 287-65-4321 see file", "SSN", "287-65-4321", 0.95, EntityType.SSN);
         assertEquals(FindingStatus.DETECTED, ssn.status());
         assertEquals("STRONG_SHAPE_NO_LABEL", ssn.placement().reason());

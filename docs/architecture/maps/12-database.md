@@ -65,6 +65,8 @@ How to read: "W" = classes that insert/update/delete; "R" = classes that select.
 | `case_batch_holds` | Cases (task 0104) | `JdbcCaseBatchStore.java:104,129` | `JdbcCaseBatchStore:54,69,120,138`; `CaseFieldErasure:36` | IN USE. |
 | `case_contract_keys` | Cases (task 0104) | `JdbcCaseBatchStore.java:80,89` | `JdbcCaseBatchStore:65,96` | IN USE. |
 | `case_field_check_documents` | Each document's result in a case-field check (task 0156, `CL/102`) | `PERS/adapter/JdbcCaseFieldCheckStore.java:95-113` | same `:115-127` | IN USE. No value column. |
+| `label_spelling_counts` | Per entity, kind and normalised label spelling: in how many different documents a reviewer chose Redact on a `LABEL_NOT_RECOGNISED` item, and when last (task 0168 part 3a, `CL/104`) | `PERS/adapter/JdbcLabelSpellingStore.java:35-55` | same `:57-64` | IN USE (counted; read by nothing in the product yet: round 8's "add this label" link, from 3 documents). No value column. |
+| `label_spelling_documents` | Which documents were counted per spelling, so each counts once (`CL/104`); erased with its document, the count stays | `PERS/adapter/JdbcLabelSpellingStore.java:35-55` | — | IN USE. No value column. |
 | `case_field_checks` | Case fields check (task 0107) | `PERS/adapter/JdbcCaseFieldCheckStore.java:52-74` | same `:38-86` | IN USE. Columns `decided_at`, `decided_by`: written (`:70`), never read (the select list `:27` omits them) → DOES NOTHING in code (kept as a record). |
 | `case_page_settings` | Cases page (task 0108) | `PERS/adapter/JdbcCasePageSettingsStore.java:35-46` | same `:25-53` | IN USE. `updated_by` never read (DOES NOTHING; record only). |
 | `user_case_view` | Cases page (task 0108) | `PERS/adapter/JdbcCaseViewStore.java:38-49` | same `:25-36` | IN USE. |
@@ -220,7 +222,7 @@ See the big table under "Main flows". Columns of note:
 - **OUT OF DATE comments**:
   - `JdbcCaseViewStore.java:15` and the test `CaseViewStorePostgresTest` say "migration 089"; the table is made by `CL/093` (089 is allowed hosts).
   - `JpaWatchedFolderSettingsRepositoryAdapter.java:38` says "the column has no check constraint"; `CL/042` L80 adds `ck_watched_folder_settings_sensitivity_level`.
-  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1355-1367`; owner decision "staged pipeline only").
+  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1357-1369`; owner decision "staged pipeline only").
   - `OutboxDomainEventPublisher.java:37` mentions a named external messaging product; harmless but the outbox itself is unfinished.
 
 ## Suspect bugs, gaps and risks

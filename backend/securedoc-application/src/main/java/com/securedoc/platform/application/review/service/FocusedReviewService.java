@@ -88,6 +88,36 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellings;
+
+    /** Task 0168 part 3a: counts the label spellings of Redact decisions. Without it nothing is counted. */
+    public FocusedReviewService withLabelSpellings(com.securedoc.platform.application.port.out.LabelSpellingStore store) {
+        this.labelSpellings = Objects.requireNonNull(store);
+        return this;
+    }
+
+    /**
+     * Task 0168 part 3a (owner 2 Dec 08:10): a Redact on an AI or vision proposal whose label the rules do not know counts
+     * its document once for that label spelling (normalised), per entity. Keep visible does not count; nor does an item
+     * with no label read. Never a value. A failure to count never fails the decision: it is logged with its type only.
+     */
+    private void countLabelSpelling(Finding finding, TenantId tenantId) {
+        if (labelSpellings == null || finding.placement() == null) return;
+        String reason = finding.placement().reason();
+        if (!com.securedoc.platform.domain.finding.FindingPlacement.LABEL_NOT_RECOGNISED.equals(reason)
+                && !com.securedoc.platform.domain.finding.FindingPlacement.LABELS_NOT_RECOGNISED_ON_PAGE.equals(reason)) return;
+        String spelling = com.securedoc.platform.application.detection.service.LabelSpelling.normalise(
+                finding.placement().labelWords());
+        if (spelling == null) return;
+        try {
+            labelSpellings.countRedact(tenantId, finding.entityType(), spelling, finding.documentId(),
+                    java.time.Instant.now());
+        } catch (RuntimeException failed) {
+            org.slf4j.LoggerFactory.getLogger(FocusedReviewService.class)
+                    .warn("LABEL_SPELLING_NOT_COUNTED type={}", failed.getClass().getSimpleName());
+        }
+    }
+
     @Override
     public ReviewQueueResult execute(TenantId tenantId, Optional<PackageId> packageId, int limit) {
         Objects.requireNonNull(tenantId);
@@ -217,6 +247,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         // Task 0023 (D5): the decision is saved before it is audited, so a refused (already decided) decision
         // leaves no audit row that claims it was made.
         saveDecision(finding);
+        if (command.resolution() == ReviewResolution.CONFIRM) countLabelSpelling(finding, command.tenantId());
         if (moved) {
             auditService.recordSuccess(command.tenantId(), command.actorId(),
                     AuditAction.FINDING_BOUNDING_BOX_UPDATED, "Finding", finding.id().toString(), pkg.id(),

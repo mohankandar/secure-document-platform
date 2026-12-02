@@ -94,6 +94,57 @@ public final class OwnLabelRule {
         return decide(evidence(kind, shapeOf(kind, text, today), page, place, unsure));
     }
 
+    /**
+     * Task 0168 part 3 (owner 2 Dec 07:51): as {@link #evaluate}, for a value the AI or the vision model proposed. A
+     * proposal is never dropped for want of a label the rules know: it goes to a person as {@link
+     * ReasonCode#LABEL_NOT_RECOGNISED}, with the words before it on its row ({@link #unknownLabelWords}). Still dropped:
+     * a masked value, and a weak shape under the label of something else (labels of something else still win). D3's
+     * drop for a weak shape with no label stays for the rules alone.
+     */
+    public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
+        Outcome outcome = decide(evidence);
+        if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
+        return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
+    }
+
+    /** At most this many words before a value are kept as the label the rules did not know. */
+    static final int MAX_UNKNOWN_LABEL_WORDS = 4;
+    /** The last word of a label: a colon or "#" after it, or a number word ("No.", "Nbr", "Num", "Number"). */
+    private static final Pattern LABEL_END = Pattern.compile("(?i)(.*\\p{L}.*[:#]|#|no\\.?:?|nbr\\.?:?|num\\.?:?|number:?)");
+
+    /**
+     * Task 0168 part 3: the words right before a value on its row, nearest last, at most {@link
+     * #MAX_UNKNOWN_LABEL_WORDS}: what a label the list does not know would be. Words with a digit (another value, a
+     * field number), words with no letter, and words before a comma or semicolon are not taken. The nearest word must
+     * look like a label's end (a colon or "#" after it, or "No", "Nbr", "Num", "Number"): words before a value without
+     * one may be a name, which is a value and is never kept. Null when there are none.
+     */
+    static String unknownLabelWords(PageWords page, List<PageWord> value) {
+        if (value.isEmpty()) return null;
+        PageWord first = value.getFirst();
+        List<PageWord> before = new ArrayList<>();
+        for (PageWord w : page.words()) {
+            if (value.contains(w) || w.end() > first.start()) continue;
+            if (!PageRows.sameRow(w, first) || w.left() > first.left()) continue;
+            before.add(w);
+        }
+        before.sort(Comparator.comparingDouble(PageWord::left));
+        if (before.isEmpty() || !LABEL_END.matcher(before.getLast().text()).matches()) return null;
+        List<String> kept = new ArrayList<>();
+        for (int i = before.size() - 1; i >= 0 && kept.size() < MAX_UNKNOWN_LABEL_WORDS; i--) {
+            PageWord w = before.get(i);
+            // A dot may end an abbreviation ("Lic.", "No."); a comma or semicolon ends the words before.
+            if (w.hasDigit() || w.text().matches(".*[;!?,]$")
+                    || !w.text().matches(".*\\p{L}.*") && !w.text().equals("#")) break;
+            kept.addFirst(w.text());
+        }
+        return kept.isEmpty() ? null : String.join(" ", kept);
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
