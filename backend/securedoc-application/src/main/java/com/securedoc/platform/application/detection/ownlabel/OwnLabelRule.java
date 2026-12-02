@@ -40,7 +40,9 @@ public final class OwnLabelRule {
     /** Empty cells a column may have between a value and its header. */
     private static final int MAX_EMPTY_CELLS = 2;
 
-    private static final Pattern SSN_324 = Pattern.compile("^(\\d{3})[-–. ](\\d{2})[-–. ](\\d{4})$");
+    /** A word that ends a sentence ("850.", "1961;"), not an abbreviation's dot inside a bracket ("(No.)"). */
+    private static final Pattern SENTENCE_END = Pattern.compile("[.;!?]$");
+    private static final Pattern SSN_324 =Pattern.compile("^(\\d{3})[-–. ](\\d{2})[-–. ](\\d{4})$");
     private static final Pattern MASK = Pattern.compile("(?i)[x*•#]{2,}");
     private static final Pattern NUMERIC_DATE = Pattern.compile("^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})$");
     private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$");
@@ -280,15 +282,28 @@ public final class OwnLabelRule {
      */
     public static Evidence evidence(EntityType kind, ValueShape shape, PageWords page, ValuePlace place,
                                     boolean charactersUnsure) {
+        return evidence(kind, shape, page, place, charactersUnsure, null);
+    }
+
+    /**
+     * As {@link #evidence(EntityType, ValueShape, PageWords, ValuePlace, boolean)}, with the page before
+     * ({@code previousPage}, null when not at hand): task 0167, a label at the foot of that page may own the first number
+     * at the top of this one.
+     */
+    public static Evidence evidence(EntityType kind, ValueShape shape, PageWords page, ValuePlace place,
+                                    boolean charactersUnsure, PageWords previousPage) {
         List<PageWord> value = page.wordsAt(place);
         if (value.isEmpty() || kind == null) return new Evidence(null, shape, null, charactersUnsure);
         Found found = sameRowBefore(kind, page, value);
         if (found.labels.isEmpty()) {
-            Found after = bracketsAfter(page, value);
+            Found after = afterOnRow(page, value);
             if (!after.labels.isEmpty()) found = after;
         }
         if (found.labels.isEmpty() && found.cellStart) {
             found = above(page, value);
+        }
+        if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
+            found = previousPageFoot(kind, previousPage);
         }
         FoundLabel own = null;
         FoundLabel other = null;
@@ -365,26 +380,84 @@ public final class OwnLabelRule {
         return new Found(List.of(), true);
     }
 
-    private static Found bracketsAfter(PageWords page, List<PageWord> value) {
+    /**
+     * Task 0167: a label right after the value on its row, with only filler between ("is", "is the", "was", "=", ":",
+     * brackets, "last four of"). It counts when it closes a bracket or no number follows it on the row; a label followed
+     * by a number starts the next field ("123-45-6789 Date of Birth 01/02/1980").
+     */
+    private static Found afterOnRow(PageWords page, List<PageWord> value) {
         PageWord last = value.get(value.size() - 1);
-        Set<PageWord> inValue = new HashSet<>(value);
-        List<PageWord> right = page.words().stream()
-                .filter(w -> !inValue.contains(w) && PageRows.sameRow(w, last)
-                        && w.left() + w.width() / 2 > last.right())
-                .sorted(Comparator.comparingDouble(PageWord::left)).limit(4).toList();
-        if (right.isEmpty() || !right.get(0).text().startsWith("(")) return new Found(List.of(), false);
-        int close = -1;
-        for (int i = 0; i < right.size(); i++) {
-            if (right.get(i).text().contains(")")) {
-                close = i;
-                break;
+        // Never across a sentence end: "range 300 to 850. Your credit score can change" (the label is the next sentence's).
+        if (SENTENCE_END.matcher(last.text()).find()) return new Found(List.of(), false);
+        List<PageWord> right = rowRightOf(page, last, new HashSet<>(value));
+        int j = 0;
+        while (j < right.size() && KindLabels.FILLER.contains(KindLabels.key(right.get(j)))
+                && (!right.get(j).hasDigit() || KindLabels.key(right.get(j)).equals("4"))) { // "last 4 of SSN"
+            if (SENTENCE_END.matcher(right.get(j).text()).find()) return new Found(List.of(), false);
+            j++;
+        }
+        Phrase phrase = phraseStartingAt(right, j);
+        if (phrase == null) return new Found(List.of(), false);
+        int end = j + phrase.words().size() - 1;
+        boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
+        boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
+        if (!bracket && numberAfter) return new Found(List.of(), false);
+        LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
+        return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
+    }
+
+    /** The words right of {@code last} on its row, reading left to right, followed word by word as in rowLeftOf. */
+    private static List<PageWord> rowRightOf(PageWords page, PageWord last, Set<PageWord> inValue) {
+        List<PageWord> candidates = page.words().stream()
+                .filter(w -> !inValue.contains(w) && w.left() + w.width() / 2 > last.right())
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> row = new ArrayList<>();
+        PageWord current = last;
+        for (PageWord w : candidates) {
+            if (w.left() + w.width() / 2 > current.right() && PageRows.sameRow(w, current)) {
+                row.add(w);
+                current = w;
             }
         }
-        if (close < 0) return new Found(List.of(), false);
-        List<PageWord> inside = right.subList(0, close + 1);
-        Phrase phrase = phraseEndingAt(inside, inside.size() - 1);
-        if (phrase == null || phrase.words().size() != inside.size()) return new Found(List.of(), false);
-        return new Found(List.of(new Match(inside, LabelPlace.AFTER_IN_BRACKETS, phrase.kinds())), false);
+        return row;
+    }
+
+    /**
+     * Task 0167: the value is the first number on its page (numbers on the page's first row, a running header, aside):
+     * the top of the page, where a label at the foot of the page before may go on.
+     */
+    private static boolean firstNumberOnPage(PageWords page, List<PageWord> value) {
+        List<PageWord> words = page.words();
+        if (words.isEmpty()) return false;
+        PageWord top = words.get(0);
+        for (PageWord w : words) {
+            if (value.contains(w)) return true;
+            if (w.hasDigit() && !PageRows.sameRow(w, top)) return false;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0167: the last label on the page before owns the value when it is the kind's label and no value of the kind
+     * follows it on that page ("The borrower's date of birth follows" / next page "04/05/1961"). Nothing else crosses.
+     */
+    private static Found previousPageFoot(EntityType kind, PageWords previousPage) {
+        List<PageWord> words = previousPage.words();
+        for (int i = words.size() - 1; i >= 0; i--) {
+            Phrase phrase = phraseEndingAt(words, i);
+            if (phrase == null) continue;
+            if (!phrase.kinds().contains(kind)) return new Found(List.of(), false);
+            for (int k = i + 1; k < words.size(); k++) {
+                if (sameKindValue(kind, words.get(k))) return new Found(List.of(), false);
+                if (kind == EntityType.DATE_OF_BIRTH && k + 2 < words.size()
+                        && date(joined(words.subList(k, k + 3))) != null) {
+                    return new Found(List.of(), false);
+                }
+            }
+            List<PageWord> label = words.subList(i - phrase.words().size() + 1, i + 1);
+            return new Found(List.of(new Match(label, LabelPlace.PREVIOUS_PAGE, phrase.kinds())), false);
+        }
+        return new Found(List.of(), false);
     }
 
     /** The caption on the row directly above, or the column header further up (E10), the cells between holding values. */
@@ -526,6 +599,19 @@ public final class OwnLabelRule {
     }
 
     /** The longest label phrase whose last word is {@code words[i]}. */
+    private static Phrase phraseStartingAt(List<PageWord> words, int j) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (j + n > words.size()) continue;
+            boolean same = true;
+            for (int k = 0; k < n && same; k++) {
+                same = KindLabels.matches(phrase.words().get(k), words.get(j + k));
+            }
+            if (same) return phrase;
+        }
+        return null;
+    }
+
     private static Phrase phraseEndingAt(List<PageWord> words, int i) {
         for (Phrase phrase : KindLabels.ALL) {
             int n = phrase.words().size();

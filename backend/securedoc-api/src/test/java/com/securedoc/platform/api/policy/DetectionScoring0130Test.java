@@ -103,11 +103,27 @@ class DetectionScoring0130Test {
         assertEquals(FindingStatus.CONFIRMED, f.status(), "D12: licence format supported, label on its line");
     }
 
+    /**
+     * Task 0163, audit bug 1 (0160 O21), DET-05: the same AI reading one labelled value twice (two overlapping answers)
+     * merged into one finding and lost its own-label mark, so the cap sent a labelled value to a person.
+     */
     @Test
-    void aLabelOnTheLineAboveStillGoesToAPerson() {
+    void twoReadingsOfOneLabelledValueByTheSameAiKeepItsOwnLabel() {
+        pageText = "Borrower SSN: 287-65-4321";
+        aiAnswer = List.of(ai("SSN", "287-65-4321", 0.90), ai("SSN", "287-65-4321", 0.85));
+        List<Finding> ssn = run(NO_RULES, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertEquals(1, ssn.size(), "one value, one finding");
+        assertTrue(ssn.get(0).detectorSource().version().contains(";label=OWN"), "the mark survives the merge");
+        assertEquals(FindingStatus.CONFIRMED, ssn.get(0).status());
+    }
+
+    /** Task 0163 (D4): the label directly above the value (a form field) is its own label: covered (was: a person). */
+    @Test
+    void aLabelOnTheLineAboveIsItsOwnLabel() {
         Finding f = aiAlone("Social Security Number\n287-65-4321", "SSN", "287-65-4321", 0.90, EntityType.SSN);
-        assertEquals(0.75, f.confidence().value(), 1e-9);
-        assertEquals(FindingStatus.DETECTED, f.status());
+        assertEquals(FindingStatus.CONFIRMED, f.status());
+        assertEquals("Social Security Number", f.placement().labelWords());
     }
 
     @Test
@@ -117,13 +133,27 @@ class DetectionScoring0130Test {
         assertTrue(f.confidence().value() <= 0.75);
     }
 
+    /**
+     * Task 0163 (D1), DET-05: an account number with its own label and an account's shape is covered, though it has no
+     * check digit (was: a person, at the AI-alone 0.75). The score no longer decides.
+     */
     @Test
-    void aKindWithoutAFormatCheckStillGoesToAPerson() {
-        // Bank account numbers have no check digit: the validator has no opinion, so the value is not raised.
+    void aLabelledAccountNumberIsCoveredThoughItHasNoCheckDigit() {
         Finding f = aiAlone("Account number: 4410098765", "BANK_ACCOUNT_NUMBER", "4410098765", 0.90,
                 EntityType.BANK_ACCOUNT_NUMBER);
-        assertEquals(FindingStatus.DETECTED, f.status());
-        assertEquals(0.75, f.confidence().value(), 1e-9);
+        assertEquals(FindingStatus.CONFIRMED, f.status());
+        assertEquals(null, f.placement().reason());
+    }
+
+    /** Task 0163 (D2, D3), DET-06: the AI only proposes; an unlabelled weak value is dropped, a strong one waits. */
+    @Test
+    void anUnlabelledAiValueIsDecidedByTheStrengthOfItsShape() {
+        pageText = "Notes 4410098765 see file";
+        aiAnswer = List.of(ai("BANK_ACCOUNT_NUMBER", "4410098765", 0.95));
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER)), "weak, no label: dropped");
+        Finding ssn = aiAlone("Notes 287-65-4321 see file", "SSN", "287-65-4321", 0.95, EntityType.SSN);
+        assertEquals(FindingStatus.DETECTED, ssn.status());
+        assertEquals("STRONG_SHAPE_NO_LABEL", ssn.placement().reason());
     }
 
     @Test

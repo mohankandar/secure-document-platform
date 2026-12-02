@@ -202,7 +202,7 @@ class LockedItemsNeverDeliveredTest {
     // ------------------------------------------------------------------------------------------------- the guard
 
     @Test
-    void aMissedCardHoldsTheFileForAPersonWithTheKindOnly() throws Exception {
+    void aMissedCardHoldsTheFileForAPersonWithItsKindAndBox() throws Exception {
         source = pdf(List.of("Borrower SSN: 412-55-7531", "Paid by card 4000 0566 5566 5556 on 10/28"));
         TextExtractionPort.PageText page = reading.extractReadable(new ByteArrayInputStream(source),
                 "application/pdf", null).pages().get(0);
@@ -216,10 +216,13 @@ class LockedItemsNeverDeliveredTest {
         assertEquals(DocumentStatus.REDACTING, document.status());
         assertEquals(1, saved.size());
         Finding held = saved.get(0);
-        assertEquals(EntityType.UNREAD_PAGE, held.entityType());
+        // Task 0165 (DET-22): held as itself, with its box and the reason a person decides.
+        assertEquals(EntityType.CREDIT_CARD_NUMBER, held.entityType());
         assertEquals(FindingStatus.DETECTED, held.status(), "it waits for a person");
         assertEquals(1, held.location().pageNumber());
-        assertEquals(List.of("CARD"), FinalPatternCheck.kindsOf(held));
+        assertTrue(held.location().hasBoundingBox());
+        assertEquals(FinalPatternCheck.SOURCE, held.detectorSource().detectorName());
+        assertEquals("CARD", held.detectorSource().version());
         AuditRecord check = audits.stream().filter(a -> a.action() == AuditAction.DOCUMENT_FINAL_CHECK).findFirst()
                 .orElseThrow();
         assertTrue(check.detail().contains("pagesToCheck=1") && check.detail().contains("p1:CARD"), check.detail());

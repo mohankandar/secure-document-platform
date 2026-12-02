@@ -56,6 +56,9 @@ public class FindingEntity {
     private String placement;
     @Column(name = "person_reason", length = 48)
     private String personReason;
+    /** Task 0163: the label phrase the own-label rule saw; never a value. */
+    @Column(name = "label_words", length = 120)
+    private String labelWords;
     @Column(name = "placed_by")
     private java.util.UUID placedBy;
     @Column(name = "placed_at")
@@ -137,6 +140,8 @@ public class FindingEntity {
     public String getPlacement() { return placement; }
     public void setPlacement(String placement) { this.placement = placement; }
     public String getPersonReason() { return personReason; }
+    public String getLabelWords() { return labelWords; }
+    public void setLabelWords(String labelWords) { this.labelWords = labelWords; }
     public void setPersonReason(String personReason) { this.personReason = personReason; }
     public java.util.UUID getPlacedBy() { return placedBy; }
     public void setPlacedBy(java.util.UUID placedBy) { this.placedBy = placedBy; }

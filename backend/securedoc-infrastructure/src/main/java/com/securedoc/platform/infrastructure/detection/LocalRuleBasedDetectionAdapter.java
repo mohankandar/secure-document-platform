@@ -123,11 +123,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     public DetectionOutput detect(List<PageInput> pages) {
         List<DetectedEntity> entities = new ArrayList<>();
 
+        PageInput previous = null;
         for (PageInput page : pages) {
-            if (page.text().isBlank()) {
-                continue;
+            if (!page.text().isBlank()) {
+                detectInPage(page, previous, entities);
             }
-            detectInPage(page, entities);
+            previous = page; // task 0167: a label at the foot of this page may own the top of the next
         }
 
         return new DetectionOutput(entities);
@@ -328,7 +329,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         return ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
     }
 
-    private void detectInPage(PageInput page, List<DetectedEntity> results) {
+    private void detectInPage(PageInput page, PageInput previous, List<DetectedEntity> results) {
         String text = page.text();
         detectPattern(text, EMAIL_PATTERN, "EMAIL_ADDRESS", 0.90, page.pageNumber(), results);
         detectPattern(text, PHONE_PATTERN, "PHONE_NUMBER", 0.85, page.pageNumber(), results);
@@ -337,7 +338,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         optInPatterns.detectCheckLinesOnly(text, page.pageNumber(), results);
         // Task 0162 (owner D1-D4): every kind found by its shape and decided by the one own-label rule. The scores,
         // character windows and unlabelled guesses of tasks 0069-0147 are gone (old detectors no longer called).
-        ownLabelRule.detect(page, results);
+        ownLabelRule.detect(page, previous, results);
     }
 
     private void detectDatesOfBirth(String text, int pageNumber, List<DetectedEntity> results) {

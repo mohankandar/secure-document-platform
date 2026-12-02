@@ -74,7 +74,8 @@ class FindingPlacementSteps0105Test {
         FindingPlacements.Placed value = FindingPlacements.ofUnsureField(page, 1, 15, 25, 0, 13);
         assertTrue(value.location().hasBoundingBox());
         assertEquals(How.READER_WORDS, value.placement().how());
-        assertEquals(FindingPlacements.UNSURE_FIELD, value.placement().reason());
+        // Task 0163 (E6), DET-21: marks after the label that no reader settled, by that name.
+        assertEquals("UNREADABLE_AFTER_LABEL", value.placement().reason());
 
         FindingPlacements.Placed label = FindingPlacements.ofUnsureField(page, 1, -1, -1, 0, 13);
         assertTrue(label.location().hasBoundingBox());
