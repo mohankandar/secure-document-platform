@@ -145,6 +145,34 @@ class PageRouting0164Test {
         assertFalse(PageRouter.unread(new PageRouter.Word("Borrower", 0, 0, 0.1, 0.01, 0.55)));
     }
 
+    /**
+     * Task 0164 benchmark (v6b {@code 585382294439-02}): OCR read no word at all over a credit score in a table cell,
+     * and the digits were a small share of their region's ink (19 of 220 px). Letter-sized marks OCR left unread send
+     * the page to vision however much other ink touches them; the same page without the digits goes fast.
+     */
+    @Test
+    void digitsOcrReadNoWordOfSendTheScanToVisionWhateverInkTouchesThem() throws Exception {
+        PageRoute withDigits = routeScan(cell(true), rows(0.95, -1, null));
+        assertEquals(PageRoute.Path.VISION, withDigits.path(), "reasons " + withDigits.reasons());
+        assertTrue(withDigits.reasons().contains(PageRoute.Reason.HANDWRITING), "reasons " + withDigits.reasons());
+        PageRoute without = routeScan(cell(false), rows(0.95, -1, null));
+        assertEquals(PageRoute.Path.FAST, without.path(), "reasons " + without.reasons());
+    }
+
+    /** The typed rows, and a table cell lower down: a filled block, with "789" printed beside it when asked. */
+    private static BufferedImage cell(boolean digits) {
+        BufferedImage page = scan(false, false);
+        Graphics2D g = page.createGraphics();
+        g.setColor(Color.BLACK);
+        g.fillRect(346, 1128, 50, 40);                                           // under 40 px at 100 dpi: no "long line"
+        if (digits) {
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 26));
+            g.drawString("789", 300, 1160);
+        }
+        g.dispose();
+        return page;
+    }
+
     /** Owner D7 (audit R18): "design" and "assign" are no signature labels; "Signature", "Initials" and "Sign" are. */
     @Test
     void signatureLabelsAreWholeWords() {

@@ -60,8 +60,8 @@ import java.util.Set;
  *       <b>signature</b> when a signature label word ("Signature", "Initials", "Sign here", "DocuSigned by") sits on
  *       the same row to its left, just below it, or ("DocuSigned by") just above it, or when it lies in one of the
  *       PDF's own signature fields; otherwise as <b>handwriting</b>, but only when it has the shape of writing
- *       (task 0164, owner D7): letter-sized stroke marks, at least two of them or one long joined word, that make up
- *       most of its ink. Specks, scan lines, fax texture, shading, stamps and boxes are not writing.</li>
+ *       (task 0164, owner D7): letter-sized stroke marks, at least two of them or one long joined word, whatever other
+ *       ink touches them. Specks, scan lines, fax texture, shading, stamps and boxes are not writing.</li>
  * </ol>
  */
 final class PageRouter {
@@ -102,8 +102,8 @@ final class PageRouter {
     static final double LETTER_MAX_FILL = 0.7;
     /** One joined mark at least this much wider than high is a written word on its own. */
     static final double JOINED_WORD_ASPECT = 2.5;
-    /** Letter marks must make up at least this share of a region's ink. */
-    static final double LETTER_SHARE = 0.5;
+    // Task 0164 benchmark: no share of a region's ink is asked of its letter marks. A value touching table rules is a
+    // small share of its region (19 of 220 px on a v6b credit form) and must still send the page to vision.
 
     /** Below this share of text-layer words found by OCR, layer and image disagree. */
     static final double LAYER_AGREEMENT_MIN = 0.5;
@@ -473,7 +473,7 @@ final class PageRouter {
      * Task 0164 (owner D7): the region's own ink marks (8-connected pixels of its cells). A letter mark is 5 to 45 px
      * high (at 100 dpi), at most 8 times as wide as high, and a stroke (8 to 70 % of its box inked): specks are too
      * small, scan lines and slanted rules too long and thin, shading and solid blocks too full. Writing: at least two
-     * letter marks, or one joined mark 2.5 times as wide as high (a written word), making up half its ink or more.
+     * letter marks, or one joined mark 2.5 times as wide as high (a written word), whatever other ink touches them.
      */
     private static Ink shape(boolean[][] keep, boolean[][] cells, int[] c, double[] box) {
         int x0 = c[0] * CELL, y0 = c[1] * CELL;
@@ -516,7 +516,7 @@ final class PageRouter {
                 }
             }
         }
-        boolean writing = (letters >= 2 || joinedWord) && ink > 0 && letterPixels >= LETTER_SHARE * ink;
+        boolean writing = letters >= 2 || joinedWord;
         return new Ink(box, writing, letters, ink, letterPixels);
     }
 

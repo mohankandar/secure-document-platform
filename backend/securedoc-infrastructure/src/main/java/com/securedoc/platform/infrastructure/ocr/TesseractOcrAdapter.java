@@ -170,7 +170,7 @@ public class TesseractOcrAdapter implements OcrPort {
     }
 
     /** One Tesseract reading of the image as given. */
-    private OcrPageOutput read(OcrPageInput input) {
+    OcrPageOutput read(OcrPageInput input) {
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
