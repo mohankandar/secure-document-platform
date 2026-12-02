@@ -1075,6 +1075,22 @@ public class ApplicationServiceConfig {
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
                 .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+        // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
+        // detection); task 0165: for the final check and the second check alike.
+        java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
+                com.securedoc.platform.domain.identity.DocumentId, java.util.Set<String>> caseOwnValues =
+                (tenantId, documentId) -> documentRepository
+                        .findByIdAndTenantId(documentId, tenantId)
+                        .flatMap(document -> packageRepository.findByIdAndTenantId(document.packageId(), tenantId))
+                        .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
+                        .map(record -> caseFields.get(record, tenantId).values().stream()
+                                .filter(value -> !value.sensitive())
+                                .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
+                                .filter(java.util.Objects::nonNull)
+                                .map(com.securedoc.platform.application.detection.service.CaseOwnValues::normalized)
+                                .filter(value -> value.length() >= 4)
+                                .collect(java.util.stream.Collectors.toSet()))
+                        .orElse(java.util.Set.of());
         // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
         return new DocumentRedactionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1086,23 +1102,13 @@ public class ApplicationServiceConfig {
                 .withFinalCheck(new com.securedoc.platform.application.secondcheck.FinalPatternCheck(
                         textExtractionPort, detectionPort).withVision(pageRouteRepository, pageImagePort,
                         finishedFileVision)
-                        // Task 0147 (D14, D15): the case's own field values are never a value left behind; a Sensitive
-                        // field's value is never opened here, as in detection.
-                        .withOwnCaseValues((tenantId, documentId) -> documentRepository
-                                .findByIdAndTenantId(documentId, tenantId)
-                                .flatMap(document -> packageRepository.findByIdAndTenantId(document.packageId(), tenantId))
-                                .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
-                                .map(record -> caseFields.get(record, tenantId).values().stream()
-                                        .filter(value -> !value.sensitive())
-                                        .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
-                                        .filter(java.util.Objects::nonNull)
-                                        .map(com.securedoc.platform.application.detection.service.CaseOwnValues::normalized)
-                                        .filter(value -> value.length() >= 4)
-                                        .collect(java.util.stream.Collectors.toSet()))
-                                .orElse(java.util.Set.of())))
+                        // Task 0147 (D14, D15): the case's own field values are never a value left behind.
+                        .withOwnCaseValues(caseOwnValues))
                 // Task 0083: the same models, each with the second check's own prompt.
                 .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
-                        semanticAnalysisPort, pageImagePort, finishedFileVision))
+                        semanticAnalysisPort, pageImagePort, finishedFileVision)
+                        // Task 0165 (0160 F46): on its text path too.
+                        .withOwnCaseValues(caseOwnValues))
                 // Task 0119: the pages a person finished in Review are read from the audit trail.
                 .withPersonDecisions(auditQueryPort);
     }

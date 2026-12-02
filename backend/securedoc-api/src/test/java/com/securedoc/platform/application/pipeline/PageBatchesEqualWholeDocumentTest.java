@@ -150,9 +150,11 @@ class PageBatchesEqualWholeDocumentTest {
             assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == page
                     && f.entityType() == EntityType.SSN).count(), "SSN on page " + page);
         }
-        // A date of birth on page 21 is known only together with page 20 (a label at the foot of the page before).
+        // A date of birth on page 21: its row is "Applicant 04/22/1961 is the birthday". Task 0163 (owner D2, D4): the AI
+        // only proposes and the own-label rule decides; task 0167: a label right after the value is its own, so the
+        // rules cover it on its own page (checked below, with and without shared pages).
         assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == 21
-                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "a finding across a page break is kept");
+                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "its own label after it is on its own page");
         Run noOverlap = new Run();
         noOverlap.readInBatches();
         noOverlap.settings = new PageBatchSettings(20, 0);
@@ -248,7 +250,8 @@ class PageBatchesEqualWholeDocumentTest {
             assertEquals(554, withOverlap);
             assertEquals(500, withoutOverlap);
             assertFalse(whole.findings.isEmpty());
-            assertTrue(whole.findings.stream().anyMatch(f -> f.entityType() == EntityType.DATE_OF_BIRTH));
+            // Task 0163: the document's dates of birth are labelled on the page before only (no finding); SSNs remain.
+            assertTrue(whole.findings.stream().anyMatch(f -> f.entityType() == EntityType.SSN));
             assertEquals(places(whole.findings), places(apart.findings), "the findings of the whole-document run");
             assertEquals(places(shared.findings), places(apart.findings), "and those of the run with shared pages");
             System.out.println("TASK_0052 pages=500 overlap2: batches=" + sharedBatches.size() + " aiPageRequests="
@@ -301,10 +304,11 @@ class PageBatchesEqualWholeDocumentTest {
         Run run = new Run();
         run.readInBatches();
         List<PageBatch> batches = run.searchBatches();
-        policy = policy(EnumSet.of(EntityType.DATE_OF_BIRTH));
+        // Task 0163: SSN only (was date of birth only; the document's dates of birth are no findings since D2, D4).
+        policy = policy(EnumSet.of(EntityType.SSN));
         run.find.completeFromBatches(run.detectCommand(), batches);
-        assertTrue(run.findings.stream().allMatch(f -> f.entityType() == EntityType.DATE_OF_BIRTH),
-                "the batches had searched for SSN too; the policy of the end result is one policy");
+        assertTrue(run.findings.stream().allMatch(f -> f.entityType() == EntityType.SSN),
+                "the batches had searched for dates of birth too; the policy of the end result is one policy");
         assertFalse(run.findings.isEmpty());
     }
 

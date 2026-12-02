@@ -43,12 +43,22 @@ final class PdfWholeFileCheck {
             "FontFile3", "UseCMap");
     private boolean hidden;
     private boolean value;
+    /** Task 0165: the first value found and how (codes only). */
+    private RedactedValues.Found found;
 
     private PdfWholeFileCheck(RedactedValues values) {
         this.values = values;
     }
 
     static Result run(PDDocument document, RedactedValues values) throws IOException {
+        return check(document, values).result();
+    }
+
+    /** Task 0165: what was found, and for a value, which one and how (codes only). */
+    record Outcome(Result result, RedactedValues.Found found) {
+    }
+
+    static Outcome check(PDDocument document, RedactedValues values) throws IOException {
         PdfWholeFileCheck check = new PdfWholeFileCheck(values);
         COSDocument file = document.getDocument();
         for (COSObjectKey key : new ArrayList<>(file.getXrefTable().keySet())) {
@@ -63,8 +73,8 @@ final class PdfWholeFileCheck {
         for (PDPage page : document.getPages()) {
             check.drawing(PageContent.tokens(page));
         }
-        if (check.value) return Result.REDACTED_VALUE;
-        return check.hidden ? Result.HIDDEN_CONTENT : Result.CLEAN;
+        if (check.value) return new Outcome(Result.REDACTED_VALUE, check.found);
+        return new Outcome(check.hidden ? Result.HIDDEN_CONTENT : Result.CLEAN, null);
     }
 
     private void sort(COSDictionary dictionary) {
@@ -189,6 +199,8 @@ final class PdfWholeFileCheck {
     }
 
     private void text(String text) {
-        if (!value && values.appearsIn(text)) value = true;
+        if (value) return;
+        found = values.find(text);
+        value = found != null;
     }
 }

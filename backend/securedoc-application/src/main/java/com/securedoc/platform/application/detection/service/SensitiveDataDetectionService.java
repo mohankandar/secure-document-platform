@@ -1,6 +1,10 @@
 package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.application.detection.ownlabel.Outcome;
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
+import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.detection.result.DetectSensitiveDataResult;
 import com.securedoc.platform.application.exception.NotFoundException;
@@ -443,11 +447,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
                     page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
-            if (result.read()) {
-                PageBatchFindings.Candidate incomplete = VisionFindings.groupIncomplete(route.page(), text, read,
-                        policy.enabledEntityTypes(), result.model(), VisionFindings.ssnPlausible(page, text));
-                if (incomplete != null) others.add(incomplete);
-            }
         }
         List<Finding> findings = new ArrayList<>();
         for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others)) {
@@ -584,7 +583,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
         Set<String> aiNames = semanticOutput.findings().stream().map(DiscoveredSensitiveContent::analyzerName)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
-        mergedEntities = aiAloneGoesToAPerson(mergedEntities, aiNames);
+        // Task 0163 (D1): the AI-alone cap (task 0103) is gone; the own-label rule decides every value (byRule).
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
         if (!known.forms().isEmpty() && aiNotRead == null) {
             SensitiveContentAnalysisPort.AnalysisOutput answered = knownNames(command, pagesByNumber, known, mergedEntities);
@@ -618,9 +617,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
 
-        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
+        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
-                semanticResolution.unlocated().size(), deterministicOutput.entities().size(),
+                semanticResolution.unlocated().size(), semanticResolution.droppedByRule(),
+                deterministicOutput.entities().size(),
                 ocrSafety.locatedEntities().size(), ocrSafety.reviewSignals().size(),
                 ocrSafety.strongLabelCount(), ocrSafety.spatialScoreCandidateCount(), mergedEntities.size(),
                 buildDiscoveryCounts(semanticOutput.findings()), buildDetectedEntityCounts(deterministicOutput.entities()),
@@ -630,30 +630,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Task 0103 (owner's rule 3): the AI and the rules both read every page for the same kinds. A value only the AI
-     * found counts (it is never dropped) but the two disagree, so it goes to a person. Names are the AI's alone and
-     * always go to a person anyway (task 0072).
-     *
-     * <p>Task 0130 (owner decision 2): except a value bound to a label of its own kind on its line that passes its
-     * kind's check ({@link #OWN_LABEL_MARK}, set in {@code resolveSemanticDiscoveries}): it keeps its score.
+     * Task 0130 (owner decision 6): the kinds a case's own number can be taken for. Task 0163 (audit bug 4): ITIN too;
+     * {@code itinWinsOverSsn} runs first, so an SSN folded into an ITIN must not escape this drop.
      */
-    private static List<DetectedEntity> aiAloneGoesToAPerson(List<DetectedEntity> entities, Set<String> aiNames) {
-        List<DetectedEntity> out = new ArrayList<>(entities.size());
-        for (DetectedEntity e : entities) {
-            boolean aiAlone = aiNames.contains(e.detectorName());
-            boolean name = EntityType.PERSON_NAME.name().equals(e.entityType());
-            boolean ownLabel = e.detectorVersion() != null && e.detectorVersion().contains(OWN_LABEL_MARK);
-            out.add(aiAlone && !name && !ownLabel && e.confidence() > AI_ALONE_CONFIDENCE
-                    ? new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
-                    AI_ALONE_CONFIDENCE, e.detectorName(), e.detectorVersion())
-                    : e);
-        }
-        return out;
-    }
-
-    /** Task 0130 (owner decision 6): the kinds a case's own number can be taken for. */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN);
 
     /**
      * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
@@ -776,6 +758,20 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return output;
     }
 
+    /**
+     * Whether a finding is covered without a person: review mode "uncertain only", not a kind a person always decides
+     * (task 0072: names), a trusted box, and no reason for a person on its placement: neither the own-label rule's
+     * (task 0163, D1: own label and valid shape, nothing else) nor a placement step's ({@code MODEL_BOX_IMPLAUSIBLE},
+     * audit bug 2). Task 0163 (D1): the score is no longer compared with the entity's auto-redact threshold; the
+     * threshold stays stored, unused, and the score stays a number in the logs.
+     */
+    static boolean autoConfirms(Finding finding, TenantRedactionPolicy tenantPolicy) {
+        return tenantPolicy.reviewMode() == ReviewMode.UNCERTAIN_ONLY
+                && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(finding.entityType())
+                && finding.location().hasBoundingBox()
+                && (finding.placement() == null || finding.placement().reason() == null);
+    }
+
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */
     private DetectSensitiveDataResult complete(DetectSensitiveDataCommand command, Document document,
                                                TenantRedactionPolicy tenantPolicy, AllFindings all,
@@ -793,12 +789,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)
                     ? com.securedoc.platform.domain.business.RedactionStyle.REMOVE_FULLY
                     : tenantPolicy.styleOf(finding.entityType()));
-            boolean autoConfirmAllowed = tenantPolicy.reviewMode() == ReviewMode.UNCERTAIN_ONLY;
-            // Task 0072: a name is always a person's decision.
-            if (autoConfirmAllowed
-                    && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(finding.entityType())
-                    && finding.confidence().value() >= tenantPolicy.autoRedactThreshold()
-                    && finding.location().hasBoundingBox()) {
+            if (autoConfirms(finding, tenantPolicy)) {
                 finding.confirm(SYSTEM_ACTOR, "Auto-confirmed by tenant confidence policy");
             }
         }
@@ -909,6 +900,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         List<DetectedEntity> located = new ArrayList<>();
         List<UnlocatedSemanticFinding> unlocated = new ArrayList<>();
         Set<String> matched = new java.util.HashSet<>();
+        // Task 0163 (D2): the AI proposes; the own-label rule decides each value at its place on the page.
+        Map<Integer, PageWords> words = new HashMap<>();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        int[] dropped = {0};
 
         for (DiscoveredSensitiveContent discovery : discoveries) {
             EntityType type = parseEntityType(discovery.entityType());
@@ -986,18 +981,41 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                             discovery.analyzerName(), analyzerVersion));
                 }
                 for (int[] place : places) {
+                    DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(discovery.entityType(),
+                            discovery.pageNumber(), place[0], place[1], effectiveConfidence, discovery.analyzerName(),
+                            analyzerVersion));
+                    if (e == null) {
+                        dropped[0]++;
+                        continue;
+                    }
                     matched.add(placeKey(discovery.pageNumber(), place[0], place[1]));
-                    located.add(new DetectedEntity(discovery.entityType(), discovery.pageNumber(), place[0], place[1],
-                            effectiveConfidence, discovery.analyzerName(), analyzerVersion));
+                    located.add(e);
                 }
                 continue;
             }
 
-            located.add(new DetectedEntity(
+            DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(
                     discovery.entityType(), discovery.pageNumber(), offsets[0], offsets[1],
                     effectiveConfidence, discovery.analyzerName(), analyzerVersion));
+            if (e == null) dropped[0]++;
+            else located.add(e);
         }
-        return new SemanticResolution(located, unlocated, matched);
+        return new SemanticResolution(located, unlocated, matched, dropped[0]);
+    }
+
+    /**
+     * Task 0163 (D1, D2): an AI value checked with the own-label rule at its place on the page. Own label and valid shape:
+     * kept with no reason (covered); one of the two: kept with the rule's reason and label words (a person decides);
+     * neither: null (dropped). Never a value in the reason or the label words.
+     */
+    static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
+                                 DetectedEntity e) {
+        PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
+        Outcome outcome = OwnLabelRule.evaluate(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()), today);
+        if (outcome.dropped()) return null;
+        return new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(), e.confidence(),
+                e.detectorName(), e.detectorVersion(), outcome.forAPerson() ? outcome.reason().name() : null,
+                outcome.labelWords());
     }
 
     /** Task 0105: a place on a page, to tell which findings were placed by matching (step 2b). */
@@ -1088,8 +1106,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return findings;
     }
 
+    /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */
     private record SemanticResolution(List<DetectedEntity> located,
-                                      List<UnlocatedSemanticFinding> unlocated, Set<String> matched) {
+                                      List<UnlocatedSemanticFinding> unlocated, Set<String> matched, int droppedByRule) {
         private SemanticResolution {
             located = List.copyOf(located);
             unlocated = List.copyOf(unlocated);
@@ -1197,14 +1216,28 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             String sourceName = independentAgreement
                     ? existing.detectorName() + "+" + candidate.detectorName()
                     : existing.detectorName();
+            // Task 0163 (audit bug 1, 0160 O21): one reader's two readings of a value stay that reader's, with its
+            // marks; the own-label one wins, so a labelled value never loses its label in a merge.
+            String version = independentAgreement ? "merged-v1" : ownLabelFirst(existing, candidate);
 
+            // Task 0163 (D1): a reader that sends the value to a person wins (fail closed), with its reason and label.
+            DetectedEntity decides = existing.reasonCode() != null || candidate.reasonCode() == null ? existing : candidate;
+            String labelWords = decides.labelWords() != null ? decides.labelWords()
+                    : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, "merged-v1"));
+                    confidence, sourceName, version, decides.reasonCode(), labelWords));
         }
         return merged;
+    }
+
+    /** The version of the reading its own label owns, else the first one's. */
+    private static String ownLabelFirst(DetectedEntity existing, DetectedEntity candidate) {
+        boolean candidateOwn = candidate.detectorVersion() != null && candidate.detectorVersion().contains(OWN_LABEL_MARK);
+        boolean existingOwn = existing.detectorVersion() != null && existing.detectorVersion().contains(OWN_LABEL_MARK);
+        return candidateOwn && !existingOwn ? candidate.detectorVersion() : existing.detectorVersion();
     }
 
     /**
@@ -1243,7 +1276,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (foldedSsns.contains(e)) continue;
             int[] span = itinSpans.get(e);
             result.add(span == null ? e : new DetectedEntity(e.entityType(), e.pageNumber(), span[0], span[1],
-                    itinConfidence.get(e), e.detectorName(), e.detectorVersion()));
+                    itinConfidence.get(e), e.detectorName(), e.detectorVersion(), e.reasonCode(), e.labelWords()));
         }
         return result;
     }
@@ -1317,9 +1350,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     new DetectorSource(entity.detectorName(), entity.detectorVersion()),
                     FindingOrigin.of(DetectionPath.TEXT, byModel ? models : List.of()));
             // Task 0105: what read it, how it was found and how it was placed.
+            // Task 0163 (D1): the own-label rule's decision (no reason: covered; a reason: a person decides).
             finding.applyPlacement(FindingPlacements.ofText(page, entity.startOffset(), entity.endOffset(), byModel,
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
-                            entity.endOffset()))));
+                            entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
             findings.add(finding);
         }
         return findings;

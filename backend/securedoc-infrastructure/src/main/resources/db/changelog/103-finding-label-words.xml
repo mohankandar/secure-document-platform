@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0163 (owner decision D1, 1 Dec 2026; migration number given by the task): a finding is decided by its own
+        label and its own shape, not by a score. When a person decides, findings.person_reason (087) holds the reason code
+        (NO_OWN_LABEL, SHAPE_NOT_VALID, OTHER_LABEL_CLAIMS, ...); this column holds the label phrase the rule saw ("Account
+        no.", "Date of birth"), so the Review screen can say which half failed. A label as printed, never a value. Null for
+        findings with no label and for findings saved before 0163.
+
+        Included right after 102 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="103-01-finding-label-words" author="lexavault">
+        <addColumn tableName="findings">
+            <column name="label_words" type="VARCHAR(120)"/>
+        </addColumn>
+        <setColumnRemarks tableName="findings" columnName="label_words" remarks="The label phrase the own-label rule saw for this finding (task 0163), for example Account no. or Date of birth, as printed; never a value. Empty when it had no label, and for findings saved before 0163."/>
+        <rollback>
+            <dropColumn tableName="findings" columnName="label_words"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

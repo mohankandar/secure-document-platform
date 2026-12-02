@@ -28,15 +28,9 @@ class FinalCheckFormat0131Test {
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
-    @Test
-    void aDateNoOneCanBeBornOnAMaskedCardAndAFailingRoutingNumberAreNoValueLeftBehind() {
-        // The ID copy's expiry date read again by OCR, a sender-masked card, a routing number failing its checksum.
-        String text = "EXP 12/05/2031\nCard XXXXXXXXXXXX1005\nRouting 123456789";
-        FinalPatternCheck.Result result = run(text, List.of(hit(text, "12/05/2031", EntityType.DATE_OF_BIRTH),
-                hit(text, "XXXXXXXXXXXX1005", EntityType.CREDIT_CARD_NUMBER),
-                hit(text, "123456789", EntityType.BANK_ROUTING_NUMBER)), Set.of(), FinalPatternCheck.Moment.BEFORE_REVIEW);
-        assertTrue(result.pagesToCheck().isEmpty(), result.auditDetail());
-    }
+    // Task 0165: "an expiry date, a masked card and a routing number that fails its checksum raise nothing" is decided by
+    // the rule reader itself now (no second gate here); it is tested with the real reader in the API module
+    // (FinalCheck0165Test). These pages have no word places, so a value left is held as a page to check.
 
     @Test
     void aRealDateOfBirthLeftBehindStillHoldsThePage() {

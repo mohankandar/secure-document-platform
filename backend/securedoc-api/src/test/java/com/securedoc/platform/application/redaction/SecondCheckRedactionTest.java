@@ -116,6 +116,7 @@ class SecondCheckRedactionTest {
     private TenantRedactionPolicy policy;
     private RuntimeException textFails;
     private List<DiscoveredSensitiveContent> textAnswer = List.of();
+    private Set<String> ownValues = Set.of();
     private VisionPageResult visionAnswer;
     private ListAppender<ILoggingEvent> logs;
     private Logger root;
@@ -229,6 +230,15 @@ class SecondCheckRedactionTest {
         stored.add(finding(2, MISSED, FindingStatus.DISMISSED));
         textAnswer = List.of(hit("SSN", 2, MISSED), hit("BANK_ACCOUNT", 2, MISSED), hit("CREDIT_CARD_NUMBER", 2, "7741"),
                 hit("SOMETHING", 2, "x"));
+        redact();
+        assertEquals(DocumentStatus.PROCESSED, document.status());
+    }
+
+    /** Task 0165 (0160 F46, owner 0147 "on any path"): the case's own number is no hit on the text path either. */
+    @Test
+    void theCasesOwnNumberIsNoHitOnTheTextPath() {
+        ownValues = Set.of(com.securedoc.platform.application.detection.service.CaseOwnValues.normalized(MISSED));
+        textAnswer = List.of(hit("SSN", 2, MISSED));
         redact();
         assertEquals(DocumentStatus.PROCESSED, document.status());
     }
@@ -359,7 +369,7 @@ class SecondCheckRedactionTest {
                 }, (image, page) -> {
                     pagesSeen.add(page);
                     return visionAnswer;
-                })).execute(command());
+                }).withOwnCaseValues((t, d) -> ownValues)).execute(command());
     }
 
     private RedactDocumentCommand command() {
