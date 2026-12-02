@@ -40,7 +40,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | FIXED (0141) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycle.java:106` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | FIXED (0142) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
-| [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:419-451` |
+| [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:424-459` |
 | [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:721` |
 | [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:67` |
 | [LV-019](#lv-019) | PDF resource exhaustion: file size alone does not bound page dimensions, decompression or render time | high | RELEASE GATE | 01 detection / 02 intake | ARCH-005 | `PdfBoxBurnFlatRedactionAdapter.java:121-139` |
@@ -98,10 +98,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:58` |
 | [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
 | [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
-| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | PARTLY FIXED (0131) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:311-332` |
+| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | FIXED (0165) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:393-416` |
 | [LV-075](#lv-075) | The final check reads different OCR than detection did (redacted 150-DPI image upscaled), so a new misreading becomes a page check or a failed document | medium | OPEN | 01 detection | 01 redaction S2 | `PdfBoxBurnFlatRedactionAdapter.java:274-292` |
-| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:586-596` |
-| [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:470-477` |
+| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:603-613` |
+| [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:478-485` |
 | [LV-078](#lv-078) | The trial-file check before review swallows every runtime failure as "nothing to review" | medium | OPEN | 01 detection | CODE-002, 05 #12 (part), 01 redaction S5 (part) | `DocumentRedactionService.java:213-221` |
 | [LV-079](#lv-079) | Routing reads the redacted file: a covered marker is lost, and substring matching lets a short marker value match inside other text | medium | OPEN | 01 detection / 06 export | 01 redaction S12 | `PdfRoutingMarkerDetectionAdapter.java:103-113` |
 | [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:301` |
@@ -215,18 +215,18 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:264-274` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
-| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:405-408` |
+| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:376-379` |
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:345-359` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | OPEN | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
-| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:115-119` |
-| [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
-| [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:106-123` |
-| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:660-665` |
-| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:702` |
-| [LV-202](#lv-202) | Redaction completion log always prints `redactedPagesExtractableText=false`, also in searchable mode | low | OPEN | 01 detection | CODE-004 | `DocumentRedactionService.java:560-565` |
+| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:119-123` |
+| [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-118` |
+| [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:125-164` |
+| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:677-682` |
+| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:719` |
+| [LV-202](#lv-202) | Redaction completion log always prints `redactedPagesExtractableText=false`, also in searchable mode | low | OPEN | 01 detection | CODE-004 | `DocumentRedactionService.java:568-573` |
 | [LV-203](#lv-203) | Scan Bridge defaults to SIMULATOR with demo ids, and the server accepts simulated scans in every profile | low | TO BUILD (owner Q8 19:21) | 02 intake | 02 O4, IR-26, X-2 (part) | `ScanBridgeProperties.java:12-16` |
 | [LV-204](#lv-204) | Undelivered-case mails repeat daily and every 12 h per entity and send "Recovered" messages | low | FIXED (0141) | 11 / 07 | 07 #5, 11 #15, IR-29 | `StoredNotices.java:102` |
 | [LV-205](#lv-205) | The compliance report still hides rejected cases (`SHOW_REJECTED_ROWS = false`) | low | TO BUILD (owner Q13 19:26) | 11 operations | IR-29, 11 cleanup (SHOW_REJECTED_ROWS) | `ComplianceReportService.java:78` |
@@ -975,8 +975,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks**
 
-- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Severity: medium. Status: FIXED (0165). Area: 01 detection.
 - Task 0131: a final-check hit counts only in a valid format (`ValueShapes.validOrUnchecked`: DOB a possible birth date, card Luhn and not masked, routing ABA, SSN issued). No label rule yet.
+- Task 0165 (E5, D9): the final check takes the own-label rule's decision (0162's reader): own label and valid shape, or a strong shape, holds; an unlabelled weak shape is dropped. No number decides. See LV-262.
 - Sources: 01 redaction S1, 01 DETECTION-MAP #3.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:311-332`.
 - Most likely source of extra page checks on scanned documents (D10); against owner decision 2.
@@ -2070,7 +2071,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S6, 01 DETECTION-MAP #4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java:98-117`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java:98-118`.
 - Safe, but a person cannot clear it.
 
 ### LV-199
@@ -2079,7 +2080,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S7, 01 DETECTION-MAP #9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:106-123`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:125-164`.
 - A PIN equal to a year fails the document.
 
 ### LV-200
@@ -2643,6 +2644,36 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Cause: the vision path (and the text path, after "ITIN beats SSN") did not drop an ITIN that was the case's own value.
 - Evidence (the fix): ITIN added to both lists (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:130-132`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:648-650`).
 - Test: `ScannedPages0131Test.anItinOverTheCasesOwnValueIsDroppedOnTheVisionPath`.
+
+### LV-262
+
+**The final check let written-out dates, MRZ dates and labelled last fours go out (the 14 v6b leaks)**
+
+- Severity: high. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F2, F6-F8; audit decisions 1 Dec, D9 (E5); scenarios DET-22, DET-23, DET-27.
+- Cause: the final check put the rule reader's hits through a second shape gate (`ValueShapes.validOrUnchecked`) that reads only numeric dates and calls "XXX-XX-####" masked, and it ignored the entity's last-four switch; it also held any hit at any score.
+- Evidence (the fix): the final check takes the reader's own decision and holds each value as itself, with its box, kind, reason and label words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java`, `search`, `heldValue`); the vision reading of a finished page is decided by the same rule (`VisionFindings.decideModelBox`). Each held item logs the reader that raised it.
+- Tests: `FinalCheck0165Test` (12), `LockedItemsNeverDeliveredTest.aMissedCardHoldsTheFileForAPersonWithItsKindAndBox`, `ReviewedPageStaysTest`, `FinalPatternCheckVisionTest`.
+
+### LV-263
+
+**LV-RED-005 stopped a document without saying what it found**
+
+- Severity: medium. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F35, F38, F39 (v6-08, v6-14, v6-24 stopped, cause not separable).
+- Cause: the verification compared the covered values with the output and answered only yes or no.
+- Evidence (the fix): each covered value carries a label (its kind and page, codes only); a match reports the label, the form (`WORD_RUN` or `INSIDE_WORD`) and the place (output page, `PAGE_TEXT` or `FILE`) on `DOCUMENT_REDACTION_VERIFICATION_FAILED ... found=` and in the failure message (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java`). The stop stays (a leak); a person can continue the case by hand (0151).
+- Tests: `SearchableRedactedPagesTest.aValueFoundInTheOutputIsNamedByItsKindItsPageHowItMatchedAndWhere`, `.aMatchSaysWhichValueAndWhetherItWasWholeWordsOrInsideALongerWord`.
+
+### LV-264
+
+**The second check's text path had no case's-own-value test**
+
+- Severity: low. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F46; owner 0147 "on any path".
+- Cause: only the vision path of the second check dropped an ID-like item over the case's own value.
+- Evidence (the fix): `SecondCheck.withOwnCaseValues`, used on the text path (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java`), wired with the final check's function (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java`).
+- Test: `SecondCheckRedactionTest.theCasesOwnNumberIsNoHitOnTheTextPath`.
 
 ## Source items with no entry of their own
 

@@ -192,10 +192,10 @@ class ReviewedPageStaysTest {
 
         service().execute(command());
         // Pages 1 and 2 hold values nobody decided on in this case: they go to a person too.
-        List<Finding> pageThree = stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE
-                && f.location().pageNumber() == 3).toList();
+        // Task 0165: held as itself (its kind and box), no longer as a page check.
+        List<Finding> pageThree = held().stream().filter(f -> f.location().pageNumber() == 3).toList();
         assertEquals(1, pageThree.size(), pageThree.toString());
-        assertEquals(List.of("SSN"), FinalPatternCheck.kindsOf(pageThree.get(0)));
+        assertEquals(EntityType.SSN, pageThree.get(0).entityType());
         assertEquals(List.of(), outputs, "never kept");
         assertNotEquals(DocumentStatus.FAILED, document.status());
         assertTrue(finalCheck().contains("leftOnCheckedPages=[p3]"), finalCheck());
@@ -208,9 +208,9 @@ class ReviewedPageStaysTest {
         stored.add(finding(2, DOB, EntityType.DATE_OF_BIRTH, FindingStatus.CONFIRMED));
         visionAnswer = VisionPageResult.read(2, VISION, List.of(), false);
         service().execute(command());
-        Finding page = onlyPageCheck();
+        Finding page = onlyHeld();
         assertEquals(3, page.location().pageNumber());
-        assertEquals(List.of("SSN"), FinalPatternCheck.kindsOf(page));
+        assertEquals(EntityType.SSN, page.entityType(), "task 0165: held as itself");
         assertEquals(List.of(), outputs);
     }
 
@@ -223,7 +223,7 @@ class ReviewedPageStaysTest {
         service().execute(command());
         assertEquals(List.of(), visionAsked);
         assertTrue(finalCheck().contains("readAgain=0"), finalCheck());
-        assertEquals(List.of("SSN"), FinalPatternCheck.kindsOf(onlyPageCheck()), "page 3 is still found");
+        assertEquals(EntityType.SSN, onlyHeld().entityType(), "page 3 is still found");
     }
 
     /** With the second check on, one vision reading of a picture page serves both checks. */
@@ -254,6 +254,18 @@ class ReviewedPageStaysTest {
     private void personChecksPage(Finding page) {
         page.dismiss(ActorId.generate(), "Page reviewed by hand");
         decidedByAPerson.add(page.id().value().toString());
+    }
+
+    /** Task 0165: what the final check holds (a value with its box, or a page check). */
+    private List<Finding> held() {
+        return stored.stream().filter(f -> f.detectorSource() != null
+                && FinalPatternCheck.SOURCE.equals(f.detectorSource().detectorName())).toList();
+    }
+
+    private Finding onlyHeld() {
+        List<Finding> held = held();
+        assertEquals(1, held.size(), held.toString());
+        return held.get(0);
     }
 
     private Finding onlyPageCheck() {

@@ -155,7 +155,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 - **Second check (task 0083)** — off by default (entity column default false, `TenantRedactionPolicyEntity.java:46-47`; `defaults` passes none → false via constructor chain `TenantRedactionPolicy.java:72-80`); FRCP 5.2 pack newly on turns it on (`BusinessAdminConfigurationService.java:287-289`, screen `policyRules.ts:37`), can be turned off. Read by `DocumentRedactionService.java:277`. Owner decision "second check off by default" — matches. IN USE. Test: OptInKindsPolicySaveTest.theFrcpPackTurnsTheSecondCheckOnAndItCanBeTurnedOffAgain.
 - **Vision on/off and routing threshold 0.50-0.99 (default on, 0.85)** — `dom/business/VisionSettings.java`; read by detection (`SensitiveDataDetectionService.java:281`) and text extraction routing. Task 0064. IN USE.
 - **Searchable redacted pages (default on)** — read by `DocumentRedactionService.java:262`. Task 0044. IN USE. Test: SearchableRedactedPagesSettingTest, SearchableRedactedPagesPolicyPostgresTest.
-- **Page batches (20 / 2)** — `dom/business/PageBatchSettings.java`; read by staged pipeline (`ApplicationServiceConfig.java:1413-1415`). Task 0049. IN USE. Test: PageBatchSettingsSaveTest.
+- **Page batches (20 / 2)** — `dom/business/PageBatchSettings.java`; read by staged pipeline (`ApplicationServiceConfig.java:1419-1421`). Task 0049. IN USE. Test: PageBatchSettingsSaveTest.
 - **Document context (default off; no pack turns it on)** — read by `app/detection/service/DocumentContext.java:71`. Task 0065. IN USE. Test: OptInKindsPolicySaveTest.theDocumentContextIsOffUntilTheEntityTurnsItOn.
 - **Final-check re-read (default on)** — read by `app/secondcheck/FinalPatternCheck.java:221`. Task 0119. IN USE.
 - **No-change save writes nothing** — `BusinessAdminConfigurationService.java:298-311,378-381,474-477`. Task 0017/0020. IN USE. Test: PolicySaveWithoutChangeTest; MinutesPerPageSettingTest.noRecordWhenNothingChanged….
@@ -217,7 +217,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 | `vision_enabled`, `vision_ocr_threshold` | same | detection, routing | vision model | IN USE |
 | `second_check_enabled` | same | `DocumentRedactionService.java:277` | second AI pass | IN USE |
 | `document_context_enabled` | same | `DocumentContext.java:71` | summary for names search | IN USE |
-| `final_check_reread_enabled` | same | `FinalPatternCheck.java:221` | re-read picture pages | IN USE |
+| `final_check_reread_enabled` | same | `FinalPatternCheck.java:230` | re-read picture pages | IN USE |
 | `locked_items_on` | same | only the no-change comparison `BusinessAdminConfigurationService.java:308`; API answer is hard-coded `true` (`BusinessAdminController.java:199`) | forces one save of an old entity; locked items are on regardless (`TenantRedactionPolicy.java:131-134`) | **DOES NOTHING** (for behaviour) |
 | Lifecycle hours, final approval | lifecycle policy table (retention map) | retention, `TriggerPackageProcessingService.java:244` | keep periods, approval step | IN USE (border) |
 | Reporting targets, dimensions, minutes per page | reporting tables (reports map) | Reports | targets | IN USE (border) |
