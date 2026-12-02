@@ -142,7 +142,7 @@ Changed (said here as the rules ask):
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 - Option (a) (`34b9a63d`): `mvn -o -Pdev-build clean package` in `backend/` (whole reactor): BUILD SUCCESS, domain 176, application 533, scan bridge 149, infrastructure 302 (107 skipped), API 1165 (160 skipped), 0 failed; owner-run `--set v6` and `--set v6b` on its jar.
 - `VisionBoxSurvey` with `-Dsurvey.items` and `-Dsurvey.only=credit-auth` on v6 and v6b (cause 3).
-- PREMERGE
+- **Pre-merge test** (merge slot, on `ceb51a78` = `34b9a63d` + origin/next `01f42f9d`): backend `mvn -o -Pdev-build clean verify` (whole reactor) with the PostgreSQL tests against a throwaway container (`lv-c-0164m-pg`, removed after): **BUILD SUCCESS**, domain 176, application 590, scan bridge 149, infrastructure 322 (2 skipped), API 1190 (8 skipped), 0 failed. Frontend `LV_E2E_PORT_BASE=15375 npm run test:standalone`: auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110 (WebKit), a11y 456, **0 failed**. `check-refs.py`: 0 broken.
 
 ## Files changed
 - `backend/securedoc-infrastructure/.../extraction/PageRouter.java`, new `PdfSignatureFields.java`, `PdfPageImageAdapter.java`
