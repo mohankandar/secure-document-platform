@@ -150,22 +150,17 @@ class PageBatchesEqualWholeDocumentTest {
             assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == page
                     && f.entityType() == EntityType.SSN).count(), "SSN on page " + page);
         }
-        // A date of birth on page 21 is known only together with page 20 (a label at the foot of the page before).
-        assertEquals(1, batched.findings.stream().filter(f -> f.location().pageNumber() == 21
-                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "a finding across a page break is kept");
+        // A date of birth on page 21 has its label only at the foot of page 20. Task 0163 (owner D2, D4): the AI only
+        // proposes, and the own-label rule looks for the label on the value's own page; a weak shape with no label
+        // there is no finding, with or without shared pages, as in the whole-document run.
+        assertEquals(0, batched.findings.stream().filter(f -> f.location().pageNumber() == 21
+                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "a label on the page before is not its own");
         Run noOverlap = new Run();
         noOverlap.readInBatches();
         noOverlap.settings = new PageBatchSettings(20, 0);
         noOverlap.find.completeFromBatches(noOverlap.detectCommand(), noOverlap.searchBatches());
-        // Task 0103 (was: "without shared pages it would be missed"): the rules now hold a date without its label for a
-        // person, so it is never lost; the shared page is what lets the AI read its label and cover it without one.
-        List<com.securedoc.platform.domain.finding.Finding> alone = noOverlap.findings.stream()
-                .filter(f -> f.location().pageNumber() == 21 && f.entityType() == EntityType.DATE_OF_BIRTH).toList();
-        assertEquals(1, alone.size(), "without shared pages a person still sees it");
-        assertEquals(com.securedoc.platform.domain.finding.FindingStatus.DETECTED, alone.get(0).status());
-        assertEquals(com.securedoc.platform.domain.finding.FindingStatus.CONFIRMED, batched.findings.stream()
-                .filter(f -> f.location().pageNumber() == 21 && f.entityType() == EntityType.DATE_OF_BIRTH)
-                .findFirst().orElseThrow().status(), "with them it is covered");
+        assertEquals(0, noOverlap.findings.stream().filter(f -> f.location().pageNumber() == 21
+                && f.entityType() == EntityType.DATE_OF_BIRTH).count(), "without shared pages too");
         assertEquals(whole.findings.stream().filter(f -> f.entityType() == EntityType.DATE_OF_BIRTH).count(),
                 batched.findings.stream().filter(f -> f.entityType() == EntityType.DATE_OF_BIRTH).count());
 
@@ -247,7 +242,8 @@ class PageBatchesEqualWholeDocumentTest {
             assertEquals(554, withOverlap);
             assertEquals(500, withoutOverlap);
             assertFalse(whole.findings.isEmpty());
-            assertTrue(whole.findings.stream().anyMatch(f -> f.entityType() == EntityType.DATE_OF_BIRTH));
+            // Task 0163: the document's dates of birth are labelled on the page before only (no finding); SSNs remain.
+            assertTrue(whole.findings.stream().anyMatch(f -> f.entityType() == EntityType.SSN));
             assertEquals(places(whole.findings), places(apart.findings), "the findings of the whole-document run");
             assertEquals(places(shared.findings), places(apart.findings), "and those of the run with shared pages");
             System.out.println("TASK_0052 pages=500 overlap2: batches=" + sharedBatches.size() + " aiPageRequests="
@@ -300,10 +296,11 @@ class PageBatchesEqualWholeDocumentTest {
         Run run = new Run();
         run.readInBatches();
         List<PageBatch> batches = run.searchBatches();
-        policy = policy(EnumSet.of(EntityType.DATE_OF_BIRTH));
+        // Task 0163: SSN only (was date of birth only; the document's dates of birth are no findings since D2, D4).
+        policy = policy(EnumSet.of(EntityType.SSN));
         run.find.completeFromBatches(run.detectCommand(), batches);
-        assertTrue(run.findings.stream().allMatch(f -> f.entityType() == EntityType.DATE_OF_BIRTH),
-                "the batches had searched for SSN too; the policy of the end result is one policy");
+        assertTrue(run.findings.stream().allMatch(f -> f.entityType() == EntityType.SSN),
+                "the batches had searched for dates of birth too; the policy of the end result is one policy");
         assertFalse(run.findings.isEmpty());
     }
 

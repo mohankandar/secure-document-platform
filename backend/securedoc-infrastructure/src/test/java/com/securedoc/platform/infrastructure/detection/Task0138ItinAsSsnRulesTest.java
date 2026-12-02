@@ -34,8 +34,9 @@ class Task0138ItinAsSsnRulesTest {
 
     @Test
     void unlabelled9xxIsFoundByItsShape() {
-        assertEquals(List.of(0.90), ssn("Notes: 912-78-1234"), "ITIN groups: was skipped before 0138");
-        assertEquals(List.of(0.90), ssn("Notes: 987-65-4320"), "other groups: was not found before 0138");
+        // Task 0162 (D3): found by its shape, but with no label a person decides (was covered at 0.90).
+        assertEquals(List.of(0.70), ssn("Notes: 912-78-1234"), "ITIN groups: was skipped before 0138");
+        assertEquals(List.of(0.70), ssn("Notes: 987-65-4320"), "other groups: was not found before 0138");
     }
 
     @Test
@@ -46,9 +47,10 @@ class Task0138ItinAsSsnRulesTest {
 
     @Test
     void neverIssuedValuesStayAsDecided() {
-        // Group 00 or serial 0000 in a 9xx area: never issued (task 0130); labelled 0.75, under a business label dropped.
-        assertEquals(List.of(0.75), ssn("SSN: 912-00-1234"));
-        assertEquals(List.of(0.75), ssn("SSN: 912-78-0000"));
+        // Group 00 or serial 0000 in a 9xx area: never issued (task 0130); under a business label dropped. Task 0162
+        // (D10): labelled, covered whatever its range (was 0.75).
+        assertEquals(List.of(0.95), ssn("SSN: 912-00-1234"));
+        assertEquals(List.of(0.95), ssn("SSN: 912-78-0000"));
         assertEquals(List.of(), ssn("Form Reference 912-00-1234"));
         assertEquals(List.of(), ssn("Notes: 912-00-1234"));
     }

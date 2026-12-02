@@ -433,7 +433,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:286-301`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:410-425`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029
@@ -442,7 +442,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
 - **Status 2026-11-30:** Removed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
-- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:110`); no subclass calls `super`.
+- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:238`); no subclass calls `super`.
 
 ### CL-030
 
@@ -883,7 +883,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Old detection/redaction overloads: `SensitiveDataDetectionService` constructors without checksum/vision and `vision == null` branches; `DocumentRedactionService` 10-arg constructor; 7-arg `FinalPatternCheck.run` and `SecondCheck.run`; `PdfRedactionPort.redact(..., RedactionOptions)`, `RedactionVerificationPort.verify` defaults
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 01 orchestration, 01 redaction.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:127-161`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:180-188`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:133-139`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:137`), see 15.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:131-165`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:107-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:180-188`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:154-160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PdfRedactionPort.java:41-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:30-52`; main calls the full forms. The vision benchmark tool uses some constructors (`tools/vision-benchmark/src/main/java/com/securedoc/benchmark/textpath/TextPathRunner.java:137`), see 15.
 
 ### CL-092
 
@@ -1239,14 +1239,14 @@ removed: see LV-206
 - Candidate: Detection docs and comments: `REDACTION_CATALOG.md` (pattern-only, dashes ignored), `SensitiveDataDetectionService` "run in parallel", `DetectSensitiveDataUseCase` javadoc, `PageRouter` javadoc numbers, `PdfBoxTextExtractionAdapter` "OCR deferred", `SensitiveCandidatePlausibilityPolicy` class comment and two test names, `DocumentRedactionService` step list, fail-closed comment and step numbering, `PdfBoxBurnFlatRedactionAdapter` "retained for compatibility"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 rules, 01 AI reader, 01 orchestration, 01 OCR, 01 redaction, CODE-004.
 - **Status 2026-11-30:** Fixed in 0143: `REDACTION_CATALOG.md` (opt-in kinds AI and pattern), the `SensitiveDataDetectionService`, `DetectSensitiveDataUseCase`, `PageRouter`, `PdfBoxTextExtractionAdapter`, `SensitiveCandidatePlausibilityPolicy` and `PdfBoxBurnFlatRedactionAdapter` comments, the `DocumentRedactionService` step numbers, fail-closed comment and a note on the checks the step list leaves out; test `rejectsBusinessIdentifierThatOnlyLooksLikePan` renamed (the other test name no longer exists).
-- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:82`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-25`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:744`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:563`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41`.
+- Evidence: `docs/operations/REDACTION_CATALOG.md:5-21`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:86`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/DetectSensitiveDataUseCase.java:12-16`, `PageRouter.java:41-62`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfBoxTextExtractionAdapter.java:27-32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:16-25`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:62-74`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:744`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:563`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:41`.
 
 ### CL-147
 
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
 - **Status 2026-11-30:** Not changed in 0143 (behaviour, not text; tracked in REGISTER).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:208-240`. Behaviour, not text: fixed in the register entries, not deleted.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:47`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:208-240`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 
@@ -1388,7 +1388,7 @@ removed: see LV-206
 
 - Candidate: Box-overlap and clamping helpers in four classes; dark-pixel test in two
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:365-369`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:407-413,559-566`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:356-360`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:407-413,559-566`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
 
 ### CL-171
 
@@ -1498,3 +1498,9 @@ removed: see LV-206
 - Candidate: Audit actions `RETENTION_HOLD_RELEASED` and `UNDELIVERED_CASE_STOPPED`, no longer written since task 0141
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 11 (task 0141).
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:33,36`; still read for older rows: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AuditSentences.java:51,53`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/AppendixDetailAllowList.java:42-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/AuditController.java:77`. Older audit rows hold them, so they stay while such rows can be shown.
+
+### CL-189
+
+- Candidate: the rule readers replaced by task 0162: `LocalRuleBasedDetectionAdapter` `detectSsns`, `detectSsnsByShape`, `detectDatesOfBirth`, `detectDatesByShape`, `detectCreditCards`, `detectCardsByShape`, `detectCreditScores`, `detectScoresByLabel` and their patterns; `OptInPatternDetector.detect` and its label binding (the MICR check-line part stays in use); `LockedItemDetector` (whole class).
+- Label: DEAD (map kind: NOT CALLED). Sources: 01 (task 0162).
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:331-341` (`detectInPage` calls only email, phone, `OptInPatternDetector.detectCheckLinesOnly` and `OwnLabelRuleReader.detect`); `git grep -n "lockedItems\|optInPatterns.detect(" -- backend/*/src/main` finds no caller. `LockedItemDetectorTest` still tests the class directly. `LRB.validate` and `LRB.ownLabelOnLine` (AI path, 0163) still use some of the old patterns.

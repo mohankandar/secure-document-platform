@@ -21,8 +21,7 @@ import java.util.regex.Pattern;
  * from the words' places, not the text order. OCR puts a label and its value in the text in any order (table cells,
  * a card's label column, two columns read across), and the label may have no separator ("DOB 01/02/1980") or be
  * misread ("pop" for a small "DOB"). A value bound this way, in a valid format, has the label evidence typed text has.
- * Also the ID-card layout: on a licence or ID card, the one date someone could be born on that no expiry or issue label
- * claims is the date of birth. Offsets and places only: a value is never kept, logged or shown.
+ * Task 0162: the ID-card layout guess is gone (owner D5). Offsets and places only: a value is never kept, logged or shown.
  */
 public final class OcrLabelBinding {
 
@@ -41,8 +40,6 @@ public final class OcrLabelBinding {
     private static final Set<String> TRAILERS = Set.of("no", "number", "num", "nr", "#", "");
 
     private static final Map<EntityType, List<List<String>>> LABELS = labels();
-    private static final Pattern ID_CARD = Pattern.compile(
-            "(?i)driver'?s?\\W{0,3}licen[cs]e|identification\\s+card|\\bid\\s+card|learner'?s?\\s+permit");
     private static final Set<String> NOT_BIRTH = Set.of("exp", "expires", "expiry", "expiration", "iss", "issued",
             "issue", "rev", "dd", "valid");
 
@@ -103,9 +100,9 @@ public final class OcrLabelBinding {
 
     /** On one visual row: they share most of the smaller height, or their centres are close. */
     static boolean sameRow(Word a, Word b) {
-        double overlap = Math.min(a.top() + a.height(), b.top() + b.height()) - Math.max(a.top(), b.top());
-        double smaller = Math.max(0.0001, Math.min(a.height(), b.height()));
-        return overlap / smaller >= 0.4 || Math.abs(a.centre() - b.centre()) <= 0.5 * Math.max(a.height(), b.height());
+        // Task 0162 (D4): the one "same row" definition, shared with the own-label rule and the OCR row rebuild.
+        return com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(a.top(), a.height(), b.top(),
+                b.height());
     }
 
     private static List<Word> rowRightOf(List<Word> words, Word anchor, double from) {
@@ -184,7 +181,6 @@ public final class OcrLabelBinding {
         List<DetectedEntity> found = new ArrayList<>();
         List<Word> words = words(page);
         if (words.isEmpty()) return found;
-        List<Word> dateOfBirthTaken = new ArrayList<>();
         for (EntityType type : List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH)) {
             if (!enabled.contains(type)) continue;
             for (Word first : words) {
@@ -198,13 +194,10 @@ public final class OcrLabelBinding {
                 }
                 if (value.isEmpty() || ValueShapes.of(type, joined(value), today) != ValueShapes.Shape.VALID) continue;
                 addRuns(found, page, type, value);
-                if (type == EntityType.DATE_OF_BIRTH) dateOfBirthTaken.addAll(value);
             }
         }
-        if (enabled.contains(EntityType.DATE_OF_BIRTH)) {
-            Word layout = cardDateOfBirth(page, words, today);
-            if (layout != null && !dateOfBirthTaken.contains(layout)) addRuns(found, page, EntityType.DATE_OF_BIRTH, List.of(layout));
-        }
+        // Task 0162 (owner D5): the ID-card layout guess (the one plausible birth date on a card is its date of birth) is
+        // gone; a card's field code is its label ("3 DOB"), read by the own-label rule.
         return found;
     }
 
@@ -244,26 +237,6 @@ public final class OcrLabelBinding {
             found.add(new DetectedEntity(type.name(), page.pageNumber(), start, end, LABEL_BOUND_CONFIDENCE,
                     DETECTOR_NAME, DETECTOR_VERSION));
         }
-    }
-
-    /**
-     * Owner decision 5: an ID card is a known layout. On a page that says it is a driver's licence or ID card, a date
-     * someone 14 or older could be born on, with no expiry or issue label before it on its row, is the date of birth
-     * when it is the only such date. The card's label column is often lost or misread by OCR.
-     */
-    private static Word cardDateOfBirth(PageText page, List<Word> words, LocalDate today) {
-        if (!ID_CARD.matcher(page.text()).find()) return null;
-        Word only = null;
-        for (Word w : words) {
-            LocalDate date = ValueShapes.date(w.raw());
-            if (date == null || !ValueShapes.plausibleBirth(date, today) || date.isAfter(today.minusYears(14))) continue;
-            boolean otherLabel = words.stream().anyMatch(o -> o != w && sameRow(o, w) && o.right() <= w.left() + 0.002
-                    && w.left() - o.right() <= 0.15 && NOT_BIRTH.contains(o.norm()));
-            if (otherLabel) continue;
-            if (only != null && !ValueShapes.date(only.raw()).equals(date)) return null;
-            if (only == null) only = w;
-        }
-        return only;
     }
 
     // ------------------------------------------------------------------------------------- what stands inside a box

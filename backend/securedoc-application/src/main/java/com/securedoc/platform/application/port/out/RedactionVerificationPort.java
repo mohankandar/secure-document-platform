@@ -62,9 +62,16 @@ public interface RedactionVerificationPort {
         private static final RedactedValues NONE = new RedactedValues(List.of());
 
         private final List<String> compared;
+        /** Task 0165: per value, codes only (its kind and the page it was covered on); null: not named. */
+        private final List<String> labels;
 
         private RedactedValues(List<String> compared) {
+            this(compared, java.util.Collections.nCopies(compared.size(), (String) null));
+        }
+
+        private RedactedValues(List<String> compared, List<String> labels) {
             this.compared = List.copyOf(compared);
+            this.labels = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(labels));
         }
 
         public static RedactedValues none() {
@@ -81,6 +88,22 @@ public interface RedactionVerificationPort {
                 }
             }
             return out.isEmpty() ? NONE : new RedactedValues(new java.util.ArrayList<>(out));
+        }
+
+        /**
+         * Task 0165 (LV-RED-005 names what it found): raw values, each with a label made of codes only (never the value,
+         * e.g. "SSN@p1"), which a match reports. Duplicates and short ones dropped as in {@link #of}.
+         */
+        public static RedactedValues labelled(java.util.Map<String, String> labelByRawValue) {
+            java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+            if (labelByRawValue != null) {
+                labelByRawValue.forEach((raw, label) -> {
+                    String c = comparable(raw);
+                    if (c.length() >= MIN_CHARACTERS) out.putIfAbsent(c, label);
+                });
+            }
+            return out.isEmpty() ? NONE : new RedactedValues(new java.util.ArrayList<>(out.keySet()),
+                    new java.util.ArrayList<>(out.values()));
         }
 
         /** Letters and digits only, lower case: "412-55-7531" and "412 55 7531" compare the same. */
@@ -104,23 +127,40 @@ public interface RedactionVerificationPort {
          * compares equal to it, or, for values of 8 or more characters, one word that contains it.
          */
         public boolean appearsIn(String pageText) {
-            if (compared.isEmpty() || pageText == null || pageText.isBlank()) return false;
+            return find(pageText) != null;
+        }
+
+        /** Task 0165: how a value was found; codes only. */
+        public enum Form { WORD_RUN, INSIDE_WORD }
+
+        /** Task 0165: which value was found and how: its label (codes only, null when not named) and the form. */
+        public record Found(String label, Form form) {
+        }
+
+        /** The first value that appears in this page text, as {@link #appearsIn} reads it; null: none. */
+        public Found find(String pageText) {
+            if (compared.isEmpty() || pageText == null || pageText.isBlank()) return null;
             List<String> words = new java.util.ArrayList<>();
             for (String w : pageText.split("\\s+")) {
                 String c = comparable(w);
                 if (!c.isEmpty()) words.add(c);
             }
-            for (String value : compared) {
+            for (int v = 0; v < compared.size(); v++) {
+                String value = compared.get(v);
                 for (int i = 0; i < words.size(); i++) {
-                    if (value.length() >= 8 && words.get(i).contains(value)) return true;
                     StringBuilder run = new StringBuilder();
                     for (int j = i; j < words.size() && run.length() < value.length(); j++) {
                         run.append(words.get(j));
-                        if (run.length() == value.length() && run.toString().equals(value)) return true;
+                        if (run.length() == value.length() && run.toString().equals(value)) {
+                            return new Found(labels.get(v), Form.WORD_RUN);
+                        }
+                    }
+                    if (value.length() >= 8 && words.get(i).contains(value)) {
+                        return new Found(labels.get(v), Form.INSIDE_WORD);
                     }
                 }
             }
-            return false;
+            return null;
         }
 
         @Override
@@ -144,8 +184,23 @@ public interface RedactionVerificationPort {
             int coveredRedactionCount,
             boolean hasExtractableText,
             String failureReason,
-            TechnicalFailureCode failureCode
+            TechnicalFailureCode failureCode,
+            String found
     ) {
+        /** Task 0165: {@code found}, for a value found in the output, says what and where in codes only; else null. */
+        public VerificationResult(boolean safe, int pageCount, int expectedRedactionCount, int coveredRedactionCount,
+                                  boolean hasExtractableText, String failureReason, TechnicalFailureCode failureCode) {
+            this(safe, pageCount, expectedRedactionCount, coveredRedactionCount, hasExtractableText, failureReason,
+                    failureCode, null);
+        }
+
+        /** Task 0165 (LV-RED-005): a covered value found in the output; {@code found} in codes only. */
+        public static VerificationResult valueFound(int pageCount, int expectedCount, int coveredCount, String reason,
+                                                    String found) {
+            return new VerificationResult(false, pageCount, expectedCount, coveredCount, true, reason,
+                    TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT, found);
+        }
+
         public static VerificationResult safe(int pageCount, int expectedCount, int coveredCount) {
             return new VerificationResult(true, pageCount, expectedCount, coveredCount, false, null, null);
         }
