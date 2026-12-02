@@ -122,11 +122,12 @@ public final class VisionFindings {
     }
 
     /**
-     * Task 0131: the box holds, read clearly, no value of the kind, or a masked one (the final check's reading of a
-     * finished page). Words read unclearly, or none: false. Never a date exception (the page may be handwritten).
+     * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
+     * ({@link #decide}, the box widened the same way). Null: no value there.
      */
-    public static boolean holdsNoValue(EntityType type, BoundingBox box, PageText page, LocalDate today) {
-        return page != null && evidence(type, widened(box), page, true, today) == null;
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today) {
+        return decide(type, widened(box), page, checkLine, today);
     }
 
     /**
@@ -163,7 +164,7 @@ public final class VisionFindings {
     static final double CLEAR_WORDS = 0.6;
 
     /** Task 0163: the own-label rule's decision on one vision box. {@code reason} null: covered. */
-    record Decision(String reason, String labelWords) {
+    public record Decision(String reason, String labelWords) {
     }
 
     /** Kinds that are pictures, not words: the rule has nothing to read. */
@@ -180,7 +181,7 @@ public final class VisionFindings {
      *   <li>a check-line item (the MICR line) is never dropped: covered or a person.</li>
      * </ul>
      */
-    static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+    public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
@@ -207,36 +208,6 @@ public final class VisionFindings {
         // Read unclearly (handwriting, a poor scan): the words can't say there is no value; a person looks.
         if (inside.confidence() < CLEAR_WORDS) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         return null;
-    }
-
-    /**
-     * Task 0131: the item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). Task
-     * 0163: used only by the final check's {@link #holdsNoValue} (its own task, 0165); detection uses {@link #decide}.
-     */
-    private static Double evidence(EntityType type, BoundingBox box, PageText page, boolean handwriting,
-                                   LocalDate today) {
-        if (page == null) return VISION_CONFIDENCE;
-        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
-        if (inside.words() == 0) return VISION_CONFIDENCE;
-        if (type == EntityType.DATE_OF_BIRTH) {
-            // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth,
-            // however unclearly it was read.
-            java.time.LocalDate date = ValueShapes.date(inside.text());
-            if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
-        }
-        ValueShapes.Shape shape = ValueShapes.of(type, inside.text(), today);
-        if (shape == null) return VISION_CONFIDENCE;
-        return switch (shape) {
-            case MASKED -> null;
-            // Words read clearly are no handwriting in the box, whatever the page's route says (on scans every page
-            // is routed HANDWRITING for its noise). A date is a clear reading of another kind even where OCR is unsure of
-            // its words, but not on a page with handwriting, where a handwritten number can be misread as one.
-            case NONE -> inside.confidence() >= CLEAR_WORDS || (!handwriting && ValueShapes.date(inside.text()) != null)
-                    ? null : VISION_CONFIDENCE;
-            // Owner decision 2: a value in its own labelled field; DAMAGED: OCR misread a digit of it (owner asked).
-            case VALID, DAMAGED -> OcrLabelBinding.labelLeftOf(page, type, box)
-                    ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE;
-        };
     }
 
     /**
@@ -278,7 +249,7 @@ public final class VisionFindings {
      * Task 0163 (audit bug 3, 0160 V14): the entity's kind stands in for the model's own, which the entity turned off (an
      * SSN taken as an ITIN, a licence as a passport). The model can't tell them apart, so a person decides.
      */
-    static boolean stoodIn(VisionPageResult.Kind kind, EntityType type) {
+    public static boolean stoodIn(VisionPageResult.Kind kind, EntityType type) {
         return (kind == VisionPageResult.Kind.SSN && type == EntityType.ITIN)
                 || (kind == VisionPageResult.Kind.GOVERNMENT_ID && type == EntityType.PASSPORT_NUMBER);
     }

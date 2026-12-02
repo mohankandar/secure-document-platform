@@ -81,6 +81,11 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
      * tell from it (ITIN for SSN, passport for licence) is on: never covered without a person.
      */
     public static final String KIND_UNSURE = "KIND_UNSURE";
+    /**
+     * Task 0165 (E5, D9): the final check found a value its own label and its shape mark as one to cover still readable in
+     * the redacted copy. A person decides; the box shows where.
+     */
+    public static final String LEFT_READABLE = "LEFT_READABLE";
 
     public FindingPlacement {
         Objects.requireNonNull(reader, "reader");

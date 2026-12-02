@@ -95,18 +95,18 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
                         "One or more expected redaction regions are not visually covered");
             }
 
-            if (redactedValueInText(document, values)) {
-                return VerificationResult.failed(pageCount, targets.size(), covered, true,
-                        TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT,
-                        "A redacted value appears in the output text");
+            String inText = redactedValueInText(document, values);
+            if (inText != null) {
+                return VerificationResult.valueFound(pageCount, targets.size(), covered,
+                        "A redacted value appears in the output text", inText);
             }
 
             // Task 0050: the whole file, not only the text of its pages.
-            switch (PdfWholeFileCheck.run(document, values)) {
+            PdfWholeFileCheck.Outcome whole = PdfWholeFileCheck.check(document, values);
+            switch (whole.result()) {
                 case REDACTED_VALUE -> {
-                    return VerificationResult.failed(pageCount, targets.size(), covered, true,
-                            TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT,
-                            "A redacted value appears in the output file");
+                    return VerificationResult.valueFound(pageCount, targets.size(), covered,
+                            "A redacted value appears in the output file", found(whole.found(), null, "FILE"));
                 }
                 case HIDDEN_CONTENT -> {
                     return VerificationResult.failed(pageCount, targets.size(), covered, false,
@@ -143,15 +143,26 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
     }
 
     /** Page by page, so the text of at most one page is held at a time; the text is never kept or logged. */
-    private boolean redactedValueInText(PDDocument document, RedactedValues values) throws IOException {
-        if (values.isEmpty()) return false;
+    /**
+     * Task 0165 (LV-RED-005 names what it found): null when no redacted value is in any page's text; otherwise which
+     * value (its label: kind and page it was covered on), how it matched, and the output page. Codes only.
+     */
+    private String redactedValueInText(PDDocument document, RedactedValues values) throws IOException {
+        if (values.isEmpty()) return null;
         PDFTextStripper stripper = new PDFTextStripper();
         for (int pageNumber = 1; pageNumber <= document.getNumberOfPages(); pageNumber++) {
             stripper.setStartPage(pageNumber);
             stripper.setEndPage(pageNumber);
-            if (values.appearsIn(stripper.getText(document))) return true;
+            RedactedValues.Found found = values.find(stripper.getText(document));
+            if (found != null) return found(found, pageNumber, "PAGE_TEXT");
         }
-        return false;
+        return null;
+    }
+
+    private static String found(RedactedValues.Found found, Integer outputPage, String in) {
+        return "value=" + (found == null || found.label() == null ? "UNNAMED" : found.label())
+                + " form=" + (found == null ? "UNKNOWN" : found.form())
+                + (outputPage == null ? "" : " outputPage=" + outputPage) + " in=" + in;
     }
 
     private boolean hasAnyAnnotations(PDDocument document) throws IOException {

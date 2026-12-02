@@ -186,6 +186,28 @@ class SearchableRedactedPagesTest {
         assertEquals(TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT, verifyOutput(leaked, true).failureCode());
     }
 
+    /** Task 0165 (LV-RED-005, 0160 F38/F39): the stop names what it found and where, in codes only. */
+    @Test
+    void aValueFoundInTheOutputIsNamedByItsKindItsPageHowItMatchedAndWhere() throws Exception {
+        byte[] leaked = withVisibleText(redact(todaysEngine, null), 2, "Copy: " + DOB);
+        VerificationResult result = verification.verify(new ByteArrayInputStream(leaked), 2, targets, false,
+                RedactedValues.labelled(java.util.Map.of(SSN, "SSN@p1", CARD, "CREDIT_CARD_NUMBER@p1",
+                        DOB, "DATE_OF_BIRTH@p1")));
+        assertEquals(TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT, result.failureCode());
+        assertEquals("value=DATE_OF_BIRTH@p1 form=WORD_RUN outputPage=2 in=PAGE_TEXT", result.found());
+        assertNoValue("the stop's detail", result.found());
+    }
+
+    @Test
+    void aMatchSaysWhichValueAndWhetherItWasWholeWordsOrInsideALongerWord() {
+        RedactedValues values = RedactedValues.labelled(java.util.Map.of(SSN, "SSN@p1", CARD, "CREDIT_CARD_NUMBER@p2"));
+        assertEquals(new RedactedValues.Found("SSN@p1", RedactedValues.Form.WORD_RUN), values.find("ssn 412 55 7531"));
+        assertEquals(new RedactedValues.Found("CREDIT_CARD_NUMBER@p2", RedactedValues.Form.INSIDE_WORD),
+                values.find("ref94000056655665556x"));
+        assertEquals(null, values.find("nothing here 2026"));
+        assertEquals("RedactedValues[count=2]", values.toString());
+    }
+
     @Test
     void imageOnlyModeStillRefusesAnyTextOnARedactedPage() throws Exception {
         byte[] leaked = withInvisibleText(redact(todaysEngine, null), 1, "harmless words");

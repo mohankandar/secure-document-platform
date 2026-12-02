@@ -59,9 +59,11 @@ class FinalPatternCheckVisionTest {
         assertEquals(List.of(1), asked, "only the page that was a picture in the original is read again");
         assertEquals(1, result.pagesToCheck().size());
         Finding held = result.pagesToCheck().get(0);
-        assertEquals(EntityType.UNREAD_PAGE, held.entityType());
+        // Task 0165 (DET-22): held as itself, with the model's box and the reason; the page's words are unknown here.
+        assertEquals(EntityType.DATE_OF_BIRTH, held.entityType());
         assertEquals(1, held.location().pageNumber());
-        assertEquals(List.of("DOB"), FinalPatternCheck.kindsOf(held));
+        assertTrue(held.location().hasBoundingBox());
+        assertEquals("CHARACTERS_UNSURE", held.placement().reason());
         assertTrue(result.auditDetail().contains("p1:DOB"), result.auditDetail());
     }
 

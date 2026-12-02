@@ -26,8 +26,6 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -309,11 +307,12 @@ class ScannedPages0131Test {
         PageText city = new Page(1).row(0.277, "CHARLOTTE,", 0.464, "NC", 0.573, "28296", 0.600).build();
         assertTrue(of(city, item(Kind.BANK_ACCOUNT, 0.566, 0.276, 0.078, 0.024)).isEmpty(), "a ZIP code: no account");
         assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.BANK_ACCOUNT_NUMBER, "4410098765", TODAY));
-        // The final check's reading of a finished page uses the same rule.
-        assertTrue(VisionFindings.holdsNoValue(EntityType.BANK_ACCOUNT_NUMBER, box(0.550, 0.218, 0.080, 0.025), page,
-                TODAY));
-        assertFalse(VisionFindings.holdsNoValue(EntityType.BANK_ROUTING_NUMBER, box(0.446, 0.193, 0.100, 0.020), unsure,
-                TODAY));
+        // The final check's reading of a finished page uses the same rule (task 0165: the same decision, not a score):
+        // a name under an account box and an unsure date under a routing box are no value there.
+        assertNull(VisionFindings.decideModelBox(EntityType.BANK_ACCOUNT_NUMBER, box(0.550, 0.218, 0.080, 0.025), page,
+                false, TODAY));
+        assertNull(VisionFindings.decideModelBox(EntityType.BANK_ROUTING_NUMBER, box(0.446, 0.193, 0.100, 0.020),
+                unsure, false, TODAY));
     }
 
     /**
