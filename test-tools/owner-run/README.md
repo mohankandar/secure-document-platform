@@ -55,6 +55,15 @@ The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7`: 14 cases
 
 The scorecard's trap table shows each case with "As expected" (yes/no), followed by the total. Each document's contract and member numbers count as must-not values, since business identifiers are never redacted. The 7c detection tasks add detection cases to v7 later.
 
+## The v6 and v6b sets (tasks 0153, 0164)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6
+node test-tools\owner-run\owner-run.mjs --set v6b
+```
+
+30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. v6's expected values are in `sets\`; v6b's (the same layout, with more photo, skew and image copies) are read from `C:\dev\lexavault\queue\test-sets\watched-drops-v6b-expected.json`.
+
 ## The 24-contract set (task 0133)
 
 ```
