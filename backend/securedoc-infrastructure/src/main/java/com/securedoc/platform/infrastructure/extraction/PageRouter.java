@@ -45,7 +45,7 @@ import java.util.Set;
  *   <li><b>Text layer</b>: PDFBox text of the page (non-blank characters), as the product reads it.</li>
  *   <li><b>OCR confidence</b>: the product's own {@code TesseractOcrAdapter} (same command, language, page
  *       segmentation mode and 220 dpi rendering as the product), mean word confidence. OCR runs when the page
- *       is a scan (one image covering 85% or more) or has fewer than 32 text-layer characters.</li>
+ *       is a scan or has few text-layer characters; one word scored under 0.5 also counts (task 0164).</li>
  *   <li><b>Layer and image disagree</b>: on a scan that also has a text layer, the share of text-layer
  *       words (3+ letters) that OCR also read. Below 0.5 they disagree.</li>
  *   <li><b>Pictures (photo, ID, check)</b>: the page rendered at 72 dpi, cut into 12 x 12 pixel tiles. A tile is
@@ -107,6 +107,14 @@ final class PageRouter {
 
     /** Below this share of text-layer words found by OCR, layer and image disagree. */
     static final double LAYER_AGREEMENT_MIN = 0.5;
+    /**
+     * Task 0164 (benchmark, v6 and v6b): a word OCR scored under this could not really be read. On v6 three values
+     * were delivered readable because OCR garbled them on a fast-path scan: a date of birth read as "Loess" (0.00), an
+     * SSN read as 468-009-1917 (0.00) and one as 777-867-0933 (0.22). Such a word sends its page to the vision model
+     * (LOW_OCR_CONFIDENCE), whatever the shape of its ink: fail closed. 0.5, under the 0.6 that used to leave a word's
+     * ink unexplained; the survey's numbers per floor are in report 0164.
+     */
+    static final double UNREAD_WORD = 0.5;
 
     private static final Logger log = LoggerFactory.getLogger(PageRouter.class);
 
@@ -184,12 +192,16 @@ final class PageRouter {
             if (inSignatureField(region, fields) || nearSignatureLabel(region, labels)) signatures.add(box(region));
             else if (ink.writing()) handwriting = true;
         }
+        boolean unreadWord = false;
+        for (Word w : ocrWords) {
+            if (unread(w) && !inside(w, signatures)) unreadWord = true;
+        }
 
         Set<PageRoute.Reason> reasons = EnumSet.noneOf(PageRoute.Reason.class);
         if (!readable) reasons.add(PageRoute.Reason.NOT_READABLE);
         if (!pictures.isEmpty()) reasons.add(PageRoute.Reason.PICTURE);
         if (agreement >= 0 && agreement < LAYER_AGREEMENT_MIN) reasons.add(PageRoute.Reason.LAYER_DISAGREES);
-        if (ocrConfidence != null && ocrConfidence < ocrThreshold) reasons.add(PageRoute.Reason.LOW_OCR_CONFIDENCE);
+        if (ocrConfidence != null && ocrConfidence < ocrThreshold || unreadWord) reasons.add(PageRoute.Reason.LOW_OCR_CONFIDENCE);
         if (handwriting) reasons.add(PageRoute.Reason.HANDWRITING);
         PageRoute.Path path = PageRoute.Path.VISION;
         if (reasons.isEmpty()) {
@@ -379,6 +391,23 @@ final class PageRouter {
     static boolean explains(Word word) {
         for (int i = 0; i < word.text().length(); i++) {
             if (Character.isLetterOrDigit(word.text().charAt(i))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0164: a word OCR could not really read: it holds a letter or digit and OCR scored it under
+     * {@link #UNREAD_WORD}. It may be a value OCR garbled, so the page goes to the vision model.
+     */
+    static boolean unread(Word word) {
+        return explains(word) && word.confidence() < UNREAD_WORD;
+    }
+
+    /** Whether the word's centre lies in one of the boxes (a signature's ink). */
+    private static boolean inside(Word word, List<BoundingBox> boxes) {
+        double cx = word.left() + word.width() / 2, cy = word.top() + word.height() / 2;
+        for (BoundingBox b : boxes) {
+            if (cx >= b.left() && cx <= b.left() + b.width() && cy >= b.top() && cy <= b.top() + b.height()) return true;
         }
         return false;
     }

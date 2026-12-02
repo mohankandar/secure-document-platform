@@ -220,7 +220,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:345-359` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
-| [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | FIXED (0164) | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
+| [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | FIXED (0164) | 01 detection | 01 OCR S10 | `PageRouter.java:130-132` |
 | [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:115-119` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
 | [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:106-123` |
@@ -268,8 +268,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-241](#lv-241) | Review opened for one case showed other cases' waiting case field checks (D17) | low | FIXED (0148) | 13a frontend-cases / 05 review | owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148 | `frontend/securedoc-ui/src/studio/reviewRules.ts:158-166` |
 | [LV-242](#lv-242) | The AI connector sent no thinking switch: a thinking model thought on every request and its answers came back empty or cut short (0139 regression) | high | FIXED (0149) | 01 detection | round-6 benchmark (B, 30 Nov 2026), task 0149 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:373-375` |
 | [LV-243](#lv-243) | PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document | medium | FIXED (0155; at the source in 0157) | 01 detection / 16 cross-cutting | v6 owner run 30 Nov 2026 (40 read errors, 92 warnings), task 0155 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:25-38` |
-| [LV-256](#lv-256) | Scanned typed pages were routed to vision as HANDWRITING for their noise (53 of 59 on v6) | high | FIXED (0164) | 01 detection | audit 0161 R13 (owner D7, E12) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:379-384` |
-| [LV-257](#lv-257) | A word only containing "sign" or "initial" ("design", "assign") made ink a signature; DocuSign and the PDF's signature fields were not used | low | FIXED (0164) | 01 detection | audit 0161 R18 (owner D7) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:507-537` |
+| [LV-256](#lv-256) | Scanned typed pages were routed to vision as HANDWRITING for their noise (53 of 59 on v6) | high | FIXED (0164) | 01 detection | audit 0161 R13 (owner D7, E12) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:391-404` |
+| [LV-257](#lv-257) | A word only containing "sign" or "initial" ("design", "assign") made ink a signature; DocuSign and the PDF's signature fields were not used | low | FIXED (0164) | 01 detection | audit 0161 R18 (owner D7) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:536-566` |
 | [LV-258](#lv-258) | No deskew or orientation step before OCR or the vision model: boxes on skewed photos landed on the wrong row | high | FIXED (0164) | 01 detection | audit 0161 M9 (owner D8); v6b `734688162053-01` | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-104` |
 | [LV-259](#lv-259) | A vision box outside the 0-1000 scale was clamped onto the page's edge, not refused | medium | FIXED (0164) | 01 detection | audit 0161 M8, audit bug 6 (owner D8) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:360-376` |
 | [LV-260](#lv-260) | The check-line finder added two bank items on any line-shaped row of a vision page | medium | FIXED (0164) | 01 detection | audit 0161 M17 (owner D8) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:87-134` |
@@ -973,7 +973,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S7, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:249-251`, `PageRouter.java:160`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:249-251`, `PageRouter.java:203`.
 - LAYER_DISAGREES sends the page to vision, but a poor scanner layer can hide values from the rule and AI readers. Unsure how often in the owner's set.
 
 ### LV-074
@@ -2039,7 +2039,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S8, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:134`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:231`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:170-171`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:231`.
 - Cost; same result only if Tesseract is deterministic.
 
 ### LV-195
@@ -2060,7 +2060,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: 01 OCR S10; audit 0161 R10 (owner D7).
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:231`.
 - Reader and router could disagree.
-- The fix: the router reads the setting (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:122-124`). Test: `PageRouting0164Test.theRoutersStoredTextNumberIsTheSetting`.
+- The fix: the router reads the setting (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:130-132`). Test: `PageRouting0164Test.theRoutersStoredTextNumberIsTheSetting`.
 
 ### LV-197
 
@@ -2618,8 +2618,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: high. Status: FIXED (0164). Area: 01 detection.
 - Sources: assumption audit 0161 R13; owner decision D7 / E12 (1 Dec 2026 19:04). Task 0164.
 - Cause: on a scan only OCR words at confidence 0.6 or more explained ink, and any unexplained region counted as handwriting, so typed words read unsurely (fax, noise, skew), specks and slanted rules sent the page to vision (`VisionFindings` even said scans are routed HANDWRITING "for their noise").
-- Evidence (the fix): every OCR word holding a letter or digit explains its ink (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:379-384`); what is left counts as handwriting only with the shape of writing: letter-sized stroke marks, two or more or one joined written word, making up half its ink (`:449-497`).
-- Measured (all pages of v6 and v6b, before the vision model; `RoutingSurvey`): HANDWRITING on v6's 40 scanned typed pages 34 → 7; v6 pages to vision 54 → 34. Every ID, passport and check copy still goes to vision; 2 of the 6 "handwritten" profile pages (v6 and v6b) go the fast path, because OCR reads the generator's handwriting font clearly (0.89-0.91).
+- Evidence (the fix): every OCR word holding a letter or digit explains its ink (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:391-396`); what is left counts as handwriting only with the shape of writing: letter-sized stroke marks, two or more or one joined written word, making up half its ink (`:478-521`).
+- Found by the 0164 benchmark and fixed in 0164: that first version let a word OCR could not read (a value it garbled: a date of birth read as "Loess" at 0.00, SSNs at 0.00 and 0.22) explain its ink, so the page took the fast path and the value was delivered readable (v6: 1 before review, 3 as proposed; real-v3 and real-v4: one each as proposed). Now such a word, scored under 0.5, sends the page to vision as LOW_OCR_CONFIDENCE (`:110-117`, `:195-204`, `:402-404`). Cost: v6 pages to vision 52, v6b 53 (54 before 0164); the gain kept is that HANDWRITING now means writing. Test: `PageRouting0164Test.aWordOcrCouldNotReadSendsTheScanToVision`.
+- Measured (all pages of v6 and v6b, before the vision model; `RoutingSurvey`), first version: HANDWRITING on v6's 40 scanned typed pages 34 → 7; v6 pages to vision 54 → 34. Every ID, passport and check copy still goes to vision; 2 of the 6 "handwritten" profile pages (v6 and v6b) go the fast path, because OCR reads the generator's handwriting font clearly (0.89-0.91).
 - Tests: `PageRouting0164Test` (DET-18, DET-19).
 
 ### LV-257
@@ -2628,7 +2629,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0164). Area: 01 detection.
 - Sources: assumption audit 0161 R18; owner decision D7. Task 0164.
-- Evidence (the fix): whole label words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:88-95`, `:507-527`), "DocuSigned by" above the signature, and ink in the PDF's own signature fields (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfSignatureFields.java:29-55`; `PageRouter.java:530-537`).
+- Evidence (the fix): whole label words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:92-94`, `:536-556`), "DocuSigned by" above the signature, and ink in the PDF's own signature fields (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfSignatureFields.java:29-55`; `PageRouter.java:559-566`).
 - Tests: `PageRouting0164Test.signatureLabelsAreWholeWords`, `aDocuSignPageWithSignaturesAndAnUnlabelledSignatureFieldGoesTheFastPath` (DET-20).
 
 ### LV-258

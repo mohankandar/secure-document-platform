@@ -1388,7 +1388,7 @@ removed: see LV-206
 
 - Candidate: Box-overlap and clamping helpers in four classes; dark-pixel test in two
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 OCR.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:365-369`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:186-194`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:60-64`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:365-369`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java:103-109`, `PageRouter.java:407-413,559-566`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:271-292`.
 
 ### CL-171
 

@@ -75,17 +75,25 @@ class PageRouting0164Test {
         return page;
     }
 
-    /** What OCR read of the typed rows: every row's words, here read unsurely (as on a fax). */
+    /**
+     * What OCR read of the typed rows: every row's words, here read unsurely (as on a fax): 0.55, under the 0.6 that
+     * used to leave a word's ink unexplained and over {@link PageRouter#UNREAD_WORD}.
+     */
     private static OcrPort.OcrPageOutput typedRowsReadUnsurely() {
+        return rows(0.55, -1, null);
+    }
+
+    /** The typed rows read at {@code confidence}; row {@code odd} (if any) read as {@code oddText} at confidence 0. */
+    private static OcrPort.OcrPageOutput rows(double confidence, int odd, String oddText) {
         StringBuilder text = new StringBuilder();
         List<OcrPort.OcrTextSpan> spans = new ArrayList<>();
         for (int i = 0; i < LINES; i++) {
             if (i > 0) text.append('\n');
             int start = text.length();
-            text.append("Borrower agrees to repay the loan as written");
+            text.append(i == odd ? oddText : "Borrower agrees to repay the loan as written");
             double top = (LINE_TOP + i * LINE_GAP - 24) / (double) H;
             spans.add(new OcrPort.OcrTextSpan(start, text.length(), 95 / (double) W, top, 560 / (double) W, 32 / (double) H,
-                    0.31));
+                    i == odd ? 0.0 : confidence));
         }
         return new OcrPort.OcrPageOutput(text.toString(), spans, 0.9);
     }
@@ -117,6 +125,24 @@ class PageRouting0164Test {
         PageRoute route = routeScan(scan(true, true), typedRowsReadUnsurely());
         assertTrue(route.reasons().contains(PageRoute.Reason.HANDWRITING), "reasons " + route.reasons());
         assertEquals(PageRoute.Path.VISION, route.path());
+    }
+
+    /**
+     * Task 0164 benchmark (v6 {@code 465903253765-02}): OCR read a printed date of birth on a scanned form as "Loess"
+     * at confidence 0.00. A word OCR could not read may be a value it garbled: the page goes to the vision model
+     * (LOW_OCR_CONFIDENCE, not HANDWRITING), even when the page's mean is high. The same page read clearly goes fast.
+     */
+    @Test
+    void aWordOcrCouldNotReadSendsTheScanToVision() throws Exception {
+        PageRoute garbled = routeScan(scan(false, false), rows(0.95, 4, "Loess"));
+        assertEquals(PageRoute.Path.VISION, garbled.path(), "reasons " + garbled.reasons());
+        assertTrue(garbled.reasons().contains(PageRoute.Reason.LOW_OCR_CONFIDENCE), "reasons " + garbled.reasons());
+        assertFalse(garbled.reasons().contains(PageRoute.Reason.HANDWRITING), "reasons " + garbled.reasons());
+        PageRoute clear = routeScan(scan(false, false), rows(0.95, -1, null));
+        assertEquals(PageRoute.Path.FAST, clear.path(), "reasons " + clear.reasons());
+        assertTrue(PageRouter.unread(new PageRouter.Word("777-867-0933", 0, 0, 0.1, 0.01, 0.22)));
+        assertFalse(PageRouter.unread(new PageRouter.Word("|", 0, 0, 0.01, 0.01, 0.0)), "a bare symbol is no word");
+        assertFalse(PageRouter.unread(new PageRouter.Word("Borrower", 0, 0, 0.1, 0.01, 0.55)));
     }
 
     /** Owner D7 (audit R18): "design" and "assign" are no signature labels; "Signature", "Initials" and "Sign" are. */

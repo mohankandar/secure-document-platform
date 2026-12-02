@@ -45,7 +45,7 @@ class RoutingSurvey {
             pdfs = files.filter(p -> p.toString().toLowerCase(Locale.ROOT).endsWith(".pdf")).sorted().toList();
         }
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(Path.of(out), StandardCharsets.UTF_8))) {
-            w.println("file,page,path,reasons,ocr,words,lowWords,regions,detail");
+            w.println("file,page,path,reasons,ocr,words,lowWords,regions,writing0,writing20,writing30,writing50,unsure,detail");
             for (Path pdf : pdfs) {
                 try (PDDocument doc = Loader.loadPDF(new File(pdf.toString()))) {
                     PDFRenderer renderer = new PDFRenderer(doc);
@@ -81,10 +81,24 @@ class RoutingSurvey {
                                     ink.writing() ? "WRITING" : "-", ink.letters(), ink.letterPixels(), ink.inkPixels()));
                         }
                         long low = words.stream().filter(x -> x.confidence() < 0.6).count();
-                        w.printf(Locale.ROOT, "%s,%d,%s,%s,%s,%d,%d,%d,\"%s\"%n", pdf.getFileName(), i + 1, route.path(),
+                        // How many writing-shaped regions remain when a word must score above a floor to explain its ink.
+                        List<String> floors = new ArrayList<>();
+                        for (double floor : new double[]{0.01, 0.2, 0.3, 0.5}) {
+                            List<PageRouter.Word> sure = explaining.stream().filter(x -> x.confidence() >= floor).toList();
+                            floors.add(String.valueOf(PageRouter.inkRegions(gray, sure, pictures).stream()
+                                    .filter(PageRouter.Ink::writing).count()));
+                        }
+                        // Words OCR could hardly read (letter or digit, confidence under 0.5): text and confidence.
+                        List<String> unsure = new ArrayList<>();
+                        for (PageRouter.Word x : explaining) {
+                            if (x.confidence() < 0.5) unsure.add(String.format(Locale.ROOT, "%s:%.2f:h%.3f",
+                                    x.text().replace(',', ' ').replace('"', ' '), x.confidence(), x.height()));
+                        }
+                        floors.add("\"" + String.join(" ", unsure) + "\"");
+                        w.printf(Locale.ROOT, "%s,%d,%s,%s,%s,%d,%d,%d,%s,\"%s\"%n", pdf.getFileName(), i + 1, route.path(),
                                 String.join("+", route.reasons().stream().map(Enum::name).toList()),
                                 route.ocrConfidence() == null ? "" : String.format(Locale.ROOT, "%.3f", route.ocrConfidence()),
-                                words.size(), low, detail.size(), String.join(" | ", detail));
+                                words.size(), low, detail.size(), String.join(",", floors), String.join(" | ", detail));
                         w.flush();
                     }
                 }
