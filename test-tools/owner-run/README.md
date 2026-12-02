@@ -62,7 +62,19 @@ node test-tools\owner-run\owner-run.mjs --set v6
 node test-tools\owner-run\owner-run.mjs --set v6b
 ```
 
-30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. v6's expected values are in `sets\`; v6b's (the same layout, with more photo, skew and image copies) are read from `C:\dev\lexavault\queue\test-sets\watched-drops-v6b-expected.json`.
+30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. Both expected files are in `sets\` (v6b's is the design chat's corrected file, 227 to cover, 418 must-not; its generator is `test-tools\v6b\v6bgen.py`). Each names the "Treat labeled last-four SSNs as sensitive" setting it was made for (`settings.mask_ssn_last_four`, on for both: a labelled last four is a value to cover); the round sets the entity to it before any drop and stops if it does not hold.
+
+## The v7 additions (task 0166)
+
+```
+node test-tools\v7-additions\v7add.mjs
+node test-tools\owner-run\owner-run.mjs --set v7x
+node test-tools\owner-run\owner-run.mjs --set v7x-off
+```
+
+The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7x`: 14 one-document cases for the own-label rule's edge cases (written-out dates of birth typed, scanned, skewed and photographed; last four in three forms; MRZ valid and with a wrong check digit; account numbers under a column header; an e-signed contract with an SSN that has no label; unreadable marks after "SSN" and a blank SSN field; prompt injection in the text and in a picture; a routing number split over two lines; labels of something else beside SSN- and account-shaped numbers). It writes two expected files to `sets\`: `watched-drops-v7x-expected.json` (last-four setting on) and `…-last-four-off.json` (off; the labelled last fours must stay visible). Every value has its box on the page (page shares), so the scorecard can say whether a redaction sits on its value. Values that must reach a person carry the reason, and pages that must be checked are listed. Made-up values from a recorded seed (`--seed`, default 20261201). Needs Java and PDFBox in the local Maven repository.
+
+Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\v7-additions\v7add.test.mjs`.
 
 ## The 24-contract set (task 0133)
 
@@ -111,6 +123,7 @@ Markdown files per round in `test-tools\owner-run\results\`: `<round>-before-rev
 | **Unread pages** | pages LexaVault could not read and holds for a person | as expected (file 10, page 3) |
 | **Intake** | each folder: taken (a case), refused (with its `LV-` code; meaning in `docs\api\error-codes.md`), or waiting (no manifest) | drop-14 refused, drop-15 waiting, the rest taken |
 | **Time** | from the case being made until it was finished or waited for a person | |
+| **Measures** (task 0166) | the test strategy's measures, one table per kind to paste: leaks before review and as proposed, covered automatically, sent to a person by reason (the finding's own reason code where the build stores it, else Review's reason), values of a kind turned off that were covered anyway, and box on/off its value (where the expected file has boxes); then must-not values wrongly covered, false page checks (a page check on a page with no value of a kind that is on and none expected), values expected to reach a person and pages expected to be checked (v7x), field-check traps, vision pages and time | leaks 0, false page checks 0 |
 
 Expected answers: `expected.json` (files 01 to 13, from `test-pdfs\gen.py` and `test-pdfs\README.md`) and `test-pdfs\long\*-expected.txt`. A leak is counted only for a value whose kind is on, so switching a kind on in a later version can add leaks the earlier rounds could not show.
 

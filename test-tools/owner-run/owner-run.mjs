@@ -80,6 +80,13 @@ const SETS = {
   // contract and member numbers as must-not (business identifiers are never redacted).
   v7: { folder: 'watched-drops-v7', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7-expected.json'), format: 'v6',
     kindsOn: [], traps: 'all' },
+  // Task 0166: the v7 additions (test-tools7-additions7add.mjs builds them): the own-label rule's edge cases, each value
+  // with its box; values that must reach a person and pages that must be checked are measured too. v7x runs with "Treat
+  // labeled last-four SSNs as sensitive" on, v7x-off with it off (each expected file names its setting).
+  v7x: { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
+  'v7x-off': { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected-last-four-off.json'),
+    format: 'v6', kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -191,6 +198,8 @@ function v6Expected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
   const mustNot = [];
+  const person = [];
+  const pageChecks = [];
   const documents = new Map();
   for (const d of set.documents) {
     const kinds = new Set();
@@ -204,9 +213,12 @@ function v6Expected() {
         ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) });
     }
     for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
+    // Task 0166 (v7x): kinds and places only, never values, for the measures.
+    for (const [label, , page, reason] of d.person ?? []) person.push({ file: d.file, page, kind: V6_KINDS[label], reason });
+    for (const page of d.page_checks ?? []) pageChecks.push({ file: d.file, page });
     documents.set(d.file, { type: d.type, kinds, controls: [], rendering: d.rendering });
   }
-  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts, settings: set.settings ?? null };
+  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts, settings: set.settings ?? null, person, pageChecks };
 }
 
 /** Kinds that are numbers or dates: in a control document, one of these that the document should not hold is flagged. */
@@ -459,11 +471,12 @@ function enabledKinds() {
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label) {
-  const { list: expected, documents, mustNot, contracts } = expectedValues();
+  const { list: expected, documents, mustNot, contracts, person, pageChecks } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
     // Task 0166: kinds and places only, for the measures (never a value).
-    expected: expected.map((v) => ({ kind: v.kind, file: v.file, page: v.page ?? null, ...(v.box ? { box: v.box } : {}) })) };
+    expected: expected.map((v) => ({ kind: v.kind, file: v.file, page: v.page ?? null, ...(v.box ? { box: v.box } : {}) })),
+    expectedPerson: person ?? [], expectedPageChecks: pageChecks ?? [] };
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -738,7 +751,8 @@ function measuresOf(s, before) {
   return measures({ now: s, first, kindsOn: s.kinds, values: s.files.some((f) => f.v6) ? v6Values : s.expected,
     findings: findingsOfCard(s), firstFindings: first ? findingsOfCard(first) : null,
     mustNot: s.files.some((f) => f.v6) ? s.files.flatMap((f) => f.v6?.mustNot ?? []) : null,
-    traps: s.v6?.traps ?? null, timing: s.timing, cases: s.drops.filter((d) => d.packageId),
+    traps: s.v6?.traps?.length ? s.v6.traps : null, timing: s.timing, cases: s.drops.filter((d) => d.packageId),
+    expectedPerson: s.expectedPerson ?? [], expectedPageChecks: s.expectedPageChecks ?? [],
     reasonSource: s.personReasonStored ? "the finding's reason code" : "Review's reason; the finding's own reason code once 0163 stores it" });
 }
 

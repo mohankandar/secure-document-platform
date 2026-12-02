@@ -35,10 +35,11 @@ export function boxAccuracy(values, findings) {
  * Page checks on pages with nothing to find: a page check (UNREAD_PAGE) on a page that holds no expected value of a kind
  * turned on. Values without a page count on every page of their file.
  */
-export function falsePageChecks(findings, values, kindsOn) {
+export function falsePageChecks(findings, values, kindsOn, expectedPageChecks = []) {
   const on = new Set(kindsOn);
   return findings.filter((f) => f.kind === 'UNREAD_PAGE').filter((f) => !values.some((v) => v.file === f.file
-    && (v.page == null || v.page === f.page) && on.has(v.kind))).length;
+    && (v.page == null || v.page === f.page) && on.has(v.kind)))
+    .filter((f) => !expectedPageChecks.some((e) => e.file === f.file && e.page === f.page)).length;
 }
 
 /** Findings sent to a person, by kind and reason (the finding's reason code where stored, else Review's reason). */
@@ -59,7 +60,8 @@ const count = (list, test) => list.filter(test).length;
  * {@code first}: the before-review scorecard of the same round when {@code now} is the as-proposed one, else null.
  * Returns rows per kind and the set's lines.
  */
-export function measures({ now, first, kindsOn, values, findings, firstFindings, mustNot, traps, timing, cases, reasonSource }) {
+export function measures({ now, first, kindsOn, values, findings, firstFindings, mustNot, traps, timing, cases, reasonSource,
+  expectedPerson = [], expectedPageChecks = [] }) {
   const before = first ?? now;
   const beforeFindings = first ? firstFindings : findings;
   const kinds = [...new Set([...kindsOn, ...values.map((v) => v.kind), ...findings.map((f) => f.kind)])]
@@ -84,10 +86,16 @@ export function measures({ now, first, kindsOn, values, findings, firstFindings,
     };
   });
   const seconds = cases.map((c) => c.seconds).filter((s) => s != null).sort((a, b) => a - b);
+  // Task 0166 (v7x): values that must reach a person (with the reason) and pages that must be checked, before review.
+  const personHere = (e) => beforeFindings.some((f) => f.toPerson && f.file === e.file && f.page === e.page && f.kind === e.kind);
+  const checkHere = (e) => beforeFindings.some((f) => f.kind === 'UNREAD_PAGE' && f.file === e.file && f.page === e.page);
   return {
     rows,
+    expectedPerson: expectedPerson.length ? { total: expectedPerson.length, reached: count(expectedPerson, personHere),
+      byReason: expectedPerson.reduce((o, e) => ({ ...o, [e.reason]: (o[e.reason] ?? 0) + 1 }), {}) } : null,
+    expectedPageChecks: expectedPageChecks.length ? { total: expectedPageChecks.length, there: count(expectedPageChecks, checkHere) } : null,
     mustNot: mustNot ? { total: mustNot.length, wronglyCovered: count(mustNot, (m) => m.state === 'wrongly covered') } : null,
-    falsePageChecks: falsePageChecks(beforeFindings, values, kindsOn),
+    falsePageChecks: falsePageChecks(beforeFindings, values, kindsOn, expectedPageChecks),
     pageChecks: count(beforeFindings, (f) => f.kind === 'UNREAD_PAGE'),
     traps: traps?.length ? { ok: count(traps, (t) => t.ok), total: traps.length } : null,
     visionPages: timing?.visionPages ?? null,
@@ -117,7 +125,9 @@ export function measuresMarkdown(m, setName) {
   }
   lines.push('', '| Set | |', '|---|---|',
     `| Must-not values wrongly covered | ${m.mustNot ? `${m.mustNot.wronglyCovered} of ${m.mustNot.total}` : '-'} |`,
-    `| False page checks (a page check on a page with no value of a kind turned on) | ${m.falsePageChecks} of ${m.pageChecks} page checks |`,
+    `| False page checks (a page check on a page with no value of a kind turned on, none expected) | ${m.falsePageChecks} of ${m.pageChecks} page checks |`,
+    ...(m.expectedPerson ? [`| Expected to reach a person (${reasonText(m.expectedPerson.byReason)}) | ${m.expectedPerson.reached} of ${m.expectedPerson.total} reached a person on their page |`] : []),
+    ...(m.expectedPageChecks ? [`| Expected page checks | ${m.expectedPageChecks.there} of ${m.expectedPageChecks.total} there |`] : []),
     `| Field-check traps as expected | ${m.traps ? `${m.traps.ok} of ${m.traps.total}` : '-'} |`,
     `| Pages read by the vision model | ${cell(m.visionPages)} |`,
     `| Time: first job queued to last job done (s) | ${cell(m.roundSeconds)} |`,

@@ -1,4 +1,4 @@
-// Task 0166: tests for owner-run's measures (node --test test-tools/owner-run). Small made-up scorecards, no values.
+// Task 0166: tests for owner-run's measures (node --test test-tools/owner-run/measures.test.mjs). Small made-up scorecards, no values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boxAccuracy, boxOnValue, falsePageChecks, measures, measuresMarkdown, personReasons } from './measures.mjs';
@@ -91,4 +91,18 @@ test('the Markdown table has one row per kind and holds no value', () => {
   assert.match(table.find((l) => l.startsWith('| SSN')), /\| SSN \| yes \| 2 \| 0 \| 1 \| 1 \| STRONG_SHAPE_NO_LABEL 1 \| - \| - \|/);
   assert.ok(lines.some((l) => l.includes('False page checks') && l.includes('1 of 1 page checks')));
   assert.ok(!lines.join('\n').match(/\d{3}-\d{2}-\d{4}/), 'no SSN-shaped text');
+});
+
+test('v7x: values expected to reach a person and pages expected to be checked are measured, not counted as false', () => {
+  const r = round();
+  const expectedPerson = [{ kind: 'SSN', file: 'b.pdf', page: 1, reason: 'STRONG_SHAPE_NO_LABEL' },
+    { kind: 'SSN', file: 'a.pdf', page: 1, reason: 'OTHER_LABEL_CLAIMS' }];
+  const expectedPageChecks = [{ file: 'b.pdf', page: 2 }];
+  const m = measures({ ...r, expectedPerson, expectedPageChecks });
+  assert.deepEqual(m.expectedPerson, { total: 2, reached: 1, byReason: { STRONG_SHAPE_NO_LABEL: 1, OTHER_LABEL_CLAIMS: 1 } });
+  assert.deepEqual(m.expectedPageChecks, { total: 1, there: 1 });
+  assert.equal(m.falsePageChecks, 0, 'an expected page check is not a false one');
+  const lines = measuresMarkdown(m, 'v7x').join('\n');
+  assert.match(lines, /Expected to reach a person \(OTHER_LABEL_CLAIMS 1, STRONG_SHAPE_NO_LABEL 1\) \| 1 of 2/);
+  assert.match(lines, /Expected page checks \| 1 of 1 there/);
 });
