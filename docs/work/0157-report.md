@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 Branch: `feature/0157-pdfbox-308`, from `origin/next` at `e738fe35` (round 7c)
-Outcome: **BUILT AND TESTED; waiting for the benchmark** (B runs real-v3, v4 and v6 on the branch; merge under the merge slot after it passes)
+Outcome: **DONE** (benchmark passed; merged into `next` under the merge slot, see "Merge")
 
 ## Plan check (also in QUEUE-C.md, 15:12)
 - **PDFBox in the build** (`mvn dependency:tree -Dincludes=org.apache.pdfbox`): `pdfbox` 3.0.2 in `securedoc-infrastructure` and `securedoc-scan-bridge`; `pdfbox-io` and `fontbox` come with it at the same version; `securedoc-api` gets them through infrastructure. No other PDFBox artifact.
@@ -40,19 +40,41 @@ Outcome: **BUILT AND TESTED; waiting for the benchmark** (B runs real-v3, v4 and
 Domain 146, application 527, scan bridge 149, infrastructure 282 (2 skipped), API 1164 (8 skipped): 0 failures, 0 errors. API is 1163 + the new test.
 
 ## Benchmark (owner): real-v3, v4 and v6 on this branch
-Asked of B in QUEUE-B (after B's 7a/7b v6 baseline, round `20261201-150356` on `b67642ef`). Pass: no new leak; covered/missed and wrongly-covered within ±1 value of the baseline on each set (any change explained); every exported file opens; 0 `read() returns -1` and 0 `overwriting` lines in the run's log. Result: waiting.
+Run by B on `ba17ea2e` (QUEUE-B/QUEUE-C 18:10): jar from a whole-reactor build of the branch (bundles PDFBox 3.0.8); owner-run read 3.0.8 from `backend/pom.xml`; models from `lexavault-ai.properties`. Pass: no new leak; covered/missed and wrongly-covered within ±1 value of the baseline on each set (any change explained); every exported file opens; 0 `read() returns -1` and 0 `overwriting` lines in the run's log.
+
+| Set (round; baseline) | Leaks before review / as proposed | Covered / missed | Wrongly covered | Other |
+|---|---|---|---|---|
+| real-v3 (`20261201-224625`; `20261201-061047`) | 0 / 0, same | same | same (extra-redaction words 295, was 294) | to Review 1 of 24, findings 159, delivered 83 of 83, all same |
+| real-v4 (`20261201-215742`; `20261201-064524`) | 0 / 0, same | same | same (extra-redaction words 327, was 323) | to Review 1 of 24, findings 146, delivered 83 of 83, all same |
+| v6 (`20261201-222324`; `20261201-150356`) | 0 / the same 6 | 187 / 6, same | **18, was 21** (signing date 3 was 5, masked SSN 1 was 2) | to Review 25 of 30, stopped 3 (LV-RED-005), same; findings 282 (284); 2 `AI_ANSWER_CUT_SHORT` (baseline 0) |
+
+Every delivered file opened; 0 `read() returns -1` and 0 `overwriting` lines in all three logs.
+
+**The one number outside ±1, explained:** v6 wrongly covered fell by 3 (fewer, not more), and v6 had 2 cut-short text-model answers. The changes sit in 3 scanned files (`v6-02` ts-upgrade, `v6-12` photo-id, `v6-23` urla; no text layer, so OCR and the vision model read rendered images). I checked whether PDFBox changed what those steps see, with two small standalone programs run once with the 3.0.2 jars and once with the 3.0.8 jars from the local Maven cache:
+- text: on all 104 v6 PDFs, the same extracted text (plain and sorted by position) and the same position and size of every glyph;
+- rendering: on all 120 v6 pages, the same pixels at 300 and 150 DPI in colour and 150 DPI in grey.
+
+So OCR, the vision model and the text model got the same input from both versions; the difference is the models' run-to-run variation, not 3.0.8. **Benchmark: passed.**
 
 ## Files changed
 - `backend/pom.xml` (property), `backend/securedoc-infrastructure/pom.xml`, `backend/securedoc-scan-bridge/pom.xml`.
 - `securedoc-infrastructure/.../redaction/PageContent.java` (comment only).
 - `securedoc-api/src/test/.../redaction/PageContentAcrossStreamsTest.java` (one test, comment).
-- Test tools: the 9 above.
+- Test tools: the 9 above, and `test-tools/v7-field-check/v7gen.mjs` (came with 0156 from `next` with the same fixed 3.0.2 path; changed the same way at the merge, and `MakeFieldCheckPdf.java` compiles against 3.0.8).
 - Maps: `01-detection/05-redaction.md` (page drawing entry, file and test lists), `14-build-ci-tools.md` (PDFBox entry; `backend/pom.xml` line numbers after the new lines), `REGISTER.md` LV-243 ("fixed at the source in 0157", line numbers).
 - Third-party notices: the repository keeps none (searched `THIRD`, `NOTICE`, `licenses`).
 - `docs/work/0157-task.md`, `docs/work/0157-report.md`.
 
+## Merge (Round-Process §14, merge slot)
+- Slot taken 18:17 (start line in QUEUE-C, §15). `origin/next` `e4eb42bb` (with 0156) merged into the branch without conflicts; then the v7 generator change above.
+- Pre-merge test of `origin/next` + 0157:
+  - backend `mvn -o -Pdev-build clean verify` in `backend/` (whole reactor, throwaway `lv-c-0157m-pg`, removed): **BUILD SUCCESS**, 0 failed: domain 176, application 533, scan bridge 149, infrastructure 285 (2 skipped), API 1168 (8 skipped); 0 `read() returns -1` and 0 `overwriting` lines;
+  - frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`): all passed: auth 10, vocabulary 294, ui-framework 8, oidc-signin 237, tablet 110, a11y 456;
+  - `check-refs.py`: 0 broken.
+- Merged into `next` with `--no-ff` and pushed; slot freed.
+
 ## Not done, and why
-- Merge into `next`: waits for B's benchmark, then under the merge slot (§14) with a fresh test of `origin/next` + 0157.
+Nothing.
 
 ## Questions for the owner
 None.
