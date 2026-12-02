@@ -64,9 +64,12 @@ class OptInPatternDetectorTest {
         @Test
         void nearMissesAreNotRoutingNumbers() {
             String badChecksum = ROUTING.substring(0, 8) + ((ROUTING.charAt(8) - '0' + 1) % 10);
-            assertNone("Routing number: " + badChecksum, OptInPatternDetector.ROUTING);
-            assertNone("Your reference " + ROUTING + " is on file.", OptInPatternDetector.ROUTING);
-            assertNone("Order number: " + ROUTING, OptInPatternDetector.ROUTING);
+            // Task 0162 (D1): its own label and a failed check digit: a person (SHAPE_NOT_VALID); was nothing.
+            assertHeldForAPerson("Routing number: " + badChecksum, OptInPatternDetector.ROUTING);
+            // Task 0162 (D3, D10): an ABA-valid number under the label of something else goes to a person
+            // (OTHER_LABEL_CLAIMS); it was dropped.
+            assertHeldForAPerson("Your reference " + ROUTING + " is on file.", OptInPatternDetector.ROUTING);
+            assertHeldForAPerson("Order number: " + ROUTING, OptInPatternDetector.ROUTING);
             assertNone("Routing number: 000000000", OptInPatternDetector.ROUTING);
             assertNone("Routing: call (555) 201-0142 or ZIP 32007-1234", OptInPatternDetector.ROUTING);
         }
@@ -124,12 +127,14 @@ class OptInPatternDetectorTest {
             // Checksum-invalid, or no symbols and no check wording, or a table of figures.
             String badChecksum = ROUTING.substring(0, 8) + ((ROUTING.charAt(8) - '0' + 1) % 10);
             assertNone(":" + badChecksum + ": " + ACCOUNT + "\" 1042", OptInPatternDetector.ROUTING);
-            assertNone("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ROUTING);
+            // Task 0162 (D3): "Totals" is the label of something else; the ABA-valid number goes to a person.
+            assertHeldForAPerson("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ROUTING);
             // Task 0103: a 10-digit number nothing names is held for a person (0.70), not taken from a check line.
             // Task 0147 (owner, D16): only on a page with bank context; with no bank word it is no account at all.
             assertNone("Quarterly totals for every region and every office\nTotals " + ROUTING + " " + ACCOUNT
                     + " 1042 2026", OptInPatternDetector.ACCOUNT);
-            assertHeldForAPerson("Riverbend Bank statement\nTotals " + ROUTING + " " + ACCOUNT + " 1042 2026",
+            // Task 0162 (D3, D5): an account number with no label is dropped, bank words on the page or not.
+            assertNone("Riverbend Bank statement\nTotals " + ROUTING + " " + ACCOUNT + " 1042 2026",
                     OptInPatternDetector.ACCOUNT);
         }
     }
@@ -164,8 +169,9 @@ class OptInPatternDetectorTest {
             assertNone("Card account number: 4000 0012 3456 7899", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: 123", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: 123456789012345678", OptInPatternDetector.ACCOUNT); // 18 digits
-            // Task 0103: an account word in the sentence and an account's shape: a person decides (was: nothing).
-            assertHeldForAPerson("Please keep your account details safe. " + ACCOUNT, OptInPatternDetector.ACCOUNT);
+            // Task 0162 (D3, D4): an account word earlier in the sentence is no label; a weak shape alone is dropped
+            // (task 0103 sent it to a person).
+            assertNone("Please keep your account details safe. " + ACCOUNT, OptInPatternDetector.ACCOUNT);
             assertNone("Account summary\nStatement period 10/01/2026", OptInPatternDetector.ACCOUNT);
         }
     }
@@ -252,8 +258,8 @@ class OptInPatternDetectorTest {
 
         @Test
         void driversLicenseNearMisses() {
-            // Task 0103: a letter and digits nothing names: a person decides (was: keyword required).
-            assertHeldForAPerson("K7302215", OptInPatternDetector.DRIVERS_LICENSE);
+            // Task 0162 (D3): a letter and digits nothing names is dropped (task 0103 sent it to a person).
+            assertNone("K7302215", OptInPatternDetector.DRIVERS_LICENSE);
             assertNone("License plate ABC1234", OptInPatternDetector.DRIVERS_LICENSE);
             assertNone("Driver's license expires 10/31/2028", OptInPatternDetector.DRIVERS_LICENSE);
             assertNone("Driver's license number: 1234", OptInPatternDetector.DRIVERS_LICENSE); // too short
@@ -279,8 +285,8 @@ class OptInPatternDetectorTest {
         @Test
         void theNamedLabelsAndTheCheckDigits() {
             assertSpans("Routing 032000719", OptInPatternDetector.ROUTING, "032000719");
-            assertNone("Routing 032000718", OptInPatternDetector.ROUTING);
-            assertNone("Batch 032000719", OptInPatternDetector.ROUTING);
+            assertHeldForAPerson("Routing 032000718", OptInPatternDetector.ROUTING); // task 0162 (D1): SHAPE_NOT_VALID
+            assertHeldForAPerson("Batch 032000719", OptInPatternDetector.ROUTING); // task 0162 (D3): strong shape
             assertSpans("Acct 4410098765", OptInPatternDetector.ACCOUNT, "4410098765");
             assertNone("Batch 4410098765", OptInPatternDetector.ACCOUNT);
             assertSpans("DL# K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
@@ -289,12 +295,15 @@ class OptInPatternDetectorTest {
             assertNone("ITIN 912-00-1234", OptInPatternDetector.ITIN);
         }
 
-        /** Task 0069: a labelled number no SSN can have is kept with less confidence; unlabelled, nothing is found. */
+        /**
+         * Task 0069: a labelled number no SSN can have; unlabelled, nothing is found. Task 0162 (D10): a labelled SSN is
+         * covered whatever its range (was 0.75, for a person).
+         */
         @Test
         void impossibleSsnRanges() {
             LocalRuleBasedDetectionAdapter adapter = new LocalRuleBasedDetectionAdapter();
             for (String value : List.of("000-12-3456", "666-12-3456", "412-00-7531", "412-55-0000")) {
-                assertEquals(List.of(0.75), ssnConfidences(adapter, "Borrower SSN: " + value), value);
+                assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: " + value), value);
                 assertEquals(List.of(), ssnConfidences(adapter, "Batch " + value), value);
             }
             assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 412-55-7531"));
@@ -305,7 +314,8 @@ class OptInPatternDetectorTest {
             // Task 0103, kept by the owner on 2026-11-30 (0130 follow-up, option B): a value in the issued ranges the
             // document calls something else ("Batch") still goes to a person; only never-issued values are dropped.
             assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 412-55-7531"));
-            assertEquals(List.of(0.90), ssnConfidences(adapter, "Notes: 412-55-7531"), "no label: covered");
+            // Task 0162 (D3): no label, strong shape: a person (STRONG_SHAPE_NO_LABEL); was covered at 0.90.
+            assertEquals(List.of(0.70), ssnConfidences(adapter, "Notes: 412-55-7531"), "no label: a person");
         }
 
         /** Cards: the check digit and a card label, both. */
@@ -314,14 +324,15 @@ class OptInPatternDetectorTest {
             LocalRuleBasedDetectionAdapter adapter = new LocalRuleBasedDetectionAdapter();
             assertEquals(1, count(adapter, "Card number 4000 0566 5566 5556", "CREDIT_CARD_NUMBER"));
             // Task 0103: card words, an issuer's digits, a failed check digit: a person (OCR may have misread one).
-            assertEquals(List.of(0.60), cardConfidences(adapter, "Card number 4000 0566 5566 5557"));
+            assertEquals(List.of(0.70), cardConfidences(adapter, "Card number 4000 0566 5566 5557")); // 0162: SHAPE_NOT_VALID
             assertEquals(0, count(adapter, "Batch 4000 0566 5566 5557", "CREDIT_CARD_NUMBER"), "no card words, no check");
             // Task 0103 (changed from 0099): a valid card number is a card wherever it stands; one the document names
             // as something else ("Batch", "Contract number") goes to a person, grouped or not.
-            assertEquals(List.of(0.75), cardConfidences(adapter, "Batch 4000 0566 5566 5556"));
-            assertEquals(List.of(0.75), cardConfidences(adapter, "Batch 4000056655665556"));
-            assertEquals(List.of(0.75), cardConfidences(adapter, "Contract number 4000 0566 5566 5556"));
-            assertEquals(List.of(0.90), cardConfidences(adapter, "Posted 4000056655665556"));
+            // Task 0162 (D3, D10): OTHER_LABEL_CLAIMS and STRONG_SHAPE_NO_LABEL, both at the one "person" value 0.70.
+            assertEquals(List.of(0.70), cardConfidences(adapter, "Batch 4000 0566 5566 5556"));
+            assertEquals(List.of(0.70), cardConfidences(adapter, "Batch 4000056655665556"));
+            assertEquals(List.of(0.70), cardConfidences(adapter, "Contract number 4000 0566 5566 5556"));
+            assertEquals(List.of(0.70), cardConfidences(adapter, "Posted 4000056655665556"));
         }
 
         private static List<Double> cardConfidences(LocalRuleBasedDetectionAdapter adapter, String text) {
@@ -349,7 +360,7 @@ class OptInPatternDetectorTest {
 
         @Test
         void passportNearMisses() {
-            assertHeldForAPerson("X12345678", OptInPatternDetector.PASSPORT); // task 0103: no label, a person decides
+            assertNone("X12345678", OptInPatternDetector.PASSPORT); // task 0162 (D3): no label, weak shape: dropped
             assertNone("Passport photo attached", OptInPatternDetector.PASSPORT);
             assertNone("Passport number: 12345", OptInPatternDetector.PASSPORT);
             assertNone("Passport issued 10/31/2020", OptInPatternDetector.PASSPORT);
@@ -393,10 +404,10 @@ class OptInPatternDetectorTest {
             assertSpans("D.L. K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
             assertSpans("Operator's license number: K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
             assertSpans("DMV number: K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
-            // The driver wording in the label window, the bare "license number" directly before the value.
-            assertSpans("Driver information\nLicense number: K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
-            assertSpans("Department of Motor Vehicles\nLicense no. K7302215", OptInPatternDetector.DRIVERS_LICENSE,
-                    "K7302215");
+            // Task 0162 (D4): no label window any more. Driver wording on another line no longer makes a bare
+            // "license number" a driver's licence label (task 0047 item 4: "license number" alone is none).
+            assertNone("Driver information\nLicense number: K7302215", OptInPatternDetector.DRIVERS_LICENSE);
+            assertNone("Department of Motor Vehicles\nLicense no. K7302215", OptInPatternDetector.DRIVERS_LICENSE);
         }
     }
 
@@ -420,13 +431,14 @@ class OptInPatternDetectorTest {
         String text = "SSN: 123-45-6789 Date of birth: 01/02/1980\nRouting number: " + ROUTING
                 + "\nAccount number: " + ACCOUNT;
         List<DetectedEntity> all = adapter.detect(List.of(new PageInput(1, text))).entities();
+        // Task 0162: one reader, one detector name for every kind decided by the own-label rule.
         all.stream().filter(e -> NEW_KINDS.contains(e.entityType()))
-                .forEach(e -> assertEquals(OptInPatternDetector.DETECTOR_NAME, e.detectorName()));
+                .forEach(e -> assertEquals(OwnLabelRuleReader.DETECTOR_NAME, e.detectorName()));
         assertTrue(all.stream().map(DetectedEntity::entityType).toList().containsAll(List.of("SSN", "DATE_OF_BIRTH")));
         assertEquals(1, of(text, OptInPatternDetector.ROUTING).size());
         assertEquals(1, of(text, OptInPatternDetector.ACCOUNT).size());
-        all.stream().filter(e -> !NEW_KINDS.contains(e.entityType()))
-                .forEach(e -> assertEquals("local-rule-based", e.detectorName()));
+        all.stream().filter(e -> List.of("SSN", "DATE_OF_BIRTH").contains(e.entityType()))
+                .forEach(e -> assertEquals(OwnLabelRuleReader.DETECTOR_NAME, e.detectorName()));
     }
 
     // ------------------------------------------------------------------ task 0130 (D12): licences that look like dates

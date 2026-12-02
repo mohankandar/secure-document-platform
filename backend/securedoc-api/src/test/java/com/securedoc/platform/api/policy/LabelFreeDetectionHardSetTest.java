@@ -85,19 +85,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LabelFreeDetectionHardSetTest {
 
-    /** Locked items and SSN: covered, every one, wherever it stands. */
-    private static final Set<EntityType> MUST_ALWAYS_BE_FOUND = EnumSet.of(EntityType.SSN,
-            EntityType.CREDIT_CARD_NUMBER, EntityType.CVV, EntityType.PIN);
-
-    /**
-     * What no rule can tell from any other number without words around it; the AI (asked for every kind) is the reader
-     * there. Listed in the report as known limits; a change that finds them only helps.
-     */
-    private static final Set<String> KNOWN_LIMITS = Set.of(
-            "CREDIT_SCORE/NO_LABEL", "CREDIT_SCORE/FAR_LABEL",
-            // Task 0147 (owner rule, D16): a bank number needs bank words on its page; these pages have none (a bare
-            // number under a case-review heading), so they are not bank numbers by decision, not by a reader's limit.
-            "BANK_ROUTING_NUMBER/NO_LABEL", "BANK_ACCOUNT_NUMBER/NO_LABEL");
 
     private final TenantId tenantId = TenantId.of(UUID.randomUUID());
     private final List<Finding> saved = new CopyOnWriteArrayList<>();
@@ -129,30 +116,46 @@ class LabelFreeDetectionHardSetTest {
 
     // ------------------------------------------------------------------------------------------------- the targets
 
+    /**
+     * Task 0162 (owner D1, D3, D4): the variants where the value has its own label (before it on its row, under a column
+     * header, in other words, OCR-damaged or split, in an image). Task 0103's premise, "found with no label", is gone:
+     * NO_LABEL, FAR_LABEL and SENTENCE have no own label by D4.
+     */
+    private static final Set<Variant> OWN_LABEL = EnumSet.of(Variant.OLD_LABEL, Variant.SPANISH, Variant.TABLE,
+            Variant.SPLIT, Variant.OCR_DAMAGE, Variant.IMAGE);
+    /** D3: the strong shapes, which go to a person when they have no label. */
+    private static final Set<EntityType> STRONG = EnumSet.of(EntityType.SSN, EntityType.CREDIT_CARD_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER);
+
     @Test
-    void lockedItemsAndSsnAreNeverMissedOnAReadablePage() {
+    void aValueWithItsOwnLabelIsNeverMissedOnAReadablePage() {
         List<String> missed = cases.stream()
-                .filter(c -> !c.decoy() && MUST_ALWAYS_BE_FOUND.contains(c.kind()) && c.render() != Render.HAND)
+                .filter(c -> !c.decoy() && OWN_LABEL.contains(c.variant()) && c.render() != Render.HAND)
                 .filter(c -> outcome.get(c).startsWith("M")).map(Case::name).toList();
-        assertEquals(List.of(), missed, "locked items and SSN: 0 misses");
+        assertEquals(List.of(), missed, "own label: 0 misses");
     }
 
     @Test
-    void lockedCardsAndSsnWithTheirShapeAreCoveredWithoutAPerson() {
+    void lockedCardsAndSsnWithTheirLabelAndShapeAreCoveredWithoutAPerson() {
         List<String> notCovered = cases.stream()
                 .filter(c -> !c.decoy() && (c.kind() == EntityType.SSN || c.kind() == EntityType.CREDIT_CARD_NUMBER))
-                .filter(c -> c.render() == Render.TEXT && c.variant() != Variant.OCR_DAMAGE)
+                .filter(c -> c.render() == Render.TEXT && EnumSet.of(Variant.OLD_LABEL, Variant.SPANISH, Variant.TABLE)
+                        .contains(c.variant()))
                 .filter(c -> !outcome.get(c).equals("A")).map(c -> c.name() + "=" + outcome.get(c)).toList();
-        assertEquals(List.of(), notCovered, "a valid SSN or card is covered automatically, with or without a label");
+        assertEquals(List.of(), notCovered, "a valid SSN or card with its own label is covered automatically");
     }
 
     @Test
-    void everyOtherKindIsCoveredOrSentToAPerson() {
-        List<String> missed = cases.stream()
-                .filter(c -> !c.decoy() && !MUST_ALWAYS_BE_FOUND.contains(c.kind()) && c.render() != Render.HAND)
-                .filter(c -> !KNOWN_LIMITS.contains(c.name()))
-                .filter(c -> outcome.get(c).startsWith("M")).map(Case::name).toList();
-        assertEquals(List.of(), missed, "no miss that was not sent to a person");
+    void withoutAnOwnLabelAStrongShapeGoesToAPersonAndAWeakOneIsDropped() {
+        List<String> wrong = cases.stream()
+                .filter(c -> !c.decoy() && c.render() == Render.TEXT && EnumSet.of(Variant.NO_LABEL, Variant.FAR_LABEL,
+                        Variant.SENTENCE).contains(c.variant()))
+                // The detection service still drops bank numbers on a page with no bank words (task 0147); removing that
+                // page guess is 0163's (owner D5), so the routing number with no label is not seen there yet.
+                .filter(c -> !c.name().equals("BANK_ROUTING_NUMBER/NO_LABEL"))
+                .filter(c -> STRONG.contains(c.kind()) ? !outcome.get(c).startsWith("P") : outcome.get(c).equals("A"))
+                .map(c -> c.name() + "=" + outcome.get(c)).toList();
+        assertEquals(List.of(), wrong, "no label: strong shape to a person, weak shape never covered");
     }
 
     @Test

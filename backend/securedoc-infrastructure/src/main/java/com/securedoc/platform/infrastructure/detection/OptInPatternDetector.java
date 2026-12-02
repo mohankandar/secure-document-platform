@@ -157,6 +157,17 @@ final class OptInPatternDetector {
 
     // ---------------------------------------------------------------- detection
 
+    /** Task 0162: the MICR check-line fields only; every other opt-in kind is read by {@link OwnLabelRuleReader}. */
+    void detectCheckLinesOnly(String text, int pageNumber, List<DetectedEntity> results) {
+        List<DetectedEntity> found = new ArrayList<>();
+        detectCheckLines(text, pageNumber, found);
+        for (DetectedEntity e : found) {
+            boolean known = results.stream().anyMatch(x -> x.entityType().equals(e.entityType())
+                    && x.pageNumber() == e.pageNumber() && x.startOffset() < e.endOffset() && e.startOffset() < x.endOffset());
+            if (!known) results.add(e);
+        }
+    }
+
     void detect(String text, int pageNumber, List<DetectedEntity> results) {
         List<DetectedEntity> found = new ArrayList<>();
         detectCheckLines(text, pageNumber, found);
@@ -749,7 +760,7 @@ final class OptInPatternDetector {
         return month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100;
     }
 
-    private static boolean isAmount(String text, int start, int end) {
+    static boolean isAmount(String text, int start, int end) {
         int before = start - 1;
         while (before >= 0 && text.charAt(before) == ' ') before--;
         if (before >= 0 && (text.charAt(before) == '$' || text.charAt(before) == '\u20ac' || text.charAt(before) == '\u00a3')) {
@@ -763,7 +774,7 @@ final class OptInPatternDetector {
      * True when the value is one group of a number written in short groups ("4000 0012 3456 7899", "555 123 4567"):
      * three or more space-separated digit groups of at most four digits each.
      */
-    private static boolean partOfGroupedNumber(String text, int start, int end) {
+    static boolean partOfGroupedNumber(String text, int start, int end) {
         int left = start;
         while (left >= 2 && text.charAt(left - 1) == ' ' && Character.isDigit(text.charAt(left - 2))) {
             left -= 2;

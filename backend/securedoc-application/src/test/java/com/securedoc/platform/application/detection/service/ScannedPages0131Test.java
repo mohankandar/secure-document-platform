@@ -82,14 +82,15 @@ class ScannedPages0131Test {
     }
 
     @Test
-    void onAnIdCardTheOneBirthDateNoOtherLabelClaimsIsTheDateOfBirthWhenTheLabelColumnIsLost() {
-        // 610076137036: OCR lost "DL", "DOB" and "EXP"; the expiry date is in the future and is never a birth date.
+    void onAnIdCardADateWithNoLabelIsNoDateOfBirth() {
+        // 610076137036: OCR lost "DL", "DOB" and "EXP". Task 0162 (owner D5): the ID-card layout no longer decides a
+        // date of birth (task 0131 took the one plausible date); with no label read, no finding (the card's field code,
+        // "3 DOB", is its label when OCR reads it).
         Page card = new Page(1).row(0.118, "STATE", 0.212, "OF", 0.294, "FL", 0.333, "DRIVER", 0.380, "LICENSE", 0.472)
                 .row(0.170, "V661-160-28-721-3", 0.465).row(0.197, "11/17/1990", 0.459)
                 .row(0.222, "HALVORSEN,", 0.464).row(0.380, "11/17/2031", 0.459);
         PageText page = card.build();
-        List<DetectedEntity> bound = OcrLabelBinding.find(page, BOTH, TODAY);
-        assertEquals(List.of("11/17/1990"), bound.stream().map(e -> valueOf(page, e)).toList());
+        assertTrue(OcrLabelBinding.find(page, BOTH, TODAY).isEmpty());
 
         // An issue date with its label is not the date of birth.
         PageText issued = new Page(1).row(0.1, "DRIVER", 0.1, "LICENSE", 0.2).row(0.2, "ISS", 0.1, "03/11/2001", 0.2)
