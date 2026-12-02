@@ -84,7 +84,26 @@ node test-tools\owner-run\owner-run.mjs --set v7x-off
 
 The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7x`: 14 one-document cases for the own-label rule's edge cases (written-out dates of birth typed, scanned, skewed and photographed; last four in three forms; MRZ valid and with a wrong check digit; account numbers under a column header; an e-signed contract with an SSN that has no label; unreadable marks after "SSN" and a blank SSN field; prompt injection in the text and in a picture; a routing number split over two lines; labels of something else beside SSN- and account-shaped numbers). It writes two expected files to `sets\`: `watched-drops-v7x-expected.json` (last-four setting on) and `…-last-four-off.json` (off; the labelled last fours must stay visible). Every value has its box on the page (page shares), so the scorecard can say whether a redaction sits on its value. Values that must reach a person carry the reason, and pages that must be checked are listed. Made-up values from a recorded seed (`--seed`, default 20261201). Needs Java and PDFBox in the local Maven repository.
 
-Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\owner-run\scorer-cache.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+
+## The scorer's new way and its proof (task 0171)
+
+Most of a round's time is the scoring, not the app: every round read each set's original PDFs again, started a JVM per PDF, and read again the delivered files that accepting had not changed. The new way changes only how the scorer reads, never what it scores:
+
+- **Page reads by content.** A PDF's page text and page images, and a page image's OCR text, are kept under the bytes they came from plus everything the read depends on: `PdfPages.java`, the PDFBox and Java versions, and Tesseract's version, its language data and its arguments. They are kept in `%TEMP%\lexavault-0106\scorer-cache`, outside every repository. It holds test-set pages only, never app data. A page read once is copied into the run folder where it was always read. Any other file, tool or setting gives another key and a fresh read. A failed OCR is not kept.
+- **One JVM per pass.** `PdfPages.java` is compiled once into the cache, and `PdfPages --batch` reads every PDF of the pass in one JVM, with the same code as a single file.
+- **The vision model's answers are not kept.** The model once answered differently on the same image, so they are asked as before.
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6 --prove-scorer-cache
+node test-tools\owner-run\owner-run.mjs --set v6 --scorer-cache
+```
+
+- **No switch (the default) reads the old way, as before 0171.** The 7c benchmark runs this way.
+- **`--prove-scorer-cache`** scores each pass twice on the same live database: the old way first, which makes the scorecard as without the switch, then the new way into `read-new\`, taking the old way's vision answer for a byte-identical page image.
+  - It writes `results\<round>-<pass>-scorer-proof.md`: EQUAL or the fields that differ (paths only), the read files compared by hash, and both ways' times.
+  - Only `at` and `scoringVisionRetries` may differ.
+- **`--scorer-cache`** reads only the new way. Owner 2 Dec: it is used for a gate only after the proof on v6 and v7x showed every measure equal.
 
 ## The 24-contract set (task 0133)
 

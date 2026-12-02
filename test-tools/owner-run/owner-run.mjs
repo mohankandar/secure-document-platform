@@ -39,6 +39,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
+import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
@@ -53,6 +55,11 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
+// Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
+// OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
+// into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
+// after the proof showed every measure equal (owner 2 Dec).
+const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--scorer-cache') ? 'cache' : 'old';
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -252,19 +259,77 @@ function readPdf(pdf, folder) {
   for (const p of read.pages) p.image = join(folder, `page-${p.page}.png`);
   return read;
 }
+const TESSERACT_ARGS = ['stdout'];
+function tesseract(png) {
+  const out = spawnSync('tesseract', [png, ...TESSERACT_ARGS], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  return { ok: out.status === 0, text: out.status === 0 ? out.stdout : '' };
+}
 function ocr(png) {
   const cache = `${png}.ocr.txt`;
   if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    writeFileSync(cache, out.status === 0 ? out.stdout : '');
+    // Task 0171: the new way takes a page image's OCR text from the scorer cache when the same image was read before.
+    writeFileSync(cache, useCache ? scorerCache().ocr(png, tesseract) : tesseract(png).text);
   }
   return readFileSync(cache, 'utf8');
+}
+
+/* ---------- task 0171: the scorer's new way and its proof ---------- */
+let useCache = false;       // this pass reads the new way
+let readRoot = 'read';      // where this pass writes its reads in the run folder
+let shareVision = null;     // the proof's new-way pass: (png) => the old way's page image, whose vision answer it takes
+let cacheInstance = null;
+const firstLine = (cmd, cmdArgs) => {
+  const r = spawnSync(cmd, cmdArgs, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`scorer cache: ${cmd} ${cmdArgs.join(' ')} failed`);
+  return `${r.stdout}${r.stderr}`.trim();
+};
+/** The cache and its keys: everything a page read or an OCR text depends on besides the file itself. */
+function scorerCache() {
+  if (cacheInstance) return cacheInstance;
+  const javaVersion = firstLine('java', ['-version']);
+  const tesseractVersion = firstLine('tesseract', ['--version']);
+  // Tesseract's language data: the folder it names ("List of available languages in "<dir>" (n):"), language eng.
+  const langs = firstLine('tesseract', ['--list-langs']);
+  const tessdata = langs.match(/"([^"]+)"/)?.[1];
+  const eng = tessdata && join(tessdata, 'eng.traineddata');
+  if (!eng || !existsSync(eng)) throw new Error('scorer cache: Tesseract\'s eng.traineddata not found');
+  const pdfPages = readFileSync(join(here, 'PdfPages.java'));
+  cacheInstance = new ScorerCache({
+    dir: join(workRoot, 'scorer-cache'),
+    readKey: keyOf('PdfPages', pdfPages, PDFBOX, javaVersion),
+    ocrKey: keyOf('tesseract', tesseractVersion, readFileSync(eng), JSON.stringify(TESSERACT_ARGS),
+      process.env.TESSDATA_PREFIX ?? '', process.env.OMP_THREAD_LIMIT ?? ''),
+  });
+  cacheInstance.classes = join(cacheInstance.dir, 'classes', keyOf(pdfPages, PDFBOX, javaVersion));
+  return cacheInstance;
+}
+/** One JVM reads every PDF in `todo` ({pdf, folder}); PdfPages is compiled once per version into the cache. */
+function readMany(todo) {
+  const cache = scorerCache();
+  if (!existsSync(join(cache.classes, 'PdfPages.class'))) {
+    const part = `${cache.classes}.part-${process.pid}`;
+    rmSync(part, { recursive: true, force: true });
+    mkdirSync(part, { recursive: true });
+    execFileSync('javac', ['-cp', pdfboxClassPath(), '-d', part, join(here, 'PdfPages.java')], { stdio: 'ignore' });
+    try { renameSync(part, cache.classes); } catch { rmSync(part, { recursive: true, force: true }); }
+  }
+  const list = join(workRoot, `scorer-batch-${process.pid}.txt`);
+  writeFileSync(list, todo.map(({ pdf, folder }) => `${pdf}\t${folder}`).join('\n'));
+  try {
+    execFileSync('java', ['-cp', `${cache.classes};${pdfboxClassPath()}`, 'PdfPages', '--batch', list], { stdio: 'ignore' });
+  } finally { rmSync(list, { force: true }); }
 }
 /** Task 0166: the scorer's vision reads retried after a server error, this round. */
 let visionRetries = 0;
 /** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
 async function vision(png) {
   const cache = `${png}.vision.txt`;
+  // Task 0171, the proof: the new-way pass takes the old way's answer for a byte-identical page image, so the vision
+  // model's own variation can't make a difference; a different image is asked as usual (and shows in the proof).
+  const other = shareVision?.(png);
+  if (!existsSync(cache) && other && existsSync(`${other}.vision.txt`) && sha256(other) === sha256(png)) {
+    writeFileSync(cache, readFileSync(`${other}.vision.txt`));
+  }
   if (!existsSync(cache)) {
     // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
     // (it was keep_alive in the request).
@@ -492,6 +557,18 @@ async function score(run, drops, label) {
     // Task 0166: kinds and places only, for the measures (never a value).
     expected: expected.map((v) => ({ kind: v.kind, file: v.file, page: v.page ?? null, ...(v.box ? { box: v.box } : {}) })),
     expectedPerson: person ?? [], expectedPageChecks: pageChecks ?? [] };
+  // Task 0171, the new way: every PDF this pass will read (each delivered file and its original, the same pairs as the
+  // loop below), from the scorer cache or in one JVM, before the loop reads them from their folders as always.
+  if (useCache) {
+    const pairs = [];
+    for (const d of drops.filter((x) => x.packageId)) {
+      for (const out of deliveredFiles(run, d.packageId).filter((o) => d.files.includes(o.file))) {
+        pairs.push({ pdf: join(run, 'prepared', d.name, out.file), folder: join(run, readRoot, 'original', d.name, out.file) });
+        pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
+      }
+    }
+    scorerCache().readPdfs(pairs, readMany);
+  }
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -523,8 +600,8 @@ async function score(run, drops, label) {
         }
         continue;
       }
-      const original = readPdf(join(run, 'prepared', d.name, file), join(run, 'read', 'original', d.name, file));
-      const redacted = readPdf(out.path, join(run, 'read', label, out.cycle, d.name, file));
+      const original = readPdf(join(run, 'prepared', d.name, file), join(run, readRoot, 'original', d.name, file));
+      const redacted = readPdf(out.path, join(run, readRoot, label, out.cycle, d.name, file));
       result.pages = redacted.pages.length;
       if (redacted.pages.length !== original.pages.length) result.pageCountChanged = `${original.pages.length} -> ${redacted.pages.length}`;
       for (const page of redacted.pages) {
@@ -913,6 +990,40 @@ async function aiServer() {
   if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
   return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort, aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
+/**
+ * Task 0171: one scoring pass in the way asked for. The proof scores the old way first (its result makes the scorecard,
+ * as without the switch), then the new way into read-new\ with the old way's vision answers, and writes the comparison:
+ * every scored field (only `at` and `scoringVisionRetries` may differ) and every read file by its hash.
+ */
+async function scorePass(run, drops, label) {
+  if (scorerWay !== 'prove') {
+    useCache = scorerWay === 'cache';
+    try { return await score(run, drops, label); } finally { useCache = false; }
+  }
+  const t0 = Date.now();
+  const old = await score(run, drops, label);
+  const t1 = Date.now();
+  const oldRead = join(run, 'read');
+  const newRead = join(run, 'read-new');
+  useCache = true; readRoot = 'read-new';
+  shareVision = (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null);
+  let neu;
+  try { neu = await score(run, drops, label); } finally { useCache = false; readRoot = 'read'; shareVision = null; }
+  const t2 = Date.now();
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const differences = diffScores(plain(old), plain(neu), MAY_DIFFER);
+  const lines = proofMarkdown({ label, differences, reads: compareReads(oldRead, newRead),
+    oldSeconds: Math.round((t1 - t0) / 1000), newSeconds: Math.round((t2 - t1) / 1000), cacheStats: { ...scorerCache().stats } });
+  writeFileSync(join(run, `score-${label}.new-way.json`), JSON.stringify(neu, null, 2));
+  writeFileSync(join(run, `scorer-proof-${label}.md`), lines.join('\n') + '\n');
+  mkdirSync(resultsDir, { recursive: true });
+  writeFileSync(join(resultsDir, `${old.round ?? basenameOf(run)}-${label}-scorer-proof.md`), lines.join('\n') + '\n');
+  say(`Scorer proof (${label}): ${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
+    + `old way ${Math.round((t1 - t0) / 1000)} s, new way ${Math.round((t2 - t1) / 1000)} s`);
+  return old;
+}
+const basenameOf = (p) => p.split(/[\\/]/).pop();
+
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
   if (before) Object.assign(s.totals, { automatic: before.totals.automatic, automaticPercent: before.totals.automaticPercent });
@@ -1094,7 +1205,7 @@ async function round() {
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
-    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'before-review')) };
+    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')) };
     write(s);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
@@ -1102,7 +1213,7 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed')), accepted };
       write(s2, s);
     }
     if (mode === 'review') {
@@ -1140,7 +1251,7 @@ async function after(scoreIt) {
       say('Waiting for the exports the review released...');
       await waitForCases(kept.run, drops);
       useAi(kept);
-      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ...(await aiServer()), ...(await score(kept.run, drops, 'after-review')) };
+      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ...(await aiServer()), ...(await scorePass(kept.run, drops, 'after-review')) };
       write(s, before);
     }
   } finally {
