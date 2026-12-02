@@ -1,0 +1,145 @@
+package com.securedoc.platform.application.detection.ownlabel;
+
+import com.securedoc.platform.domain.finding.EntityType;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Task 0162 (owner decision D4): the label phrases, one table for every reader. A label is a whole phrase of words
+ * ("credit score", "account no.", "date of birth", "born"), never a word that merely contains one ("score" alone, "sign"
+ * in "design"). Words are compared lower case, without the marks around them, a trailing "#" ignored
+ * ("Acct#" = "acct"). {@link #OTHER} holds labels of something else, which rule a number out.
+ */
+final class KindLabels {
+
+    /** A label phrase and the kind it names (null: the label of something else). */
+    record Phrase(List<String> words, EntityType kind) {
+    }
+
+    /**
+     * Words that may stand between a label and its value ("SSN No.: …", "born on …", "SSN ending in …",
+     * "SSN (last four only) …"). Marks alone (":", "-", "…") normalise to the empty word.
+     */
+    static final Set<String> FILLER = Set.of("", "no", "number", "num", "nr", "nbr", "is", "on", "was", "ending", "in",
+            "last", "four", "4", "digits", "digit", "only", "the", "of", "el", "de");
+
+    /** An ID card's field code before its label ("3 DOB", "4d DLN", "4a ISS"). */
+    static boolean fieldCode(String norm) {
+        return norm.matches("\\d{1,2}[a-z]?");
+    }
+
+    static final Map<EntityType, List<List<String>>> OWN = own();
+
+    static final List<List<String>> OTHER = other();
+
+    /** Every phrase, longest first, so the longest label wins ("account holder" before "account"). */
+    static final List<Phrase> ALL = all();
+
+    private KindLabels() {
+    }
+
+    private static Map<EntityType, List<List<String>>> own() {
+        Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);
+        List<List<String>> itin = List.of(p("itin"), p("individual", "taxpayer", "identification", "number"),
+                p("individual", "taxpayer", "identification"), p("individual", "taxpayer", "id"),
+                p("indiv", "taxpayer", "id"));
+        List<List<String>> ssn = new ArrayList<>(List.of(p("ssn"), p("s.s.n"), p("ss"), p("ssn's"),
+                p("social", "security"), p("social", "security", "number"), p("social", "security", "no"),
+                p("soc", "sec"), p("soc.sec"), p("socsec"), p("seguro", "social"), p("numero", "de", "seguro", "social"),
+                p("número", "de", "seguro", "social")));
+        ssn.addAll(itin); // task 0138: an ITIN is treated as an SSN; its label is an SSN label.
+        m.put(EntityType.SSN, List.copyOf(ssn));
+        List<List<String>> itinOwn = new ArrayList<>(itin);
+        itinOwn.add(p("itin", "or", "ssn"));
+        itinOwn.add(p("ssn", "or", "itin"));
+        m.put(EntityType.ITIN, List.copyOf(itinOwn));
+        // "pop", "d0b", "do8": how OCR reads a small bold "DOB" on a card.
+        m.put(EntityType.DATE_OF_BIRTH, List.of(p("dob"), p("d.o.b"), p("pop"), p("d0b"), p("do8"),
+                p("date", "of", "birth"), p("dateof", "birth"), p("date", "ofbirth"), p("birth", "date"),
+                p("birthdate"), p("born"), p("birthday"), p("b-date"), p("fecha", "de", "nacimiento"), p("f.nac"),
+                p("nacido"), p("nacida")));
+        m.put(EntityType.CREDIT_CARD_NUMBER, List.of(p("card", "number"), p("card", "no"), p("card"),
+                p("credit", "card"), p("debit", "card"), p("credit", "card", "number"), p("debit", "card", "number"),
+                p("payment", "card"), p("cc"), p("pan"), p("visa"), p("mastercard"), p("master", "card"), p("amex"),
+                p("american", "express"), p("discover"), p("tarjeta"), p("numero", "de", "tarjeta"),
+                p("número", "de", "tarjeta")));
+        m.put(EntityType.CREDIT_SCORE, List.of(p("credit", "score"), p("fico"), p("fico", "score"),
+                p("vantagescore"), p("vantage", "score"), p("beacon"), p("beacon", "score"), p("empirica"),
+                p("credit", "rating"), p("your", "credit", "score"), p("puntaje", "de", "credito"),
+                p("puntaje", "de", "crédito"), p("puntuacion", "de", "credito"), p("puntuación", "de", "crédito")));
+        m.put(EntityType.BANK_ROUTING_NUMBER, List.of(p("routing"), p("routing", "number"), p("aba"),
+                p("aba", "routing"), p("rtn"), p("r/t"), p("transit", "number"), p("routing/transit"),
+                p("routing", "transit"), p("bank", "routing"), p("bnk", "rte"), p("ruta"), p("numero", "de", "ruta")));
+        m.put(EntityType.BANK_ACCOUNT_NUMBER, List.of(p("account"), p("account", "number"), p("acct"), p("acc"),
+                p("a/c"), p("checking"), p("savings"), p("checking", "account"), p("savings", "account"),
+                p("bank", "account"), p("deposit", "account"), p("cuenta"), p("numero", "de", "cuenta"),
+                p("número", "de", "cuenta")));
+        m.put(EntityType.EIN, List.of(p("ein"), p("fein"), p("e.i.n"),
+                p("employer", "identification", "number"), p("employer", "id"), p("employer", "identification"),
+                p("federal", "tax", "id"), p("federal", "employer", "id"), p("tax", "id"), p("tin"),
+                p("business", "tax", "id")));
+        // "pl", "d1": how OCR reads a small bold "DL" on a card.
+        m.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(p("dl"), p("d.l"), p("dln"), p("pl"), p("d1"),
+                p("driver's", "license"), p("drivers", "license"), p("driver", "license"), p("driver's", "licence"),
+                p("drivers", "licence"), p("driver", "licence"), p("operator's", "license"),
+                p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number")));
+        m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),
+                p("passport", "no")));
+        m.put(EntityType.CVV, List.of(p("cvv"), p("cvv2"), p("cvc"), p("cvc2"), p("cv2"), p("csc"), p("cvn"),
+                p("card", "security", "code"), p("card", "verification", "code"), p("card", "code"),
+                p("security", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad")));
+        m.put(EntityType.PIN, List.of(p("pin"), p("p.i.n"), p("nip"), p("pin", "code"),
+                p("personal", "identification", "number")));
+        return m;
+    }
+
+    /**
+     * Labels of something else: business references, transaction and trace numbers, an ID card's document
+     * discriminator and issue/expiry fields, vehicle, parcel and loan numbers, phones, addresses, other dates.
+     */
+    private static List<List<String>> other() {
+        return List.of(p("ref"), p("reference"), p("reference", "number"), p("ref", "no"), p("trans"),
+                p("transaction"), p("transaction", "id"), p("trans", "id"), p("confirmation"), p("conf"),
+                p("trace"), p("trace", "number"), p("dd"), p("iss"), p("issued"), p("issue"), p("issue", "date"),
+                p("date", "issued"), p("exp"), p("expires"), p("expiry"), p("expiration"), p("expiration", "date"),
+                p("exp", "date"), p("valid"), p("valid", "thru"), p("valid", "through"), p("rev"), p("parcel"), p("vin"),
+                p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("policy"),
+                p("claim"), p("case"), p("invoice"), p("order"), p("contract"), p("customer"), p("customer", "id"),
+                p("tracking"), p("serial"), p("batch"), p("lot"), p("part"), p("receipt"), p("ticket"),
+                p("employee"), p("employee", "id"), p("student"), p("patient"), p("file"), p("application"),
+                p("document"), p("form"), p("check"), p("cheque"), p("phone"), p("telephone"), p("tel"), p("fax"),
+                p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("street"),
+                p("apt"), p("suite"), p("unit"), p("page"), p("account", "owner"), p("account", "holder"),
+                p("account", "name"), p("account", "type"), p("account", "information"), p("account", "info"),
+                p("name", "on", "account"), p("business", "license"), p("license", "plate"), p("signed"),
+                p("date", "signed"), p("signature", "date"), p("effective"), p("effective", "date"), p("statement"),
+                p("statement", "date"), p("payment"), p("payment", "date"), p("due"), p("due", "date"), p("closing"),
+                p("closing", "date"), p("date"), p("dated"), p("amount"), p("total"), p("balance"), p("class"),
+                p("restrictions"), p("endorsements"), p("height"), p("weight"), p("sex"), p("eyes"), p("hgt"),
+                p("wgt"), p("state", "id"), p("employer", "state", "id"));
+    }
+
+    private static List<Phrase> all() {
+        List<Phrase> all = new ArrayList<>();
+        OWN.forEach((kind, phrases) -> phrases.forEach(words -> all.add(new Phrase(words, kind))));
+        OTHER.forEach(words -> all.add(new Phrase(words, null)));
+        all.sort((a, b) -> Integer.compare(b.words().size(), a.words().size()));
+        return List.copyOf(all);
+    }
+
+    private static List<String> p(String... words) {
+        return List.of(words);
+    }
+
+    /** A word as labels compare it: lower case, typographic apostrophe straightened, a trailing "#" dropped. */
+    static String key(PageWord w) {
+        String n = w.norm().replace('’', '\'');
+        while (n.endsWith("#")) n = n.substring(0, n.length() - 1);
+        if (n.endsWith(".")) n = n.substring(0, n.length() - 1);
+        return n;
+    }
+}
