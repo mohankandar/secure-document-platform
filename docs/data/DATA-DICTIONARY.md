@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-123 tables, 1171 columns.
+125 tables, 1181 columns.
 
 ## LexaVault tables
 
@@ -50,6 +50,8 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`intake_observations`](#intake_observations) | What the watched folder intake saw for each drop: waiting, accepted, refused or duplicate, and why. |
 | [`intake_refusals`](#intake_refusals) | What intake refused or had already taken in, per source system: the LV code and time only. Watched folder drops are in intake_observations. |
 | [`integration_connections`](#integration_connections) | Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value. |
+| [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
+| [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
 | [`licence_metered_documents`](#licence_metered_documents) | One row per document whose pages were counted for the licence, so each document is counted once, it outlives the document. |
 | [`notification_mail_settings`](#notification_mail_settings) | How an entity sends its notification e-mail, one row per entity, secrets are never stored here, only where they are kept. |
 | [`notification_people`](#notification_people) | Who signed in with which roles in which entity, with the e-mail address the login system gave, used to choose notification recipients, never for access. |
@@ -817,7 +819,7 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
-- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `vault_entries`
+- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
 
 ### enterprise_identity_connection_history
 
@@ -1098,6 +1100,41 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
 - Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `polling_runs`, `routing_rules`
+
+### label_spelling_counts
+
+How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) the count belongs to. |
+| `entity_type` | character varying(64) | yes |  | The kind proposed for the value (SSN, DATE_OF_BIRTH, ...). |
+| `spelling` | character varying(120) | yes |  | The label words before the value, normalised: lower case, dots and colons removed, spaces joined (Driver Lic. No. and DRIVER LIC NO are one spelling). Label words only, never a value. |
+| `documents` | integer | yes |  | In how many different documents a reviewer chose Redact on such an item; a second item in the same document does not count. |
+| `last_seen_at` | timestamp with time zone | yes |  | When the latest of those Redact decisions was counted. |
+
+- Primary key: `tenant_id`, `entity_type`, `spelling`
+- Foreign keys:
+  - `tenant_id` → `tenants` (id), on delete cascade
+
+### label_spelling_documents
+
+Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. |
+| `entity_type` | character varying(64) | yes |  | The kind proposed for the value, as in label_spelling_counts. |
+| `spelling` | character varying(120) | yes |  | The normalised label spelling, as in label_spelling_counts; never a value. |
+| `document_id` | uuid | yes |  | The document (documents.id) in which a reviewer chose Redact on such an item. |
+| `counted_at` | timestamp with time zone | yes |  | When that document was counted. |
+
+- Primary key: `tenant_id`, `entity_type`, `spelling`, `document_id`
+- Foreign keys:
+  - `document_id` → `documents` (id), on delete cascade
+  - `tenant_id` → `tenants` (id), on delete cascade
+- Indexes:
+  - `idx_label_spelling_documents_document`: `btree (document_id)`
 
 ### licence_metered_documents
 
@@ -1974,7 +2011,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
 
 ### user_case_view
 

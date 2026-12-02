@@ -617,12 +617,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
 
-        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
+        log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
                 semanticResolution.unlocated().size(), semanticResolution.droppedByRule(),
                 deterministicOutput.entities().size(),
                 ocrSafety.locatedEntities().size(), ocrSafety.reviewSignals().size(),
-                ocrSafety.strongLabelCount(), ocrSafety.spatialScoreCandidateCount(), mergedEntities.size(),
+                ocrSafety.strongLabelCount(), ocrSafety.spatialScoreCandidateCount(), ocrSafety.blankFields(),
+                mergedEntities.size(),
                 buildDiscoveryCounts(semanticOutput.findings()), buildDetectedEntityCounts(deterministicOutput.entities()),
                 buildDetectedEntityPageTypeCounts(semanticResolution.located(), enabledTypes),
                 buildDetectedEntityPageTypeCounts(deterministicOutput.entities(), enabledTypes));
@@ -779,6 +780,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                                CorrelationId correlationId) {
         List<Finding> findings = all.findings();
         Set<EntityType> enabledTypes = tenantPolicy.enabledEntityTypes();
+        // Task 0168 part 3: 3 or more proposals with a label the rules do not know on a page are one page item; their
+        // label spellings are logged per entity (words only).
+        LabelsNotRecognised.markAndLog(findings, String.valueOf(document.tenantId()));
         // Per-finding policy. Only findings that individually meet confidence AND have a trusted
         // location are auto-confirmed. Low-confidence/unlocated findings remain DETECTED for review.
         for (Finding finding : findings) {
@@ -1006,12 +1010,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * Task 0163 (D1, D2): an AI value checked with the own-label rule at its place on the page. Own label and valid shape:
      * kept with no reason (covered); one of the two: kept with the rule's reason and label words (a person decides);
-     * neither: null (dropped). Never a value in the reason or the label words.
+     * neither: a person, LABEL_NOT_RECOGNISED (task 0168 part 3); dropped (null) only when masked or under the label of
+     * something else. Never a value in the reason or the label words.
      */
     static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
                                  DetectedEntity e) {
         PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
-        Outcome outcome = OwnLabelRule.evaluate(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()), today);
+        // Task 0168 part 3: an AI value is a proposal, never dropped for want of a label the rules know (LABEL_NOT_RECOGNISED).
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()),
+                today);
         if (outcome.dropped()) return null;
         return new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(), e.confidence(),
                 e.detectorName(), e.detectorVersion(), outcome.forAPerson() ? outcome.reason().name() : null,
@@ -1093,7 +1100,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         for (OcrSensitiveFieldSafetyPolicy.ReviewSignal signal : reviewSignals) {
             // Task 0105, steps 2b to 2d: the value's own words, else the field area beside its label; a person checks it.
             FindingPlacements.Placed placed = FindingPlacements.ofUnsureField(pagesByNumber.get(signal.pageNumber()),
-                    signal.pageNumber(), signal.valueStart(), signal.valueEnd(), signal.labelStart(), signal.labelEnd());
+                    signal.pageNumber(), signal.valueStart(), signal.valueEnd(), signal.labelStart(), signal.labelEnd(),
+                    signal.marks());
             Finding finding = Finding.create(
                     document.tenantId(), document.id(), signal.entityType(),
                     placed.location(),

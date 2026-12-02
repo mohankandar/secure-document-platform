@@ -86,6 +86,13 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
      * the redacted copy. A person decides; the box shows where.
      */
     public static final String LEFT_READABLE = "LEFT_READABLE";
+    /** Task 0168 part 3: an AI or vision proposal with a label the rules do not know; a person decides. */
+    public static final String LABEL_NOT_RECOGNISED = "LABEL_NOT_RECOGNISED";
+    /**
+     * Task 0168 part 3.2: one of 3 or more such proposals on one page; the page's boxes are one item for a person (every
+     * box kept).
+     */
+    public static final String LABELS_NOT_RECOGNISED_ON_PAGE = "LABELS_NOT_RECOGNISED_ON_PAGE";
 
     public FindingPlacement {
         Objects.requireNonNull(reader, "reader");

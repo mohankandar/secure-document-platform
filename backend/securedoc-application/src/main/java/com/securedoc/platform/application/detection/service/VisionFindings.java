@@ -123,11 +123,13 @@ public final class VisionFindings {
 
     /**
      * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
-     * ({@link #decide}, the box widened the same way). Null: no value there.
+     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
+     * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
-        return decide(type, widened(box), page, checkLine, today);
+        Decision decision = decide(type, widened(box), page, checkLine, today);
+        return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
     }
 
     /**
@@ -160,9 +162,6 @@ public final class VisionFindings {
         return out;
     }
 
-    /** Read words below this mean confidence are not clear enough to say a box holds no value. */
-    static final double CLEAR_WORDS = 0.6;
-
     /** Task 0163: the own-label rule's decision on one vision box. {@code reason} null: covered. */
     public record Decision(String reason, String labelWords) {
     }
@@ -171,8 +170,10 @@ public final class VisionFindings {
     private static final Set<EntityType> PICTURES = java.util.EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO);
 
     /**
-     * Task 0163 (D1, D2, E1): what the own-label rule says of a vision box, from the page's words at its place. Null:
-     * dropped (neither own label nor valid shape, read clearly; a masked value; task 0147's future or issue/expiry date).
+     * Task 0163 (D1, D2, E1), task 0168 part 3: what the own-label rule says of a vision box, from the page's words at
+     * its place. Null:
+     * dropped (a masked value; a weak shape under the label of something else; a date in a box of another kind; task
+     * 0147's future or issue/expiry date). Neither own label nor valid shape: a person, {@code LABEL_NOT_RECOGNISED}.
      * <ul>
      *   <li>own label and valid shape: covered;</li>
      *   <li>its own label beside it, but the words in the box are no value of its kind: {@code BOX_WORDS_NOT_KIND}, the
@@ -191,22 +192,27 @@ public final class VisionFindings {
             LocalDate date = ValueShapes.date(inside.text());
             if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
         }
-        Outcome outcome = OwnLabelRule.evaluate(type, PageWords.fromPageText(page),
+        // Task 0168 part 3 (owner 2 Dec 07:51): the model's box is a proposal, never dropped for want of a label the rules
+        // know (an ID card's "DOB", a table's "Score" that OCR did not read): a person, LABEL_NOT_RECOGNISED.
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, PageWords.fromPageText(page),
                 ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
         if (outcome.covers()) return new Decision(null, outcome.labelWords());
         if (outcome.forAPerson()) {
+            if (outcome.reason() == ReasonCode.LABEL_NOT_RECOGNISED) {
+                // A date is a reading of another kind however unsure OCR is of it (audit bug 7, 0161 M20).
+                if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) return null;
+                // The check line (MICR) has no label by nature.
+                if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+            }
             // Words with no digit at all are not a misread value: the box is on something else.
             ReasonCode reason = outcome.reason() == ReasonCode.SHAPE_NOT_VALID && !inside.text().matches("(?s).*\\d.*")
                     ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
             return new Decision(reason.name(), outcome.labelWords());
         }
-        if (OwnLabelRule.shapeOf(type, inside.text(), today) == ValueShape.MASKED) return null;
-        if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
-        // A date is a reading of another kind however unsure OCR is of it (audit bug 7, 0161 M20: the handwriting
-        // exception no longer switches this off).
-        if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) return null;
-        // Read unclearly (handwriting, a poor scan): the words can't say there is no value; a person looks.
-        if (inside.confidence() < CLEAR_WORDS) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        // Dropped: a masked value, or a weak shape under the label of something else (labels of something else win).
+        if (checkLine && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED) {
+            return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+        }
         return null;
     }
 
