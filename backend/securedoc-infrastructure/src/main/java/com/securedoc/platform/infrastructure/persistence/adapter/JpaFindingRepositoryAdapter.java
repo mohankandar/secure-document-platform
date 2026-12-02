@@ -129,6 +129,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         entity.setPersonReason(p.reason() == null || p.reason().length() <= 48 ? p.reason() : p.reason().substring(0, 48));
         entity.setPlacedBy(p.placedBy() == null ? null : p.placedBy().value());
         entity.setPlacedAt(p.placedAt());
+        entity.setLabelWords(p.labelWords());
     }
 
     private void persistBoundingBox(FindingLocation location, FindingEntity entity) {
@@ -162,7 +163,8 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
                     com.securedoc.platform.domain.finding.FindingPlacement.How.valueOf(entity.getPlacement()),
                     entity.getPersonReason(),
                     entity.getPlacedBy() == null ? null : com.securedoc.platform.domain.identity.ActorId.of(entity.getPlacedBy()),
-                    entity.getPlacedAt());
+                    entity.getPlacedAt(),
+                    entity.getLabelWords());
         } catch (IllegalArgumentException unknown) {
             return null;
         }

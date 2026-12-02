@@ -175,7 +175,7 @@ Capabilities (`API/security/ProductAuthorizationPolicy.java:15-23`, `:40-44`): M
 - **pipeline_jobs** — stage jobs removed on reject (`RejectCaseService.java:70`).
 
 ## Borders
-- Receives from detection: findings with status DETECTED, their boxes, `found_by`, placement and the UNREAD_PAGE pages (see detection map). Which findings need a person: `SensitiveDataDetectionService.java:774` (see detection map).
+- Receives from detection: findings with status DETECTED, their boxes, `found_by`, placement and the UNREAD_PAGE pages (see detection map). Which findings need a person: `SensitiveDataDetectionService.java:769` (see detection map).
 - Receives from second/final checks: UNREAD_PAGE findings whose detector name/version encodes the kinds; decoded by `SecondCheck.kindsOf` (`APP/secondcheck/SecondCheck.java:123-127`) and `FinalPatternCheck.kindsOf` (`APP/secondcheck/FinalPatternCheck.java:168-172`), used at `FRS:350-359` (see detection map 05).
 - Receives from pipeline: case status PENDING_REVIEW set by the gate (`StagedProcessingService.java:906-909` → inline gate; `DocumentPackage.java:155`).
 - Hands to pipeline: `PackageProcessingDispatcher.dispatch(TriggerPackageProcessingCommand)` after the last decision (`FRS:307`) or manual submit (`MFS:285`).

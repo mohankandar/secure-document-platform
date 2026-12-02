@@ -91,11 +91,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
 | [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:189-192` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:627-647` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:995-1004` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131; score no longer decides, 0163) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:763-768` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:1021-1028` |
 | [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
-| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:208-240` |
-| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:52` |
+| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131; removed 0163) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.groupIncomplete` (removed in 0163) |
+| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:58` |
 | [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
 | [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
 | [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | PARTLY FIXED (0131) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:311-332` |
@@ -215,7 +215,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:264-274` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
-| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:385-388` |
+| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:405-408` |
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:345-359` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
@@ -935,10 +935,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review**
 
-- Severity: medium. Status: FIXED (0131). Area: 01 detection.
+- Severity: medium. Status: FIXED (0131; removed 0163). Area: 01 detection.
+- Task 0163 (D5, owner 1 Dec 12:53): the check is removed; no page is held for an SSN without a date of birth or the other way round. Test `VisionDetectionTest.anSsnWithoutADateOfBirthNoLongerHoldsItsPage`.
 - Task 0131: a date of birth without an SSN holds the page only where an SSN may be on it (`VF.ssnPlausible`: an SSN/Social Security label, or an SSN-shaped number no finding covers). Test `ScannedPages0131Test.aLicenceWithADateOfBirthAndNoSsnIsNotHeldButAPageWithAnSsnLabelStillIs`.
 - Sources: 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:208-240`.
+- Evidence (before 0163): `VisionFindings.groupIncomplete`.
 - Ignores the document type (D10); conflicts with owner points 5 and the 1-2 of 24 target. Only SSN-without-DOB has a test.
 
 ### LV-071
@@ -2602,6 +2603,46 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
   - the value highlighted (new `GET .../case-field-check/marks`, PDFBox text positions on the redacted copy);
   - "Match 1 of N" only with 2 or more matches.
 - Tests: `fieldCheckRules.test.ts` (18), `CaseFieldCheckServiceTest` (offered and not offered values, cleaning), `PdfBoxValueBoxesAdapterTest` (3).
+
+### LV-252
+
+**A labelled AI value lost its label in a merge of the same AI's two readings and went to a person**
+
+- Severity: medium. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 O21; audit decisions 1 Dec, bug 1.
+- Cause: `mergeEvidence` gave every merge the version "merged-v1", also when one reader read the value twice, so `;label=OWN` was lost and the AI-alone cap (0.75) applied.
+- Evidence (the fix): the same reader's merge keeps its version, the own-label one first (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1204-1220`).
+- Test: `DetectionScoring0130Test.twoReadingsOfOneLabelledValueByTheSameAiKeepItsOwnLabel`.
+
+### LV-253
+
+**Auto-confirm ignored a placement that asked for a person (MODEL_BOX_IMPLAUSIBLE)**
+
+- Severity: high. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V12; audit decisions 1 Dec, bug 2.
+- Cause: auto-confirm read only the score and the box, so an implausible vision box at 0.90 (or merged over 0.80) was covered with no person.
+- Evidence (the fix): `SensitiveDataDetectionService.autoConfirms` refuses any finding whose placement names a reason for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:778-784`).
+- Test: `AutoConfirm0163Test`.
+
+### LV-254
+
+**A kind the entity turned off could be covered through the vision kind fallback**
+
+- Severity: high. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V14; audit decisions 1 Dec, bug 3; scenario DET-13.
+- Cause: the model's SSN became an ITIN when SSN was off, and its government ID a passport when licence was off, and could then be covered automatically.
+- Evidence (the fix): such an item is placed for a person with `KIND_UNSURE` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:98-104`, `:225-228`). The text path never covers a kind turned off (checked).
+- Test: `ScannedPages0131Test.aKindTheEntityTurnedOffIsNeverCoveredAsTheKindItCantBeToldFrom`.
+
+### LV-255
+
+**ITIN was missing from the case's-own-value drop**
+
+- Severity: low. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V23; audit decisions 1 Dec, bug 4.
+- Cause: the vision path (and the text path, after "ITIN beats SSN") did not drop an ITIN that was the case's own value.
+- Evidence (the fix): ITIN added to both lists (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:130-132`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:648-650`).
+- Test: `ScannedPages0131Test.anItinOverTheCasesOwnValueIsDroppedOnTheVisionPath`.
 
 ## Source items with no entry of their own
 

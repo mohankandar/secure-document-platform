@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-123 tables, 1170 columns.
+123 tables, 1171 columns.
 
 ## LexaVault tables
 
@@ -991,6 +991,7 @@ Sensitive information found in documents, one row per item with its place on the
 | `person_reason` | character varying(48) |  |  | Why a person is needed, naming the placement step that failed, empty when no person is needed. |
 | `placed_by` | uuid |  |  | The person who placed or drew the box, empty when LexaVault placed it. |
 | `placed_at` | timestamp with time zone |  |  | When the person placed or drew the box. |
+| `label_words` | character varying(120) |  |  | The label phrase the own-label rule saw for this finding (task 0163), for example Account no. or Date of birth, as printed; never a value. Empty when it had no label, and for findings saved before 0163. |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
