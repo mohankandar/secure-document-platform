@@ -175,6 +175,7 @@ final class OwnLabelRuleReader {
             String raw = m.group();
             String digits = digitsOf(m.group(1) + m.group(3) + m.group(5));
             if (digits.length() != 9 || realDigits(raw) < 7) continue;
+            if (digits.charAt(0) == '9') continue; // task 0188: an ITIN, never an SSN; the ITIN reader decides it
             String clean = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
             // "412 55 7531" with spaces only is a strong shape too (D3): without a label it goes to a person.
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.SSN, clean, p.today());
@@ -184,6 +185,7 @@ final class OwnLabelRuleReader {
         while (bare.find()) {
             String digits = digitsOf(bare.group(1));
             if (digits.length() != 9 || realDigits(bare.group(1)) < 7) continue;
+            if (digits.charAt(0) == '9') continue; // task 0188: an ITIN, never an SSN
             // Nine digits together are many things: a weak shape, an SSN only with its own label.
             decide(p, EntityType.SSN, bare.start(1), bare.end(1), ValueShape.VALID, misread(bare.group(1)), DETECTOR_NAME);
         }
@@ -321,7 +323,7 @@ final class OwnLabelRuleReader {
             }
             Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
                     ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
-            Outcome outcome = OwnLabelRule.decide(evidence);
+            Outcome outcome = OwnLabelRule.decide(EntityType.BANK_ROUTING_NUMBER, evidence);
             // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
             if (outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS
                     && evidence.otherLabel().kind() == EntityType.BANK_ACCOUNT_NUMBER) {
@@ -351,12 +353,16 @@ final class OwnLabelRuleReader {
         }
     }
 
+    /**
+     * Task 0188 (owner 3 Dec 15:25, replaces 0138): every 9xx value is an ITIN, never an SSN, under an ITIN or SSN label
+     * or none: read here as an SSN is read (a strong 3-2-4 shape with no label goes to a person). The ITIN switch decides
+     * whether it is a finding at all.
+     */
     private void itins(Page p) {
-        if (!p.mayBeLabelled(EntityType.ITIN)) return;
         Matcher m = ITIN.matcher(p.text());
         while (m.find()) {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
-            if (shape != ValueShape.VALID) continue; // outside the ITIN groups: an SSN, which the SSN reader decides
+            if (shape == ValueShape.NONE) continue;
             decide(p, EntityType.ITIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
         }
     }
@@ -419,7 +425,7 @@ final class OwnLabelRuleReader {
                 Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                         m.start(1) + first.length()), true);
                 if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
-                Outcome outcome = OwnLabelRule.decide(evidence);
+                Outcome outcome = OwnLabelRule.decide(kind, evidence);
                 add(p, kind, m.start(1), m.start(1) + first.length(), outcome, DETECTOR_NAME);
                 add(p, kind, m.start(2), m.start(2) + second.length(), outcome, DETECTOR_NAME);
                 break;
@@ -449,7 +455,7 @@ final class OwnLabelRuleReader {
                     Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                             m.end(1)), true);
                     if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
-                    add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(evidence), DETECTOR_NAME);
+                    add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(kind, evidence), DETECTOR_NAME);
                     break;
                 }
             }
@@ -489,7 +495,7 @@ final class OwnLabelRuleReader {
 
     private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
         var evidence = p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure);
-        Outcome outcome = OwnLabelRule.decide(evidence);
+        Outcome outcome = OwnLabelRule.decide(kind, evidence);
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
             DebugTrace.record(p.number(), "rules.evidence",

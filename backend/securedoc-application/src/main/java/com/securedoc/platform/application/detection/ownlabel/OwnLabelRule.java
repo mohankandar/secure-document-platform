@@ -86,12 +86,23 @@ public final class OwnLabelRule {
         return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop();
     }
 
+    /**
+     * Task 0188: {@link #decide(Evidence)} for a value of {@code kind}. An ITIN under the label of something else only
+     * ("Reference 912-78-1234") is no finding: never covered and never offered to a person (before task 0138 it was
+     * not read at all). An SSN there still goes to a person (owner 2026-11-30, option B).
+     */
+    public static Outcome decide(EntityType kind, Evidence evidence) {
+        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) return Outcome.drop();
+        return decide(evidence);
+    }
+
     /** {@link #evidence} with the shape read from the text at {@code place}, then {@link #decide}. */
     public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
-        return decide(evidence(kind, shapeOf(kind, text, today), page, place, unsure));
+        if (notThisKind(kind, text)) return Outcome.drop();
+        return decide(kind, evidence(kind, shapeOf(kind, text, today), page, place, unsure));
     }
 
     /**
@@ -110,8 +121,9 @@ public final class OwnLabelRule {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
+        if (notThisKind(kind, text)) return Outcome.drop();
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
-        Outcome outcome = decide(evidence);
+        Outcome outcome = decide(kind, evidence);
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
@@ -208,10 +220,48 @@ public final class OwnLabelRule {
     public static String proposalDropReason(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        if (notThisKind(kind, text)) return "ITIN_VALUE";
         ValueShape shape = shapeOf(kind, text, today);
         if (shape == ValueShape.MASKED) return "MASKED";
         return evidence(kind, shape, page, place, false).hasOtherLabel() ? "OTHER_LABEL"
                 : ReasonCode.SHAPE_NOT_VALID.name();
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): a 9xx value ({@link #itinValue}) is never an SSN, whatever its label: as an SSN it is
+     * no finding and never goes to a person. The caller proposes it as an ITIN, which the ITIN switch decides. Nine digits
+     * of another area are never an ITIN.
+     */
+    static boolean notThisKind(EntityType kind, String text) {
+        if (kind == EntityType.SSN) return kindOfValue(kind, text) == EntityType.ITIN;
+        if (kind != EntityType.ITIN || text == null) return false;
+        // Nine digits of another area are an SSN's, never an ITIN's (an SSN label is an ITIN's own only over a 9xx value).
+        String digits = text.replaceAll("\\D", "");
+        return digits.length() == 9 && digits.charAt(0) != '9';
+    }
+
+    /** A 9xx value, together or 3-2-4, standing alone among the words. */
+    private static final Pattern ITIN_TOKEN = Pattern.compile("(?<![\\d-])9\\d{2}([-–. ]?)\\d{2}\\1\\d{4}(?![\\d-])");
+    /** A 9xx value written as an SSN is (3-2-4, separated). */
+    private static final Pattern ITIN_LAYOUT = Pattern.compile("(?<![\\d-])9\\d{2}([-–. ])\\d{2}\\1\\d{4}(?![\\d-])");
+    /** Kinds a 9xx value written 3-2-4 is never taken for: not numbers of an ID's kind. */
+    private static final Set<EntityType> NEVER_ITIN = java.util.EnumSet.of(EntityType.DATE_OF_BIRTH,
+            EntityType.CREDIT_SCORE, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV, EntityType.PIN, EntityType.SIGNATURE,
+            EntityType.FACE_PHOTO);
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): the kind a value proposed as {@code kind} is. {@link EntityType#ITIN} for a 9xx
+     * value (the only number among {@code text}'s words) proposed as an SSN, written together or 3-2-4, or proposed as
+     * another ID-like kind and written 3-2-4 (an SSN's layout; the v6d-16 ITIN taken for a licence); otherwise {@code
+     * kind}. The caller then applies the entity's switches: with ITIN off the value is no finding of any kind.
+     */
+    public static EntityType kindOfValue(EntityType kind, String text) {
+        if (kind == null || text == null || kind == EntityType.ITIN || NEVER_ITIN.contains(kind)) return kind;
+        Pattern pattern = kind == EntityType.SSN ? ITIN_TOKEN : ITIN_LAYOUT;
+        Matcher m = pattern.matcher(text);
+        if (!m.find()) return kind;
+        String rest = text.substring(0, m.start()) + " " + text.substring(m.end());
+        return rest.chars().anyMatch(Character::isDigit) ? kind : EntityType.ITIN;
     }
 
     /** Task 0172: below this mean word confidence the characters in a proposed box can't say there is no value. */
@@ -276,8 +326,11 @@ public final class OwnLabelRule {
         }
         return switch (kind) {
             case SSN -> ssn(t, digits);
-            case ITIN -> digits.length() == 9 && digits.charAt(0) == '9' && itinGroup(digits.substring(3, 5))
-                    ? ValueShape.VALID : ValueShape.NONE;
+            // Task 0188 (owner 3 Dec 15:25): every 9xx value of nine digits is an ITIN, whatever its group; written 3-2-4
+            // in the issued ranges it is a strong shape, as an SSN is (with no label: a person).
+            case ITIN -> !itinValue(t) ? ValueShape.NONE
+                    : SSN_324.matcher(t).matches() && !digits.startsWith("00", 3) && !digits.endsWith("0000")
+                    ? ValueShape.STRONG : ValueShape.VALID;
             case DATE_OF_BIRTH -> {
                 LocalDate date = date(t);
                 yield date != null && !date.isAfter(today) && !date.isBefore(today.minusYears(120))
@@ -320,26 +373,37 @@ public final class OwnLabelRule {
     }
 
     private static ValueShape ssn(String t, String digits) {
-        if (digits.length() != 9 || !t.matches("[0-9 .–-]+")) return ValueShape.NONE;
+        if (digits.length() != 9 || !t.matches("[0-9 .–-]+") || digits.charAt(0) == '9') return ValueShape.NONE;
         Matcher m = SSN_324.matcher(t);
         boolean separated = m.matches();
         return separated && issuable(digits) && !neverValid(digits) ? ValueShape.STRONG : ValueShape.VALID;
     }
 
-    /** SSA ranges: area not 000 or 666, group not 00, serial not 0000. Task 0138: 9xx is issuable (an ITIN). */
+    /**
+     * SSA ranges: area not 000, 666 or 9xx, group not 00, serial not 0000. Task 0188 (owner 3 Dec 15:25, replaces
+     * 0138): a 9xx value is an ITIN, never an SSN.
+     */
     public static boolean issuable(String digits) {
         String area = digits.substring(0, 3);
-        return !area.equals("000") && !area.equals("666") && !digits.startsWith("00", 3) && !digits.endsWith("0000");
+        return !area.equals("000") && !area.equals("666") && area.charAt(0) != '9' && !digits.startsWith("00", 3)
+                && !digits.endsWith("0000");
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): nine digits that start with 9, written together or 3-2-4: an ITIN, never an SSN,
+     * whatever its label ("SSN", "SSN or ITIN", none). It follows the ITIN switch only.
+     */
+    public static boolean itinValue(String valueText) {
+        if (valueText == null) return false;
+        String t = clean(valueText);
+        String digits = t.replaceAll("\\D", "");
+        return digits.length() == 9 && digits.charAt(0) == '9' && t.matches("[0-9 .–-]+")
+                && (digits.equals(t) || SSN_324.matcher(t).matches());
     }
 
     /** The two best-known numbers no person holds: the card sample and the 1938 wallet insert. */
     public static boolean neverValid(String digits) {
         return digits.equals("123456789") || digits.equals("078051120");
-    }
-
-    private static boolean itinGroup(String group) {
-        int g = Integer.parseInt(group);
-        return (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
     }
 
     private static ValueShape card(String t, String digits) {
