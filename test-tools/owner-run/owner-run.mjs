@@ -663,6 +663,10 @@ function timing(run, cases) {
  * Task 0153: one delivered page of the v6 set. A value to cover is covered when no reader (text layer, OCR, vision for an
  * image page) reads it on the delivered page, else missed. A must-not value is wrongly covered when a reader reads it on
  * the original page and none reads it on the delivered one; read on neither, it is unknown.
+ * Task 0183 follow-up (B, 3 Dec): on a page read without the vision model (typed), a must-not value about to be scored
+ * wrongly covered is also looked for by the vision model on the delivered page. OCR of the delivered copy misreads a
+ * character (a VIN's 0 as O, "15" as "1b" under the watermark) where a person still reads the value. Must-not only: a
+ * value to cover is never looked for again, so no leak is hidden.
  */
 async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
@@ -675,7 +679,7 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
   if (imagePage) originalMethods.push(['vision model', () => vision(before.image)]);
   for (const m of mustNot.filter((x) => x.file === file && x.page === page.page)) {
     const there = await readBy(m, originalMethods);
-    const still = await readBy(m, methods);
+    const still = await readBy(m, methods) || (there && !imagePage && await readBy(m, [['vision model', () => vision(page.image)]]));
     const state = still ? 'kept' : there ? 'wrongly covered' : 'unknown';
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
     v6.mustNot.push({ what: m.what, page: page.page, state,
