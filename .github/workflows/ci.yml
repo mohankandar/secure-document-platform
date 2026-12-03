@@ -272,9 +272,13 @@ jobs:
           done
           echo "| Dependency scan (Trivy), High or Critical | ${high} |" >> "$GITHUB_STEP_SUMMARY"
           # npm audit: the screens' own dependencies gate at High; development tools are counted (accepted: SECURITY-DEPS.md).
+          # Counted per advisory (GHSA ID); a GHSA ID listed in .trivyignore is accepted and left out (round 7c).
           cd frontend/securedoc-ui
-          prod=$(npm audit --omit=dev --json 2>/dev/null | jq '.metadata.vulnerabilities | .high + .critical')
-          dev=$(npm audit --json 2>/dev/null | jq '.metadata.vulnerabilities | .high + .critical')
+          gate='($acc | split("\n") | map(select(startswith("#") | not)) | join(" ") | [scan("GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")]) as $ok
+            | [.vulnerabilities[]?.via[]? | objects | select(.severity == "high" or .severity == "critical") | .url
+               | select(. as $u | any($ok[]; . as $g | $u | endswith($g)) | not)] | unique | length'
+          prod=$(npm audit --omit=dev --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
+          dev=$(npm audit --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
           echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
           echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$high" = 0 ] && [ "$prod" = 0 ]
