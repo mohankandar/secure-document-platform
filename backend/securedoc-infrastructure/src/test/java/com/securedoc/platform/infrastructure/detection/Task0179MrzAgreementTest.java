@@ -105,6 +105,10 @@ class Task0179MrzAgreementTest {
         String tail = "A725561213USA6907020F3101012<<<<< cc<cc<c<c<<02";
         String inTail = passport("07/02/1969", tail);
         assertEquals("CHARACTERS_UNSURE", mrz(found(inTail, "DATE_OF_BIRTH"), inTail, tail).reasonCode());
+        // The date's characters twice in the word (here the expiry reads the same): not found exactly once.
+        String twice = "A725561213USA6907020F6907020<<<<<cc<cc<c<c<<02";
+        String twiceText = passport("07/02/1969", twice);
+        assertEquals("CHARACTERS_UNSURE", mrz(found(twiceText, "DATE_OF_BIRTH"), twiceText, twice).reasonCode());
         String plain = passport("07/02/1969", MRZ_46);
         DetectedEntity noPlaces = rules.detect(List.of(new PageInput(1, plain))).entities().stream()
                 .filter(e -> e.entityType().equals("DATE_OF_BIRTH") && e.startOffset() >= plain.indexOf(MRZ_46))

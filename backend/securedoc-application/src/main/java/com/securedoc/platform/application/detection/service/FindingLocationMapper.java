@@ -104,8 +104,9 @@ public final class FindingLocationMapper {
      * word that ends within the first 28 has as many as OCR read; a word that holds the line's whole rest has those
      * plus 44 less the line's length as read. Any other word: empty. The box is the value's share of that word's
      * printed characters, one character wider on each side for the word box's own slack; on a passport the number ends
-     * four characters before the date of birth, so that can't reach it. Never wider than the word. Empty also when
-     * there are no spans: the reader then leaves the value with a person.
+     * four characters before the date of birth, so that can't reach it. Never wider than the word. Empty also when the
+     * value's characters occur more than once in the word (design chat 10:30, M1) or there are no spans: the reader
+     * then leaves the value with a person.
      */
     public static Optional<FindingLocation.BoundingBox> resolveMrzWordBox(PageText page, int startOffset, int endOffset) {
         if (page == null || page.spans().isEmpty() || endOffset <= startOffset) return Optional.empty();
@@ -141,6 +142,11 @@ public final class FindingLocationMapper {
             read++;
         }
         if (first < 0 || wordFrom < 0) return Optional.empty();
+        // Design chat 10:30 (M1): the value's characters are found exactly once in the word.
+        String wordCharacters = text.substring(word.startOffset(), word.endOffset()).replaceAll("\\s", "");
+        String valueCharacters = text.substring(startOffset, endOffset).replaceAll("\\s", "");
+        int found = wordCharacters.indexOf(valueCharacters);
+        if (found < 0 || wordCharacters.indexOf(valueCharacters, found + 1) >= 0) return Optional.empty();
         int fixed = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_FIXED_CHARACTERS;
         int lineCharacters = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
         int inWord = wordTo - wordFrom;
