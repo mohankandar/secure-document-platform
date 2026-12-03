@@ -272,9 +272,15 @@ jobs:
           done
           echo "| Dependency scan (Trivy), High or Critical | ${high} |" >> "$GITHUB_STEP_SUMMARY"
           # npm audit: the screens' own dependencies gate at High; development tools are counted (accepted: SECURITY-DEPS.md).
-          # Counted per advisory (GHSA ID); a GHSA ID listed in .trivyignore is accepted and left out (round 7c).
+          # Counted per advisory (GHSA ID); a GHSA ID listed in .trivyignore is accepted and left out (round 7c), until the
+          # line's expiry date (task 0185: "exp:YYYY-MM-DD"; a line without one fails the job).
+          undated=$(grep -vE '^[[:space:]]*(#|$)' .trivyignore | grep -vcE 'exp:[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          if [ "$undated" != 0 ]; then echo "::error::.trivyignore: ${undated} accepted line(s) without an exp: date"; exit 1; fi
           cd frontend/securedoc-ui
-          gate='($acc | split("\n") | map(select(startswith("#") | not)) | join(" ") | [scan("GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")]) as $ok
+          gate='(now | strftime("%Y-%m-%d")) as $today
+            | ($acc | split("\n") | map(select(startswith("#") | not)
+                | select(((first(scan("exp:([0-9]{4}-[0-9]{2}-[0-9]{2})")) // [null])[0]) as $d | $d != null and $d >= $today))
+              | join(" ") | [scan("GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")]) as $ok
             | [.vulnerabilities[]?.via[]? | objects | select(.severity == "high" or .severity == "critical") | .url
                | select(. as $u | any($ok[]; . as $g | $u | endswith($g)) | not)] | unique | length'
           prod=$(npm audit --omit=dev --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")

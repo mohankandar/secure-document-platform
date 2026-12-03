@@ -98,6 +98,8 @@ public enum AuditAction {
     REVIEW_PAGE_PREVIEWED,
     /** Task 0074: a person checked an unreadable page by hand (page number and number of boxes only). */
     REVIEW_PAGE_CHECKED,
+    /** Task 0186: "Finish this page" covered what was still open on a page (page number and count only; each value has its own FINDING_CONFIRMED). */
+    REVIEW_PAGE_FINISHED,
     BUSINESS_MANUAL_FALLBACK_STARTED,
     BUSINESS_MANUAL_FALLBACK_REGION_ADDED,
     BUSINESS_MANUAL_FALLBACK_REGION_REMOVED,

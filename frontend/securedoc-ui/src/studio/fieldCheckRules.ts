@@ -66,15 +66,19 @@ export interface FieldCheck {
 
 export const FIELD_CHECK_WORDS = {
   eyebrow: 'Case field check',
-  lead: 'Checked before export. Correct a field (or take the value found) and save, or keep what was entered; either way the case then moves on to its next step. Nothing changes on its own.',
+  /** Task 0186 (mock-up): under the field check's two buttons. */
+  documentsStay: 'The documents stay in this case whatever you choose.',
+  lead: 'Checked before export. Use the number printed in the documents, or keep the case number; either way the case then moves on to its next step. Nothing changes on its own, and the documents stay in this case.',
   columns: ['Case field', 'Entered', 'Found in the documents', 'Check'] as const,
   useFound: 'Use this value',
   reason: 'Reason (required for either choice · goes to the audit trail)',
-  save: 'Save',
-  keep: 'Keep as entered',
+  // Task 0186 (owner design 1 Dec): the two choices, as the Review item names them.
+  save: 'Use printed number',
+  keep: 'Keep case number',
   needsReason: 'Write a reason first: it goes to the audit trail with your choice.',
-  nothingCorrected: 'Nothing was corrected. Change a field, or choose Keep as entered.',
-  moveNote: 'If a corrected number belongs to another open case, LexaVault shows that case before saving and moves the documents there when you confirm.',
+  nothingCorrected: 'No printed number to use. Change a field, or choose Keep case number.',
+  // Task 0186: documents never move from Review; a number that belongs to another open case is refused.
+  belongsElsewhere: 'That number belongs to another open case, and documents never move from Review. Keep the case number, or reject this case.',
   hiddenValue: 'Sensitive · hidden',
   redactedCopy: 'Redacted copy',
   previous: '‹ Previous',
@@ -94,7 +98,7 @@ export const FIELD_CHECK_WORDS = {
   documentsHeading: 'Each document',
   scanOnlyNotOffered: 'Read only from a scan: not offered as a correction.',
   notOfferedFormat: "Doesn't fit the field's format: not offered.",
-  confirmChangeConsequence: 'Changing the contract number can move the documents to another case. The change and your reason go to the audit trail.',
+  confirmChangeConsequence: 'The case number changes; the documents stay in this case. The change and your reason go to the audit trail.',
   confirmChangeLabel: 'Change it',
 } as const;
 
@@ -206,6 +210,11 @@ export function contractChangeQuestion(from: string | null, to: string): string 
   return from ? `Change contract ${from} to ${to}?` : `Change the contract number to ${to}?`;
 }
 
+/** Task 0186: the confirmation before a case field other than the contract number changes. */
+export function fieldChangeQuestion(count: number): string {
+  return count === 1 ? 'Change this case field?' : `Change these ${count} case fields?`;
+}
+
 /** Task 0156 (D20): the Primary field (the contract number) is about to change. */
 export function changesPrimary(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): FieldCheckField['key'] | null {
   return fields.find((f) => f.primary && changed[f.key] !== undefined)?.key ?? null;
@@ -289,4 +298,31 @@ export function matchPlaces(fields: Pick<FieldCheckField, 'key' | 'outcome' | 'p
 export function pageCaption(doc: FieldCheckDocument | undefined, page: number): string {
   if (!doc) return FIELD_CHECK_WORDS.redactedCopy;
   return `${FIELD_CHECK_WORDS.redactedCopy} · ${doc.fileName} · page ${page}${doc.pageCount > 0 ? ` of ${doc.pageCount}` : ''}`;
+}
+
+/**
+ * Task 0186 (owner mock-up ReviewByPage): the case field check as a Review item: its name, the "Found" line and the
+ * reason, from the first field that needs a person. A hidden field names no value.
+ */
+export interface FieldCheckItem { kind: string; found: string; why: string; canUsePrinted: boolean }
+
+export function fieldCheckItem(check: Pick<FieldCheck, 'fields' | 'documents'>): FieldCheckItem {
+  const field = check.fields.find((f) => needsPerson(f.outcome)) ?? check.fields[0];
+  const canUsePrinted = check.fields.some((f) => needsPerson(f.outcome) && offeredValues(f).length > 0);
+  if (!field) return { kind: FIELD_CHECK_WORDS.eyebrow, found: '—', why: 'Decide once for the case.', canUsePrinted };
+  const kind = `${FIELD_CHECK_WORDS.eyebrow}: ${field.label.charAt(0).toLowerCase()}${field.label.slice(1)}`;
+  const printed = offeredValues(field)[0] ?? (field.values ?? []).find((v) => !v.entered);
+  const doc = printed?.firstDocumentId ? check.documents.find((d) => d.documentId === printed.firstDocumentId)?.fileName : undefined;
+  if (field.hidden || !printed) {
+    return { kind, found: field.hidden ? FIELD_CHECK_WORDS.hiddenValue : 'not printed in the documents',
+      why: field.hidden ? 'A sensitive case field differs from the documents. Decide once for the case.'
+        : `No document prints the ${field.label.toLowerCase()} the case has. Decide once for the case.`, canUsePrinted };
+  }
+  const where = doc ?? 'A document';
+  return {
+    kind,
+    found: `${where} prints ${printed.value}`,
+    why: `${where} prints ${printed.value}; the case has ${field.entered ?? 'nothing'}. Decide once for the case.`,
+    canUsePrinted,
+  };
 }

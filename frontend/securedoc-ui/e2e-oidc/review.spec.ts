@@ -3,10 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capabilitiesFor } from './policyCapabilities';
 import { crc32, deflateSync } from 'node:zlib';
+import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
 
 /**
- * UI task U004: Review shows the text found (in full only in the decision panel, masked in the queue), says why a
- * person is asked with the policy level, zooms, and "Redact all like this" confirms each finding with its own call.
+ * Review (task 0186, the owner's design of 1 Dec): the cases in Review, the open one's items under a heading per page,
+ * masked values, reasons that pinpoint the issue, buttons that never move, and "Finish this page" (F) in one call.
  *
  * Same harness as caseRows.spec.ts: the real app on the Vite dev server (OIDC mode), identity provider and API mocked.
  */
@@ -74,7 +75,9 @@ function caseFor(loan: string, n: string, more: object[] = []) {
 }
 
 const BOX = { left: 0.2, top: 0.3, width: 0.2, height: 0.03 };
-const finding = (id: string, pkg: string, type: string, text: string | null, hasBox = true) => ({
+type FinishBody = { documentId: string; pageNumber: number; findingIds: string[]; nothingElseReadable: boolean };
+
+const finding = (id: string, pkg: string, type: string, text: string | null, hasBox = true): Record<string, unknown> & { findingId: string; packageId: string; entityType: string } => ({
   findingId: id, packageId: pkg, documentId: `doc-${pkg.slice(-1)}`, fileName: 'Closing_Disclosure.pdf', entityType: type,
   confidence: 0.62, pageNumber: 1, hasBoundingBox: hasBox, boundingBox: hasBox ? BOX : null, reason: hasBox ? 'LOW_CONFIDENCE' : 'LOCATION_UNCERTAIN',
   foundText: text === null ? null : { text, before: 'Borrower SSN: ', after: '' },
@@ -94,7 +97,7 @@ function queueItems() {
 /** Task 0101: how a page preview is answered; a page by default. */
 type PreviewAnswer = 'page' | 'fail' | 'broken';
 
-async function mockApi(page: Page, confirmed: string[], dismissed: string[], initial = queueItems(), refused: Record<string, { status: number; body: object }> = {}, preview: (findingId: string) => PreviewAnswer = () => 'page') {
+async function mockApi(page: Page, confirmed: string[], dismissed: string[], initial = queueItems(), refused: Record<string, { status: number; body: object }> = {}, preview: (findingId: string) => PreviewAnswer = () => 'page', finished: FinishBody[] = []) {
   let items = initial;
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
@@ -105,6 +108,14 @@ async function mockApi(page: Page, confirmed: string[], dismissed: string[], ini
       return json({ username: 'review.user', roles: ENTITY.roles, tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC', capabilities: PROCESSOR });
     }
     if (url.pathname === '/api/v1/packages') return json([CASE_A, CASE_B]);
+    if (url.pathname === '/api/v1/review-items/finish-page' && request.method() === 'POST') {
+      const body = JSON.parse(request.postData() || '{}') as FinishBody;
+      finished.push(body);
+      const already = (refused.finish?.body as { alreadyDecided?: number } | undefined)?.alreadyDecided ?? 0;
+      const checks = items.filter((i) => body.findingIds.includes(i.findingId) && i.entityType === 'UNREAD_PAGE').length;
+      items = items.filter((i) => !body.findingIds.includes(i.findingId));
+      return json({ packageId: CASE_A.packageId, covered: body.findingIds.length - checks - already, alreadyDecided: already, pagesChecked: checks, processingResumed: false });
+    }
     const decision = url.pathname.match(/^\/api\/v1\/review-items\/([^/]+)\/(confirm|dismiss)$/);
     if (decision && request.method() === 'POST') {
       const refusal = refused[decision[1]];
@@ -126,106 +137,176 @@ async function mockApi(page: Page, confirmed: string[], dismissed: string[], ini
       if (answer === 'fail') return json({ errorCode: 'LV-SYS-001', message: 'SERVER-TEXT-MARKER' }, 500);
       return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'X-Review-Page-Number': '1' }, body: answer === 'broken' ? Buffer.from('not a picture') : PAGE_PNG });
     }
-    if (url.pathname === '/api/v1/review-items') return json({ totalItems: items.length, items, autoRedactThreshold: 0.85 });
+    if (url.pathname === '/api/v1/review-cases') return json(reviewCasesOf(items));
+    if (url.pathname === '/api/v1/review-items') return json(reviewItemsFor(url, items));
     return json({});
   });
 }
 
-async function openReview(page: Page, confirmed: string[] = [], dismissed: string[] = [], items = queueItems(), refused: Record<string, { status: number; body: object }> = {}, preview?: (findingId: string) => PreviewAnswer) {
+async function openReview(page: Page, confirmed: string[] = [], dismissed: string[] = [], items = queueItems(), refused: Record<string, { status: number; body: object }> = {}, preview?: (findingId: string) => PreviewAnswer, finished?: FinishBody[]) {
   await mockIdentityProvider(page);
-  await mockApi(page, confirmed, dismissed, items, refused, preview);
+  await mockApi(page, confirmed, dismissed, items, refused, preview, finished);
   await page.goto('/');
   await page.getByRole('button', { name: /sign in/i }).first().click();
   await page.getByRole('link', { name: /^Review/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible();
 }
 
-const queue = (page: Page) => page.getByRole('navigation', { name: 'Findings queue' });
+const queue = (page: Page) => page.getByRole('navigation', { name: 'Cases in Review' });
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Decision' });
+const openItems = (page: Page) => queue(page).locator('.cf-queue-case[data-open="true"] .cf-queue-item');
 
-test('the full text is only in the decision panel; queue items show only the last 4, and short values not at all', async ({ page }) => {
+test('0186: no full value anywhere; the list and the panel show the last 4 only, short values not at all', async ({ page }) => {
   await openReview(page);
-  await expect(panel(page)).toContainText('Text found');
-  await expect(panel(page)).toContainText('412-55-0193');
-  await expect(panel(page)).toContainText('“Borrower SSN: 412-55-0193”');
-
+  await expect(panel(page).locator('.cf-found-line')).toContainText('••••0193');
   await expect(queue(page)).toContainText('••••0193');
   await expect(queue(page)).toContainText('••••7741');
-  for (const full of ['412-55-0193', '518-22-7741', '623-11-0042', '03/14/1979', '701-33-9184']) {
-    await expect(queue(page)).not.toContainText(full);
+  for (const full of ['412-55-0193', '518-22-7741', '623-11-0042', '03/14/1979', '701-33-9184', 'Borrower SSN']) {
+    await expect(page.locator('body')).not.toContainText(full);
   }
-  const score = queue(page).locator('.cf-queue-item').filter({ hasText: 'Credit score' });
-  await expect(score.locator('.cf-queue-found')).toHaveText('••••');
-  await expect(score).not.toContainText('712');
   await expect(queue(page)).toContainText('place not found');
-
+  // The other case is one line; opened, its short value shows no digit.
+  await queue(page).locator('.cf-queue-case-line', { hasText: 'LN204885' }).click();
+  const score = openItems(page).filter({ hasText: 'Credit score' });
+  await expect(score).toBeVisible();
+  await expect(score).not.toContainText('712');
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
   expect(stored).not.toContain('0193');
 });
 
-test('the queue case line is the Cases row line: main ID, then displayable fields only', async ({ page }) => {
+test('0186: the open case lists its items under a heading per page; another case is one line with its counts', async ({ page }) => {
   await openReview(page);
-  const titles = queue(page).locator('.cf-queue-case-title');
-  await expect(titles).toHaveText(['LN204881 · Maria Alvarez', 'LN204885']);
+  await expect(queue(page).locator('.cf-queue-case-title')).toHaveText('LN204881 · Maria Alvarez');
+  await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4 findings');
+  // Task 0186 screen check: the count starts its own line under the heading (a long real file name wraps).
+  const title = await queue(page).locator('.cf-queue-page-title').boundingBox();
+  const count = await queue(page).locator('.cf-queue-page-title .cf-queue-meta').boundingBox();
+  expect(count!.x - title!.x).toBeLessThan(20); // the line's start, not after "page 1"
+  expect(count!.y).toBeGreaterThan(title!.y + 4);
+  await expect(openItems(page)).toHaveCount(4);
+  const other = queue(page).locator('.cf-queue-case-line');
+  await expect(other).toHaveCount(1);
+  await expect(other).toContainText('LN204885');
+  await expect(other).toContainText('2 items');
   await expect(queue(page)).not.toContainText('Daniel Kim');
+  await expect(page.getByText('6 findings need a decision')).toBeVisible();
+  await expect(panel(page).locator('.cf-eyebrow')).toHaveText('Item 1 of 4');
+  await expect(page.locator('.cf-doc-meta')).toContainText('Closing_Disclosure.pdf · page 1 · 4 open on this page');
 });
 
-test('says why a person is asked, with the policy level', async ({ page }) => {
-  await openReview(page);
-  await expect(panel(page)).toContainText('LexaVault is 62% sure this is sensitive. Your policy redacts automatically from 85%, so a person decides.');
+test('0186: the reason pinpoints the issue from its code and the label; how it was read; never a percentage', async ({ page }) => {
+  await openReview(page, [], [], [
+    { ...finding('r1', CASE_A.packageId, 'SSN', '412-55-0193'), reasonCode: 'NO_OWN_LABEL', labelWords: 'Buyer', reader: 'OCR' },
+    { ...finding('r2', CASE_A.packageId, 'SSN', '518-22-7741'), reasonCode: 'A_CODE_FROM_LATER', reader: 'VISION' },
+  ]);
+  await expect(panel(page)).toContainText('Has the Social Security Number form, but the label beside it, “Buyer”, is not a Social Security Number label.');
+  await expect(panel(page).locator('.cf-found-line')).toContainText('· scan');
+  await expect(panel(page)).not.toContainText('%');
+  await queue(page).locator('#cf-q-r2').click();
+  await expect(panel(page).locator('.cf-found-line')).toContainText('· photo');
+  await expect(panel(page)).not.toContainText('A_CODE_FROM_LATER');
+  await expect(panel(page).locator('.cf-decision-reason')).not.toBeEmpty();
 });
 
-test('a finding without text has no "Text found" row', async ({ page }) => {
-  await openReview(page, [], [], [finding('f9', CASE_A.packageId, 'CREDIT_SCORE', null)]);
-  await expect(panel(page)).toContainText('Credit score');
-  await expect(panel(page)).not.toContainText('Text found');
+test('0186: the decision buttons stay at the same spot for a finding, an unplaced finding and a page check', async ({ page }) => {
+  await openReview(page, [], [], [
+    { ...finding('b1', CASE_A.packageId, 'SSN', '412-55-0193'), reasonCode: 'TWO_LABELS_CLAIM', labelWords: 'A very long label that would take a lot of room in the panel' },
+    finding('b2', CASE_A.packageId, 'SSN', null, false),
+    { ...finding('b3', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageNumber: 2, pageCheck: 'TEXT_NOT_READABLE' },
+  ]);
+  const actions = panel(page).getByTestId('decision-actions');
+  // Where the buttons sit in the panel, and on the page (not the window, which may scroll to the chosen item).
+  const at = () => actions.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const aside = el.closest('aside')!.getBoundingClientRect();
+    return [Math.round(box.left - aside.left), Math.round(box.top - aside.top), Math.round(box.left + window.scrollX)];
+  });
+  const first = await at();
+  for (const [id, n] of [['b2', 2], ['b3', 3]] as const) {
+    await queue(page).locator(`#cf-q-${id}`).click();
+    await expect(panel(page).locator('.cf-eyebrow')).toHaveText(`Item ${n} of 3`);
+    expect(await at()).toEqual(first);
+  }
 });
 
-test('Redact all like this: confirms first; same type and same case only, one call each, unplaced ones skipped and kept', async ({ page }) => {
+test('single Redact and Keep visible need no confirmation; the last decision on a page finishes it', async ({ page }) => {
   const confirmed: string[] = [];
-  await openReview(page, confirmed);
-  await expect(panel(page)).toContainText('2 more Social Security Numbers are waiting in this case.');
-  await expect(panel(page)).toContainText('1 of them has no place on the page. The case is not delivered until someone marks its place or keeps it visible.');
-
-  // Shift+R asks first; Cancel sends nothing.
-  await page.keyboard.press('Shift+R');
-  const dialog = page.getByRole('dialog', { name: 'Redact 2 Social Security Number findings?' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(confirmed).toEqual([]);
-
-  // The button asks too; Redact runs it.
-  await panel(page).getByRole('button', { name: /Redact all 3 like this/ }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Redact', exact: true }).click();
-  await expect(page.locator('.cf-toast')).toContainText('Redacted 2 findings. 1 has no place on the page and is still waiting: the case is not delivered until someone marks its place or keeps it visible.');
-  expect(confirmed.sort()).toEqual(['f1', 'f2']);
-
-  await expect(queue(page)).toContainText('place not found');
-  await expect(queue(page)).toContainText('Date of birth');
-  await expect(queue(page).locator('.cf-queue-item')).toHaveCount(4); // f3, f4, f5, f6 remain
-});
-
-test('single Redact stays without confirmation', async ({ page }) => {
-  const confirmed: string[] = [];
-  await openReview(page, confirmed);
+  const dismissed: string[] = [];
+  await openReview(page, confirmed, dismissed, [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193'), finding('f2', CASE_A.packageId, 'SSN', '518-22-7741')]);
   await page.keyboard.press('r');
   await expect.poll(() => confirmed).toEqual(['f1']);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(openItems(page)).toHaveCount(1);
+  await page.keyboard.press('v');
+  await expect.poll(() => dismissed).toEqual(['f2']);
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Closing_Disclosure.pdf · page 1 finished' })).toHaveCount(1);
 });
 
-test('U019: an empty queue shows no "decided this session" meter', async ({ page }) => {
-  await openReview(page, [], [], []);
-  await expect(page.getByText('The queue is clear.')).toBeVisible();
+test('0186: Finish this page (F) lists what is open, covers it in one call, and leaves a value without a place', async ({ page }) => {
+  const finished: FinishBody[] = [];
+  await openReview(page, [], [], queueItems(), {}, undefined, finished);
+  await expect(panel(page)).toContainText('Covers the 3 open findings on this page and records that you looked over the whole page.');
+  await page.keyboard.press('f');
+  const dialog = page.getByRole('dialog', { name: 'Finish Closing_Disclosure.pdf page 1: redact 3?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Each value is covered and recorded in the audit as its own decision, by you.');
+  await expect(dialog).toContainText('Still yours on this page: Social Security Number (no place yet).');
+  await expect(dialog).not.toContainText('412-55-0193');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(finished).toEqual([]);
+
+  await panel(page).getByRole('button', { name: /Finish this page/ }).click();
+  await dialog.getByRole('button', { name: 'Redact 3 and finish' }).click();
+  await expect(page.locator('.cf-toast')).toContainText('Page 1 finished: 3 values covered.');
+  expect(finished).toEqual([{ documentId: 'doc-1', pageNumber: 1, findingIds: ['f1', 'f2', 'f4'], nothingElseReadable: false }]);
+  await expect(openItems(page)).toHaveCount(1);
+  await expect(openItems(page)).toContainText('place not found');
+});
+
+test('0186: finishing a page with a page check needs the tick, and closes the check with the page', async ({ page }) => {
+  const finished: FinishBody[] = [];
+  const items = [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193'),
+    { ...finding('pc', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageCheck: 'ITEM_NOT_PLACED' }];
+  await openReview(page, [], [], items, {}, undefined, finished);
+  await page.keyboard.press('f');
+  const dialog = page.getByRole('dialog', { name: 'Finish Closing_Disclosure.pdf page 1: redact 1?' });
+  const go = dialog.getByRole('button', { name: 'Redact 1 and finish' });
+  await expect(go).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'I looked over the whole page; nothing else is readable' }).check();
+  await go.click();
+  await expect.poll(() => finished).toEqual([{ documentId: 'doc-1', pageNumber: 1, findingIds: ['f1', 'pc'], nothingElseReadable: true }]);
+  await expect(page.getByText('Nothing left to decide')).toBeVisible();
+});
+
+test('0186: no "Redact all like this", no "Keep all", no meter; Shift R does nothing', async ({ page }) => {
+  const confirmed: string[] = [];
+  await openReview(page, confirmed);
+  await page.keyboard.press('Shift+R');
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(confirmed).toEqual([]);
+  await expect(page.getByRole('button', { name: /like this|keep visible all|keep all/i })).toHaveCount(0);
   await expect(page.locator('.cf-review-meter')).toHaveCount(0);
   await expect(page.getByText(/decided this session/)).toHaveCount(0);
 });
 
-test('there is no "Keep visible all"', async ({ page }) => {
+test('0186: the page\'s other open values are dashed on the page, and a click opens one', async ({ page }) => {
   await openReview(page);
-  await expect(panel(page).getByRole('button', { name: /Redact all 3 like this/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /keep visible all|keep all/i })).toHaveCount(0);
+  await expect(page.locator('.cf-box[data-kind="other"]')).toHaveCount(2); // f2 and f4 have a place; f3 has none
+  const others = page.locator('.cf-box-hit');
+  await expect(others).toHaveCount(2);
+  const tap = (await others.first().boundingBox())!;
+  expect(Math.min(tap.width, tap.height)).toBeGreaterThanOrEqual(44); // a tablet tap target
+  await others.last().click(); // the fixtures share one place: the last one is on top
+  await expect(queue(page).locator('.cf-queue-item[aria-current="true"]')).toContainText('Date of birth');
+});
+
+test('U019: an empty queue says so, with no meter', async ({ page }) => {
+  await openReview(page, [], [], []);
+  await expect(page.getByText('The queue is clear.')).toBeVisible();
+  await expect(page.locator('.cf-review-meter')).toHaveCount(0);
 });
 
 test('zoom: minus, percentage, plus and Fit', async ({ page }) => {
@@ -256,7 +337,7 @@ test('0023 D5: a finding someone else already decided moves the person to the ne
   await expect(queue(page).locator('.cf-queue-item[aria-current="true"]')).toContainText('0193');
   await page.keyboard.press('r');
   await expect(page.locator('.cf-toast')).toHaveText('Someone else already decided this finding. Moved to the next one.');
-  await expect(queue(page).locator('.cf-queue-item')).toHaveCount(5);
+  await expect(openItems(page)).toHaveCount(3);
   await expect(queue(page).locator('.cf-queue-item[aria-current="true"]')).toContainText('7741');
   await expect(page.getByText('SERVER-TEXT-MARKER')).toHaveCount(0);
   await expect(panel(page).getByText(/could not be saved/)).toHaveCount(0);
@@ -267,7 +348,7 @@ test('0023 D5: Keep visible on an already decided finding moves on the same way'
   await openReview(page, [], dismissed, queueItems(), { f1: ALREADY });
   await page.keyboard.press('v');
   await expect(page.locator('.cf-toast')).toHaveText('Someone else already decided this finding. Moved to the next one.');
-  await expect(queue(page).locator('.cf-queue-item')).toHaveCount(5);
+  await expect(openItems(page)).toHaveCount(3);
   expect(dismissed).toEqual([]);
 });
 
@@ -280,54 +361,41 @@ for (const [what, refusal] of [
     await page.keyboard.press('r');
     await expect(panel(page).getByRole('alert').or(panel(page).locator('.cf-notice[data-tone="danger"]')).first()).toBeVisible();
     await expect(page.getByText('Someone else already decided this finding.', { exact: false })).toHaveCount(0);
-    await expect(queue(page).locator('.cf-queue-item')).toHaveCount(6);
+    await expect(openItems(page)).toHaveCount(4);
     await expect(queue(page).locator('.cf-queue-item[aria-current="true"]')).toContainText('0193');
   });
 }
 
-test('0023 D5: Redact all like this counts a finding someone else already decided and takes it off the queue', async ({ page }) => {
-  const confirmed: string[] = [];
-  await openReview(page, confirmed, [], queueItems(), { f2: ALREADY });
-  await panel(page).getByRole('button', { name: /Redact all 3 like this/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Redact', exact: true }).click();
-  await expect(page.locator('.cf-toast')).toContainText('Redacted 1 finding. 1 has no place on the page and is still waiting: the case is not delivered until someone marks its place or keeps it visible. 1 was already decided by someone else.');
-  expect(confirmed).toEqual(['f1']);
-  await expect(queue(page).locator('.cf-queue-item')).toHaveCount(4);
+test('0023 D5: Finish this page counts a value someone else already decided', async ({ page }) => {
+  const finished: FinishBody[] = [];
+  await openReview(page, [], [], queueItems(), { finish: { status: 200, body: { alreadyDecided: 1 } } }, undefined, finished);
+  await page.keyboard.press('f');
+  await page.getByRole('dialog').getByRole('button', { name: 'Redact 3 and finish' }).click();
+  await expect(page.locator('.cf-toast')).toContainText('Page 1 finished: 2 values covered. 1 was already decided by someone else.');
+  await expect(openItems(page)).toHaveCount(1);
 });
 
 test('0023 D5: a page preview answered with REVIEW_ALREADY_DECIDED moves the person on with the same message', async ({ page }) => {
   await openReview(page, [], [], queueItems(), { 'preview:f1': ALREADY });
   await expect(page.locator('.cf-toast')).toHaveText('Someone else already decided this finding. Moved to the next one.');
-  await expect(queue(page).locator('.cf-queue-item')).toHaveCount(5);
+  await expect(openItems(page)).toHaveCount(3);
   await expect(queue(page).locator('.cf-queue-item[aria-current="true"]')).toContainText('7741');
   await expect(page.getByText('SERVER-TEXT-MARKER')).toHaveCount(0);
 });
 
-/** Task 0064: Review says which path found an item, and what to do with a page the vision model could not read. */
-test('a vision finding says what found it; a page that was not read asks for the whole page', async ({ page }) => {
+/** Task 0064/0131/0186: a page that was not read asks for the whole page, in its own words. */
+test('a page that was not read asks for the whole page; Nothing readable needs the tick; Mark a value shows how', async ({ page }) => {
   const items = [
-    { ...finding('v1', CASE_A.packageId, 'SSN', null), confidence: 0.75, foundBy: ['VISION'] },
-    { ...finding('v2', CASE_A.packageId, 'DATE_OF_BIRTH', '03/14/1979'), foundBy: ['TEXT', 'VISION'] },
-    { ...finding('v3', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageNumber: 4, foundBy: ['PAGE_CHECK'] },
-    { ...finding('v4', CASE_A.packageId, 'SSN', '518-22-7741'), foundBy: ['SOMETHING_NEW'] },
+    { ...finding('v3', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageNumber: 4, foundBy: ['PAGE_CHECK'], pageCheck: 'TEXT_NOT_READABLE' },
   ];
   await openReview(page, [], [], items);
-  const foundBy = panel(page).locator('.cf-facts div').filter({ hasText: 'Found by' }).locator('dd');
-  await expect(foundBy).toHaveText('Vision model');
-  if (process.env.P0064_PROOF) await page.screenshot({ path: '../../docs/work/0064-proof/review-vision-finding.png' });
-  await queue(page).locator('#cf-q-v2').click();
-  await expect(foundBy).toHaveText('Page text and Vision model');
-  await queue(page).locator('#cf-q-v3').click();
-  await expect(foundBy).toHaveText('Page check');
-  await expect(panel(page).getByRole('heading', { name: 'Page to check' })).toBeVisible();
-  await expect(panel(page)).toContainText('Nothing on it was passed unread: look over the whole page.');
-  await expect(panel(page)).toContainText('Unreadable: check by hand');
-  await expect(panel(page).getByRole('button', { name: /^Done, nothing to redact/ })).toBeDisabled();
+  await expect(panel(page)).toContainText('The text on this page could not be read; the photo reading alone is not enough.');
+  await expect(panel(page).locator('.cf-found-line')).toHaveCount(0);
+  await expect(panel(page).getByRole('button', { name: /^Nothing readable/ })).toBeDisabled();
+  await expect(panel(page).getByRole('button', { name: /^Keep visible/ })).toHaveCount(0);
+  await panel(page).getByRole('button', { name: /^Mark a value/ }).click();
+  await expect(panel(page)).toContainText('Drag across the page to mark each thing to redact');
   await expect(queue(page).locator('#cf-q-v3')).not.toContainText('%');
-  if (process.env.P0064_PROOF) await page.screenshot({ path: '../../docs/work/0064-proof/review-page-to-check.png' });
-  await queue(page).locator('#cf-q-v4').click();
-  await expect(panel(page)).not.toContainText('Found by');
-  await expect(panel(page)).not.toContainText('SOMETHING_NEW');
 });
 
 test('task 0083: a page the second check sent says so, with kinds only', async ({ page }) => {
@@ -336,9 +404,7 @@ test('task 0083: a page the second check sent says so, with kinds only', async (
   await openReview(page, [], [], [check('s1', 3, ['SSN', 'ROUTING']), check('s2', 4, ['UNREAD']), check('s3', 5, ['A_NEW_KIND'])]);
   await queue(page).locator('#cf-q-s1').click();
   await expect(panel(page).getByText('Second check found something on page 3: SSN, bank routing number')).toBeVisible();
-  await expect(panel(page)).not.toContainText('Unreadable: check by hand');
-  await expect(panel(page).locator('.cf-facts div').filter({ hasText: 'Found by' }).locator('dd')).toHaveText('Second check');
-  await expect(panel(page).getByRole('button', { name: /^Done, nothing to redact/ })).toBeDisabled();
+  await expect(panel(page).getByRole('button', { name: /^Nothing readable/ })).toBeDisabled();
   await expect(panel(page).getByRole('button', { name: /^Keep visible/ })).toHaveCount(0);
   if (process.env.PROOF_DIR) await page.screenshot({ path: `${process.env.PROOF_DIR}/second-check.png` });
   await queue(page).locator('#cf-q-s2').click();
@@ -364,9 +430,7 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, packageId: CASE_A.packageId, status: 'DISMISSED', processingResumed: items.length === 0 }) });
   });
   await queue(page).locator('#cf-q-p1').click();
-  await expect(panel(page).getByText('Unreadable: check by hand')).toBeVisible();
-  await expect(panel(page).getByRole('button', { name: /^Keep visible/ })).toHaveCount(0);
-  const done = panel(page).locator('.cf-decide');
+  const done = panel(page).locator('.cf-decide').first();
   await expect(done).toBeDisabled();
   const surface = page.locator('.cf-page');
   await surface.locator('img').evaluate((img: HTMLImageElement) => img.decode());
@@ -383,12 +447,10 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
   // The keys don't get round the confirmation.
   await queue(page).locator('#cf-q-p1').focus();
   await page.keyboard.press('r');
-  await page.keyboard.press('v');
   await expect(panel(page)).toContainText('Tick “I have reviewed this page” first.');
   expect(sent).toEqual([]);
   if (process.env.PROOF_DIR) await page.screenshot({ path: `${process.env.PROOF_DIR}/page-to-check-marks.png` });
   await panel(page).getByRole('checkbox', { name: 'I have reviewed this page' }).check();
-  if (process.env.PROOF_DIR) await page.screenshot({ path: `${process.env.PROOF_DIR}/page-to-check-confirmed.png` });
   await done.click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].id).toBe('p1');
@@ -396,12 +458,12 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
   expect(sent[0].body.boxes).toHaveLength(2);
   expect(sent[0].body.boxes[0].left).toBeCloseTo(0.1, 1);
   // The second page starts with no mark and no tick, and a page with nothing to redact needs the tick too.
-  await expect(panel(page)).toContainText('page 5');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 5');
   await expect(page.locator('.cf-box[data-kind="drawn"]')).toHaveCount(0);
   await expect(panel(page).getByRole('checkbox', { name: 'I have reviewed this page' })).not.toBeChecked();
   await expect(done).toBeDisabled();
   await panel(page).getByRole('checkbox', { name: 'I have reviewed this page' }).check();
-  await expect(done).toHaveText(/Done, nothing to redact/);
+  await expect(done).toHaveText(/Nothing readable/);
   await done.click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].body.boxes).toEqual([]);
@@ -430,7 +492,7 @@ async function openPageChecks(page: Page) {
     items.splice(items.findIndex((i) => i.findingId === id), 1);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, packageId: CASE_A.packageId, status: 'DISMISSED', processingResumed: items.length === 0 }) });
   });
-  await expect(panel(page)).toContainText('page 2');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 2');
   return { sent, confirmed, dismissed, tick: panel(page).getByRole('checkbox', { name: 'I have reviewed this page' }) };
 }
 
@@ -442,7 +504,7 @@ test('task 0173: R after ticking the box with the mouse or with Space completes 
   await page.keyboard.press('r');
   await expect.poll(() => sent).toEqual([{ id: 'p1', reviewed: true, boxes: [] }]);
   // The next page, ticked with the keyboard.
-  await expect(panel(page)).toContainText('page 5');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 5');
   await expect(tick).not.toBeChecked();
   await tick.focus();
   await page.keyboard.press('Space');
@@ -454,24 +516,24 @@ test('task 0173: R after ticking the box with the mouse or with Space completes 
   expect(dismissed).toEqual([]);
 });
 
-test('task 0173: after ticking, V, Shift R, J and K do what they do from the queue', async ({ page }) => {
+test('task 0173: after ticking, V and Shift R send nothing; J and K move', async ({ page }) => {
   const { sent, confirmed, dismissed, tick } = await openPageChecks(page);
   await tick.click();
   await expect(tick).toBeFocused();
-  // A page check has no "Keep visible" and no "Redact all like this": V and Shift R send nothing and open nothing.
+  // V on a page check is "Mark a value": it shows how to mark and sends nothing. Shift R does nothing.
   await page.keyboard.press('Shift+R');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('v');
-  await expect(panel(page)).toContainText('page 2');
-  // J and K move through the queue.
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 2');
+  // J and K move through the case's items.
   await tick.focus();
   await page.keyboard.press('j');
-  await expect(panel(page)).toContainText('page 5');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 5');
   await tick.focus();
   await page.keyboard.press('Space');
   await expect(tick).toBeChecked();
   await page.keyboard.press('k');
-  await expect(panel(page)).toContainText('page 2');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 2');
   await page.waitForTimeout(300);
   expect(sent).toEqual([]);
   expect(confirmed).toEqual([]);
@@ -490,11 +552,11 @@ test('task 0173: R in a text field in the decision panel still types "r" and doe
   });
   const field = panel(page).getByRole('textbox', { name: 'Probe field' });
   await field.focus();
-  await page.keyboard.type('rvjk');
+  await page.keyboard.type('rvjkf');
   await page.keyboard.press('Shift+R');
-  await expect(field).toHaveValue('rvjkR');
+  await expect(field).toHaveValue('rvjkfR');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(panel(page)).toContainText('page 2');
+  await expect(page.locator('.cf-doc-meta')).toContainText('page 2');
   await page.waitForTimeout(300);
   expect(sent).toEqual([]);
   expect(confirmed).toEqual([]);
@@ -531,8 +593,9 @@ test('0101 U1: the page shows every time, between findings and cases and after l
     await expectPageShown(page);
     await itemWith(page, '0193').click(); // back: the page is in the cache now
     await expectPageShown(page);
-    await itemWith(page, '9184').click(); // the other case's document
+    await queue(page).locator('.cf-queue-case-line', { hasText: 'LN204885' }).click(); // the other case's document
     await expectPageShown(page);
+    await queue(page).locator('.cf-queue-case-line', { hasText: 'LN204881' }).click();
     await itemWith(page, '0193').click();
     await expectPageShown(page);
     // Leave the case's findings and come back.

@@ -197,6 +197,14 @@ public class PackageController {
 
     private com.securedoc.platform.application.port.out.CaseBatchStore batches;
 
+    private com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCases;
+
+    /** Task 0186 (0158): each case's open findings, counted in SQL. Optional so the controller's tests need none (then 0). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setReviewCases(com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCases) {
+        this.reviewCases = reviewCases;
+    }
+
     /** Task 0124: the rows' "New version" mark. Optional so the controller's tests need no store (then no mark). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setBatches(com.securedoc.platform.application.port.out.CaseBatchStore batches) {
@@ -297,6 +305,9 @@ public class PackageController {
         var casePriorities = prioritiesOf(principal, summaries.stream().map(PackageSummary::packageId).toList());
         java.util.Set<PackageId> newVersions = batches == null ? java.util.Set.of()
                 : batches.withNewVersion(principal.tenantId(), summaries.stream().map(PackageSummary::packageId).toList());
+        // Task 0186 (0158): the open findings of each case in Review, from SQL, not from the Review list.
+        Map<PackageId, Integer> openFindings = reviewCases == null ? Map.of()
+                : reviewCases.openFindings(principal.tenantId(), summaries.stream().map(PackageSummary::packageId).toList());
         List<PackageSummaryResponse> response = summaries.stream()
                 .map(s -> new PackageSummaryResponse(
                         s.packageId().toString(),
@@ -312,7 +323,8 @@ public class PackageController {
                         exportRows.getOrDefault(s.packageId(), none).destinationName(),
                         casePriorities.getOrDefault(s.packageId(), com.securedoc.platform.domain.pipeline.PipelinePriority.NORMAL).name(),
                         s.uploadedAt(),
-                        newVersions.contains(s.packageId())
+                        newVersions.contains(s.packageId()),
+                        openFindings.getOrDefault(s.packageId(), 0)
                 ))
                 .toList();
         return ResponseEntity.ok(response);

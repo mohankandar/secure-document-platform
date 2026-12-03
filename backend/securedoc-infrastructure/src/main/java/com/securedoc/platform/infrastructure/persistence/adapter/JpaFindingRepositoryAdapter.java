@@ -85,6 +85,17 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     }
 
     @Override
+    public List<Finding> findDetectedByDocumentIds(java.util.Collection<DocumentId> documentIds, TenantId tenantId) {
+        if (documentIds.isEmpty()) return List.of();
+        return jpaRepo.findByTenantIdAndStatusAndDocumentIdIn(tenantId.value(),
+                        com.securedoc.platform.domain.finding.FindingStatus.DETECTED.name(),
+                        documentIds.stream().map(DocumentId::value).distinct().toList())
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public void deleteByDocumentIdAndTenantId(DocumentId documentId, TenantId tenantId) {
         jpaRepo.deleteByDocumentIdAndTenantId(documentId.value(), tenantId.value());
     }

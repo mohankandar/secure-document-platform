@@ -3,6 +3,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { capabilitiesFor } from '../e2e-oidc/policyCapabilities';
 import { VAULT, chipProblems, exportApi, exportCases, panelLineProblems } from '../e2e-oidc/exportFixtures';
 import { reportTabsAnswer } from '../e2e-oidc/dailyReportFixture';
+import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
 
 /**
  * UI task U021: the tablet-friendly screens work by touch in WebKit (Safari's engine) with iPad settings, at the five
@@ -141,6 +142,12 @@ async function mockApi(page: Page, calls: Calls, roles: string[] = ENTITY.roles)
     if (url.pathname.includes('/lifecycle')) {
       return json({ packageId: '', successfulExportCycles: 0, maximumExportCycles: 3, canReprocess: false, finalApprovalRequired: true, finalApprovalGranted: false });
     }
+    if (url.pathname === '/api/v1/review-items/finish-page' && request.method() === 'POST') {
+      const ids: string[] = JSON.parse(request.postData() || '{}').findingIds ?? [];
+      calls.confirmed.push(...ids);
+      items = items.filter((i) => !ids.includes(i.findingId));
+      return json({ packageId: REVIEW_CASE.packageId, covered: ids.length, alreadyDecided: 0, pagesChecked: 0, processingResumed: false });
+    }
     const decision = url.pathname.match(/^\/api\/v1\/review-items\/([^/]+)\/(confirm|dismiss)$/);
     if (decision && request.method() === 'POST') {
       if (decision[2] === 'confirm') calls.confirmed.push(decision[1]);
@@ -150,7 +157,8 @@ async function mockApi(page: Page, calls: Calls, roles: string[] = ENTITY.roles)
     if (url.pathname.endsWith('/page-preview')) {
       return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'X-Review-Page-Number': '1' }, body: PAGE_PNG });
     }
-    if (url.pathname === '/api/v1/review-items') return json({ totalItems: items.length, items, autoRedactThreshold: 0.85 });
+    if (url.pathname === '/api/v1/review-cases') return json(reviewCasesOf(items));
+    if (url.pathname === '/api/v1/review-items') return json(reviewItemsFor(url, items));
     if (url.pathname.endsWith('/manual-fallback/eligibility')) return json({ eligible: true, reason: '' });
     if (url.pathname.endsWith('/manual-fallback') || url.pathname.endsWith('/manual-fallback/start')) {
       return json({ packageId: STOPPED_CASE.packageId, status: 'MANUAL_FALLBACK', documents: [{ documentId: 'doc-1', fileName: 'Title_Commitment.pdf', pageCount: 2 }],
@@ -256,12 +264,12 @@ test('Case panel → Approve delivery by tap, with every panel control 44 px', a
   await expect.poll(() => calls.approvals.length).toBe(1);
 });
 
-test('Review → Redact by tap, then Redact all like this by tap', async ({ page }) => {
+test('Review → Redact by tap, then Finish this page by tap (0186)', async ({ page }) => {
   const calls: Calls = { approvals: [], confirmed: [] };
   await signIn(page, calls);
   await page.getByRole('link', { name: /^Review/ }).first().tap();
   const decision = page.getByRole('complementary', { name: 'Decision' });
-  await expect(decision).toContainText('412-55-0193');
+  await expect(decision).toContainText('••••0193');
   expect(await smallControls(page)).toEqual([]);
   expect(await sideways(page)).toBe(0);
 
@@ -277,28 +285,27 @@ test('Review → Redact by tap, then Redact all like this by tap', async ({ page
   await redact.tap();
   await expect.poll(() => calls.confirmed).toEqual(['f1']);
 
-  // Two more SSNs wait in the case: Redact all asks first, then redacts both.
-  const all = decision.getByRole('button', { name: /Redact all 2 like this/ });
-  await expectTappable(all);
-  await all.tap();
-  const dialog = page.getByRole('dialog', { name: 'Redact 2 Social Security Number findings?' });
+  // Three more values wait on the page: Finish this page asks first, then covers them in one call.
+  const finish = decision.getByRole('button', { name: /^Finish this page/ });
+  await expectTappable(finish);
+  await finish.tap();
+  const dialog = page.getByRole('dialog', { name: /^Finish .* page 1: redact 3\?$/ });
   await expect(dialog).toBeVisible();
-  const confirm = dialog.getByRole('button', { name: 'Redact', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Redact 3 and finish' });
   await expectTappable(confirm);
   await confirm.tap();
-  await expect.poll(() => [...calls.confirmed].sort()).toEqual(['f1', 'f2', 'f3']);
-  await expect(decision).toContainText('Date of birth');
+  await expect.poll(() => [...calls.confirmed].sort()).toEqual(['f1', 'f2', 'f3', 'f4']);
 });
 
 test('Review: the queue item, Keep visible and zoom are all tappable without hover', async ({ page }) => {
   await signIn(page);
   await page.getByRole('link', { name: /^Review/ }).first().tap();
-  const queue = page.getByRole('navigation', { name: 'Findings queue' });
+  const queue = page.getByRole('navigation', { name: 'Cases in Review' });
   const dob = queue.locator('.cf-queue-item').filter({ hasText: 'Date of birth' });
   await expectTappable(dob);
   await dob.tap();
   const decision = page.getByRole('complementary', { name: 'Decision' });
-  await expect(decision).toContainText('03/14/1979');
+  await expect(decision).toContainText('••••1979');
   await expectTappable(decision.getByRole('button', { name: /^Keep visible/ }));
   for (const name of ['Zoom out', 'Zoom in', 'Fit']) await expectTappable(page.getByRole('button', { name, exact: true }));
 });

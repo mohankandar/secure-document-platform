@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { APPROVAL_CASE, APPROVAL_READY, DELIVERED_CASE, INCIDENT, REDACTING_CASE, REVIEW_CASE, STOPPED_CASE, configuration, signInAs } from './harness';
 import { BULK, answer, openAt as openWith, sources as openSources } from './states0089';
 import { dailyReport } from '../e2e-oidc/dailyReportFixture';
+import { reviewCasesOf } from '../e2eReview';
 
 /**
  * Task 0095: the pictures of the guides (docs/training/assets/). Mocked harness, made-up data only. Nothing that a redaction
@@ -67,13 +68,13 @@ if (process.env.GUIDES0095) {
     entityType, reviewTaskId: 't1', confidence: 0.62, pageNumber, hasBoundingBox: true, boundingBox: { left: 0.2, top: 0.2, width: 0.2, height: 0.03 }, reason: 'LOW_CONFIDENCE', foundText: null, foundBy: ['TEXT'], ...more });
   const toCheck = (findingId: string, pageNumber: number, secondCheck?: string[]) => item(findingId, 'UNREAD_PAGE', pageNumber, { confidence: 0, hasBoundingBox: false, boundingBox: null, reason: 'LOCATION_UNCERTAIN', foundBy: ['PAGE_CHECK'], secondCheck });
   async function review(page: Page, items: object[]) {
-    await openAt(page, 'processor', '/review', async (p) => { await cases(p); await answer(p, '/review-items?*', { totalItems: items.length, items, autoRedactThreshold: 0.8 }); });
+    await openAt(page, 'processor', '/review', async (p) => { await cases(p); await answer(p, '/review-items?*', { totalItems: items.length, items, autoRedactThreshold: 0.8 }); await answer(p, '/review-cases', reviewCasesOf(items)); });
     await expect(page.locator('.cf-page img')).toBeVisible();
   }
 
   test('review', async ({ page }) => {
     await review(page, [item('f1', 'SSN', 1), item('f2', 'SSN', 2), item('f3', 'DATE_OF_BIRTH', 2)]);
-    await expect(page.getByRole('button', { name: /^Redact all 2 like this/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Finish this page/ })).toBeVisible();
     await shot(page, 'review');
   });
 

@@ -20,7 +20,7 @@ async function openReview(page: Page) {
     decisions.push(`${id}:${action}`);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, status: action === 'confirm' ? 'CONFIRMED' : 'DISMISSED', processingResumed: false }) });
   });
-  await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('412-55-0193');
+  await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
   return decisions;
 }
 
@@ -53,10 +53,10 @@ test.describe('Review shortcuts (A2)', () => {
     const decisions = await openReview(page);
     await page.getByRole('group', { name: /scroll with the arrow keys/ }).focus();
     await page.keyboard.press('j');
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('518-22-7741');
+    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••7741');
     await page.getByRole('button', { name: /^Keep visible/ }).focus();
     await page.keyboard.press('k');
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('412-55-0193');
+    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
   });
@@ -65,11 +65,11 @@ test.describe('Review shortcuts (A2)', () => {
     const decisions = await openReview(page);
     const panel = page.getByRole('complementary', { name: 'Decision' });
     await toBody(page);
-    for (const key of ['r', 'v', 'j', 'Shift+R']) await page.keyboard.press(key);
+    for (const key of ['r', 'v', 'j', 'f', 'Shift+R']) await page.keyboard.press(key);
     await page.getByRole('link', { name: 'Review' }).first().focus();
     for (const key of ['r', 'v', 'j']) await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(panel).toContainText('412-55-0193');
+    await expect(panel).toContainText('••••0193');
 
     const account = page.getByRole('button', { name: /account menu/i });
     await account.focus();
@@ -94,17 +94,19 @@ test.describe('Review shortcuts (A2)', () => {
 
     await page.waitForTimeout(300);
     expect(decisions).toEqual([]);
-    await expect(panel).toContainText('412-55-0193');
+    await expect(panel).toContainText('••••0193');
   });
 
-  test('Shift R asks first only from inside the zone', async ({ page }) => {
+  test('F (Finish this page) asks first, only from inside the zone; Shift R does nothing (0186)', async ({ page }) => {
     await openReview(page);
     await toBody(page);
-    await page.keyboard.press('Shift+R');
+    await page.keyboard.press('f');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.locator('#cf-q-f1').focus();
     await page.keyboard.press('Shift+R');
-    await expect(page.getByRole('dialog', { name: /^Redact \d+ Social Security Number/ })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('f');
+    await expect(page.getByRole('dialog', { name: /^Finish .* page \d+/ })).toBeVisible();
     // Inside the dialog the keys do nothing more.
     await page.keyboard.press('r');
     await page.keyboard.press('Escape');

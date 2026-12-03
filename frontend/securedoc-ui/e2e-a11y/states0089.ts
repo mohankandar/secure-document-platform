@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { APPROVAL_CASE, APPROVAL_READY, DELIVERED_CASE, NOTIFICATIONS_BUSINESS, NOTIFICATIONS_IT, REVIEW_CASE, configuration, signInAs, type MockOptions, type Who } from './harness';
 import { dailyReport } from '../e2e-oidc/dailyReportFixture';
+import { reviewCasesOf } from '../e2eReview';
 
 /**
  * Task 0089: every screen and state of the tasks since the first accessibility check (0058, 0059, 0061, 0062, 0071, 0073,
@@ -96,13 +97,17 @@ export async function catalog(page: Page, lockedOn = true) {
 }
 async function rejectDialog(page: Page, where: 'panel' | 'review') {
   if (where === 'panel') await openAt(page, 'supervisor', `/case/${APPROVAL_CASE.packageId}`);
-  else { await openAt(page, 'processor', '/review'); await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('412-55-0193'); }
+  else { await openAt(page, 'processor', '/review'); await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193'); }
   await page.getByRole('button', { name: 'Reject case' }).click();
   await expect(page.getByRole('dialog', { name: /^Reject case/ })).toBeVisible();
 }
 export async function pageCheck(page: Page, secondCheck?: string[]) {
-  await openAt(page, 'processor', '/review', (p) => answer(p, '/review-items?*', pagesToCheck(secondCheck)));
-  await expect(page.getByRole('heading', { name: 'Page to check' })).toBeVisible();
+  await openAt(page, 'processor', '/review', async (p) => {
+    const queue = pagesToCheck(secondCheck);
+    await answer(p, '/review-items?*', queue);
+    await answer(p, '/review-cases', reviewCasesOf(queue.items));
+  });
+  await expect(page.getByRole('checkbox', { name: 'I have reviewed this page' })).toBeVisible();
   await expect(page.locator('.cf-page img')).toBeVisible();
 }
 export async function drawMark(page: Page) {
@@ -259,7 +264,7 @@ export const STATES: State[] = [
   } },
 
   /* 0074: page to check */
-  { task: '0074', name: 'Page to check', shows: 'Page to check', open: (p) => pageCheck(p) },
+  { task: '0074', name: 'Page to check', shows: 'I have reviewed this page', open: (p) => pageCheck(p) },
   { task: '0074', name: 'Page to check: second check', shows: /second check|check again|checked twice/i, open: (p) => pageCheck(p, ['SSN']) },
   { task: '0074', name: 'Page to check: marked and confirmed', shows: 'Mark 1', open: async (p) => { await pageCheck(p); await drawMark(p); await p.locator('.cf-page-reviewed input').check(); } },
   { task: '0074', name: 'Page to check: refused', shows: 'Something went wrong', open: async (p) => {

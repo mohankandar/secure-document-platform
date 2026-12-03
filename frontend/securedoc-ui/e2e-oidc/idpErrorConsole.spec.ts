@@ -55,6 +55,7 @@ async function mockApi(page: Page) {
       return json({ username: 'console.user', roles: ENTITY.roles, tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC',
         capabilities: capabilitiesFor(...ENTITY.roles) });
     }
+    if (url.pathname === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (url.pathname.startsWith('/api/v1/review-items')) return json({ items: [], totalItems: 0 });
     if (url.pathname.startsWith('/api/v1/packages')) return json([]);
     return json({});
