@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0176-masked-ssn-last-four`, from `next` `a0e128fb`.
-Outcome: **DONE**, pending the page replay and the pre-merge test (below).
+Outcome: **DONE**, pending the pre-merge test (below).
 
 ## Plan check (QUEUE-B 10:06)
 As written, with one finding: the rules path of the final check already held a rule-reader last four when the setting is on (`FinalPatternCheck.search`). Only the vision path skipped it by shape, so the map's E4 line was out of date on the rules half.
@@ -37,7 +37,11 @@ Maps: `01-detection/01-rules.md` (E4, the proposal paragraph, "Own label by posi
 - `Task0176FinalCheckLastFourTest` (2): the final check holds a readable labelled last four, and ignores a covered one and an unlabelled one. It fails on `a0e128fb` (0 held).
 - Application module after steps 1–2: 621 tests, 0 failed.
 - Domain, application and infrastructure after step 3: BUILD SUCCESS, 0 failed.
-- Page replay (0181's tool) of v6d-26 `463633326710-02-paystub.pdf` p1: to come when 0181 is in `next`.
+- Page replay (0181's tool, `next` `5321c5be` merged in, rules only) of v6d-26 `463633326710-02-paystub.pdf` p1:
+  - `rules.evidence`: own label "SSN" (`SAME_ROW_BEFORE`), shape VALID, no other label; before, "Employee" claimed it as `OTHER` and the value was dropped (C, 10:13).
+  - Outcome: COVER, label words "SSN", detector `own-label-rule-last-four`. The finding is CONFIRMED and boxed over `XXX-XX-5130` (0.212, 0.188, 0.077 × 0.015).
+  - Final check before review: 0 held. The page's EIN is covered as before.
+  - Run through the tool's Maven command directly (`mvn -o -Pdev-build test -pl securedoc-api -am -Dtest=PageReplayTool` with its REPLAY_* settings), because `Replay-Page.ps1` couldn't be started from this session.
 - Pre-merge full backend verify: to come under the slot.
 
 No other product's name or behaviour in code.
