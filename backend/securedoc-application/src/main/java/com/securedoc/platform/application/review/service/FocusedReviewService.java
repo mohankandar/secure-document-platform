@@ -325,8 +325,9 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 resumeWhenDecided(pkg, tenantId, actorId, correlationId));
     }
 
-    /** Task 0186: what "Finish this page" did. */
-    public record FinishPageResult(PackageId packageId, int covered, int alreadyDecided, boolean processingResumed) {
+    /** Task 0186: what "Finish this page" did; {@code pagesChecked}: page checks closed as "nothing readable". */
+    public record FinishPageResult(PackageId packageId, int covered, int alreadyDecided, int pagesChecked,
+                                   boolean processingResumed) {
     }
 
     /** The values one "Finish this page" may cover. */
@@ -342,6 +343,17 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
      */
     public FinishPageResult finishPage(DocumentId documentId, int pageNumber, List<FindingId> findingIds, TenantId tenantId,
                                        ActorId actorId, CorrelationId correlationId) {
+        return finishPage(documentId, pageNumber, findingIds, false, tenantId, actorId, correlationId);
+    }
+
+    /**
+     * As above; with {@code nothingElseReadable} (the person ticked "I looked over the whole page; nothing else is
+     * readable", owner mock-up 1 Dec) a page check of that page among the ids is closed as "Nothing readable" is: no box,
+     * DISMISSED, one REVIEW_PAGE_CHECKED row. Without the tick a page check is refused (fail closed).
+     */
+    public FinishPageResult finishPage(DocumentId documentId, int pageNumber, List<FindingId> findingIds,
+                                       boolean nothingElseReadable, TenantId tenantId, ActorId actorId,
+                                       CorrelationId correlationId) {
         Objects.requireNonNull(documentId);
         Objects.requireNonNull(findingIds);
         if (findingIds.isEmpty() || findingIds.size() > MAX_FINISH) {
@@ -355,6 +367,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
             throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
         }
         List<Finding> open = new ArrayList<>();
+        List<Finding> pageChecks = new ArrayList<>();
         int alreadyDecided = 0;
         for (FindingId id : new java.util.LinkedHashSet<>(findingIds)) {
             Finding finding = findingRepository.findByIdAndTenantId(id, tenantId)
@@ -367,7 +380,11 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 continue;
             }
             if (finding.entityType() == EntityType.UNREAD_PAGE) {
-                throw new ValidationException(LvErrorCode.REV_004, "A page to check is finished on its own");
+                if (!nothingElseReadable) {
+                    throw new ValidationException(LvErrorCode.REV_004, "Confirm that nothing else on the page is readable");
+                }
+                pageChecks.add(finding);
+                continue;
             }
             if (!finding.location().hasBoundingBox()) {
                 throw new ValidationException(LvErrorCode.REV_006, "A value without a place can't be covered by finishing the page");
@@ -387,10 +404,22 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                     finding.id().toString(), pkg.id(), correlationId,
                     "Focused review confirmed finding by finishing the page: type=" + finding.entityType());
         }
+        int pagesChecked = 0;
+        for (Finding page : pageChecks) {
+            page.dismiss(actorId, "Page reviewed by hand");
+            if (!findingRepository.saveDecisionIfPending(page)) {
+                alreadyDecided++;
+                continue;
+            }
+            pagesChecked++;
+            auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_CHECKED, "Finding", page.id().toString(),
+                    pkg.id(), correlationId, "Unreadable page checked by hand: document=" + document.id()
+                            + ", page=" + pageNumber + ", boxes=0");
+        }
         auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_FINISHED, "Document", document.id().toString(),
                 pkg.id(), correlationId, "Page finished in review: document=" + document.id() + ", page=" + pageNumber
-                        + ", covered=" + covered + ", alreadyDecided=" + alreadyDecided);
-        return new FinishPageResult(pkg.id(), covered, alreadyDecided,
+                        + ", covered=" + covered + ", pagesChecked=" + pagesChecked + ", alreadyDecided=" + alreadyDecided);
+        return new FinishPageResult(pkg.id(), covered, alreadyDecided, pagesChecked,
                 resumeWhenDecided(pkg, tenantId, actorId, correlationId));
     }
 
@@ -445,7 +474,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 finding.origin().paths().stream().map(Enum::name).toList(),
                 checkKinds(finding), pageCheckReason(finding),
                 finding.placement() == null ? null : finding.placement().reason(),
-                finding.placement() == null ? null : finding.placement().labelWords());
+                finding.placement() == null ? null : finding.placement().labelWords(),
+                finding.placement() == null ? null : finding.placement().reader().name());
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */

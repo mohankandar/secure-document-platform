@@ -112,7 +112,7 @@ class Task0186FinishPageTest {
                 confirmed.stream().map(AuditRecord::detail).toList());
         List<AuditRecord> page = audits.stream().filter(r -> r.action() == AuditAction.REVIEW_PAGE_FINISHED).toList();
         assertEquals(1, page.size());
-        assertEquals("Page finished in review: document=" + document.id() + ", page=2, covered=2, alreadyDecided=0",
+        assertEquals("Page finished in review: document=" + document.id() + ", page=2, covered=2, pagesChecked=0, alreadyDecided=0",
                 page.get(0).detail());
         assertTrue(audits.stream().allMatch(r -> r.actorId().equals(reviewer)));
         verify(dispatcher, never()).dispatch(any());
@@ -143,7 +143,7 @@ class Task0186FinishPageTest {
         assertEquals(1, audits.stream().filter(r -> r.action() == AuditAction.FINDING_CONFIRMED).count(),
                 "no audit row for a value this person did not decide");
         assertTrue(audits.stream().anyMatch(r -> r.action() == AuditAction.REVIEW_PAGE_FINISHED
-                && r.detail().endsWith("covered=1, alreadyDecided=2")));
+                && r.detail().endsWith("covered=1, pagesChecked=0, alreadyDecided=2")));
     }
 
     @Test
@@ -170,6 +170,27 @@ class Task0186FinishPageTest {
         assertRefused(LvErrorCode.REV_004, () -> finish(document, 2, a, pageCheck));
         assertRefused(LvErrorCode.REV_006, () -> finish(document, 2, a, unplaced));
         assertNothingDone(a, pageCheck, unplaced);
+    }
+
+    @Test
+    void withNothingElseReadableTheAddedPageCheckIsClosedAsNothingReadableAndAudited() {
+        Finding a = value(document, 2, EntityType.SSN);
+        Finding pageCheck = Finding.create(tenant, document.id(), EntityType.UNREAD_PAGE, FindingLocation.unlocated(2),
+                Confidence.of(0.0), new DetectorSource("vision-page-check", "LV-PRC-002"));
+        stored.add(pageCheck);
+
+        var result = service.finishPage(document.id(), 2, List.of(a.id(), pageCheck.id()), true, tenant, reviewer,
+                CorrelationId.generate());
+
+        assertEquals(1, result.covered());
+        assertEquals(1, result.pagesChecked());
+        assertTrue(result.processingResumed());
+        assertEquals(FindingStatus.CONFIRMED, a.status());
+        assertEquals(FindingStatus.DISMISSED, pageCheck.status());
+        assertEquals(List.of("Unreadable page checked by hand: document=" + document.id() + ", page=2, boxes=0"),
+                audits.stream().filter(r -> r.action() == AuditAction.REVIEW_PAGE_CHECKED).map(AuditRecord::detail).toList());
+        assertTrue(audits.stream().anyMatch(r -> r.action() == AuditAction.REVIEW_PAGE_FINISHED
+                && r.detail().endsWith("covered=1, pagesChecked=1, alreadyDecided=0")));
     }
 
     @Test

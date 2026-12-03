@@ -565,7 +565,6 @@
 
 /* ---------- Review ---------- */
 .cf-review-head { align-items: center; }
-.cf-review-meter { display: flex; flex-direction: column; gap: 6px; width: 200px; text-align: right; }
 .cf-filter-pill { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: -8px 0 16px; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--cf-surface); border: 1px solid var(--cf-line); font-size: 13px; color: var(--cf-muted); }
 .cf-filter-pill .cf-mono { color: var(--cf-ink); }
 .cf-filter-pill button { display: inline-flex; border: 0; background: var(--cf-raised); border-radius: 50%; padding: 3px; cursor: pointer; }
@@ -588,6 +587,22 @@
 .cf-queue-entity { font-weight: 400; font-size: 14px; }
 .cf-queue-meta { font-family: var(--cf-font-mono); font-size: 12px; color: var(--cf-muted); }
 .cf-queue-found { color: var(--cf-ink); background: var(--cf-raised); padding: 0 4px; border-radius: 2px; }
+/* Task 0186: the open case with a heading per page; every other case is one line with its counts. */
+.cf-queue-case[data-open='true'] { padding: 4px 0 8px; animation: cf-case-open 180ms ease-out; }
+.cf-queue-page { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
+.cf-queue-page-title { font-size: 12px; color: var(--cf-muted); padding: 0 12px; }
+.cf-queue-case-line {
+  width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 12px; border: 0;
+  border-radius: var(--cf-radius); background: transparent; cursor: pointer; text-align: left; font-size: 13px;
+}
+.cf-queue-case-line:hover { background: var(--cf-surface); }
+.cf-queue-tag { font-size: 11px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--cf-mark-soft); color: var(--cf-ink); }
+.cf-queue-pager { display: flex; gap: 8px; padding: 8px 0; }
+.cf-queue-finished { font-size: 12px; color: var(--cf-muted); padding: 4px 12px; animation: cf-page-done 2400ms ease-out forwards; }
+/* The field check takes the page's and the panel's room. */
+@keyframes cf-case-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes cf-page-done { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cf-queue-case[data-open='true'], .cf-queue-finished { animation: none; } }
 
 /* Canvas .viewer: radius 6; header padded 10×14, 13 px muted; zoom is one bordered strip of 13 px cells. */
 .cf-viewer { display: flex; flex-direction: column; background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); overflow: hidden; min-width: 0; }
@@ -605,6 +620,9 @@
 .cf-page img { display: block; width: 100%; height: auto; border-radius: 2px; }
 .cf-box { position: absolute; pointer-events: none; border-radius: 2px; }
 .cf-box[data-kind='detected'] { background: color-mix(in srgb, var(--cf-mark) 45%, transparent); box-shadow: 0 0 0 2px var(--cf-mark); animation: cf-glow 1.6s ease-in-out infinite; }
+.cf-box[data-kind='other'] { border: 1.5px dashed var(--cf-mark); }
+.cf-box-hit { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.cf-box-hit:hover { background: color-mix(in srgb, var(--cf-mark) 14%, transparent); border-radius: 2px; }
 .cf-box[data-kind='drawn'] { background: var(--cf-redact); opacity: 0.82; box-shadow: 0 0 0 2px var(--cf-mark); }
 @keyframes cf-glow { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--cf-mark) 50%, transparent); } }
 
@@ -613,16 +631,16 @@
 .cf-decision { position: sticky; top: 80px; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); }
 .cf .cf-decision-entity { font-size: 24px; font-weight: 600; line-height: normal; margin-top: -8px; }
 .cf-decision-reason { color: var(--cf-ink); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
-.cf-found { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 14px; border-radius: var(--cf-radius); background: var(--cf-raised); border: 1px solid var(--cf-line); }
-.cf-found-label { font-size: 12px; font-weight: 400; color: var(--cf-muted); margin-bottom: 4px; }
-.cf-found-value { font-size: 20px; font-weight: 400; color: var(--cf-ink); overflow-wrap: anywhere; background: var(--cf-mark-soft); box-shadow: inset 0 -2px 0 var(--cf-mark); padding: 0 2px; }
-.cf-found-context { font-size: 13px; color: var(--cf-muted); overflow-wrap: anywhere; margin-top: 4px; }
-.cf-found-context strong { color: inherit; font-weight: inherit; }
-.cf-decision .cf-facts > div { border-bottom: 0; border-top: 1px solid var(--cf-line); }
-.cf-decision .cf-facts + * { margin-top: -4px; }
-/* Canvas .bulk: a dashed box, 13 px muted, with a full-width button. */
-.cf-bulk { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border: 1px dashed var(--cf-line-strong); border-radius: var(--cf-radius); font-size: 13px; color: var(--cf-muted); }
-.cf-bulk-note { color: var(--cf-muted); font-size: 12px; }
+.cf-found-label { font-size: 12px; font-weight: 400; color: var(--cf-muted); }
+/* Task 0186 (owner design 1 Dec): the information is a block of fixed height, so the two decision buttons sit at the
+   same spot for every item: the name on one line, "Found" on one line, the reason in at most three lines. */
+.cf-decision-info { display: flex; flex-direction: column; gap: 8px; min-height: calc(16px + 32px + 20px + 3 * 1.45 * 14px + 3 * 8px); }
+/* Task 0186: the block is tall enough for the eyebrow, the name, the Found line and a 3-line reason, so the buttons
+   below never move; nothing is clipped, so a reader's own text spacing (WCAG 1.4.12) makes it grow instead. */
+.cf-decision-info .cf-decision-entity { margin-top: 0; overflow-wrap: anywhere; }
+.cf-found-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 14px; }
+/* "Finish this page" below the decision, with a gap (owner design). */
+.cf-finish { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--cf-line); }
 .cf-decision-hint { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--cf-radius); background: var(--cf-mark-soft); font-size: 13px; }
 .cf-decision-hint svg { flex: none; margin-top: 2px; }
 .cf-decision-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -663,7 +681,6 @@
   .cf-review-grid { grid-template-columns: 1fr; }
   .cf-intake-grid { grid-template-columns: 1fr; }
   .cf-decision { position: static; }
-  .cf-review-meter { display: none; }
   .cf-nav-link { padding: 0 8px; }
   .cf-brand-word { display: none; }
   .cf-acct-text { display: none; }

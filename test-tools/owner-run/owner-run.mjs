@@ -2,7 +2,7 @@
  * Task 0106: the owner's test round in one command, with a scorecard. Read README.md first.
  *
  *   node test-tools/owner-run/owner-run.mjs              a round: start, drop the test set, wait, score, stop
- *   node test-tools/owner-run/owner-run.mjs --review     the same, but the app stays up on port 8080 for a person's review
+ *   node test-tools/owner-run/owner-run.mjs --review     the same, but the app stays up on port 8080 (or --port <n>) for a person's review
  *   node test-tools/owner-run/owner-run.mjs --after      after the review: score again, show what the person changed, stop
  *   node test-tools/owner-run/owner-run.mjs --stop       stop a round kept with --review, without scoring
  *
@@ -112,7 +112,14 @@ if (!SET) { console.error(`STOPPED: unknown --set ${setName} (known: ${Object.ke
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
-const appPort = mode === 'round' ? 18106 : 8080;
+// Task 0186: --port <n> keeps a review round on another port (with --review, --after and --stop alike); default 8080.
+const appPort = mode === 'round' ? 18106 : reviewPort(option('--port', ''));
+function reviewPort(text) {
+  if (!text) return 8080;
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < 1024 || n > 65535) throw new Error(`--port must be a port number from 1024 to 65535, not "${text}"`);
+  return n;
+}
 const base = `http://localhost:${appPort}`;
 /** The AI server and its two models (useAi); set before a round starts or is scored. */
 let AI = null;
@@ -1117,7 +1124,7 @@ async function round() {
   jarIsCurrent();
   if (mode === 'review') {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
-    try { await fetch(`${base}/actuator/health`); throw new Error('port 8080 is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1)'); } catch (e) { if (e.message.startsWith('port')) throw e; }
+    try { await fetch(`${base}/actuator/health`); throw new Error(`port ${appPort} is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1) or choose another with --port`); } catch (e) { if (e.message.startsWith('port')) throw e; }
   }
   useAi();
   const versions = await aiServer();

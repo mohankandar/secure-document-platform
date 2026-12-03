@@ -81,7 +81,8 @@ public class ReviewPageCheckController {
         FocusedReviewService.FinishPageResult result;
         try {
             result = tx.execute(status -> service.finishPage(DocumentId.of(body.documentId()), body.pageNumber(), ids,
-                    principal.tenantId(), principal.actorId(), correlationId));
+                    Boolean.TRUE.equals(body.nothingElseReadable()), principal.tenantId(), principal.actorId(),
+                    correlationId));
         } catch (OptimisticLockingFailureException someoneElse) {
             throw new ReviewAlreadyDecidedException();
         }
@@ -89,10 +90,13 @@ public class ReviewPageCheckController {
                 "packageId", result.packageId().toString(),
                 "covered", result.covered(),
                 "alreadyDecided", result.alreadyDecided(),
+                "pagesChecked", result.pagesChecked(),
                 "processingResumed", result.processingResumed()));
     }
 
-    public record FinishPageRequest(UUID documentId, Integer pageNumber, List<UUID> findingIds) {
+    /** {@code nothingElseReadable}: the person ticked "nothing else is readable", which also closes the page's check. */
+    public record FinishPageRequest(UUID documentId, Integer pageNumber, List<UUID> findingIds,
+                                    Boolean nothingElseReadable) {
     }
 
     private static List<FindingLocation.BoundingBox> boxes(PageCheckRequest body) {

@@ -69,6 +69,7 @@ async function mockApi(page: Page, entities: typeof ENTITY_A[]): Promise<ApiLog>
         capabilities: capabilitiesFor(...entity.roles) });
     }
     if (url.pathname.startsWith('/api/v1/branding')) return json({});
+    if (url.pathname === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (url.pathname.startsWith('/api/v1/review-items')) return json({ items: [], totalItems: 0 });
     if (url.pathname.startsWith('/api/v1/packages')) return json([]);
     return json({});

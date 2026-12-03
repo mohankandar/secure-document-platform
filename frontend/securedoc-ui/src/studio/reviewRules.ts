@@ -1,15 +1,19 @@
 /**
- * Pure rules for Review (UI task U004): the masked text in queue items, "Redact all like this", and zoom steps.
- * No imports beyond words.ts, so node's test runner can check it directly. The backend still enforces every rule.
+ * Pure rules for Review (UI task U004; task 0186): the masked text, the page groups of the open case, "Finish this page",
+ * the header line and zoom steps. No imports beyond words.ts, so node's test runner can check it directly. The backend
+ * still enforces every rule.
  */
-import { sensitiveTypeKey, sensitiveTypeName, sensitiveTypePlural } from './words.ts';
+import { UNREAD_PAGE, sensitiveTypeName } from './words.ts';
 
-/** The fields these rules read from a review queue item. */
+/** The fields these rules read from a review item. */
 export interface ReviewItemLike {
   findingId: string;
   packageId: string;
   entityType: string;
   hasBoundingBox: boolean;
+  documentId: string;
+  fileName: string;
+  pageNumber: number;
 }
 
 const MASK = '••••';
@@ -29,87 +33,131 @@ export function maskFoundText(text: string | null | undefined): string | null {
   return MASK + value.slice(-4);
 }
 
-export interface BulkPlan<T extends ReviewItemLike> {
-  /** Open findings of the same type in the same case, the selected one first. */
-  all: T[];
-  /** The ones that will be confirmed, each through its own call. */
-  toRedact: T[];
-  /** The ones whose place was not found: skipped, they stay in the queue. */
-  skipped: T[];
+/* ---------- Task 0186: the open case, grouped by page ---------- */
+
+/** One page of the open case with its open items, in the server's order (document, page, finding). */
+export interface PageGroup<T extends ReviewItemLike> {
+  key: string;
+  documentId: string;
+  fileName: string;
+  pageNumber: number;
+  items: T[];
+}
+
+export function pageKey(item: Pick<ReviewItemLike, 'documentId' | 'pageNumber'>): string {
+  return `${item.documentId}:${item.pageNumber}`;
+}
+
+/** The open case's items under a heading per page, pages in the order their first item comes. */
+export function pageGroups<T extends ReviewItemLike>(items: readonly T[]): PageGroup<T>[] {
+  const groups = new Map<string, PageGroup<T>>();
+  for (const item of items) {
+    const key = pageKey(item);
+    const group = groups.get(key) ?? { key, documentId: item.documentId, fileName: item.fileName, pageNumber: item.pageNumber, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** The heading of a page (owner mock-up): the document and the page. */
+export function pageHeading(group: Pick<PageGroup<ReviewItemLike>, 'fileName' | 'pageNumber'>): string {
+  return `${group.fileName} · page ${group.pageNumber}`;
+}
+
+/** A page heading's count (owner mock-up): "3 findings · 1 page check". */
+export function pageCount(items: readonly Pick<ReviewItemLike, 'entityType'>[]): string {
+  const checks = items.filter((i) => i.entityType === UNREAD_PAGE).length;
+  const findings = items.length - checks;
+  const parts: string[] = [];
+  if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
+  if (checks > 0) parts.push(`${checks} page check`);
+  return parts.join(' · ');
 }
 
 /**
- * "Redact all like this": the selected finding plus every other open finding of the same type in the same case.
- * Null when there is no other one, so the action is not offered. `selectedHasMark` is true when the person drew
- * a mark for the selected finding, which then counts as placed.
+ * "Finish this page" (owner design 1 Dec, mock-up ReviewByPage): every open value of the page that has its place is
+ * covered; a page check is closed too once the person confirms nothing else is readable; a value without a place stays
+ * (the server refuses it). Null when the page has nothing it can finish.
  */
-export function bulkPlan<T extends ReviewItemLike>(items: readonly T[], selected: T | null | undefined, selectedHasMark = false): BulkPlan<T> | null {
+export interface FinishPlan<T extends ReviewItemLike> {
+  documentId: string;
+  pageNumber: number;
+  fileName: string;
+  toCover: T[];
+  pageChecks: T[];
+  staying: T[];
+}
+
+export function finishPlan<T extends ReviewItemLike>(items: readonly T[], selected: T | null | undefined): FinishPlan<T> | null {
   if (!selected) return null;
-  const key = sensitiveTypeKey(selected.entityType);
-  const others = items.filter((item) =>
-    item.findingId !== selected.findingId
-    && item.packageId === selected.packageId
-    && sensitiveTypeKey(item.entityType) === key);
-  if (others.length === 0) return null;
-  const all = [selected, ...others];
-  const placed = (item: T) => item.hasBoundingBox || (item.findingId === selected.findingId && selectedHasMark);
-  return { all, toRedact: all.filter(placed), skipped: all.filter((item) => !placed(item)) };
+  const onPage = items.filter((i) => i.documentId === selected.documentId && i.pageNumber === selected.pageNumber);
+  const toCover = onPage.filter((i) => i.entityType !== UNREAD_PAGE && i.hasBoundingBox);
+  const pageChecks = onPage.filter((i) => i.entityType === UNREAD_PAGE);
+  if (toCover.length === 0 && pageChecks.length === 0) return null;
+  return {
+    documentId: selected.documentId, pageNumber: selected.pageNumber, fileName: selected.fileName,
+    toCover, pageChecks, staying: onPage.filter((i) => i.entityType !== UNREAD_PAGE && !i.hasBoundingBox),
+  };
 }
 
-/** "1 more Social Security Number is waiting in this case." */
-export function bulkWaitingText(plan: BulkPlan<ReviewItemLike>): string {
-  const more = plan.all.length - 1;
-  const type = plan.all[0].entityType;
-  return more === 1
-    ? `1 more ${sensitiveTypeName(type)} is waiting in this case.`
-    : `${more} more ${sensitiveTypePlural(type)} are waiting in this case.`;
+/** The line under the button (owner mock-up). */
+export function finishNote(plan: FinishPlan<ReviewItemLike>): string {
+  const n = plan.toCover.length;
+  return `${n > 0 ? `Covers the ${n} open ${n === 1 ? 'finding' : 'findings'} on this page and records` : 'Records'} that you looked over the whole page. Shows its list first.`;
 }
 
-/** "Redact all 2 like this" */
-export function bulkButtonText(plan: BulkPlan<ReviewItemLike>): string {
-  return `Redact all ${plan.all.length} like this`;
+export function finishTitle(plan: FinishPlan<ReviewItemLike>): string {
+  const page = `${plan.fileName} page ${plan.pageNumber}`;
+  return plan.toCover.length > 0 ? `Finish ${page}: redact ${plan.toCover.length}?` : `Finish ${page}?`;
 }
 
-/** The confirmation before a bulk run (owner's decision, 2026-11-18): "Redact 2 Social Security Number findings?" */
-export function bulkConfirmTitle(plan: BulkPlan<ReviewItemLike>): string {
-  const n = plan.toRedact.length;
-  return `Redact ${n} ${sensitiveTypeName(plan.all[0].entityType)} ${n === 1 ? 'finding' : 'findings'}?`;
+export function finishLabel(plan: FinishPlan<ReviewItemLike>): string {
+  return plan.toCover.length > 0 ? `Redact ${plan.toCover.length} and finish` : 'Finish page';
 }
 
-/** Task 0100 (R8): a finding without a place is never skipped; the case is held until a person decides it. */
-function waitsFor(n: number): string {
-  return n === 1
-    ? 'the case is not delivered until someone marks its place or keeps it visible.'
-    : 'the case is not delivered until someone marks their place or keeps them visible.';
-}
+/** The tick the confirmation asks for when the page has a page check (owner mock-up); null without one. */
+export const NOTHING_ELSE_READABLE = 'I looked over the whole page; nothing else is readable';
 
-/** The note under "Redact all N like this" when some have no place; null when all have one. */
-export function bulkUnplacedNote(n: number): string | null {
-  if (n <= 0) return null;
-  return `${n} of them ${n === 1 ? 'has' : 'have'} no place on the page. The case is not delivered until someone marks ${n === 1 ? 'its place or keeps it' : 'their place or keeps them'} visible.`;
-}
-
-/** What the confirmation says will happen. */
-export function bulkConfirmBody(plan: BulkPlan<ReviewItemLike>): string {
-  const skipped = plan.skipped.length;
-  const each = 'Each one is redacted and recorded as its own decision.';
-  return skipped === 0
-    ? each
-    : `${each} ${skipped} ${skipped === 1 ? 'has' : 'have'} no place on the page and ${skipped === 1 ? 'is' : 'are'} not part of this: ${waitsFor(skipped)}`;
-}
-
-/** The sentence after a bulk run: what was redacted, what was skipped, what failed. */
-export function bulkResultText(redacted: number, skipped: number, failed: number, alreadyDecided = 0): string {
-  const parts = [`Redacted ${redacted} ${redacted === 1 ? 'finding' : 'findings'}.`];
-  if (skipped > 0) parts.push(`${skipped} ${skipped === 1 ? 'has' : 'have'} no place on the page and ${skipped === 1 ? 'is' : 'are'} still waiting: ${waitsFor(skipped)}`);
-  if (failed > 0) parts.push(`${failed} could not be saved and ${failed === 1 ? 'stays' : 'stay'} in the queue.`);
-  if (alreadyDecided > 0) parts.push(`${alreadyDecided} ${alreadyDecided === 1 ? 'was' : 'were'} already decided by someone else.`);
+/** What the confirmation says happens: each value its own decision; a page check confirmed below; what stays. */
+export function finishConsequence(plan: FinishPlan<ReviewItemLike>): string {
+  const parts = ['Each value is covered and recorded in the audit as its own decision, by you.'];
+  if (plan.pageChecks.length > 0) parts.push('This page has a page check: confirm below that nothing else is readable.');
+  if (plan.staying.length > 0) {
+    parts.push(`Still yours on this page: ${plan.staying.map((i) => `${sensitiveTypeName(i.entityType)} (no place yet)`).join(', ')}.`);
+  }
   return parts.join(' ');
 }
 
-/* ---------- Already decided by someone else (task 0023 D5, inventory #160) ---------- */
+export function finishResultText(covered: number, alreadyDecided: number, pageNumber: number): string {
+  const done = `Page ${pageNumber} finished${covered > 0 ? `: ${covered} ${covered === 1 ? 'value' : 'values'} covered` : ''}.`;
+  return alreadyDecided > 0 ? `${done} ${alreadyDecided} ${alreadyDecided === 1 ? 'was' : 'were'} already decided by someone else.` : done;
+}
 
-/** The one code the backend sends when a finding was already decided by someone else (with HTTP 409). */
+/** The header line (owner 1 Dec): findings and case field checks together; null when nothing waits. */
+export function reviewHeadline(findings: number, fieldChecks: number): string | null {
+  const parts: string[] = [];
+  if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
+  if (fieldChecks > 0) parts.push(`${fieldChecks} case field ${fieldChecks === 1 ? 'check' : 'checks'}`);
+  if (parts.length === 0) return null;
+  return `${parts.join(' and ')} ${findings + fieldChecks === 1 ? 'needs' : 'need'} a decision`;
+}
+
+/** A case's counts in the list (owner mock-up): "3 items · 1 field check". */
+export function caseCounts(openItems: number, fieldCheckHeld: boolean): string {
+  const parts: string[] = [];
+  if (openItems > 0) parts.push(`${openItems} ${openItems === 1 ? 'item' : 'items'}`);
+  if (fieldCheckHeld) parts.push('1 field check');
+  return parts.length > 0 ? parts.join(' · ') : 'finishing';
+}
+
+/** The case to open after `finished` leaves the list: the one now at its place, else the one before. */
+export function caseAfter<T extends { packageId: string }>(cases: readonly T[], finished: string, lastIndex: number): T | null {
+  const rest = cases.filter((c) => c.packageId !== finished);
+  if (rest.length === 0) return null;
+  return rest[Math.min(Math.max(lastIndex, 0), rest.length - 1)];
+}
+
 export const REVIEW_ALREADY_DECIDED = 'REVIEW_ALREADY_DECIDED';
 
 /**
@@ -148,22 +196,3 @@ export function fitWidth(actualWidth: number): string | null {
   if (!Number.isFinite(actualWidth) || actualWidth <= 0) return null;
   return `min(100%, ${Math.round((actualWidth * FIT_MAX_PERCENT) / 100)}px)`;
 }
-
-/**
- * Task 0148 (defect D17): the case field checks Review mentions. Opened for one case (`caseFilter`): that case's own check
- * only, never another case's; whole queue: every waiting check, as the queue overview.
- */
-export type HeldCheckNotice = { kind: 'own' } | { kind: 'list'; ids: string[] } | null;
-
-export function heldCheckNotice(held: readonly string[], caseFilter: string | null): HeldCheckNotice {
-  if (caseFilter) return held.includes(caseFilter) ? { kind: 'own' } : null;
-  return held.length > 0 ? { kind: 'list', ids: [...held] } : null;
-}
-
-/** Task 0148: the held checks Review counts and offers next to the shown check: only the case's own with a case filter. */
-export function heldChecksInView(held: readonly string[], caseFilter: string | null): string[] {
-  return caseFilter ? held.filter((id) => id === caseFilter) : [...held];
-}
-
-/** Task 0148: the line under a finding when the case shown also has a case field check. */
-export const OWN_FIELD_CHECK_LINE = 'This case also has a case field check, after its findings.';

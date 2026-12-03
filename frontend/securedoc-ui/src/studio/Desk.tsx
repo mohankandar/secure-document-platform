@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { PackageSummary } from '../types';
 import {
-  CAP, SOURCE_LABEL, STAGES, caseTitle, humanize, needsYou, openFindingsByPackage, relativeTime, stageOf, tileOf,
-  useCaseFields, useHeldFieldChecks, usePackages, useProcessingPause, useReviewQueue, useSensitiveMatches,
+  CAP, SOURCE_LABEL, STAGES, caseTitle, humanize, needsYou, relativeTime, stageOf, tileOf,
+  useCaseFields, useHeldFieldChecks, usePackages, useProcessingPause, useSensitiveMatches,
 } from './data';
 import { caseGridTemplates, extraColumnKeys, fontMeasure, measureColumns } from './caseColumns';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
@@ -122,8 +122,6 @@ export default function Desk({ caps }: { caps: string[] }) {
   const { data: packages, error, isLoading, mutate } = usePackages(true);
   const fields = useCaseFields(caps, packages);
   const placeholder = usePlaceholderThatFits(searchRef, caseSearchPlaceholders(fields));
-  const { data: queue } = useReviewQueue(caps.includes(CAP.review));
-  const findings = useMemo(() => openFindingsByPackage(queue?.items), [queue]);
 
   // The clock for "today" and the waiting colours; moves on with every refresh of the list.
   const now = useMemo(() => new Date(), [packages]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -377,7 +375,7 @@ export default function Desk({ caps }: { caps: string[] }) {
                 <ul className="cf-cases" id={`cf-group-list-${group.key}`}>
                   {group.rows.map((pkg) => (
                     <CaseRow key={pkg.packageId} pkg={pkg} caps={caps} columns={columns} extras={extras} fieldLabel={fieldLabel}
-                      fieldCheck={fieldChecks.has(pkg.packageId) && !findings.get(pkg.packageId)?.length} selected={pkg.packageId === caseId}
+                      fieldCheck={fieldChecks.has(pkg.packageId) && !pkg.openFindings} selected={pkg.packageId === caseId}
                       fresh={fresh.has(pkg.packageId)} waiting={group.key === 'you' || needsYou(pkg, caps) ? waiting : null} now={now.getTime()}
                       bulk={bulk.selection && approvable.includes(pkg) ? bulk.selection : null} />
                   ))}
@@ -399,7 +397,7 @@ export default function Desk({ caps }: { caps: string[] }) {
       </section>
 
       {caseId && (
-        <CaseDrawer key={caseId} packageId={caseId} caps={caps} openFindings={findings.get(caseId) ?? []} onClose={() => navigate('/')} />
+        <CaseDrawer key={caseId} packageId={caseId} caps={caps} onClose={() => navigate('/')} />
       )}
     </div>
   );

@@ -144,6 +144,8 @@ node test-tools\owner-run\owner-run.mjs --after
 
 It waits for the exports your review released, scores again, shows what the review changed, and ends the round (app stopped, throwaway database removed). `--stop` ends a kept round without scoring.
 
+`--port <n>` (task 0186) keeps the review round's app on another port when 8080 is in use; give the same `--port` to `--after` and `--stop`. The screen on 5173 talks to 8080, so a review on another port is for a browser pointed at that port (as 0186's screen check did).
+
 ## The scorecard
 
 Markdown files per round in `test-tools\owner-run\results\`: `<round>-before-review.md`, then `<round>-as-proposed.md` (unattended round) or `<round>-after-review.md` (after `--after`), plus a short summary in the window. The second one also lists what changed since the first: per case, the status and each finding whose decision changed. It shows kinds, pages, counts and codes only, never a value from a document.
