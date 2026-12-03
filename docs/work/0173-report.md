@@ -43,3 +43,11 @@ Checked against the old behaviour: with the selector set back to `TYPING_OR_DIAL
 - **Cases screen:** the case-row checkbox still ignores J, K and "/" (see the plan check).
 
 No other product's name or behaviour in code.
+
+## Merge (3 Dec, after ROUND 7 DONE)
+- Design chat 18:47: leaving radio buttons out is right; no change.
+- Under the slot (MERGE-SLOT 07:24): origin/next `3ca36487` merged into the branch (`10dc87c1`, no conflict).
+- Pre-merge test on that tree, all 0 failed:
+  - `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0173m-pg`, removed): **BUILD SUCCESS**. Domain 176, application 609, scan bridge 149, infrastructure 337 (2 skipped), API 1208 (8 skipped).
+  - `cd frontend/securedoc-ui; npm run build; npm run test:standalone` with `LV_E2E_PORT_BASE=15375`: built. Auth 10, vocabulary 294, ui-framework 8, oidc-signin 240, tablet 110, a11y 456.
+  - `check-refs`: 0 broken.
