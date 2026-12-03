@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0189-review-causes`, from `next` `c9b1c791`.
-Outcome: **DONE** (pre-merge pending under the slot).
+Outcome: **DONE**, merged into `next` with 0191.
 
 ## Plan check (§12.2)
 Each case was replayed with 0181's tool and live AI, using the set's own kinds (`next` + this branch; Maven command, owner 15:07). Overlap with A's 0188 (QUEUE-A 15:13):
@@ -48,7 +48,7 @@ So option B has no case to act on now. The final benchmark will show whether any
   - a glued word must spell a whole phrase.
 - Application module 697 tests, 0 failed. Infrastructure 354, 0 failed (107 skipped, no database). check-refs: 0 broken.
 - Replays: before `b89-*`, after `b89a-*` (v6d-25, v6d-23, real-16) and `b89b-*` (v6d-16, real-21), in `C:\dev\lexavault\lv-b-0183\.run\debug\`. The table above has the outcomes.
-- Pre-merge: under the slot, see below.
+- Pre-merge on `921d7f9a` (0191, which contains 0189, + `next` `a75e0ce2`): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 707, scan bridge 149, infrastructure 354 / 2 skipped, API 1230 / 8 skipped, 0 failed (`lv-b-0191m-pg` removed). check-refs: 0 broken. The first run failed 1 API timing test, `WorkersThatGrowTest.workersRiseToTheHighestAndDropBackWithoutStoppingAJob:137` ("no more than two after the number came down: 3"), the same flake as in 0156's pre-merge; not touched here, unchanged, and the full re-run passed.
 
 Maps: `01-detection/01-rules.md` (D4: the row walk and the glued label; the column header past a labelled row). `14-build-ci-tools.md` comes with the merged scorer branch.
 
