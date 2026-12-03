@@ -5,6 +5,7 @@ import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
 import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.detection.result.DetectSensitiveDataResult;
@@ -969,6 +970,23 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 DebugTrace.record(discovery.pageNumber(), "ai.rejected", DebugTrace.data("kind", type.name(),
                         "value", matchedText, "reason", plausibility.reasonCode(), "validation",
                         String.valueOf(validation.outcome())));
+                if (!passedOnForAPerson(type, plausibility.reasonCode())) continue;
+                // Task 0187 (design chat 14:12, the v6d-06 leak): an SSN read with a digit too few or too many is not
+                // dropped here; the own-label rule decides it at its place. Under its own label, or read unsurely, it
+                // goes to a person; read clearly with no label of its own, it is dropped there (D1). Never covered.
+                List<int[]> places = offsets != null ? List.<int[]>of(offsets) : ValuePlaces.of(page.text(), matchedText);
+                String heldVersion = aiFindingVersion(discovery.analyzerVersion(), validation.outcome(), true, false);
+                for (int[] place : places) {
+                    DetectedEntity e = heldForAPerson(type, page, words, today, maskSsnLastFour, new DetectedEntity(
+                            discovery.entityType(), discovery.pageNumber(), place[0], place[1],
+                            Math.min(discovery.confidence(), AI_ALONE_CONFIDENCE), discovery.analyzerName(), heldVersion));
+                    if (e == null) {
+                        dropped[0]++;
+                        continue;
+                    }
+                    if (offsets == null) matched.add(placeKey(discovery.pageNumber(), place[0], place[1]));
+                    located.add(e);
+                }
                 continue;
             }
 
@@ -1032,6 +1050,30 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             else located.add(e);
         }
         return new SemanticResolution(located, unlocated, matched, dropped[0]);
+    }
+
+    /**
+     * Task 0187: a plausibility reject that says only that the characters read have the wrong number of digits for the
+     * kind. OCR or the AI dropping or adding a digit is no evidence that it isn't one, so the own-label rule decides it,
+     * and at most a person. Every other reject (another kind's shape, a contradicting check, a policy) still drops it.
+     */
+    static boolean passedOnForAPerson(EntityType type, String rejectReason) {
+        return type == EntityType.SSN && "SSN_VALUE_NOT_NINE_DIGITS".equals(rejectReason);
+    }
+
+    /**
+     * Task 0187: such a proposal through the own-label rule ({@link #byRule}): null when the rule drops it, otherwise kept
+     * for a person with the rule's reason. The rule can't cover a value of the wrong number of digits; if it ever did,
+     * a person decides it anyway ({@code SHAPE_NOT_VALID}).
+     */
+    static DetectedEntity heldForAPerson(EntityType type, PageText page, Map<Integer, PageWords> words,
+                                         java.time.LocalDate today, boolean maskSsnLastFour, DetectedEntity e) {
+        DetectedEntity ruled = byRule(type, page, words, today, maskSsnLastFour, e);
+        if (ruled == null) return null;
+        String reason = ruled.reasonCode() != null ? ruled.reasonCode() : ReasonCode.SHAPE_NOT_VALID.name();
+        log.info("AI_FINDING_FOR_A_PERSON type={} page={} reason={}", type, e.pageNumber(), reason);
+        return new DetectedEntity(ruled.entityType(), ruled.pageNumber(), ruled.startOffset(), ruled.endOffset(),
+                ruled.confidence(), ruled.detectorName(), ruled.detectorVersion(), reason, ruled.labelWords());
     }
 
     /**
@@ -1158,16 +1200,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return page + ":" + start + ":" + end;
     }
 
-    private boolean isExposedSsnValue(DiscoveredSensitiveContent discovery) {
+    static boolean isExposedSsnValue(DiscoveredSensitiveContent discovery) {
         String digits = discovery.matchedText().replaceAll("[^0-9]", "");
-        if (digits.length() == 9) {
+        // Task 0187 (v6d-06): 8 or 10 digits is a value read with a digit missing or added, not a mention; the
+        // plausibility check rejects it for its digits and the own-label rule decides it (passedOnForAPerson).
+        if (digits.length() >= 8 && digits.length() <= 10) {
             return true;
         }
         return digits.length() == 4 && isSsnLastFourDiscovery(discovery);
     }
 
     /** Tenant policy can disable last-four-only SSN masking without disabling full SSN masking. */
-    private boolean isSsnLastFourDiscovery(DiscoveredSensitiveContent discovery) {
+    static boolean isSsnLastFourDiscovery(DiscoveredSensitiveContent discovery) {
         String digits = discovery.matchedText().replaceAll("[^0-9]", "");
         if (digits.length() != 4) {
             return false;
