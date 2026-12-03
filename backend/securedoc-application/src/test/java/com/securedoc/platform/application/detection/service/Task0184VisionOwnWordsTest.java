@@ -7,9 +7,16 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.business.ReviewMode;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.AiModel;
+import com.securedoc.platform.domain.finding.DetectionPath;
+import com.securedoc.platform.domain.finding.DetectorSource;
 import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.FindingLocation;
 import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+import com.securedoc.platform.domain.finding.FindingOrigin;
 import com.securedoc.platform.domain.finding.FindingPlacement;
+import com.securedoc.platform.domain.finding.FindingPlacement.How;
+import com.securedoc.platform.domain.finding.FindingPlacement.Method;
+import com.securedoc.platform.domain.finding.FindingPlacement.Reader;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
@@ -40,6 +47,7 @@ class Task0184VisionOwnWordsTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 3);
     private static final AiModel VISION = new AiModel("vl:1", "vision-prompt-v3", "d".repeat(64));
+    private static final AiModel TEXT_MODEL = new AiModel("text:1", "text-1", "e".repeat(64));
     private static final BoundingBox DATE_BOX = BoundingBox.of(0.375, 0.192, 0.09, 0.022);
 
     /** An ID card as OCR read it: the title, the date; the field code "3 DOB" beside it not read. */
@@ -125,6 +133,24 @@ class Task0184VisionOwnWordsTest {
         BoundingBox box = BoundingBox.of(0.4, 0.3, 0.1, 0.02);
         TenantRedactionPolicy noDob = policy(EnumSet.of(EntityType.SSN));
         assertTrue(vision(empty, item(Kind.DATE_OF_BIRTH, box, "7/14/1972", "DOB"), noDob).isEmpty());
+    }
+
+    @Test
+    void aLiftedVisionItemSettlesTheTextReadingsUnsureCharactersAtTheSamePlace() {
+        // Plan step 4 (0179's readers agree, for vision): the text reader is unsure of a character; the vision model read
+        // the same characters (they match OCR's in the box) under its own label with a valid shape. One covered finding.
+        PageText page = card("04/05/1961");
+        Candidate text = new Candidate(EntityType.DATE_OF_BIRTH, FindingLocation.withBounds(1, 27, 37, DATE_BOX), 0.6,
+                new DetectorSource("rules+ai", "1"), FindingOrigin.of(DetectionPath.TEXT, List.of(TEXT_MODEL)),
+                FindingPlacement.forPerson(Reader.OCR, Method.PATTERN, How.READER_WORDS, "CHARACTERS_UNSURE"));
+        List<Candidate> lifted = vision(page, item(Kind.DATE_OF_BIRTH, DATE_BOX, "04/05/1961", "3 DOB"), all());
+        assertNull(lifted.get(0).placement().reason(), "the vision item is covered by its own words");
+        List<Candidate> merged = VisionFindings.merge(List.of(text), lifted);
+        assertEquals(1, merged.size());
+        assertNull(merged.get(0).placement().reason(), "both readers agree: covered");
+        // Without the model's words the vision item waits for a person too, and so does the finding.
+        List<Candidate> bare = vision(page, item(Kind.DATE_OF_BIRTH, DATE_BOX, null, null), all());
+        assertEquals("CHARACTERS_UNSURE", VisionFindings.merge(List.of(text), bare).get(0).placement().reason());
     }
 
     @Test

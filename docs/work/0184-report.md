@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0184-vision-chars`, from `next` `b3b1bf19`, with `fix/0181-replay-ai-settings` merged in (the replay tool's live AI settings and the final check's own vision; it goes to `next` on its own).
-Outcome: **DONE on the branch**, waiting for its pre-merge under the slot. 0179 (`READERS_AGREE`, B) is not in `next` yet, so step 4 of the plan is not in this task (see "Not done").
+Outcome: **DONE on the branch**, waiting for its pre-merge under the slot. `next` `49cd837c` (with 0179) merged in.
 
 ## Plan check (QUEUE-C 11:40) and answer
 - A vision item was kind + box only. The prompt (v2) forbade writing out any value, so a value only the vision model read (a handwritten date, a card value OCR missed) could only be judged on the OCR words in its box. With none, or with no label OCR read, it went to a person.
@@ -26,7 +26,7 @@ Outcome: **DONE on the branch**, waiting for its pre-merge under the slot. 0179 
 ## Proof
 **Tests** (from `backend`; run in a separate worktree at the branch tip with the working changes, so that the editor's Java build could not interfere):
 - `mvn -o -B -Pdev-build clean test -pl securedoc-api -am -Dtest='VisionModelAdapterTest,DetectorVersionLengthTest,VisionDetectionTest,Task0184*,VisionFindings*,ScannedPages0131*,Task017*,Task0168*,FinalPatternCheck*,PageReplayToolSettingsTest,DebugTrace*' -Dsurefire.failIfNoSpecifiedTests=false`: BUILD SUCCESS; application 106, AI 3, API 48 tests, 0 failed.
-- `Task0184VisionOwnWordsTest` (12):
+- `Task0184VisionOwnWordsTest` (13, the 13th for step 4 below):
   - no words → as before;
   - its own label "3 DOB" with the same characters → covered;
   - an unknown label → a person;
@@ -58,8 +58,10 @@ Outcome: **DONE on the branch**, waiting for its pre-merge under the slot. 0179 
 
 Other commands: `python docs/architecture/maps/check-refs.py .`: 0 broken. No benchmark in this task. Full pre-merge backend clean verify: in the MERGE-SLOT line. No frontend change.
 
-## Not done
-- **Step 4 (0179 `READERS_AGREE`):** vision's characters as a second reader. 0179 is not in `next` yet; I build it on B's code once it is, as a follow-up.
+## Plan step 4: vision as a second reader (0179)
+- 0179 is in `next` (`49cd837c`) and merged into this branch. For vision no new hook is needed (B 12:25 agreed I build it; it turned out to exist): a vision item is lifted only when its own label words and characters give its own label and a valid shape **and** its characters equal OCR's digits in the box. Its covered placement then settles a text reading's `CHARACTERS_UNSURE` at the same place through the existing merge rule (0163 E11: a reason about the place gives way to the other reader's own placement; a reason about the kind never does). That is 0179's "two readers agree" with vision as one reader.
+- Shown live on v6d-19: the text reading of the licence was `CHARACTERS_UNSURE`; the vision item read the same characters under "4d DLN"; the finding is covered (expected).
+- Test: `Task0184VisionOwnWordsTest.aLiftedVisionItemSettlesTheTextReadingsUnsureCharactersAtTheSamePlace` (without the model's words the finding stays with a person).
 - The second check's prompt is unchanged (it does not ask for characters).
 
 ## Notes
