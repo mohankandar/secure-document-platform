@@ -302,7 +302,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 03 #11.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940-941`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
-- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:941` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
+- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:969` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
 
 ### CL-011
 
@@ -442,7 +442,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
 - **Status 2026-11-30:** Removed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
-- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:187`, `HybridPdfTextExtractionAdapter.java:198`, `HybridPdfTextExtractionAdapter.java:203`, `TesseractOcrAdapter.java:238`); no subclass calls `super`.
+- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:213`, `HybridPdfTextExtractionAdapter.java:231`, `HybridPdfTextExtractionAdapter.java:236`, `TesseractOcrAdapter.java:298`); no subclass calls `super`.
 
 ### CL-030
 

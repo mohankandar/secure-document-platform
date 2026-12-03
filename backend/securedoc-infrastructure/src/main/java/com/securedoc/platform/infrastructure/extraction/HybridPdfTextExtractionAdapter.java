@@ -1,5 +1,7 @@
 package com.securedoc.platform.infrastructure.extraction;
 
+import com.securedoc.platform.application.debug.DebugTrace;
+import com.securedoc.platform.application.debug.DebugTracePages;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
@@ -143,7 +145,8 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                     PageText withFields = PdfFormFieldText.with(document, document.getPage(index), nativePage);
                     normalizedPages.add(withFields);
                     totalChars += withFields.text().length();
-                    if (router != null) routes.add(router.route(document, renderer, index, null, true, routeThreshold));
+                    if (DebugTrace.on()) traceTextPage(renderer, index, withFields);
+                    if (router != null) routes.add(traced(router.route(document, renderer, index, null, true, routeThreshold)));
                     continue;
                 }
 
@@ -161,9 +164,10 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 normalizedPages.add(withFields);
                 totalChars += withFields.text().length();
                 usedOcr = true;
+                DebugTracePages.read("reading.ocr", withFields, nativePage);
                 if (router != null) {
-                    routes.add(router.route(document, renderer, index, ocrPage.output(), ocrPage.readable(),
-                            routeThreshold));
+                    routes.add(traced(router.route(document, renderer, index, ocrPage.output(), ocrPage.readable(),
+                            routeThreshold)));
                 }
             }
 
@@ -172,6 +176,28 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to normalize PDF text", e);
         }
+    }
+
+    /** Task 0181: a page read from its own text, in the debug trace: its picture and its words. */
+    private void traceTextPage(PDFRenderer renderer, int index, PageText page) {
+        try {
+            BufferedImage image = renderer.renderImageWithDPI(index, Math.max(72, properties.getRenderDpi()) / 2f,
+                    ImageType.RGB);
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (ImageIO.write(image, "png", png)) DebugTrace.image(page.pageNumber(), "routed", png.toByteArray());
+            image.flush();
+        } catch (IOException | RuntimeException notDrawn) {
+            // The trace is for development; a picture it can't draw changes nothing.
+        }
+        DebugTracePages.read("reading.textLayer", page, null);
+    }
+
+    /** Task 0181: the page's route, in the debug trace. */
+    private static PageRoute traced(PageRoute route) {
+        DebugTrace.record(route.page(), "route", DebugTrace.data(
+                "path", route.path().name(), "reasons", route.reasons().stream().map(Enum::name).toList(),
+                "ocrConfidence", route.ocrConfidence(), "signatures", route.signatures().size()));
+        return route;
     }
 
     /** @param readable false only when lenient: OCR could not read the page (no text, or too poor) */
@@ -187,8 +213,15 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 throw new OcrProcessingException(TechnicalFailureCode.OCR_PROCESS_FAILED, false, "Unable to render PDF page for OCR", com.securedoc.platform.domain.error.LvErrorCode.PRC_006);
             }
 
-            OcrPort.OcrPageOutput output = ocrPort.recognize(new OcrPort.OcrPageInput(
-                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight()));
+            if (DebugTrace.on()) DebugTrace.image(pageNumber, "routed", png.toByteArray());
+            // Task 0177: a page with a picture (an ID card's photo, PageRouter's picture test) is read a second time as
+            // sparse text, for the small field codes and labels beside the photo that a page-layout reading leaves out.
+            OcrPort.OcrPageInput ocrInput = new OcrPort.OcrPageInput(
+                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight());
+            boolean picture = !PageRouter.pictureRegions(renderer.renderImageWithDPI(pageIndex, PageRouter.PICTURE_DPI,
+                    ImageType.RGB)).isEmpty();
+            OcrPort.OcrPageOutput output = picture ? ocrPort.recognizeWithSparseText(ocrInput)
+                    : ocrPort.recognize(ocrInput);
 
             boolean visuallyBlank = isVisuallyBlank(image);
             boolean noText = output.text().isBlank() && !visuallyBlank;

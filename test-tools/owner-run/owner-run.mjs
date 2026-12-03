@@ -54,6 +54,7 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
+const debugTrace = args.includes('--debug-trace');
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -370,7 +371,9 @@ function install(password, run) {
 function startApp(password, run) {
   const app = spawn('java', [`-Djava.io.tmpdir=${join(run, 'tmp')}`, '-jar', jar, '--spring.profiles.active=local',
     `--securedoc.storage.local.root-path=${join(run, 'storage')}`, `--platform.erase-log.location=${join(run, 'erase-log')}`,
-    `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false'], {
+    `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
+    // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
+    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : [])], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
@@ -427,6 +430,8 @@ function makeDrops(run, roundNumber) {
           typoed = true;
         }
       }
+      // Task 0181: the case is marked as a test-set case, so the development debug trace (local only) may trace it.
+      manifest.metadata = { ...(manifest.metadata ?? {}), test_source: `${setName}/${folder}` };
       writeFileSync(join(prepared, 'manifest.json'), JSON.stringify(manifest, null, 2));
     }
     drops.push({ name, folder, files, hasManifest, contract, typo: typoed });

@@ -1,5 +1,6 @@
 package com.securedoc.platform.ai.analysis;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.port.out.PageImagePort.PageImage;
 import com.securedoc.platform.application.port.out.VisionModelPort;
 import com.securedoc.platform.domain.error.LvErrorCode;
@@ -310,6 +311,17 @@ public final class VisionModelAdapter implements VisionModelPort {
             }
             long requestMillis = AiRequestLog.millisSince(requestStarted);
             int status = response.statusCode();
+            if (DebugTrace.on()) {
+                // Task 0181: the picture sent, the request and the raw answer, with timing, in the development debug
+                // trace (values included). A page asked in halves keeps each half's picture.
+                String name = "vision-sent-" + image.width() + "x" + image.height() + "-" + attempt;
+                DebugTrace.image(page, name, image.png());
+                DebugTrace.record(page, "vision.request",
+                        DebugTrace.data("model", model, "prompt", prompt,
+                                "shaped", shaped, "image", name, "attempt", attempt, "status", status,
+                                "millis", requestMillis,
+                                "rawAnswer", new String(response.body(), java.nio.charset.StandardCharsets.UTF_8)));
+            }
             if (status == 200) return answer(response.body(), page, requestMillis);
             AiRequestLog.done(AiRequestLog.Kind.VISION, requestMillis, 0, 0, "HTTP_" + status, false);
             boolean passing = status == 429 || status >= 500;

@@ -11,6 +11,16 @@ public interface OcrPort {
 
     OcrPageOutput recognize(OcrPageInput input);
 
+    /**
+     * Task 0177: as {@link #recognize}, plus the words a second, sparse-text reading finds where the first found none.
+     * For pages with a picture (an ID card): a page-layout reading may leave out a column of small field codes and
+     * labels ("3 DOB", "4d DLN") beside the photo. The page confidence stays the first reading's. A provider without a
+     * second reading returns {@link #recognize}.
+     */
+    default OcrPageOutput recognizeWithSparseText(OcrPageInput input) {
+        return recognize(input);
+    }
+
     record OcrPageInput(
             int pageNumber,
             byte[] imageBytes,
