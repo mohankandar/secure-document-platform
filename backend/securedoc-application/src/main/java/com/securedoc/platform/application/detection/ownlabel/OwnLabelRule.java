@@ -490,16 +490,18 @@ public final class OwnLabelRule {
     /**
      * The words left of {@code first} on its row, reading left to right. The row is followed word by word: each word is
      * on the same row as its right-hand neighbour ({@link PageRows#sameRow}), so a scan's slope along a long line does
-     * not cut the row (a label twelve words to the left may sit a line-height higher than the value).
+     * not cut the row (a label twelve words to the left may sit a line-height higher than the value). Words are ordered
+     * by their left edges: OCR may stretch a word's box over its neighbours (Tesseract 5.3.4 boxed "Passport" in
+     * "Passport No. A72556121" over "No." and into the number), and a stretched right edge must not hide a word.
      */
     private static List<PageWord> rowLeftOf(PageWords page, PageWord first, Set<PageWord> inValue) {
         List<PageWord> candidates = page.words().stream()
-                .filter(w -> !inValue.contains(w) && w.left() + w.width() / 2 < first.left())
+                .filter(w -> !inValue.contains(w) && w.left() < first.left())
                 .sorted(Comparator.comparingDouble(PageWord::left).reversed()).toList();
         List<PageWord> row = new ArrayList<>();
         PageWord current = first;
         for (PageWord w : candidates) {
-            if (w.left() + w.width() / 2 < current.left() && PageRows.sameRow(w, current)) {
+            if (w.left() < current.left() && PageRows.sameRow(w, current)) {
                 row.add(w);
                 current = w;
             }
@@ -566,15 +568,18 @@ public final class OwnLabelRule {
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
     }
 
-    /** The words right of {@code last} on its row, reading left to right, followed word by word as in rowLeftOf. */
+    /**
+     * The words right of {@code last} on its row, reading left to right, followed word by word as in rowLeftOf, and
+     * ordered by left edges as there (a value's or word's stretched box must not hide the word after it).
+     */
     private static List<PageWord> rowRightOf(PageWords page, PageWord last, Set<PageWord> inValue) {
         List<PageWord> candidates = page.words().stream()
-                .filter(w -> !inValue.contains(w) && w.left() + w.width() / 2 > last.right())
+                .filter(w -> !inValue.contains(w) && w.left() > last.left())
                 .sorted(Comparator.comparingDouble(PageWord::left)).toList();
         List<PageWord> row = new ArrayList<>();
         PageWord current = last;
         for (PageWord w : candidates) {
-            if (w.left() + w.width() / 2 > current.right() && PageRows.sameRow(w, current)) {
+            if (w.left() > current.left() && PageRows.sameRow(w, current)) {
                 row.add(w);
                 current = w;
             }

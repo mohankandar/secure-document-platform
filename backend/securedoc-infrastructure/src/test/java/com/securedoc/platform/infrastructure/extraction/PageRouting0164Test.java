@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -39,6 +40,25 @@ class PageRouting0164Test {
 
     private static final int W = 1275, H = 1650; // a letter page at 150 dpi
     private static final int LINE_TOP = 200, LINE_GAP = 60, LINES = 12;
+    private static final int ROW_LEFT = 100;
+    private static final String ROW = "Borrower agrees to repay the loan as written";
+    /**
+     * The typed rows' font. {@code Font.SERIF} is a logical font: Times New Roman on Windows (the row 467 px wide),
+     * DejaVu Serif on Ubuntu (591 px). What OCR "read" is placed by measuring the row in this font on this machine, as
+     * real OCR places its words where the glyphs are; a fixed 560 px box left a Linux row's last 36 px outside every
+     * word (PR #78 CI: unexplained ink, so handwriting).
+     */
+    private static final Font TYPED = new Font(Font.SERIF, Font.PLAIN, 26);
+    private static final FontMetrics TYPED_METRICS = metrics();
+
+    private static FontMetrics metrics() {
+        Graphics2D g = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+        try {
+            return g.getFontMetrics(TYPED);
+        } finally {
+            g.dispose();
+        }
+    }
 
     /** A scanned page: typed rows, and what the scan added. */
     private static BufferedImage scan(boolean faxTexture, boolean handwriting) {
@@ -47,8 +67,8 @@ class PageRouting0164Test {
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, W, H);
         g.setColor(Color.BLACK);
-        g.setFont(new Font(Font.SERIF, Font.PLAIN, 26));
-        for (int i = 0; i < LINES; i++) g.drawString("Borrower agrees to repay the loan as written", 100, LINE_TOP + i * LINE_GAP);
+        g.setFont(TYPED);
+        for (int i = 0; i < LINES; i++) g.drawString(ROW, ROW_LEFT, LINE_TOP + i * LINE_GAP);
         if (faxTexture) {
             Random random = new Random(164);
             for (int i = 0; i < W * H / 120; i++) page.setRGB(random.nextInt(W), random.nextInt(H), 0x202020);
@@ -83,16 +103,23 @@ class PageRouting0164Test {
         return rows(0.55, -1, null);
     }
 
-    /** The typed rows read at {@code confidence}; row {@code odd} (if any) read as {@code oddText} at confidence 0. */
+    /**
+     * The typed rows read at {@code confidence}; row {@code odd} (if any) read as {@code oddText} at confidence 0. Each
+     * word box is where its row was drawn (measured in {@link #TYPED}), with a 5 px margin, as Tesseract places a word.
+     */
     private static OcrPort.OcrPageOutput rows(double confidence, int odd, String oddText) {
         StringBuilder text = new StringBuilder();
         List<OcrPort.OcrTextSpan> spans = new ArrayList<>();
+        int margin = 5;
+        double left = (ROW_LEFT - margin) / (double) W;
+        double width = (TYPED_METRICS.stringWidth(ROW) + 2 * margin) / (double) W;
+        double height = (TYPED_METRICS.getAscent() + TYPED_METRICS.getDescent() + 2 * margin) / (double) H;
         for (int i = 0; i < LINES; i++) {
             if (i > 0) text.append('\n');
             int start = text.length();
-            text.append(i == odd ? oddText : "Borrower agrees to repay the loan as written");
-            double top = (LINE_TOP + i * LINE_GAP - 24) / (double) H;
-            spans.add(new OcrPort.OcrTextSpan(start, text.length(), 95 / (double) W, top, 560 / (double) W, 32 / (double) H,
+            text.append(i == odd ? oddText : ROW);
+            double top = (LINE_TOP + i * LINE_GAP - TYPED_METRICS.getAscent() - margin) / (double) H;
+            spans.add(new OcrPort.OcrTextSpan(start, text.length(), left, top, width, height,
                     i == odd ? 0.0 : confidence));
         }
         return new OcrPort.OcrPageOutput(text.toString(), spans, 0.9);
