@@ -39,6 +39,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
+import { attribute, pipelineWaits, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
@@ -81,6 +82,12 @@ const SETS = {
   v6c: { folder: 'watched-drops-v6c', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6c-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6c-02', 'v6c-15', 'v6c-28'] },
+  // Task 0183: v6d, the owner's round-8 set (task 0175: v6b's generator, a new seed), its expected file in the queue
+  // folder beside test-pdfs (queue\test-sets). Its settings: last four on; EIN, ITIN and passport off (their values are
+  // must-not). Part of the shared benchmark (v6d + real-v3 + real-v4).
+  v6d: { folder: 'watched-drops-v6d', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
   // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
   // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
   // contract and member numbers as must-not (business identifiers are never redacted).
@@ -261,6 +268,31 @@ function ocr(png) {
   }
   return readFileSync(cache, 'utf8');
 }
+/**
+ * Task 0183: the OCR words of a page image with their places (shares of the page), in reading order, for placing a
+ * leaked or wrongly covered value (review-cost.mjs placeOfValue). Cached beside the image in the run folder; the words
+ * are matched in memory and never written to a scorecard.
+ */
+function ocrWords(png) {
+  if (!png || !existsSync(png)) return [];
+  const cache = `${png}.tsv`;
+  if (!existsSync(cache)) {
+    const out = spawnSync('tesseract', [png, 'stdout', 'tsv'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    writeFileSync(cache, out.status === 0 ? out.stdout : '');
+  }
+  const lines = readFileSync(cache, 'utf8').split(/\r?\n/).slice(1).map((l) => l.split('\t'));
+  const page = lines.find((c) => c[0] === '1');
+  if (!page) return [];
+  const [pw, ph] = [Number(page[8]), Number(page[9])];
+  return lines.filter((c) => c[0] === '5' && c[11]?.trim()).map((c) => ({ text: c[11].trim(),
+    box: [Number(c[6]) / pw, Number(c[7]) / ph, Number(c[8]) / pw, Number(c[9]) / ph] }));
+}
+/** Task 0183: a value's place on the original page (null: OCR did not read it) and the finding there. */
+function placed(findings, file, page, kind, value, image) {
+  const box = placeOfValue(ocrWords(image), value);
+  return { placed: box != null, finding: attribute(findings, { file, page, kind, box }) };
+}
+
 /** Task 0166: the scorer's vision reads retried after a server error, this round. */
 let visionRetries = 0;
 /** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
@@ -541,14 +573,15 @@ async function score(run, drops, label) {
         for (const v of values.filter((x) => kinds.includes(x.kind))) {
           const by = [];
           for (const [name, read] of methods) if (readable(v, await read())) by.push(name);
-          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by });
+          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by,
+            ...placed(entry.findings.list, file, page.page, v.kind, v.value, before?.image) });
         }
         // Extra redaction: visible words of the original page that the redacted page lost, apart from where the
         // expected values stand (each of their words, as often as the value is on the original page). Both pages are
         // read the same way from their renderings, so removed hidden text does not count: by OCR, or by the vision model
         // where the original page is an image (OCR can't read handwriting). A page LexaVault itself holds as
         // unreadable is left out: any reading of it is mostly noise.
-        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage);
+        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list);
         if (!before || unread.has(`${file}#${page.page}`)) continue;
         const look = imagePage ? vision : async (png) => ocr(png);
         const originalText = await look(before.image);
@@ -632,7 +665,9 @@ function timing(run, cases) {
   const [round] = rows(`select coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs where package_id in (${ids})`);
   return { stages, visionPages: pages.length, visionAverage: pages.length ? pages.reduce((a, b) => a + b, 0) / pages.length / 1000 : 0,
     visionMedian: at(0.5), visionP90: at(0.9), visionMax: pages.length ? pages.at(-1) / 1000 : 0,
-    roundSeconds: Math.round(Number(round?.[0] ?? 0)) };
+    roundSeconds: Math.round(Number(round?.[0] ?? 0)),
+    // Task 0183: how many jobs waited at once, per stage (the app's PIPELINE_STATUS lines).
+    waits: pipelineWaits(log) };
 }
 
 /**
@@ -640,7 +675,7 @@ function timing(run, cases) {
  * image page) reads it on the delivered page, else missed. A must-not value is wrongly covered when a reader reads it on
  * the original page and none reads it on the delivered one; read on neither, it is unknown.
  */
-async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage) {
+async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
     v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
@@ -652,7 +687,10 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
   for (const m of mustNot.filter((x) => x.file === file && x.page === page.page)) {
     const there = await readBy(m, originalMethods);
     const still = await readBy(m, methods);
-    v6.mustNot.push({ what: m.what, page: page.page, state: still ? 'kept' : there ? 'wrongly covered' : 'unknown' });
+    const state = still ? 'kept' : there ? 'wrongly covered' : 'unknown';
+    // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
+    v6.mustNot.push({ what: m.what, page: page.page, state,
+      ...(state === 'wrongly covered' ? placed(findings, file, page.page, null, m.value, before.image) : {}) });
   }
 }
 
@@ -719,7 +757,8 @@ function controlsAndConsistency(cases, documents) {
       const whole = doc.controls.some((x) => x.whole);
       const flagged = found.filter((f) => whole || f.maskedCard || (NUMBER_KINDS.includes(f.kind) && !doc.kinds.has(f.kind)));
       controls.push({ drop: c.name, file, type: doc.type, control: doc.controls.map((x) => x.label).join('; '),
-        flagged: flagged.map((f) => ({ kind: f.kind, page: f.page, toPerson: f.toPerson, maskedCard: f.maskedCard })) });
+        flagged: flagged.map((f) => ({ kind: f.kind, page: f.page, toPerson: f.toPerson, maskedCard: f.maskedCard,
+          detector: f.detector, status: f.status, reason: f.reason })) });
     }
   }
   const consistency = [...byType.values()].sort((a, b) => a.type.localeCompare(b.type) || a.kind.localeCompare(b.kind))
@@ -750,9 +789,11 @@ async function findingsOf(packageId) {
   hasPersonReason ??= sql("select count(*) from information_schema.columns where table_name = 'findings' and column_name = 'person_reason'") === '1';
   const list = rows(`select f.id::text, f.entity_type, coalesce(f.page_number::text, ''), f.status, (f.bbox_left is not null)::text,
     ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}, lower(coalesce(d.checksum_value, '')),
-    coalesce(f.bbox_left::text || ' ' || f.bbox_top::text || ' ' || f.bbox_width::text || ' ' || f.bbox_height::text, '')
+    coalesce(f.bbox_left::text || ' ' || f.bbox_top::text || ' ' || f.bbox_width::text || ' ' || f.bbox_height::text, ''),
+    coalesce(f.detector_name, '')
     from findings f join documents d on d.id = f.document_id where d.package_id = '${packageId}' order by 3, 2, 1`)
-    .map(([id, kind, page, status, place, personReason, checksum, box]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+    .map(([id, kind, page, status, place, personReason, checksum, box, detector]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+      detector, // Task 0183: the Review cost per detector
       ...(box ? { box: box.split(' ').map(Number) } : {}),
       toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '',
       ...(waiting.has(id) ? { reasonFrom: personReason ? 'finding' : 'review' } : {}), checksum,
@@ -812,6 +853,10 @@ function markdown(s, before) {
       '', `Field-check cases as expected: **${v.traps.filter((x) => x.ok).length} of ${v.traps.length}**.`);
   }
   if (s.expected) lines.push('', ...measuresMarkdown(measuresOf(s, before), s.set ?? setName));
+  // Task 0183: leaks and over-redaction with the finding at each value's place, and the Review cost per cause.
+  const first = s.label === 'before-review' ? s : before;
+  if (first?.drops) lines.push('', ...setMarkdown(setFigures(first, s === first ? null : s, holdTrapsOf(first)),
+    'Leaks, over-redaction and Review cost (task 0183)'));
   if (s.timing) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
@@ -875,6 +920,10 @@ function markdown(s, before) {
   }
   lines.push('', 'How to read this: README.md next to the tool. Values are never shown here, only kinds and pages.', '');
   return lines.join('\n');
+}
+/** Task 0183: the field-check cases built to be held (their hold is no Review cost). */
+function holdTrapsOf(card) {
+  return (card.v6?.traps ?? []).filter((t) => t.expected === 'hold').map((t) => t.drop);
 }
 function consoleSummary(s, file) {
   const t = s.totals;
