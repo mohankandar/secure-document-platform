@@ -188,10 +188,7 @@ public final class OwnLabelRule {
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
     public static ValueShape shapeOf(EntityType kind, String valueText, LocalDate today) {
         if (kind == null || valueText == null) return ValueShape.NONE;
-        // OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value.
-        String t = valueText.strip().replaceAll("\\s+", " ")
-                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
-                .replaceAll(" ?([-–]) ?", "$1");
+        String t = clean(valueText);
         String digits = t.replaceAll("\\D", "");
         if ((kind == EntityType.SSN || kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ACCOUNT_NUMBER)
                 && MASK.matcher(t).find() && digits.length() <= 4) {
@@ -230,6 +227,13 @@ public final class OwnLabelRule {
             case PIN -> t.matches("\\d{4,6}") ? ValueShape.VALID : ValueShape.NONE;
             default -> ValueShape.NONE;
         };
+    }
+
+    /** OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value. */
+    private static String clean(String valueText) {
+        return valueText.strip().replaceAll("\\s+", " ")
+                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
+                .replaceAll(" ?([-–]) ?", "$1");
     }
 
     private static ValueShape ssn(String t, String digits) {
@@ -414,11 +418,39 @@ public final class OwnLabelRule {
                     || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
                     && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
             if (isOwn && own == null) own = label(match.words(), match.place(), kind);
-            else if (!isOwn && other == null) {
+            else if (!isOwn && other == null && claims(match, value)) {
                 other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
             }
         }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    /**
+     * Task 0174 (design chat 16:45): does a label of something else claim the value? A rule-out label (no kind: Ref,
+     * Loan #, ISS, phone, an address line; E2) claims whatever it labels. A label of another sensitive kind claims the
+     * value only when the value fits that kind ({@link #fitsKind}): a date is never a licence number, so the card's
+     * "DRIVER LICENSE" title over a date of birth is not that date's label, and the value is judged on its own.
+     */
+    private static boolean claims(Match label, List<PageWord> value) {
+        if (label.kinds().isEmpty()) return true;
+        String text = joined(value);
+        return label.kinds().stream().anyMatch(k -> fitsKind(k, text));
+    }
+
+    /** The kinds {@link #shapeOf} has a shape check for; a label of any other kind claims its value as before. */
+    private static final Set<EntityType> SHAPE_CHECKED = java.util.EnumSet.of(EntityType.SSN, EntityType.ITIN,
+            EntityType.DATE_OF_BIRTH, EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER,
+            EntityType.BANK_ACCOUNT_NUMBER, EntityType.CREDIT_SCORE, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER,
+            EntityType.PASSPORT_NUMBER, EntityType.CVV, EntityType.PIN);
+
+    /**
+     * Task 0174: could {@code valueText} be a value of {@code kind}? A kind with no shape check: yes. A date of birth: any
+     * calendar date (whatever today is). Otherwise a valid, strong or masked shape ({@link #shapeOf}).
+     */
+    static boolean fitsKind(EntityType kind, String valueText) {
+        if (!SHAPE_CHECKED.contains(kind)) return true;
+        if (kind == EntityType.DATE_OF_BIRTH) return date(clean(valueText)) != null;
+        return shapeOf(kind, valueText, LocalDate.MAX) != ValueShape.NONE;
     }
 
     private static final Set<String> PHONE_WORDS = Set.of("phone", "telephone", "tel", "fax", "mobile", "cell");
