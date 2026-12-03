@@ -1164,6 +1164,13 @@ public class ApplicationServiceConfig {
                 .withLabelSpellings(labelSpellingStore); // task 0168 part 3a
     }
 
+    /** Task 0186 (with 0158, LV-025): the cases in Review, 50 a page, counted and paged in SQL. */
+    @Bean
+    public com.securedoc.platform.application.review.service.ReviewCasesService reviewCasesService(
+            com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCaseQueue) {
+        return new com.securedoc.platform.application.review.service.ReviewCasesService(reviewCaseQueue);
+    }
+
     @Bean
     public GetReviewPagePreviewQuery reviewPagePreviewQuery(
             FindingRepository findingRepository,

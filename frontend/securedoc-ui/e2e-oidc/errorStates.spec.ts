@@ -62,6 +62,7 @@ async function mockApi(page: Page, capabilities: string[], broken: Set<string>) 
       if (broken.has('trend')) body.executive.trend = [null as never];
       return json(body);
     }
+    if (url.pathname === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (url.pathname.startsWith('/api/v1/review-items')) return json({ items: [], totalItems: 0 });
     if (url.pathname.startsWith('/api/v1/branding')) return json({});
     return json({});

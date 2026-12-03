@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useSWR, { useSWRConfig } from 'swr';
-import { MousePointerSquareDashed, X } from 'lucide-react';
+import { MousePointerSquareDashed } from 'lucide-react';
 import { apiClient } from '../api/client';
-import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewFoundText } from '../types';
-import { CAP, caseTitle, errorMessage, useFieldCheck, useHeldFieldChecks, usePackages, useReviewQueue } from './data';
-import FieldCheck from './FieldCheck';
-import { FIELD_CHECK_WORDS } from './fieldCheckRules';
-import { FINAL_CHECK_WORDS, NAV, REVIEW_WORDS, SECOND_CHECK_WORDS, UNREAD_PAGE, UNREAD_PAGE_WORDS, finalCheckReason, finalCheckWhy, foundByText, pageCheckLabel, pageCheckWhy, isFinalCheck, secondCheckBanner, sensitiveTypeName, whyAsked } from './words';
-import { PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkConfirmTitle, bulkPlan, bulkResultText, bulkUnplacedNote, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, fitWidth, OWN_FIELD_CHECK_LINE } from './reviewRules';
+import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewCaseSummary } from '../types';
+import { CAP, REVIEW_KEYS, caseTitle, errorMessage, useCaseReviewItems, useFieldCheck, useHeldFieldChecks, usePackages, useReviewCases } from './data';
+import FieldCheck, { type FieldCheckActions } from './FieldCheck';
+import { FIELD_CHECK_WORDS, fieldCheckItem } from './fieldCheckRules';
+import { CASE_TAGS, NAV, UNREAD_PAGE, UNREAD_PAGE_WORDS, foundSource, pageCheckLabel, reviewReason, secondCheckBanner, sensitiveTypeName } from './words';
+import {
+  PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText,
+  finishTitle, fitWidth, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageCount, pageGroups, pageHeading, reviewHeadline,
+} from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
 import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
@@ -20,111 +23,144 @@ import { REVIEW_KEY_ZONE, REVIEW_TYPING_OR_DIALOG } from './shortcuts';
 
 /** Task 0111 (U9): why Redact is unavailable on a finding that has no place yet. */
 const REDACT_NEEDS_BOX = 'Draw the box first.';
+/** Task 0186: the key of the case field check among the open case's items (a finding id is a UUID). */
+const FIELD_CHECK = 'field-check';
 
-// Task 0156: the zoom and the page marks are shared with the case-field check (pageViewer.tsx).
-
-/** The found text only when the server sent a usable one; anything else hides the row (fail closed). */
-function foundTextOf(item: FocusedReviewItem): ReviewFoundText | null {
-  const value = item.foundText;
-  if (!value || typeof value.text !== 'string' || !value.text.trim()) return null;
-  return {
-    text: value.text,
-    before: typeof value.before === 'string' ? value.before : '',
-    after: typeof value.after === 'string' ? value.after : '',
-  };
-}
-
+/**
+ * Task 0186 (owner design 1 Dec, with 0158): Review lists the cases in Review, 50 a page, Urgent first, then the oldest.
+ * Only the open case shows its items, under a heading per page; the others are one line with their counts. Every value
+ * is decided once (Redact or Keep visible); a page finishes by itself after its last decision, and "Finish this page"
+ * covers what is still open on it. The case field check is the case's last item. No percentage, no bulk keep.
+ */
 export default function Review({ caps }: { caps: string[] }) {
   const [params, setParams] = useSearchParams();
-  const caseFilter = params.get('case');
+  const caseParam = params.get('case');
   const toast = useToast();
   const { mutate: mutateGlobal } = useSWRConfig();
-  const { data: queue, error, isLoading, mutate } = useReviewQueue(true);
+  // The pages of the case list: the place of each page shown so far, so "Previous" goes back exactly.
+  const [places, setPlaces] = useState<string[]>([]);
+  const after = places.length > 0 ? places[places.length - 1] : null;
+  const { data: list, error, isLoading } = useReviewCases(true, after);
   const { data: packages } = usePackages(caps.includes(CAP.desk));
-  // Task 0107: cases whose case-field check waits for a person. One Review: they are shown here with the findings.
   const { data: heldChecks, mutate: mutateHeld } = useHeldFieldChecks(true);
+  const cases = useMemo(() => list?.cases ?? [], [list]);
+
+  const [chosenCase, setChosenCase] = useState<string | null>(null);
+  const lastIndex = useRef(0);
+  const openCase = caseParam ?? (chosenCase && cases.some((c) => c.packageId === chosenCase) ? chosenCase
+    : caseAfter(cases, chosenCase ?? '', lastIndex.current)?.packageId ?? null);
+  useEffect(() => {
+    const at = cases.findIndex((c) => c.packageId === openCase);
+    if (at >= 0) lastIndex.current = at;
+  }, [cases, openCase]);
+
+  const { data: queue, isLoading: loadingItems, mutate } = useCaseReviewItems(openCase);
+  const items = useMemo(() => (queue?.items ?? []).filter((i) => i.packageId === openCase), [queue, openCase]);
+  const fieldCheckHeld = !!openCase && ((heldChecks ?? []).includes(openCase)
+    || !!cases.find((c) => c.packageId === openCase)?.fieldCheckHeld);
+  const groups = useMemo(() => pageGroups(items), [items]);
+  // The open case's items in the order they are shown: page by page, then its field check.
+  const order = useMemo(() => [...groups.flatMap((g) => g.items.map((i) => i.findingId)), ...(fieldCheckHeld ? [FIELD_CHECK] : [])], [groups, fieldCheckHeld]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedKey = selectedId && order.includes(selectedId) ? selectedId : order[0] ?? null;
+  const selected = selectedKey && selectedKey !== FIELD_CHECK ? items.find((i) => i.findingId === selectedKey) ?? null : null;
+  const index = selectedKey ? order.indexOf(selectedKey) : -1;
+
   const [draft, setDraft] = useState<ReviewBoundingBox | null>(null);
-  // Task 0074: the boxes drawn on a page to check, and its confirmation. Kept per finding, so a refresh loses nothing.
+  // Task 0074: the marks drawn on a page to check, and its confirmation. Kept per finding, so a refresh loses nothing.
   const [marks, setMarks] = useState<{ findingId: string; boxes: ReviewBoundingBox[]; reviewed: boolean }>({ findingId: '', boxes: [], reviewed: false });
   useUnsavedWork(draft !== null || marks.boxes.length > 0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [decided, setDecided] = useState(0);
   const [zoom, setZoom] = useState<Zoom>('fit');
-  const [confirmingBulk, setConfirmingBulk] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [markHint, setMarkHint] = useState(false);
+  const [finishedPage, setFinishedPage] = useState<string | null>(null);
+
+  const pageCheck = selected?.entityType === UNREAD_PAGE;
+  const fieldCheckOpen = selectedKey === FIELD_CHECK && !!openCase;
+  const fieldCheckActions = useRef<FieldCheckActions>(null);
+  // The mock-up's viewer: the other open values of the page, dashed and clickable.
+  const onPage = useMemo(() => (selected ? items.filter((i) => i.documentId === selected.documentId && i.pageNumber === selected.pageNumber) : []),
+    [items, selected]);
+  const pageMarks = pageCheck && marks.findingId === selected?.findingId ? marks : { findingId: selected?.findingId ?? '', boxes: [], reviewed: false };
+  const plan = useMemo(() => (draft ? null : finishPlan(items, selected)), [draft, items, selected]);
 
   const titles = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of packages ?? []) map.set(p.packageId, caseTitle(p.businessIdentifiers).primary);
-    return map;
-  }, [packages]);
-
-  /** The queue's case line: the same words as the Cases row, main ID then the other displayable fields (owner, U015 answer 3). */
-  const queueTitles = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { primary: string; full: string }>();
     for (const p of packages ?? []) {
       const t = caseTitle(p.businessIdentifiers);
-      map.set(p.packageId, t.secondary ? `${t.primary} · ${t.secondary}` : t.primary);
+      map.set(p.packageId, { primary: t.primary, full: t.secondary ? `${t.primary} · ${t.secondary}` : t.primary });
     }
     return map;
   }, [packages]);
+  const nameOf = (id: string | null) => (id && titles.get(id)?.primary) || 'Case';
 
-  const items = useMemo(
-    () => (queue?.items ?? []).filter((i) => !caseFilter || i.packageId === caseFilter),
-    [queue, caseFilter],
-  );
-  const selected = items.find((i) => i.findingId === selectedId) ?? items[0] ?? null;
-  const index = selected ? items.indexOf(selected) : -1;
-  const pageCheck = selected?.entityType === UNREAD_PAGE;
-  const pageMarks = pageCheck && marks.findingId === selected?.findingId ? marks : { findingId: selected?.findingId ?? '', boxes: [], reviewed: false };
-  const found = selected ? foundTextOf(selected) : null;
-  const bulk = useMemo(() => (selected?.entityType === UNREAD_PAGE ? null : bulkPlan(items, selected, draft !== null)), [items, selected, draft]);
-
-  const select = useCallback((item: FocusedReviewItem | undefined) => {
-    if (!item) return;
-    setSelectedId(item.findingId);
+  const choose = useCallback((key: string | undefined) => {
+    if (!key) return;
+    setSelectedId(key);
     setDraft(null);
     setFailure(null);
-    document.getElementById(`cf-q-${item.findingId}`)?.scrollIntoView({ block: 'nearest' });
+    setMarkHint(false);
+    document.getElementById(`cf-q-${key}`)?.scrollIntoView({ block: 'nearest' });
   }, []);
 
-  const removeFromQueue = useCallback((ids: Set<string>) => mutate(
-    (current: FocusedReviewQueue | undefined) => current && {
-      ...current,
-      items: current.items.filter((i) => !ids.has(i.findingId)),
-      totalItems: Math.max(0, current.totalItems - ids.size),
-    },
-    { revalidate: true },
-  ), [mutate]);
+  const openOther = useCallback((packageId: string) => {
+    if (caseParam) setParams({}, { replace: true });
+    setChosenCase(packageId);
+    setSelectedId(null);
+    setDraft(null);
+    setFailure(null);
+  }, [caseParam, setParams]);
 
-  /** The next finding to show after `gone` leave the queue: the first one after the current place, else before it. */
+  /** Takes decided items off the open case at once; the server's lists follow. */
+  const removeItems = useCallback(async (ids: Set<string>) => {
+    await mutate((current: FocusedReviewQueue | undefined) => current && {
+      ...current, items: current.items.filter((i) => !ids.has(i.findingId)), totalItems: Math.max(0, current.totalItems - ids.size),
+    }, { revalidate: true });
+    void mutateGlobal((key: unknown) => Array.isArray(key) && key[0] === 'review-cases');
+  }, [mutate, mutateGlobal]);
+
+  /** The item to show after `gone` leave: the next one in the open case, else the one before. */
   const nextAfter = useCallback((gone: Set<string>) => {
-    const later = items.slice(index + 1).find((i) => !gone.has(i.findingId));
-    return later ?? [...items.slice(0, Math.max(0, index))].reverse().find((i) => !gone.has(i.findingId));
-  }, [index, items]);
+    const later = order.slice(index + 1).find((k) => !gone.has(k));
+    return later ?? [...order.slice(0, Math.max(0, index))].reverse().find((k) => !gone.has(k));
+  }, [index, order]);
 
-  /** Task 0023 D5: the page preview says someone else already decided this finding. Take it off and move on. */
+  /** A page whose last item was just decided finishes by itself: a short, calm line says so. */
+  const noteFinishedPages = useCallback((gone: Set<string>) => {
+    for (const g of groups) {
+      if (g.items.length > 0 && g.items.every((i) => gone.has(i.findingId))) {
+        setFinishedPage(`${pageHeading(g)} finished`);
+        window.setTimeout(() => setFinishedPage(null), 2400);
+      }
+    }
+  }, [groups]);
+
+  const afterDecision = useCallback(async (gone: Set<string>, resumed: boolean, packageId: string) => {
+    const next = nextAfter(gone);
+    noteFinishedPages(gone);
+    await removeItems(gone);
+    if (resumed) {
+      mutateGlobal('packages');
+      toast(`${nameOf(packageId)} is fully reviewed and back in processing.`, 'mark');
+    }
+    if (next) { setSelectedId(next); setDraft(null); setMarkHint(false); }
+  }, [mutateGlobal, nameOf, nextAfter, noteFinishedPages, removeItems, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const alreadyDecidedOnPreview = useCallback(async (findingId: string) => {
     const gone = new Set([findingId]);
     const next = nextAfter(gone);
-    await removeFromQueue(gone);
+    await removeItems(gone);
     toast(alreadyDecidedText(!!next));
-    if (next) { setSelectedId(next.findingId); setDraft(null); }
-  }, [nextAfter, removeFromQueue, toast]);
-
-  const announceResumed = useCallback((packageId: string) => {
-    mutateGlobal('packages');
-    toast(`${titles.get(packageId) ?? 'Case'} is fully reviewed and back in processing.`, 'mark');
-  }, [mutateGlobal, titles, toast]);
+    if (next) { setSelectedId(next); setDraft(null); }
+  }, [nextAfter, removeItems, toast]);
 
   const decide = useCallback(async (kind: 'redact' | 'keep') => {
     if (!selected || busy) return;
-    if (pageCheck && (kind === 'keep' || !pageMarks.reviewed)) {
-      setFailure(UNREAD_PAGE_WORDS.needsTick);
-      return;
-    }
+    if (pageCheck && kind === 'keep') { setMarkHint(true); return; } // "Mark a value": the page takes the marks
+    if (pageCheck && !pageMarks.reviewed) { setFailure(UNREAD_PAGE_WORDS.needsTick); return; }
     if (!pageCheck && kind === 'redact' && !selected.hasBoundingBox && !draft) {
       setFailure(`${REDACT_NEEDS_BOX} Drag across the page to mark what should be redacted.`);
       return;
@@ -132,99 +168,82 @@ export default function Review({ caps }: { caps: string[] }) {
     setBusy(true);
     setFailure(null);
     const gone = new Set([selected.findingId]);
-    const next = nextAfter(gone);
     try {
       const result = pageCheck
         ? await apiClient.checkReviewPage(selected.findingId, pageMarks.boxes)
         : kind === 'redact'
         ? await apiClient.confirmReviewItem(selected.findingId, draft ?? undefined)
         : await apiClient.dismissReviewItem(selected.findingId);
-      setDecided((n) => n + 1);
       if (pageCheck) setMarks({ findingId: '', boxes: [], reviewed: false });
-      await removeFromQueue(gone);
-      if (result.processingResumed) announceResumed(result.packageId);
-      if (next) { setSelectedId(next.findingId); setDraft(null); }
+      await afterDecision(gone, result.processingResumed, result.packageId);
     } catch (err) {
       // Task 0023 D5 (#160): someone else already decided it (409 REVIEW_ALREADY_DECIDED). Move on, in fixed words.
       if (isAlreadyDecided(err)) {
-        await removeFromQueue(gone);
+        const next = nextAfter(gone);
+        await removeItems(gone);
         toast(alreadyDecidedText(!!next));
-        if (next) { setSelectedId(next.findingId); setDraft(null); }
+        if (next) { setSelectedId(next); setDraft(null); }
       } else {
         setFailure(errorMessage(err, 'The decision could not be saved. Nothing was changed — try again.'));
       }
     } finally {
       setBusy(false);
     }
-  }, [announceResumed, busy, draft, nextAfter, pageCheck, pageMarks, removeFromQueue, selected, toast]);
+  }, [afterDecision, busy, draft, nextAfter, pageCheck, pageMarks, removeItems, selected, toast]);
 
-  /**
-   * "Redact all like this": each finding is confirmed through its own call, so each one is audited as its own
-   * decision. Findings whose place was not found are skipped and stay in the queue.
-   */
-  const redactAllLikeThis = useCallback(async () => {
-    if (!selected || !bulk || busy) return;
+  /** "Finish this page": the open values of the page, covered on the server in one step, each audited on its own. */
+  const finishPage = useCallback(async () => {
+    if (!plan || busy) return;
     setBusy(true);
     setFailure(null);
-    const gone = new Set<string>();
-    let redacted = 0;
-    let failed = 0;
-    let alreadyDecided = 0;
-    const resumed = new Set<string>();
+    const ids = [...plan.toCover, ...plan.pageChecks].map((i) => i.findingId);
+    const gone = new Set(ids);
     try {
-      for (const item of bulk.toRedact) {
-        const box = item.findingId === selected.findingId ? draft ?? item.boundingBox ?? undefined : item.boundingBox ?? undefined;
-        try {
-          const result = await apiClient.confirmReviewItem(item.findingId, box);
-          redacted += 1;
-          gone.add(item.findingId);
-          if (result.processingResumed) resumed.add(result.packageId);
-        } catch (err) {
-          if (isAlreadyDecided(err)) { gone.add(item.findingId); alreadyDecided += 1; } // decided by someone else (0023 D5)
-          else failed += 1;
-        }
-      }
+      // The confirmation's tick is required when the page has a page check; F closes that check with the page.
+      const result = await apiClient.finishReviewPage(plan.documentId, plan.pageNumber, ids, plan.pageChecks.length > 0);
+      toast(finishResultText(result.covered, result.alreadyDecided, plan.pageNumber), 'mark');
+      setFinishing(false);
+      await afterDecision(gone, result.processingResumed, result.packageId);
+    } catch (err) {
+      setFinishing(false);
+      if (isAlreadyDecided(err)) { await removeItems(new Set()); toast(alreadyDecidedText(false)); }
+      else setFailure(errorMessage(err, 'The page could not be finished. Nothing was changed — try again.'));
     } finally {
-      setDecided((n) => n + redacted);
-      const next = gone.has(selected.findingId) ? nextAfter(gone) : selected;
-      if (gone.size > 0) await removeFromQueue(gone);
-      resumed.forEach(announceResumed);
-      toast(bulkResultText(redacted, bulk.skipped.length, failed, alreadyDecided), failed > 0 ? undefined : 'mark');
-      if (next && next.findingId !== selected.findingId) { setSelectedId(next.findingId); setDraft(null); }
       setBusy(false);
     }
-  }, [announceResumed, bulk, busy, draft, nextAfter, removeFromQueue, selected, toast]);
+  }, [afterDecision, busy, plan, removeItems, toast]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || confirmingBulk) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || finishing) return;
       const target = event.target as HTMLElement;
       if (target.closest(REVIEW_TYPING_OR_DIALOG)) return;
-      // U027 (WCAG 2.1.4): the keys work only while focus is in the queue, the page viewer or the decision panel.
+      // U027 (WCAG 2.1.4): the keys work only while focus is in the list, the page viewer or the decision panel.
       if (!target.closest(REVIEW_KEY_ZONE) && event.key !== 'Escape') return;
       const key = event.key.toLowerCase();
-      // U026: in the page viewer the arrow keys scroll the page; J and K still move through the queue.
+      // U026: in the page viewer the arrow keys scroll the page; J and K still move through the items.
       const inViewer = target.closest('.cf-viewer-canvas') !== null;
       if (inViewer && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) return;
-      if (key === 'r' && event.shiftKey) { event.preventDefault(); if (bulk && bulk.toRedact.length > 0 && !busy) setConfirmingBulk(true); }
-      else if (key === 'r') { event.preventDefault(); decide('redact'); }
-      else if (key === 'v') { event.preventDefault(); decide('keep'); }
-      else if (key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); select(items[index + 1]); }
-      else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); select(items[index - 1]); }
+      if (event.shiftKey) return;
+      if (key === 'r' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.usePrinted(); }
+      else if (key === 'v' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.keep(); }
+      else if (key === 'r' && selected) { event.preventDefault(); void decide('redact'); }
+      else if (key === 'v' && selected) { event.preventDefault(); void decide('keep'); }
+      else if (key === 'f' && plan && !busy) { event.preventDefault(); setFinishing(true); }
+      else if (key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); choose(order[index + 1]); }
+      else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); choose(order[index - 1]); }
       else if (event.key === 'Escape' && draft) setDraft(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [bulk, busy, confirmingBulk, decide, draft, index, items, select]);
+  }, [busy, choose, decide, draft, fieldCheckOpen, finishing, index, order, plan, selected]);
 
-  // U027: Review opens with focus on the current finding in the queue, so the keys work straight away. Afterwards
-  // focus follows the current finding while it is in the queue, or when it was lost (the decided finding's button
-  // left the page, or Redact was disabled while saving), so the next key still lands in the queue.
+  // U027: Review opens with focus on the current item in the list, so the keys work straight away. Afterwards focus
+  // follows the current item while it is in the list, or when it was lost (the decided item's button left the page).
   const openedWithFocus = useRef(false);
-  const selectedFindingId = selected?.findingId ?? null;
   useEffect(() => {
-    if (!selectedFindingId) return;
-    const button = document.getElementById(`cf-q-${selectedFindingId}`);
+    if (!selectedKey) return;
+    const button = document.getElementById(`cf-q-${selectedKey}`);
     if (!button) return;
     const active = document.activeElement;
     const lost = !active || active === document.body;
@@ -233,22 +252,52 @@ export default function Review({ caps }: { caps: string[] }) {
       openedWithFocus.current = true;
       if (active !== button) button.focus({ preventScroll: true });
     }
-  }, [selectedFindingId]);
+  }, [selectedKey]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, FocusedReviewItem[]>();
-    for (const item of items) map.set(item.packageId, [...(map.get(item.packageId) ?? []), item]);
-    return [...map.entries()];
-  }, [items]);
-
-  const remaining = items.length;
-  // Task 0148 (D17): with ?case= only that case's own check counts; never another case's.
-  const held = heldChecksInView(heldChecks ?? [], caseFilter);
-  const notice = heldCheckNotice(held, caseFilter);
-  const checkCase = caseFilter && held.includes(caseFilter) && items.length === 0 ? caseFilter
-    : !selected && !caseFilter && held.length > 0 ? held[0] : null;
-  const progress = decided + remaining === 0 ? 0 : decided / (decided + remaining);
+  const headline = list ? reviewHeadline(list.totalFindings, list.totalFieldChecks) : null;
   const needsMark = !!selected && !pageCheck && !selected.hasBoundingBox && !draft;
+  const openInList = cases.some((c) => c.packageId === openCase);
+  const openSummary: ReviewCaseSummary | null = openCase ? cases.find((c) => c.packageId === openCase)
+    ?? { packageId: openCase, priority: 'NORMAL', openFindings: items.length, fieldCheckHeld } : null;
+  const nothing = !isLoading && !loadingItems && !selectedKey;
+
+  const openCaseBlock = openSummary && (
+    <div key={openSummary.packageId} className="cf-queue-case" data-open="true">
+      <p className="cf-queue-case-title cf-mono">
+        {titles.get(openSummary.packageId)?.full ?? 'Case'}
+        {openSummary.priority === 'URGENT' && <span className="cf-queue-tag">{CASE_TAGS.urgent}</span>}
+      </p>
+      {loadingItems && items.length === 0 && <Spinner label="Loading the case" />}
+      {groups.map((g) => (
+        <div key={g.key} className="cf-queue-page">
+          <p className="cf-queue-page-title"><PageHeading text={pageHeading(g)} /> <span className="cf-queue-meta">{pageCount(g.items)}</span></p>
+          <ul>
+            {g.items.map((item) => (
+              <li key={item.findingId}>
+                <button type="button" id={`cf-q-${item.findingId}`} className="cf-queue-item"
+                  aria-current={item.findingId === selectedKey ? 'true' : undefined} onClick={() => choose(item.findingId)}>
+                  <span className="cf-queue-entity">{item.entityType === UNREAD_PAGE ? 'Page check' : sensitiveTypeName(item.entityType)}</span>
+                  <span className="cf-queue-meta">{queueMeta(item)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {fieldCheckHeld && (
+        <div className="cf-queue-page">
+          <p className="cf-queue-page-title">{FIELD_CHECK_WORDS.eyebrow}</p>
+          <ul><li>
+            <button type="button" id={`cf-q-${FIELD_CHECK}`} className="cf-queue-item"
+              aria-current={selectedKey === FIELD_CHECK ? 'true' : undefined} onClick={() => choose(FIELD_CHECK)}>
+              <span className="cf-queue-entity">{FIELD_CHECK_WORDS.eyebrow}</span>
+              <span className="cf-queue-meta">before export</span>
+            </button>
+          </li></ul>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="cf-review">
@@ -256,200 +305,170 @@ export default function Review({ caps }: { caps: string[] }) {
         <div>
           <h1 className="cf-title">Review</h1>
           <p className="cf-lede">
-            {isLoading ? 'Loading the queue…' : remaining === 0 ? (checkCase ? <><mark className="cf-mark-text">{held.length} case field {held.length === 1 ? 'check' : 'checks'}</mark> need a decision</> : 'The queue is clear.') : (
-              <><mark className="cf-mark-text">{remaining} {remaining === 1 ? 'finding' : 'findings'}</mark> need a decision{caseFilter ? ' in this case' : ''}</>
-            )}
+            {isLoading ? 'Loading the cases…' : headline ? <mark className="cf-mark-text">{headline}</mark> : 'The queue is clear.'}
           </p>
         </div>
-        {/* U019: no meter while there is nothing to review. */}
-        {remaining > 0 && (
-          <div className="cf-review-meter" aria-label={`${decided} decided this session`}>
-            <span className="cf-doc-meta">{decided} decided this session</span>
-            <span className="cf-meter" aria-hidden="true"><span style={{ width: `${progress * 100}%` }} /></span>
-          </div>
-        )}
       </header>
 
-      {caseFilter && (
-        <p className="cf-filter-pill">
-          Showing <span className="cf-mono">{titles.get(caseFilter) ?? 'one case'}</span>
-          <button type="button" onClick={() => setParams({}, { replace: true })} aria-label="Show all cases"><X size={13} /></button>
-        </p>
-      )}
-
-      {selected && (
+      {openCase && selectedKey && (
         <div className="cf-review-reject">
-          <RejectCase key={selected.packageId} packageId={selected.packageId} step="review" small
-            caseName={titles.get(selected.packageId) ?? queueTitles.get(selected.packageId) ?? 'this case'} />
+          <RejectCase key={openCase} packageId={openCase} step="review" small caseName={nameOf(openCase)} />
         </div>
       )}
-      {error && <Notice tone="danger">The review queue couldn&apos;t be loaded.</Notice>}
-      {isLoading && <div className="cf-center"><Spinner label="Loading queue" /></div>}
+      {error && <Notice tone="danger">The review list couldn&apos;t be loaded.</Notice>}
+      {isLoading && <div className="cf-center"><Spinner label="Loading the cases" /></div>}
+      <p className="sr-only" aria-live="polite">{finishedPage ?? ''}</p>
 
-      {checkCase && (
-        <FieldCheckArea packageId={checkCase} title={titles.get(checkCase) ?? queueTitles.get(checkCase) ?? 'Case'}
-          others={held.filter((id) => id !== checkCase)} titles={queueTitles} onDecided={() => void mutateHeld()}
-          canEditFields={caps.includes(CAP.identifiers)} />
-      )}
-      {selected && notice?.kind === 'own' && <Notice tone="mark">{OWN_FIELD_CHECK_LINE}</Notice>}
-      {selected && notice?.kind === 'list' && (
-        <Notice tone="mark">{FIELD_CHECK_WORDS.queueTitle} waiting: {notice.ids.map((id, n) => (
-          <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{queueTitles.get(id) ?? 'a case'}</Link></span>
-        ))}</Notice>
-      )}
-
-      {!isLoading && !selected && !checkCase && (
+      {nothing && (
         <div className="cf-empty cf-empty-large">
           <span className="cf-empty-bars" aria-hidden="true"><span /><span /><span /></span>
           <p className="cf-empty-title">Nothing left to decide</p>
-          <p className="cf-empty-text">
-            {decided > 0 ? `You cleared ${decided} ${decided === 1 ? 'finding' : 'findings'}. Reviewed cases are already back in processing.` : 'New findings land here when LexaVault is unsure.'}
-          </p>
+          <p className="cf-empty-text">New findings land here when LexaVault is unsure. Reviewed cases go back to processing by themselves.</p>
           {caps.includes(CAP.desk) && <Link to="/" className="cf-btn" data-variant="ghost">Back to {NAV.cases}</Link>}
         </div>
       )}
 
-      {selected && (
-        <div className="cf-review-grid">
-          <nav className="cf-queue" aria-label="Findings queue">
-            {grouped.map(([packageId, list]) => (
-              <div key={packageId} className="cf-queue-case">
-                {!caseFilter && <p className="cf-queue-case-title cf-mono">{queueTitles.get(packageId) ?? 'Case'}</p>}
-                <ul>
-                  {list.map((item) => {
-                    const masked = maskFoundText(foundTextOf(item)?.text);
-                    return (
-                      <li key={item.findingId}>
-                        <button
-                          type="button"
-                          id={`cf-q-${item.findingId}`}
-                          className="cf-queue-item"
-                          aria-current={item.findingId === selected.findingId ? 'true' : undefined}
-                          onClick={() => select(item)}
-                        >
-                          <span className="cf-queue-entity">{sensitiveTypeName(item.entityType)}</span>
-                          <span className="cf-queue-meta">
-                            {!item.hasBoundingBox && item.entityType !== UNREAD_PAGE ? `${REVIEW_WORDS.placeNotFound} · ` : masked ? <><span className="cf-queue-found" aria-label="Text found, masked">{masked}</span> · </> : null}
-                            p.{item.pageNumber}{item.entityType === UNREAD_PAGE ? '' : ` · ${Math.round(item.confidence * 100)}%`}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+      {selectedKey && (
+        <div className="cf-review-grid" data-item={selectedKey === FIELD_CHECK ? 'field-check' : 'finding'}>
+          <nav className="cf-queue" aria-label="Cases in Review">
+            {!openInList && openCaseBlock}
+            {cases.map((c) => (c.packageId === openCase ? openCaseBlock : (
+              <button key={c.packageId} type="button" className="cf-queue-case-line" onClick={() => openOther(c.packageId)}>
+                <span className="cf-mono">{titles.get(c.packageId)?.primary ?? 'Case'}</span>
+                {c.priority === 'URGENT' && <span className="cf-queue-tag">{CASE_TAGS.urgent}</span>}
+                <span className="cf-queue-meta">{caseCounts(c.openFindings, c.fieldCheckHeld)}</span>
+              </button>
+            )))}
+            {finishedPage && <p className="cf-queue-finished" aria-hidden="true">{finishedPage}</p>}
+            {(places.length > 0 || list?.next) && (
+              <div className="cf-queue-pager">
+                <button type="button" className="cf-btn" data-size="sm" disabled={places.length === 0}
+                  onClick={() => setPlaces((p) => p.slice(0, -1))}>Previous 50</button>
+                <button type="button" className="cf-btn" data-size="sm" disabled={!list?.next}
+                  onClick={() => { const next = list?.next; if (next) setPlaces((p) => [...p, next]); }}>Next 50</button>
               </div>
-            ))}
+            )}
           </nav>
 
-          <PageStage key={selected.findingId} item={selected} draft={pageCheck ? null : draft}
-            onDraft={pageCheck ? (box) => { if (box) setMarks({ ...pageMarks, boxes: [...pageMarks.boxes, box] }); } : setDraft}
-            boxes={pageCheck ? pageMarks.boxes : undefined} zoom={zoom} onZoom={setZoom}
-            onAlreadyDecided={() => void alreadyDecidedOnPreview(selected.findingId)} />
+          {fieldCheckOpen && openCase && (
+            <FieldCheckArea key={openCase} packageId={openCase} title={nameOf(openCase)} actions={fieldCheckActions}
+              eyebrow={`Item ${index + 1} of ${order.length}`}
+              onDecided={() => { void mutateHeld(); void mutateGlobal(REVIEW_KEYS); }}
+              canEditFields={caps.includes(CAP.identifiers)} />
+          )}
 
-          <aside className="cf-decision" aria-label="Decision">
-            <span className="cf-eyebrow">Finding {index + 1} of {remaining}</span>
-            <h2 className="cf-decision-entity">{sensitiveTypeName(selected.entityType)}</h2>
+          {selected && (
+            <>
+              <PageStage key={selected.findingId} item={selected} draft={pageCheck ? null : draft}
+                onDraft={pageCheck ? (box) => { if (box) setMarks({ ...pageMarks, boxes: [...pageMarks.boxes, box] }); } : setDraft}
+                boxes={pageCheck ? pageMarks.boxes : undefined} zoom={zoom} onZoom={setZoom}
+                others={pageCheck ? undefined : onPage.filter((i) => i.findingId !== selected.findingId && i.hasBoundingBox)}
+                openOnPage={onPage.length} onChoose={choose}
+                onAlreadyDecided={() => void alreadyDecidedOnPreview(selected.findingId)} />
 
-            {found && (
-              <div className="cf-found">
-                <span className="cf-found-label">{REVIEW_WORDS.textFound}</span>
-                <span className="cf-found-value cf-mono">{found.text}</span>
-                {(found.before || found.after) && (
-                  <span className="cf-found-context">“{found.before}<strong>{found.text}</strong>{found.after}”</span>
+              <aside className="cf-decision" aria-label="Decision">
+                {/* Owner design: information first in a block of fixed height, so the buttons never move. */}
+                <div className="cf-decision-info" data-testid="decision-info">
+                  <p className="cf-eyebrow">Item {index + 1} of {order.length}</p>
+                  <h2 className="cf-decision-entity">{pageCheck ? (secondCheckBanner(selected.secondCheck, selected.pageNumber) ?? pageCheckLabel(selected.pageCheck)) : sensitiveTypeName(selected.entityType)}</h2>
+                  {!pageCheck && (
+                    <p className="cf-found-line">
+                      <span className="cf-found-label">Found</span>
+                      <span className="cf-mono">{maskFoundText(selected.foundText?.text) ?? (selected.hasBoundingBox ? '—' : 'place not found')}</span>
+                      {foundSource(selected.reader) && <span className="cf-muted">· {foundSource(selected.reader)}</span>}
+                    </p>
+                  )}
+                  <p className="cf-decision-reason">{reviewReason(selected)}</p>
+                </div>
+
+                <div className="cf-decision-actions" data-testid="decision-actions">
+                  <button type="button" className="cf-btn cf-decide" data-variant="redact" onClick={() => void decide('redact')}
+                    disabled={busy || needsMark || (pageCheck && !pageMarks.reviewed)}
+                    aria-describedby={needsMark ? 'cf-redact-why' : undefined} title={needsMark ? REDACT_NEEDS_BOX : undefined}>
+                    {pageCheck ? (pageMarks.boxes.length === 0 ? 'Nothing readable' : UNREAD_PAGE_WORDS.done(pageMarks.boxes.length)) : 'Redact'} <Kbd>R</Kbd>
+                  </button>
+                  <button type="button" className="cf-btn cf-decide" data-variant="ghost" onClick={() => void decide('keep')} disabled={busy}>
+                    {pageCheck ? 'Mark a value' : 'Keep visible'} <Kbd>V</Kbd>
+                  </button>
+                </div>
+                {needsMark && <span id="cf-redact-why" className="cf-decision-why" data-testid="redact-why">{REDACT_NEEDS_BOX}</span>}
+
+                {pageCheck && (
+                  <>
+                    <label className="cf-page-reviewed">
+                      <input type="checkbox" checked={pageMarks.reviewed} disabled={busy} onChange={(e) => { setFailure(null); setMarks({ ...pageMarks, reviewed: e.target.checked }); }} /> {UNREAD_PAGE_WORDS.reviewed}
+                    </label>
+                    {(markHint || pageMarks.boxes.length > 0) && <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> {UNREAD_PAGE_WORDS.hint}</p>}
+                    {pageMarks.boxes.length > 0 && (
+                      <ul className="cf-page-marks">
+                        {pageMarks.boxes.map((box, n) => (
+                          <li key={`${box.left}-${box.top}-${n}`}>Mark {n + 1}
+                            <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" disabled={busy} aria-label={`${UNREAD_PAGE_WORDS.remove} ${n + 1}`}
+                              onClick={(e) => {
+                                // Task 0089: the button goes with its mark; focus goes to the confirmation, not to the page's start.
+                                e.currentTarget.closest('.cf-decision')?.querySelector<HTMLElement>('.cf-page-reviewed input')?.focus();
+                                setMarks({ ...pageMarks, boxes: pageMarks.boxes.filter((_, i) => i !== n) });
+                              }}>{UNREAD_PAGE_WORDS.remove}</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
-              </div>
-            )}
+                {needsMark && <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> Location unknown. Drag across the page to mark it before redacting.</p>}
+                {draft && <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> Your mark will be redacted instead of the detected area. <Kbd>Esc</Kbd> clears it.</p>}
+                {failure && <Notice tone="danger">{failure}</Notice>}
 
-            {pageCheck && <p className="cf-page-unreadable"><strong>{secondCheckBanner(selected.secondCheck, selected.pageNumber) ?? pageCheckLabel(selected.pageCheck)}</strong></p>}
-            <p className="cf-decision-reason">{selected.entityType === UNREAD_PAGE ? (isFinalCheck(selected.secondCheck) ? finalCheckWhy(selected.secondCheck) : selected.secondCheck ? SECOND_CHECK_WORDS.why : pageCheckWhy(selected.pageCheck)) : whyAsked(selected.reason, selected.confidence, queue?.autoRedactThreshold)}</p>
+                <div className="cf-finish">
+                  <button type="button" className="cf-btn" data-size="sm" disabled={busy || !plan} onClick={() => setFinishing(true)}>
+                    Finish this page <Kbd>F</Kbd>
+                  </button>
+                  {plan && <p className="cf-muted cf-small">{finishNote(plan)}</p>}
+                  {plan && (
+                    <ConfirmDialog open={finishing} title={finishTitle(plan)}
+                      facts={plan.toCover.map((i) => [sensitiveTypeName(i.entityType),
+                        <span className="cf-mono" key={i.findingId}>{maskFoundText(i.foundText?.text) ?? '—'}</span>] as [string, React.ReactNode])}
+                      consequence={finishConsequence(plan)} confirmLabel={finishLabel(plan)} busy={busy}
+                      acknowledge={plan.pageChecks.length > 0 ? NOTHING_ELSE_READABLE : undefined}
+                      onCancel={() => setFinishing(false)} onConfirm={() => void finishPage()} />
+                  )}
+                </div>
 
-            <dl className="cf-facts">
-              <div><dt>Case</dt><dd className="cf-mono">{titles.get(selected.packageId) ?? '—'}</dd></div>
-              <div><dt>Document</dt><dd>{selected.fileName}, page {selected.pageNumber}</dd></div>
-              {foundByText(selected.foundBy) && <div><dt>Found by</dt><dd>{isFinalCheck(selected.secondCheck) ? FINAL_CHECK_WORDS.foundBy : selected.secondCheck ? SECOND_CHECK_WORDS.foundBy : foundByText(selected.foundBy)}</dd></div>}
-            </dl>
-            {finalCheckReason(selected.secondCheck) && (
-              <details className="cf-disclosure">
-                <summary>Technical details</summary>
-                <dl className="cf-facts">
-                  <div><dt>{FINAL_CHECK_WORDS.reason}</dt><dd className="cf-mono">{finalCheckReason(selected.secondCheck)}</dd></div>
-                </dl>
-              </details>
-            )}
-
-            {pageCheck && (
-              <>
-                <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> {UNREAD_PAGE_WORDS.hint}</p>
-                {pageMarks.boxes.length > 0 && (
-                  <ul className="cf-page-marks">
-                    {pageMarks.boxes.map((box, n) => (
-                      <li key={`${box.left}-${box.top}-${n}`}>Mark {n + 1}
-                        <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" disabled={busy} aria-label={`${UNREAD_PAGE_WORDS.remove} ${n + 1}`}
-                          onClick={(e) => {
-                            // Task 0089: the button goes with its mark; focus goes to the confirmation, not to the page's start.
-                            e.currentTarget.closest('.cf-decision')?.querySelector<HTMLElement>('.cf-page-reviewed input')?.focus();
-                            setMarks({ ...pageMarks, boxes: pageMarks.boxes.filter((_, i) => i !== n) });
-                          }}>{UNREAD_PAGE_WORDS.remove}</button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <label className="cf-page-reviewed">
-                  <input type="checkbox" checked={pageMarks.reviewed} disabled={busy} onChange={(e) => { setFailure(null); setMarks({ ...pageMarks, reviewed: e.target.checked }); }} /> {UNREAD_PAGE_WORDS.reviewed}
-                </label>
-              </>
-            )}
-            {needsMark && (
-              <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> {'Location unknown. Drag across the page to mark it before redacting.'}</p>
-            )}
-            {draft && (
-              <p className="cf-decision-hint"><MousePointerSquareDashed size={15} aria-hidden="true" /> Your mark will be redacted instead of the detected area. <Kbd>Esc</Kbd> clears it.</p>
-            )}
-            {failure && <Notice tone="danger">{failure}</Notice>}
-
-            <div className="cf-decision-actions">
-              <button type="button" className="cf-btn cf-decide" data-variant="redact" onClick={() => decide('redact')} disabled={busy || needsMark || (pageCheck && !pageMarks.reviewed)}
-                aria-describedby={needsMark ? 'cf-redact-why' : undefined} title={needsMark ? REDACT_NEEDS_BOX : undefined}>
-                {pageCheck ? UNREAD_PAGE_WORDS.done(pageMarks.boxes.length) : 'Redact'} <Kbd>R</Kbd>
-              </button>
-              {needsMark && <span id="cf-redact-why" className="cf-decision-why" data-testid="redact-why">{REDACT_NEEDS_BOX}</span>}
-              {!pageCheck && <button type="button" className="cf-btn cf-decide" data-variant="ghost" onClick={() => decide('keep')} disabled={busy}>
-                Keep visible <Kbd>V</Kbd>
-              </button>}
-            </div>
-
-            {bulk && (
-              <div className="cf-bulk">
-                <p>{bulkWaitingText(bulk)}</p>
-                {bulk.skipped.length > 0 && (
-                  <p className="cf-bulk-note">{bulkUnplacedNote(bulk.skipped.length)}</p>
-                )}
-                <button type="button" className="cf-btn" data-size="sm" onClick={() => setConfirmingBulk(true)} disabled={busy || bulk.toRedact.length === 0}>
-                  {bulkButtonText(bulk)} <Kbd>Shift R</Kbd>
-                </button>
-                <ConfirmDialog
-                  open={confirmingBulk}
-                  title={bulkConfirmTitle(bulk)}
-                  facts={[['Case', <span className="cf-mono" key="c">{titles.get(selected.packageId) ?? '—'}</span>]]}
-                  consequence={bulkConfirmBody(bulk)}
-                  confirmLabel="Redact"
-                  busy={busy}
-                  onCancel={() => setConfirmingBulk(false)}
-                  onConfirm={async () => { await redactAllLikeThis(); setConfirmingBulk(false); }}
-                />
-              </div>
-            )}
-
-            <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
-          </aside>
+                <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
+              </aside>
+            </>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided }: {
+/** Task 0186: a tap area of at least 44 × 44 px centred on a box of the page (sizes in per cent of the page). */
+function hitStyle(box: ReviewBoundingBox): React.CSSProperties {
+  const cx = (box.left + box.width / 2) * 100;
+  const cy = (box.top + box.height / 2) * 100;
+  const w = box.width * 100;
+  const h = box.height * 100;
+  return {
+    left: `calc(${cx}% - max(22px, ${w / 2}%))`, top: `calc(${cy}% - max(22px, ${h / 2}%))`,
+    width: `max(44px, ${w}%)`, height: `max(44px, ${h}%)`,
+  };
+}
+
+/** A list line's detail: the masked value or "place not found"; a page check has none. */
+function queueMeta(item: FocusedReviewItem): string {
+  if (item.entityType === UNREAD_PAGE) return 'look over the page';
+  if (!item.hasBoundingBox) return 'place not found';
+  return maskFoundText(item.foundText?.text) ?? '';
+}
+
+function PageStage({ item, draft, onDraft, boxes, others, openOnPage, onChoose, zoom, onZoom, onAlreadyDecided }: {
   item: FocusedReviewItem;
+  /** Task 0186 (mock-up): the page's other open values, dashed; a click opens one. */
+  others?: readonly FocusedReviewItem[];
+  openOnPage?: number;
+  onChoose?: (findingId: string) => void;
   draft: ReviewBoundingBox | null;
   onDraft: (box: ReviewBoundingBox | null) => void;
   /** Task 0074: every mark drawn on a page to check. */
@@ -533,7 +552,7 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
   return (
     <section className="cf-viewer" aria-label={`Page ${item.pageNumber} of ${item.fileName}`}>
       <div className="cf-viewer-bar">
-        <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}</span>
+        <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}{openOnPage ? ` · ${openOnPage} open on this page` : ''}</span>
         <div className="cf-viewer-tools">
           {draft && <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onDraft(null)}>Clear mark</button>}
           <ZoomControls percent={percent} zoom={zoom} onZoom={onZoom} />
@@ -568,6 +587,15 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
               onLoad={(e) => setNaturalWidth(e.currentTarget.naturalWidth)}
               onError={() => setBrokenUrl(url)}
             />
+            {others?.map((o) => o.boundingBox && (
+              <Fragment key={o.findingId}>
+                <span className="cf-box" data-kind="other" style={boxStyle(o.boundingBox)} aria-hidden="true" />
+                {/* At least 44 px to tap on a tablet, centred on the value; the outline keeps the value's own size. */}
+                <button type="button" className="cf-box-hit" style={hitStyle(o.boundingBox)} tabIndex={-1}
+                  aria-label={`Open ${sensitiveTypeName(o.entityType)}`} title={sensitiveTypeName(o.entityType)}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(o.findingId)} />
+              </Fragment>
+            ))}
             {detected && !draft && <span className="cf-box" data-kind="detected" style={boxStyle(detected)} aria-hidden="true" />}
             {boxes?.map((box, n) => <span key={n} className="cf-box" data-kind="drawn" style={boxStyle(box)} aria-hidden="true" />)}
             {shown && <span className="cf-box" data-kind="drawn" style={boxStyle(shown)} aria-hidden="true" />}
@@ -578,23 +606,25 @@ function PageStage({ item, draft, onDraft, boxes, zoom, onZoom, onAlreadyDecided
   );
 }
 
-/** Task 0107: the case-field check of one held case, with links to the other held cases. */
-function FieldCheckArea({ packageId, title, others, titles, onDecided, canEditFields }: {
-  packageId: string; title: string; others: string[]; titles: Map<string, string>; onDecided: () => void;
+/** Task 0107/0186: the case field check, the last item of its case; never a gate, the documents never move. */
+function FieldCheckArea({ packageId, title, eyebrow, actions, onDecided, canEditFields }: {
+  packageId: string; title: string; eyebrow: string; actions: React.RefObject<FieldCheckActions>; onDecided: () => void;
   /** Task 0132 (D1): may change case fields (Business Admin > Case fields), so the line links there. */
   canEditFields: boolean;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
+  const [busy, setBusy] = useState(false);
+  const info = check ? fieldCheckItem(check) : null;
   return (
+    <>
     <div className="cf-fc-area">
       <div className="cf-fc-case">
         <span className="cf-mono">{title}</span>
         <span className="cf-fc-pill" data-tone="review"><i aria-hidden="true" />Before export · case field check</span>
-        <RejectCase key={packageId} packageId={packageId} step="review" small caseName={title} />
       </div>
       {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}
       {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
-      {check && <FieldCheck packageId={packageId} check={check}
+      {check && <FieldCheck ref={actions} packageId={packageId} check={check} hideActions onBusy={setBusy}
         onDecided={() => { void mutate(); onDecided(); }} />}
       {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
       {check && (
@@ -603,11 +633,31 @@ function FieldCheckArea({ packageId, title, others, titles, onDecided, canEditFi
             : FIELD_CHECK_WORDS.howToStop}
         </p>
       )}
-      {others.length > 0 && (
-        <p className="cf-muted">Also waiting: {others.map((id, n) => (
-          <span key={id}>{n > 0 ? ', ' : ''}<Link to={`/review?case=${id}`}>{titles.get(id) ?? 'a case'}</Link></span>
-        ))}</p>
-      )}
     </div>
+    {/* Task 0186: the field check's two choices at the same spot as every item's buttons. */}
+    <aside className="cf-decision" aria-label="Decision">
+      <div className="cf-decision-info" data-testid="decision-info">
+        <p className="cf-eyebrow">{eyebrow}</p>
+        <h2 className="cf-decision-entity">{info?.kind ?? FIELD_CHECK_WORDS.eyebrow}</h2>
+        <p className="cf-found-line"><span className="cf-found-label">Found</span><span className="cf-mono">{info?.found ?? '—'}</span></p>
+        <p className="cf-decision-reason">{info?.why ?? ''}</p>
+      </div>
+      <div className="cf-decision-actions" data-testid="decision-actions">
+        <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy || !check || !info?.canUsePrinted}
+          onClick={() => actions.current?.usePrinted()}>{FIELD_CHECK_WORDS.save} <Kbd>R</Kbd></button>
+        <button type="button" className="cf-btn cf-decide" data-variant="ghost" disabled={busy || !check}
+          onClick={() => actions.current?.keep()}>{FIELD_CHECK_WORDS.keep} <Kbd>V</Kbd></button>
+      </div>
+      <p className="cf-muted cf-small">{FIELD_CHECK_WORDS.documentsStay}</p>
+      <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
+    </aside>
+    </>
   );
+}
+
+/** Task 0186 screen check: "{file} · page N"; a long file name may wrap, "page N" never splits. Same text. */
+function PageHeading({ text }: { text: string }) {
+  const at = text.lastIndexOf(' · page ');
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)} · <span className="cf-nowrap">{text.slice(at + 3)}</span></>;
 }

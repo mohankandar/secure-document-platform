@@ -127,7 +127,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 
 ### Audit
 - **Audit record** — immutable record; tenant, actor, action, resource, outcome, correlation required; display name and case id optional. `DOM/audit/AuditRecord.java:20-69`. Task 0016. IN USE.
-- **175 audit actions** — `DOM/audit/AuditAction.java:6-247`. IN USE (but see clean-up: 23 never written).
+- **176 audit actions** (0186 added REVIEW_PAGE_FINISHED: a page finished in Review, with page number and counts; each covered value keeps its own FINDING_CONFIRMED row) — `DOM/audit/AuditAction.java:6-249`. IN USE (but see clean-up: 23 never written).
 - **Display name rule (fail closed)** — name only for the exact bound actor, never the system actor; machine clients as "Scanner: front desk"; polling run bound on its thread. `APP/audit/RequestActorDisplayName.java:34-87`, `APP/service/AuditService.java:48-56`. Task 0016/0017/0018 A6. IN USE. Test: AuditServiceActorNameCaseIdTest, AuditActorNameCaseIdApiTest.
 - **Case id on every record** — given, or derived from resource (DocumentPackage/Package/IntakeBatch) or `package=`/`packageId=` UUID in detail. `APP/audit/AuditCaseIds.java:21-49`. Task 0016/0017. IN USE. Test: AuditServiceExplicitCaseIdTest.
 - **Detail capped at 2000 chars** — `APP/service/AuditService.java:23`, `:172-183`. Task 0064. IN USE.

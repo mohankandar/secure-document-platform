@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { apiClient } from '../api/client';
 import { ConfirmDialog } from './admin/shared';
-import { errorMessage } from './data';
+import { REVIEW_KEYS, errorMessage } from './data';
 import { REJECTION_CODES, REJECT_WORDS, rejectionName } from './rejectRules';
 import { useToast } from './toast';
 import './admin/admin.css';
@@ -26,7 +26,7 @@ export function RejectCase({ packageId, caseName, step, onRejected, small }: {
       await apiClient.rejectCase(packageId, step, reason);
       setOpen(false);
       toast(REJECT_WORDS.done, 'mark');
-      await Promise.all([onRejected?.(), mutate('packages'), mutate('review-queue'), mutate(['package', packageId]), mutate(['lifecycle', packageId])]);
+      await Promise.all([onRejected?.(), mutate('packages'), mutate(REVIEW_KEYS), mutate(['package', packageId]), mutate(['lifecycle', packageId])]);
     } catch (err) {
       setError(errorMessage(err, REJECT_WORDS.failed));
     } finally {

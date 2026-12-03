@@ -355,36 +355,114 @@ export const MANUAL_WORDS = {
   touchNote: 'Marking values by hand works best on a computer.',
 } as const;
 
-/**
- * Why a person is asked, in one sentence that names the policy level when it applies (U004). The threshold is the
- * tenant's automatic-redaction level (0..1) from the review queue; without it the sentence leaves the number out.
- */
-export function whyAsked(reason: string | null | undefined, confidence: number, threshold: number | null | undefined): string {
-  const sure = `LexaVault is ${Math.round(confidence * 100)}% sure this is sensitive.`;
-  switch (reason) {
-    case 'LOW_CONFIDENCE':
-      return typeof threshold === 'number' && threshold > 0 && threshold <= 1
-        ? `${sure} Your policy redacts automatically from ${Math.round(threshold * 100)}%, so a person decides.`
-        : `${sure} That is below your policy’s level for automatic redaction, so a person decides.`;
-    case 'LOCATION_UNCERTAIN':
-      return 'LexaVault found this text but not its exact place on the page, so a person decides.';
-    case 'POLICY_REVIEW':
-      return `${sure} Your policy sends findings like this to a person before anything is redacted.`;
-    default:
-      return reasonText(reason);
-  }
+/* ---------- Why a person is asked (task 0186) ---------- */
+
+/** The parts of a Review item the reason is built from: codes, kinds and the label words. Never a value. */
+export interface ReasonSource {
+  entityType: string;
+  reason?: string | null;
+  reasonCode?: string | null;
+  labelWords?: string | null;
+  pageCheck?: string | null;
+  secondCheck?: readonly string[] | null;
 }
 
-/** Why a finding needs a person, in plain words. */
-export const REASON_TEXT: Record<string, string> = {
-  LOW_CONFIDENCE: 'LexaVault isn’t sure this text is sensitive.',
-  LOCATION_UNCERTAIN: 'Sensitive text was found, but its exact place on the page is unclear.',
-  POLICY_REVIEW: 'Your policy asks a person to confirm this type.',
+/** The label phrase as printed, in quotes; null when there is none (never a value: the server sends label words only). */
+function quoted(labelWords: string | null | undefined): string | null {
+  const words = typeof labelWords === 'string' ? labelWords.replace(/\s+/g, ' ').trim() : '';
+  return words ? `“${words.length > 40 ? `${words.slice(0, 39)}…` : words}”` : null;
+}
+
+/** The kinds a second or final check names, in words; empty when it names none. */
+function checkKinds(kinds: readonly string[] | null | undefined): string[] {
+  return Array.isArray(kinds) ? kinds.map((k) => SECOND_CHECK_KINDS[k]).filter((n): n is string => Boolean(n)) : [];
+}
+
+/**
+ * Task 0186 (owner 1 Dec 14:19): every reason pinpoints the issue, from the reason code the detection stored and the
+ * label words printed beside the value. One short sentence (at most three lines in the panel); no percentage.
+ */
+const REASONS: Record<string, (kind: string, label: string | null) => string> = {
+  NO_OWN_LABEL: (k, l) => (l ? `Has the ${k} form, but the label beside it, ${l}, is not a ${k} label.` : `Has the ${k} form, but no ${k} label is beside it.`),
+  STRONG_SHAPE_NO_LABEL: (k, l) => (l ? `Has the ${k} format, but no ${k} label is beside it; the nearest label is ${l}.` : `Has the ${k} format, but no label is beside it.`),
+  SHAPE_NOT_VALID: (k, l) => `${l ? `Printed under ${l}, but the` : 'The'} value is not a real ${k}: check the characters.`,
+  OTHER_LABEL_CLAIMS: (k, l) => `Has the ${k} format, but its label ${l ?? 'names something else'}${l ? ' is for something else' : ''}.`,
+  TWO_LABELS_CLAIM: (k, l) => (l ? `Two labels claim this value: ${l} and a ${k} label.` : `Two labels claim this value: a ${k} label and another one.`),
+  CHARACTERS_UNSURE: (k, l) => `${l ? `Printed under ${l}, but` : `A ${k}, but`} some of its characters were hard to read.`,
+  UNREADABLE_AFTER_LABEL: (k, l) => `The marks after ${l ?? `a ${k} label`} could not be read.`,
+  KINDS_DISAGREE: (k) => `One reading says ${k}; another reads the same spot as something else.`,
+  BOX_WORDS_NOT_KIND: (k) => `The photo reading says ${k}, but the page text in its box holds no ${k}.`,
+  KIND_UNSURE: (k) => `The photo reading named a kind your entity doesn’t redact; it may be a ${k}.`,
+  LEFT_READABLE: (k, l) => `Still readable in the finished file${l ? `, under ${l}` : ''}: a ${k}.`,
+  SHAPE_NEAR_KIND_WORD: (k, l) => `Still readable in the finished file: the ${k} format next to ${l ?? `the word ${k}`}.`,
+  LABEL_NOT_RECOGNISED: (k, l) => (l ? `The label ${l} is not one LexaVault knows for a ${k}.` : `Its label is not one LexaVault knows for a ${k}.`),
+  LABELS_NOT_RECOGNISED_ON_PAGE: (k, l) => `Several labels on this page are not known for a ${k}${l ? `, ${l} among them` : ''}.`,
+  NO_PLACE_FOUND: (k) => `A ${k} was found in the text, but not where it is on the page.`,
+  LABEL_WITHOUT_VALUE: (k, l) => `${l ? `The label ${l}` : `A ${k} label`} is there, but no value was found beside it.`,
+  MODEL_BOX_IMPLAUSIBLE: (k) => `The photo reading’s box for this ${k} does not fit the page: check where it is.`,
 };
 
-export function reasonText(code: string | null | undefined): string {
-  if (!code) return 'A person needs to confirm this.';
-  return REASON_TEXT[code] ?? 'A person needs to confirm this.';
+/** Task 0186: a page check's reason, short; by its code, else by the check that sent it. */
+const PAGE_CHECK_REASONS: Record<string, string> = {
+  GROUP_INCOMPLETE: 'A date of birth was found but no Social Security Number: check the page for one.',
+  TEXT_NOT_READABLE: 'The text on this page could not be read; the photo reading alone is not enough.',
+  ITEM_NOT_PLACED: 'The photo reading saw something sensitive here, but not where it is.',
+  VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
+};
+
+/** A kind's name inside a sentence: "date of birth", but "Social Security Number" and "ITIN" as they are. */
+function kindInSentence(name: string): string {
+  const [first, ...rest] = name.split(' ');
+  const proper = rest.some((w) => /^[A-Z]/.test(w)) || (first.length > 1 && first === first.toUpperCase());
+  return proper ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+const loggedUnknown = new Set<string>();
+
+/** A code this screen does not know: a plain sentence, and the code (never a value) once in the browser's log. */
+function unknownReason(code: string, kind: string): string {
+  if (!loggedUnknown.has(code)) {
+    loggedUnknown.add(code);
+    console.warn(`REVIEW_REASON_UNKNOWN code=${code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)}`);
+  }
+  return `A person needs to look at this ${kind}.`;
+}
+
+/** Task 0186: why a person is asked about this item, in one sentence that names what went wrong. */
+export function reviewReason(item: ReasonSource): string {
+  if (item.entityType === UNREAD_PAGE) {
+    const named = checkKinds(item.secondCheck);
+    if (isFinalCheck(item.secondCheck)) {
+      return finalCheckReason(item.secondCheck) === 'UNREAD' ? 'The final check could not read this page: confirm it is clean.'
+        : `The final check can still read ${named.length > 0 ? named.join(', ') : 'something sensitive'} on this page.`;
+    }
+    if (Array.isArray(item.secondCheck)) {
+      return named.length > 0 ? `The second check found ${named.join(', ')} on this page.` : 'The second check could not read this page.';
+    }
+    if (item.pageCheck && PAGE_CHECK_REASONS[item.pageCheck]) return PAGE_CHECK_REASONS[item.pageCheck];
+    return 'The photo reading could not read this page.';
+  }
+  const kind = kindInSentence(sensitiveTypeName(item.entityType));
+  const code = item.reasonCode?.trim();
+  if (code) {
+    const sentence = REASONS[code];
+    return sentence ? sentence(kind, quoted(item.labelWords)) : unknownReason(code, kind);
+  }
+  // Findings saved before the reason codes (task 0163): what the stored state still tells, without a percentage.
+  if (item.reason === 'LOCATION_UNCERTAIN') return REASONS.NO_PLACE_FOUND(kind, null);
+  if (item.reason === 'LOW_CONFIDENCE') return `LexaVault is not sure this is a ${kind}.`;
+  return `Your policy asks a person to confirm each ${kind}.`;
+}
+
+/** Task 0186: how the value was read, for the panel's "Found" line; null when not known. */
+export function foundSource(reader: string | null | undefined): string | null {
+  switch (reader) {
+    case 'PDF_TEXT': case 'FORM_FIELD': return 'typed';
+    case 'OCR': return 'scan';
+    case 'VISION': return 'photo';
+    case 'SIGNATURE': return 'signature';
+    default: return null;
+  }
 }
 
 /* ---------- Search ---------- */

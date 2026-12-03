@@ -9,6 +9,7 @@ import com.securedoc.platform.application.review.result.ResolveReviewItemResult;
 import com.securedoc.platform.application.review.service.FocusedReviewService;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.domain.finding.FindingLocation;
+import com.securedoc.platform.domain.identity.DocumentId;
 import com.securedoc.platform.domain.identity.FindingId;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -25,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Task 0074: "I have reviewed this page", with the boxes drawn on it. */
+/** Task 0074: "I have reviewed this page", with the boxes drawn on it. Task 0186: "Finish this page". */
 @RestController
 @RequestMapping("/api/v1/review-items")
 public class ReviewPageCheckController {
@@ -61,6 +62,41 @@ public class ReviewPageCheckController {
                 "packageId", result.packageId().toString(),
                 "status", result.status().name(),
                 "processingResumed", result.processingResumed()));
+    }
+
+    /**
+     * Task 0186: "Finish this page": covers the named values still open on one page, in one transaction; each value is
+     * audited on its own and the page once. Answers the counts only.
+     */
+    @PostMapping("/finish-page")
+    @RequireCapability(UserCapability.FINDING_DECISION)
+    public ResponseEntity<Map<String, Object>> finishPage(@RequestBody(required = false) FinishPageRequest body,
+                                                          HttpServletRequest request) {
+        if (body == null || body.documentId() == null || body.pageNumber() == null || body.findingIds() == null) {
+            throw new ValidationException(LvErrorCode.REV_006, "Name the page and the values to finish it");
+        }
+        var principal = contextResolver.resolvePrincipal(request);
+        var correlationId = contextResolver.resolveCorrelationId(request);
+        List<FindingId> ids = body.findingIds().stream().map(FindingId::of).toList();
+        FocusedReviewService.FinishPageResult result;
+        try {
+            result = tx.execute(status -> service.finishPage(DocumentId.of(body.documentId()), body.pageNumber(), ids,
+                    Boolean.TRUE.equals(body.nothingElseReadable()), principal.tenantId(), principal.actorId(),
+                    correlationId));
+        } catch (OptimisticLockingFailureException someoneElse) {
+            throw new ReviewAlreadyDecidedException();
+        }
+        return ResponseEntity.ok(Map.of(
+                "packageId", result.packageId().toString(),
+                "covered", result.covered(),
+                "alreadyDecided", result.alreadyDecided(),
+                "pagesChecked", result.pagesChecked(),
+                "processingResumed", result.processingResumed()));
+    }
+
+    /** {@code nothingElseReadable}: the person ticked "nothing else is readable", which also closes the page's check. */
+    public record FinishPageRequest(UUID documentId, Integer pageNumber, List<UUID> findingIds,
+                                    Boolean nothingElseReadable) {
     }
 
     private static List<FindingLocation.BoundingBox> boxes(PageCheckRequest body) {

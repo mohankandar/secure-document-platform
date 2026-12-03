@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { apiClient } from '../api/client';
 import { Notice, Spinner } from './atoms';
-import { errorMessage, useCaseBrief, caseTitle } from './data';
+import { errorMessage } from './data';
 import { PageFailed, useObjectUrl } from './pageImage';
 import { useToast } from './toast';
 import { useUnsavedWork } from './unsavedWork';
@@ -10,7 +10,7 @@ import { ConfirmDialog } from './admin/shared';
 import { PREVIEW_PIXELS_PER_CSS_PIXEL, fitWidth } from './reviewRules';
 import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
 import {
-  FIELD_CHECK_WORDS, agreementLine, changedValues, changesPrimary, contractChangeQuestion, correctedReason,
+  FIELD_CHECK_WORDS, agreementLine, changedValues, changesPrimary, contractChangeQuestion, correctedReason, fieldChangeQuestion,
   fieldCheckHeading, fieldHint, firstPlace, foundLine, keptReason, matchCounter, matchPlaces, needsPerson, nextStepLine,
   notOfferedWhy, offeredValues, outcomeLabel, pageCaption, resultLabel,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace,
@@ -24,9 +24,15 @@ import {
  * to the field's format that a typed document shows; both buttons fill in the reason; a contract number changes only
  * after "Change contract X to Y?"; the page viewer is the Review screen's, with the value highlighted.
  */
-export default function FieldCheck({ packageId, check, onDecided }: {
+/** Task 0186: the Review panel's two buttons drive the check through this. */
+export interface FieldCheckActions { usePrinted: () => void; keep: () => void }
+
+const FieldCheck = forwardRef<FieldCheckActions, {
   packageId: string; check: Check; onDecided: () => void;
-}) {
+  /** Task 0186: the buttons are in the Review panel, at the same spot as every item's; the form keeps the rest. */
+  hideActions?: boolean;
+  onBusy?: (busy: boolean) => void;
+}>(function FieldCheck({ packageId, check, onDecided, hideActions = false, onBusy }, ref) {
   const toast = useToast();
   const { mutate } = useSWRConfig();
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -34,8 +40,8 @@ export default function FieldCheck({ packageId, check, onDecided }: {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [move, setMove] = useState<{ otherCaseId: string } | null>(null);
-  const [confirmContract, setConfirmContract] = useState<{ from: string | null; to: string } | null>(null);
+  // Task 0186: every change of a number is confirmed first; the documents never move.
+  const [confirmChange, setConfirmChange] = useState<{ title: string; facts: [string, string][] } | null>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const changed = useMemo(() => changedValues(check.fields, edits), [check.fields, edits]);
   useUnsavedWork(Object.keys(changed).length > 0 || reason.trim().length > 0);
@@ -46,37 +52,70 @@ export default function FieldCheck({ packageId, check, onDecided }: {
     reasonRef.current?.focus();
   };
 
-  const send = async (choice: 'SAVE' | 'KEEP', confirmMove = false, contractConfirmed = false) => {
+  /** "Use printed number" with nothing typed: the printed value offered for each field that needs a person. */
+  const printed = (): Record<string, string> => {
+    const taken: Record<string, string> = {};
+    for (const f of check.fields) {
+      const offer = needsPerson(f.outcome) ? offeredValues(f)[0] : undefined;
+      if (offer?.cleaned) taken[f.key] = offer.cleaned;
+    }
+    return taken;
+  };
+
+  /** The confirmation before any number changes: the contract number by name, else the fields that change. */
+  const askToChange = (values: Record<string, string>) => {
+    const primaryKey = changesPrimary(check.fields, values);
+    const facts = check.fields.filter((f) => values[f.key] !== undefined)
+      .map((f): [string, string] => [f.label, f.hidden ? FIELD_CHECK_WORDS.hiddenValue : values[f.key]]);
+    setConfirmChange({
+      title: primaryKey ? contractChangeQuestion(check.fields.find((f) => f.key === primaryKey)?.entered ?? null, values[primaryKey])
+        : fieldChangeQuestion(facts.length),
+      facts,
+    });
+  };
+
+  const send = async (choice: 'SAVE' | 'KEEP', confirmed = false) => {
     if (busy) return;
+    if (choice === 'SAVE' && Object.keys(changed).length === 0) {
+      // "Use printed number": the printed values offered, the reason filled in, then the confirmation.
+      const taken = printed();
+      const first = check.fields.find((f) => taken[f.key] !== undefined);
+      if (first) {
+        const next = { ...edits, ...taken };
+        setEdits(next);
+        const offer = offeredValues(first)[0];
+        if (!reason.trim() && offer) fillReason(correctedReason(offer, check.documents));
+        askToChange(changedValues(check.fields, next));
+        return;
+      }
+    }
     if (choice === 'KEEP' && !reason.trim()) {
       // D20: Keep as entered fills in the reason when a document supports what was entered; the person checks it.
       const kept = keptReason(check.fields, check.documents);
-      if (kept) { fillReason(kept); setNote('Check the reason, then choose Keep as entered again.'); return; }
+      if (kept) { fillReason(kept); setNote(`Check the reason, then choose ${FIELD_CHECK_WORDS.keep} again.`); return; }
     }
     if (!reason.trim()) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
     if (choice === 'SAVE' && Object.keys(changed).length === 0) { setFailure(FIELD_CHECK_WORDS.nothingCorrected); return; }
-    const primaryKey = choice === 'SAVE' ? changesPrimary(check.fields, changed) : null;
-    if (primaryKey && !contractConfirmed && !confirmMove) {
-      setConfirmContract({ from: check.fields.find((f) => f.key === primaryKey)?.entered ?? null, to: changed[primaryKey] });
+    if (choice === 'SAVE' && !confirmed) {
+      askToChange(changed);
       return;
     }
-    setConfirmContract(null);
+    setConfirmChange(null);
     setBusy(true);
+    onBusy?.(true);
     setFailure(null);
     setNote(null);
     try {
       const result = await apiClient.decideFieldCheck(packageId, {
-        choice, values: choice === 'SAVE' ? changed : undefined, reason: reason.trim(), confirmMove,
+        choice, values: choice === 'SAVE' ? changed : undefined, reason: reason.trim(), confirmMove: false,
       });
-      if (result.kind === 'MOVE_NEEDED' && result.otherCaseId) {
-        setMove({ otherCaseId: result.otherCaseId });
+      if (result.kind === 'MOVE_NEEDED') {
+        setFailure(FIELD_CHECK_WORDS.belongsElsewhere);
         return;
       }
-      setMove(null);
       setEdits({});
       setReason('');
-      toast(result.kind === 'MOVED' ? 'The documents were moved to the other case.'
-        : result.resumed ? FIELD_CHECK_WORDS.decidedGoesOn : FIELD_CHECK_WORDS.decidedWaits, 'mark');
+      toast(result.resumed ? FIELD_CHECK_WORDS.decidedGoesOn : FIELD_CHECK_WORDS.decidedWaits, 'mark');
       mutate('field-checks-held');
       mutate('packages');
       onDecided();
@@ -84,8 +123,11 @@ export default function FieldCheck({ packageId, check, onDecided }: {
       setFailure(errorMessage(err, 'The decision could not be saved. Nothing was changed — try again.'));
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   };
+
+  useImperativeHandle(ref, () => ({ usePrinted: () => void send('SAVE'), keep: () => void send('KEEP') }));
 
   return (
     <div className="cf-fc">
@@ -111,24 +153,23 @@ export default function FieldCheck({ packageId, check, onDecided }: {
         {note && <Notice>{note}</Notice>}
         {failure && <Notice tone="danger">{failure}</Notice>}
         <div className="cf-fc-actions">
-          <button type="button" className="cf-btn" data-variant="solid" disabled={busy} onClick={() => void send('SAVE')}>{FIELD_CHECK_WORDS.save}</button>
-          <button type="button" className="cf-btn" disabled={busy} onClick={() => void send('KEEP')}>{FIELD_CHECK_WORDS.keep}</button>
+          {!hideActions && <button type="button" className="cf-btn" data-variant="solid" disabled={busy} onClick={() => void send('SAVE')}>{FIELD_CHECK_WORDS.save}</button>}
+          {!hideActions && <button type="button" className="cf-btn" disabled={busy} onClick={() => void send('KEEP')}>{FIELD_CHECK_WORDS.keep}</button>}
           <span className="cf-muted">{nextStepLine(check.nextStep)}</span>
         </div>
-        <p className="cf-fc-note">{FIELD_CHECK_WORDS.moveNote}</p>
-        {confirmContract && (
-          <ConfirmDialog open title={contractChangeQuestion(confirmContract.from, confirmContract.to)}
-            facts={[['Contract number', <span className="cf-mono" key="c">{confirmContract.to}</span>]]}
+        {confirmChange && (
+          <ConfirmDialog open title={confirmChange.title}
+            facts={confirmChange.facts.map(([label, value]) => [label, <span className="cf-mono" key={label}>{value}</span>] as [string, React.ReactNode])}
             consequence={FIELD_CHECK_WORDS.confirmChangeConsequence} confirmLabel={FIELD_CHECK_WORDS.confirmChangeLabel}
-            busy={busy} onCancel={() => setConfirmContract(null)} onConfirm={() => void send('SAVE', false, true)} />
+            busy={busy} onCancel={() => setConfirmChange(null)} onConfirm={() => void send('SAVE', true)} />
         )}
-        {move && <MoveDialog otherCaseId={move.otherCaseId} busy={busy}
-          onCancel={() => setMove(null)} onConfirm={() => void send('SAVE', true)} />}
       </section>
       <RedactedPage packageId={packageId} check={check} />
     </div>
   );
-}
+});
+
+export default FieldCheck;
 
 function FieldRow({ field: f, check, busy, value, onEdit, onUse }: {
   field: FieldCheckField; check: Check; busy: boolean; value: string;
@@ -191,19 +232,6 @@ function FieldRow({ field: f, check, busy, value, onEdit, onUse }: {
       </span>
       <span role="cell"><span className="cf-fc-pill" data-tone={pill.tone}><i aria-hidden="true" />{pill.text}</span></span>
     </div>
-  );
-}
-
-function MoveDialog({ otherCaseId, busy, onCancel, onConfirm }: {
-  otherCaseId: string; busy: boolean; onCancel: () => void; onConfirm: () => void;
-}) {
-  const { data: other } = useCaseBrief(otherCaseId);
-  const name = other ? caseTitle(other.businessIdentifiers).primary : 'another case';
-  return (
-    <ConfirmDialog open title="The corrected values belong to another open case"
-      facts={[['Other case', <span className="cf-mono" key="o">{name}</span>]]}
-      consequence="The documents of this case join that case as its next batch, and this case is cancelled. The change and your reason go to the audit trail."
-      confirmLabel="Move the documents" busy={busy} onCancel={onCancel} onConfirm={onConfirm} />
   );
 }
 

@@ -118,6 +118,7 @@ async function openAs(page: Page, role: keyof typeof ROLES): Promise<Calls> {
     }
     if (path === '/api/v1/packages') return json([STOPPED_CASE]);
     if (path === `/api/v1/packages/${PKG}`) return json(STOPPED_CASE);
+    if (path === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (path.startsWith('/api/v1/review-items')) return json({ totalItems: 0, items: [] });
     if (path.includes('/lifecycle')) return json({ packageId: PKG, successfulExportCycles: 0, maximumExportCycles: 3, canReprocess: false, finalApprovalRequired: true, finalApprovalGranted: false });
     if (path === `/api/v1/packages/${PKG}/manual-fallback/start`) return json({ packageId: PKG, status: 'MANUAL_FALLBACK', documents: [], regions: [], enabledEntityTypes: [] });
