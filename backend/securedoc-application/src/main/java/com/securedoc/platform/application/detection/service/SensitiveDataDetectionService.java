@@ -570,14 +570,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .filter(e -> tenantPolicy.maskSsnLastFour()
                         || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
                 .toList();
-        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes);
+        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes,
+                pagesByNumber);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
         // unresolved non-empty sensitive fields become review-only signals that block export.
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
-        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes);
+        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
 
@@ -1199,7 +1200,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
                                                List<DetectedEntity> deterministic,
-                                               Set<EntityType> enabledTypes) {
+                                               Set<EntityType> enabledTypes,
+                                               Map<Integer, PageText> pages) {
         List<DetectedEntity> all = new ArrayList<>();
         all.addAll(semantic);
         deterministic.stream()
@@ -1240,15 +1242,75 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // says nothing against the last four: the rules' cover decides. Any other reason still sends it to a person.
             DetectedEntity lastFour = coveringLastFour(existing, candidate);
             if (lastFour != null) decides = lastFour;
+            // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
+            // value under its own label, with a valid shape: covered.
+            String reason = decides.reasonCode();
+            if (READERS_AGREE && independentAgreement
+                    && readersAgree(existing, candidate, pages.get(existing.pageNumber()), java.time.LocalDate.now(java.time.ZoneOffset.UTC))) {
+                reason = null;
+                log.info("READERS_AGREE kind={} page={}", existing.entityType(), existing.pageNumber());
+            }
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, version, decides.reasonCode(), labelWords));
+                    confidence, sourceName, version, reason, labelWords));
         }
         return merged;
+    }
+
+    /**
+     * Task 0179: option A as written (A1 in QUEUE-B 10:19; off if the design chat answers A2). The text AI and the OCR
+     * rule reader read the same OCR words: their agreement confirms the label and the shape; the final check re-reads the
+     * finished copy and holds anything left readable.
+     */
+    static final boolean READERS_AGREE = true;
+
+    /**
+     * Task 0179: two readings by different readers settle {@code CHARACTERS_UNSURE}: one of them is unsure and the other
+     * covers or is unsure too, both name the same kind, each has its own label (label words), and the characters at the
+     * two places are the same (separators out, OCR's O, I, l and | read as digits) with a valid shape for the kind. A
+     * reading of another reason (a label of something else, two labels, a shape that fails) is never settled.
+     */
+    static boolean readersAgree(DetectedEntity a, DetectedEntity b, PageText page, java.time.LocalDate today) {
+        String unsure = com.securedoc.platform.application.detection.ownlabel.ReasonCode.CHARACTERS_UNSURE.name();
+        boolean oneUnsure = unsure.equals(a.reasonCode()) || unsure.equals(b.reasonCode());
+        boolean noOther = (a.reasonCode() == null || unsure.equals(a.reasonCode()))
+                && (b.reasonCode() == null || unsure.equals(b.reasonCode()));
+        if (!oneUnsure || !noOther || page == null || !a.entityType().equals(b.entityType())) return false;
+        if (a.labelWords() == null || a.labelWords().isBlank() || b.labelWords() == null || b.labelWords().isBlank()) {
+            return false;
+        }
+        if (!java.util.Collections.disjoint(java.util.Arrays.asList(String.valueOf(a.detectorName()).split("\\+")),
+                java.util.Arrays.asList(String.valueOf(b.detectorName()).split("\\+")))) return false;
+        String x = agreedCharacters(page.text(), a.startOffset(), a.endOffset());
+        String y = agreedCharacters(page.text(), b.startOffset(), b.endOffset());
+        if (x == null || y == null || letters(x).isEmpty() || !letters(x).equals(letters(y))) return false;
+        EntityType kind;
+        try {
+            kind = EntityType.valueOf(a.entityType());
+        } catch (IllegalArgumentException unknown) {
+            return false;
+        }
+        com.securedoc.platform.application.detection.ownlabel.ValueShape shape =
+                com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.shapeOf(kind, x, today);
+        return shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.VALID
+                || shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.STRONG;
+    }
+
+    /** Task 0179: the characters at a place, OCR's O/I/l/| read as digits; two readings agree on its letters and digits. */
+    static String agreedCharacters(String text, int start, int end) {
+        if (text == null || start < 0 || end > text.length() || start >= end) return null;
+        String raw = text.substring(start, end);
+        String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+        // Separators stay for the shape check (a date, a 3-2-4 SSN); the comparison takes letters and digits only.
+        return mapped.strip().replaceAll("\\s+", " ");
+    }
+
+    private static String letters(String characters) {
+        return characters.replaceAll("[^A-Za-z0-9]", "");
     }
 
     /**
