@@ -10,7 +10,7 @@ Source of truth: `RedactionCatalog` and `RegulationPack` (tasks 0062 and 0069). 
 | Credit score | AI and pattern, with a score label | 300 to 850 | On |
 | Bank routing number | AI and pattern: Routing, ABA, RTN, or a check's bottom line | ABA checksum; a number that fails it is not a routing number unless its routing label owns it (then a person looks). Only on a page with bank words (account, routing, ABA, checking, savings, bank, credit union, deposit, ACH, a check or its bottom line …); with none, no number on the page is a routing number. A phone number (Phone/Tel/Mobile label, an area code in brackets, or a phone's shape) is never one (task 0147) | Off |
 | Bank account number | AI and pattern: Account, Acct, A/C, or a check's bottom line ("Account Owner", "Account Holder", "Account Type", "Name on Account" are not its label) | 4 to 17 digits. Only on a page with bank words, as for routing numbers; with none, no number on the page is an account, labelled or not. A phone number is never one (task 0147) | Off |
-| ITIN | AI and pattern: ITIN label | 9NN and the issued groups; with ITIN off the value is still found as an SSN (task 0138) | Off |
+| ITIN | AI and pattern: ITIN or SSN label, or by its shape | Any 9NN value, under an ITIN label, an SSN label or none; never an SSN. With ITIN off the value stays visible (task 0188, owner 3 Dec 15:25; replaces task 0138) | Off |
 | EIN | AI and pattern: EIN, FEIN, tax ID label | Issued prefixes | Off |
 | Driver's license number | AI and pattern: driver's license, DL, DL# label | Common US state formats, below | Off |
 | Passport number | AI and pattern: Passport label | Up to 2 letters and 6 to 9 digits | Off |

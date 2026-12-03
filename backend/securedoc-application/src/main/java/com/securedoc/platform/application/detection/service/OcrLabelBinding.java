@@ -173,7 +173,7 @@ public final class OcrLabelBinding {
     // ------------------------------------------------------------------------------------------- values with a label
 
     /**
-     * The SSN and date-of-birth values bound to their own label on this page, in a valid format, as located entities at
+     * The SSN, ITIN and date-of-birth values bound to their own label on this page, in a valid format, as located entities at
      * the label evidence; the date of birth of an ID card by its layout too. One entity per run of words that stand
      * together in the page text (OCR may put other words between the pieces of one value).
      */
@@ -181,7 +181,8 @@ public final class OcrLabelBinding {
         List<DetectedEntity> found = new ArrayList<>();
         List<Word> words = words(page);
         if (words.isEmpty()) return found;
-        for (EntityType type : List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH)) {
+        // Task 0188: an ITIN too (a 9xx value under an SSN or ITIN label; never an SSN), by the ITIN switch.
+        for (EntityType type : List.of(EntityType.SSN, EntityType.ITIN, EntityType.DATE_OF_BIRTH)) {
             if (!enabled.contains(type)) continue;
             for (Word first : words) {
                 Word labelEnd = labelAt(words, first, type);
@@ -309,7 +310,10 @@ public final class OcrLabelBinding {
         labels.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(List.of("dl"), List.of("pl"), List.of("d1"),
                 List.of("dln"), List.of("lic"), List.of("license"), List.of("licence"), List.of("lic#")));
         labels.put(EntityType.PASSPORT_NUMBER, List.of(List.of("passport")));
-        labels.put(EntityType.ITIN, labels.get(EntityType.SSN));
+        // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN whatever its label, an SSN label included.
+        List<List<String>> itin = new java.util.ArrayList<>(labels.get(EntityType.SSN));
+        itin.addAll(List.of(List.of("itin"), List.of("individual", "taxpayer")));
+        labels.put(EntityType.ITIN, List.copyOf(itin));
         return labels;
     }
 }

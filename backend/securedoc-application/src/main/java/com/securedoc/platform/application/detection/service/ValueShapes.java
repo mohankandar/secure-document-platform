@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.DateTimeException;
@@ -44,7 +45,8 @@ public final class ValueShapes {
         String t = text.strip();
         String digits = t.replaceAll("\\D", "");
         return switch (type) {
-            case SSN, ITIN -> ssn(t, digits);
+            case SSN -> ssn(t, digits);
+            case ITIN -> itin(t, digits);
             case DATE_OF_BIRTH -> dateOfBirth(t, digits, today);
             case CREDIT_CARD_NUMBER -> card(t, digits);
             case BANK_ROUTING_NUMBER -> routing(t, digits);
@@ -64,6 +66,8 @@ public final class ValueShapes {
     private static Shape ssn(String t, String digits) {
         if (masked(t, digits)) return Shape.MASKED;
         if (isDate(t)) return Shape.NONE;
+        // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN, never an SSN, not even a damaged one.
+        if (digits.length() == 9 && digits.charAt(0) == '9') return Shape.NONE;
         Matcher m = SSN.matcher(t);
         while (m.find()) {
             if (validSsn(m.group(1), m.group(2), m.group(3))) return Shape.VALID;
@@ -75,12 +79,18 @@ public final class ValueShapes {
     }
 
     /**
-     * SSA rules: area not 000 or 666; group not 00; serial not 0000. Task 0138 (owner 2026-11-30): area 9xx is valid; an
-     * ITIN uses it and is treated as an SSN.
+     * SSA rules: area not 000, 666 or 9xx; group not 00; serial not 0000. Task 0188 (owner 3 Dec 15:25, replaces 0138):
+     * area 9xx is an ITIN's, never an SSN's.
      */
     static boolean validSsn(String area, String group, String serial) {
         int a = Integer.parseInt(area);
-        return a != 0 && a != 666 && !"00".equals(group) && !"0000".equals(serial);
+        return a != 0 && a != 666 && a < 900 && !"00".equals(group) && !"0000".equals(serial);
+    }
+
+    /** Task 0188: an ITIN is nine digits starting with 9, together or 3-2-4 ({@link OwnLabelRule#itinValue}). */
+    private static Shape itin(String t, String digits) {
+        if (OwnLabelRule.itinValue(t)) return Shape.VALID;
+        return digits.length() == 9 && digits.charAt(0) == '9' ? Shape.DAMAGED : Shape.NONE;
     }
 
     private static Shape dateOfBirth(String t, String digits, LocalDate today) {

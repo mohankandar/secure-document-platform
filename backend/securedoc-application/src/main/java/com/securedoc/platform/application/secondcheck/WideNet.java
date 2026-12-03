@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  * with the <b>shape</b> of an SSN (an issuable 3-2-4, dashed or spaced; a masked {@code XXX-XX-dddd} when the entity covers
  * labelled last fours) or of a card number (check digit and issuer prefix) within the same row or the row above of an SSN
  * or card word (OCR-garbled forms one character off included) is held for a person. Not for other kinds, not for masked
- * cards or accounts, not for a kind turned off, not for a value a rule-out label claims ("Loan # 123-45-6789").
+ * cards or accounts, not for a kind turned off, not for a value a rule-out label claims ("Loan # 123-45-6789"). Task
+ * 0188: a 9xx value is an ITIN, never an SSN; with ITIN on it is held as an ITIN.
  *
  * <p>Codes only: a hit names its kind, place and the kind word, never a value.</p>
  */
@@ -51,6 +52,9 @@ final class WideNet {
     private static final Map<EntityType, List<List<String>>> WORDS = Map.of(
             EntityType.SSN, List.of(List.of("ssn"), List.of("soc"), List.of("social"), List.of("security"),
                     List.of("tin")),
+            // Task 0188: an ITIN is never an SSN, but stands under the same words, or its own.
+            EntityType.ITIN, List.of(List.of("itin"), List.of("taxpayer"), List.of("ssn"), List.of("soc"),
+                    List.of("social"), List.of("security"), List.of("tin")),
             EntityType.CREDIT_CARD_NUMBER, List.of(List.of("card"), List.of("visa"), List.of("mastercard"),
                     List.of("amex"), List.of("discover"), List.of("acct", "ending")));
 
@@ -65,13 +69,22 @@ final class WideNet {
      * @param card     the entity covers card numbers
      */
     static List<Hit> find(PageText page, boolean ssn, boolean lastFour, boolean card, LocalDate today) {
+        return find(page, ssn, lastFour, card, false, today);
+    }
+
+    /**
+     * As {@link #find(PageText, boolean, boolean, boolean, LocalDate)}; task 0188 (owner 3 Dec 15:25): a 9xx value is an
+     * ITIN, never an SSN, so with ITIN on ({@code itin}) the net holds it as an ITIN, near an ITIN or SSN word.
+     */
+    static List<Hit> find(PageText page, boolean ssn, boolean lastFour, boolean card, boolean itin, LocalDate today) {
         List<Hit> hits = new ArrayList<>();
-        if (page == null || page.text() == null || page.text().isBlank() || !(ssn || card)) return hits;
+        if (page == null || page.text() == null || page.text().isBlank() || !(ssn || card || itin)) return hits;
         PageWords words = PageWords.fromPageText(page);
         if (ssn) {
             scan(SSN_FULL, EntityType.SSN, ValueShape.STRONG, page, words, today, hits);
             if (lastFour) scan(SSN_LAST_FOUR, EntityType.SSN, ValueShape.MASKED, page, words, today, hits);
         }
+        if (itin) scan(SSN_FULL, EntityType.ITIN, ValueShape.STRONG, page, words, today, hits);
         if (card) scan(CARD, EntityType.CREDIT_CARD_NUMBER, ValueShape.STRONG, page, words, today, hits);
         return hits;
     }

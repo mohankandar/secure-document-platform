@@ -71,8 +71,14 @@ final class KindLabels {
             String rest = k.substring(p);
             if (fieldCode(k.substring(0, p)) && Character.isLetter(rest.charAt(0))) rests.add(rest);
         }
+        // Task 0188 (v6d-19): OCR reads a card's field code 5 as "S" ("SDD" for "5DD"). Only before a card's own field
+        // labels, so an everyday word that starts with "s" is never taken for a label.
+        if (k.length() > 2 && k.charAt(0) == 's' && S_FOR_FIVE.contains(k.substring(1))) rests.add(k.substring(1));
         return rests;
     }
+
+    /** Task 0188: the card field labels a code read as "S" may stand before. */
+    private static final Set<String> S_FOR_FIVE = Set.of("dd", "dob", "d0b", "dln", "iss", "exp");
 
     /** Task 0177: {@code w} is a field code glued to {@code labelWord} ("5DD" for "dd", "3D0B" for "dob"). */
     static boolean matchesAfterFieldCode(String labelWord, PageWord w) {
@@ -121,14 +127,12 @@ final class KindLabels {
         // Task 0168 (D4, a wider list): "S.S.#", "Social Sec. No.", "SSN/TIN", the military "SSAN".
         ssn.addAll(List.of(p("s.s"), p("social", "sec"), p("social", "security", "account", "number"),
                 p("social", "security", "account"), p("ssn/tin"), p("tin/ssn"), p("ssan")));
-        ssn.addAll(itin); // task 0138: an ITIN is treated as an SSN; its label is an SSN label.
         m.put(EntityType.SSN, List.copyOf(ssn));
+        // Task 0188 (owner 3 Dec 15:25, replaces 0138): an ITIN is never an SSN; its label is not an SSN label. A 9xx
+        // value is an ITIN whatever its label, so an SSN label over it is its own label too (the ITIN shape takes only
+        // 9xx values, so an SSN under an SSN label is never an ITIN).
         List<List<String>> itinOwn = new ArrayList<>(itin);
-        itinOwn.add(p("itin", "or", "ssn"));
-        itinOwn.add(p("ssn", "or", "itin"));
-        itinOwn.add(p("ssn/itin"));
-        itinOwn.add(p("social", "security", "number", "or", "itin"));
-        itinOwn.add(p("itin/ssn"));
+        itinOwn.addAll(ssn);
         m.put(EntityType.ITIN, List.copyOf(itinOwn));
         // "pop", "d0b", "do8": how OCR reads a small bold "DOB" on a card.
         m.put(EntityType.DATE_OF_BIRTH, List.of(p("dob"), p("d.o.b"), p("pop"), p("d0b"), p("do8"),
