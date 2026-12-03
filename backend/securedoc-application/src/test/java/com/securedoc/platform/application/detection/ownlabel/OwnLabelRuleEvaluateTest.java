@@ -142,10 +142,14 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Queue A 19:42 (1): an ITIN label is own for both SSN and ITIN, as text and as a box")
+    @DisplayName("Task 0188: a 9xx value is an ITIN under an ITIN or SSN label, never an SSN; as text and as a box")
     void itinLabelOwnForBoth() {
         assertEquals(Decision.COVER, eval(EntityType.ITIN, "ITIN 912-78-1234", "912-78-1234").decision());
-        assertEquals(Decision.COVER, eval(EntityType.SSN, "ITIN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.SSN, "ITIN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.COVER, eval(EntityType.ITIN, "SSN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.SSN, "SSN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.ITIN, "SSN 512-78-1234", "512-78-1234").decision(),
+                "an SSN under an SSN label is never an ITIN");
         PageWords page = ocrRow(new String[] {"ITIN", "912-78-1234"}, new double[] {0.10, 0.20});
         assertEquals(Decision.COVER,
                 OwnLabelRule.evaluate(EntityType.ITIN, page, ValuePlace.ofBox(0.199, 0.099, 0.14, 0.017), TODAY)

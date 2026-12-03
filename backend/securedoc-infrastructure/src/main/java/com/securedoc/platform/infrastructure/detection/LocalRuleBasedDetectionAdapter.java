@@ -194,8 +194,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
 
     /**
      * Task 0130 (D7, item 3): numbers the SSA never issues, and the two best-known never-valid ones (the card-sample
-     * 123-45-6789 and the 1938 wallet insert 078-05-1120). Areas 900-999 are not on this list (owner 2026-11-30): an
-     * ITIN uses them and is treated as an SSN, so a 9xx value follows the normal SSN rules.
+     * 123-45-6789 and the 1938 wallet insert 078-05-1120). Areas 900-999 are not on this list: a 9xx value is an ITIN
+     * (task 0188), which the reader finds as an ITIN and, under a business label, leaves alone as this list does.
      */
     static boolean neverIssuedSsn(String digits) {
         if (digits.length() != 9) return false;
@@ -544,10 +544,13 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             String area = digits.substring(0, 3);
             String group = digits.substring(3, 5);
             String serial = digits.substring(5);
-            boolean issuable = isIssuable(area, group, serial);
-            // Task 0138: the owner treats an ITIN as an SSN, so an ITIN label right before a 9xx value is its SSN label.
+            // Task 0188 (owner 3 Dec 15:25, replaces 0138): a 9xx value is an ITIN, never an SSN, whatever its label; it
+            // is read by the same rules (an SSN or ITIN label before it is its own) and found as an ITIN, which the ITIN
+            // switch decides.
+            boolean itin = area.charAt(0) == '9';
+            boolean issuable = itin ? inRanges(area, group, serial) : isIssuable(area, group, serial);
             boolean labelled = ssnLabelOwns(text, m.start(), m.end())
-                    || (area.charAt(0) == '9' && ITIN_LABEL_OWNS_NEXT.matcher(lineBefore(text, m.start())).find());
+                    || (itin && ITIN_LABEL_OWNS_NEXT.matcher(lineBefore(text, m.start())).find());
             String ownerBefore = lineBefore(text, m.start());
             boolean otherOwner = !labelled && OTHER_OWNER_LABEL.matcher(ownerBefore).find();
             double confidence;
@@ -555,7 +558,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                 confidence = issuable ? 0.95 : 0.75;
             } else if (!issuable || !separated) {
                 continue;
-            } else if (otherOwner && neverIssuedSsn(digits)
+            } else if (otherOwner && (neverIssuedSsn(digits) || itin)
                     && !SSN_LABEL_ANY.matcher(sameLine(text, m.start(), m.end())).find()) {
                 // Task 0130 (D7): "Form Reference 123-45-6789": the business label owns a number no SSN can be and no
                 // SSN wording is on its line, so it is that reference, not an SSN (was 0.70, for a person). An
@@ -570,7 +573,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             }
             if (subs > 0) confidence = Math.min(confidence, labelled ? 0.85 : 0.80);
             if (m.group(5).contains(" ") && !labelled) continue; // "77 31" only next to its label (OCR split)
-            addLines(results, "SSN", pageNumber, text, m.start(), m.end(), confidence, DETECTOR_NAME, DETECTOR_VERSION);
+            addLines(results, itin ? "ITIN" : "SSN", pageNumber, text, m.start(), m.end(), confidence, DETECTOR_NAME,
+                    DETECTOR_VERSION);
         }
         Matcher bare = NINE_DIGITS.matcher(text);
         while (bare.find()) {
@@ -581,8 +585,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             while (label.find()) lastEnd = label.end();
             if (lastEnd < 0 || !before.substring(lastEnd).matches("[\\s:#.\\-()=]*(?:(?i:number|no\\.?|is)[\\s:#.]*)*")) continue;
             String d = bare.group(1);
-            addLines(results, "SSN", pageNumber, text, bare.start(1), bare.end(1),
-                    isIssuable(d.substring(0, 3), d.substring(3, 5), d.substring(5)) ? 0.95 : 0.75,
+            boolean itin = d.charAt(0) == '9'; // task 0188: an ITIN, never an SSN
+            addLines(results, itin ? "ITIN" : "SSN", pageNumber, text, bare.start(1), bare.end(1),
+                    inRanges(d.substring(0, 3), d.substring(3, 5), d.substring(5)) ? 0.95 : 0.75,
                     DETECTOR_NAME, DETECTOR_VERSION);
         }
     }
@@ -893,22 +898,26 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                 continue;
             }
             // Task 0069: a number no SSN can have (area 000 or 666, group 00, serial 0000) is still covered next to an
-            // SSN label (a misread digit, a test value), but with less confidence, so a person looks at it. Task 0138:
-            // area 9NN is an ITIN's, and the owner treats an ITIN as an SSN.
-            double confidence = isIssuable(matcher.group(1), matcher.group(2), matcher.group(3)) ? 0.95 : 0.75;
+            // SSN label (a misread digit, a test value), but with less confidence, so a person looks at it. Task 0188:
+            // area 9NN is an ITIN, never an SSN (owner 3 Dec 15:25); the ITIN switch decides it.
+            double confidence = inRanges(matcher.group(1), matcher.group(2), matcher.group(3)) ? 0.95 : 0.75;
             results.add(new DetectedEntity(
-                    "SSN", pageNumber, matcher.start(), matcher.end(), confidence,
-                    DETECTOR_NAME, DETECTOR_VERSION));
+                    matcher.group(1).charAt(0) == '9' ? "ITIN" : "SSN", pageNumber, matcher.start(), matcher.end(),
+                    confidence, DETECTOR_NAME, DETECTOR_VERSION));
         }
     }
 
     /**
-     * The ranges the SSA never issues. Task 0138 (owner 2026-11-30): area 9NN is not on the list; an ITIN uses it and is
-     * treated as an SSN.
+     * The ranges the SSA never issues: area 000, 666 and 9NN, group 00, serial 0000. Task 0188 (owner 3 Dec 15:25,
+     * replaces 0138): area 9NN is an ITIN's, never an SSN's.
      */
     static boolean isIssuable(String area, String group, String serial) {
-        return !area.equals("000") && !area.equals("666")
-                && !group.equals("00") && !serial.equals("0000");
+        return area.charAt(0) != '9' && inRanges(area, group, serial);
+    }
+
+    /** Area not 000 or 666, group not 00, serial not 0000: the ranges an SSN or an ITIN can have. */
+    private static boolean inRanges(String area, String group, String serial) {
+        return !area.equals("000") && !area.equals("666") && !group.equals("00") && !serial.equals("0000");
     }
 
     private void detectCreditCards(String text, int pageNumber, List<DetectedEntity> results) {

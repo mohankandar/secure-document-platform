@@ -96,15 +96,16 @@ public final class VisionFindings {
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
-            EntityType type = type(item.kind(), policy.enabledEntityTypes());
-            if (type == null) continue;
             BoundingBox box = widened(item.box());
+            EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
+            if (type == null) continue;
             Decision decision = decide(type, box, page, item.checkLine(), today,
                     OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
-            if (stoodIn(item.kind(), type)) {
+            // Task 0188: an ITIN known by its value (9xx) is no stand-in.
+            if (stoodIn(item.kind(), type) && !(type == EntityType.ITIN && itinByValue(item, box, page))) {
                 placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
                         FindingPlacement.KIND_UNSURE);
             }
@@ -396,6 +397,37 @@ public final class VisionFindings {
             case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
             case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
         };
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): the entity's kind for an item, by the value its box holds (the page's words in the
+     * box, else the model's own characters): a 9xx value is an ITIN, never an SSN or another ID's kind ({@link
+     * OwnLabelRule#kindOfValue}), and follows only the ITIN switch (off: no finding); nine digits of another area in an
+     * SSN item are an SSN, never an ITIN stand-in (SSN off: no finding). Otherwise {@link #type}.
+     */
+    static EntityType typeOf(VisionPageResult.Item item, BoundingBox box, PageText page, Set<EntityType> enabled) {
+        String value = boxValue(item, box, page);
+        EntityType named = type(item.kind(), java.util.EnumSet.allOf(EntityType.class));
+        if (value == null || named == null) return type(item.kind(), enabled);
+        if (itinByValue(item, box, page)) return enabled.contains(EntityType.ITIN) ? EntityType.ITIN : null;
+        String digits = value.replaceAll("\\D", "");
+        if (named == EntityType.SSN && digits.length() == 9 && digits.charAt(0) != '9') {
+            return enabled.contains(EntityType.SSN) ? EntityType.SSN : null;
+        }
+        return type(item.kind(), enabled);
+    }
+
+    /** Task 0188: the item's value is a 9xx number ({@link OwnLabelRule#kindOfValue}): an ITIN. */
+    static boolean itinByValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        String value = boxValue(item, box, page);
+        EntityType named = type(item.kind(), java.util.EnumSet.allOf(EntityType.class));
+        return value != null && named != null && OwnLabelRule.kindOfValue(named, value) == EntityType.ITIN;
+    }
+
+    /** The page's words in the box when they hold a digit, else the model's own characters (null: none). */
+    private static String boxValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        String inside = page == null ? null : OcrLabelBinding.textIn(page, box).text();
+        return inside != null && inside.chars().anyMatch(Character::isDigit) ? inside : item.text();
     }
 
     /**

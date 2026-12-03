@@ -586,7 +586,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
         mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
+        mergedEntities = mergeEvidence(ninesAreItins(mergedEntities, pagesByNumber, enabledTypes), List.of(), enabledTypes,
+                pagesByNumber);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
+        mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
         if (DebugTrace.on()) {
@@ -936,6 +939,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
         for (DiscoveredSensitiveContent discovery : discoveries) {
             EntityType type = parseEntityType(discovery.entityType());
+            // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN whatever the AI named it; the ITIN switch decides.
+            EntityType byValue = OwnLabelRule.kindOfValue(type, discovery.matchedText());
+            if (byValue != type) {
+                discovery = new DiscoveredSensitiveContent(byValue.name(), discovery.pageNumber(),
+                        discovery.matchedText(), discovery.contextText(), discovery.confidence(),
+                        discovery.analyzerName(), discovery.analyzerVersion());
+                type = byValue;
+            }
             if (!enabledTypes.contains(type)) {
                 continue;
             }
@@ -1553,6 +1564,57 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * as an SSN, so a 9NN value is an SSN too): the ITIN keeps the higher of the two confidences, so folding never
      * sends to a person a value the SSN rules cover.
      */
+    /**
+     * Task 0188 (owner 3 Dec 15:25, replaces 0138): every finding, whichever reader made it, whose value is a 9xx number
+     * ({@link OwnLabelRule#kindOfValue}) is an ITIN: with ITIN on it becomes one, with ITIN off it is no finding (never
+     * covered, never offered to a person as an SSN or another kind).
+     */
+    static List<DetectedEntity> ninesAreItins(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+                                              Set<EntityType> enabledTypes) {
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            EntityType type = parseEntityType(e.entityType());
+            PageText page = pages.get(e.pageNumber());
+            String text = page == null || page.text() == null || e.startOffset() < 0
+                    || e.endOffset() > page.text().length() || e.startOffset() >= e.endOffset()
+                    ? null : page.text().substring(e.startOffset(), e.endOffset());
+            if (type == null || type == EntityType.ITIN || OwnLabelRule.kindOfValue(type, text) != EntityType.ITIN) {
+                out.add(e);
+                continue;
+            }
+            log.info("NINE_HUNDREDS_ARE_ITINS kind={} page={} itinOn={}", type, e.pageNumber(),
+                    enabledTypes.contains(EntityType.ITIN));
+            if (!enabledTypes.contains(EntityType.ITIN)) continue;
+            out.add(new DetectedEntity(EntityType.ITIN.name(), e.pageNumber(), e.startOffset(), e.endOffset(),
+                    e.confidence(), e.detectorName(), e.detectorVersion(), e.reasonCode(), e.labelWords()));
+        }
+        return out;
+    }
+
+    /**
+     * Task 0188 (item 5, real-10): a value held for a person because the label of something else claims it ({@code
+     * OTHER_LABEL_CLAIMS}: a driver's licence number with a routing number's check digit, under "Driver License") is not
+     * offered when a finding of another kind covers the same place without a person: that kind's own label already
+     * decided it, and the value stays covered. Covered: no reason and at least the entity's threshold. Codes only in the
+     * log.
+     */
+    static List<DetectedEntity> notAnotherKindWhereCovered(List<DetectedEntity> entities, double threshold) {
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            boolean redundant = ReasonCode.OTHER_LABEL_CLAIMS.name().equals(e.reasonCode())
+                    && entities.stream().anyMatch(c -> c != e && c.reasonCode() == null && c.confidence() >= threshold
+                    && !c.entityType().equals(e.entityType()) && c.pageNumber() == e.pageNumber()
+                    && c.startOffset() <= e.startOffset() && e.endOffset() <= c.endOffset());
+            if (redundant) {
+                log.info("OTHER_KIND_HOLD_DROPPED kind={} page={} reason=COVERED_AS_ITS_LABELS_KIND", e.entityType(),
+                        e.pageNumber());
+                continue;
+            }
+            out.add(e);
+        }
+        return out;
+    }
+
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {
         List<DetectedEntity> itins = new ArrayList<>();
         for (DetectedEntity e : entities) {

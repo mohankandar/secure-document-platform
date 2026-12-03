@@ -478,7 +478,8 @@ public final class FinalPatternCheck {
         boolean card = enabled.contains(EntityType.CREDIT_CARD_NUMBER);
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (TextExtractionPort.PageText page : byNumber.values()) {
-            for (WideNet.Hit hit : WideNet.find(page, ssn, ssn && policy.maskSsnLastFour(), card, today)) {
+            for (WideNet.Hit hit : WideNet.find(page, ssn, ssn && policy.maskSsnLastFour(), card,
+                    enabled.contains(EntityType.ITIN), today)) {
                 String value = page.text().substring(hit.start(), hit.end());
                 if (!own.isEmpty() && com.securedoc.platform.application.detection.service.CaseValuePlaces.overlaps(
                         ownPlaces.computeIfAbsent(page.pageNumber(), n -> com.securedoc.platform.application.detection

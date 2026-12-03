@@ -182,6 +182,22 @@ class Task0180WideNetTest {
         assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size());
     }
 
+    @Test
+    void task0188ANineHundredValueIsHeldAsAnItinOnlyWithItinOn() {
+        // Owner 3 Dec 15:25: a 9xx value is an ITIN, never an SSN; it follows the ITIN switch only.
+        PageText page = new Page().row(0.20, "SSN", 0.08, "912-78-1234", 0.13).build();
+        assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size(), "ITIN off: visible, not held");
+        List<Finding> held = run(page, List.of(), policy(true, EntityType.SSN, EntityType.ITIN));
+        assertEquals(1, held.size());
+        assertEquals(EntityType.ITIN, held.get(0).entityType());
+        assertEquals(FindingPlacement.SHAPE_NEAR_KIND_WORD, held.get(0).placement().reason());
+        PageText itinWord = new Page().row(0.20, "ITIN", 0.08, "912-78-1234", 0.13).build();
+        assertEquals(EntityType.ITIN, run(itinWord, List.of(), policy(true, EntityType.ITIN)).get(0).entityType());
+        PageText reference = new Page().row(0.20, "SSN", 0.04, "Reference", 0.08, "912-78-1234", 0.16).build();
+        assertEquals(0, run(reference, List.of(), policy(true, EntityType.SSN, EntityType.ITIN)).size(),
+                "a rule-out label owns it");
+    }
+
     // ----------------------------------------------------------------------------------------------------- helpers
 
     private List<Finding> run(PageText page, List<SensitiveDataDetectionPort.DetectedEntity> hits,
