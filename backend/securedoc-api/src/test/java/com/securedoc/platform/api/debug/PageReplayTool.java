@@ -156,17 +156,25 @@ class PageReplayTool {
             throw new IllegalArgumentException("REPLAY_ANSWERS is not a folder of an earlier bundle: " + answers);
         }
         SensitiveContentAnalysisPort semantic = switch (ai) {
+            // As the app runs locally (application-local.yml): a thinking model's thinking off, a 2048-token answer cap,
+            // two pages per call; each can be set in the settings file (B, QUEUE-C 11:16: without them qwen3.5 spent
+            // the whole answer on thinking and every page was AI_ANSWER_NOT_USABLE).
             case "live" -> new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                     settings.getProperty("securedoc.ai.base-url"), settings.getProperty("securedoc.ai.model"),
                     settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), 2, 2,
-                    Duration.ofMillis(500));
+                    Duration.ofMillis(500), true, number(settings, "securedoc.ai.max-output-tokens", 2048),
+                    number(settings, "securedoc.ai.page-batch-size", 2),
+                    number(settings, "securedoc.ai.page-batch-max-characters", 14_000))
+                    .withReasoningEffort(reasoningEffort(settings));
             case "recorded" -> recordedProposals(answers);
             default -> request -> new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
         };
         VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers)
                 : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
                         settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
-                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true);
+                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true)
+                        .withReasoningEffort(reasoningEffort(settings))
+                        .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
         PdfPageImageAdapter images = new PdfPageImageAdapter(tesseract);
         SensitiveDataDetectionService detection = new SensitiveDataDetectionService(new Documents(), new Packages(),
                 new Artifacts(), new Storage(), semantic, rules, rules, new Policies(), onlyThesePages, new Findings(),
@@ -250,6 +258,16 @@ class PageReplayTool {
             }
         }
         return pages;
+    }
+
+    /** The local profile's {@code reasoning-effort} ({@code none}) unless the settings file names another. */
+    static String reasoningEffort(Properties settings) {
+        return settings.getProperty("securedoc.ai.reasoning-effort", "none").strip();
+    }
+
+    static int number(Properties settings, String key, int localDefault) {
+        String value = settings.getProperty(key, "").strip();
+        return value.isEmpty() ? localDefault : Integer.parseInt(value);
     }
 
     private static Properties aiSettings() throws Exception {
