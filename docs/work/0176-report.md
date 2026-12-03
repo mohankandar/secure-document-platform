@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0176-masked-ssn-last-four`, from `next` `a0e128fb`.
-Outcome: **DONE**, pending the pre-merge test (below).
+Outcome: **DONE.**
 
 ## Plan check (QUEUE-B 10:06)
 As written, with one finding: the rules path of the final check already held a rule-reader last four when the setting is on (`FinalPatternCheck.search`). Only the vision path skipped it by shape, so the map's E4 line was out of date on the rules half.
@@ -42,6 +42,6 @@ Maps: `01-detection/01-rules.md` (E4, the proposal paragraph, "Own label by posi
   - Outcome: COVER, label words "SSN", detector `own-label-rule-last-four`. The finding is CONFIRMED and boxed over `XXX-XX-5130` (0.212, 0.188, 0.077 × 0.015).
   - Final check before review: 0 held. The page's EIN is covered as before.
   - Run through the tool's Maven command directly (`mvn -o -Pdev-build test -pl securedoc-api -am -Dtest=PageReplayTool` with its REPLAY_* settings), because `Replay-Page.ps1` couldn't be started from this session.
-- Pre-merge full backend verify: to come under the slot.
+- Pre-merge (on `180c5cbe` = the branch + origin/next `3a4ba695`): backend `mvn -Pdev-build clean verify` with my own throwaway PostgreSQL BUILD SUCCESS: domain 176, application 639, scan bridge 149, infrastructure 344 (2 skipped), API 1215 (8 skipped), 0 failed. check-refs 0 broken. No frontend or screen-API change, so the frontend was not run (owner 09:31).
 
 No other product's name or behaviour in code.
