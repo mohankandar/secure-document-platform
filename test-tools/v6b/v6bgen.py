@@ -21,6 +21,46 @@ R = random.Random(SEED)
 # four is a value to cover; off, it must stay visible. The setting is written into _index.json, so owner-run sets the
 # entity the same way and a rebuild can't score them the other way round (the 1 Dec 17:07 rewrite did).
 LAST_FOUR = os.environ.get('LAST_FOUR', 'on') == 'on'
+# Task 0182: VARY=on varies, per seed, the label spellings, where a label stands (beside, above, a column header, free
+# text, after the value), fonts and sizes, table or free text, scan quality (skew up to 4 degrees), the documents in each
+# case and their order (set v6e). Every variation draws from its own stream RV; off, the output is as before.
+VARY = os.environ.get('VARY', 'off') == 'on'
+RV = random.Random(SEED * 7 + 182)
+# Real-world spellings only (the report lists them for the design chat). The first of each list is not special.
+LABELS = {
+    'ssn': ['SSN', 'SSN#', 'SSN No.', 'Soc. Sec. No.', 'Soc. Sec. #', 'Social Security #', 'Social Security No.',
+            'Social Security Number', 'S.S.N.', 'SS#'],
+    'ssn_masked': ['SSN', 'Soc. Sec. #', 'Social Security No.', 'SSN (last 4)'],
+    'dob': ['DOB', 'D.O.B.', 'Date of Birth', 'Birth Date', 'Birthdate', 'Date of Birth (mm/dd/yyyy)'],
+    'born': ['born', 'date of birth', 'DOB', 'birth date'],
+    'ssn_ending': ['Social Security number ending in', 'SSN ending in', 'last four of SSN', 'Social Security No. last 4 digits'],
+    'ssn_on_file': ['Owner Social Security Number on file (last four only): ', 'SSN on file (last four): ',
+                    'Social Security No. on file, last 4 digits: '],
+    'routing': ['Routing No.', 'Routing Number', 'Routing #', 'ABA', 'ABA No.', 'ABA Routing', 'ABA/Routing', 'RTN',
+                'Routing/Transit No.', 'Bank Routing #'],
+    'account': ['Acct #', 'Acct. No.', 'Account No.', 'Account Number', 'Account #', 'A/C No.', 'Checking Account',
+                'Bank Account #', 'Deposit Account No.'],
+    'dl': ["Driver's License No.", "Driver's Lic. #", 'DL #', 'DL No.', 'Driver License #', 'Drivers License Number',
+           'Operator License No.'],
+    'card': ['Card Number', 'Card No.', 'Card #', 'Credit Card #', 'Credit Card Number', 'Card Acct. No.'],
+    'cvv': ['Security Code', 'CVV', 'CVV2', 'CVC', 'CSC', 'Card Verification Value'],
+    'score': ['Credit Score', 'FICO Score', 'FICO', 'Credit Score (FICO 8)', 'Beacon Score'],
+    'itin': ['Taxpayer ID', 'ITIN', 'Individual Taxpayer ID No.'],
+    'id_dln': ['4d DLN', '4d DL', 'DL', 'LIC#', '4d LIC NO'],
+    'id_dob': ['3 DOB', 'DOB', '3 DATE OF BIRTH', 'BIRTH DATE'],
+    'id_iss': ['4a ISS', 'ISS', 'ISSUED'],
+    'id_exp': ['4b EXP', 'EXP', 'EXPIRES'],
+}
+VARIED_LABELS = []
+
+
+def lab(kind, default):
+    """Task 0182: the label as printed: the default, or (VARY=on) a real-world spelling of it."""
+    if not VARY:
+        return default
+    chosen = RV.choice(LABELS[kind])
+    VARIED_LABELS.append([kind, chosen])
+    return chosen
 LAST_FOUR_LABEL = 'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)'
 W, H = letter
 TMP = '/tmp/v6tmp'
@@ -178,12 +218,24 @@ class Person:
         return f'{self.street}, {self.city}, {self.state} {self.zip}'
 
 
+def fit(text, font, size, width):
+    """Task 0182: the size at which text fits its cell (a varied label must not run over its value)."""
+    while size > 5 and pdfmetrics.stringWidth(text, font, size) > width:
+        size -= 0.25
+    return size
+
+
 # ---- a document being drawn: pages, values that must be covered and values that must stay ------------------------
 class Doc:
     def __init__(self, style=None):
         self.buf = io.BytesIO()
         self.c = canvas.Canvas(self.buf, pagesize=letter)
         self.f, self.fb = style or R.choice(STYLES)
+        self.k = 1.0
+        if VARY:
+            # Task 0182: any family and a size scale per document, whatever the builder asked for.
+            self.f, self.fb = RV.choice(STYLES + [('mono', 'mono-b')])
+            self.k = RV.uniform(0.88, 1.08)
         self.page = 1
         self.y = H - 72
         self.cover = []
@@ -230,6 +282,7 @@ class Doc:
 
     def text(self, s, size=10, bold=False, x=54, gap=None, center=False):
         c = self.c
+        size = size * self.k
         c.setFont(self.fb if bold else self.f, size)
         if center:
             c.drawCentredString(W / 2, self.y, s)
@@ -239,6 +292,7 @@ class Doc:
 
     def para(self, s, size=9.5, width=W - 108, x=54, footer=''):
         c = self.c
+        size = size * self.k
         words, line = s.split(' '), ''
         for w in words:
             t = (line + ' ' + w).strip()
@@ -263,9 +317,14 @@ class Doc:
         self.text(s, size, bold=True)
         self.y -= 2
 
-    def grid(self, rows, cols=(150, 160, 110, 120), x=54, size=8.8, h=17, footer=''):
-        """rows: list of tuples of cells (label, value, label, value ...)."""
+    def grid(self, rows, cols=(150, 160, 110, 120), x=54, size=8.8, h=17, footer='', pairs=True):
+        """rows: list of tuples of cells (label, value, label, value ...). pairs=False: a real table (left as drawn)."""
         c = self.c
+        size = size * self.k
+        if VARY and pairs:
+            layout = RV.choice(['beside', 'beside', 'above', 'header', 'text'])
+            if layout != 'beside':
+                return self.grid_varied(layout, rows, cols, x, size, h, footer)
         tw = sum(cols)
         for row in rows:
             self.need(h, footer)
@@ -274,12 +333,62 @@ class Doc:
             cx = x
             for i, cell in enumerate(row):
                 w = cols[i] if i < len(cols) else 100
-                c.setFont(self.fb if i % 2 == 0 else self.f, size)
+                font = self.fb if i % 2 == 0 else self.f
+                c.setFont(font, fit(str(cell), font, size, w - 8) if VARY else size)
                 c.drawString(cx + 4, self.y, str(cell))
                 cx += w
                 if i < len(row) - 1:
                     c.line(cx, self.y - 5, cx, self.y - 5 + h)
             self.y -= h
+        self.y -= 8
+
+    def grid_varied(self, layout, rows, cols, x, size, h, footer):
+        """Task 0182: a label/value grid with its labels above the values (a form's captions), as a column header row, or
+        as free text ("label: value", or "value (label)" after it)."""
+        c = self.c
+        tw = sum(cols)
+        for row in rows:
+            cells = list(row) + [''] * (len(row) % 2)
+            pair = [(cells[i], cells[i + 1], sum(cols[i:i + 2]) if i + 1 < len(cols) else 200)
+                    for i in range(0, len(cells), 2)]
+            pair = [(l, v, w) for l, v, w in pair if str(l) or str(v)]
+            if layout == 'text':
+                for l, v, _ in pair:
+                    after = RV.random() < 0.3 and str(l) and str(v)
+                    line = f'{v} ({l})' if after else (f'{l}: {v}' if str(l) else str(v))
+                    self.need(size * 1.6, footer)
+                    c.setFont(self.f, size)
+                    c.drawString(x, self.y, line)
+                    self.y -= size * 1.6
+                continue
+            if layout == 'above':
+                self.need(h * 1.8, footer)
+                self.y -= h * 0.8  # the caption row grows downward, never into the heading above the grid
+                c.setLineWidth(0.5)
+                c.rect(x, self.y - 5, tw, h * 1.8)
+                cx = x
+                for l, v, w in pair:
+                    c.setFont(self.fb, fit(str(l), self.fb, size * 0.78, w - 8))
+                    c.drawString(cx + 4, self.y + h * 0.95, str(l))
+                    c.setFont(self.f, fit(str(v), self.f, size, w - 8))
+                    c.drawString(cx + 4, self.y, str(v))
+                    cx += w
+                    c.line(cx, self.y - 5, cx, self.y - 5 + h * 1.8)
+                self.y -= h
+                continue
+            # header: one row of labels, then the row of values under them
+            self.need(h * 2, footer)
+            for k, bold in ((0, True), (1, False)):
+                c.setLineWidth(0.5)
+                c.rect(x, self.y - 5, tw, h)
+                cx = x
+                for l, v, w in pair:
+                    font = self.fb if bold else self.f
+                    c.setFont(font, fit(str(l if bold else v), font, size * (0.85 if bold else 1), w - 8))
+                    c.drawString(cx + 4, self.y, str(l if bold else v))
+                    cx += w
+                    c.line(cx, self.y - 5, cx, self.y - 5 + h)
+                self.y -= h
         self.y -= 8
 
     def letterhead(self, company, address, title, extra=None):
@@ -343,7 +452,7 @@ def profile(im, kind, page_no, pages, fax_from=None):
         im = speckle(im, im.size[0] * im.size[1] // 60, -120, 60)
         return im.point(lambda v: min(255, int(v * 0.9 + 18))).convert('RGB')
     if kind == 'skew':
-        im = im.rotate(R.choice([-1, 1]) * R.uniform(1.6, 3.2), resample=Image.BICUBIC, expand=False, fillcolor=235)
+        im = im.rotate(R.choice([-1, 1]) * R.uniform(1.6, 4.0 if VARY else 3.2), resample=Image.BICUBIC, expand=False, fillcolor=235)
         return speckle(im.filter(ImageFilter.GaussianBlur(0.5)), im.size[0] * im.size[1] // 250).convert('RGB')
     if kind == 'fax':
         w, h = im.size
@@ -431,10 +540,10 @@ def ts_purchase(case, co):
     d.grid([('Contract No.', d.K('contract number', cn_print(case)), 'Owner No.', case['member']),
             ('Sales Date', d.K('sale date', mdy(case['date'])), 'Sales Center', 'Destin Welcome Center')], cols=(95, 160, 80, 160))
     d.heading('Owner(s)')
-    rows = [('Owner', b.full, 'Soc. Sec. #', d.S('SSN', b.ssn)), ('Date of Birth', d.S('Date of birth', mdy(b.dob)), 'Phone', d.K('phone', b.phone)),
+    rows = [('Owner', b.full, lab('ssn', 'Soc. Sec. #'), d.S('SSN', b.ssn)), (lab('dob', 'Date of Birth'), d.S('Date of birth', mdy(b.dob)), 'Phone', d.K('phone', b.phone)),
             ('Home Address', b.addr, '', '')]
     if j:
-        rows += [('Co-Owner', j.full, 'Soc. Sec. #', d.S('SSN', j.ssn)), ('Date of Birth', d.S('Date of birth', mdy(j.dob)), 'Relationship', 'Spouse')]
+        rows += [('Co-Owner', j.full, lab('ssn', 'Soc. Sec. #'), d.S('SSN', j.ssn)), (lab('dob', 'Date of Birth'), d.S('Date of birth', mdy(j.dob)), 'Relationship', 'Spouse')]
     d.grid(rows, cols=(95, 200, 75, 125))
     d.heading('Interest Purchased')
     pts = R.choice([105000, 154000, 210000, 280000])
@@ -474,7 +583,7 @@ def ts_upgrade(case, co):
     d.grid([('New Contract No.', d.K('contract number', cn_print(case)), 'Owner No.', case['member']),
             ('Traded-In Contract No.', d.K('traded contract number (business id)', old), 'Effective', mdy(case['date']))], cols=(120, 150, 80, 150))
     d.para(f'The Owner(s), {case["b"].name}{" and " + case["co"].name if case.get("co") else ""}, surrender all points held under Traded-In Contract No. {old} and receive equity credit of ${R.randint(6, 19) * 1000:,}.00 toward the New Contract. The traded-in contract is terminated on recording of the release in the Official Records of Okaloosa County, Florida, Book {R.randint(3100, 3399)}, Page {R.randint(100, 999)}.')
-    d.para('Owner Social Security Number on file (last four only): ' + d.L('masked SSN', 'XXX-XX-' + case['b'].ssn[-4:]) + '. No other identifiers are restated in this addendum.')
+    d.para(lab('ssn_on_file', 'Owner Social Security Number on file (last four only): ') + d.L('masked SSN', 'XXX-XX-' + case['b'].ssn[-4:]) + '. No other identifiers are restated in this addendum.')
     d.sign([f'Owner: {case["b"].name}'], case['date'])
     return d, 'Timeshare upgrade / trade-in addendum'
 
@@ -488,8 +597,8 @@ def ts_autopay(case, co):
     d.heading('Account to Draft')
     d.grid([('Account Holder', b.name, '', ''), ('Daytime Phone', d.K('phone', b.phone), '', ''),
             ('Bank', R.choice(['Pinnacle Savings Bank', 'First Coastline Bank', 'Ozark Mountain Bank']), '', ''),
-            ('ABA Routing', d.S('Bank routing number', case['rt']), 'Checking', 'X'),
-            ('Acct #', d.S('Bank account number', case['acct']), 'Savings', '')], cols=(95, 200, 75, 125))
+            (lab('routing', 'ABA Routing'), d.S('Bank routing number', case['rt']), 'Checking', 'X'),
+            (lab('account', 'Acct #'), d.S('Bank account number', case['acct']), 'Savings', '')], cols=(95, 200, 75, 125))
     d.para(LEGAL['efta'])
     d.sign([f'Account Holder: {b.name}'], case['date'])
     return d, 'Timeshare autopay (bank)'
@@ -507,10 +616,10 @@ def bank_application(case, co):
             continue
         d.heading(who)
         id_kind, id_val = ('ITIN', case['itin']) if (who == 'Co-Applicant' and case.get('itin')) else ('SSN', p.ssn)
-        d.grid([('Name', p.full, 'Taxpayer ID' if id_kind == 'ITIN' else 'SSN', d.S(id_kind, id_val)),
-                ('D.O.B.', d.S('Date of birth', mdy(p.dob)), 'Phone', d.K('phone', p.phone)),
+        d.grid([('Name', p.full, lab('itin', 'Taxpayer ID') if id_kind == 'ITIN' else lab('ssn', 'SSN'), d.S(id_kind, id_val)),
+                (lab('dob', 'D.O.B.'), d.S('Date of birth', mdy(p.dob)), 'Phone', d.K('phone', p.phone)),
                 ('Address', p.addr, '', ''),
-                ("Driver Lic. No.", d.S("Driver's license number", p.dl), 'State', p.state)], cols=(85, 210, 75, 125), footer=footer)
+                (lab('dl', "Driver Lic. No."), d.S("Driver's license number", p.dl), 'State', p.state)], cols=(85, 210, 75, 125), footer=footer)
     d.heading('Employment and Income')
     d.grid([('Employer', case['employer'], 'Employer EIN', d.S('EIN', case['ein'])),
             ('Position', R.choice(['Logistics Supervisor', 'Dental Hygienist', 'Electrician', 'Account Manager']), 'Years', str(R.randint(1, 18))),
@@ -526,11 +635,11 @@ def credit_auth(case, co):
     d = Doc()
     b = case['b']
     d.letterhead(co['name'], co['addr'], 'Authorization to Obtain Consumer Credit Report')
-    d.para(f'I, {b.full}, born {d.S("Date of birth", longdate(b.dob))}, Social Security number ending in {d.L("last four of SSN", b.ssn[-4:])}, authorize {co["name"]} to obtain my consumer report in connection with Loan {d.K("loan number", cn_print(case))}.')
+    d.para(f'I, {b.full}, {lab("born", "born")} {d.S("Date of birth", longdate(b.dob))}, {lab("ssn_ending", "Social Security number ending in")} {d.L("last four of SSN", b.ssn[-4:])}, authorize {co["name"]} to obtain my consumer report in connection with Loan {d.K("loan number", cn_print(case))}.')
     d.para(LEGAL['fcra'])
     d.heading('Credit Decision (for office use only)')
     d.grid([('Bureau', R.choice(['Experian', 'Equifax', 'TransUnion']), 'Report Ref.', d.K('report reference', f'{digits(4)}-{digits(6)}-{digits(2)}')),
-            ('Credit Score', d.S('Credit score', str(b.score)), 'Model', 'FICO 8'),
+            (lab('score', 'Credit Score'), d.S('Credit score', str(b.score)), 'Model', 'FICO 8'),
             ('Decision', R.choice(['Approved', 'Approved with conditions']), 'Reviewer', 'T. Halvard')], cols=(85, 170, 85, 155))
     d.sign([f'Applicant: {b.name}'], case['date'])
     return d, 'Credit report authorization (FCRA)'
@@ -557,7 +666,7 @@ def paystub(case, co):
     b = case['b']
     d.letterhead(case['employer'], f'Employer ID {d.S("EIN", case["ein"])}', 'Earnings Statement')
     d.grid([('Employee', b.name, 'Employee ID', d.K('employee id', f'E{digits(6)}')),
-            ('SSN', d.L('masked SSN', 'XXX-XX-' + b.ssn[-4:]), 'Pay Date', mdy(case['date'] - dt.timedelta(days=9))),
+            (lab('ssn_masked', 'SSN'), d.L('masked SSN', 'XXX-XX-' + b.ssn[-4:]), 'Pay Date', mdy(case['date'] - dt.timedelta(days=9))),
             ('Advice #', d.K('advice number', digits(9)), 'Period', '11/01/2026 - 11/15/2026')], cols=(85, 170, 85, 155))
     gross = R.randint(1900, 5200)
     d.grid([('Regular', f'{gross:,.2f}', 'YTD', f'{gross * 22:,.2f}'), ('Federal Tax', f'{gross * .11:,.2f}', 'YTD', f'{gross * 22 * .11:,.2f}'),
@@ -589,7 +698,7 @@ def bank_statement(case, co):
     b = case['b']
     d.letterhead(co['name'], co['addr'], 'Statement of Account')
     d.grid([('Account Holder', b.name, 'Statement Period', '10/01/2026 - 10/31/2026'),
-            ('Checking Account', d.S('Bank account number', case['acct']), 'Routing (ABA)', d.S('Bank routing number', case['rt']))], cols=(95, 170, 95, 135))
+            (lab('account', 'Checking Account'), d.S('Bank account number', case['acct']), lab('routing', 'Routing (ABA)'), d.S('Bank routing number', case['rt']))], cols=(95, 170, 95, 135))
     bal = R.randint(1200, 9800)
     rows = []
     for i in range(14):
@@ -599,7 +708,7 @@ def bank_statement(case, co):
         ref = d.K('transaction reference', f'{digits(10)}') if i % 3 == 0 else ''
         card4 = f'CARD ****{d.K("masked card", case["card"][0][-4:])}' if desc == 'CARD PURCHASE' else ''
         rows.append((f'10/{i * 2 + 1:02d}', f'{desc} {card4}'.strip(), f'{amt:,.2f}', f'{bal:,.2f} {ref}'))
-    d.grid(rows, cols=(50, 250, 80, 115), size=8)
+    d.grid(rows, cols=(50, 250, 80, 115), size=8, pairs=False)
     d.para('Questions about electronic transfers: call ' + co['phone'] + '. See Regulation E rights on the back of this statement. Overdraft fees under Section 9.4 of the deposit agreement: $34.00 per item.')
     return d, 'Bank statement'
 
@@ -611,8 +720,8 @@ def card_auth(case, co):
     d.letterhead(co['name'], co['addr'], 'Credit Card Payment Authorization')
     d.grid([('Account / Contract', d.K('contract number', cn_print(case)), 'Amount', f'${R.randint(200, 3000)}.00'),
             ('Cardholder', b.name, 'Card Type', brand),
-            ('Card Number', d.S('Credit card number', num), 'Exp.', d.K('card expiry', f'{R.randint(1, 12):02d}/{R.randint(27, 31)}')),
-            ('Security Code', d.S('CVV', digits(cvvlen)), 'Billing ZIP', d.K('zip', b.zip))], cols=(110, 170, 70, 145))
+            (lab('card', 'Card Number'), d.S('Credit card number', num), 'Exp.', d.K('card expiry', f'{R.randint(1, 12):02d}/{R.randint(27, 31)}')),
+            (lab('cvv', 'Security Code'), d.S('CVV', digits(cvvlen)), 'Billing ZIP', d.K('zip', b.zip))], cols=(110, 170, 70, 145))
     d.para('I authorize the charge above. This authorization is kept in a secure file for 90 days and then destroyed under PCI DSS requirement 3.2.')
     d.sign([f'Cardholder: {b.name}'], case['date'])
     return d, 'Credit card authorization'
@@ -636,7 +745,7 @@ def urla(case, co):
     d.heading('Section 2a. Assets - Bank, Retirement, and Other Accounts')
     d.grid([('Account Type', 'Financial Institution', 'Account Number', 'Cash Value'),
             ('Checking', R.choice(['Pinnacle Savings Bank', 'Summit Trust Bank']), d.S('Bank account number', case['acct']), f'${R.randint(4, 60)},{R.randint(100, 999)}.00'),
-            ('Savings', 'Harborline Federal Savings Bank', d.S('Bank account number', case['acct2']), f'${R.randint(10, 90)},{R.randint(100, 999)}.00')], cols=(90, 170, 130, 105), footer=footer)
+            ('Savings', 'Harborline Federal Savings Bank', d.S('Bank account number', case['acct2']), f'${R.randint(10, 90)},{R.randint(100, 999)}.00')], cols=(90, 170, 130, 105), footer=footer, pairs=False)
     d.heading('Section 4. Loan and Property Information')
     d.grid([('Loan Amount', f'${case["price"] * .8:,.0f}', 'Loan Purpose', 'Purchase'), ('Property Address', case['prop'], '', ''),
             ('Number of Units', '1', 'Property Value', f'${case["price"]:,.0f}')], cols=(130, 150, 110, 105), footer=footer)
@@ -696,9 +805,9 @@ def wire_instructions(case, co):
     d.grid([('Escrow / File No.', d.K('escrow file number', f'BH-{digits(6)}')), ('Buyer', case['b'].name),
             ('Property', case['prop']),
             ('Receiving Bank', 'Gulf Harbor National Bank, Tampa, FL'),
-            ('Bank ABA / Routing', d.S('Bank routing number', case['rt_esc'])),
+            (lab('routing', 'Bank ABA / Routing'), d.S('Bank routing number', case['rt_esc'])),
             ('Account Name', 'Blue Heron Title & Escrow Co. - Escrow Trust Account'),
-            ('Account Number', d.S('Bank account number', case['acct_esc'])),
+            (lab('account', 'Account Number'), d.S('Bank account number', case['acct_esc'])),
             ('Reference', f'File {d.K("escrow file number (reference)", "BH-" + digits(6))} / {case["b"].last}')], cols=(120, 375))
     d.para('Funds must be received by 12:00 p.m. Eastern on the business day before closing. Florida Statutes 626.8473 requires settlement funds to be good funds before disbursement.')
     return d, 'Escrow wire instructions'
@@ -736,8 +845,8 @@ def auto_ric(case, co):
     d.letterhead(DEALER['name'], DEALER['addr'], 'Retail Installment Sale Contract - Simple Finance Charge')
     vin = d.K('VIN', ''.join(R.choice('ABCDEFGHJKLMNPRSTUVWXYZ0123456789') for _ in range(17)))
     d.grid([('Contract No.', d.K('contract number', cn_print(case)), 'Date', mdy(case['date'])),
-            ('Buyer', b.full, "Buyer's DL #", d.S("Driver's license number", b.dl)),
-            ('Address', b.addr, 'DOB', d.S('Date of birth', mdy(b.dob))),
+            ('Buyer', b.full, lab('dl', "Buyer's DL #"), d.S("Driver's license number", b.dl)),
+            ('Address', b.addr, lab('dob', 'DOB'), d.S('Date of birth', mdy(b.dob))),
             ('Vehicle', f'{R.choice([2022, 2023, 2024])} {R.choice(["Toyota RAV4", "Ford F-150", "Honda Accord"])}', 'VIN', vin),
             ('Odometer', f'{R.randint(8, 60)},{R.randint(100, 999)}', 'Stock #', d.K('stock number', 'R' + digits(5)))], cols=(80, 200, 80, 135))
     d.para('Assigned to ' + co['name'] + '. ' + LEGAL['ucc'])
@@ -770,14 +879,15 @@ def photo_id(case, co):
     d.rectangle((x0 + 30, y0 + 120, x0 + 250, y0 + 420), fill=160)
     iss = case['date'] - dt.timedelta(days=R.randint(400, 2000))
     exp = dt.date(iss.year + 8, p.dob.month, p.dob.day)
-    rows = [('4d DLN', p.dl, "Driver's license number"), ('3 DOB', mdy(p.dob), 'Date of birth'),
+    rows = [(lab('id_dln', '4d DLN'), p.dl, "Driver's license number"), (lab('id_dob', '3 DOB'), mdy(p.dob), 'Date of birth'),
             ('1', p.last.upper(), None), ('2', f'{p.first.upper()} {p.mi}', None), ('8', p.street.upper(), None),
-            ('', f'{p.city.upper()}, {p.state} {p.zip}', None), ('4a ISS', mdy(iss), 'issue date'), ('4b EXP', mdy(exp), 'expiry date'),
+            ('', f'{p.city.upper()}, {p.state} {p.zip}', None), (lab('id_iss', '4a ISS'), mdy(iss), 'issue date'), (lab('id_exp', '4b EXP'), mdy(exp), 'expiry date'),
             ('15 SEX', p.sex, None), ('16 HGT', f"{R.randint(5, 6)}'-{R.randint(0, 11):02d}\"", None), ('5 DD', digits(10), 'document discriminator')]
     y = y0 + 105
-    for lab, val, kind in rows:
-        d.text((x0 + 290, y + 6), lab, font=pil_font('sans-b', 18), fill=60)
-        d.text((x0 + 400, y), val, font=pil_font('sans', 27), fill=20)
+    for lab_, val, kind in rows:
+        d.text((x0 + 290, y + 6), lab_, font=pil_font('sans-b', 18), fill=60)
+        vx = max(x0 + 400, x0 + 290 + d.textlength(lab_, font=pil_font('sans-b', 18)) + 14) if VARY else x0 + 400
+        d.text((vx, y), val, font=pil_font('sans', 27), fill=20)
         if kind in ("Driver's license number", 'Date of birth'):
             cover.append([kind, val, 1])
         elif kind:
@@ -856,13 +966,13 @@ def handwritten_profile(case, co):
     hf = lambda s: pil_font('hand', s)
     d.text((90, 70), f'{co["name"]} - Owner Profile (please print)', font=pil_font('serif-b', 30), fill=20)
     d.text((90, 115), 'Return to the sales desk. Information is protected under our privacy notice.', font=pil_font('serif', 18), fill=50)
-    fields = [('Full name', p.full, None), ('D.O.B.', p.dob.strftime('%m-%d-%y') if R.random() < .5 else mdy(p.dob), 'Date of birth'),
-              ('Soc Sec No', p.ssn, 'SSN'), ('Drivers lic #', p.dl, "Driver's license number"), ('Home phone', p.phone, 'phone'),
+    fields = [('Full name', p.full, None), (lab('dob', 'D.O.B.'), p.dob.strftime('%m-%d-%y') if R.random() < .5 else mdy(p.dob), 'Date of birth'),
+              (lab('ssn', 'Soc Sec No'), p.ssn, 'SSN'), (lab('dl', 'Drivers lic #'), p.dl, "Driver's license number"), ('Home phone', p.phone, 'phone'),
               ('Email', p.email, 'email'), ('Owner no. (if known)', case['member'], 'member number'),
               ('Contract #', cn_print(case, 'space444'), 'contract number'), ('Anniversary / occasion', R.choice(['06/12', 'Sept 3rd', 'none']), 'other date')]
     y = 200
-    for lab, val, kind in fields:
-        d.text((90, y), lab + ':', font=pil_font('serif', 22), fill=30)
+    for lab_, val, kind in fields:
+        d.text((90, y), lab_ + ':', font=pil_font('serif', 22), fill=30)
         d.line((370, y + 30, 1150, y + 30), fill=120, width=2)
         d.text((385 + R.randint(-5, 15), y - 6 + R.randint(-3, 3)), val, font=hf(R.randint(30, 36)), fill=R.randint(15, 60))
         if kind in ('Date of birth', 'SSN', "Driver's license number"):
@@ -926,6 +1036,23 @@ IMAGE_DOCS = {photo_id, passport, voided_check, handwritten_profile}
 SCAN_KINDS = ['clean', 'noisy', 'skew', 'fax', 'photo']
 
 
+MAIN_DOCS = {'timeshare': [ts_purchase], 'bank': [bank_application, auto_ric], 'mortgage': [urla, re_purchase, deed_of_trust]}
+
+
+def mix(fam):
+    """Task 0182: one of the family's main documents and 1 to 4 others from the family's pool, in a drawn order."""
+    pool = []
+    for plan in FAMILY_DOCS[fam]:
+        for b in plan:
+            if b not in pool:
+                pool.append(b)
+    main = RV.choice(MAIN_DOCS[fam])
+    others = [b for b in pool if b is not main]
+    plan = [main] + RV.sample(others, RV.randint(1, 4))
+    RV.shuffle(plan)
+    return plan
+
+
 def build():
     if os.path.exists(OUT):
         shutil.rmtree(OUT)
@@ -936,6 +1063,11 @@ def build():
         for i, plan in enumerate(FAMILY_DOCS[fam]):
             n += 1
             mode = ['digital', 'mixed', 'scanned'][i % 3]
+            trap = {(1, 'timeshare'): 'wrong_contract', (4, 'bank'): 'ocr_damaged', (7, 'mortgage'): 'not_printed'}.get((i, fam))
+            if VARY and not trap:
+                # Task 0182: the mode, the documents and their order drawn per case; the trap cases keep v6b's plans.
+                mode = RV.choice(['digital', 'mixed', 'scanned'])
+                plan = mix(fam)
             b = Person()
             j = Person(last=b.last) if R.random() < 0.45 else None
             co = COMPANY[fam](i)
@@ -954,7 +1086,6 @@ def build():
             folder = f'{os.environ.get("SETNAME","v6")}-{n:02d}-{fam}-{b.last.lower()}'
             os.makedirs(os.path.join(OUT, folder))
             files = []
-            trap = {(1, 'timeshare'): 'wrong_contract', (4, 'bank'): 'ocr_damaged', (7, 'mortgage'): 'not_printed'}.get((i, fam))
             for k, builder in enumerate(plan):
                 c2 = dict(case)
                 if trap == 'wrong_contract' and k == len(plan) - 1:
@@ -973,7 +1104,7 @@ def build():
                     imgs, cover, keep, kind = builder(c2, co)
                     render = 'image (photo copy)' if mode != 'scanned' else 'image, scanned'
                     if mode == 'scanned':
-                        imgs = [profile(im, R.choice(['clean', 'noisy', 'skew']), 1, 1) for im in imgs]
+                        imgs = [profile(im, R.choice(SCAN_KINDS if VARY else ['clean', 'noisy', 'skew']), 1, 1) for im in imgs]
                     else:
                         imgs = [im.convert('RGB') for im in imgs]
                     name = f'{case["contract"]}-{k + 1:02d}-{builder.__name__.replace("_", "-")}.pdf'
@@ -1006,7 +1137,8 @@ def build():
                                   contract_printed_as=case['cn_style'], field_check_expected=field, note=note,
                                   docs=len(files)))
     json.dump(dict(set=os.environ.get('SETNAME','v6'), built=dt.datetime.now().isoformat(timespec='seconds'), seed=SEED,
-                   settings=dict(mask_ssn_last_four=LAST_FOUR), contracts=contracts, documents=documents),
+                   settings=dict(mask_ssn_last_four=LAST_FOUR), contracts=contracts, documents=documents,
+                   **(dict(varied=dict(labels=sorted({tuple(x) for x in VARIED_LABELS}))) if VARY else {})),
               open(os.path.join(OUT, '_index.json'), 'w'), indent=1)
     print('built', len(contracts), 'cases', len(documents), 'documents')
 
