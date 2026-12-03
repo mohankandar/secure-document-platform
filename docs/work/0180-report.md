@@ -50,3 +50,9 @@ Fixed in `07939553`: the wide net now comes last in `once`, so a value another r
 The design chat answered at 11:50: "SSN" and "Soc" may be one character off in any way; "TIN" only by substitution. That is a follow-up (`fix/0180-edit-distance`), merged under a later slot turn; this merge counts only a change, or a ruling line in front.
 
 No other product's name or behaviour in code.
+
+## Follow-up (design chat 11:50), branch `fix/0180-edit-distance`
+- **`WideNet.near`:** "SSN" and "Soc" count one character off in any way: a letter changed, added or lost ("SN", "Sc", "S5N", "ISSN"). "TIN" counts only with a changed letter (`SUBSTITUTION_ONLY`), because "IN", "TN" and "TI" are common words. "ITIN" is not "TIN".
+- **Tests:** `Task0180WideNetTest` (14). "SN" and "Sc" beside an SSN shape are held; "in" is not. The two new tests fail without the change.
+- **A side effect:** "so" is also one character off "Soc". The net still needs an issuable SSN shape on the same row or the row above, so this adds Review cost only, never a cover.
+

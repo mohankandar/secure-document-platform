@@ -150,15 +150,36 @@ class Task0180WideNetTest {
     }
 
     @Test
-    void oneCharacterOffCountsButThreeLetterWordsOnlyBySubstitution() {
+    void oneCharacterOffCountsAndTinOnlyBySubstitution() {
+        // Design chat 3 Dec 11:50: full edit distance 1 for SSN and Soc; TIN only by a changed letter.
         assertTrue(WideNet.near("securlty", "security"));
         assertTrue(WideNet.near("socia", "social"));
         assertTrue(WideNet.near("ssm", "ssn"));
-        assertFalse(WideNet.near("sn", "ssn"));
-        assertFalse(WideNet.near("ssns", "ssn"));
+        assertTrue(WideNet.near("sn", "ssn"), "a lost letter");
+        assertTrue(WideNet.near("sssn", "ssn"), "a doubled letter");
         assertTrue(WideNet.near("issn", "ssn"), "a ruling line read as I in front of the word");
-        assertFalse(WideNet.near("assn", "ssn"));
+        assertTrue(WideNet.near("sc", "soc"));
+        assertTrue(WideNet.near("tln", "tin"));
+        assertFalse(WideNet.near("in", "tin"));
+        assertFalse(WideNet.near("itin", "tin"));
+        assertFalse(WideNet.near("s", "ssn"));
         assertFalse(WideNet.near("secretary", "security"));
+    }
+
+    @Test
+    void anSsnShapeNextToSnOrScIsHeld() {
+        for (String word : new String[] {"SN", "Sc"}) {
+            PageText page = new Page().row(0.20, word, 0.08, "518-22-7741", 0.13).build();
+            List<Finding> held = run(page, List.of(), policy(true, EntityType.SSN));
+            assertEquals(1, held.size(), word);
+            assertEquals(FindingPlacement.SHAPE_NEAR_KIND_WORD, held.get(0).placement().reason());
+        }
+    }
+
+    @Test
+    void anSsnShapeNextToInIsNotHeld() {
+        PageText page = new Page().row(0.20, "Paid", 0.08, "in", 0.12, "518-22-7741", 0.15).build();
+        assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size());
     }
 
     // ----------------------------------------------------------------------------------------------------- helpers

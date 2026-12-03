@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -163,16 +164,13 @@ final class WideNet {
     }
 
     /**
-     * The word itself or one character off; a three-letter word only by one changed character, or by a table's ruling
-     * line read as "I" or "l" just in front of it ("| SSN" as "ISSN", v6d-26).
+     * The word itself or one character off: a letter changed, added or lost ("SN", "Sc", "ISSN" with a table's ruling
+     * line read as "I", v6d-26). Design chat 3 Dec 11:50: "TIN" only by a changed letter, because its shorter readings
+     * ("IN", "TN", "TI") are common words.
      */
     static boolean near(String token, String word) {
         if (token.equals(word)) return true;
-        if (word.length() <= 3) {
-            if (token.length() == word.length() + 1 && "il".indexOf(token.charAt(0)) >= 0
-                    && token.substring(1).equals(word)) {
-                return true;
-            }
+        if (SUBSTITUTION_ONLY.contains(word)) {
             if (token.length() != word.length()) return false;
             int diff = 0;
             for (int i = 0; i < word.length(); i++) if (token.charAt(i) != word.charAt(i)) diff++;
@@ -180,6 +178,9 @@ final class WideNet {
         }
         return Math.abs(token.length() - word.length()) <= 1 && distance(token, word) <= 1;
     }
+
+    /** Kind words one character off only by a changed letter. */
+    private static final Set<String> SUBSTITUTION_ONLY = Set.of("tin");
 
     private static int distance(String a, String b) {
         int[] prev = new int[b.length() + 1];
