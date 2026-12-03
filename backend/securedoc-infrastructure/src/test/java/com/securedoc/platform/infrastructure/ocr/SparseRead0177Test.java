@@ -1,12 +1,15 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.port.out.OcrPort;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -81,6 +84,43 @@ class SparseRead0177Test {
         List<String> first = tsv(word(1, 1, 823, 466, 196, 21, "96", "06/04/1974"));
         List<String> sparse = tsv(word(1, 1, 661, 1500, 120, 18, "70", "SPECIMEN"));
         assertEquals("06/04/1974\nSPECIMEN", adapter.parseTsv(first, sparse, W, H).text());
+    }
+
+    @Test
+    void theDebugTraceShowsWhatTheSparseReadingAddedAndWhyTheRestWasLeftOut() {
+        // Design chat 10:00 (0177 answer A): the words the second reading added are recorded in 0181's trace.
+        List<DebugTrace.Entry> recorded = new ArrayList<>();
+        DebugTrace.install((target, entries, images, boxes) -> recorded.addAll(entries), false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-04", "card.pdf"), true)) {
+            List<String> first = tsv(
+                    word(1, 1, 1034, 600, 41, 22, "87", "Soc."), word(1, 2, 1247, 585, 129, 27, "87", "310-47-7106"));
+            List<String> sparse = tsv(
+                    word(1, 1, 1250, 586, 120, 26, "60", "310-47-7106"),
+                    word(2, 1, 1199, 576, 62, 102, "18", "a"),
+                    word(3, 1, 300, 900, 60, 22, "4", "ete"),
+                    word(4, 1, 300, 1200, 78, 20, "14", "4aISs"));
+            adapter.parseTsv(first, sparse, W, H, 3);
+        } finally {
+            DebugTrace.uninstall();
+        }
+        assertEquals(1, recorded.size());
+        DebugTrace.Entry entry = recorded.getFirst();
+        assertEquals(3, entry.page());
+        assertEquals("ocr.sparseReading", entry.step());
+        assertEquals(1L, entry.data().get("added"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> words = (List<Map<String, Object>>) entry.data().get("words");
+        assertEquals(List.of("310-47-7106:FIRST_READING_HAS_A_WORD_THERE", "a:TOO_TALL", "ete:UNSURE", "4aISs:ADDED"),
+                words.stream().map(w -> w.get("text") + ":" + w.get("outcome")).toList());
+        assertEquals(List.of(300, 1200, 78, 20), words.get(3).get("boxPx"));
+    }
+
+    @Test
+    void traceOffTheSparseReadingRecordsNothing() {
+        assertFalse(DebugTrace.on());
+        OcrPort.OcrPageOutput page = adapter.parseTsv(tsv(word(1, 1, 824, 412, 209, 21, "90", "DJ6634960")),
+                tsv(word(1, 1, 660, 418, 29, 19, "96", "4d")), W, H, 3);
+        assertEquals("4d DJ6634960", page.text());
     }
 
     private static List<String> tsv(String... words) {

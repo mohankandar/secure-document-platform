@@ -1,5 +1,6 @@
 package com.securedoc.platform.ai.analysis;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -192,8 +193,9 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
             List<Future<BatchAnalysisResult>> futures = new ArrayList<>(batches.size() * prompts.size());
             for (Prompt prompt : prompts) {
                 for (List<PageContent> batch : batches) {
-                    futures.add(executor.submit(StructuredLogContext.wrap(() -> analyzeBatchWithRetry(
-                            batch, pageRetryCount, providerCallCount, prompt))));
+                    // Task 0181: the development debug trace (local only) follows the work to the pool's thread.
+                    futures.add(executor.submit(DebugTrace.carry(StructuredLogContext.wrap(() -> analyzeBatchWithRetry(
+                            batch, pageRetryCount, providerCallCount, prompt)))));
                 }
             }
 
@@ -423,6 +425,15 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
             AiRequestLog.ended();
         }
         long requestMillis = AiRequestLog.millisSince(requestStarted);
+        if (DebugTrace.on()) {
+            // Task 0181: the request and the raw answer, with timing, in the development debug trace (values included).
+            DebugTrace.record(pages.size() == 1 ? pages.getFirst().pageNumber() : DebugTrace.DOCUMENT, "ai.request",
+                    DebugTrace.data("ask", prompt.ask().name(), "promptVersion", prompt.version(), "model", model,
+                            "pages", pages.stream().map(PageContent::pageNumber).toList(),
+                            "systemPrompt", prompt.text(),
+                            "userPrompt", String.valueOf(((Map<?, ?>) ((List<?>) requestBody.get("messages")).get(1)).get("content")),
+                            "status", response.statusCode(), "millis", requestMillis, "rawAnswer", response.body()));
+        }
 
         int status = response.statusCode();
         if (status < 200 || status >= 300) {

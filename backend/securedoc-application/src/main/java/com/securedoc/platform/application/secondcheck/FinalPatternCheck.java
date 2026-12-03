@@ -1,5 +1,7 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.debug.DebugTrace;
+import com.securedoc.platform.application.debug.DebugTracePages;
 import com.securedoc.platform.application.detection.service.FindingLocationMapper;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues;
@@ -210,12 +212,31 @@ public final class FinalPatternCheck {
                       SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
                       List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
                       Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
+        // Task 0181: in the development debug trace, the final check's steps and pictures are its own.
+        String phaseBefore = DebugTrace.phase("finalCheck");
+        try {
+            return checked(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson,
+                    waiting, moment, readings);
+        } finally {
+            DebugTrace.phase(phaseBefore);
+        }
+    }
+
+    private Result checked(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                           SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                           List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                           Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
         long started = System.nanoTime();
         List<TextExtractionPort.PageText> stored;
         try (InputStream in = finished.open()) {
             stored = extraction.extractTextLayer(in, "application/pdf").pages();
         } catch (IOException e) {
             throw new IllegalStateException("The finished file could not be read for the final check");
+        }
+        if (DebugTrace.on()) {
+            for (TextExtractionPort.PageText page : stored) {
+                DebugTracePages.read("reading.finishedTextLayer", page, null);
+            }
         }
         Set<String> kept = keptByPerson.stream().map(RedactedValues::comparable)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -291,6 +312,16 @@ public final class FinalPatternCheck {
             Set<String> unplaced = new LinkedHashSet<>();
             for (Held h : left) {
                 byReader.merge(h.reader(), 1, Integer::sum);
+                if (DebugTrace.on()) {
+                    DebugTrace.record(page, "held", DebugTrace.data("kind", h.code(), "reason", h.reason(),
+                            "reader", h.reader().name(), "labelWords", h.labelWords(), "moment", String.valueOf(moment),
+                            "box", h.box() == null ? null : List.of(h.box().left(), h.box().top(), h.box().width(),
+                                    h.box().height())));
+                    if (h.box() != null) {
+                        DebugTrace.box(page, "final-check", h.code() + " " + h.reason(), h.box().left(), h.box().top(),
+                                h.box().width(), h.box().height());
+                    }
+                }
                 // Codes only, never a value.
                 log.warn("FINAL_CHECK_HELD document={} moment={} page={} kind={} reason={} reader={} place={}",
                         documentId, moment, page, h.code(), h.reason(), h.reader(), h.box() == null ? "PAGE" : "BOX");
@@ -304,6 +335,14 @@ public final class FinalPatternCheck {
             }
         });
         int skipped = (int) stored.stream().filter(p -> seenByAPerson.contains(p.pageNumber())).count();
+        if (DebugTrace.on()) {
+            for (TextExtractionPort.PageText page : stored) {
+                DebugTrace.record(page.pageNumber(), "result", DebugTrace.data("moment", String.valueOf(moment),
+                        "held", byPage.getOrDefault(page.pageNumber(), List.of()).size(),
+                        "readAgain", reread.contains(page.pageNumber()),
+                        "checkedByAPerson", seenByAPerson.contains(page.pageNumber())));
+            }
+        }
         // Counts only.
         log.info("FINAL_CHECK_COMPLETED document={} moment={} pages={} checkedByAPerson={} readAgain={} visionPages={} "
                         + "pagesToCheck={} heldByRules={} heldByOcrRules={} heldByVision={} leftOnCheckedPages={} "

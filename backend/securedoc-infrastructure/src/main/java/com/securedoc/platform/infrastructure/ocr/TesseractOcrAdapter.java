@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
@@ -21,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -83,6 +85,10 @@ public class TesseractOcrAdapter implements OcrPort {
                 log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
                         input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
                         String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
+                DebugTrace.record(input.pageNumber(), "ocr.quarterTurn",
+                        DebugTrace.data("quarterTurn", quarter,
+                                "confidenceBefore", out.confidence(), "confidenceTurned", other.confidence(),
+                                "kept", other.confidence() > out.confidence() ? "turned" : "as given"));
                 if (other.confidence() > out.confidence()) out = other;
             }
         }
@@ -94,7 +100,14 @@ public class TesseractOcrAdapter implements OcrPort {
         if (!upright.turn().turned()) return read(input, sparseToo);
         log.debug("OCR_PAGE_STRAIGHTENED page={} degrees={}", input.pageNumber(),
                 String.format(java.util.Locale.ROOT, "%.1f", upright.turn().degrees()));
-        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), png(upright.image()), "image/png",
+        byte[] straightened = png(upright.image());
+        if (DebugTrace.on()) {
+            // Task 0181: the development debug trace keeps the page as straightened.
+            DebugTrace.image(input.pageNumber(), "straightened", straightened);
+            DebugTrace.record(input.pageNumber(), "ocr.straightened",
+                    DebugTrace.data("degrees", upright.turn().degrees()));
+        }
+        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), straightened, "image/png",
                 upright.image().getWidth(), upright.image().getHeight()), sparseToo);
         return onPage(out, upright.turn());
     }
@@ -217,7 +230,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
                 }
             }
-            return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight());
+            return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (IOException e) {
             // The exception message can hold the executable path or a temp path: log the type only.
             log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
@@ -311,16 +324,36 @@ public class TesseractOcrAdapter implements OcrPort {
      * reading's.
      */
     OcrPageOutput parseTsv(List<String> lines, List<String> sparse, int pixelWidth, int pixelHeight) {
+        return parseTsv(lines, sparse, pixelWidth, pixelHeight, DebugTrace.DOCUMENT);
+    }
+
+    OcrPageOutput parseTsv(List<String> lines, List<String> sparse, int pixelWidth, int pixelHeight,
+                                   int pageNumber) {
         List<WordRow> words = wordRows(lines, 0, false);
         List<WordRow> first = List.copyOf(words);
         if (sparse.isEmpty()) return output(words, pixelWidth, pixelHeight);
         int[] heights = first.stream().mapToInt(WordRow::height).sorted().toArray();
         double maxHeight = heights.length == 0 ? Double.MAX_VALUE : heights[heights.length / 2] * SPARSE_MAX_HEIGHT;
+        List<Map<String, Object>> traced = DebugTrace.on() ? new ArrayList<>() : null;
         for (WordRow extra : wordRows(sparse, SPARSE_BLOCKS, true)) {
             boolean clear = extra.confidence() >= SPARSE_MIN_CONFIDENCE || FIELD_CODE.matcher(extra.text()).matches();
-            if (clear && extra.height() <= maxHeight && first.stream().noneMatch(w -> overlaps(w, extra))) {
+            boolean low = extra.height() <= maxHeight;
+            boolean free = first.stream().noneMatch(w -> overlaps(w, extra));
+            if (clear && low && free) {
                 words.add(extra);
             }
+            if (traced != null) {
+                traced.add(DebugTrace.data("text", extra.text(), "confidence", extra.confidence(),
+                        "boxPx", List.of(extra.left(), extra.top(), extra.width(), extra.height()),
+                        "outcome", clear && low && free ? "ADDED"
+                                : !free ? "FIRST_READING_HAS_A_WORD_THERE" : !low ? "TOO_TALL" : "UNSURE"));
+            }
+        }
+        if (traced != null) {
+            // Task 0177 (design chat 10:00): the debug trace shows what the sparse second reading added, and why the
+            // rest of its words were left out. Boxes in pixels of the image read (straightened when turned).
+            DebugTrace.record(pageNumber, "ocr.sparseReading", DebugTrace.data("words", traced,
+                    "added", traced.stream().filter(w -> "ADDED".equals(w.get("outcome"))).count()));
         }
         return output(words, pixelWidth, pixelHeight);
     }
