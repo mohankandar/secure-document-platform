@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.port.out.PageImagePort;
 import com.securedoc.platform.application.port.out.PageRouteRepository;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -91,6 +92,25 @@ class FinalPatternCheckVisionTest {
         };
         assertTrue(check(policy(true)).pagesToCheck().isEmpty(), "the second answer is used");
         assertEquals(List.of(1, 1), asked);
+    }
+
+    @Test
+    void theDebugTraceKeepsTheFinalChecksOwnVisionItems() {
+        // Task 0181 (A, QUEUE-C 11:34): a page replay gives the final check its own recorded answer back, so the check's
+        // items are recorded under its own name, not mixed with detection's vision.decided.
+        List<DebugTrace.Entry> recorded = new ArrayList<>();
+        DebugTrace.install((target, entries, images, boxes) -> recorded.addAll(entries), false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-26", "a.pdf"), true)) {
+            check(policy(true));
+        } finally {
+            DebugTrace.uninstall();
+        }
+        DebugTrace.Entry items = recorded.stream().filter(e -> e.step().equals("finalCheck.vision.decided"))
+                .findFirst().orElseThrow();
+        assertEquals(1, items.page());
+        assertEquals(List.of(java.util.Map.of("kind", "DATE_OF_BIRTH", "checkLine", false,
+                "box", List.of(0.1, 0.5, 0.3, 0.05))), items.data().get("items"));
+        assertTrue(recorded.stream().noneMatch(e -> e.step().equals("vision.decided")));
     }
 
     @Test

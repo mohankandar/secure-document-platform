@@ -156,17 +156,34 @@ class PageReplayTool {
             throw new IllegalArgumentException("REPLAY_ANSWERS is not a folder of an earlier bundle: " + answers);
         }
         SensitiveContentAnalysisPort semantic = switch (ai) {
+            // As the app runs locally (application-local.yml): a thinking model's thinking off, a 2048-token answer cap,
+            // two pages per call; each can be set in the settings file (B, QUEUE-C 11:16: without them qwen3.5 spent
+            // the whole answer on thinking and every page was AI_ANSWER_NOT_USABLE).
             case "live" -> new OpenAiCompatibleSensitiveContentAnalysisAdapter(
                     settings.getProperty("securedoc.ai.base-url"), settings.getProperty("securedoc.ai.model"),
                     settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), 2, 2,
-                    Duration.ofMillis(500));
+                    Duration.ofMillis(500), true, number(settings, "securedoc.ai.max-output-tokens", 2048),
+                    number(settings, "securedoc.ai.page-batch-size", 2),
+                    number(settings, "securedoc.ai.page-batch-max-characters", 14_000))
+                    .withReasoningEffort(reasoningEffort(settings));
             case "recorded" -> recordedProposals(answers);
             default -> request -> new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
         };
-        VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers)
+        VisionModelPort finalCheckVision = null;
+        if (vision && ai.equals("recorded")) {
+            if (steps(answers, "finalCheck.vision.decided").isEmpty()) {
+                System.out.println("REPLAY_NOTE the earlier bundle has no finalCheck.vision.decided (written before this"
+                        + " step was recorded): the final check runs without vision");
+            } else {
+                finalCheckVision = recordedVision(answers, "finalCheck.vision.decided");
+            }
+        }
+        VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers, "vision.decided")
                 : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
                         settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
-                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true);
+                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true)
+                        .withReasoningEffort(reasoningEffort(settings))
+                        .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
         PdfPageImageAdapter images = new PdfPageImageAdapter(tesseract);
         SensitiveDataDetectionService detection = new SensitiveDataDetectionService(new Documents(), new Packages(),
                 new Artifacts(), new Storage(), semantic, rules, rules, new Policies(), onlyThesePages, new Findings(),
@@ -210,7 +227,16 @@ class PageReplayTool {
                     "forAPerson", waiting.size(), "finishedFile", finishedFile.toString()));
 
             FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules);
-            if (visionModel != null) check = check.withVision(new Routes(), images, visionModel);
+            // The final check reads the finished page with its own prompt, as the app does (second-check vision), and in
+            // recorded mode gets its own recorded answer back (finalCheck.vision.decided), never detection's (A, 11:34).
+            VisionModelPort checkVision = !vision ? null : ai.equals("recorded") ? finalCheckVision
+                    : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
+                            settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
+                            settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true,
+                            VisionModelAdapter.SECOND_CHECK_VERSION)
+                            .withReasoningEffort(reasoningEffort(settings))
+                            .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
+            if (checkVision != null) check = check.withVision(new Routes(), images, checkVision);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -250,6 +276,16 @@ class PageReplayTool {
             }
         }
         return pages;
+    }
+
+    /** The local profile's {@code reasoning-effort} ({@code none}) unless the settings file names another. */
+    static String reasoningEffort(Properties settings) {
+        return settings.getProperty("securedoc.ai.reasoning-effort", "none").strip();
+    }
+
+    static int number(Properties settings, String key, int localDefault) {
+        String value = settings.getProperty(key, "").strip();
+        return value.isEmpty() ? localDefault : Integer.parseInt(value);
     }
 
     private static Properties aiSettings() throws Exception {
@@ -300,13 +336,14 @@ class PageReplayTool {
     }
 
     /**
-     * The vision model's items as an earlier bundle recorded them ({@code vision.decided}), on the page as given. A page
+     * The vision model's items as an earlier bundle recorded them (detection's {@code vision.decided}, or the final check's
+     * {@code finalCheck.vision.decided}), on the page as given. A page
      * the model did not read then is not read now.
      */
-    private static VisionModelPort recordedVision(Path answers) throws Exception {
+    private static VisionModelPort recordedVision(Path answers, String stepName) throws Exception {
         Map<Integer, VisionPageResult> byPage = new HashMap<>();
         AiModel model = new AiModel("recorded", "recorded", AiModel.NO_DIGEST);
-        for (JsonNode step : steps(answers, "vision.decided")) {
+        for (JsonNode step : steps(answers, stepName)) {
             int page = step.path("page").asInt();
             JsonNode data = step.path("data");
             if (!data.path("read").asBoolean()) {
