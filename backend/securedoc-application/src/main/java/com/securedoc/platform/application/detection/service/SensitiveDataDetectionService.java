@@ -1197,7 +1197,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * Merges semantic and deterministic evidence for the same page/type/span. AI-only and
      * deterministic-only findings remain valid. Agreement provides a small confidence boost.
      */
-    private List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes) {
         List<DetectedEntity> all = new ArrayList<>();
@@ -1240,6 +1240,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // says nothing against the last four: the rules' cover decides. Any other reason still sends it to a person.
             DetectedEntity lastFour = coveringLastFour(existing, candidate);
             if (lastFour != null) decides = lastFour;
+            // Task 0178 (E2): the check's MICR line is the value's label; an AI reading of the same value finds no label
+            // on that line (LABEL_NOT_RECOGNISED, STRONG_SHAPE_NO_LABEL), which says nothing against the line's fields.
+            if (MicrLine.placed(existing)) decides = existing;
+            else if (MicrLine.placed(candidate)) decides = candidate;
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
@@ -1248,7 +1252,29 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     Math.max(existing.endOffset(), candidate.endOffset()),
                     confidence, sourceName, version, decides.reasonCode(), labelWords));
         }
-        return merged;
+        return intoMicrValues(merged);
+    }
+
+    /**
+     * Task 0178 (item 2): a reading of another kind that lies within a value the MICR line placed is that value (a routing
+     * number the AI called an account): it joins the MICR finding, which keeps its kind and place. A reading that reaches
+     * past the MICR value stays a finding of its own (fail closed).
+     */
+    static List<DetectedEntity> intoMicrValues(List<DetectedEntity> merged) {
+        List<DetectedEntity> micr = merged.stream().filter(MicrLine::placed).toList();
+        if (micr.isEmpty()) return merged;
+        List<DetectedEntity> kept = new ArrayList<>(merged.size());
+        for (DetectedEntity e : merged) {
+            boolean joins = !MicrLine.placed(e) && micr.stream().anyMatch(m -> m.pageNumber() == e.pageNumber()
+                    && !m.entityType().equals(e.entityType())
+                    && m.startOffset() <= e.startOffset() && e.endOffset() <= m.endOffset());
+            if (joins) {
+                log.info("PROPOSAL_MERGED path=TEXT kind={} page={} into=MICR", e.entityType(), e.pageNumber());
+                continue;
+            }
+            kept.add(e);
+        }
+        return kept;
     }
 
     /**
@@ -1318,7 +1344,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return result;
     }
 
-    private int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
+    private static int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
         EntityType candidateType = parseEntityType(candidate.entityType());
         for (int i = 0; i < entities.size(); i++) {
             DetectedEntity existing = entities.get(i);
@@ -1428,7 +1454,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         document.id().toString()));
     }
 
-    private EntityType parseEntityType(String type) {
+    private static EntityType parseEntityType(String type) {
         if (type == null) {
             return EntityType.CUSTOM;
         }
