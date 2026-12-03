@@ -376,7 +376,8 @@ public final class SecondCheck {
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
             VisionFindings.Decision decision = null;
             if (words != null) {
-                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today);
+                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
+                        policy.maskSsnLastFour());
                 if (decision == null) continue;
             }
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
