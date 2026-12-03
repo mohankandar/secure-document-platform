@@ -46,6 +46,37 @@ class Task0180WideNetTest {
     }
 
     @Test
+    void theV6d26RereadOfOneWordPerCharacterWithARulingLineBeforeTheLabelIsHeld() {
+        // The page replay of v6d-26's finished paystub (task 0181 tool): the re-read gives one word per character,
+        // the table's ruling line reads as "I" in front of "SSN" and the second dash is lost: "ISSN | XXX-XX5130".
+        String text = "Employee\nISSN | XXX-XX5130";
+        List<TextSpan> spans = new ArrayList<>();
+        spans.add(new TextSpan(0, 8, 0.074, 0.177, 0.056, 0.009, 0.95));
+        double[] lefts = {0.067, 0.071, 0.082, 0.094};
+        double[] widths = {0.005, 0.011, 0.011, 0.012};
+        for (int i = 0; i < 4; i++) spans.add(new TextSpan(9 + i, 10 + i, lefts[i], 0.195, widths[i], 0.014, 0.9));
+        spans.add(new TextSpan(14, 15, 0.159, 0.192, 0.049, 0.013, 0.5));
+        double left = 0.214;
+        for (int i = 16; i < text.length(); i++) {
+            double w = text.charAt(i) == '-' ? 0.004 : 0.008;
+            spans.add(new TextSpan(i, i + 1, left, 0.193, w, 0.006, 0.9));
+            left += w;
+        }
+        PageText page = new PageText(1, 612, 792, text, spans, TextExtractionPort.ExtractionSource.OCR, 0.9);
+        List<Finding> held = run(page, List.of(), policy(true, EntityType.SSN));
+        assertEquals(1, held.size());
+        assertEquals(FindingPlacement.SHAPE_NEAR_KIND_WORD, held.get(0).placement().reason());
+        assertEquals("SSN", held.get(0).placement().labelWords());
+    }
+
+    @Test
+    void separateWordsNeverJoinIntoAKindWord() {
+        // "S", "S", "N" a space apart are three words, not "SSN": nothing is held.
+        PageText page = new Page().row(0.20, "S", 0.08, "S", 0.10, "N", 0.12, "518-22-7741", 0.20).build();
+        assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size());
+    }
+
+    @Test
     void aMaskedLastFourIsNotHeldWhenTheEntityLeavesLastFoursReadable() {
         PageText page = new Page().row(0.20, "SSN", 0.08, "XXX-XX-5130", 0.13).build();
         assertTrue(run(page, List.of(), policy(false, EntityType.SSN)).isEmpty());
@@ -125,6 +156,8 @@ class Task0180WideNetTest {
         assertTrue(WideNet.near("ssm", "ssn"));
         assertFalse(WideNet.near("sn", "ssn"));
         assertFalse(WideNet.near("ssns", "ssn"));
+        assertTrue(WideNet.near("issn", "ssn"), "a ruling line read as I in front of the word");
+        assertFalse(WideNet.near("assn", "ssn"));
         assertFalse(WideNet.near("secretary", "security"));
     }
 

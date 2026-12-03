@@ -113,13 +113,21 @@ final class WideNet {
                 if (!value.contains(w) && !row.contains(w) && PageRows.sameRow(w, above)) row.add(w);
             }
         }
-        row.sort(Comparator.comparingDouble(PageWord::top).thenComparingDouble(PageWord::left));
+        // The row above first, then the value's row, each left to right (character words on one row differ in top).
+        row.sort(Comparator.comparingInt((PageWord w) -> PageRows.sameRow(w, first) ? 1 : 0)
+                .thenComparingDouble(PageWord::left));
         List<String> tokens = new ArrayList<>();
+        StringBuilder run = new StringBuilder();
+        PageWord prev = null;
         for (PageWord w : row) {
-            for (String t : w.text().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
-                if (!t.isEmpty() && t.chars().anyMatch(Character::isLetter)) tokens.add(letters(t));
+            if (!glued(prev, w)) {
+                addTokens(run, tokens);
+                run.setLength(0);
             }
+            run.append(w.text());
+            prev = w;
         }
+        addTokens(run, tokens);
         for (List<String> phrase : WORDS.get(type)) {
             for (int i = 0; i + phrase.size() <= tokens.size(); i++) {
                 boolean same = true;
@@ -130,15 +138,41 @@ final class WideNet {
         return null;
     }
 
+    /**
+     * A text layer of one word per character (a finished copy's re-read, v6d-26): a single character touching its
+     * neighbour on the same row is part of the neighbour's word. Two words of more than one character never join.
+     */
+    private static boolean glued(PageWord prev, PageWord w) {
+        if (prev == null || !PageRows.sameRow(prev, w)) return false;
+        if (prev.text().length() > 1 && w.text().length() > 1) return false;
+        return w.left() - prev.right() < GLUED * Math.max(prev.height(), w.height());
+    }
+
+    /** At most this share of the character height between two characters of one word. */
+    private static final double GLUED = 0.25;
+
+    private static void addTokens(CharSequence run, List<String> tokens) {
+        for (String t : run.toString().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
+            if (!t.isEmpty() && t.chars().anyMatch(Character::isLetter)) tokens.add(letters(t));
+        }
+    }
+
     /** OCR's digits for letters: 0 for o, 1 for l, 5 for s, 8 for b. */
     private static String letters(String t) {
         return t.replace('0', 'o').replace('1', 'l').replace('5', 's').replace('8', 'b');
     }
 
-    /** The word itself or one character off; a three-letter word only by one changed character. */
+    /**
+     * The word itself or one character off; a three-letter word only by one changed character, or by a table's ruling
+     * line read as "I" or "l" just in front of it ("| SSN" as "ISSN", v6d-26).
+     */
     static boolean near(String token, String word) {
         if (token.equals(word)) return true;
         if (word.length() <= 3) {
+            if (token.length() == word.length() + 1 && "il".indexOf(token.charAt(0)) >= 0
+                    && token.substring(1).equals(word)) {
+                return true;
+            }
             if (token.length() != word.length()) return false;
             int diff = 0;
             for (int i = 0; i < word.length(); i++) if (token.charAt(i) != word.charAt(i)) diff++;
