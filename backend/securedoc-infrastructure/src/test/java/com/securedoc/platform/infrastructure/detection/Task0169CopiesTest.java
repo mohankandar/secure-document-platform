@@ -153,6 +153,57 @@ class Task0169CopiesTest {
         assertEquals("", found("A725561213US 6907020F3101012<<<<<<ese<<<<<02", "PASSPORT_NUMBER"));
     }
 
+    /**
+     * The passport page with a misread MRZ line 2, as Tesseract 5.3.4 with eng data 4.1.0 (Ubuntu 24.04's apt package,
+     * the CI runner's) read it: the words and their places as it gave them. It boxed "Passport" over "No." and the
+     * number (0.119 to 0.336). Line 1's two unreadable characters are written as "S" here (same length).
+     */
+    private static final String TESSERACT_534_TEXT = String.join("\n", "PASSPORT", "United States of America",
+            "Surname: SAMPLE Given names: DANA", "Passport No. A72556121", "Date of birth 07/02/1969",
+            "P<USASAWPLE<<DANA<<<<<cccccccccccccccccccSc#cS<",
+            "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02");
+
+    private static TextSpan span(int start, int end, double left, double top, double width, double height, double c) {
+        return new TextSpan(start, end, left, top, width, height, c);
+    }
+
+    private static final List<TextSpan> TESSERACT_534_PLACES = List.of(
+            span(0, 8, 0.1193, 0.0802, 0.1048, 0.0107, 0.96), // PASSPORT
+            span(9, 15, 0.1193, 0.1128, 0.0540, 0.0112, 0.96), // United
+            span(16, 22, 0.1807, 0.1132, 0.0540, 0.0107, 0.97), // States
+            span(23, 25, 0.2417, 0.1128, 0.0155, 0.0112, 0.97), // of
+            span(26, 33, 0.2626, 0.1128, 0.0722, 0.0112, 0.96), // America
+            span(34, 42, 0.1187, 0.1459, 0.0824, 0.0107, 0.96), // Surname:
+            span(43, 49, 0.2091, 0.1459, 0.0775, 0.0107, 0.96), // SAMPLE
+            span(50, 55, 0.2941, 0.1455, 0.0492, 0.0112, 0.97), // Given
+            span(56, 62, 0.3513, 0.1483, 0.0610, 0.0083, 0.96), // names:
+            span(63, 67, 0.4209, 0.1463, 0.0529, 0.0103, 0.96), // DANA
+            span(68, 76, 0.1193, 0.1789, 0.2166, 0.0136, 0.97), // Passport (its box runs over "No." and the number)
+            span(77, 80, 0.2027, 0.1773, 0.0299, 0.0169, 0.93), // No.
+            span(81, 90, 0.2428, 0.1789, 0.0930, 0.0136, 0.92), // A72556121
+            span(91, 95, 0.1193, 0.2116, 0.0390, 0.0107, 0.96), // Date
+            span(96, 98, 0.1652, 0.2112, 0.0155, 0.0112, 0.96), // of
+            span(99, 104, 0.1877, 0.2112, 0.0353, 0.0112, 0.97), // birth
+            span(105, 115, 0.2305, 0.2112, 0.0968, 0.0112, 0.97), // 07/02/1969
+            span(116, 163, 0.1193, 0.2446, 0.5150, 0.0107, 0.00), // MRZ line 1
+            span(164, 210, 0.1176, 0.2773, 0.5396, 0.0107, 0.87)); // MRZ line 2 (46 characters)
+
+    @Test
+    @DisplayName("DET-10: a label whose OCR box runs over its neighbours still labels the value (Tesseract 5.3.4)")
+    void aLabelWithAStretchedBoxStillLabelsItsValue() {
+        assertEquals(210, TESSERACT_534_TEXT.length(), "the places fit the text");
+        StringBuilder b = new StringBuilder();
+        for (DetectedEntity e : rules.detect(List.of(new PageInput(1, TESSERACT_534_TEXT, TESSERACT_534_PLACES))).entities()) {
+            if (!b.isEmpty()) b.append(' ');
+            b.append(e.entityType()).append(':').append(TESSERACT_534_TEXT, e.startOffset(), e.endOffset());
+            if (e.reasonCode() != null) b.append('/').append(e.reasonCode());
+        }
+        // Before: "Passport"'s centre lay right of "No."'s left edge, so the row stopped at "No." and the labelled
+        // number was dropped; only the MRZ copy (to a person) stayed. Words on a row are now ordered by left edges.
+        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702/CHARACTERS_UNSURE"
+                + " PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE PASSPORT_NUMBER:A72556121", b.toString());
+    }
+
     @Test
     @DisplayName("DET-27: a value inside a longer number is found whole (\"Acct 000123456789\")")
     void anAccountNumberIsFoundWhole() {
