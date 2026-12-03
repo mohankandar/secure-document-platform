@@ -1,47 +1,35 @@
 # LexaVault dependency-security hardening — 2026-10-06
 
-Status: **VERIFIED / FROZEN WITH 2 ACCEPTED MODERATE FRONTEND FINDINGS**.
+Status: **VERIFIED. No accepted advisory today** (task 0185, 2026-12-03: the react-router 7 upgrade closed all four React Router advisories).
 
 ## Frontend
 
-Validated dependency state:
+Validated dependency state (task 0185):
 
-- `react-router-dom 6.30.6`
-- `react-router 6.30.6`
-- `@remix-run/router 1.23.4`
+- `react-router-dom 7.18.7` (was 6.30.6)
+- `react-router 7.18.7` (was 6.30.6; `@remix-run/router` is no longer a dependency, it is part of `react-router` 7)
 - `vite 6.4.6` (task 0051; was 6.4.3)
 - `esbuild 0.25.12`
 - `source-map-js 1.2.2`
 
-Validation completed successfully:
+The screens use React Router in library mode only (`BrowserRouter`, `Routes`, `Route`, `Link`, `NavLink`, `Navigate` and the location, navigate, params and search-params hooks), through `react-router-dom`, which version 7 still publishes as a re-export of `react-router`. No import changed and no screen changed.
 
-- `npm run build` — PASS
-- `npm run test:ui-framework` — 17/17 PASS
-- `npm run test:auth` — 8/8 PASS
-- `npm audit` — 2 moderate findings remain
-- `npm audit --omit=dev` — the same 2 moderate findings remain
+Validation completed successfully (task 0185):
 
-The previous Vite/esbuild/source-map high-severity dev-tooling findings were cleared without a major framework upgrade.
+- `npm audit` and `npm audit --omit=dev`: **0 vulnerabilities**;
+- Trivy 0.76.2 on `package-lock.json`, High and Critical: **0**;
+- `npm run build` and `npm run test:standalone`: PASS (counts in `docs/work/0185-report.md`).
 
-Two React Router advisories remain:
+Closed by the upgrade (they were accepted until round 8):
 
-1. open redirect via backslash handling in `<Link>` / `useNavigate`;
-2. arbitrary constructor injection in React Router SSR hydration.
-
-Current LexaVault routing uses internally constructed SPA routes and does not use React Router SSR hydration. These findings are therefore documented as low-applicability / non-applicable to the current implementation. React Router 7 migration is deferred because the available npm remediation is a breaking major upgrade and should be handled as a separate compatibility change.
-
-Two more React Router advisories against `react-router 6.30.6`, published 2026-12-01, are **accepted for now (owner decision 2026-12-02 23:27, round 7c)**:
-
-| Advisory | CVE | Severity | What | Fixed in |
+| Advisory | CVE | Severity | What | Accepted since |
 |---|---|---|---|---|
-| GHSA-x8j4-g9rr-8j87 | CVE-2026-139998 | High | Slow (polynomial-time) matching in `matchPath` / `matchRoutes` on trailing slashes | react-router 7.18.3 |
-| GHSA-7m2v-44vx-v55w | CVE-2026-139997 | Moderate | Open redirect via a tab character in `redirect()` paths | react-router 7.18.3 |
+| GHSA-x8j4-g9rr-8j87 | CVE-2026-139998 | High | Slow matching in `matchPath` / `matchRoutes` on trailing slashes | 2026-12-02, round 7c |
+| GHSA-7m2v-44vx-v55w | CVE-2026-139997 | Moderate | Open redirect via a tab character in `redirect()` paths | 2026-12-02, round 7c |
+| (2026-10-06) | | Moderate | Open redirect via backslash handling in `<Link>` / `useNavigate` | 2026-10-06 |
+| (2026-10-06) | | Moderate | Constructor injection in React Router SSR hydration | 2026-10-06 |
 
-- **Why it is accepted:** the matching runs in the browser, on the screens' own routes. A crafted link can only slow the tab of the user who opens it. There is no server impact, and no other user is affected. LexaVault does not call `redirect()` from React Router's data APIs.
-- **Deadline:** upgrade to react-router 7 in **round 8**. There is no 6.x fix.
-- **How the gate accepts them:** both IDs are in `.trivyignore`. The CI's `npm audit` gate leaves out the GHSA IDs listed there; see "CI dependency gate" below.
-
-Do **not** claim "zero vulnerabilities".
+Do **not** claim "zero vulnerabilities" for the whole product: see "Scanner limitation" below.
 
 ## Backend
 
@@ -65,15 +53,19 @@ Current recorded posture:
 - known critical findings from completed checks: **0**;
 - previous Jackson backend finding: **remediated and verified**;
 - previous frontend high-severity dev-tooling findings: **remediated and verified**;
-- remaining accepted findings: **4 React Router advisories** (3 moderate, 1 High; the High and one moderate until round 8);
+- remaining accepted findings: **none** (task 0185 closed the 4 React Router advisories);
 - backend transitive OSV coverage: **partial due to ALPN resolver limitation**.
 
 ## CI dependency gate (task 0051)
 
 The `security-scans` job fails on a High or Critical advisory in the three jars or the screens' lock file (Trivy), or in the screens' own npm dependencies (`npm audit --omit=dev`). Advisories in development tools only (not in the built screens) are counted, not gating. An accepted advisory is listed in `.trivyignore` and here, with its reason. Trivy skips the IDs in `.trivyignore`. The `npm audit` gate counts High and Critical advisories by their GHSA ID and leaves out every GHSA ID listed in `.trivyignore` (round 7c). So one list feeds both scans.
 
-Accepted today:
+Accepted today: **none**.
 
-- the 2 moderate React Router advisories from 2026-10-06 above (below the gate);
-- GHSA-x8j4-g9rr-8j87 (High) and GHSA-7m2v-44vx-v55w (Moderate) in `react-router 6.30.6`, until the react-router 7 upgrade in round 8 (owner 2026-12-02 23:27; see Frontend);
-- none in development tools: `vite` was updated 6.4.3 → 6.4.6 (a patch release, owner yes 2026-11-28; task 0051), which clears its High advisory.
+**Every acceptance expires (task 0185).** An accepted advisory is a line in `.trivyignore` with Trivy's expiry form, `<ID> exp:YYYY-MM-DD` (list both its CVE ID, for Trivy, and its GHSA ID, for the npm audit gate), plus a row here with the reason, who accepted it and the date. The date is 90 days after the acceptance unless a shorter one fits (a fix already planned). After that date neither scan accepts it any more, so the job fails again until the advisory is fixed or accepted anew. The CI fails if a line has no expiry date.
+
+| Advisory | Severity | Package | Why accepted | Accepted (who, when) | Expires |
+|---|---|---|---|---|---|
+| none | | | | | |
+
+None in development tools either: `vite` was updated 6.4.3 → 6.4.6 (a patch release, owner yes 2026-11-28; task 0051), which clears its High advisory.
