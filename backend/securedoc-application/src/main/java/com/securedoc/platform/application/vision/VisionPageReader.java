@@ -63,7 +63,7 @@ public final class VisionPageReader {
         if (!result.read() || image.turn() == null || !image.turn().turned()) return result;
         java.util.List<VisionPageResult.Item> items = new java.util.ArrayList<>(result.items().size());
         for (VisionPageResult.Item item : result.items()) {
-            items.add(new VisionPageResult.Item(item.kind(), image.onPage(item.box()), item.checkLine()));
+            items.add(item.withBox(image.onPage(item.box())));
         }
         return VisionPageResult.read(result.page(), result.model(), items, result.incomplete());
     }
