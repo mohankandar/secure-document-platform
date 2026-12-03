@@ -66,6 +66,11 @@ final class OwnLabelRuleReader {
     private static final Pattern SCORE = Pattern.compile("(?<![\\w$.,/:(-])([3-8][0-9OoIl|]{2})(?![\\w%/:)-]|[.,]\\d)");
     private static final Pattern ACCOUNT = Pattern.compile(
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
+    /**
+     * Task 0174 (design chat 19:03): a run of mask characters ("****", "xxxx", "•••", "###") right before the digits,
+     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding.
+     */
+    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
@@ -90,10 +95,13 @@ final class OwnLabelRuleReader {
      * spaces into it: "A725561213USA6 907 020F..."). Task 0169: the first 28 characters (number, check digit,
      * nationality, date of birth, check digit, sex, expiry, check digit) must be read as printed; the rest (optional
      * data and the last check digits, mostly "&lt;" filler) may be OCR-damaged: on v7x OCR read "&lt;&lt;&lt;&lt;&lt;&lt;"
-     * as "ese", and the whole line was missed.
+     * as "ese", and the whole line was missed. The rest may have any length: OCR adds and drops characters there
+     * (Tesseract 5.3.4 read a 46-character line as 47), and a line not read as 44 characters goes to a person
+     * ({@code CHARACTERS_UNSURE}). A length limit here had left a 47-character line no MRZ at all, its passport number
+     * and date of birth neither covered nor held (PR #78 CI, LV-269).
      */
     private static final Pattern MRZ_LINE = Pattern.compile(
-            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S{14,18}");
+            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S*");
     private static final Pattern DATE_SHAPE = Pattern.compile("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}");
     private static final Pattern PHONE_SHAPE = Pattern.compile("1?-?\\d{3}-\\d{3}-\\d{4}|\\d{3}-\\d{4}");
     private static final Pattern ZIP4_SHAPE = Pattern.compile("\\d{5}-\\d{4}");
@@ -310,7 +318,8 @@ final class OwnLabelRuleReader {
             if (DATE_SHAPE.matcher(value).matches() || PHONE_SHAPE.matcher(value).matches()
                     || ZIP4_SHAPE.matcher(value).matches() || SSN_DASHED.matcher(value).matches()
                     || EIN_DASHED.matcher(value).matches() || OptInPatternDetector.isAmount(p.text(), start, end)
-                    || OptInPatternDetector.partOfGroupedNumber(p.text(), start, end)) {
+                    || OptInPatternDetector.partOfGroupedNumber(p.text(), start, end)
+                    || MASK_BEFORE.matcher(p.text().substring(Math.max(0, start - 8), start)).find()) {
                 continue;
             }
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());

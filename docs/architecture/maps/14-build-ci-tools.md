@@ -50,7 +50,7 @@ This area is the machinery around the product, not the product itself.
    - `frontend` matrix of 4 legs (`:91-140`, Task 0126): {build + auth, vocabulary, ui-framework, oidc-signin}, tablet (WebKit), a11y shard 1/2, a11y shard 2/2. Together = `npm run test:standalone` (`frontend/securedoc-ui/package.json:16`).
    - `build-script` (`:144-180`, Task 0097): `bash Build-LexaVault-All.sh --skip-tests`.
    - `product-names` (`:182-188`): `scripts/ci/check-product-names.sh`.
-   - `security-scans` (`:192-280`, Task 0051): gitleaks over full history (SHA-256 checked download), Semgrep image by digest, `mvn -Pdev-build install -DskipTests`, Trivy on 3 jars + lock file, `npm audit`. Counts only.
+   - `security-scans` (`:192-285`, Task 0051): gitleaks over full history (SHA-256 checked download), Semgrep image by digest, `mvn -Pdev-build install -DskipTests`, Trivy on 3 jars + lock file, `npm audit`. Counts only. Accepted advisories: `.trivyignore` (Trivy skips its IDs). The `npm audit` gate counts High/Critical per GHSA ID and leaves out the GHSA IDs listed in `.trivyignore` (`ci.yml:274-282`, round 7c; react-router 6.30.6 until round 8, `SECURITY-DEPS.md`).
    - `web-scan` (`:284-346`, Task 0051): builds jars, `ApiDescriptionForScanTest` writes OpenAPI, `node test-tools/web-scan/web-scan.mjs`.
    - `ci-passed` (`:348-356`): `if: always()`, passes only if all six succeeded.
 
@@ -96,7 +96,7 @@ This area is the machinery around the product, not the product itself.
 - **DB password never on a command line** — passed in child env only (`scripts/lib/LexaVaultTools.ps1:7-8, 61-87`). IN USE.
 - **Scanner Bridge loopback only** — refuses non-loopback bind (`Start-LexaVault-ScannerBridge.ps1:61-74, 139-142`); bearer token passed only in process env, never in the command line (`:240-253`). IN USE.
 - **Product-name guard** — fails CI if another product's name (regex in `scripts/ci/product-names.txt`) is in tracked code; excludes `docs/`, `CLAUDE.md`, changelog 017/046 and their test; allowed words `sdv-postgres|sdv-vault|017-sdv-delivery.xml` (`scripts/ci/check-product-names.sh:20-28`); fails closed on an empty file list (`:31-34`). Task 0042/0045; PUBLIC REPOSITORY RULE. IN USE (CI `product-names`). Also read by frontend `exportRules.test.ts` (`docs/install/ci.md:33`).
-- **Security scans, counts only** — public repository: no finding names printed, nothing uploaded (`ci.yml:190-280`). Task 0051. IN USE.
+- **Security scans, counts only** — public repository: no finding names printed, nothing uploaded (`ci.yml:190-285`). Task 0051. IN USE.
 - **Web scan fails on High** — `test-tools/web-scan/web-scan.mjs:96, 107`. Task 0051. IN USE (CI `web-scan`).
 - **Data dictionary must be complete** — every table/column comment, committed `docs/data` equals live schema (`ci.yml:73-86`). Task 0118. IN USE. Test: `DataDictionaryPostgresTest` (every table/column commented and committed file up to date; rerun changes nothing; an uncommented column fails and names `Update-LexaVault-DataDictionary`).
 - **One required check `ci-passed`** — `ci.yml:348-356`. Task 0042. IN USE.
@@ -202,8 +202,8 @@ Test tools (`test-tools/**`), all started by hand, each with its own throwaway c
 | `PLATFORM_CORE_READ_TOKEN` (repo secret) | GitHub | `ci.yml:52-72` etc., `install-proof.yml:57-80` | read platform-core packages | IN USE |
 | `GITHUB_PACKAGES_TOKEN` (user env) | owner machine | `~/.m2/settings.xml` (`docs/install/BUILD.md:23-36`) | local builds | IN USE |
 | `LEXAVAULT_TEST_PG_URL/_USER/_PASSWORD` | CI env `ci.yml:38-40` | backend PostgreSQL tests | turns PostgreSQL tests on | IN USE |
-| `LEXAVAULT_API_DESCRIPTION_OUT/_SERVER` | `ci.yml:337-338` | `ApiDescriptionForScanTest:35,74` | writes OpenAPI for ZAP | IN USE |
-| `ZAP_IMAGE`, `ZAP_NETWORK`, `ZAP_TARGET`, `LEXAVAULT_SCAN_DB_*` | `ci.yml:299-302` | `web-scan.mjs:20-23, 83-85` | web scan | IN USE |
+| `LEXAVAULT_API_DESCRIPTION_OUT/_SERVER` | `ci.yml:342-343` | `ApiDescriptionForScanTest:35,74` | writes OpenAPI for ZAP | IN USE |
+| `ZAP_IMAGE`, `ZAP_NETWORK`, `ZAP_TARGET`, `LEXAVAULT_SCAN_DB_*` | `ci.yml:304-307` | `web-scan.mjs:20-23, 83-85` | web scan | IN USE |
 | `inputs.build` (development/production) | `install-proof.yml:14-19` | `:77-80, 145-148, 177` | package build kind | IN USE |
 | `LEXAVAULT_LOCAL_DB_URL/_USER/_PASSWORD` | env | `Initialize-LexaVault-LocalDatabase.ps1:27-49`, `.sh:73-83` | local DB; default password = compose file value | IN USE |
 | `LEXAVAULT_SCHEMA_DB_*`, `LEXAVAULT_DEMO_DB_*`, `PLATFORM_SETUP_DB_*`, `LEXAVAULT_MIGRATE_DB_*` | env | install commands via wrappers | DB settings per command | IN USE |
@@ -246,7 +246,7 @@ Each needs the owner's yes (CLAUDE.md "Ask before deleting files").
 9. **`test-tools/lexavault-acceptance/`** except `Invoke-TestApi.ps1` and `Send-TestDocument.ps1`: runner removed by 0117 (`README.md:3`), helpers delete rows, only in a named throwaway container since 0136 (see suspects). README body describes the removed runner. NOT CALLED.
 10. **Duplicate root/testing copies** `Test-LexaVault-OidcSessionContinuity.ps1` and `Test-LexaVault-UiFramework.ps1`: kept identical by `uiFrameworkContract.test.ts:39-45, 73-79`. DUPLICATE by design; removing one copy needs that test changed. The OIDC one is broken (suspects).
 11. **`scripts/testing/Create-DerivedRoutingFixture.py`, `DerivedRoutingMockDestination.py`**: named only in a Kiro verification doc. NOT CALLED.
-12. **Five copies of the `settings.xml` step** in the workflows (`ci.yml:50-67, 159-176, 235-252, 315-332`; `install-proof.yml:55-72, 125-141`). DUPLICATE; a composite action would make one.
+12. **Five copies of the `settings.xml` step** in the workflows (`ci.yml:50-67, 159-176, 235-252, 320-337`; `install-proof.yml:55-72, 125-141`). DUPLICATE; a composite action would make one.
 13. **`.gitleaksignore:6-7`** names `test-tools/phase1-shared-issuer/Phase1-Common.ps1` (folder removed, task 0058): still needed while the history scan covers that commit; not a delete candidate, just history. A comment saying so was added in 0143.
 14. **Out-of-date docs** (code wins): **Fixed in 0143** (CLEANUP CL-148 lists what stayed).
     - `README.md` (root): Enterprise Identity 0.2.0 (`:30`), platform-core 1.1.0 (`:13`), 76 changeSets through 034 (`:14`), `.kiro/` and `aidlc-docs/` "retained" (`:70`; neither is tracked: `git ls-files | grep -c "^\.kiro\|aidlc"` = 0), UI framework frozen (`:10, 23, 36`; removed by 0117).
@@ -301,7 +301,7 @@ Line by line:
 - `backend/pom.xml` 116; `backend/securedoc-agent/pom.xml` 16; `securedoc-ai/pom.xml` 37; `securedoc-api/pom.xml` 239; `securedoc-application/pom.xml` 67; `securedoc-domain/pom.xml` 35; `securedoc-infrastructure/pom.xml` 153; `securedoc-redaction/pom.xml` 16; `securedoc-scan-bridge/pom.xml` 80; `securedoc-setup/pom.xml` 81; `securedoc-test-support/pom.xml` 16; `securedoc-worker/pom.xml` 29
 - `backend/licence-build/dev/META-INF/platform/licence-build.properties` 3, `licence-keys.json` 11; `backend/licence-build/production/META-INF/platform/licence-build.properties` 3
 - `backend/securedoc-agent/.../AgentModule.java` 14 (and the same placeholder shape checked in `RedactionModule`, `TestSupportModule`)
-- `CLAUDE.md` 114; `README.md` 74; `SECURITY-DEPS.md` 67; `.gitignore` 81; `.gitattributes` 23; `.gitleaksignore` 10; `.trivyignore` 2
+- `CLAUDE.md` 114; `README.md` 74; `SECURITY-DEPS.md` 79; `.gitignore` 81; `.gitattributes` 23; `.gitleaksignore` 10; `.trivyignore` 10
 - `Build-LexaVault-All.ps1` 191; `Build-LexaVault-All.sh` 151; `build-all.cmd` 2; `restart-ui.cmd` 23; `start-local.cmd` 2; `stop-local.cmd` 2; `start-scanner-bridge.cmd` 2; `stop-scanner-bridge.cmd` 2
 - `Start-LexaVault-Local.ps1` 436; `Start-LexaVault-Local.sh` 138; `Stop-LexaVault-Local.ps1` 54; `Stop-LexaVault-Local.sh` 44; `Start-LexaVault-OIDC.ps1` 437; `Start-LexaVault-ScannerBridge.ps1` 279; `Stop-LexaVault-ScannerBridge.ps1` 31; `Start-Mock-Ollama-Node.ps1` 203 (0139: now `Start-Mock-AiServer.ps1`, 204); `Simulate-LexaVault-Scan.ps1` 47; `Stage-GoldenPath-WatchedIntake.ps1` 54; `Test-LexaVault-R1D.ps1` 30; `Test-LexaVault-UiFramework.ps1` 22; `Test-Security-Deps.ps1` 26; `Test-LexaVault-OidcSessionContinuity.ps1` 287 (header and paths; identical to the scripts/testing copy by diff)
 - `docker/compose/postgres.yml` 20

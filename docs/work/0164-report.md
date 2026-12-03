@@ -162,3 +162,46 @@ No other product's name or behaviour in code.
 ## Questions for the owner
 1. **Routing gain against leaks.** Sending fewer scanned pages to vision (D7) leaked values on v6, v6b, real-v3 and real-v4: on most scanned pages OCR garbles or skips something, and on the fast path nothing else looks. With the two fixes, v6 sends 53 pages to vision (54 before 0164). **Recommended:** keep the fail-closed rules (0 leaks first); fewer vision pages then needs better OCR (a second OCR pass, or the deskew chosen per page), as a separate task with these sets as its measure.
 2. **Vision image size: answered.** Owner 2 Dec 08:07: 1400 px, unturned (option (a)). 2000 px stays an option for photo pages only, as a separate task.
+
+## Follow-up: PR #78 CI, `PageRouting0164Test` 3 of 7 red on the Linux runner (3 Dec)
+Branch `fix/0164-ci-tesseract`, from `next` `7ae30bac`, brought up to `93548142`. B's note: QUEUE-C, 2 Dec 23:19 and 23:25.
+
+**Cause, confirmed.** I ran the test in a throwaway Ubuntu 24.04 container (`maven:3.9-eclipse-temurin-21`) with the runner's apt Tesseract (5.3.4, `tesseract-ocr-eng` 4.1.0). The same 3 tests failed with the same reasons as on the runner.
+- **Not Tesseract.** These tests hand the router the OCR result (`routeScan(image, read)`, so `recognized != null`), so Tesseract never runs in them.
+- **The font.** The test draws its typed rows in Java's logical `Font.SERIF`:
+  - On Windows that is Times New Roman, and the row is 467 px wide.
+  - On Ubuntu it is DejaVu Serif, and the row is 591 px wide (from x 100 to 691).
+- **What follows.** The test's made-up OCR boxes were a fixed 560 px, ending at x 655. On Linux the last 36 px of every typed row lay outside every word box. To the router that was ink no word explains, with the shape of writing, so it read as handwriting.
+
+**Which fix, and why.** Pinning CI to the installer's Tesseract would not help. The installer ships no Tesseract: INSTALL.md asks for "Tesseract OCR 5 with its English language data", and on Ubuntu that is apt's 5.3.4, as on the runner. Customers run whatever Tesseract 5 they install, and this test never runs Tesseract anyway. The product is unchanged:
+- In the product, word boxes come from Tesseract reading the actual image, so they follow the actual glyphs.
+- The handwriting decision never reads a font.
+
+The fault was the test's fixture: its OCR boxes did not sit where its own text was drawn.
+
+**Change (test fixture only).** `rows()` now places each OCR word box by measuring the drawn row in the same font (`FontMetrics`), with a 5 px margin, as Tesseract places a word. The page images and every expected route and reason are unchanged. Nothing is loosened: a page with handwriting or with unread digits still goes to vision on both systems (the positive cases pass on both).
+
+**A second failure, found by running the whole backend as CI does (product fix, LV-268).** CI had skipped the API module after this failure. In the container it ran, and one more test failed on Tesseract 5.3.4: `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson`. Unlike the routing tests, this one does run Tesseract.
+- **What 5.3.4 did.** It read the same text as 5.4.0 on the label line, but boxed the word "Passport" from 0.119 to 0.336 of the page width, over "No." and into the number.
+- **Why the number was lost.** The own-label rule walks a row word by word and took a word only when its centre lay left of its neighbour's left edge. So it stopped at "No.", never saw "Passport No.", and the labelled passport number was not found. Only its MRZ copy (sent to a person) stayed.
+- **Why this is the product's fault.** A customer on Ubuntu's apt Tesseract would miss a labelled value on such a page.
+- **Fix.** `OwnLabelRule.rowLeftOf` and `rowRightOf` order a row's words by their left edges, so a stretched box hides no word. Same row and the value's own words left out, as before.
+- **Test.** `Task0169CopiesTest.aLabelWithAStretchedBoxStillLabelsItsValue` gives the rules the exact words and places Tesseract 5.3.4 produced (taken from the container run). It runs the same on any machine, fails on the old rule (the labelled number missing) and passes with the fix.
+- **Paperwork.** REGISTER LV-268 and map `01-detection/01-rules.md`.
+
+**Which fix, overall.** The decision is made the same on both versions. CI is **not** pinned, because the installer ships no Tesseract and customers run whichever Tesseract 5 they install (on Ubuntu, apt's 5.3.4). The CI runner's apt Tesseract is a version customers really run, so it stays as it is.
+
+**Also in this commit.** REGISTER had a stray copy of three count rows (medium, low, total) at the end of its summary table, left by an earlier merge. I removed the copy; the counts table at the top is the one that counts. Map `01-rules.md`'s short `:N-M` citations into `OwnLabelRule.java` in the "Own label by position" item were already out of date before this change (later tasks moved the code). My addition cites full paths. The old ones are left for whoever next changes that item, and check-refs does not check them.
+
+**Proof.** See "CI follow-up: commands run" below.
+
+### CI follow-up: commands run
+- **Linux, as CI runs it.** Throwaway container `maven:3.9-eclipse-temurin-21` (Ubuntu 24.04) with apt `tesseract-ocr` (5.3.4, eng data 4.1.0) and `fonts-dejavu-core`. A copy of the branch's tree, run as `mvn -o -B verify` (the production build) against my own throwaway PostgreSQL 16 on a private network.
+  - Before the fix: `PageRouting0164Test` 3 of 7 failed, as on the runner.
+  - With the routing-test fix only: infrastructure passed, and API failed 1 (`Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson`, LV-268).
+  - With both fixes: **BUILD SUCCESS**, 0 failed. Domain 176, application 609, scan bridge 149, infrastructure 336 (2 skipped), API 1208 (3 skipped).
+- **Windows (Tesseract 5.4.0).** `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0164ci-pg`): **BUILD SUCCESS**, 0 failed. Domain 176, application 609, scan bridge 149, infrastructure 336 (2 skipped), API 1208 (8 skipped).
+- Both runs were on `next` `93548142` + this change. `next` had not moved, so this is also the pre-merge test (§14). No frontend file changed.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- **Throwaways removed:** `lv-c-ci-pg`, `lv-c-ci-net`, `lv-c-0164ci-pg`, the scratch tree copy. Nothing protected was touched, and no `lexavault-0106-pg` or AI server was used.
+- No dependency changed. No other product's name or behaviour in code.
