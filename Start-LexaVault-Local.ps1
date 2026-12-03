@@ -14,7 +14,10 @@ param(
     [switch]$EnableRollingFileLog,
     # Start the backend with the AI model off: the existing provider setting (securedoc.ai.provider) is set to
     # "heuristic", the built-in rules-only reader, so no AI server is needed or called. LOCAL testing only.
-    [switch]$AiOff
+    [switch]$AiOff,
+    # Task 0181: the development debug trace (local only, test-set cases only): every page's reading, AI and vision
+    # requests and answers and every decision, values included, written to <repo>\.run\debug. Never for real uploads.
+    [switch]$DebugTrace
 )
 
 $ErrorActionPreference = "Stop"
@@ -373,9 +376,17 @@ Set-Location -LiteralPath '$backendDirEscaped'
 `$env:SECUREDOC_LOGGING_CONFIG = '$LoggingConfig'
 `$env:SECUREDOC_LOG_LEVEL_APP = '$LogLevel'
 `$env:SECUREDOC_LOG_DIR = '$($LogDir -replace "'", "''")'
+`$env:LEXAVAULT_DEBUG_TRACE = '$(if ($DebugTrace) { "true" } else { "false" })'
+`$env:LEXAVAULT_DEBUG_TRACE_DIR = '$((Join-Path $RunDir "debug").Replace("'", "''"))'
 java -jar '$jarPathEscaped' --spring.profiles.active=local --spring.main.banner-mode=$BannerMode
 "@
 
+    if ($DebugTrace) {
+        Write-Host ""
+        Write-Host "DEBUG TRACE IS ON (task 0181): test-set cases write page text, values, images and AI answers to" -ForegroundColor Yellow
+        Write-Host "  $(Join-Path $RunDir 'debug')   Development only. Do not upload real documents." -ForegroundColor Yellow
+        Write-Host ""
+    }
     Write-Host "Starting backend JAR in a separate PowerShell window..."
     $backendShell = Start-Process -FilePath "powershell.exe" `
         -ArgumentList @("-NoProfile", "-NoExit", "-Command", $backendCommand) `

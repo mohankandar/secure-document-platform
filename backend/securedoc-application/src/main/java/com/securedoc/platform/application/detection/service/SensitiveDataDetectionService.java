@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
@@ -447,6 +448,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
                     page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
+            if (DebugTrace.on()) traceVision(route, result, read);
         }
         List<Finding> findings = new ArrayList<>();
         for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others)) {
@@ -564,6 +566,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 ? deterministicDetectionPort.detect(deterministicInputs)
                 : new DetectionOutput(List.of());
 
+        if (DebugTrace.on()) {
+            traceProposals(semanticOutput.findings());
+            traceEntities("rules.found", deterministicOutput.entities(), pagesByNumber);
+        }
         SemanticResolution semanticResolution = resolveSemanticDiscoveries(semanticOutput.findings(), pagesByNumber, enabledTypes, tenantPolicy.maskSsnLastFour());
         // Task 0162 (E4): a labelled last four of an SSN is a finding only with "Treat labeled last-four SSNs as sensitive".
         List<DetectedEntity> deterministicEntities = deterministicOutput.entities().stream()
@@ -579,7 +585,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 pagesByNumber, mergedEntities, enabledTypes);
         mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
+        List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        if (DebugTrace.on()) {
+            traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
+            traceEntities("merged", mergedEntities, pagesByNumber);
+            List<DetectedEntity> ownValues = new ArrayList<>(beforeOwnValues);
+            ownValues.removeAll(mergedEntities);
+            traceEntities("dropped.caseOwnValue", ownValues, pagesByNumber);
+        }
 
         Set<String> aiNames = semanticOutput.findings().stream().map(DiscoveredSensitiveContent::analyzerName)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
@@ -595,6 +609,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 enabledTypes, aiNames, models, semanticResolution.matched());
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
+        if (DebugTrace.on()) {
+            for (UnlocatedSemanticFinding u : semanticResolution.unlocated()) {
+                DebugTrace.record(u.pageNumber(), "ai.notPlaced", DebugTrace.data("kind", u.entityType().name(),
+                        "confidence", u.confidence(), "detector", u.detectorName(), "decision", "PERSON"));
+            }
+            if (aiNotRead != null) {
+                DebugTrace.record(DebugTrace.DOCUMENT, "ai.notRead", DebugTrace.data("reason", aiNotRead));
+            }
+        }
         if (aiNotRead != null) {
             for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
                 if (!page.text().isBlank()) findings.add(pageForAPerson(document, page.pageNumber(), aiNotRead));
@@ -942,6 +965,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 // clutter. Log only type/page/reason; never the candidate value or surrounding text.
                 log.info("AI_FINDING_REJECTED type={} page={} reason={} validation={}",
                         type, discovery.pageNumber(), plausibility.reasonCode(), validation.outcome());
+                DebugTrace.record(discovery.pageNumber(), "ai.rejected", DebugTrace.data("kind", type.name(),
+                        "value", matchedText, "reason", plausibility.reasonCode(), "validation",
+                        String.valueOf(validation.outcome())));
                 continue;
             }
 
@@ -1020,6 +1046,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // label the rules know (LABEL_NOT_RECOGNISED); with neither its own label nor a valid shape it is dropped (D1).
         ValuePlace place = ValuePlace.ofText(e.startOffset(), e.endOffset());
         Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today);
+        if (DebugTrace.on()) {
+            int end = Math.min(e.endOffset(), page.text().length());
+            DebugTrace.record(e.pageNumber(), "ownLabel.proposal", DebugTrace.data("kind", type.name(),
+                    "value", page.text().substring(Math.min(e.startOffset(), end), end),
+                    "at", List.of(e.startOffset(), e.endOffset()), "detector", e.detectorName(),
+                    "confidence", e.confidence(), "outcome", String.valueOf(outcome),
+                    "shape", String.valueOf(OwnLabelRule.shapeOf(type,
+                            page.text().substring(Math.min(e.startOffset(), end), end), today)),
+                    "dropReason", outcome.dropped()
+                            ? String.valueOf(OwnLabelRule.proposalDropReason(type, pageWords, place, today)) : null));
+        }
         if (outcome.dropped()) {
             log.info("PROPOSAL_DROPPED path=AI kind={} page={} reason={}", type, e.pageNumber(),
                     OwnLabelRule.proposalDropReason(type, pageWords, place, today));
@@ -1028,6 +1065,79 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(), e.confidence(),
                 e.detectorName(), e.detectorVersion(), outcome.forAPerson() ? outcome.reason().name() : null,
                 outcome.labelWords());
+    }
+
+    /** Task 0181: a vision page's items as the model gave them and as decided, with their boxes, in the debug trace. */
+    private static void traceVision(PageRoute route, VisionPageResult result, List<PageBatchFindings.Candidate> kept) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (VisionPageResult.Item item : result.items()) {
+            var b = item.box();
+            items.add(DebugTrace.data("kind", item.kind().name(), "checkLine", item.checkLine(),
+                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+            if (b != null) {
+                DebugTrace.box(route.page(), "vision", item.kind().name(), b.left(), b.top(), b.width(), b.height());
+            }
+        }
+        List<Map<String, Object>> decided = new ArrayList<>();
+        for (PageBatchFindings.Candidate c : kept) {
+            var b = c.location().boundingBox();
+            decided.add(DebugTrace.data("kind", c.type().name(), "confidence", c.confidence(),
+                    "detector", c.source() == null ? null : c.source().toString(),
+                    "reason", c.placement() == null ? null : c.placement().reason(),
+                    "labelWords", c.placement() == null ? null : c.placement().labelWords(),
+                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+        }
+        DebugTrace.record(route.page(), "vision.decided", DebugTrace.data("read", result.read(), "code", result.code(),
+                "reason", result.reason(), "incomplete", result.incomplete(), "items", items, "kept", decided));
+    }
+
+    /** Task 0181: the AI's proposals as it answered them, in the debug trace (values included). */
+    private static void traceProposals(List<DiscoveredSensitiveContent> discoveries) {
+        Map<Integer, List<Map<String, Object>>> byPage = new java.util.TreeMap<>();
+        for (DiscoveredSensitiveContent d : discoveries) {
+            byPage.computeIfAbsent(d.pageNumber(), p -> new ArrayList<>()).add(DebugTrace.data(
+                    "kind", d.entityType(), "value", d.matchedText(), "context", d.contextText(),
+                    "confidence", d.confidence(), "detector", d.analyzerName(), "version", d.analyzerVersion()));
+        }
+        byPage.forEach((page, list) -> DebugTrace.record(page, "ai.proposals", DebugTrace.data("proposals", list)));
+    }
+
+    /** Task 0181: readings of values, per page, in the debug trace (values included). */
+    private static void traceEntities(String step, List<DetectedEntity> entities, Map<Integer, PageText> pages) {
+        Map<Integer, List<Map<String, Object>>> byPage = new java.util.TreeMap<>();
+        for (DetectedEntity e : entities) {
+            PageText page = pages.get(e.pageNumber());
+            String value = null;
+            if (page != null) {
+                int end = Math.min(e.endOffset(), page.text().length());
+                value = page.text().substring(Math.min(e.startOffset(), end), end);
+            }
+            byPage.computeIfAbsent(e.pageNumber(), p -> new ArrayList<>()).add(DebugTrace.data(
+                    "kind", e.entityType(), "value", value, "at", List.of(e.startOffset(), e.endOffset()),
+                    "confidence", e.confidence(), "detector", e.detectorName(), "version", e.detectorVersion(),
+                    "reason", e.reasonCode(), "labelWords", e.labelWords()));
+        }
+        byPage.forEach((page, list) -> DebugTrace.record(page, step, DebugTrace.data("values", list)));
+    }
+
+    /** Task 0181: one finding as decided (covered, or a person), with its box, in the debug trace. */
+    private static void traceFinding(DetectedEntity e, PageText page, FindingLocation location, double confidence) {
+        String value = null;
+        if (page != null) {
+            int end = Math.min(e.endOffset(), page.text().length());
+            value = page.text().substring(Math.min(e.startOffset(), end), end);
+        }
+        String decision = e.reasonCode() == null ? "COVER" : "PERSON";
+        var box = location.boundingBox();
+        DebugTrace.record(e.pageNumber(), "finding", DebugTrace.data("kind", e.entityType(), "value", value,
+                "decision", decision, "reason", e.reasonCode(), "labelWords", e.labelWords(),
+                "detector", e.detectorName(), "version", e.detectorVersion(), "confidence", confidence,
+                "box", box == null ? null : List.of(box.left(), box.top(), box.width(), box.height())));
+        if (box != null) {
+            DebugTrace.box(e.pageNumber(), e.reasonCode() == null ? "covered" : "person",
+                    e.entityType() + (e.reasonCode() == null ? "" : " " + e.reasonCode()),
+                    box.left(), box.top(), box.width(), box.height());
+        }
     }
 
     /** Task 0105: a place on a page, to tell which findings were placed by matching (step 2b). */
@@ -1392,6 +1502,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
                             entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
             findings.add(finding);
+            if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
         }
         return findings;
     }
