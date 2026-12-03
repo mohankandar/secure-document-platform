@@ -33,7 +33,7 @@ The full plan check is in QUEUE-A, at the line stamped 11:30, which was written 
     - the rules plus the wide net on one value: held once;
     - near-spelling cases.
   - The two new checks fail without the fix, and the "Loan #" test fails without the rule-out guard.
-  - Application module: 630 run, 0 failed (before `next` was merged in). The final-check test classes: 14 run, 0 failed.
+  - Pre-merge, on `0029aeca` + `07939553` (`next` `b3b1bf19` merged in): `mvn -o -Pdev-build clean verify` with a throwaway PostgreSQL (`lv-a-0178-pg`, removed): BUILD SUCCESS. Domain 176, application 662, scan bridge 149, infrastructure 349 (2 skipped), API 1215 (8 skipped); 0 failed.
 - **Page replay** (0181 tool, recorded answers; see the 0178 report): the v6d-26 URLA, paystub, W-2 and credit authorisation, and the v6d-14 bank application.
   - **The replay found a gap, now fixed** (`cf928f26`): on v6d-26's finished paystub, the OCR re-read gives one word per character, reads the ruling line as "I" ("ISSN"), and loses the second dash ("XXX-XX5130"). The first version held nothing. **Now: held**, SSN, `SHAPE_NEAR_KIND_WORD`, box on the value.
   - URLA, W-2 and the bank application: nothing new held; their SSNs are covered in detection.
@@ -41,7 +41,12 @@ The full plan check is in QUEUE-A, at the line stamped 11:30, which was written 
     - Its final-check vision hold (`BOX_WORDS_NOT_KIND`, over unreadable text in a covered box) is not in the recorded run. In recorded mode the tool gives the final check detection's vision answer, not the final check's own; I've noted this in QUEUE-C.
     - Not caused by this change, and not a leak: the SSN is covered in both runs.
 
+## With 0176 (merged in under the slot)
+The pre-merge build first failed one of B's tests: `Task0176FinalCheckLastFourTest.aReadableLabelledLastFourOnAPicturePageIsHeldAsItself` expected `LEFT_READABLE` but got `SHAPE_NEAR_KIND_WORD`. 0176's vision reading and my wide net both held the same last four. `once` kept whichever came first, which was the wide net.
+
+Fixed in `07939553`: the wide net now comes last in `once`, so a value another reader holds is held as that reader found it. B's test now guards that order. The full build then passed.
+
 ## Questions
-The design chat has not answered yet whether a three-letter word may be one character off by insertion or deletion too. Until it does, only a change, or a ruling line in front, counts.
+The design chat answered at 11:50: "SSN" and "Soc" may be one character off in any way; "TIN" only by substitution. That is a follow-up (`fix/0180-edit-distance`), merged under a later slot turn; this merge counts only a change, or a ruling line in front.
 
 No other product's name or behaviour in code.
