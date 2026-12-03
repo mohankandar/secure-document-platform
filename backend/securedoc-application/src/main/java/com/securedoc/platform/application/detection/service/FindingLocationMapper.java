@@ -102,9 +102,10 @@ public final class FindingLocationMapper {
      * the line's first 28 characters only as printed (number, check digits, nationality, dates, sex), so OCR's extra or
      * missing characters are all in the rest. The value must lie in one OCR word whose printed characters are known: a
      * word that ends within the first 28 has as many as OCR read; a word that holds the line's whole rest has those
-     * plus 44 less the line's length as read. Any other word: empty. The box is the value's share of that word's
-     * printed characters, one character wider on each side for the word box's own slack; on a passport the number ends
-     * four characters before the date of birth, so that can't reach it. Never wider than the word. Empty also when the
+     * plus 44 less the line's length as read. Any other word: empty. The box covers the value's share of that word's
+     * printed characters and its share of the whole line, each one character wider on each side for the boxes' own
+     * slack; on a passport the number and its check digit end three characters before the date of birth, and a box
+     * reaching within half a character of them is empty (a person). Empty also when the
      * value's characters occur more than once in the word (design chat 10:30, M1) or there are no spans: the reader
      * then leaves the value with a person.
      */
@@ -159,6 +160,28 @@ public final class FindingLocationMapper {
         double wordRight = word.left() + word.width();
         double left = Math.max(word.left(), word.left() + (first - 1) * pitch);
         double right = Math.min(wordRight, word.left() + (last + 2) * pitch);
+        // The value's share of the whole line too (its first 28 characters are as printed, so the value's place in the
+        // line is its printed place; the line runs from its first span to its last over 44 characters). OCR's word
+        // boxes don't always split where its characters do (v6d-08: "32361087" was boxed two characters wider than it
+        // read, so the next word's box began two characters late); the box covers both estimates. If together they
+        // would reach the characters before the value but one (on a passport: the number's check digit) or run more
+        // than four characters past it, the estimates disagree too much: empty, a person.
+        double lineLeft = Double.MAX_VALUE;
+        double lineRight = -Double.MAX_VALUE;
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() >= lineEnd || span.endOffset() <= lineStart) continue;
+            lineLeft = Math.min(lineLeft, span.left());
+            lineRight = Math.max(lineRight, span.left() + span.width());
+        }
+        if (lineRight <= lineLeft) return Optional.empty();
+        double linePitch = (lineRight - lineLeft) / lineCharacters;
+        int valueFrom = wordFrom + first;
+        int valueTo = wordFrom + last;
+        left = Math.min(left, lineLeft + (valueFrom - 1) * linePitch);
+        right = Math.max(right, lineLeft + (valueTo + 2) * linePitch);
+        if (left < lineLeft + (valueFrom - 2.5) * linePitch || right > lineLeft + (valueTo + 5) * linePitch) {
+            return Optional.empty();
+        }
         double pad = 0.002;
         double top = clamp(word.top() - pad);
         double bottom = clamp(word.top() + word.height() + pad);

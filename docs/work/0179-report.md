@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0179-readers-agree`, from `next` `8076be70`.
-Outcome: **DONE**, pending the page replays and the pre-merge test (below).
+Outcome: **DONE**, pending the pre-merge test (below).
 
 ## Plan check (QUEUE-B 10:19) and design chat answers (10:30)
 - **A vision item has no characters** (`VisionPageResult.Item` is kind, box and check-line flag only), so vision can't "read the same value". 6 of v6d's 11 `CHARACTERS_UNSURE` items are vision-only (v6d-01, 06, 09, 17, 19, 22). They are noted for the design chat's follow-up and are not part of 0179.
@@ -26,7 +26,9 @@ Outcome: **DONE**, pending the page replays and the pre-merge test (below).
 
    How the printed count is known: the reader takes the first 28 characters only as printed, so OCR's extra or missing characters are all in the rest. A word ending within the first 28 has as many printed characters as OCR read. A word holding the line's whole rest has those plus 44 minus the line's length as read. Any other word: a person, as before.
 
-   The box is the date's share of the word's printed characters, one character wider on each side, never past the word. The detector name is `own-label-rule-mrz-word`. The passport number ends four characters before the date, so it stays readable; it is must-not on v6d-08 and v6d-14, with passport off. The MRZ passport number itself is not settled by the date.
+   The box covers two estimates of the date's place, each one character wider on each side: its share of the word's printed characters, and its share of the whole line (the line's spans over 44 characters). Both are needed because OCR's word boxes don't always split where its characters do. On v6d-08, "32361087" was boxed two characters wider than it reads, so the word share alone began inside the date's first digit; the page replay showed it.
+
+   If the box would reach within half a character of the passport number's check digit, or run more than four characters past the date, the estimates disagree and the date goes to a person. The detector name is `own-label-rule-mrz-word`. The passport number and its check digit stay readable; they are must-not on v6d-08 and v6d-14 ("Passport number (MRZ line)", passport off). The MRZ passport number itself is not settled by the date.
 
 Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (text merge).
 
@@ -36,14 +38,21 @@ Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (te
   - different characters, no label on one, another reason, the same reader twice, another kind: a person;
   - an invalid shape: a person;
   - O/I read as digits.
-- `Task0179MrzAgreementTest` (4):
+- `Task0179MrzAgreementTest` (5):
   - a 46-character line whose printed date agrees: covered, with the box on printed characters 12–19 and the passport number clear;
   - a different printed date, or none: a person;
   - a date over several words, a word ending inside the rest, the date's characters twice in the word, or no word places: a person;
-  - the share never runs past its word.
+  - v6d-08's split line, with the word places the replay recorded: the date's printed characters are covered and the number and check digit are clear;
+  - a word share and a line share that disagree: a person.
 - `Task0169CopiesTest`: 2 expectations changed on purpose. These are Tesseract 5.3.4's real readings of a passport, with lines of 46 and 47 characters, each read as one word; their printed date of birth agrees. The MRZ date was `CHARACTERS_UNSURE` and is now covered; the MRZ passport number is still `CHARACTERS_UNSURE`. With those places the date's box is 0.265–0.363 of the page width, and the number ends at 0.228.
 - Domain 176, application 613, infrastructure 341 (107 skipped): 0 failed. check-refs: 0 broken.
-- Page replays (0181's tool): v6d-06 ts-purchase, v6d-16 bank application, v6d-08 and v6d-14 passports, plus one photo-ID page that must not change. To come when 0181 is in `next`.
+- Page replays (0181's tool, `next` `5321c5be` merged in; run through its Maven command, because `Replay-Page.ps1` couldn't be started from this session). Before = the same page on `next` + 0176, without 0179.
+  - **v6d-08 passport** (rules): the MRZ date of birth went from `CHARACTERS_UNSURE` (a person) to covered. Box 0.287–0.420 of the width. The printed date sits at 0.302–0.386 by the line's 44 characters; the number and check digit end at 0.259. The first run, with the word share alone, gave 0.3135, inside the first digit; that is what the line share fixed.
+  - **v6d-14 passport** (rules): `CHARACTERS_UNSURE` → covered. One 45-character word; box 0.288–0.400; the number and check digit end at 0.260.
+  - Both passports: the MRZ passport number still goes to a person (passport on in the replay; off in v6d, where it is must-not).
+  - **v6d-06 photo ID** (rules): the same on both, no rule findings.
+  - **v6d-06 ts-purchase, live AI:** not shown. The replay's text model (`qwen3.5:9b`) spent its whole answer on reasoning, so its content was empty (`finish_reason: length`, 163 s a page, `AI_ANSWER_NOT_USABLE`), and no AI reading reached the merge. Told C (QUEUE-C). Item 1 rests on its unit tests and the shared benchmark, as the design chat said.
+  - v6d-16 not replayed, for the same reason.
 - Pre-merge full backend verify: to come under the slot.
 
 No other product's name or behaviour in code.

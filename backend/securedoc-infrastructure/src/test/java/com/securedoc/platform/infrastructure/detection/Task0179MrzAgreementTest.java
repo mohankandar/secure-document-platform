@@ -117,12 +117,30 @@ class Task0179MrzAgreementTest {
     }
 
     @Test
-    @DisplayName("DET-10: an MRZ value's word share never runs past its word")
-    void theWordShareStaysInsideTheWord() {
+    @DisplayName("DET-10: v6d-08's MRZ line, split by OCR where its boxes don't match its characters: the box still covers the date, not the number")
+    void aSplitLineWhoseWordBoxesDontMatchItsCharacters() {
+        // Tesseract on v6d-08's passport (synthetic values): line 2 as two words, places as the 0181 replay recorded them.
+        // "32361087" is boxed about two characters wider than it reads, so the next word's box starts two late.
+        String text = "32361087 79USA5107085F3105216<<<<<<ccccccccccQ";
+        var page = new PageText(1, 1000, 1000, text, List.of(
+                new TextSpan(0, 8, 0.11818181818181818, 0.4727272727272727, 0.13903743315508021, 0.011983471074380166, 0.38),
+                new TextSpan(9, 46, 0.260427807486631, 0.4727272727272727, 0.47754010695187166, 0.011983471074380166, 0.17)));
+        int dob = text.indexOf("510708");
+        var box = FindingLocationMapper.resolveMrzWordBox(page, dob, dob + 6).orElseThrow();
+        double lineLeft = 0.11818181818181818;
+        double pitch = (0.260427807486631 + 0.47754010695187166 - lineLeft) / 44;
+        // The printed date is characters 13-18 of the line; the word's share alone began at 0.3135, inside the first digit.
+        assertTrue(box.left() <= lineLeft + 13 * pitch, "the date's first digit is covered");
+        assertTrue(box.left() + box.width() >= lineLeft + 19 * pitch, "the date's last digit is covered");
+        assertTrue(box.left() >= lineLeft + 10 * pitch, "the passport number and its check digit stay visible");
+    }
+
+    @Test
+    @DisplayName("DET-10: when the word's share and the line's share disagree by more than a character, a person")
+    void sharesThatDisagreeLeaveTheValueWithAPerson() {
+        // A line whose places don't spread over 44 characters: the date's word share and line share are far apart.
         String text = "690702";
         var page = new PageText(1, 1000, 1000, text, List.of(new TextSpan(0, 6, 0.30, 0.50, 0.06, 0.02, 0.9)));
-        var box = FindingLocationMapper.resolveMrzWordBox(page, 0, 6).orElseThrow();
-        assertEquals(0.30, box.left(), 1e-9);
-        assertEquals(0.06, box.width(), 1e-9);
+        assertTrue(FindingLocationMapper.resolveMrzWordBox(page, 0, 6).isEmpty());
     }
 }
