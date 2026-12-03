@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
@@ -183,6 +184,20 @@ public final class VisionFindings {
      * </ul>
      */
     public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+        Decision decision = decided(type, box, page, checkLine, today);
+        if (DebugTrace.on() && page != null) {
+            // Task 0181: the proposal, the words inside its box and the decision, in the development debug trace.
+            DebugTrace.record(page.pageNumber(), "vision.proposal", DebugTrace.data("kind", type.name(),
+                    "box", List.of(box.left(), box.top(), box.width(), box.height()), "checkLine", checkLine,
+                    "wordsInBox", OcrLabelBinding.textIn(page, box).text(),
+                    "decision", decision == null ? "DROP" : decision.reason() == null ? "COVER" : "PERSON",
+                    "reason", decision == null ? null : decision.reason(),
+                    "labelWords", decision == null ? null : decision.labelWords()));
+        }
+        return decision;
+    }
+
+    private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
@@ -238,6 +253,8 @@ public final class VisionFindings {
     /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
+        DebugTrace.record(page.pageNumber(), "vision.dropped",
+                DebugTrace.data("kind", type.name(), "dropReason", reason));
     }
 
     /**

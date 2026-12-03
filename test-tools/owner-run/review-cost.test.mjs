@@ -1,0 +1,82 @@
+// Task 0183: tests for the benchmark report's leaks, over-redaction and Review cost
+// (node --test test-tools/owner-run/review-cost.test.mjs). Small made-up scorecards, no real values.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { attribute, benchmarkMarkdown, findingText, pipelineWaits, placeOfValue, reviewCost, setFigures } from './review-cost.mjs';
+
+const w = (text, l, t = 0.3) => ({ text, box: [l, t, 0.01 * text.length, 0.012] });
+
+test('a value is placed on the shortest run of OCR words that holds it', () => {
+  const words = [w('SSN', 0.10), w('XXX-XX-5130', 0.20), w('Pay', 0.40), w('Date', 0.45)];
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  assert.ok(near(placeOfValue(words, 'XXX-XX-5130'), [0.20, 0.3, 0.11, 0.012]));
+  // Split by OCR over two words: both are the place.
+  const split = [w('Acct', 0.1), w('0044', 0.2), w('17733', 0.25)];
+  const box = placeOfValue(split, '004417733');
+  assert.equal(box[0], 0.2);
+  assert.ok(Math.abs(box[2] - 0.1) < 1e-9);
+  assert.equal(placeOfValue(words, '999-99-9999'), null, 'not read: no place');
+  assert.equal(placeOfValue(words, '12'), null, 'too short to place');
+});
+
+test('a leak or a covered must-not value names the finding at its place, its own kind first', () => {
+  const findings = [
+    { file: 'a.pdf', page: 1, kind: 'DATE_OF_BIRTH', detector: 'vision', status: 'REDACTED', reason: '', box: [0.19, 0.29, 0.2, 0.03] },
+    { file: 'a.pdf', page: 1, kind: 'SSN', detector: 'own-label-rule', status: 'DISMISSED', reason: 'OTHER_LABEL_CLAIMS', box: [0.2, 0.3, 0.1, 0.012] },
+    { file: 'a.pdf', page: 2, kind: 'SSN', detector: 'ai', status: 'REDACTED', reason: '', box: [0.2, 0.3, 0.1, 0.012] },
+  ];
+  assert.deepEqual(attribute(findings, { file: 'a.pdf', page: 1, kind: 'SSN', box: [0.2, 0.3, 0.11, 0.012] }),
+    { kind: 'SSN', detector: 'own-label-rule', status: 'DISMISSED', reason: 'OTHER_LABEL_CLAIMS', by: 'place' });
+  assert.equal(attribute(findings, { file: 'a.pdf', page: 1, kind: 'SSN', box: [0.7, 0.7, 0.1, 0.01] }), null, 'nothing there');
+  assert.equal(attribute(findings, { file: 'a.pdf', page: 2, kind: 'SSN', box: null }).by, 'kind on page');
+  assert.equal(findingText({ finding: null, placed: false }), 'no finding; value not placed by OCR');
+  assert.equal(findingText({ finding: null }), 'no finding there');
+});
+
+const finding = (reason, detector) => ({ toPerson: true, reason, detector, kind: 'SSN' });
+const kase = (name, toPerson, fieldCheck = null, status = 'PENDING_REVIEW') => ({ name, packageId: name, status, fieldCheck,
+  findings: { list: toPerson, toPerson: toPerson.length } });
+
+test('Review cost: items, cases, and the cases a cause alone sends to Review; hold traps apart', () => {
+  const cases = [
+    kase('v6d-01', [finding('CHARACTERS_UNSURE', 'vision')]),
+    kase('v6d-02', [], { state: 'HELD' }),
+    kase('v6d-03', [finding('CHARACTERS_UNSURE', 'vision'), finding('CHARACTERS_UNSURE', 'vision'), finding('LEFT_READABLE', 'final-check')]),
+    kase('v6d-04', [finding('LABEL_NOT_RECOGNISED', 'ai')], { state: 'HELD' }),
+    kase('v6d-05', [], { state: 'CLEAR' }, 'COMPLETED'),
+  ];
+  const r = reviewCost(cases, ['v6d-02']);
+  assert.equal(r.cases, 5);
+  assert.equal(r.inReview, 4);
+  assert.equal(r.counted, 3, 'the hold trap held only by the field check is not counted');
+  assert.deepEqual(r.rows[0], { reason: 'CHARACTERS_UNSURE', detector: 'vision', items: 3, cases: ['v6d-01', 'v6d-03'], alone: ['v6d-01'] });
+  assert.deepEqual(r.rows.find((x) => x.reason === 'LABEL_NOT_RECOGNISED').alone, [], 'not alone: the field check holds it too');
+  assert.deepEqual(r.fieldCheckHolds, [{ drop: 'v6d-02', trap: true, only: true }, { drop: 'v6d-04', trap: false, only: false }]);
+});
+
+test('PIPELINE_STATUS lines give the most jobs waiting at once and the mean, per stage', () => {
+  const log = 'x PIPELINE_STATUS TEXT=waiting:0/running:1 FIND=waiting:4/running:2 VISION=waiting:6/running:1 aiInFlight=2\n'
+    + 'y PIPELINE_STATUS TEXT=waiting:0/running:0 FIND=waiting:1/running:2 VISION=waiting:9/running:1 aiInFlight=1\n';
+  const p = pipelineWaits(log);
+  assert.equal(p.lines, 2);
+  assert.deepEqual(p.byStage.FIND, { max: 4, mean: 2.5 });
+  assert.deepEqual(p.byStage.VISION, { max: 9, mean: 7.5 });
+  assert.deepEqual(pipelineWaits('').byStage, {});
+});
+
+test('a benchmark sums the sets against the targets', () => {
+  const card = (set, leaks, wrongly, cases) => ({ set, round: 'r', commit: 'c', drops: cases,
+    files: [{ file: `${set}.pdf`, leaks, v6: { mustNot: wrongly } }],
+    timing: { roundSeconds: 100, stages: [{ stage: 'FIND', jobs: 3, working: 10, waiting: 5 }], waits: pipelineWaits('') } });
+  const clean = setFigures(card('v6d', [], [], [kase('v6d-01', [finding('CHARACTERS_UNSURE', 'vision')])]), null, []);
+  const leaky = setFigures(card('real-v3', [{ page: 1, kind: 'SSN', by: ['OCR'], finding: null, placed: true }],
+    [{ what: 'contract number', page: 2, state: 'wrongly covered', finding: { kind: 'BANK_ACCOUNT_NUMBER', detector: 'ai', status: 'REDACTED', reason: '', by: 'place' } }], []), null, []);
+  assert.equal(leaky.leaksBefore.length, 1);
+  assert.equal(leaky.overBefore.length, 1);
+  const md = benchmarkMarkdown([clean, leaky], 'Shared benchmark');
+  assert.match(md, /\| \*\*Total\*\* \| \| \*\*1\*\* \| \*\*1\*\* \| \*\*1\*\* \| \*\*1\*\* \(at most 0\) \| 200 \|/);
+  assert.match(md, /Targets: \*\*not met\*\*/);
+  assert.match(md, /\| real-v3\.pdf \| 2 \| contract number \| - \| BANK_ACCOUNT_NUMBER · ai · REDACTED \|/);
+  assert.match(md, /\| CHARACTERS_UNSURE \| vision \| 1 \| 1 \| 1: v6d-01 \|/);
+  assert.doesNotMatch(md, /5130|004417733/, 'no value in the report');
+});

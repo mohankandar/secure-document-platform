@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
@@ -69,6 +70,10 @@ public class TesseractOcrAdapter implements OcrPort {
                 log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
                         input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
                         String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
+                DebugTrace.record(input.pageNumber(), "ocr.quarterTurn",
+                        DebugTrace.data("quarterTurn", quarter,
+                                "confidenceBefore", out.confidence(), "confidenceTurned", other.confidence(),
+                                "kept", other.confidence() > out.confidence() ? "turned" : "as given"));
                 if (other.confidence() > out.confidence()) out = other;
             }
         }
@@ -80,7 +85,14 @@ public class TesseractOcrAdapter implements OcrPort {
         if (!upright.turn().turned()) return read(input);
         log.debug("OCR_PAGE_STRAIGHTENED page={} degrees={}", input.pageNumber(),
                 String.format(java.util.Locale.ROOT, "%.1f", upright.turn().degrees()));
-        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), png(upright.image()), "image/png",
+        byte[] straightened = png(upright.image());
+        if (DebugTrace.on()) {
+            // Task 0181: the development debug trace keeps the page as straightened.
+            DebugTrace.image(input.pageNumber(), "straightened", straightened);
+            DebugTrace.record(input.pageNumber(), "ocr.straightened",
+                    DebugTrace.data("degrees", upright.turn().degrees()));
+        }
+        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), straightened, "image/png",
                 upright.image().getWidth(), upright.image().getHeight()));
         return onPage(out, upright.turn());
     }
