@@ -66,6 +66,11 @@ final class OwnLabelRuleReader {
     private static final Pattern SCORE = Pattern.compile("(?<![\\w$.,/:(-])([3-8][0-9OoIl|]{2})(?![\\w%/:)-]|[.,]\\d)");
     private static final Pattern ACCOUNT = Pattern.compile(
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
+    /**
+     * Task 0174 (design chat 19:03): a run of mask characters ("****", "xxxx", "•••", "###") right before the digits,
+     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding.
+     */
+    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
@@ -310,7 +315,8 @@ final class OwnLabelRuleReader {
             if (DATE_SHAPE.matcher(value).matches() || PHONE_SHAPE.matcher(value).matches()
                     || ZIP4_SHAPE.matcher(value).matches() || SSN_DASHED.matcher(value).matches()
                     || EIN_DASHED.matcher(value).matches() || OptInPatternDetector.isAmount(p.text(), start, end)
-                    || OptInPatternDetector.partOfGroupedNumber(p.text(), start, end)) {
+                    || OptInPatternDetector.partOfGroupedNumber(p.text(), start, end)
+                    || MASK_BEFORE.matcher(p.text().substring(Math.max(0, start - 8), start)).find()) {
                 continue;
             }
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
