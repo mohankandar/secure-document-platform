@@ -489,8 +489,12 @@ public final class OwnLabelRule {
                         : new Found(List.of(bracket), false);
             }
         }
-        if (found.labels.isEmpty() && found.cellStart) {
+        boolean startsCell = found.labels.isEmpty() && found.cellStart;
+        if (startsCell) {
             found = above(kind, page, value);
+        }
+        if (found.labels.isEmpty() && startsCell) {
+            found = below(page, value);
         }
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
@@ -781,6 +785,70 @@ public final class OwnLabelRule {
             if (!values) return new Found(List.of(), false);
             if (labelledOnItsRow(row, cell.get(0))) crossedLabelledRow = true;
             rowIndex++;
+        }
+        return new Found(List.of(), false);
+    }
+
+    /**
+     * Task 0191: the captions a signature block prints under its lines. They label only from below (a separate list, so a
+     * row's label before a value is read as before); none names a sensitive kind.
+     */
+    private static final List<List<String>> CAPTIONS_BELOW = List.of(List.of("date"), List.of("date", "signed"),
+            List.of("signature"), List.of("signature", "date"), List.of("print", "name"), List.of("printed", "name"),
+            List.of("name"), List.of("title"));
+
+    /** Task 0191: the label phrase made of exactly these words, or null. */
+    private static Phrase phraseSpanning(List<PageWord> words) {
+        for (Phrase phrase : KindLabels.ALL) {
+            if (phrase.words().size() != words.size() || phrase.misreadOnly()) continue;
+            boolean same = true;
+            for (int k = 0; k < words.size() && same; k++) same = matchesAt(k, phrase.words().get(k), words.get(k));
+            if (same) return phrase;
+        }
+        return null;
+    }
+
+    /** Task 0191: a caption may stand at most this many value heights below the value's bottom. */
+    static final double CAPTION_BELOW_GAP = 1.5;
+
+    /**
+     * Task 0191 (v6d-16): a value that starts its own cell, nothing labelling it on its row or above, written on a line
+     * whose caption is printed directly below it: the nearest row under the value, no more than {@link
+     * #CAPTION_BELOW_GAP} value heights down, whose cell over the value holds a label and nothing else. A label of a kind
+     * ("Date of Birth") is the value's own or another kind's; a signature block's caption ({@link #CAPTIONS_BELOW}: "Date",
+     * "Date signed") is a label of something else, so a date on that line is a signing date. A cell with anything more (a
+     * value, the next field's label with its value) is no caption.
+     */
+    private static Found below(PageWords page, List<PageWord> value) {
+        if (!page.boxesKnown()) return new Found(List.of(), false);
+        PageWord first = value.get(0);
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double bottom = value.stream().mapToDouble(PageWord::bottom).max().orElse(first.bottom());
+        double height = value.stream().mapToDouble(PageWord::height).max().orElse(first.height());
+        double skew = first.height() * 0.5;
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord anchor = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() > bottom)
+                .filter(w -> Math.min(w.right(), x1 + skew) > Math.max(w.left(), x0 - skew))
+                .min(Comparator.comparingDouble(PageWord::top)).orElse(null);
+        if (anchor == null || anchor.top() - bottom > CAPTION_BELOW_GAP * height) return new Found(List.of(), false);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew).stream()
+                .filter(w -> !w.text().equals("|")).toList();
+        if (cell.isEmpty() || cell.stream().anyMatch(PageWord::hasDigit)) return new Found(List.of(), false);
+        Phrase phrase = phraseSpanning(cell);
+        if (phrase != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        if (cell.size() == 1 && (phrase = gluedPhrase(cell.get(0))) != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        List<String> keys = cell.stream().map(KindLabels::key).toList();
+        if (CAPTIONS_BELOW.contains(keys)) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, java.util.EnumSet.noneOf(EntityType.class))),
+                    false);
         }
         return new Found(List.of(), false);
     }
