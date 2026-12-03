@@ -41,6 +41,7 @@ The manifests keep their own contract and member numbers, the ones printed in th
 
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
+- `--debug-trace` (task 0181): the app writes the development debug trace of every test-set case (its manifest is marked `test_source`) to `<run>\debug\<contract>\<file>\page-<n>\`.
 
 ## The field-check set v7 (task 0156)
 

@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
@@ -465,12 +466,29 @@ final class OwnLabelRuleReader {
     // --------------------------------------------------------------------------------------------------- decisions
 
     private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
-        Outcome outcome = OwnLabelRule.decide(p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure));
+        var evidence = p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure);
+        Outcome outcome = OwnLabelRule.decide(evidence);
+        if (DebugTrace.on()) {
+            // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
+            DebugTrace.record(p.number(), "rules.evidence",
+                    DebugTrace.data("kind", kind.name(),
+                            "at", java.util.List.of(start, end), "shape", String.valueOf(shape), "unsure", unsure,
+                            "evidence", String.valueOf(evidence)));
+        }
         add(p, kind, start, end, outcome, detector);
     }
 
     /** One finding per line of the value, so a value split over two lines gets two small boxes, not one big one. */
     private void add(Page p, EntityType kind, int start, int end, Outcome outcome, String detector) {
+        if (DebugTrace.on()) {
+            // Task 0181: every decision of the rules, dropped ones too, in the development debug trace (values included).
+            int to = Math.min(end, p.text().length());
+            DebugTrace.record(p.number(), "rules.decision",
+                    DebugTrace.data("kind", kind.name(),
+                            "value", p.text().substring(Math.min(start, to), to), "at", java.util.List.of(start, end),
+                            "detector", detector, "outcome", String.valueOf(outcome),
+                            "decision", outcome.dropped() ? "DROP" : outcome.covers() ? "COVER" : "PERSON"));
+        }
         if (outcome.dropped()) return;
         double confidence = outcome.covers() ? COVER : PERSON;
         String reason = outcome.reason() == null ? null : outcome.reason().name();
