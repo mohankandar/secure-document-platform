@@ -83,6 +83,14 @@ node test-tools\owner-run\owner-run.mjs --set v6d
 
 v6d is the owner's round-8 set (v6b's generator, seed 989196506; built by task 0175). Its expected file is `C:\dev\lexavault\queue\test-sets\watched-drops-v6d-expected.json`; its settings: labelled last fours covered, EIN, ITIN and passport off (must-not). Traps: v6d-02 hold, v6d-15 and v6d-28 pass.
 
+## The v6e set (task 0182)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6e
+```
+
+v6e is the unseen set: the same 30 cases and traps as v6d, but built with `VARY=on`, so label spellings, label layouts (beside, above, column header, in a sentence), the document mix and order, type size and skew differ from v6 to v6d. Seed 110907586. Expected file `C:\dev\lexavault\queue	est-sets\watched-drops-v6e-expected.json` (its `varied.labels` lists the spellings used); same settings as v6d. Traps: v6e-02 hold, v6e-15 and v6e-28 pass. Built: `SETNAME=v6e LAST_FOUR=on VARY=on python v6bgen.py OUT 110907586`, then `kinds_off.py` and `check_v6.py --annotate` as for v6c.
+
 **One report for a benchmark of several sets** (round 8: v6d + real-v3 + real-v4, one round each, then):
 
 ```

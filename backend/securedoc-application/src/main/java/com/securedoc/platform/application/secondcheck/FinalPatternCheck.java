@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -272,10 +273,10 @@ public final class FinalPatternCheck {
                 if (onlyUnread(seen)) seen = readFinishedPage(page, policy, finished, targets, dismissed, null, own);
                 for (SecondCheck.Seen item : seen) {
                     found.add(item.type() == null || item.box() == null
-                            ? new Held(page.pageNumber(), null, item.code(), null, null, null, Reader.VISION)
+                            ? new Held(page.pageNumber(), null, item.code(), null, null, null, Reader.VISION, false)
                             : new Held(page.pageNumber(), item.type(), item.code(), item.box(),
                                     item.reason() == null ? FindingPlacement.LEFT_READABLE : item.reason(),
-                                    item.labelWords(), Reader.VISION));
+                                    item.labelWords(), Reader.VISION, false));
                 }
             }
         }
@@ -283,6 +284,7 @@ public final class FinalPatternCheck {
         List<Finding> toCheck = new ArrayList<>();
         Set<Integer> leftOnChecked = new java.util.TreeSet<>();
         Map<Reader, Integer> byReader = new java.util.EnumMap<>(Reader.class);
+        int[] wideHeld = {0};
         Map<Integer, List<Held>> byPage = once(found).stream()
                 .collect(Collectors.groupingBy(Held::page, TreeMap::new, Collectors.toList()));
         byPage.forEach((page, values) -> {
@@ -311,10 +313,11 @@ public final class FinalPatternCheck {
             // decides. Without a place (no word positions, a page the model could not read) the page is held.
             Set<String> unplaced = new LinkedHashSet<>();
             for (Held h : left) {
-                byReader.merge(h.reader(), 1, Integer::sum);
+                if (h.wide()) wideHeld[0]++;
+                else byReader.merge(h.reader(), 1, Integer::sum);
                 if (DebugTrace.on()) {
                     DebugTrace.record(page, "held", DebugTrace.data("kind", h.code(), "reason", h.reason(),
-                            "reader", h.reader().name(), "labelWords", h.labelWords(), "moment", String.valueOf(moment),
+                            "reader", h.logged(), "labelWords", h.labelWords(), "moment", String.valueOf(moment),
                             "box", h.box() == null ? null : List.of(h.box().left(), h.box().top(), h.box().width(),
                                     h.box().height())));
                     if (h.box() != null) {
@@ -324,7 +327,7 @@ public final class FinalPatternCheck {
                 }
                 // Codes only, never a value.
                 log.warn("FINAL_CHECK_HELD document={} moment={} page={} kind={} reason={} reader={} place={}",
-                        documentId, moment, page, h.code(), h.reason(), h.reader(), h.box() == null ? "PAGE" : "BOX");
+                        documentId, moment, page, h.code(), h.reason(), h.logged(), h.box() == null ? "PAGE" : "BOX");
                 if (h.box() == null) unplaced.add(h.code());
                 else toCheck.add(heldValue(tenantId, documentId, h));
             }
@@ -345,10 +348,11 @@ public final class FinalPatternCheck {
         }
         // Counts only.
         log.info("FINAL_CHECK_COMPLETED document={} moment={} pages={} checkedByAPerson={} readAgain={} visionPages={} "
-                        + "pagesToCheck={} heldByRules={} heldByOcrRules={} heldByVision={} leftOnCheckedPages={} "
-                        + "durationMs={}", documentId, moment, stored.size(), skipped, reread.size(), visionPages,
-                toCheck.size(), byReader.getOrDefault(Reader.RULES, 0), byReader.getOrDefault(Reader.OCR_RULES, 0),
-                byReader.getOrDefault(Reader.VISION, 0), leftOnChecked.size(),
+                        + "pagesToCheck={} heldByRules={} heldByOcrRules={} heldByVision={} heldByWide={} "
+                        + "leftOnCheckedPages={} durationMs={}", documentId, moment, stored.size(), skipped, reread.size(),
+                visionPages, toCheck.size(), byReader.getOrDefault(Reader.RULES, 0),
+                byReader.getOrDefault(Reader.OCR_RULES, 0), byReader.getOrDefault(Reader.VISION, 0), wideHeld[0],
+                leftOnChecked.size(),
                 (System.nanoTime() - started) / 1_000_000L);
         return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size());
     }
@@ -361,13 +365,26 @@ public final class FinalPatternCheck {
      * no place known. {@code reason}: why a person decides (the rule's code, or {@code LEFT_READABLE}). No value text.
      */
     private record Held(int page, EntityType type, String code, BoundingBox box, String reason, String labelWords,
-                        Reader reader) {
+                        Reader reader, boolean wide) {
+        /** Task 0180: the reader as logged; the wide net's holds log {@value #WIDE_READER}, so its cost is counted apart. */
+        String logged() {
+            return wide ? WIDE_READER : reader.name();
+        }
     }
 
-    /** A value two readers found at one place is held once, as the first reader found it. */
+    /** Task 0180: how the wide net's holds are logged. */
+    static final String WIDE_READER = "final-check-wide";
+
+    /**
+     * A value two readers found at one place is held once, as the first reader found it. Task 0180: the wide net comes
+     * last, so a value another reader holds (the rules, or 0176's vision reading of a last four) is held as that reader
+     * found it, and the wide net counts only what no other reader holds.
+     */
     private static List<Held> once(List<Held> found) {
         List<Held> out = new ArrayList<>();
-        for (Held h : found) {
+        List<Held> ordered = new ArrayList<>(found);
+        ordered.sort(Comparator.comparing(Held::wide));
+        for (Held h : ordered) {
             boolean known = out.stream().anyMatch(o -> o.page() == h.page() && Objects.equals(o.code(), h.code())
                     && o.type() == h.type()
                     && (o.box() == null || h.box() == null ? o.box() == h.box() : overlap(o.box(), h.box()) >= SAME_PLACE));
@@ -452,7 +469,29 @@ public final class FinalPatternCheck {
             if (box.isPresent() && keptByAPerson(dismissed, hit.pageNumber(), type, box.get())) continue;
             held.add(new Held(hit.pageNumber(), type, CODES.get(type), box.orElse(null),
                     hit.reasonCode() == null ? FindingPlacement.LEFT_READABLE : hit.reasonCode(), hit.labelWords(),
-                    reader));
+                    reader, false));
+        }
+        // Task 0180: the wide net for SSNs and card numbers, after the rules (a value both find is held once, as the
+        // rules found it), with the same exceptions: the case's own numbers, values a person kept.
+        Set<EntityType> enabled = policy.enabledEntityTypes();
+        boolean ssn = enabled.contains(EntityType.SSN);
+        boolean card = enabled.contains(EntityType.CREDIT_CARD_NUMBER);
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        for (TextExtractionPort.PageText page : byNumber.values()) {
+            for (WideNet.Hit hit : WideNet.find(page, ssn, ssn && policy.maskSsnLastFour(), card, today)) {
+                String value = page.text().substring(hit.start(), hit.end());
+                if (!own.isEmpty() && com.securedoc.platform.application.detection.service.CaseValuePlaces.overlaps(
+                        ownPlaces.computeIfAbsent(page.pageNumber(), n -> com.securedoc.platform.application.detection
+                                .service.CaseValuePlaces.in(page.text(), own)), hit.start(), hit.end())) continue;
+                String compared = RedactedValues.comparable(value);
+                if (kept.contains(compared) || targets.stream().anyMatch(t -> t.kept() != null && t.kept().are(compared))) {
+                    continue;
+                }
+                Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), SOURCE);
+                if (box.isPresent() && keptByAPerson(dismissed, page.pageNumber(), hit.type(), box.get())) continue;
+                held.add(new Held(page.pageNumber(), hit.type(), CODES.get(hit.type()), box.orElse(null),
+                        FindingPlacement.SHAPE_NEAR_KIND_WORD, hit.word(), reader, true));
+            }
         }
         return held;
     }

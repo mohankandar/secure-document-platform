@@ -18,6 +18,15 @@ final class KindLabels {
 
     /** A label phrase and the kinds it names (empty: the label of something else). */
     record Phrase(List<String> words, Set<EntityType> kinds) {
+        /**
+         * Task 0178 (v6d-03): OCR's readings of a card's small bold "DL" ({@link #MISREAD_ONLY}). They are ordinary words
+         * too (a street's "Pl", Place), so they label a value only before it on its row or after an ID card's field code,
+         * never from the row above, a column header, after the value or the page before.
+         */
+        boolean misreadOnly() {
+            return MISREAD_ONLY.contains(words);
+        }
+
         /** The kind to report: {@code wanted} when the phrase names it, else its first kind, else null. */
         EntityType kindFor(EntityType wanted) {
             if (kinds.contains(wanted)) return wanted;
@@ -47,6 +56,9 @@ final class KindLabels {
     static boolean fieldCode(String norm) {
         return norm.matches("\\d{1,2}[a-z]?");
     }
+
+    /** Task 0178: label words that are only OCR's misreading of a real label ("pl", "d1" for "DL"). */
+    static final Set<List<String>> MISREAD_ONLY = Set.of(List.of("pl"), List.of("d1"));
 
     /**
      * Task 0177: the word read as an ID card's field code glued to a label ("5DD", "4aISS", "3D0B"): the possible label

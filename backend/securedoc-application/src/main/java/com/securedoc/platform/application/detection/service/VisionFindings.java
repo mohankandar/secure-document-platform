@@ -230,6 +230,14 @@ public final class VisionFindings {
         // know (an ID card's "DOB", a table's "Score" that OCR did not read): a person, LABEL_NOT_RECOGNISED.
         Outcome outcome = OwnLabelRule.evaluateProposal(type, PageWords.fromPageText(page),
                 ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today, lastFour);
+        // Task 0178 (E2): on the check line (MICR) the field's place is the label: a box whose words, read clearly, hold
+        // its kind's value (an ABA-valid routing number, an account-length number) is covered, whatever a caption above
+        // the line says. Unsure characters, a masked value or a date still go their usual way.
+        if (checkLine && outcome.reason() != ReasonCode.CHARACTERS_UNSURE && ValueShapes.date(inside.text()) == null
+                && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED
+                && MicrLine.holds(type, inside.text())) {
+            return new Decision(null, MicrLine.LABEL_WORDS);
+        }
         if (outcome.covers()) return new Decision(null, outcome.labelWords());
         if (outcome.forAPerson()) {
             // Task 0172: kept for want of a label (a valid shape) or for unsure characters, with no label of its own.
@@ -241,9 +249,9 @@ public final class VisionFindings {
                     dropped(type, page, "DATE_OF_OTHER_KIND");
                     return null;
                 }
-                // The check line (MICR) has no label by nature.
-                if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
             }
+            // The check line (MICR) has no label by nature: a box that holds no value of its kind goes to a person.
+            if (checkLine && unlabelled) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
             // Words with no digit at all are not a misread value: the box is on something else.
             ReasonCode reason = outcome.reason() == ReasonCode.SHAPE_NOT_VALID && !inside.text().matches("(?s).*\\d.*")
                     ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
@@ -381,6 +389,8 @@ public final class VisionFindings {
         double larger = Math.max(areaX, areaY);
         double shared = shared(x, y);
         double iou = shared / (areaX + areaY - shared);
+        // Task 0178 (item 2): another kind's box that lies on a value the MICR line placed is that value.
+        if (a.type() != b.type() && micrJoins(a, b)) return 1 + iou;
         if (a.type() == b.type() || sameFamily(a.type(), b.type())) {
             if (shared / smaller >= SAME_KIND_OVERLAP && larger <= MAX_AREA_RATIO * smaller) return 1 + iou;
             // Task 0131 (D8, owner decision 3): the same value on the same row, one box around the other however
@@ -388,6 +398,28 @@ public final class VisionFindings {
             return sameValueOnRow(x, y, shared, smaller) ? 1 + iou : 0;
         }
         return iou >= OTHER_KIND_IOU ? iou : 0;
+    }
+
+    /** Task 0178: the share of another reading's box that must lie on the MICR value for it to be that value. */
+    private static final double ON_MICR_VALUE = 0.6;
+
+    /**
+     * Task 0178: one of the two is a value the MICR line placed and the other's box lies on it: its centre on the MICR
+     * value and at least {@value #ON_MICR_VALUE} of it there (the model's box often starts on the line's symbols). A box
+     * reaching well past the MICR value (over the routing and the account number together) is not this value and stays
+     * apart.
+     */
+    private static boolean micrJoins(Candidate a, Candidate b) {
+        if (MicrLine.placed(a) == MicrLine.placed(b)) return false;
+        Candidate other = MicrLine.placed(a) ? b : a;
+        BoundingBox micrBox = (other == a ? b : a).location().boundingBox();
+        BoundingBox box = other.location().boundingBox();
+        double area = box.width() * box.height();
+        double cx = box.left() + box.width() / 2;
+        double cy = box.top() + box.height() / 2;
+        boolean centreOn = cx >= micrBox.left() && cx <= micrBox.left() + micrBox.width()
+                && cy >= micrBox.top() && cy <= micrBox.top() + micrBox.height();
+        return area > 0 && centreOn && shared(micrBox, box) / area >= ON_MICR_VALUE;
     }
 
     /** Most of the smaller box lies in the larger, and the larger is one row high (at most a few times the smaller). */
@@ -422,6 +454,15 @@ public final class VisionFindings {
      * one box is far larger than the other (a row-wide box around a value's own), the tighter box is kept.
      */
     private static Candidate union(Candidate a, Candidate b) {
+        if (a.type() != b.type() && (MicrLine.placed(a) || MicrLine.placed(b))) {
+            // Task 0178 (item 2): the MICR value keeps its kind, its place and its box; the other reading joins it.
+            Candidate micr = MicrLine.placed(a) ? a : b;
+            Candidate other = micr == a ? b : a;
+            log.info("PROPOSAL_MERGED path=VISION kind={} page={} into=MICR", other.type(),
+                    micr.location().pageNumber());
+            return new Candidate(micr.type(), micr.location(), micr.confidence(), micr.source(),
+                    micr.origin().with(other.origin()), micr.placement());
+        }
         BoundingBox x = a.location().boundingBox();
         BoundingBox y = b.location().boundingBox();
         double areaX = x.width() * x.height();
