@@ -21,5 +21,10 @@ public enum LabelPlace {
     /** A column header further up in the same column (E10), the rows between being the column's other values. */
     COLUMN_HEADER,
     /** An ID card's field code with its label ("3 DOB", "4d DLN"). */
-    ID_FIELD_CODE
+    ID_FIELD_CODE,
+    /**
+     * Task 0191: a caption printed directly below the line the value is written on, nothing else in its cell (a signature
+     * block's "Date", "Date signed", "Print name"; a form's "Date of Birth" under its line).
+     */
+    CAPTION_BELOW
 }

@@ -553,8 +553,12 @@ public final class OwnLabelRule {
                         : new Found(List.of(bracket), false);
             }
         }
-        if (found.labels.isEmpty() && found.cellStart) {
-            found = above(page, value);
+        boolean startsCell = found.labels.isEmpty() && found.cellStart;
+        if (startsCell) {
+            found = above(kind, page, value);
+        }
+        if (found.labels.isEmpty() && startsCell) {
+            found = below(page, value);
         }
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
@@ -660,8 +664,10 @@ public final class OwnLabelRule {
         boolean border = false;
         while (i >= 0) {
             Phrase phrase = phraseEndingAt(left, i);
+            int span = phrase == null ? 0 : phrase.words().size();
+            if (phrase == null && (phrase = gluedPhrase(left.get(i))) != null) span = 1;
             if (phrase != null) {
-                int startIndex = i - phrase.words().size() + 1;
+                int startIndex = i - span + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
                         || KindLabels.gluedFieldCode(left.get(startIndex), phrase.words().get(0))
                         ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
@@ -749,7 +755,11 @@ public final class OwnLabelRule {
             }
             passed.add(w);
             row.add(best);
-            current = best;
+            // Task 0189 (v6d-25, real-16): a mark with no letter or digit (a table border "|", a slash) joins the row but
+            // is never the word the next one is held against: OCR boxes a border thin and off the row's centre, and the
+            // label beyond it ("ABA / Routing |", "Social Security No. |", "Date of Birth" past a border of the row below)
+            // was then no longer on its row.
+            if (best.text().chars().anyMatch(Character::isLetterOrDigit)) current = best;
         }
         return row;
     }
@@ -802,7 +812,7 @@ public final class OwnLabelRule {
     }
 
     /** The caption on the row directly above, or the column header further up (E10), the cells between holding values. */
-    private static Found above(PageWords page, List<PageWord> value) {
+    private static Found above(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord first = value.get(0);
         double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
         double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
@@ -814,6 +824,7 @@ public final class OwnLabelRule {
         Set<PageWord> seen = new HashSet<>();
         int rowIndex = 0;
         int emptyCells = 0;
+        boolean crossedLabelledRow = false;
         for (PageWord anchor : aboveWords) {
             if (seen.contains(anchor)) continue;
             List<PageWord> row = aboveWords.stream().filter(w -> !seen.contains(w) && PageRows.sameRow(w, anchor))
@@ -821,6 +832,10 @@ public final class OwnLabelRule {
             seen.addAll(row);
             List<Match> labels = choose(page, hitsIn(page, row, rowIndex == 0 ? LabelPlace.LINE_ABOVE
                     : LabelPlace.COLUMN_HEADER), first, x0 - skew, x1 + skew);
+            // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
+            // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
+            // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
+            if (crossedLabelledRow) labels = labels.stream().filter(m -> m.kinds().contains(kind)).toList();
             if (!labels.isEmpty()) return new Found(labels, false);
             List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
             if (cell.isEmpty()) {
@@ -832,9 +847,88 @@ public final class OwnLabelRule {
             emptyCells = 0;
             boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.filler(w));
             if (!values) return new Found(List.of(), false);
+            if (labelledOnItsRow(row, cell.get(0))) crossedLabelledRow = true;
             rowIndex++;
         }
         return new Found(List.of(), false);
+    }
+
+    /**
+     * Task 0191: the captions a signature block prints under its lines. They label only from below (a separate list, so a
+     * row's label before a value is read as before); none names a sensitive kind.
+     */
+    private static final List<List<String>> CAPTIONS_BELOW = List.of(List.of("date"), List.of("date", "signed"),
+            List.of("signature"), List.of("signature", "date"), List.of("print", "name"), List.of("printed", "name"),
+            List.of("name"), List.of("title"));
+
+    /** Task 0191: the label phrase made of exactly these words, or null. */
+    private static Phrase phraseSpanning(List<PageWord> words) {
+        for (Phrase phrase : KindLabels.ALL) {
+            if (phrase.words().size() != words.size() || phrase.misreadOnly()) continue;
+            boolean same = true;
+            for (int k = 0; k < words.size() && same; k++) same = matchesAt(k, phrase.words().get(k), words.get(k));
+            if (same) return phrase;
+        }
+        return null;
+    }
+
+    /** Task 0191: a caption may stand at most this many value heights below the value's bottom. */
+    static final double CAPTION_BELOW_GAP = 1.5;
+
+    /**
+     * Task 0191 (v6d-16): a value that starts its own cell, nothing labelling it on its row or above, written on a line
+     * whose caption is printed directly below it: the nearest row under the value, no more than {@link
+     * #CAPTION_BELOW_GAP} value heights down, whose cell over the value holds a label and nothing else. A label of a kind
+     * ("Date of Birth") is the value's own or another kind's; a signature block's caption ({@link #CAPTIONS_BELOW}: "Date",
+     * "Date signed") is a label of something else, so a date on that line is a signing date. A cell with anything more (a
+     * value, the next field's label with its value) is no caption.
+     */
+    private static Found below(PageWords page, List<PageWord> value) {
+        if (!page.boxesKnown()) return new Found(List.of(), false);
+        PageWord first = value.get(0);
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double bottom = value.stream().mapToDouble(PageWord::bottom).max().orElse(first.bottom());
+        double height = value.stream().mapToDouble(PageWord::height).max().orElse(first.height());
+        double skew = first.height() * 0.5;
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord anchor = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() > bottom)
+                .filter(w -> Math.min(w.right(), x1 + skew) > Math.max(w.left(), x0 - skew))
+                .min(Comparator.comparingDouble(PageWord::top)).orElse(null);
+        if (anchor == null || anchor.top() - bottom > CAPTION_BELOW_GAP * height) return new Found(List.of(), false);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew).stream()
+                .filter(w -> !w.text().equals("|")).toList();
+        if (cell.isEmpty() || cell.stream().anyMatch(PageWord::hasDigit)) return new Found(List.of(), false);
+        Phrase phrase = phraseSpanning(cell);
+        if (phrase != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        if (cell.size() == 1 && (phrase = gluedPhrase(cell.get(0))) != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        List<String> keys = cell.stream().map(KindLabels::key).toList();
+        if (CAPTIONS_BELOW.contains(keys)) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, java.util.EnumSet.noneOf(EntityType.class))),
+                    false);
+        }
+        return new Found(List.of(), false);
+    }
+
+    /**
+     * Task 0189: a label ends right before {@code first} on its row, with only filler or a table border between (as
+     * {@link #sameRowBefore} reads a row).
+     */
+    private static boolean labelledOnItsRow(List<PageWord> row, PageWord first) {
+        List<PageWord> left = row.subList(0, row.indexOf(first));
+        for (int i = left.size() - 1; i >= 0; i--) {
+            if (phraseEndingAt(left, i) != null || gluedPhrase(left.get(i)) != null) return true;
+            PageWord w = left.get(i);
+            if (!w.text().equals("|") && !KindLabels.filler(w)) return false;
+        }
+        return false;
     }
 
     /** The words of {@code row} over the span {@code x0}-{@code x1}, grown by the words standing close beside them. */
@@ -972,6 +1066,22 @@ public final class OwnLabelRule {
                 same = matchesAt(k, phrase.words().get(k), words.get(i - n + 1 + k));
             }
             if (same) return phrase;
+        }
+        return null;
+    }
+
+    /**
+     * Task 0189 (v6d-23): a label of several words that OCR read as one word, its spaces lost ("SSN(orITIN)" for "SSN (or
+     * ITIN)"): the word's letters and digits, marks taken out, spell the whole phrase and nothing else. The phrase keeps
+     * its own kinds. Null when no phrase of two or more words is spelt so.
+     */
+    static Phrase gluedPhrase(PageWord w) {
+        String k = w.text().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        if (k.isEmpty()) return null;
+        for (Phrase phrase : KindLabels.ALL) {
+            if (phrase.words().size() < 2 || phrase.misreadOnly()) continue;
+            String spelt = String.join("", phrase.words()).replaceAll("[^\\p{L}\\p{N}]", "");
+            if (spelt.equals(k)) return phrase;
         }
         return null;
     }
