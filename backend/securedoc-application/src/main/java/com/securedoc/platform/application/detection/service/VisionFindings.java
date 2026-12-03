@@ -247,7 +247,8 @@ public final class VisionFindings {
     static Decision lifted(EntityType type, Decision onPage, BoundingBox box, PageText page, boolean checkLine,
                            LocalDate today, OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
         if (item == null || item.text() == null || item.labelWords() == null || onPage == null
-                || !LIFTABLE.contains(onPage.reason()) || checkLine || PICTURES.contains(type)) {
+                || onPage.reason() == null || !LIFTABLE.contains(onPage.reason()) || checkLine
+                || PICTURES.contains(type)) {
             return null;
         }
         Outcome own = ownWords(type, item, today, lastFour);

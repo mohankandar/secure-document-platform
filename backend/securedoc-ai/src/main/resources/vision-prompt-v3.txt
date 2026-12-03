@@ -17,11 +17,11 @@ Look carefully at these places, where items are often missed:
 - Poor scans, faxes and blurred pages: a number next to a label such as "Account", "Acct", "Account No." or "Routing" is still a BANK_ACCOUNT or ROUTING_NUMBER even if some digits are hard to read. Box it anyway.
 
 Rules:
-- Box only the value or mark itself, not its printed label.
+- Box only the value or mark itself. Never put its label inside the box (for example "3 DOB", "4d DLN" or "SSN" printed beside it): the label goes in "label" only.
 - For every item except SIGNATURE and FACE_PHOTO, also give "text": the characters of the value exactly as printed or written, including any X or * that hide digits; write "" if you cannot read them.
 - Also give "label": the words printed right next to the item or just above it that say what it is (for example "SSN", "DOB", "4d DLN", "Account No."), exactly as printed; write "" if there are none.
 - {COORDINATES}
 - If the page has none of these items, return {"items": []}.
 
 Answer with JSON only, in this form:
-{"items": [{"type": "SSN", "box": [x1, y1, x2, y2], "text": "<characters>", "label": "<label words>"}]}
+{"items": [{"type": "SSN", "label": "<label words>", "text": "<characters>", "box": [x1, y1, x2, y2]}]}

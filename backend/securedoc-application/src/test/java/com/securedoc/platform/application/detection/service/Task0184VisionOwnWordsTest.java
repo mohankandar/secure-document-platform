@@ -64,6 +64,17 @@ class Task0184VisionOwnWordsTest {
     }
 
     @Test
+    void anItemThePagesWordsAlreadyCoverStaysCoveredByThem() {
+        // The page's own "DOB" covers it; the model's words change nothing (found by the live replay: a covered item
+        // with words made the lift check fail on its empty reason).
+        PageText page = new Page().row(0.197, "DOB", 0.330, "04/05/1961", 0.380).build();
+        List<Candidate> dob = vision(page, item(Kind.DATE_OF_BIRTH, DATE_BOX, "04/05/1961", "Date of birth"), all());
+        assertEquals(1, dob.size());
+        assertNull(dob.get(0).placement().reason(), "covered");
+        assertEquals("DOB", dob.get(0).placement().labelWords());
+    }
+
+    @Test
     void aLabelTheRulesDoNotKnowLeavesItToAPerson() {
         List<Candidate> dob = vision(card("04/05/1961"), item(Kind.DATE_OF_BIRTH, DATE_BOX, "04/05/1961", "Dt 8"), all());
         assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, dob.get(0).placement().reason());

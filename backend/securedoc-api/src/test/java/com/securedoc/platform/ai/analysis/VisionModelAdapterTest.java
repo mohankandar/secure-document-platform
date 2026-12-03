@@ -126,7 +126,7 @@ class VisionModelAdapterTest {
         try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v3.txt")) {
             assertNotNull(in);
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-            assertEquals("017334285aa842325ff17e7ada1c73c8fa559f488cc930110c99c368f62f1dc6", HexFormat.of()
+            assertEquals("4be03135a7d096c1aef92e86a55338a50036c111e9ff5e9a5f3b44a4fecf9b94", HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
         }
         assertEquals("vision-prompt-v3", VisionModelAdapter.PROMPT_VERSION);
