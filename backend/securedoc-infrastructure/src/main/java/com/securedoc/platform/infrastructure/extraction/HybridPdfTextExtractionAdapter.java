@@ -187,8 +187,14 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 throw new OcrProcessingException(TechnicalFailureCode.OCR_PROCESS_FAILED, false, "Unable to render PDF page for OCR", com.securedoc.platform.domain.error.LvErrorCode.PRC_006);
             }
 
-            OcrPort.OcrPageOutput output = ocrPort.recognize(new OcrPort.OcrPageInput(
-                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight()));
+            // Task 0177: a page with a picture (an ID card's photo, PageRouter's picture test) is read a second time as
+            // sparse text, for the small field codes and labels beside the photo that a page-layout reading leaves out.
+            OcrPort.OcrPageInput ocrInput = new OcrPort.OcrPageInput(
+                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight());
+            boolean picture = !PageRouter.pictureRegions(renderer.renderImageWithDPI(pageIndex, PageRouter.PICTURE_DPI,
+                    ImageType.RGB)).isEmpty();
+            OcrPort.OcrPageOutput output = picture ? ocrPort.recognizeWithSparseText(ocrInput)
+                    : ocrPort.recognize(ocrInput);
 
             boolean visuallyBlank = isVisuallyBlank(image);
             boolean noText = output.text().isBlank() && !visuallyBlank;
