@@ -131,7 +131,10 @@ class WorkersThatGrowTest {
         workers.set(5);
         waitFor(() -> most.get() == 5);
         workers.set(2);
-        waitFor(() -> workers.busy() <= 2);
+        // Task 0192: busy() counts a worker only once it has claimed a job, so a worker already past its look when the
+        // number came down read as idle and then claimed one more. Wait until the three above the number are parked:
+        // each finished its job, and none can claim another until the number rises.
+        waitFor(() -> workers.parked() == 3);
         most.set(0);
         waitFor(() -> jobs.get() == 0 && workers.busy() == 0);
         assertTrue(most.get() <= 2, "no more than two after the number came down: " + most.get());

@@ -28,6 +28,7 @@ final class ElasticWorkers {
     private final List<Thread> threads = new ArrayList<>();
     private final AtomicInteger busy = new AtomicInteger();
     private int number;
+    private int parked;
     private boolean stopped;
 
     ElasticWorkers(String threadName, String owner, String instance, long idleMs, Turn turn) {
@@ -59,6 +60,11 @@ final class ElasticWorkers {
         return busy.get();
     }
 
+    /** Task 0192: workers above the number that wait before their next look; none of them can claim a job. */
+    synchronized int parked() {
+        return parked;
+    }
+
     synchronized void stop() {
         stopped = true;
         threads.forEach(Thread::interrupt);
@@ -66,7 +72,14 @@ final class ElasticWorkers {
     }
 
     private synchronized boolean mayLook(int index) throws InterruptedException {
-        while (!stopped && index >= number) wait();
+        while (!stopped && index >= number) {
+            parked++;
+            try {
+                wait();
+            } finally {
+                parked--;
+            }
+        }
         return !stopped;
     }
 
