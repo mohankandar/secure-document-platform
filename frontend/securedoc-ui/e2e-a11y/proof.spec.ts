@@ -67,7 +67,7 @@ for (const t of ['light', 'dark'] as const) {
   test(`account menu focus and Review keys, ${t}`, async ({ page }) => {
     await signInAs(page, 'processor', '/review');
     await theme(page, t);
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('412-55-0193');
+    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
     await beforeAfter(page, `review-decision-${t}`, '.cf-decision');
     await page.locator('body').focus();
     await page.keyboard.press('Tab');

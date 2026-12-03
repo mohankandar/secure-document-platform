@@ -317,6 +317,7 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | FINDING_DECISION | `POST /api/v1/review-items/{findingId}/confirm` | FocusedReviewController.confirm :97 |
 | FINDING_DECISION | `POST /api/v1/review-items/{findingId}/dismiss` | FocusedReviewController.dismiss :107 |
 | FINDING_DECISION | `POST /api/v1/review-items/{findingId}/page-checked` | ReviewPageCheckController.pageChecked :43 |
+| FINDING_DECISION | `POST /api/v1/review-items/finish-page` | ReviewPageCheckController.finishPage :71 (0186) |
 | MANUAL_REVIEW | `GET /api/v1/case-field-checks/held` | CaseFieldCheckController.held :81 |
 | MANUAL_REVIEW | `GET /api/v1/packages/{packageId}/case-field-check` | CaseFieldCheckController.check :89 |
 | MANUAL_REVIEW | `GET /api/v1/packages/{packageId}/case-field-check/page` | CaseFieldCheckController.page :141 |
@@ -324,6 +325,7 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | MANUAL_REVIEW | `GET /api/v1/packages/{packageId}/manual-fallback` | ManualFallbackController.detail :93 |
 | MANUAL_REVIEW | `GET /api/v1/packages/{packageId}/manual-fallback/documents/{documentId}/pages/{pageNumber}/preview` | ManualFallbackController.preview :102 |
 | MANUAL_REVIEW | `GET /api/v1/packages/{packageId}/manual-fallback/eligibility` | ManualFallbackController.eligibility :67 |
+| MANUAL_REVIEW | `GET /api/v1/review-cases` | ReviewCasesController.list :34 (0186) |
 | MANUAL_REVIEW | `GET /api/v1/review-items` | FocusedReviewController.list :61 |
 | MANUAL_REVIEW | `GET /api/v1/review-items/{findingId}/page-preview` | FocusedReviewController.pagePreview :78 |
 | MANUAL_REVIEW | `POST /api/v1/packages/{packageId}/manual-fallback/start` | ManualFallbackController.start :82 |

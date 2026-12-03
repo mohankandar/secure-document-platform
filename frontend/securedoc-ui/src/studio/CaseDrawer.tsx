@@ -10,7 +10,7 @@ import {
   CAP, LIFECYCLE, SOURCE_LABEL, caseActions, caseTitle, formatBytes, humanize, isReprocessing,
   errorMessage, relativeTime, stageLabel, stageOf, statusInfo, useCaseBatches, useCaseExport, useDerivedDeliveries, usePackage,
   useIdentifierDefinitions, usePackageLifecycle, useTechnicalException, type CaseAction, type CaseActionKind, type StageKey,
-  useFieldCheck, useHeldFieldChecks,
+  useCaseReviewItems, useFieldCheck, useHeldFieldChecks,
 } from './data';
 import { FIELD_CHECK_WORDS, fieldCheckWaitingHeading } from './fieldCheckRules';
 import { valueName } from './identity';
@@ -33,10 +33,13 @@ import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
 
-export default function CaseDrawer({ packageId, caps, openFindings, onClose }: {
-  packageId: string; caps: string[]; openFindings: FocusedReviewItem[]; onClose: () => void;
+export default function CaseDrawer({ packageId, caps, onClose }: {
+  packageId: string; caps: string[]; onClose: () => void;
 }) {
   const { data: pkg, error, mutate } = usePackage(packageId);
+  // Task 0186 (0158): the panel loads its own case's open findings, all of them, not the Review list's first ones.
+  const { data: ownQueue } = useCaseReviewItems(caps.includes(CAP.review) && (pkg?.status === 'PENDING_REVIEW' || pkg?.status === 'IN_REVIEW') ? packageId : null);
+  const openFindings: FocusedReviewItem[] = ownQueue?.items ?? [];
   const canDesk = caps.includes(CAP.desk);
   // Task 0113 (U10): a dropdown value shows its display name (the definitions need DOCUMENT_INTAKE).
   const { data: definitions } = useIdentifierDefinitions(caps.includes(CAP.intake));
@@ -425,7 +428,7 @@ function headingFor(stage: StageKey, status: string, openFindings: number, actio
     case 'redacting': return 'LexaVault is redacting';
     case 'review':
       if (openFindings > 0) return `${openFindings} ${openFindings === 1 ? 'finding needs' : 'findings need'} a decision`;
-      return 'No open findings in the current queue';
+      return 'No open findings';
     case 'approval': return actionable ? 'Ready for your sign-off' : 'Waiting for sign-off';
     case 'delivered': return life?.lastExportedAt ? `${STAGE_NAMES.delivered} to ${destinationName(life.lastDestinationType)}` : STAGE_NAMES.delivered;
     case 'stopped': return status === 'REJECTED' ? 'Case rejected' : status === 'CANCELLED' ? 'Case cancelled' : 'Processing stopped';

@@ -87,7 +87,7 @@ test.describe('New case, Review, Continue manually (Processor)', () => {
   test('Review: queue, page and decision panel', async ({ page }) => {
     await signInAs(page, 'processor', '/review');
     await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('412-55-0193');
+    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
     await scan(page, 'Review');
   });
 

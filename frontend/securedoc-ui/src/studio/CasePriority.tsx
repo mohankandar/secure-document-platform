@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { apiClient } from '../api/client';
-import { errorMessage } from './data';
+import { REVIEW_KEYS, errorMessage } from './data';
 import { useToast } from './toast';
 import { PRIORITIES, PRIORITY_FIELD, PRIORITY_NAMES, priorityChoice, priorityName, type PriorityCode } from './words';
 
@@ -17,7 +17,7 @@ export default function CasePriority({ packageId, priority, onChanged }: { packa
     setSaving(true);
     try {
       await apiClient.changeCasePriority(packageId, next);
-      await Promise.all([onChanged(), mutate('packages'), mutate('review-queue')]);
+      await Promise.all([onChanged(), mutate('packages'), mutate(REVIEW_KEYS)]);
       toast(`Priority is now ${PRIORITY_NAMES[next]}.`);
     } catch (e) {
       toast(errorMessage(e, "The priority couldn't be changed."), 'danger');

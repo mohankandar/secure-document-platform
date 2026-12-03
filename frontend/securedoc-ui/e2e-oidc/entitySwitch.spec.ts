@@ -102,6 +102,7 @@ async function mockApi(page: Page, entities: Array<typeof A>): Promise<Api> {
         ? [packageFor(CASE[B.tenantId], B.tenantId, 'PENDING_REVIEW'), packageFor('B-APPROVAL-2003', B.tenantId)]
         : [packageFor(CASE[entity.tenantId], entity.tenantId)]);
     }
+    if (url.pathname === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (url.pathname.startsWith('/api/v1/review-items')) return json({ items: [], totalItems: 0 });
     if (url.pathname.startsWith('/api/v1/intake/identifier-definitions')) return json([]);
     if (url.pathname.startsWith('/api/v1/branding')) return json({});

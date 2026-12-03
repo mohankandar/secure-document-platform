@@ -9,6 +9,8 @@ import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
 import type {
+  FinishPageResult,
+  ReviewCasesPage,
   CasePageSettings,
   AutomationPeriod,
   CaseBatch,
@@ -880,6 +882,16 @@ class ApiClient {
     const params = new URLSearchParams({ limit: String(limit) });
     if (packageId) params.set('packageId', packageId);
     return this.request(`/review-items?${params.toString()}`);
+  }
+
+  /** Task 0186: the cases in Review, 50 a page; {@code after} is the place the previous page gave. */
+  async listReviewCases(after?: string | null): Promise<ReviewCasesPage> {
+    return this.request(after ? `/review-cases?after=${encodeURIComponent(after)}` : '/review-cases');
+  }
+
+  /** Task 0186: "Finish this page": covers the named open values of one page; each is audited on its own. */
+  async finishReviewPage(documentId: string, pageNumber: number, findingIds: readonly string[], nothingElseReadable = false): Promise<FinishPageResult> {
+    return this.request('/review-items/finish-page', { method: 'POST', body: JSON.stringify({ documentId, pageNumber, findingIds, nothingElseReadable }) });
   }
 
   async getReviewPagePreview(findingId: string): Promise<ReviewPagePreview> {

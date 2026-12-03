@@ -3,6 +3,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { capabilitiesFor } from '../e2e-oidc/policyCapabilities';
 import { INLINE_EXPORT, exportApi, exportCases, retentionSettings } from '../e2e-oidc/exportFixtures';
 import { reportTabsAnswer } from '../e2e-oidc/dailyReportFixture';
+import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
 
 /**
  * UI task U026: one mocked identity provider and one mocked API that answers every Case File screen, so the
@@ -91,7 +92,7 @@ const finding = (fid: string, type: string, text: string, hasBox = true) => ({
   confidence: 0.62, pageNumber: 1, hasBoundingBox: hasBox, boundingBox: hasBox ? { left: 0.2, top: 0.3, width: 0.2, height: 0.03 } : null,
   reason: hasBox ? 'LOW_CONFIDENCE' : 'LOCATION_UNCERTAIN', foundText: { text, before: 'Borrower SSN: ', after: '' },
 });
-const FINDINGS = [finding('f1', 'SSN', '412-55-0193'), finding('f2', 'SSN', '518-22-7741'), finding('f3', 'SSN', '623-11-0042', false), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
+export const FINDINGS = [finding('f1', 'SSN', '412-55-0193'), finding('f2', 'SSN', '518-22-7741'), finding('f3', 'SSN', '623-11-0042', false), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
 
 /** A blank page the size the backend renders a US Letter page at (144 DPI): 1224 × 1584, 8-bit grey. */
 function blankPagePng(width = 1224, height = 1584): Buffer {
@@ -420,7 +421,9 @@ export async function mockApi(page: Page, who: Who, options: MockOptions = {}) {
     if (path === '/intake/identifier-definitions') return json(configuration().identifiers);
 
     // Review
-    if (path === '/review-items') return json({ totalItems: FINDINGS.length, items: FINDINGS, autoRedactThreshold: 0.8 });
+    // Task 0186: the cases in Review and one case's items.
+    if (path === '/review-cases') return json(reviewCasesOf(FINDINGS));
+    if (path === '/review-items') return json(reviewItemsFor(url, FINDINGS, 0.8));
     if (path.endsWith('/page-preview')) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'X-Review-Page-Number': '1' }, body: PAGE_PNG });
 
     // Continue manually

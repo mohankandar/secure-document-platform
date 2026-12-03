@@ -71,6 +71,9 @@ async function mockApi(page: Page, approvals: string[], extra: object[] = []) {
       approvals.push(url.pathname);
       return json({ packageId: APPROVAL_CASE.packageId, status: 'COMPLETED' });
     }
+    if (url.pathname === '/api/v1/review-cases') {
+      return json({ cases: [{ packageId: REVIEW_CASE.packageId, priority: 'NORMAL', openFindings: 2, fieldCheckHeld: false }], totalCases: 1, totalFindings: 2, totalFieldChecks: 0, next: null });
+    }
     if (url.pathname.startsWith('/api/v1/review-items')) {
       return json({ totalItems: 2, items: ['f1', 'f2'].map((id) => ({ findingId: id, packageId: REVIEW_CASE.packageId, documentId: 'd1', reviewTaskId: 't1',
         entityType: 'SSN', pageNumber: 1, confidence: 0.6, reason: 'LOW_CONFIDENCE', hasBoundingBox: true })) });
