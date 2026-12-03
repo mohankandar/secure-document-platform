@@ -219,7 +219,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:357-371` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
-| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:328-331` |
+| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:451-455` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | FIXED (0164) | 01 detection | 01 OCR S10 | `PageRouter.java:130-132` |
 | [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:121-125` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-118` |
@@ -278,6 +278,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-268](#lv-268) | A label whose OCR box runs over its neighbours (Tesseract 5.3.4: "Passport" boxed over "No." and the number) was not seen, so the labelled value was not found | medium | FIXED (0164 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 23:19), Linux container run | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:497-511,575-588` |
 | [LV-269](#lv-269) | An MRZ line OCR read longer than 46 characters was no MRZ at all: its passport number and date of birth were neither covered nor held | medium | FIXED (0169 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 02:35; design chat 02:40), container run with the runner's fonts | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104` |
 | [LV-270](#lv-270) | The development debug trace writes page text and values to disk (risk, guarded) | low | GUARDED (0181) | 01 detection, 14 tools | task 0181 (owner 09:40) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/debug/DebugTraceSetup.java:51` |
+| [LV-271](#lv-271) | On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person | medium | FIXED (0177) | 01 detection | v6d (owner 3 Dec; B, QUEUE-B 08:30), task 0177 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330` |
 
 ## Entries
 
@@ -2838,3 +2839,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Risk: with `lexavault.debug.trace` on, every page of a traced case is written with its text, values, pictures and AI answers to `.run/debug`. A real customer document traced there would be a copy outside the product's storage and retention.
 - Guards: off by default; any profile but `local` refuses to start with it on (LV-CFG-001, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/debug/DebugTraceSetup.java:51`); only cases whose drop names `metadata.test_source` are traced unless `lexavault.debug.trace-other-cases`; the start prints a warning; normal logs unchanged (codes only); a trace that can't be written never stops a job.
 - Tests: `DebugTraceSetupTest` (refused outside local, nothing written when off, bundle written in local), `DebugTraceTest` (test sets only, pool threads, phases), `DebugTraceDetection0181Test` (values in the bundle, none in the logs).
+
+### LV-271
+
+**On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person**
+
+- Severity: medium (Review, not a leak). Status: FIXED (0177). Area: 01 detection.
+- Sources: owner's v6d test (3 Dec): 15 items `LABEL_NOT_RECOGNISED`, 13 on photo-ID cards, all with empty label words, the only reason 6 cases went to Review (B, QUEUE-B 08:30); task 0177; design chat 10:00 (answer A).
+- Cause: Tesseract at `--psm 3` (automatic layout) skips the column of small field codes beside a card's photo; only the values reached the words, so the own-label rule found no label. Some codes are read glued to their label ("5DD", "4aISs").
+- Fix: on pages with a picture a second, sparse reading (`--psm 11`) adds only the words the first reading missed (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:217-224`); a field code glued to its label counts as code + label (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java:56`).
+- Proof: page replay of all 60 OCR picture pages in v3, v4, v6, v6b, v6d: no covered value became visible, no must-not value newly covered; 21 card dates of birth from a person to covered by "DOB"; ISS dates and DD numbers stay visible. Tests: `SparseRead0177Test`, `Task0177IdCardLabelsTest`, `Task0177IdCardReadingTest`.
