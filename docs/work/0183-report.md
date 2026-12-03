@@ -4,7 +4,7 @@ Date: 2026-12-03
 Branch: `feature/0183-review-cost`, from `origin/next` `a0e128fb`.
 Outcome: **DONE (tooling).** Built and tested on saved rounds; it is used for real in the shared benchmark (v6d + real-v3 + real-v4). No product code.
 
-## Plan check (QUEUE-B 10:33)
+## Plan check (QUEUE-B 10:12)
 As written.
 
 ## Change
