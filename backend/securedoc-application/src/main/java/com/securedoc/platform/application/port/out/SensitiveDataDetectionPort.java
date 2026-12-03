@@ -23,8 +23,21 @@ public interface SensitiveDataDetectionPort {
      */
     String MRZ_DETECTOR = "own-label-rule-mrz";
 
+    /**
+     * Task 0179: the detector name of an MRZ date of birth on a line not read as 44 characters, which the printed date of
+     * birth under its own label confirms. Its box is the date's share of the one OCR word holding it
+     * ({@code FindingLocationMapper.resolveMrzWordBox}), never the whole word (the passport number is in it too).
+     */
+    String MRZ_WORD_DETECTOR = "own-label-rule-mrz-word";
+
     /** Task 0169: the characters of a passport's MRZ line (TD3). */
     int MRZ_LINE_CHARACTERS = 44;
+
+    /**
+     * Task 0179: the first characters of an MRZ line 2 the reader takes only as printed (number, check digits,
+     * nationality, date of birth, sex, expiry); OCR's extra or missing characters are in the rest.
+     */
+    int MRZ_FIXED_CHARACTERS = 28;
 
     /**
      * Detects sensitive data in the given text pages.
