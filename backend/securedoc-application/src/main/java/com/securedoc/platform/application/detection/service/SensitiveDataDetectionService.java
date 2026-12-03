@@ -1325,6 +1325,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * Merges semantic and deterministic evidence for the same page/type/span. AI-only and
      * deterministic-only findings remain valid. Agreement provides a small confidence boost.
      */
+    /** Without the pages: no two readers' characters can be compared, so no unsure value is settled (task 0179). */
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+                                               List<DetectedEntity> deterministic,
+                                               Set<EntityType> enabledTypes) {
+        return mergeEvidence(semantic, deterministic, enabledTypes, Map.of());
+    }
+
     static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes,
