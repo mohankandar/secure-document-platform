@@ -60,6 +60,40 @@ final class KindLabels {
     /** Task 0178: label words that are only OCR's misreading of a real label ("pl", "d1" for "DL"). */
     static final Set<List<String>> MISREAD_ONLY = Set.of(List.of("pl"), List.of("d1"));
 
+    /**
+     * Task 0177: the word read as an ID card's field code glued to a label ("5DD", "4aISS", "3D0B"): the possible label
+     * words after the code (each way the code may end: "4aiss" is "4a" + "iss" or "4" + "aiss"), as {@link #matches}
+     * compares them. Empty when the word does not start with a field code followed by letters.
+     */
+    static List<String> afterFieldCode(String k) {
+        List<String> rests = new ArrayList<>(2);
+        for (int p = 1; p <= 3 && p < k.length() - 1; p++) {
+            String rest = k.substring(p);
+            if (fieldCode(k.substring(0, p)) && Character.isLetter(rest.charAt(0))) rests.add(rest);
+        }
+        return rests;
+    }
+
+    /** Task 0177: {@code w} is a field code glued to {@code labelWord} ("5DD" for "dd", "3D0B" for "dob"). */
+    static boolean matchesAfterFieldCode(String labelWord, PageWord w) {
+        for (String rest : afterFieldCode(key(w))) {
+            if (labelWord.equals(rest) || labelWord.equals(lettersFor(rest, 'i')) || labelWord.equals(lettersFor(rest, 'l'))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A phrase's first word: the word itself, or (task 0177) a field code glued to it. */
+    static boolean matchesFirst(String labelWord, PageWord w) {
+        return matches(labelWord, w) || matchesAfterFieldCode(labelWord, w);
+    }
+
+    /** Task 0177: the label word starts with a glued field code ("5DD"), so the label stands at its field code. */
+    static boolean gluedFieldCode(PageWord w, String labelWord) {
+        return !matches(labelWord, w) && matchesAfterFieldCode(labelWord, w);
+    }
+
     static final Map<EntityType, List<List<String>>> OWN = own();
 
     static final List<List<String>> OTHER = other();

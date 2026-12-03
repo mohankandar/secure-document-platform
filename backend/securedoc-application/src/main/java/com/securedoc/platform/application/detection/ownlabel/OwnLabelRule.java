@@ -229,10 +229,13 @@ public final class OwnLabelRule {
         };
     }
 
-    /** OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value. */
+    /**
+     * OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value; nor is a
+     * full stop after it (task 0177: a card's "03/09/1953.", a sentence's "born 01/02/1980.").
+     */
     private static String clean(String valueText) {
         return valueText.strip().replaceAll("\\s+", " ")
-                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
+                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s.]+$", "")
                 .replaceAll(" ?([-–]) ?", "$1");
     }
 
@@ -360,7 +363,8 @@ public final class OwnLabelRule {
      * label, and a weak shape is dropped without looking further (a fast path for the rule readers).
      */
     public static boolean mayBeLabelled(EntityType kind, PageWords page) {
-        java.util.Set<String> keys = page.keys();
+        java.util.Set<String> keys = new HashSet<>(page.keys());
+        for (String key : page.keys()) keys.addAll(KindLabels.afterFieldCode(key)); // task 0177: "3DOB", "4dDLN"
         for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
             if (keys.contains(phrase.get(0))) return true;
         }
@@ -522,6 +526,7 @@ public final class OwnLabelRule {
             if (phrase != null) {
                 int startIndex = i - phrase.words().size() + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
+                        || KindLabels.gluedFieldCode(left.get(startIndex), phrase.words().get(0))
                         ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
@@ -695,7 +700,7 @@ public final class OwnLabelRule {
                 int n = phrase.words().size();
                 if (i + n > row.size()) continue;
                 boolean same = true;
-                for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(i + k));
+                for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), row.get(i + k));
                 if (same) {
                     match = phrase;
                     break;
@@ -706,7 +711,8 @@ public final class OwnLabelRule {
                 continue;
             }
             int n = match.words().size();
-            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1))) ? LabelPlace.ID_FIELD_CODE : place;
+            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1)))
+                    || KindLabels.gluedFieldCode(row.get(i), match.words().get(0)) ? LabelPlace.ID_FIELD_CODE : place;
             if (match.misreadOnly() && at != LabelPlace.ID_FIELD_CODE) {
                 i++;
                 continue;
@@ -741,7 +747,7 @@ public final class OwnLabelRule {
             int n = phrase.words().size();
             if (j + n > row.size()) continue;
             boolean same = true;
-            for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(j + k));
+            for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), row.get(j + k));
             if (same) return true;
         }
         return false;
@@ -774,11 +780,16 @@ public final class OwnLabelRule {
             if (j + n > words.size()) continue;
             boolean same = true;
             for (int k = 0; k < n && same; k++) {
-                same = KindLabels.matches(phrase.words().get(k), words.get(j + k));
+                same = matchesAt(k, phrase.words().get(k), words.get(j + k));
             }
             if (same) return phrase;
         }
         return null;
+    }
+
+    /** Word {@code k} of a phrase: the first may carry an ID card's field code glued to it (task 0177, "5DD"). */
+    private static boolean matchesAt(int k, String labelWord, PageWord w) {
+        return k == 0 ? KindLabels.matchesFirst(labelWord, w) : KindLabels.matches(labelWord, w);
     }
 
     private static Phrase phraseEndingAt(List<PageWord> words, int i) {
@@ -787,7 +798,7 @@ public final class OwnLabelRule {
             if (i - n + 1 < 0) continue;
             boolean same = true;
             for (int k = 0; k < n && same; k++) {
-                same = KindLabels.matches(phrase.words().get(k), words.get(i - n + 1 + k));
+                same = matchesAt(k, phrase.words().get(k), words.get(i - n + 1 + k));
             }
             if (same) return phrase;
         }
