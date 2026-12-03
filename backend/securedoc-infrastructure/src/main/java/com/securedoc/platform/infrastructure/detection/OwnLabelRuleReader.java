@@ -14,6 +14,8 @@ import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.detection.service.FindingLocationMapper;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.Clock;
@@ -127,7 +129,7 @@ final class OwnLabelRuleReader {
         PageWords before = previous == null || previous.text().isBlank()
                 || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
         LocalDate today = LocalDate.now(clock);
-        Page p = new Page(input.pageNumber(), text, page, before, today, results);
+        Page p = new Page(input.pageNumber(), text, page, before, today, results, input.spans());
         // First: a split value's first piece alone may have the shape of a shorter value of its kind ("48201").
         splitAfterLabel(p);
         ssns(p);
@@ -153,7 +155,7 @@ final class OwnLabelRuleReader {
     }
 
     private record Page(int number, String text, PageWords words, PageWords previous, LocalDate today,
-                        List<DetectedEntity> results) {
+                        List<DetectedEntity> results, List<TextSpan> spans) {
         /** The kind's label words are on this page, or on the page before (task 0167, a label at its foot). */
         boolean mayBeLabelled(EntityType kind) {
             return OwnLabelRule.mayBeLabelled(kind, words)
@@ -250,14 +252,34 @@ final class OwnLabelRuleReader {
         boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
         LocalDate dob = mrzDate(m.group(4), p.today());
         ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
-        add(p, EntityType.DATE_OF_BIRTH, at[m.start(4)], at[m.end(4) - 1] + 1,
-                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure)), detector);
+        int dobStart = at[m.start(4)];
+        int dobEnd = at[m.end(4) - 1] + 1;
+        // Task 0179 (owner option A, M1): two printed places agreeing settle the line's length. The printed date of birth,
+        // covered under its own label, is the same date, and the MRZ date lies in one OCR word: the date is covered with
+        // its share of that word (FindingLocationMapper.resolveMrzWordBox), never the whole word, which holds the
+        // passport number too. Anything else: a person, as before.
+        boolean agreed = unsure && dobShape == ValueShape.VALID && printedDateOfBirth(p, dob)
+                && FindingLocationMapper.resolveMrzWordBox(
+                        new PageText(p.number(), 0, 0, p.text(), p.spans()), dobStart, dobEnd).isPresent();
+        add(p, EntityType.DATE_OF_BIRTH, dobStart, dobEnd,
+                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure && !agreed)),
+                agreed ? SensitiveDataDetectionPort.MRZ_WORD_DETECTOR : detector);
         String number = m.group(1).replace("<", "");
         if (number.isEmpty()) return;
         FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
         ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
         add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
                 OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
+    }
+
+    /** Task 0179: the page's printed date of birth, covered under its own label (not an MRZ reading), is {@code dob}. */
+    private static boolean printedDateOfBirth(Page p, LocalDate dob) {
+        if (dob == null) return false;
+        return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
+                && x.pageNumber() == p.number() && DETECTOR_NAME.equals(x.detectorName()) && x.reasonCode() == null
+                && x.labelWords() != null && !x.labelWords().isBlank()
+                && dob.equals(OwnLabelRule.date(p.text().substring(x.startOffset(), x.endOffset())
+                        .replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1'))));
     }
 
     private void cards(Page p) {

@@ -169,14 +169,17 @@ class Task0169PrintedCopiesTest {
     }
 
     @Test
-    @DisplayName("DET-10: an MRZ line OCR read with the wrong number of characters goes to a person, not covered whole")
+    @DisplayName("DET-10: an MRZ line OCR read with the wrong number of characters: its number goes to a person, not covered whole")
     void anMrzLineOfTheWrongLengthGoesToAPerson() throws Exception {
         String[] lines = PASSPORT.clone();
         lines[6] = "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02";
         Run run = run(typed(lines), ALL_ON);
-        assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "PASSPORT_NUMBER:A72556121"), run.sortedCovered(), run::read);
-        assertEquals(List.of("DATE_OF_BIRTH:690702/CHARACTERS_UNSURE", "PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE"),
-                run.held().stream().sorted().toList());
+        // Task 0179 (design chat M1): the printed date of birth (07/02/1969) confirms the MRZ date, which lies in one
+        // word: covered on its own characters. The MRZ number is not settled by it and still goes to a person.
+        assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "DATE_OF_BIRTH:690702", "PASSPORT_NUMBER:A72556121"),
+                run.sortedCovered(), run::read);
+        assertEquals(List.of("PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE"), run.held().stream().sorted().toList());
+        assertMrzKeepsItsOtherFields(run);
     }
 
     // ------------------------------------------------------------------------------------------------------ DET-27

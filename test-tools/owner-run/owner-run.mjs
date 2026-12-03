@@ -88,6 +88,11 @@ const SETS = {
   v6d: { folder: 'watched-drops-v6d', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
+  // Task 0182: v6e, the round-8 unseen set (v6bgen.py with VARY=on: label spellings, label layouts, document mix and
+  // order, size and skew vary; trap cases keep their v6b plans). Same settings as v6d.
+  v6e: { folder: 'watched-drops-v6e', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6e-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6e-02', 'v6e-15', 'v6e-28'] },
   // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
   // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
   // contract and member numbers as must-not (business identifiers are never redacted).

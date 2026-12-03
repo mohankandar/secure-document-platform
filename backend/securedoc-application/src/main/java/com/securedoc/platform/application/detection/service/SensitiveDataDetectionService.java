@@ -576,14 +576,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .filter(e -> tenantPolicy.maskSsnLastFour()
                         || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
                 .toList();
-        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes);
+        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes,
+                pagesByNumber);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
         // unresolved non-empty sensitive fields become review-only signals that block export.
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
-        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes);
+        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
@@ -1324,9 +1325,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * Merges semantic and deterministic evidence for the same page/type/span. AI-only and
      * deterministic-only findings remain valid. Agreement provides a small confidence boost.
      */
-    private List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+    /** Without the pages: no two readers' characters can be compared, so no unsure value is settled (task 0179). */
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes) {
+        return mergeEvidence(semantic, deterministic, enabledTypes, Map.of());
+    }
+
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+                                               List<DetectedEntity> deterministic,
+                                               Set<EntityType> enabledTypes,
+                                               Map<Integer, PageText> pages) {
         List<DetectedEntity> all = new ArrayList<>();
         all.addAll(semantic);
         deterministic.stream()
@@ -1367,15 +1376,101 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // says nothing against the last four: the rules' cover decides. Any other reason still sends it to a person.
             DetectedEntity lastFour = coveringLastFour(existing, candidate);
             if (lastFour != null) decides = lastFour;
+            // Task 0178 (E2): the check's MICR line is the value's label; an AI reading of the same value finds no label
+            // on that line (LABEL_NOT_RECOGNISED, STRONG_SHAPE_NO_LABEL), which says nothing against the line's fields.
+            if (MicrLine.placed(existing)) decides = existing;
+            else if (MicrLine.placed(candidate)) decides = candidate;
+            // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
+            // value under its own label, with a valid shape: covered.
+            String reason = decides.reasonCode();
+            if (READERS_AGREE && independentAgreement
+                    && readersAgree(existing, candidate, pages.get(existing.pageNumber()), java.time.LocalDate.now(java.time.ZoneOffset.UTC))) {
+                reason = null;
+                log.info("READERS_AGREE kind={} page={}", existing.entityType(), existing.pageNumber());
+            }
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, version, decides.reasonCode(), labelWords));
+                    confidence, sourceName, version, reason, labelWords));
         }
-        return merged;
+        return intoMicrValues(merged);
+    }
+
+    /**
+     * Task 0178 (item 2): a reading of another kind that lies within a value the MICR line placed is that value (a routing
+     * number the AI called an account): it joins the MICR finding, which keeps its kind and place. A reading that reaches
+     * past the MICR value stays a finding of its own (fail closed).
+     */
+    static List<DetectedEntity> intoMicrValues(List<DetectedEntity> merged) {
+        List<DetectedEntity> micr = merged.stream().filter(MicrLine::placed).toList();
+        if (micr.isEmpty()) return merged;
+        List<DetectedEntity> kept = new ArrayList<>(merged.size());
+        for (DetectedEntity e : merged) {
+            boolean joins = !MicrLine.placed(e) && micr.stream().anyMatch(m -> m.pageNumber() == e.pageNumber()
+                    && !m.entityType().equals(e.entityType())
+                    && m.startOffset() <= e.startOffset() && e.endOffset() <= m.endOffset());
+            if (joins) {
+                log.info("PROPOSAL_MERGED path=TEXT kind={} page={} into=MICR", e.entityType(), e.pageNumber());
+                continue;
+            }
+            kept.add(e);
+        }
+        return kept;
+    }
+
+    /**
+     * Task 0179: option A as written (design chat 10:30: A1; the shared benchmark proves it). The text AI and the OCR
+     * rule reader read the same OCR words: their agreement confirms the label and the shape; the final check re-reads the
+     * finished copy and holds anything left readable.
+     */
+    static final boolean READERS_AGREE = true;
+
+    /**
+     * Task 0179: two readings by different readers settle {@code CHARACTERS_UNSURE}: one of them is unsure and the other
+     * covers or is unsure too, both name the same kind, each has its own label (label words), and the characters at the
+     * two places are the same (separators out, OCR's O, I, l and | read as digits) with a valid shape for the kind. A
+     * reading of another reason (a label of something else, two labels, a shape that fails) is never settled.
+     */
+    static boolean readersAgree(DetectedEntity a, DetectedEntity b, PageText page, java.time.LocalDate today) {
+        String unsure = com.securedoc.platform.application.detection.ownlabel.ReasonCode.CHARACTERS_UNSURE.name();
+        boolean oneUnsure = unsure.equals(a.reasonCode()) || unsure.equals(b.reasonCode());
+        boolean noOther = (a.reasonCode() == null || unsure.equals(a.reasonCode()))
+                && (b.reasonCode() == null || unsure.equals(b.reasonCode()));
+        if (!oneUnsure || !noOther || page == null || !a.entityType().equals(b.entityType())) return false;
+        if (a.labelWords() == null || a.labelWords().isBlank() || b.labelWords() == null || b.labelWords().isBlank()) {
+            return false;
+        }
+        if (!java.util.Collections.disjoint(java.util.Arrays.asList(String.valueOf(a.detectorName()).split("\\+")),
+                java.util.Arrays.asList(String.valueOf(b.detectorName()).split("\\+")))) return false;
+        String x = agreedCharacters(page.text(), a.startOffset(), a.endOffset());
+        String y = agreedCharacters(page.text(), b.startOffset(), b.endOffset());
+        if (x == null || y == null || letters(x).isEmpty() || !letters(x).equals(letters(y))) return false;
+        EntityType kind;
+        try {
+            kind = EntityType.valueOf(a.entityType());
+        } catch (IllegalArgumentException unknown) {
+            return false;
+        }
+        com.securedoc.platform.application.detection.ownlabel.ValueShape shape =
+                com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.shapeOf(kind, x, today);
+        return shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.VALID
+                || shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.STRONG;
+    }
+
+    /** Task 0179: the characters at a place, OCR's O/I/l/| read as digits; two readings agree on its letters and digits. */
+    static String agreedCharacters(String text, int start, int end) {
+        if (text == null || start < 0 || end > text.length() || start >= end) return null;
+        String raw = text.substring(start, end);
+        String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+        // Separators stay for the shape check (a date, a 3-2-4 SSN); the comparison takes letters and digits only.
+        return mapped.strip().replaceAll("\\s+", " ");
+    }
+
+    private static String letters(String characters) {
+        return characters.replaceAll("[^A-Za-z0-9]", "");
     }
 
     /**
@@ -1445,7 +1540,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return result;
     }
 
-    private int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
+    private static int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
         EntityType candidateType = parseEntityType(candidate.entityType());
         for (int i = 0; i < entities.size(); i++) {
             DetectedEntity existing = entities.get(i);
@@ -1556,7 +1651,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         document.id().toString()));
     }
 
-    private EntityType parseEntityType(String type) {
+    private static EntityType parseEntityType(String type) {
         if (type == null) {
             return EntityType.CUSTOM;
         }

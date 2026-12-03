@@ -637,7 +637,7 @@ public final class OwnLabelRule {
             j++;
         }
         Phrase phrase = phraseStartingAt(right, j);
-        if (phrase == null) return new Found(List.of(), false);
+        if (phrase == null || phrase.misreadOnly()) return new Found(List.of(), false);
         int end = j + phrase.words().size() - 1;
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
@@ -722,7 +722,7 @@ public final class OwnLabelRule {
         List<PageWord> words = previousPage.words();
         for (int i = words.size() - 1; i >= 0; i--) {
             Phrase phrase = phraseEndingAt(words, i);
-            if (phrase == null) continue;
+            if (phrase == null || phrase.misreadOnly()) continue;
             if (!phrase.kinds().contains(kind)) return new Found(List.of(), false);
             for (int k = i + 1; k < words.size(); k++) {
                 if (sameKindValue(kind, words.get(k))) return new Found(List.of(), false);
@@ -820,6 +820,10 @@ public final class OwnLabelRule {
             int n = match.words().size();
             LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1)))
                     || KindLabels.gluedFieldCode(row.get(i), match.words().get(0)) ? LabelPlace.ID_FIELD_CODE : place;
+            if (match.misreadOnly() && at != LabelPlace.ID_FIELD_CODE) {
+                i++;
+                continue;
+            }
             List<PageWord> words = row.subList(i, i + n);
             if (endsItsCell(page, row, i + n)) {
                 hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));

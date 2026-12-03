@@ -200,7 +200,9 @@ class Task0169CopiesTest {
         }
         // Before: "Passport"'s centre lay right of "No."'s left edge, so the row stopped at "No." and the labelled
         // number was dropped; only the MRZ copy (to a person) stayed. Words on a row are now ordered by left edges.
-        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702/CHARACTERS_UNSURE"
+        // Task 0179: the MRZ date is the printed date of birth (07/02/1969, covered under its label) and lies in one
+        // OCR word, so it is covered on its own characters; the MRZ passport number still goes to a person.
+        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702"
                 + " PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE PASSPORT_NUMBER:A72556121", b.toString());
     }
 
@@ -247,8 +249,10 @@ class Task0169CopiesTest {
         }
         // Before: the MRZ pattern took 14 to 18 characters after the fixed 28, so the 47-character line was no MRZ and
         // its passport number and date of birth were neither covered nor held.
-        // The labelled copies are covered (no reason); the MRZ copies go to a person.
-        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702/CHARACTERS_UNSURE"
+        // The labelled copies are covered (no reason); the MRZ passport number goes to a person.
+        // Task 0179: the MRZ date is the printed date of birth (07/02/1969, covered under its label) and lies in one
+        // OCR word, so it is covered on its own characters; the MRZ passport number still goes to a person.
+        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702"
                 + " PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE PASSPORT_NUMBER:A72556121", b.toString());
         // Any length other than 44, longer or shorter, goes to a person; the fixed 28 characters still decide.
         for (String line : List.of("A725561213USA6907020F3101012<<<<<cc<cC<Cc<c<<02<<<<<<<",
