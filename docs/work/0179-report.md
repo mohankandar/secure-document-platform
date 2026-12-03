@@ -51,8 +51,10 @@ Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (te
   - **v6d-14 passport** (rules): `CHARACTERS_UNSURE` → covered. One 45-character word; box 0.288–0.400; the number and check digit end at 0.260.
   - Both passports: the MRZ passport number still goes to a person (passport on in the replay; off in v6d, where it is must-not).
   - **v6d-06 photo ID** (rules): the same on both, no rule findings.
-  - **v6d-06 ts-purchase, live AI:** not shown. The replay's text model (`qwen3.5:9b`) spent its whole answer on reasoning, so its content was empty (`finish_reason: length`, 163 s a page, `AI_ANSWER_NOT_USABLE`), and no AI reading reached the merge. Told C (QUEUE-C). Item 1 rests on its unit tests and the shared benchmark, as the design chat said.
-  - v6d-16 not replayed, for the same reason.
+  - **Live AI, first try:** nothing usable. The replay's text model (`qwen3.5:9b`) spent its whole answer on reasoning, so its content was empty (`finish_reason: length`, 163 s a page, `AI_ANSWER_NOT_USABLE`). Told C, who fixed the replay's AI settings (`fix/0181-replay-ai-settings` `29b32f3f`). I applied that fix uncommitted for these two runs and removed it after; it is not in this branch.
+  - **v6d-06 ts-purchase, live AI** (with `next` `b3b1bf19`): `READERS_AGREE` on page 1 for the SSN and the date of birth. Each of these went to a person as `CHARACTERS_UNSURE` before (v6d list, 08:30), and is now covered: the AI and the rule reader read the same characters under the same label. Both are on v6d's expected list. A second date of birth on the page still goes to a person as `SHAPE_NOT_VALID`, a reason 0179 doesn't touch.
+  - **v6d-16 bank application, live AI:** `READERS_AGREE` for the licence WI258187, which is on the expected list. The rules read it as `CHARACTERS_UNSURE` under "Driver Lic"; it is now covered.
+  - This replay used the tool's default kinds, which have EIN and ITIN on. So the page's EIN was covered and its 998-81-3811 went to a person (`STRONG_SHAPE_NO_LABEL`); both are must-not in v6d, where those kinds are off. Neither has anything to do with 0179. The shared benchmark runs with v6d's own settings.
 - Pre-merge full backend verify: to come under the slot.
 
 No other product's name or behaviour in code.
