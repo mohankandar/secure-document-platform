@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0191-caption-below`, from `feature/0189-review-causes` `bde5f54a` (merge only after 0189 is in `next`).
-Outcome: **DONE** (pre-merge pending under the slot, after 0189).
+Outcome: **DONE**, merged into `next` after 0189.
 
 ## Plan check (§12.2)
 Seen in 0189's v6d-16 replay: the vision model proposed the signing date 10/10/2026 (must-not) as a date of birth, and it went to a person (`LABEL_NOT_RECOGNISED`). Its caption "Date" is printed under the signature line, and no label search read below a value. The design chat (15:50) asked for this: a caption directly below labels the value; a signing date is not covered and not offered to a person; a birth label below does label it. No benchmark.
@@ -29,6 +29,7 @@ Commands and results:
 - `mvn -B -o -Pdev-build install -pl securedoc-application -am`: application 703 tests, 0 failed.
 - `mvn test -pl securedoc-infrastructure`: 354 tests, 0 failed (107 skipped, no database).
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- Pre-merge on `921d7f9a` (0191, which contains 0189, + `next` `a75e0ce2`): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 707, scan bridge 149, infrastructure 354 / 2 skipped, API 1230 / 8 skipped, 0 failed (`lv-b-0191m-pg` removed). check-refs: 0 broken. The first run failed 1 API timing test, `WorkersThatGrowTest.workersRiseToTheHighestAndDropBackWithoutStoppingAJob:137` ("no more than two after the number came down: 3"), the same flake as in 0156's pre-merge; not touched here, unchanged, and the full re-run passed.
 
 ## Replays (live AI, the set's kinds)
 - **v6d-16** `582446342674-01-bank-application.pdf` p1:
