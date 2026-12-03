@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0187-ai-shape-not-dropped`, from `next` `059b70e3`.
-Outcome: **DONE** (pre-merge pending under the slot).
+Outcome: **DONE.**
 
 ## Why (shared benchmark, v6d leak 1; design chat 14:12)
 v6d-06 `735283929103-01-ts-purchase.pdf` p1: OCR read the co-owner's SSN with a digit missing ("71-56-6392", word confidence 0.28). The AI proposed it under "Soc. Sec, #". Nothing covered it and no person saw it: a leak when every proposal is accepted as it stands. The design chat's answer: a proposal under its own SSN label must never be dropped before the own-label rule.
@@ -36,6 +36,6 @@ Map: `01-detection/02-ai-reader.md`, step 7.
   - Before (`b0187-v6d06`): the AI proposed "71-56-6392" and no finding resulted.
   - After (`b0187b-v6d06`): `ai.rejected SSN_VALUE_NOT_NINE_DIGITS` → `ownLabel.proposal` PERSON `SHAPE_NOT_VALID`, label "Soc. Sec,". The finding is SSN, DETECTED, at the value's place.
   - The owner's SSN on the same page is still covered. The page's second date of birth still goes to a person as `SHAPE_NOT_VALID`, which 0187 doesn't touch.
-- Pre-merge: under the slot, see below.
+- Pre-merge (on `d01f96b9` = the branch on `next` `059b70e3`, which had not moved): backend `mvn -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-b-0187m-pg`, removed): BUILD SUCCESS. Domain 176, application 689, scan bridge 149, infrastructure 354 (2 skipped), API 1219 (8 skipped), 0 failed. No frontend or schema change, so the frontend was not run.
 
 No other product's name or behaviour in code.
