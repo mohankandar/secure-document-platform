@@ -1262,7 +1262,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Task 0179: option A as written (A1 in QUEUE-B 10:19; off if the design chat answers A2). The text AI and the OCR
+     * Task 0179: option A as written (design chat 10:30: A1; the shared benchmark proves it). The text AI and the OCR
      * rule reader read the same OCR words: their agreement confirms the label and the shape; the final check re-reads the
      * finished copy and holds anything left readable.
      */
