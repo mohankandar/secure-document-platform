@@ -100,7 +100,7 @@ public final class VisionFindings {
             if (type == null) continue;
             BoundingBox box = widened(item.box());
             Decision decision = decide(type, box, page, item.checkLine(), today,
-                    OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()));
+                    OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
@@ -202,7 +202,24 @@ public final class VisionFindings {
     /** Task 0176: as {@link #decide(EntityType, BoundingBox, PageText, boolean, LocalDate)}; {@code lastFour} reads a masked SSN. */
     public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                                   OwnLabelRule.LastFour lastFour) {
-        Decision decision = decided(type, box, page, checkLine, today, lastFour);
+        return decide(type, box, page, checkLine, today, lastFour, null);
+    }
+
+    /**
+     * Task 0184: as {@link #decide(EntityType, BoundingBox, PageText, boolean, LocalDate, OwnLabelRule.LastFour)}, and the
+     * model's own reading of the item ({@code item}: its characters and label words) may settle an item the page's words
+     * leave to a person ({@link #lifted}).
+     */
+    static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                           OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        Decision onPage = decided(type, box, page, checkLine, today, lastFour);
+        Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
+        Decision decision = lifted != null ? lifted : onPage;
+        if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
+            DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
+                    "text", item.text(), "label", item.labelWords(), "lifted", lifted != null,
+                    "onPageReason", onPage == null ? "DROP" : onPage.reason()));
+        }
         if (DebugTrace.on() && page != null) {
             // Task 0181: the proposal, the words inside its box and the decision, in the development debug trace.
             DebugTrace.record(page.pageNumber(), "vision.proposal", DebugTrace.data("kind", type.name(),
@@ -213,6 +230,51 @@ public final class VisionFindings {
                     "labelWords", decision == null ? null : decision.labelWords()));
         }
         return decision;
+    }
+
+    /** Task 0184: the reasons the model's own reading of an item may settle: no label the page shows, unsure characters. */
+    private static final Set<String> LIFTABLE = Set.of(ReasonCode.LABEL_NOT_RECOGNISED.name(),
+            ReasonCode.CHARACTERS_UNSURE.name());
+
+    /**
+     * Task 0184 (E1 on the model's own words; design chat to confirm "lift only"): an item the page's words leave to a
+     * person for want of a label or for unsure characters is covered when the model's own label words and characters,
+     * read by the same own-label rule as any text (label lists, rule-outs, 0174's fit, the shape), give its own label and
+     * a valid shape, and the page's characters inside the box, where there are any, are the same characters. Never
+     * anything else: a covered or dropped item, another label's claim, a check line and a picture stay as they are, and
+     * the model's own words never drop an item. Null: not lifted.
+     */
+    static Decision lifted(EntityType type, Decision onPage, BoundingBox box, PageText page, boolean checkLine,
+                           LocalDate today, OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || onPage == null
+                || onPage.reason() == null || !LIFTABLE.contains(onPage.reason()) || checkLine
+                || PICTURES.contains(type)) {
+            return null;
+        }
+        Outcome own = ownWords(type, item, today, lastFour);
+        if (!own.covers()) return null;
+        if (page != null) {
+            String inside = OcrLabelBinding.textIn(page, box).text();
+            if (inside.chars().anyMatch(Character::isDigit) && !sameCharacters(inside, item.text())) return null;
+        }
+        return new Decision(null, own.labelWords());
+    }
+
+    /** Task 0184: the model's label words and characters as one row of text, judged by the own-label rule. */
+    static Outcome ownWords(EntityType type, VisionPageResult.Item item, LocalDate today, OwnLabelRule.LastFour lastFour) {
+        String row = item.labelWords() + " " + item.text();
+        return OwnLabelRule.evaluateProposal(type, PageWords.fromText(row),
+                ValuePlace.ofText(row.length() - item.text().length(), row.length()), today, lastFour);
+    }
+
+    /** Task 0184: the same characters, separators and case aside, O read as 0, I and l read as 1. */
+    static boolean sameCharacters(String a, String b) {
+        return !characters(a).isEmpty() && characters(a).equals(characters(b));
+    }
+
+    private static String characters(String s) {
+        return s.toUpperCase(java.util.Locale.ROOT).replace('O', '0').replace('I', '1').replace('L', '1')
+                .replaceAll("[^0-9A-Z*]", "");
     }
 
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
@@ -520,7 +582,16 @@ public final class VisionFindings {
             out.writeDouble(item.box().width());
             out.writeDouble(item.box().height());
         }
+        // Task 0184: each item's characters and label words, after the items, so a file written before has none.
+        out.writeInt(WORDS);
+        for (VisionPageResult.Item item : result.items()) {
+            PageBatchFiles.writeText(out, item.text() == null ? "" : item.text());
+            PageBatchFiles.writeText(out, item.labelWords() == null ? "" : item.labelWords());
+        }
     }
+
+    /** Task 0184: marks the items' words section of a vision job's file. */
+    private static final int WORDS = 0x4C565731;
 
     static VisionPageResult read(DataInputStream in) throws IOException {
         int page = in.readInt();
@@ -537,6 +608,14 @@ public final class VisionFindings {
             items.add(new VisionPageResult.Item(VisionPageResult.Kind.valueOf(checkLine
                     ? kind.substring(0, kind.length() - CHECK_LINE.length()) : kind), BoundingBox.of(in.readDouble(),
                     in.readDouble(), in.readDouble(), in.readDouble()), checkLine));
+        }
+        if (in.available() > 0) {
+            if (in.readInt() != WORDS) throw new IOException("Unknown section in a vision job's file");
+            for (int i = 0; i < items.size(); i++) {
+                VisionPageResult.Item item = items.get(i);
+                items.set(i, new VisionPageResult.Item(item.kind(), item.box(), item.checkLine(),
+                        PageBatchFiles.readText(in), PageBatchFiles.readText(in)));
+            }
         }
         return new VisionPageResult(page, read, code, reason, model == null ? null : AiModel.decode(model), items,
                 incomplete);

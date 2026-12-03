@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Task 0064: what the vision model answered for one page: kinds and boxes, never a value.
+ * Task 0064: what the vision model answered for one page: kinds and boxes. Task 0184: an item may also carry the
+ * characters and the label words the model read. They are values: kept in memory and in the vision job's file in the
+ * case's processing store (with the page text, deleted with the case), written to the local debug trace, and never
+ * logged or stored in the database.
  *
  * @param code       why the page was not read, as an LV code; null when it was read or vision is switched off
  * @param reason     an internal code only (for example MODEL_NOT_INSTALLED); null when the page was read
@@ -23,15 +26,42 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
         FACE_PHOTO
     }
 
-    /** @param checkLine task 0092: the shape of a check's line said where it is, not the model */
-    public record Item(Kind kind, BoundingBox box, boolean checkLine) {
+    /**
+     * @param checkLine  task 0092: the shape of a check's line said where it is, not the model
+     * @param text       task 0184: the characters as the model read them; null when it gave none
+     * @param labelWords task 0184: the label words printed beside or above the item, as the model read them; null when
+     *                   it gave none
+     */
+    public record Item(Kind kind, BoundingBox box, boolean checkLine, String text, String labelWords) {
         public Item(Kind kind, BoundingBox box) {
             this(kind, box, false);
+        }
+
+        public Item(Kind kind, BoundingBox box, boolean checkLine) {
+            this(kind, box, checkLine, null, null);
         }
 
         public Item {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(box, "box");
+            text = blankToNull(text);
+            labelWords = blankToNull(labelWords);
+        }
+
+        /** The same item at another place (an image half, a turned image put back on the page). */
+        public Item withBox(BoundingBox place) {
+            return new Item(kind, place, checkLine, text, labelWords);
+        }
+
+        private static String blankToNull(String s) {
+            return s == null || s.isBlank() ? null : s.strip();
+        }
+
+        /** No value in the text form (it is used in messages and test names). */
+        @Override
+        public String toString() {
+            return "Item[" + kind + " " + box + (checkLine ? " checkLine" : "") + (text != null ? " text" : "")
+                    + (labelWords != null ? " label" : "") + "]";
         }
     }
 

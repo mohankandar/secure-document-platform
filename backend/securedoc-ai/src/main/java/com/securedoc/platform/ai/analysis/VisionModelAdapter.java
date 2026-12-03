@@ -44,14 +44,16 @@ import java.util.Objects;
  *   <li><b>Local only, when the install says so</b> (task 0139: the pin option, off by default). Then a server whose
  *       address is not on this machine or a private network is never asked (LV-AI-006).</li>
  *   <li><b>Not set up.</b> No link or no vision model: every page is a page that was not read (it goes to a person).</li>
- *   <li><b>No value is kept.</b> The answer is parsed in memory to kinds and boxes and dropped; it is never logged.</li>
+ *   <li><b>No value in logs.</b> The answer is parsed in memory to kinds, boxes and (task 0184, prompt v3) each item's
+ *       characters and label words; it is never logged (the local debug trace only).</li>
  *   <li><b>Fail closed.</b> Anything unclear is a page that was not read (it goes to a person).</li>
  * </ul>
  */
 public final class VisionModelAdapter implements VisionModelPort {
     private static final Logger log = LoggerFactory.getLogger(VisionModelAdapter.class);
 
-    public static final String PROMPT_VERSION = "vision-prompt-v2";
+    /** Task 0184: v3 also asks each item's characters and label words (v2: kinds and boxes only). */
+    public static final String PROMPT_VERSION = "vision-prompt-v3";
     /** Task 0083: the second check's own prompt, asked of the same model. */
     public static final String SECOND_CHECK_VERSION = "second-check-vision-v1";
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
@@ -166,7 +168,7 @@ public final class VisionModelAdapter implements VisionModelPort {
             used = part.model();
             incomplete |= part.incomplete();
             for (VisionPageResult.Item item : part.items()) {
-                join(items, new VisionPageResult.Item(item.kind(), half.onPage(item.box())));
+                join(items, item.withBox(half.onPage(item.box())));
             }
         }
         log.info("VISION_PAGE_READ_IN_HALVES page={} items={} maxOutputTokens={}", page, items.size(), answerTokens);
@@ -178,7 +180,8 @@ public final class VisionModelAdapter implements VisionModelPort {
         for (int i = 0; i < items.size(); i++) {
             VisionPageResult.Item seen = items.get(i);
             if (seen.kind() == item.kind() && overlap(seen.box(), item.box()) >= SAME_ITEM) {
-                items.set(i, new VisionPageResult.Item(item.kind(), union(seen.box(), item.box())));
+                items.set(i, new VisionPageResult.Item(item.kind(), union(seen.box(), item.box()), false,
+                        same(seen.text(), item.text()), same(seen.labelWords(), item.labelWords())));
                 return;
             }
         }
@@ -267,7 +270,10 @@ public final class VisionModelAdapter implements VisionModelPort {
             "properties", Map.of("items", Map.of("type", "array", "items", Map.of("type", "object",
                     "required", List.of("type", "box"), "properties", Map.of(
                             "type", Map.of("type", "string"),
-                            "box", Map.of("type", "array", "items", Map.of("type", "number")))))));
+                            "box", Map.of("type", "array", "items", Map.of("type", "number")),
+                            // Task 0184: optional, so an older model's or a cut-short answer still fits.
+                            "text", Map.of("type", "string"),
+                            "label", Map.of("type", "string"))))));
 
     private VisionPageResult ask(PageImage image, int page, boolean shaped) throws IOException, InterruptedException {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -354,7 +360,10 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
     }
 
-    /** Kinds and boxes only; anything else the model wrote is dropped. An item that cannot be placed is not lost. */
+    /**
+     * Kinds and boxes, and (task 0184) each item's characters and label words when given; anything else the model wrote
+     * is dropped. An item that cannot be placed is not lost.
+     */
     VisionPageResult parse(String content, int page) {
         int start = content.indexOf('{');
         int end = content.lastIndexOf('}');
@@ -421,7 +430,24 @@ public final class VisionModelAdapter implements VisionModelPort {
         while (left + width > 1.0) width = Math.nextDown(width);
         while (top + height > 1.0) height = Math.nextDown(height);
         return width <= 0 || height <= 0 ? null : new VisionPageResult.Item(kind,
-                BoundingBox.of(left, top, width, height));
+                BoundingBox.of(left, top, width, height), false, words(node.path("text")), words(node.path("label")));
+    }
+
+    /** Task 0184: the longest text or label kept from one item; a longer one is not a value or a label. */
+    static final int MAX_WORDS = 60;
+
+    /** A text field of an item: its string, or null when absent, not a string, blank or too long. */
+    private static String words(JsonNode node) {
+        if (!node.isString()) return null;
+        String s = node.asString("").strip();
+        return s.isEmpty() || s.length() > MAX_WORDS ? null : s;
+    }
+
+    /** Task 0184: two halves' readings of one item: kept when they agree or only one has it; else unknown. */
+    private static String same(String a, String b) {
+        if (a == null) return b;
+        if (b == null || a.equals(b)) return a;
+        return null;
     }
 
     /** This machine or a private network: never an address on the internet. Asked each time (an address can change). */

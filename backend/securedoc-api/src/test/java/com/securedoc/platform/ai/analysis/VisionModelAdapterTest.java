@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -119,6 +120,40 @@ class VisionModelAdapterTest {
         assertFalse(VisionModelAdapter.prompt().contains("{COORDINATES}"));
     }
 
+    /** Task 0184: v3 asks each item's characters and label words; measured in task 0184's page replay. */
+    @Test
+    void thePromptIsV3() throws Exception {
+        try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v3.txt")) {
+            assertNotNull(in);
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+            assertEquals("4be03135a7d096c1aef92e86a55338a50036c111e9ff5e9a5f3b44a4fecf9b94", HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
+        }
+        assertEquals("vision-prompt-v3", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt().contains("\"label\""));
+    }
+
+    /** Task 0184: each item's characters and label words are kept when given; an answer without them reads as before. */
+    @Test
+    void itemsKeepTheCharactersAndLabelWordsTheModelRead() {
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \" 412-55-7531 \","
+                + " \"label\": \"Soc. Sec. #\"}, {\"type\": \"DATE_OF_BIRTH\", \"box\": [100, 300, 300, 320]},"
+                + " {\"type\": \"BANK_ACCOUNT\", \"box\": [100, 400, 300, 420], \"text\": \"\", \"label\": 7},"
+                + " {\"type\": \"CREDIT_SCORE\", \"box\": [100, 500, 300, 520], \"text\": \"" + "9".repeat(61)
+                + "\"}]}";
+        List<VisionPageResult.Item> items = adapter().read(IMAGE, 1).items();
+        assertEquals(4, items.size());
+        assertEquals("412-55-7531", items.get(0).text());
+        assertEquals("Soc. Sec. #", items.get(0).labelWords());
+        assertNull(items.get(1).text(), "none given");
+        assertNull(items.get(1).labelWords());
+        assertNull(items.get(2).text(), "blank");
+        assertNull(items.get(2).labelWords(), "not a string");
+        assertNull(items.get(3).text(), "longer than any value");
+        assertFalse(items.get(0).toString().contains("7531"), "the text form holds no value");
+        assertTrue(asked.get(0).contains("the words printed right next to the item"), "the prompt asks for it");
+    }
+
     /** Task 0083 (BL7): any change of a prompt is a new version, with a new measurement. */
     @Test
     void theSecondChecksPromptsAreTheMeasuredOnes() throws Exception {
@@ -156,7 +191,8 @@ class VisionModelAdapterTest {
         assertEquals(0.2, result.items().get(0).box().top(), 1e-9);
         assertEquals(0.2, result.items().get(0).box().width(), 1e-9);
         assertEquals(0.02, result.items().get(0).box().height(), 1e-9);
-        assertEquals(new AiModel(MODEL, "vision-prompt-v2", AiModel.NO_DIGEST), result.model(),
+        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only).
+        assertEquals(new AiModel(MODEL, "vision-prompt-v3", AiModel.NO_DIGEST), result.model(),
                 "the chat format states no digest");
         assertFalse(result.toString().contains("6789"), "a value the model wrote is dropped");
 
