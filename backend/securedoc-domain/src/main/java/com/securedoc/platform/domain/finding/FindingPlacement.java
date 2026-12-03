@@ -86,6 +86,11 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
      * the redacted copy. A person decides; the box shows where.
      */
     public static final String LEFT_READABLE = "LEFT_READABLE";
+    /**
+     * Task 0180: the final check's wide net held a readable SSN or card shape near an SSN or card word that the label
+     * rules did not bind (logged as reader {@code final-check-wide}).
+     */
+    public static final String SHAPE_NEAR_KIND_WORD = "SHAPE_NEAR_KIND_WORD";
     /** Task 0168 part 3: an AI or vision proposal with a label the rules do not know; a person decides. */
     public static final String LABEL_NOT_RECOGNISED = "LABEL_NOT_RECOGNISED";
     /**
