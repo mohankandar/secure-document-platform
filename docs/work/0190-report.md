@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0190-vision-cut-short`, from `next` `a75e0ce2`.
-Outcome: **code and proof done; pre-merge pending** (waiting for the merge slot after B and A). Item 2's lift test waits for A's 0188.
+Outcome: **done**; pre-merge in the slot (see Proof).
 
 ## Plan check and answers
 - Plan check in QUEUE-C (round 8). The owner allowed page replays through the Maven command (`PageReplayTool`) instead of `Replay-Page.ps1`.
@@ -24,7 +24,7 @@ Outcome: **code and proof done; pre-merge pending** (waiting for the merge slot 
 
 ### 2. ITIN (kind off) covered as a licence by vision (v6d-16 `-01`)
 - Not reproduced on the live replay. Vision's second licence item is dropped, and the ITIN goes to a person as an SSN shape through the own-label rule. That is A's 0188 path; vision covers nothing that is not on the expected list.
-- A's `VisionFindings.typeOf` already turns a 9xx value into an ITIN, which is dropped when ITIN is off. **Still open:** the lift-path test (ITIN off is never covered as a licence through 0184's lift). I add it once 0188 is in `next`.
+- After 0188 was merged in (`8ef0b851`), new test `task0190AnItinWithItinOffIsNeverALicenceThroughTheLift`. A 9xx value with ITIN off is never covered as a licence through the lift: neither where OCR and the model agree, nor from the model's own words alone. As a control, a real licence in the same place is found.
 
 ### 3. Review causes from vision
 - **v6d-06 `SHAPE_NOT_VALID`:**
@@ -78,7 +78,7 @@ Frontend: `npm run test:vocabulary`, 291 passed.
   - `aHalfStillCutShortLeavesThePageNotRead` became `cutShortEverywhereWithNothingCompleteLeavesThePageNotRead`: a half with complete items now counts (read in part).
   - New: a looping answer is asked once more with the listed items and no characters; a complete answer that repeats is asked once more; read in part keeps its items; a looped page is read in part even when both halves finish; the complete items of a cut-short answer.
 - `VisionFindingsTest`: new, read in part keeps its items and its page check says so.
-- `Task0184VisionOwnWordsTest`: new, a misread under its own label is covered; a misread is one non-digit where the model read a digit and nothing else; an owner number is never a card.
+- `Task0184VisionOwnWordsTest`: new, an ITIN (kind off) is never a licence through the lift; a misread under its own label is covered; a misread is one non-digit where the model read a digit and nothing else; an owner number is never a card.
 - `OwnLabelRuleEvaluateTest`: new, owner and member numbers label something else.
 - `DetectorVersionLengthTest`: the page-check reasons now include `ITEM_NOT_PLACED` and `READ_IN_PART`.
 - `FinalPatternCheckVisionTest`: new, the trace keeps the model's own characters and label words.

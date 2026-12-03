@@ -254,6 +254,25 @@ class Task0184VisionOwnWordsTest {
                 .placement().reason(), "a card that fits, under its own label: covered");
     }
 
+    /**
+     * Task 0190 item 2 (v6d-16 {@code -01}, on 0188): an ITIN with ITIN off is never covered as a licence, also
+     * through 0184's lift, where the model's own characters and label words would otherwise cover it.
+     */
+    @Test
+    void task0190AnItinWithItinOffIsNeverALicenceThroughTheLift() {
+        BoundingBox box = BoundingBox.of(0.4, 0.192, 0.12, 0.022);
+        TenantRedactionPolicy licences = policy(EnumSet.of(EntityType.DRIVERS_LICENSE_NUMBER, EntityType.SSN));
+        PageText row = new Page().row(0.197, "Driver", 0.200, "Lic.", 0.260, "No.", 0.310, "989-94-3506", 0.400).build();
+        assertTrue(vision(row, item(Kind.GOVERNMENT_ID, box, "989-94-3506", "Driver Lic. No."), licences).isEmpty(),
+                "OCR and the model agree on a 9xx value: an ITIN, off");
+        PageText empty = new Page().row(0.5, "Applicant", 0.1).build();
+        assertTrue(vision(empty, item(Kind.GOVERNMENT_ID, box, "989-94-3506", "Driver Lic. No."), licences).isEmpty(),
+                "only the model's own words: still an ITIN, never lifted as a licence");
+        PageText licence = new Page().row(0.197, "Driver", 0.200, "Lic.", 0.260, "No.", 0.310, "W1258187", 0.400).build();
+        assertEquals(1, vision(licence, item(Kind.GOVERNMENT_ID, box, "W1258187", "Driver Lic. No."), licences).size(),
+                "the control: a licence in the same place is found");
+    }
+
     private static VisionPageResult.Item item(Kind kind, BoundingBox box, String text, String label) {
         return new VisionPageResult.Item(kind, box, false, text, label);
     }
