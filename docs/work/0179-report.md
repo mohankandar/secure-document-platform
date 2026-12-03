@@ -26,9 +26,9 @@ Outcome: **DONE**, pending the pre-merge test (below).
 
    How the printed count is known: the reader takes the first 28 characters only as printed, so OCR's extra or missing characters are all in the rest. A word ending within the first 28 has as many printed characters as OCR read. A word holding the line's whole rest has those plus 44 minus the line's length as read. Any other word: a person, as before.
 
-   The box covers two estimates of the date's place, each one character wider on each side: its share of the word's printed characters, and its share of the whole line (the line's spans over 44 characters). Both are needed because OCR's word boxes don't always split where its characters do. On v6d-08, "32361087" was boxed two characters wider than it reads, so the word share alone began inside the date's first digit; the page replay showed it.
+   The box covers two estimates of the date's place, with the usual 0.002 pad: its share of the word's printed characters, and its share of the whole line (the line's spans over 44 characters). Both are needed because OCR's word boxes don't always split where its characters do. On v6d-08, "32361087" was boxed two characters wider than it reads, so the word share alone began inside the date's first digit; the page replay showed it.
 
-   If the box would reach within half a character of the passport number's check digit, or run more than four characters past the date, the estimates disagree and the date goes to a person. The detector name is `own-label-rule-mrz-word`. The passport number and its check digit stay readable; they are must-not on v6d-08 and v6d-14 ("Passport number (MRZ line)", passport off). The MRZ passport number itself is not settled by the date.
+   If the box would reach within half a character of the passport number's check digit, or into the expiry, the estimates disagree and the date goes to a person. The detector name is `own-label-rule-mrz-word`. The passport number and its check digit stay readable; they are must-not on v6d-08 and v6d-14 ("Passport number (MRZ line)", passport off). The MRZ passport number itself is not settled by the date.
 
 Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (text merge).
 
@@ -39,16 +39,17 @@ Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (te
   - an invalid shape: a person;
   - O/I read as digits.
 - `Task0179MrzAgreementTest` (5):
-  - a 46-character line whose printed date agrees: covered, with the box on printed characters 12–19 and the passport number clear;
+  - a 46-character line whose printed date agrees: covered, with the box on printed characters 13–18 (+ 0.002) and the passport number clear;
   - a different printed date, or none: a person;
   - a date over several words, a word ending inside the rest, the date's characters twice in the word, or no word places: a person;
   - v6d-08's split line, with the word places the replay recorded: the date's printed characters are covered and the number and check digit are clear;
   - a word share and a line share that disagree: a person.
-- `Task0169CopiesTest`: 2 expectations changed on purpose. These are Tesseract 5.3.4's real readings of a passport, with lines of 46 and 47 characters, each read as one word; their printed date of birth agrees. The MRZ date was `CHARACTERS_UNSURE` and is now covered; the MRZ passport number is still `CHARACTERS_UNSURE`. With those places the date's box is 0.265–0.363 of the page width, and the number ends at 0.228.
+- `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson` (API, the real redaction and final check): expectation changed on purpose; the typed passport's MRZ date is now covered, the MRZ number still goes to a person, and the test now also checks that the MRZ's nationality, sex and expiry keep at least 4/5 of each character visible (0169's `assertMrzKeepsItsOtherFields`). The first pre-merge run caught it; with my first box, a character wider each side, that check would have failed, so the box is now the two estimates with the usual pad.
+- `Task0169CopiesTest`: 2 expectations changed on purpose. These are Tesseract 5.3.4's real readings of a passport, with lines of 46 and 47 characters, each read as one word; their printed date of birth agrees. The MRZ date was `CHARACTERS_UNSURE` and is now covered; the MRZ passport number is still `CHARACTERS_UNSURE`. With those places the date's box is 0.275–0.353 of the page width, and the number ends at 0.228.
 - Domain 176, application 613, infrastructure 341 (107 skipped): 0 failed. check-refs: 0 broken.
 - Page replays (0181's tool, `next` `5321c5be` merged in; run through its Maven command, because `Replay-Page.ps1` couldn't be started from this session). Before = the same page on `next` + 0176, without 0179.
-  - **v6d-08 passport** (rules): the MRZ date of birth went from `CHARACTERS_UNSURE` (a person) to covered. Box 0.287–0.420 of the width. The printed date sits at 0.302–0.386 by the line's 44 characters; the number and check digit end at 0.259. The first run, with the word share alone, gave 0.3135, inside the first digit; that is what the line share fixed.
-  - **v6d-14 passport** (rules): `CHARACTERS_UNSURE` → covered. One 45-character word; box 0.288–0.400; the number and check digit end at 0.260.
+  - **v6d-08 passport** (rules): the MRZ date of birth went from `CHARACTERS_UNSURE` (a person) to covered. Box 0.299–0.408 of the width. The printed date sits at 0.302–0.386 by the line's 44 characters; the number and check digit end at 0.259; the expiry starts at 0.414. The first run, with the word share alone, gave 0.3135, inside the first digit; that is what the line share fixed.
+  - **v6d-14 passport** (rules): `CHARACTERS_UNSURE` → covered. One 45-character word; box 0.300–0.388, the date alone; the number and check digit end at 0.260.
   - Both passports: the MRZ passport number still goes to a person (passport on in the replay; off in v6d, where it is must-not).
   - **v6d-06 photo ID** (rules): the same on both, no rule findings.
   - **Live AI, first try:** nothing usable. The replay's text model (`qwen3.5:9b`) spent its whole answer on reasoning, so its content was empty (`finish_reason: length`, 163 s a page, `AI_ANSWER_NOT_USABLE`). Told C, who fixed the replay's AI settings (`fix/0181-replay-ai-settings` `29b32f3f`). I applied that fix uncommitted for these two runs and removed it after; it is not in this branch.

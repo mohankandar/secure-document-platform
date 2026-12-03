@@ -79,10 +79,10 @@ class Task0179MrzAgreementTest {
         var box = FindingLocationMapper.resolveBoundingBox(new PageText(1, 1000, 1000, text, words(text)),
                 dob.startOffset(), dob.endOffset(), dob.detectorName()).orElseThrow();
         // OCR read 46 characters over the 44 printed ones (the extra two are in the filler): the word's 0.46 holds 44.
-        // The date is printed characters 13-18; one character more each side: characters 12 to 19.
+        // The date is printed characters 13-18; word and line agree, so the box is those, with the usual 0.002 pad.
         double pitch = 0.46 / 44;
-        assertEquals(0.05 + 12 * pitch, box.left(), 1e-9);
-        assertEquals(8 * pitch, box.width(), 1e-9);
+        assertEquals(0.05 + 13 * pitch - 0.002, box.left(), 1e-9);
+        assertEquals(6 * pitch + 0.004, box.width(), 1e-9);
         assertTrue(box.left() > 0.05 + 9 * pitch + pitch, "the passport number and its check digit stay visible");
     }
 
