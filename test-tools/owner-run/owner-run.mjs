@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
+import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { attribute, pipelineWaits, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
@@ -327,24 +328,7 @@ async function vision(png) {
 }
 
 /* ---------- matching ---------- */
-const condense = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** Is this value readable in this text? Spaces, dashes and case don't matter; a number must not run into other digits. */
-function occurrences(expected, text) {
-  const v = condense(expected.value);
-  if (!v) return 0;
-  // A short number (a CVV, a score) counts only next to its label.
-  if (expected.label) return (text.match(new RegExp(`${expected.label}\\W{0,4}${v}(?!\\d)`, 'gi')) ?? []).length;
-  if (expected.inside) return condense(text).split(v).length - 1;
-  let n = 0;
-  for (const line of text.split(/\r?\n/)) {
-    const c = condense(line);
-    for (let at = c.indexOf(v); at >= 0; at = c.indexOf(v, at + 1)) {
-      if (!/^\d/.test(v) || (!/\d/.test(c[at - 1] ?? '') && !/\d/.test(c[at + v.length] ?? ''))) n++;
-    }
-  }
-  return n;
-}
-const readable = (expected, text) => occurrences(expected, text) > 0;
+// Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const words = (text) => (text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []);
 function bag(list) { const m = new Map(); for (const w of list) m.set(w, (m.get(w) ?? 0) + 1); return m; }

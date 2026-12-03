@@ -51,3 +51,20 @@ Map: `14-build-ci-tools.md`.
 - Not run end to end through the app: that needs the merge slot and is the shared benchmark itself.
 
 No other product's name or behaviour in code.
+
+## Follow-up (B, 3 Dec 15:20): the scorer read a value next to another number as covered
+The shared benchmark (`next` `059b70e3`) scored 4 v6d must-not values as wrongly covered with no finding at their place. On the delivered pages, all 4 are still readable:
+- **2 state employer ids** (v6d-22 `468439964694-02`, v6d-27 `583332677453-02`, W-2 box 15). OCR read "WI 96584557 16"; the 16 is the next box's number. The scorer took the spaces out before checking that a number doesn't run into other digits, so it read 9658455716. A leak written the same way would have been missed.
+- **The VIN** (v6d-18 `585925192779-01`): the delivered page's OCR read its 0 as O.
+- **The email** (v6d-30 `466455405554-01`): the delivered page's OCR read "15" as "1b" where the watermark crosses it.
+
+Change: the matching is now `test-tools/owner-run/matching.mjs` (moved from owner-run.mjs; tested by `matching.test.mjs`, 5 tests). A space ends a number; only a digit right before or after the value, or with only marks between, makes it part of a longer number. Spaces, marks and case inside a value still don't matter.
+
+Re-scored from v6d's cached readings (old matching against new, no new reads):
+- No expected value changes. No leak is added or taken away.
+- 3 must-not results go from wrongly covered to kept: both state ids as proposed, and v6d-22's state id before review.
+- Many bank statement references and masked cards followed by an amount go from unknown to kept.
+
+v6d's real over-redaction: **1 before review** (the ITIN covered as SSN) and **5 as proposed**. The VIN and the email are OCR misreads of the delivered copy, which the matching can't settle. I left them as they are and asked the design chat whether the scorer should also ask the vision model on a typed page before saying "wrongly covered" (QUEUE-B 15:20).
+
+Tests: `node --test test-tools\owner-run\matching.test.mjs test-tools\owner-run\measures.test.mjs test-tools\owner-run\review-cost.test.mjs`: 19 passed, 0 failed. `node --check owner-run.mjs` ok. check-refs 0 broken. Map `14-build-ci-tools.md` (the owner-run row).
