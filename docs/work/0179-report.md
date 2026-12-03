@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0179-readers-agree`, from `next` `8076be70`.
-Outcome: **DONE**, pending the pre-merge test (below).
+Outcome: **DONE.**
 
 ## Plan check (QUEUE-B 10:19) and design chat answers (10:30)
 - **A vision item has no characters** (`VisionPageResult.Item` is kind, box and check-line flag only), so vision can't "read the same value". 6 of v6d's 11 `CHARACTERS_UNSURE` items are vision-only (v6d-01, 06, 09, 17, 19, 22). They are noted for the design chat's follow-up and are not part of 0179.
@@ -56,6 +56,6 @@ Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (te
   - **v6d-06 ts-purchase, live AI** (with `next` `b3b1bf19`): `READERS_AGREE` on page 1 for the SSN and the date of birth. Each of these went to a person as `CHARACTERS_UNSURE` before (v6d list, 08:30), and is now covered: the AI and the rule reader read the same characters under the same label. Both are on v6d's expected list. A second date of birth on the page still goes to a person as `SHAPE_NOT_VALID`, a reason 0179 doesn't touch.
   - **v6d-16 bank application, live AI:** `READERS_AGREE` for the licence WI258187, which is on the expected list. The rules read it as `CHARACTERS_UNSURE` under "Driver Lic"; it is now covered.
   - This replay used the tool's default kinds, which have EIN and ITIN on. So the page's EIN was covered and its 998-81-3811 went to a person (`STRONG_SHAPE_NO_LABEL`); both are must-not in v6d, where those kinds are off. Neither has anything to do with 0179. The shared benchmark runs with v6d's own settings.
-- Pre-merge full backend verify: to come under the slot.
+- Pre-merge (on `821b9ae7` = the branch + origin/next `f0b594e7`): backend `mvn -Pdev-build clean verify` with my own throwaway PostgreSQL BUILD SUCCESS: domain 176, application 666, scan bridge 149, infrastructure 354 (2 skipped), API 1215 (8 skipped), 0 failed. Two earlier runs failed and led to fixes: a compile error (0178's test calls `mergeEvidence` with three arguments; that form is kept) and `Task0169PrintedCopiesTest` (the MRZ box, see above). check-refs 0 broken. No frontend or screen-API change, so the frontend was not run (owner 09:31).
 
 No other product's name or behaviour in code.
