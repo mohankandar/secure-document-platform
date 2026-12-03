@@ -29,7 +29,7 @@ In QUEUE-A at 15:44, with the causes at 16:02. Every page was replayed live befo
 
 **Item 5:** a hold for another kind (`OTHER_LABEL_CLAIMS`) is dropped where a finding of another kind covers the same place without a person, at or above the threshold (`notAnotherKindWhereCovered`, log `OTHER_KIND_HOLD_DROPPED`). The value stays covered.
 
-**Not changed:** option B (30 Nov, an issued-range SSN under a business label goes to a person) and D3 (a strong shape under another label goes to a person). The task's rule would drop those; they are leak guards and no over-redaction here needs them changed. Asked in QUEUE-A at 16:02 (QUESTION, design chat).
+**Not changed:** option B (30 Nov, an issued-range SSN under a business label goes to a person) and D3 (a strong shape under another label goes to a person). The task's rule would drop those; they are leak guards and no over-redaction here needs them changed. Asked in QUEUE-A at 16:02; the design chat answered at 16:20: **keep** both (zero leaks wins over Review cost); "never offered" stays for ITIN and for holds where the value is already covered as its label's kind, as built. Item 3 stays open as not reproduced; the final benchmark will show whether it comes back.
 
 **Tests changed because they encoded task 0138** (now the owner's 15:25 rule):
 - `Task0138ItinAsSsnRulesTest`: rewritten (9xx is an ITIN, never an SSN; under another label nothing; other areas are never ITINs).
