@@ -148,6 +148,77 @@ class Task0176MaskedLastFourTest {
                 "setting off: no hit");
     }
 
+    // ------------------------------------------------------------------------------------- step 3: the row walk
+
+    /**
+     * v6d-26's scanned paystub p1, the words as the rules saw them (C's replay with 0181's tool, 3 Dec 10:15; full
+     * precision): the row above's "Employee" boxed two lines tall came before the value's own label "SSN" in the walk.
+     */
+    private static PageText v6d26() {
+        StringBuilder text = new StringBuilder();
+        List<TextSpan> spans = new ArrayList<>();
+        Object[][] words = {
+                {"|", 0.06507821618772323, 0.1754986241667712, 0.007584980368395666, 0.018815071660294225},
+                {"Employee", 0.07682887662703426, 0.17333873765101473, 0.05298525933846081, 0.02053086935972695},
+                {"Tamika", 0.21203984029375597, 0.16995436621664653, 0.03953940812386772, 0.010140893421177577},
+                {"Lindgren", 0.25423539368946363, 0.1681376392407766, 0.04554535270126536, 0.012426586873433398},
+                {"Employee", 0.48978272340474294, 0.15883195995326513, 0.05622777128245737, 0.012830303979182306},
+                {"ID", 0.5490701465303576, 0.1582869418605042, 0.011204876012160914, 0.008658313282124297},
+                {"E585123", 0.6286541649602365, 0.15392679711841634, 0.04699097825915344, 0.010010765586383141},
+                {"\n", 0, 0, 0, 0},
+                {"SSN", 0.07508703185939028, 0.19764257240682528, 0.02402377830959107, 0.009142773809023091},
+                {"XXX-XX-5130", 0.2139323505433353, 0.19012442153682646, 0.07318902665462193, 0.01141260230428659},
+                {"Pay", 0.49167523365432236, 0.18160599060552524, 0.0209496670929758, 0.011085307721392268},
+                {"Date", 0.5157106754620039, 0.1805159544200033, 0.02562614109676986, 0.009203331374885326},
+                {"03/14/2026", 0.6299864314092077, 0.17451174269656264, 0.059301882499072534, 0.01088777006681313},
+                {"\n", 0, 0, 0, 0},
+                {"Advice", 0.0763931754368131, 0.21771385889971562, 0.039005287194808086, 0.01012070756589023},
+                {"#", 0.11810685364655805, 0.21817597312217918, 0.006879662836587294, 0.007671366822187248},
+                {"274744439", 0.2151862483776612, 0.21048047045288854, 0.05913348177169131, 0.016645801534988486},
+                {"11/01/2026", 0.6318789416587872, 0.1959938786104264, 0.058233640640953155, 0.010847398356238214}};
+        for (Object[] w : words) {
+            String word = (String) w[0];
+            if (word.equals("\n")) {
+                text.append('\n');
+                continue;
+            }
+            if (!text.isEmpty() && text.charAt(text.length() - 1) != '\n') text.append(' ');
+            int start = text.length();
+            text.append(word);
+            spans.add(new TextSpan(start, text.length(), (double) w[1], (double) w[2], (double) w[3], (double) w[4], 0.95));
+        }
+        return new PageText(1, 612, 792, text.toString(), spans, ExtractionSource.OCR, 0.89);
+    }
+
+    @Test
+    void theV6d26PaystubRowReadsItsOwnSsnLabelNotTheTallBoxOfTheRowAbove() {
+        PageText page = v6d26();
+        int at = page.text().indexOf("5130");
+        // As OwnLabelRuleReader.lastFours decides the four digits after the mask (a valid shape for a last four).
+        Outcome rules = OwnLabelRule.decide(OwnLabelRule.evidence(EntityType.SSN,
+                com.securedoc.platform.application.detection.ownlabel.ValueShape.VALID, PageWords.fromPageText(page),
+                ValuePlace.ofText(at, at + 4), false));
+        assertTrue(rules.covers(), "the rule reader's labelled last four: covered under \"SSN\"");
+        assertEquals("SSN", rules.labelWords());
+        // The vision model's box on the same value: the labelled last four too.
+        List<Candidate> found = vision(page, Kind.SSN, BoundingBox.of(0.2139, 0.1901, 0.0732, 0.0114), true);
+        assertEquals(1, found.size());
+        assertNull(found.get(0).placement().reason());
+    }
+
+    @Test
+    void wordsOnOneRowWhoseBoxesOverlapAreNoStack() {
+        // LV-268: OCR stretched "Passport" over "No." on the same row; both stay on the row and "Passport No." labels it.
+        StringBuilder text = new StringBuilder("Passport No. A72556121");
+        List<TextSpan> spans = List.of(new TextSpan(0, 8, 0.10, 0.30, 0.09, 0.012, 0.95),
+                new TextSpan(9, 12, 0.16, 0.301, 0.03, 0.012, 0.95), new TextSpan(13, 22, 0.20, 0.30, 0.08, 0.012, 0.95));
+        PageText page = new PageText(1, 612, 792, text.toString(), spans, ExtractionSource.OCR, 0.9);
+        Outcome passport = OwnLabelRule.evaluate(EntityType.PASSPORT_NUMBER, PageWords.fromPageText(page),
+                ValuePlace.ofText(13, 22), TODAY);
+        assertTrue(passport.covers());
+        assertTrue(passport.labelWords().startsWith("Passport No"), passport.labelWords());
+    }
+
     // ---------------------------------------------------------------------------------------------------- helpers
 
     private static List<Candidate> vision(PageText page, Kind kind, BoundingBox box, boolean lastFour) {

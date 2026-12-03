@@ -578,14 +578,7 @@ public final class OwnLabelRule {
         List<PageWord> candidates = page.words().stream()
                 .filter(w -> !inValue.contains(w) && w.left() < first.left())
                 .sorted(Comparator.comparingDouble(PageWord::left).reversed()).toList();
-        List<PageWord> row = new ArrayList<>();
-        PageWord current = first;
-        for (PageWord w : candidates) {
-            if (w.left() < current.left() && PageRows.sameRow(w, current)) {
-                row.add(w);
-                current = w;
-            }
-        }
+        List<PageWord> row = walkRow(candidates, first, true);
         Collections.reverse(row);
         return row;
     }
@@ -656,15 +649,49 @@ public final class OwnLabelRule {
         List<PageWord> candidates = page.words().stream()
                 .filter(w -> !inValue.contains(w) && w.left() > last.left())
                 .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        return walkRow(candidates, last, false);
+    }
+
+    /**
+     * The row followed word by word from {@code from}, through {@code candidates} in walk order (leftward: by left edge,
+     * right to left). Task 0176 (the v6d-26 leak): words stacked in the same columns, overlapping across but not on one
+     * row with each other, can't both be on this row: of a stack, the word whose centre is nearest the row joins and the
+     * others are left out. On v6d-26's skewed paystub OCR boxed the row above's "Employee" two lines tall; it just met
+     * the centre rule and came before the value's own label "SSN" (its left edge 0.002 further right), and the walk then
+     * followed the wrong row. Words on one row that overlap (a stretched OCR box, LV-268) are no stack.
+     */
+    private static List<PageWord> walkRow(List<PageWord> candidates, PageWord from, boolean leftward) {
         List<PageWord> row = new ArrayList<>();
-        PageWord current = last;
-        for (PageWord w : candidates) {
-            if (w.left() > current.left() && PageRows.sameRow(w, current)) {
-                row.add(w);
-                current = w;
+        Set<PageWord> passed = new HashSet<>();
+        PageWord current = from;
+        for (int i = 0; i < candidates.size(); i++) {
+            PageWord w = candidates.get(i);
+            boolean beyond = leftward ? w.left() < current.left() : w.left() > current.left();
+            if (passed.contains(w) || !beyond || !PageRows.sameRow(w, current)) continue;
+            PageWord best = w;
+            for (int j = i + 1; j < candidates.size(); j++) {
+                PageWord other = candidates.get(j);
+                if (passed.contains(other) || !across(other, w) || PageRows.sameRow(other, w)) continue;
+                passed.add(other);
+                boolean otherBeyond = leftward ? other.left() < current.left() : other.left() > current.left();
+                if (otherBeyond && PageRows.sameRow(other, current) && centreGap(other, current) < centreGap(best, current)) {
+                    best = other;
+                }
             }
+            passed.add(w);
+            row.add(best);
+            current = best;
         }
         return row;
+    }
+
+    /** Task 0176: the two boxes share some width. */
+    private static boolean across(PageWord a, PageWord b) {
+        return a.left() < b.left() + b.width() && b.left() < a.left() + a.width();
+    }
+
+    private static double centreGap(PageWord a, PageWord b) {
+        return Math.abs((a.top() + a.height() / 2) - (b.top() + b.height() / 2));
     }
 
     /**
