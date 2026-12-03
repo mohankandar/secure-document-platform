@@ -69,7 +69,7 @@ v6d's real over-redaction: **1 before review** (the ITIN covered as SSN) and **5
 
 Tests: `node --test test-tools\owner-run\matching.test.mjs test-tools\owner-run\measures.test.mjs test-tools\owner-run\review-cost.test.mjs`: 19 passed, 0 failed. `node --check owner-run.mjs` ok. check-refs 0 broken. Map `14-build-ci-tools.md` (the owner-run row).
 
-## Follow-up 2 (B, 3 Dec 15:10): a must-not value OCR misreads on a delivered typed page
+## Follow-up 2 (B, 3 Dec 15:05): a must-not value OCR misreads on a delivered typed page
 Option (b) of my QUESTION to the design chat (QUEUE-B 14:54), done while it is open. On a page read without the vision model (typed), a must-not value about to be scored wrongly covered is also looked for by the scorer's vision model on the delivered page, with the same prompt and settings as its other reads. This applies only when the value was read on the original page, and to must-not values only: a value to cover is never looked for again, so no leak can be hidden.
 
 Checked on v6d's two cases, the as-proposed delivered pages, with the scorer's vision prompt: the vision model reads the VIN (v6d-18 `585925192779-01`) and the email (v6d-30 `466455405554-01`). Both would be kept, so v6d's over-redaction is only the findings that really cover something. Cost: one vision read per such value, rare. `node --check owner-run.mjs` ok; tool tests 19 passed, 0 failed.
