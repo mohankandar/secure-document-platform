@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -374,10 +375,16 @@ public final class FinalPatternCheck {
     /** Task 0180: how the wide net's holds are logged. */
     static final String WIDE_READER = "final-check-wide";
 
-    /** A value two readers found at one place is held once, as the first reader found it. */
+    /**
+     * A value two readers found at one place is held once, as the first reader found it. Task 0180: the wide net comes
+     * last, so a value another reader holds (the rules, or 0176's vision reading of a last four) is held as that reader
+     * found it, and the wide net counts only what no other reader holds.
+     */
     private static List<Held> once(List<Held> found) {
         List<Held> out = new ArrayList<>();
-        for (Held h : found) {
+        List<Held> ordered = new ArrayList<>(found);
+        ordered.sort(Comparator.comparing(Held::wide));
+        for (Held h : ordered) {
             boolean known = out.stream().anyMatch(o -> o.page() == h.page() && Objects.equals(o.code(), h.code())
                     && o.type() == h.type()
                     && (o.box() == null || h.box() == null ? o.box() == h.box() : overlap(o.box(), h.box()) >= SAME_PLACE));
