@@ -121,6 +121,86 @@ public final class OwnLabelRule {
     }
 
     /**
+     * Task 0176 (owner 3 Dec 09:10, the v6d-26 leak): how a masked SSN proposal ("XXX-XX-1234") is read. {@code OFF}:
+     * "Treat labeled last-four SSNs as sensitive" is off, a masked value is dropped as before. {@code DETECT}: it is the
+     * labelled last four, never dropped. {@code FINAL_CHECK}: only one under its own SSN label is a value left readable.
+     */
+    public enum LastFour {
+        OFF, DETECT, FINAL_CHECK;
+
+        public static LastFour detect(boolean maskSsnLastFour) {
+            return maskSsnLastFour ? DETECT : OFF;
+        }
+
+        public static LastFour finalCheck(boolean maskSsnLastFour) {
+            return maskSsnLastFour ? FINAL_CHECK : OFF;
+        }
+    }
+
+    /** Task 0176: an SSN masked by its sender with its last four shown, "XXX-XX-1234", "***-**-1234". */
+    private static final Pattern SSN_MASKED_LAST_FOUR = Pattern.compile(
+            "(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?\\d{4}(?![\\w-])");
+    /** Task 0176: the text is an SSN masked to its last four, nothing else ("XXX-XX-1234"). */
+    public static boolean ssnMaskedLastFour(String text) {
+        return text != null && SSN_MASKED_LAST_FOUR.matcher(text.strip()).matches();
+    }
+
+    /** Task 0176: the mask of such an SSN right before a place that holds only its four digits. */
+    private static final Pattern SSN_MASK_BEFORE = Pattern.compile("(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?$");
+
+    /**
+     * Task 0176: as {@link #evaluateProposal(EntityType, PageWords, ValuePlace, LocalDate)}, with the last-four setting.
+     * With it on, an SSN proposal that is an SSN masked to its last four ({@link #maskedLastFourPlace}) is never dropped
+     * for being masked: under its own SSN label it is the labelled last four and covered, as {@code
+     * own-label-rule-last-four} covers it; under the label of something else ({@code OTHER_LABEL_CLAIMS}), under both
+     * ({@code TWO_LABELS_CLAIM}) or under none ({@code LABEL_NOT_RECOGNISED}) a person decides. In the final check
+     * ({@link LastFour#FINAL_CHECK}) only the own-labelled one is a value left readable; the rest is no hit. Masked cards
+     * and accounts ("****1234") are no SSN mask and are dropped as before.
+     */
+    public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today,
+                                           LastFour lastFour) {
+        if (lastFour != null && lastFour != LastFour.OFF && kind == EntityType.SSN) {
+            ValuePlace masked = maskedLastFourPlace(page, place);
+            if (masked != null) return maskedLastFour(page, masked, lastFour);
+        }
+        return evaluateProposal(kind, page, place, today);
+    }
+
+    private static Outcome maskedLastFour(PageWords page, ValuePlace place, LastFour lastFour) {
+        Evidence evidence = evidence(EntityType.SSN, ValueShape.VALID, page, place, false);
+        if (evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
+            return Outcome.person(ReasonCode.TWO_LABELS_CLAIM,
+                    evidence.ownLabel().words() + " / " + evidence.otherLabel().words());
+        }
+        if (evidence.hasOwnLabel()) return Outcome.cover(evidence.ownLabel().words());
+        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop();
+        if (evidence.hasOtherLabel()) {
+            return Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words());
+        }
+        return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, page.wordsAt(place)));
+    }
+
+    /**
+     * Task 0176: the place of an SSN masked to its last four, or null. A box: its words hold one such mask and no other
+     * digit. A text place: it is such a mask, or only its four digits with the mask right before them (the AI path cuts a
+     * last four to its digits); the place then takes the mask in, so its label is read where the mask starts.
+     */
+    static ValuePlace maskedLastFourPlace(PageWords page, ValuePlace place) {
+        if (place.isBox()) {
+            String text = joined(page.wordsAt(place));
+            Matcher m = SSN_MASKED_LAST_FOUR.matcher(text);
+            return m.find() && text.replaceAll("\\D", "").length() == 4 ? place : null;
+        }
+        String all = page.text();
+        if (place.start() < 0 || place.end() > all.length() || place.start() >= place.end()) return null;
+        String text = all.substring(place.start(), place.end()).strip();
+        if (SSN_MASKED_LAST_FOUR.matcher(text).matches()) return place;
+        if (!text.matches("\\d{4}")) return null;
+        Matcher before = SSN_MASK_BEFORE.matcher(all.substring(Math.max(0, place.start() - 12), place.start()));
+        return before.find() ? ValuePlace.ofText(place.start() - (before.end() - before.start()), place.end()) : null;
+    }
+
+    /**
      * Task 0172: why {@link #evaluateProposal} dropped a proposal, for the log (a code, never a value): {@code MASKED},
      * {@code OTHER_LABEL} (a weak shape under the label of something else) or {@code SHAPE_NOT_VALID} (D1: neither its
      * own label nor a valid shape, read clearly).

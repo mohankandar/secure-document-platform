@@ -98,7 +98,8 @@ public final class VisionFindings {
             EntityType type = type(item.kind(), policy.enabledEntityTypes());
             if (type == null) continue;
             BoundingBox box = widened(item.box());
-            Decision decision = decide(type, box, page, item.checkLine(), today);
+            Decision decision = decide(type, box, page, item.checkLine(), today,
+                    OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()));
             if (decision == null) continue;
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
@@ -128,7 +129,18 @@ public final class VisionFindings {
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
-        Decision decision = decide(type, widened(box), page, checkLine, today);
+        return decideModelBox(type, box, page, checkLine, today, false);
+    }
+
+    /**
+     * Task 0176: as {@link #decideModelBox(EntityType, BoundingBox, PageText, boolean, LocalDate)}, with "Treat labeled
+     * last-four SSNs as sensitive": on, an SSN masked to its last four that is still readable under its own SSN label is
+     * a value left readable (a covered one has no digits left in the finished page's words: no hit).
+     */
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today, boolean maskSsnLastFour) {
+        Decision decision = decide(type, widened(box), page, checkLine, today,
+                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
         return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
     }
 
@@ -183,6 +195,12 @@ public final class VisionFindings {
      * </ul>
      */
     public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+        return decide(type, box, page, checkLine, today, OwnLabelRule.LastFour.OFF);
+    }
+
+    /** Task 0176: as {@link #decide(EntityType, BoundingBox, PageText, boolean, LocalDate)}; {@code lastFour} reads a masked SSN. */
+    public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                  OwnLabelRule.LastFour lastFour) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
@@ -195,7 +213,7 @@ public final class VisionFindings {
         // Task 0168 part 3 (owner 2 Dec 07:51): the model's box is a proposal, never dropped for want of a label the rules
         // know (an ID card's "DOB", a table's "Score" that OCR did not read): a person, LABEL_NOT_RECOGNISED.
         Outcome outcome = OwnLabelRule.evaluateProposal(type, PageWords.fromPageText(page),
-                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today, lastFour);
         if (outcome.covers()) return new Decision(null, outcome.labelWords());
         if (outcome.forAPerson()) {
             // Task 0172: kept for want of a label (a valid shape) or for unsure characters, with no label of its own.
