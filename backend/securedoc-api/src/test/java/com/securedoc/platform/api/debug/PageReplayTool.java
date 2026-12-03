@@ -169,7 +169,16 @@ class PageReplayTool {
             case "recorded" -> recordedProposals(answers);
             default -> request -> new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
         };
-        VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers)
+        VisionModelPort finalCheckVision = null;
+        if (vision && ai.equals("recorded")) {
+            if (steps(answers, "finalCheck.vision.decided").isEmpty()) {
+                System.out.println("REPLAY_NOTE the earlier bundle has no finalCheck.vision.decided (written before this"
+                        + " step was recorded): the final check runs without vision");
+            } else {
+                finalCheckVision = recordedVision(answers, "finalCheck.vision.decided");
+            }
+        }
+        VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers, "vision.decided")
                 : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
                         settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
                         settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true)
@@ -218,7 +227,16 @@ class PageReplayTool {
                     "forAPerson", waiting.size(), "finishedFile", finishedFile.toString()));
 
             FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules);
-            if (visionModel != null) check = check.withVision(new Routes(), images, visionModel);
+            // The final check reads the finished page with its own prompt, as the app does (second-check vision), and in
+            // recorded mode gets its own recorded answer back (finalCheck.vision.decided), never detection's (A, 11:34).
+            VisionModelPort checkVision = !vision ? null : ai.equals("recorded") ? finalCheckVision
+                    : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
+                            settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
+                            settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true,
+                            VisionModelAdapter.SECOND_CHECK_VERSION)
+                            .withReasoningEffort(reasoningEffort(settings))
+                            .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
+            if (checkVision != null) check = check.withVision(new Routes(), images, checkVision);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -318,13 +336,14 @@ class PageReplayTool {
     }
 
     /**
-     * The vision model's items as an earlier bundle recorded them ({@code vision.decided}), on the page as given. A page
+     * The vision model's items as an earlier bundle recorded them (detection's {@code vision.decided}, or the final check's
+     * {@code finalCheck.vision.decided}), on the page as given. A page
      * the model did not read then is not read now.
      */
-    private static VisionModelPort recordedVision(Path answers) throws Exception {
+    private static VisionModelPort recordedVision(Path answers, String stepName) throws Exception {
         Map<Integer, VisionPageResult> byPage = new HashMap<>();
         AiModel model = new AiModel("recorded", "recorded", AiModel.NO_DIGEST);
-        for (JsonNode step : steps(answers, "vision.decided")) {
+        for (JsonNode step : steps(answers, stepName)) {
             int page = step.path("page").asInt();
             JsonNode data = step.path("data");
             if (!data.path("read").asBoolean()) {

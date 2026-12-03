@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.service.BankContext;
 import com.securedoc.platform.application.detection.service.CaseValuePlaces;
 import com.securedoc.platform.application.detection.service.OcrLabelBinding;
@@ -328,6 +329,22 @@ public final class SecondCheck {
      * Task 0165 (E5, D9): with the finished page's words, each item is decided by the own-label rule as in detection
      * ({@link VisionFindings#decideModelBox}): no value there is no hit (replaces task 0131's {@code holdsNoValue}).
      */
+    /**
+     * Task 0181 (A, QUEUE-C 11:34): the final check's own vision items, as the debug trace's
+     * {@code finalCheck.vision.decided} (the phase names it), so a page replay can give the check its own answer back.
+     */
+    private static void traceItems(int number, VisionPageResult result) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (VisionPageResult.Item item : result.items()) {
+            var b = item.box();
+            items.add(DebugTrace.data("kind", item.kind().name(),
+                    "checkLine", item.checkLine(), "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+        }
+        DebugTrace.record(number, "vision.decided",
+                DebugTrace.data("read", result.read(), "code", result.code(),
+                        "reason", result.reason(), "incomplete", result.incomplete(), "items", items));
+    }
+
     static List<Seen> readItems(PageImagePort images, VisionModelPort visionModel, int number, String text,
                                 com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
                                 TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
@@ -344,6 +361,7 @@ public final class SecondCheck {
         }
         VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
                 visionModel.read(image, number), image);
+        if (DebugTrace.on()) traceItems(number, result);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
             if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
