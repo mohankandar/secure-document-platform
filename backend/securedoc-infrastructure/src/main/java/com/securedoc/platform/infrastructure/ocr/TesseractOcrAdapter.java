@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -56,17 +57,31 @@ public class TesseractOcrAdapter implements OcrPort {
      */
     @Override
     public OcrPageOutput recognize(OcrPageInput input) {
+        return recognize(input, false);
+    }
+
+    /**
+     * Task 0177: as {@link #recognize(OcrPageInput)}, and Tesseract reads the page a second time as sparse text
+     * ({@link #SPARSE_TEXT_PSM}); the words it finds where the first reading found none join the page
+     * ({@link #parseTsv(List, List, int, int)}).
+     */
+    @Override
+    public OcrPageOutput recognizeWithSparseText(OcrPageInput input) {
+        return recognize(input, true);
+    }
+
+    private OcrPageOutput recognize(OcrPageInput input, boolean sparseToo) {
         BufferedImage page = decode(input.imageBytes());
-        if (page == null) return read(input);
+        if (page == null) return read(input, sparseToo);
         PageStraightener.Straightened upright = PageStraightener.straighten(page);
-        OcrPageOutput out = read(input, upright);
+        OcrPageOutput out = read(input, upright, sparseToo);
         if (out.confidence() < properties.getMinimumPageConfidence()) {
             int quarter = quarterTurn(page);
             if (quarter != 0) {
                 BufferedImage turned = PageStraightener.turn(page, quarter);
                 PageTurn first = new PageTurn(quarter, page.getWidth(), page.getHeight(), turned.getWidth(),
                         turned.getHeight());
-                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned)), first);
+                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned), sparseToo), first);
                 log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
                         input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
                         String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
@@ -81,8 +96,8 @@ public class TesseractOcrAdapter implements OcrPort {
     }
 
     /** The page as Tesseract reads it once turned upright, with its places on the page as given. */
-    private OcrPageOutput read(OcrPageInput input, PageStraightener.Straightened upright) {
-        if (!upright.turn().turned()) return read(input);
+    private OcrPageOutput read(OcrPageInput input, PageStraightener.Straightened upright, boolean sparseToo) {
+        if (!upright.turn().turned()) return read(input, sparseToo);
         log.debug("OCR_PAGE_STRAIGHTENED page={} degrees={}", input.pageNumber(),
                 String.format(java.util.Locale.ROOT, "%.1f", upright.turn().degrees()));
         byte[] straightened = png(upright.image());
@@ -93,7 +108,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     DebugTrace.data("degrees", upright.turn().degrees()));
         }
         OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), straightened, "image/png",
-                upright.image().getWidth(), upright.image().getHeight()));
+                upright.image().getWidth(), upright.image().getHeight()), sparseToo);
         return onPage(out, upright.turn());
     }
 
@@ -183,21 +198,58 @@ public class TesseractOcrAdapter implements OcrPort {
 
     /** One Tesseract reading of the image as given. */
     OcrPageOutput read(OcrPageInput input) {
+        return read(input, false);
+    }
+
+    /**
+     * Task 0177: Tesseract's sparse-text mode ("find as much text as possible in no particular order"). On an ID card the
+     * page-layout mode may leave out the column of small field codes beside the photo; this mode reads them.
+     */
+    static final int SPARSE_TEXT_PSM = 11;
+
+    /**
+     * One Tesseract reading of the image as given; with {@code sparseToo} a second, sparse-text reading adds the words
+     * the first found none at. The second reading only adds: when it fails the page keeps the first reading.
+     */
+    OcrPageOutput read(OcrPageInput input, boolean sparseToo) {
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
                     ? WorkFolder.newDirectory("securedoc-ocr-")
                     : Files.createTempDirectory(tempRoot, "securedoc-ocr-");
             Path imagePath = tempDir.resolve("page.png");
-            Path outputBase = tempDir.resolve("result");
             Files.write(imagePath, input.imageBytes());
+            List<String> first = tesseract(input, imagePath, tempDir.resolve("result"),
+                    properties.getPageSegmentationMode());
+            List<String> sparse = List.of();
+            if (sparseToo && properties.getPageSegmentationMode() != SPARSE_TEXT_PSM) {
+                try {
+                    sparse = tesseract(input, imagePath, tempDir.resolve("sparse"), SPARSE_TEXT_PSM);
+                } catch (OcrProcessingException failed) {
+                    // Only labels are lost: a value without its label goes to a person, it is never left readable.
+                    log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
+                }
+            }
+            return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
+        } catch (IOException e) {
+            // The exception message can hold the executable path or a temp path: log the type only.
+            log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
+            throw onPage(input, TechnicalFailureCode.OCR_UNAVAILABLE, false, "OCR provider could not be executed", e);
+        } finally {
+            // Task 0023 B9 (#370): the folder holds the page image and the recognized text.
+            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
 
+    /** One Tesseract run at page mode {@code psm}: the TSV lines. */
+    private List<String> tesseract(OcrPageInput input, Path imagePath, Path outputBase, int psm) {
+        try {
             List<String> command = List.of(
                     properties.getExecutable(),
                     imagePath.toString(),
                     outputBase.toString(),
                     "-l", properties.getLanguage(),
-                    "--psm", Integer.toString(properties.getPageSegmentationMode()),
+                    "--psm", Integer.toString(psm),
                     "tsv"
             );
 
@@ -218,7 +270,7 @@ public class TesseractOcrAdapter implements OcrPort {
                 // Task 0023 C7 (#110): the cause is usually the install (language data, option), not the
                 // document. Log the exit status for IT; stderr stays discarded because it can echo input.
                 log.warn("OCR_PROCESS_FAILED reasonCode=OCR_NON_ZERO_EXIT exitStatus={} language={} psm={}",
-                        exitStatus, properties.getLanguage(), properties.getPageSegmentationMode());
+                        exitStatus, properties.getLanguage(), psm);
                 throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR provider returned a non-zero exit status", null);
             }
 
@@ -228,8 +280,7 @@ public class TesseractOcrAdapter implements OcrPort {
                 throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR provider did not produce expected output", null);
             }
 
-            return parseTsv(Files.readAllLines(tsv, StandardCharsets.UTF_8),
-                    input.pixelWidth(), input.pixelHeight());
+            return Files.readAllLines(tsv, StandardCharsets.UTF_8);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("OCR_PROCESS_FAILED reasonCode=OCR_INTERRUPTED");
@@ -238,9 +289,6 @@ public class TesseractOcrAdapter implements OcrPort {
             // The exception message can hold the executable path or a temp path: log the type only.
             log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
             throw onPage(input, TechnicalFailureCode.OCR_UNAVAILABLE, false, "OCR provider could not be executed", e);
-        } finally {
-            // Task 0023 B9 (#370): the folder holds the page image and the recognized text.
-            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
         }
     }
 
@@ -251,6 +299,77 @@ public class TesseractOcrAdapter implements OcrPort {
     }
 
     OcrPageOutput parseTsv(List<String> lines, int pixelWidth, int pixelHeight) {
+        return parseTsv(lines, List.of(), pixelWidth, pixelHeight);
+    }
+
+    /** Task 0177: the sparse reading's Tesseract blocks are numbered after the first reading's, so lines never mix. */
+    private static final int SPARSE_BLOCKS = 1_000_000;
+
+    /** Task 0177: a sparse word read below this confidence is added only when it is a card's field code. */
+    static final double SPARSE_MIN_CONFIDENCE = 0.50;
+    /** Task 0177: a sparse word taller than this many times the page's middle word height is a mark, not text. */
+    static final double SPARSE_MAX_HEIGHT = 2.0;
+    /** An ID card's field code, alone or glued to its label: "3", "4d", "4aISs", "5DD", "3D0B". */
+    private static final java.util.regex.Pattern FIELD_CODE =
+            java.util.regex.Pattern.compile("\\d{1,2}[A-Za-z]?|\\d{1,2}[A-Za-z][A-Za-z0-9]{1,5}");
+
+    /**
+     * The page from the first reading's TSV {@code lines}, plus each word of the {@code sparse} reading (task 0177) that
+     * stands where the first reading has no word (sharing less than {@link #SPARSE_OVERLAP} of the smaller box with
+     * every first-reading word), is no taller than {@link #SPARSE_MAX_HEIGHT} times the first reading's middle word
+     * height, and is read with at least {@link #SPARSE_MIN_CONFIDENCE} or is a field code (Tesseract scores a card's
+     * small "4aISs" 0.05-0.14 although it reads it right). The rest is noise from pictures, stamps and lines (a tall
+     * "a" read between "Soc. Sec. #" and its number cost the number its label). Added words join the same
+     * reading-order rebuild, so a field code stands before its value in the text; the page confidence is the first
+     * reading's.
+     */
+    OcrPageOutput parseTsv(List<String> lines, List<String> sparse, int pixelWidth, int pixelHeight) {
+        return parseTsv(lines, sparse, pixelWidth, pixelHeight, DebugTrace.DOCUMENT);
+    }
+
+    OcrPageOutput parseTsv(List<String> lines, List<String> sparse, int pixelWidth, int pixelHeight,
+                                   int pageNumber) {
+        List<WordRow> words = wordRows(lines, 0, false);
+        List<WordRow> first = List.copyOf(words);
+        if (sparse.isEmpty()) return output(words, pixelWidth, pixelHeight);
+        int[] heights = first.stream().mapToInt(WordRow::height).sorted().toArray();
+        double maxHeight = heights.length == 0 ? Double.MAX_VALUE : heights[heights.length / 2] * SPARSE_MAX_HEIGHT;
+        List<Map<String, Object>> traced = DebugTrace.on() ? new ArrayList<>() : null;
+        for (WordRow extra : wordRows(sparse, SPARSE_BLOCKS, true)) {
+            boolean clear = extra.confidence() >= SPARSE_MIN_CONFIDENCE || FIELD_CODE.matcher(extra.text()).matches();
+            boolean low = extra.height() <= maxHeight;
+            boolean free = first.stream().noneMatch(w -> overlaps(w, extra));
+            if (clear && low && free) {
+                words.add(extra);
+            }
+            if (traced != null) {
+                traced.add(DebugTrace.data("text", extra.text(), "confidence", extra.confidence(),
+                        "boxPx", List.of(extra.left(), extra.top(), extra.width(), extra.height()),
+                        "outcome", clear && low && free ? "ADDED"
+                                : !free ? "FIRST_READING_HAS_A_WORD_THERE" : !low ? "TOO_TALL" : "UNSURE"));
+            }
+        }
+        if (traced != null) {
+            // Task 0177 (design chat 10:00): the debug trace shows what the sparse second reading added, and why the
+            // rest of its words were left out. Boxes in pixels of the image read (straightened when turned).
+            DebugTrace.record(pageNumber, "ocr.sparseReading", DebugTrace.data("words", traced,
+                    "added", traced.stream().filter(w -> "ADDED".equals(w.get("outcome"))).count()));
+        }
+        return output(words, pixelWidth, pixelHeight);
+    }
+
+    /** Task 0177: two boxes sharing more than this part of the smaller one are the same word read twice. */
+    static final double SPARSE_OVERLAP = 0.3;
+
+    private static boolean overlaps(WordRow a, WordRow b) {
+        long w = Math.min(a.right(), b.right()) - (long) Math.max(a.left(), b.left());
+        long h = Math.min(a.bottom(), b.bottom()) - (long) Math.max(a.top(), b.top());
+        if (w <= 0 || h <= 0) return false;
+        long smaller = Math.min((long) a.width() * a.height(), (long) b.width() * b.height());
+        return w * h > SPARSE_OVERLAP * smaller;
+    }
+
+    private List<WordRow> wordRows(List<String> lines, int blockOffset, boolean added) {
         List<WordRow> words = new ArrayList<>();
         for (int i = 1; i < lines.size(); i++) {
             String line = lines.get(i);
@@ -280,9 +399,13 @@ public class TesseractOcrAdapter implements OcrPort {
             if (width <= 0 || height <= 0) {
                 continue;
             }
-            words.add(new WordRow(block, paragraph, lineNumber, wordNumber,
-                    left, top, width, height, confidence, text));
+            words.add(new WordRow(blockOffset + block, paragraph, lineNumber, wordNumber,
+                    left, top, width, height, confidence, text, added));
         }
+        return words;
+    }
+
+    private OcrPageOutput output(List<WordRow> words, int pixelWidth, int pixelHeight) {
 
         // Tesseract's logical block order is not reliable for forms. On a scanned two-column
         // form it can emit every label first and every value afterwards, even though each label
@@ -326,7 +449,8 @@ public class TesseractOcrAdapter implements OcrPort {
                 }
 
                 // Task 0164 (audit R-OCR mean): every word counts, a word Tesseract scored 0 or -1 as 0, so a page full
-                // of unreadable words does not read as a clear page.
+                // of unreadable words does not read as a clear page. Task 0177: the sparse reading's words do not count.
+                if (word.added()) continue;
                 confidenceSum += Math.max(0.0, word.confidence());
                 confidenceCount++;
             }
@@ -443,7 +567,7 @@ public class TesseractOcrAdapter implements OcrPort {
 
     private record WordRow(int block, int paragraph, int line, int word,
                            int left, int top, int width, int height,
-                           double confidence, String text) {
+                           double confidence, String text, boolean added) {
         int bottom() {
             return top + height;
         }
