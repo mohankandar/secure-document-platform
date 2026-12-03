@@ -338,6 +338,16 @@ securedoc:
     poll-interval-seconds: 30
     batch-size: 5
 
+# Task 0181 (owner 09:40): the development debug trace. On, every page of a test-set case (its drop's manifest names
+# metadata.test_source) is written with its text, values, images, AI and vision answers and every decision to trace-dir.
+# Local profile only: on in any other profile, the app refuses to start (LV-CFG-001). Off by default; normal logs keep
+# codes only either way. trace-other-cases also traces cases not from a test set (still local only).
+lexavault:
+  debug:
+    trace: ${LEXAVAULT_DEBUG_TRACE:false}
+    trace-other-cases: ${LEXAVAULT_DEBUG_TRACE_OTHER_CASES:false}
+    trace-dir: ${LEXAVAULT_DEBUG_TRACE_DIR:.run/debug}
+
 logging:
   config: ${SECUREDOC_LOGGING_CONFIG:classpath:logback-json.xml}
   level:
