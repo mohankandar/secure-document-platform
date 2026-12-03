@@ -41,6 +41,7 @@ The manifests keep their own contract and member numbers, the ones printed in th
 
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
+- `--debug-trace` (task 0181): the app writes the development debug trace of every test-set case (its manifest is marked `test_source`) to `<run>\debug\<contract>\<file>\page-<n>\`.
 
 ## The field-check set v7 (task 0156)
 
@@ -74,6 +75,22 @@ The same 30 layouts, document types and traps as v6b, with new people and values
 
 How it was built (`test-tools\v6b\`): `SETNAME=v6c LAST_FOUR=on python v6bgen.py OUT 198172148` (Pillow, reportlab, poppler and the Debian fonts, in a throwaway Linux container). Then `python kinds_off.py OUT\_index.json EIN ITIN PASSPORT_NUMBER`, then `python sets\check_v6.py OUT --annotate` (Tesseract) for the values OCR can't read. `kinds_off.py` is tested by `kinds_off_test.py`.
 
+## The v6d set and the shared benchmark (tasks 0175, 0183)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6d
+```
+
+v6d is the owner's round-8 set (v6b's generator, seed 989196506; built by task 0175). Its expected file is `C:\dev\lexavault\queue\test-sets\watched-drops-v6d-expected.json`; its settings: labelled last fours covered, EIN, ITIN and passport off (must-not). Traps: v6d-02 hold, v6d-15 and v6d-28 pass.
+
+**One report for a benchmark of several sets** (round 8: v6d + real-v3 + real-v4, one round each, then):
+
+```
+node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run folder v6d> <run folder real-v3> <run folder real-v4>
+```
+
+A run folder is the one each round names at its start. The report (`results\benchmark-<time>.md`) has, per set and in total, against the round-8 targets (0 leaks, 0 over-redaction, at most 1 case in 100 to Review): leaks and over-redaction (must-not values covered; for real-v3/v4 the controls flagged), each with its file, page, kind and **the finding at the value's place** (kind, detector, status, reason; "no finding there", or "not placed" when OCR can't read the value on the original page); the **Review cost** table, per reason code and detector: items, cases, and the cases it **alone** sends to Review, ranked by that; field-check holds apart (a hold trap held only by the field check is not counted); and the time: first job queued to last job done, FIND and VISION working and waiting, and the most jobs waiting at once (the app's `PIPELINE_STATUS` lines). Each round's own scorecard has the same section for its set. A value's place comes from Tesseract's word boxes on the original page image, matched in memory (the run folder keeps Tesseract's `.tsv` beside each page image, like its other readings); a report never shows a value.
+
 ## The v7 additions (task 0166)
 
 ```
@@ -84,7 +101,7 @@ node test-tools\owner-run\owner-run.mjs --set v7x-off
 
 The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7x`: 14 one-document cases for the own-label rule's edge cases (written-out dates of birth typed, scanned, skewed and photographed; last four in three forms; MRZ valid and with a wrong check digit; account numbers under a column header; an e-signed contract with an SSN that has no label; unreadable marks after "SSN" and a blank SSN field; prompt injection in the text and in a picture; a routing number split over two lines; labels of something else beside SSN- and account-shaped numbers). It writes two expected files to `sets\`: `watched-drops-v7x-expected.json` (last-four setting on) and `…-last-four-off.json` (off; the labelled last fours must stay visible). Every value has its box on the page (page shares), so the scorecard can say whether a redaction sits on its value. Values that must reach a person carry the reason, and pages that must be checked are listed. Made-up values from a recorded seed (`--seed`, default 20261201). Needs Java and PDFBox in the local Maven repository.
 
-Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\owner-run\review-cost.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
 
 ## The 24-contract set (task 0133)
 

@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.processing.service;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.error.LvErrorCodes;
 import com.securedoc.platform.application.exception.NotFoundException;
@@ -511,7 +512,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         // (REDACT completing it, a failure stopping it), so the gate alone does not see every move.
         java.time.Instant startedAt = java.time.Instant.now();
         PackageStatus before = caseStatus(job);
-        try {
+        try (var trace = openDebugTrace(job)) {
             return runTimed(job, correlationId);
         } finally {
             timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
@@ -521,6 +522,33 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             }
         }
     }
+
+    /**
+     * Task 0181: the development debug trace's scope for this job (local only; off, nothing is read). The case's folder
+     * is its drop's name (else the case id); a case is a test-set case when its drop names its {@code test_source}.
+     */
+    private DebugTrace.Scope openDebugTrace(PipelineJob job) {
+        if (!DebugTrace.installed()) {
+            return DebugTrace.open(null, false);
+        }
+        try {
+            DocumentPackage pkg = packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId()).orElse(null);
+            if (pkg == null || job.documentId() == null) {
+                return DebugTrace.open(null, false);
+            }
+            String file = documentRepository.findByIdAndTenantId(job.documentId(), job.tenantId())
+                    .map(d -> d.fileName().value()).orElse(job.documentId().value().toString());
+            String caseRef = pkg.sourceReference().filter(s -> !s.isBlank()).orElse(pkg.id().value().toString());
+            boolean testSet = pkg.metadata().get(TEST_SOURCE).filter(s -> !s.isBlank()).isPresent();
+            return DebugTrace.open(
+                    new DebugTrace.Target(caseRef, file), testSet);
+        } catch (RuntimeException notRead) {
+            return DebugTrace.open(null, false);
+        }
+    }
+
+    /** Task 0181: the package metadata key that marks a test-set case (owner-run writes it in each drop's manifest). */
+    public static final String TEST_SOURCE = "test_source";
 
     /** Task 0152: the case's status now, or null when it can't be read (never fails the run). */
     private PackageStatus caseStatus(PipelineJob job) {
