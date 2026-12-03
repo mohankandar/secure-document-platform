@@ -1011,7 +1011,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                             discovery.analyzerName(), analyzerVersion));
                 }
                 for (int[] place : places) {
-                    DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(discovery.entityType(),
+                    DetectedEntity e = byRule(type, page, words, today, maskSsnLastFour, new DetectedEntity(discovery.entityType(),
                             discovery.pageNumber(), place[0], place[1], effectiveConfidence, discovery.analyzerName(),
                             analyzerVersion));
                     if (e == null) {
@@ -1024,7 +1024,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 continue;
             }
 
-            DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(
+            DetectedEntity e = byRule(type, page, words, today, maskSsnLastFour, new DetectedEntity(
                     discovery.entityType(), discovery.pageNumber(), offsets[0], offsets[1],
                     effectiveConfidence, discovery.analyzerName(), analyzerVersion));
             if (e == null) dropped[0]++;
@@ -1041,11 +1041,23 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
                                  DetectedEntity e) {
+        return byRule(type, page, words, today, false, e);
+    }
+
+    /**
+     * Task 0176: as {@link #byRule(EntityType, PageText, Map, java.time.LocalDate, DetectedEntity)}, with "Treat labeled
+     * last-four SSNs as sensitive": on, the four digits of an SSN masked to its last four are the labelled last four,
+     * never dropped for the mask ({@link OwnLabelRule#evaluateProposal(EntityType, PageWords, ValuePlace,
+     * java.time.LocalDate, OwnLabelRule.LastFour)}).
+     */
+    static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
+                                 boolean maskSsnLastFour, DetectedEntity e) {
         PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
         // Task 0168 part 3, task 0172: an AI value is a proposal; with a valid shape it is never dropped for want of a
         // label the rules know (LABEL_NOT_RECOGNISED); with neither its own label nor a valid shape it is dropped (D1).
         ValuePlace place = ValuePlace.ofText(e.startOffset(), e.endOffset());
-        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today);
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today,
+                OwnLabelRule.LastFour.detect(maskSsnLastFour));
         if (DebugTrace.on()) {
             int end = Math.min(e.endOffset(), page.text().length());
             DebugTrace.record(e.pageNumber(), "ownLabel.proposal", DebugTrace.data("kind", type.name(),
@@ -1158,6 +1170,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         String digits = discovery.matchedText().replaceAll("[^0-9]", "");
         if (digits.length() != 4) {
             return false;
+        }
+        // Task 0176: "XXX-XX-1234" is an SSN's last four by its mask, whatever context the model gave; the own-label
+        // rule then decides it at its place on the page (never dropped for the mask).
+        if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.ssnMaskedLastFour(discovery.matchedText())) {
+            return true;
         }
         String context = discovery.contextText() == null
                 ? ""
