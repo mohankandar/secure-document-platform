@@ -174,10 +174,12 @@ try {
 
     # --- test PDF ----------------------------------------------------------------------------
     $m2 = Join-Path $env:USERPROFILE '.m2\repository'
+    # Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version).
+    $pdfboxVersion = ([regex]'<pdfbox\.version>([^<]+)<').Match((Get-Content -Raw (Join-Path $PSScriptRoot '..\..\backend\pom.xml'))).Groups[1].Value
     $cp = @(
-        "$m2\org\apache\pdfbox\pdfbox\3.0.2\pdfbox-3.0.2.jar",
-        "$m2\org\apache\pdfbox\fontbox\3.0.2\fontbox-3.0.2.jar",
-        "$m2\org\apache\pdfbox\pdfbox-io\3.0.2\pdfbox-io-3.0.2.jar",
+        "$m2\org\apache\pdfbox\pdfbox\$pdfboxVersion\pdfbox-$pdfboxVersion.jar",
+        "$m2\org\apache\pdfbox\fontbox\$pdfboxVersion\fontbox-$pdfboxVersion.jar",
+        "$m2\org\apache\pdfbox\pdfbox-io\$pdfboxVersion\pdfbox-io-$pdfboxVersion.jar",
         (Get-ChildItem "$m2\commons-logging\commons-logging" -Recurse -Filter 'commons-logging-*.jar' | Select-Object -First 1).FullName
     ) -join ';'
     $pdf = Join-Path $runDir 'fake-values.pdf'

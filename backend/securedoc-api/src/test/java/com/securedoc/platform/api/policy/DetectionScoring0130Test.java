@@ -78,6 +78,7 @@ class DetectionScoring0130Test {
     private String pageText;
     private List<DiscoveredSensitiveContent> aiAnswer = List.of();
     private CaseOwnValues ownValues;
+    private boolean lastFourOn = true;
 
     // ------------------------------------------------------------------ owner decision 2: the 0.75 cap
 
@@ -103,11 +104,27 @@ class DetectionScoring0130Test {
         assertEquals(FindingStatus.CONFIRMED, f.status(), "D12: licence format supported, label on its line");
     }
 
+    /**
+     * Task 0163, audit bug 1 (0160 O21), DET-05: the same AI reading one labelled value twice (two overlapping answers)
+     * merged into one finding and lost its own-label mark, so the cap sent a labelled value to a person.
+     */
     @Test
-    void aLabelOnTheLineAboveStillGoesToAPerson() {
+    void twoReadingsOfOneLabelledValueByTheSameAiKeepItsOwnLabel() {
+        pageText = "Borrower SSN: 287-65-4321";
+        aiAnswer = List.of(ai("SSN", "287-65-4321", 0.90), ai("SSN", "287-65-4321", 0.85));
+        List<Finding> ssn = run(NO_RULES, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertEquals(1, ssn.size(), "one value, one finding");
+        assertTrue(ssn.get(0).detectorSource().version().contains(";label=OWN"), "the mark survives the merge");
+        assertEquals(FindingStatus.CONFIRMED, ssn.get(0).status());
+    }
+
+    /** Task 0163 (D4): the label directly above the value (a form field) is its own label: covered (was: a person). */
+    @Test
+    void aLabelOnTheLineAboveIsItsOwnLabel() {
         Finding f = aiAlone("Social Security Number\n287-65-4321", "SSN", "287-65-4321", 0.90, EntityType.SSN);
-        assertEquals(0.75, f.confidence().value(), 1e-9);
-        assertEquals(FindingStatus.DETECTED, f.status());
+        assertEquals(FindingStatus.CONFIRMED, f.status());
+        assertEquals("Social Security Number", f.placement().labelWords());
     }
 
     @Test
@@ -117,13 +134,31 @@ class DetectionScoring0130Test {
         assertTrue(f.confidence().value() <= 0.75);
     }
 
+    /**
+     * Task 0163 (D1), DET-05: an account number with its own label and an account's shape is covered, though it has no
+     * check digit (was: a person, at the AI-alone 0.75). The score no longer decides.
+     */
     @Test
-    void aKindWithoutAFormatCheckStillGoesToAPerson() {
-        // Bank account numbers have no check digit: the validator has no opinion, so the value is not raised.
+    void aLabelledAccountNumberIsCoveredThoughItHasNoCheckDigit() {
         Finding f = aiAlone("Account number: 4410098765", "BANK_ACCOUNT_NUMBER", "4410098765", 0.90,
                 EntityType.BANK_ACCOUNT_NUMBER);
-        assertEquals(FindingStatus.DETECTED, f.status());
-        assertEquals(0.75, f.confidence().value(), 1e-9);
+        assertEquals(FindingStatus.CONFIRMED, f.status());
+        assertEquals(null, f.placement().reason());
+    }
+
+    /**
+     * Task 0163 (D2, D3), DET-06: the AI only proposes; a strong unlabelled value waits for a person. Task 0168 part 3
+     * (owner 2 Dec 07:51; it was dropped): a weak one with no label the rules know waits too, LABEL_NOT_RECOGNISED.
+     */
+    @Test
+    void anUnlabelledAiValueIsDecidedByTheStrengthOfItsShape() {
+        Finding weak = aiAlone("Notes 4410098765 see file", "BANK_ACCOUNT_NUMBER", "4410098765", 0.95,
+                EntityType.BANK_ACCOUNT_NUMBER);
+        assertEquals(FindingStatus.DETECTED, weak.status(), "weak, no label: a person, never covered");
+        assertEquals("LABEL_NOT_RECOGNISED", weak.placement().reason());
+        Finding ssn = aiAlone("Notes 287-65-4321 see file", "SSN", "287-65-4321", 0.95, EntityType.SSN);
+        assertEquals(FindingStatus.DETECTED, ssn.status());
+        assertEquals("STRONG_SHAPE_NO_LABEL", ssn.placement().reason());
     }
 
     @Test
@@ -172,6 +207,55 @@ class DetectionScoring0130Test {
 
     // ------------------------------------------------------------------ wiring
 
+    // ------------------------------------------------------------------ task 0169 follow-up (design chat 12:58)
+
+    private static final String PAYSTUB = """
+            EARNINGS STATEMENT
+            Employee R. Sample SSN XXX-XX-2022 Pay Date 11/06/2026
+            SSN (last four only): 2022
+            Verified by phone: 2022 (last four of SSN)""";
+
+    /**
+     * v7x's paystub: the AI proposed "XXX-XX-2022" and line 2's "2022" as SSNs. Judged as full SSNs they fail the shape
+     * check, and 0163's merge (a reader that sends a value to a person wins) overrode the rules' cover of the same places,
+     * so the case waited for a person. On a place the rules read as a labelled last four the AI's SSN is that last four.
+     */
+    @Test
+    void anAiSsnOnALabelledLastFourIsThatLastFourAndCovered() {
+        pageText = PAYSTUB;
+        // As the model answers: each with the words around it (a last four counts only with an SSN word there).
+        aiAnswer = List.of(aiIn("SSN", "XXX-XX-2022", "Employee R. Sample SSN XXX-XX-2022 Pay Date"),
+                aiIn("SSN", "2022", "SSN (last four only): 2022"));
+        List<Finding> ssn = run(rules, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertEquals(3, ssn.size(), "the three last fours");
+        assertEquals(List.of(FindingStatus.CONFIRMED, FindingStatus.CONFIRMED, FindingStatus.CONFIRMED),
+                ssn.stream().map(Finding::status).toList(), "covered automatically, none to a person");
+    }
+
+    @Test
+    void withoutTheRulesLastFourTheAisShapeStillSendsItToAPerson() {
+        // Last-four switch off: the rules' last fours are not findings, so nothing overrides the AI's own reading.
+        lastFourOn = false;
+        pageText = PAYSTUB;
+        aiAnswer = List.of(aiIn("SSN", "XXX-XX-2022", "Employee R. Sample SSN XXX-XX-2022 Pay Date"));
+        List<Finding> ssn = run(rules, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertTrue(ssn.stream().noneMatch(f -> f.status() == FindingStatus.CONFIRMED), "never covered on the AI's word");
+    }
+
+    @Test
+    void aFullSsnTheAiReadsWhereTheRulesSeeALastFourStillGoesToAPersonForAnyOtherReason() {
+        // A nine-digit SSN after "phone:" with "(SSN)": the rules say TWO_LABELS_CLAIM (a person); the AI agrees on the
+        // kind. Only SHAPE_NOT_VALID against a rules' last-four cover is settled by the last four.
+        pageText = "Verified by phone: 412557531 (SSN)";
+        aiAnswer = List.of(ai("SSN", "412557531", 0.90));
+        List<Finding> ssn = run(rules, EnumSet.of(EntityType.SSN)).stream()
+                .filter(f -> f.entityType() == EntityType.SSN).toList();
+        assertEquals(1, ssn.size());
+        assertEquals(FindingStatus.DETECTED, ssn.get(0).status(), "both labels stand: a person decides");
+    }
+
     private Finding aiAlone(String text, String kind, String value, double confidence, EntityType enabled) {
         pageText = text;
         aiAnswer = List.of(ai(kind, value, confidence));
@@ -179,6 +263,10 @@ class DetectionScoring0130Test {
         List<Finding> ofKind = found.stream().filter(f -> f.entityType() == enabled).toList();
         assertEquals(1, ofKind.size(), "one finding of the kind");
         return ofKind.get(0);
+    }
+
+    private static DiscoveredSensitiveContent aiIn(String kind, String value, String context) {
+        return new DiscoveredSensitiveContent(kind, 1, value, context, 0.90, "ai", "1");
     }
 
     private static DiscoveredSensitiveContent ai(String kind, String value, double confidence) {
@@ -189,7 +277,7 @@ class DetectionScoring0130Test {
         saved.clear();
         SensitiveContentAnalysisPort ai = request -> new SensitiveContentAnalysisPort.AnalysisOutput(aiAnswer);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(tenantId, enabled, 0.80, ReviewMode.UNCERTAIN_ONLY,
-                true, Instant.now());
+                lastFourOn, Instant.now());
         Fixture fixture = fixture();
         SensitiveDataDetectionService service = new SensitiveDataDetectionService(
                 new Documents(fixture), new Packages(fixture), new Artifacts(fixture), new Storage(), ai, detection, rules,

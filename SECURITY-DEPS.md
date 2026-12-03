@@ -30,6 +30,17 @@ Two React Router advisories remain:
 
 Current LexaVault routing uses internally constructed SPA routes and does not use React Router SSR hydration. These findings are therefore documented as low-applicability / non-applicable to the current implementation. React Router 7 migration is deferred because the available npm remediation is a breaking major upgrade and should be handled as a separate compatibility change.
 
+Two more React Router advisories against `react-router 6.30.6`, published 2026-12-01, are **accepted for now (owner decision 2026-12-02 23:27, round 7c)**:
+
+| Advisory | CVE | Severity | What | Fixed in |
+|---|---|---|---|---|
+| GHSA-x8j4-g9rr-8j87 | CVE-2026-139998 | High | Slow (polynomial-time) matching in `matchPath` / `matchRoutes` on trailing slashes | react-router 7.18.3 |
+| GHSA-7m2v-44vx-v55w | CVE-2026-139997 | Moderate | Open redirect via a tab character in `redirect()` paths | react-router 7.18.3 |
+
+- **Why it is accepted:** the matching runs in the browser, on the screens' own routes. A crafted link can only slow the tab of the user who opens it. There is no server impact, and no other user is affected. LexaVault does not call `redirect()` from React Router's data APIs.
+- **Deadline:** upgrade to react-router 7 in **round 8**. There is no 6.x fix.
+- **How the gate accepts them:** both IDs are in `.trivyignore`. The CI's `npm audit` gate leaves out the GHSA IDs listed there; see "CI dependency gate" below.
+
 Do **not** claim "zero vulnerabilities".
 
 ## Backend
@@ -54,14 +65,15 @@ Current recorded posture:
 - known critical findings from completed checks: **0**;
 - previous Jackson backend finding: **remediated and verified**;
 - previous frontend high-severity dev-tooling findings: **remediated and verified**;
-- remaining accepted findings: **2 moderate React Router advisories**;
+- remaining accepted findings: **4 React Router advisories** (3 moderate, 1 High; the High and one moderate until round 8);
 - backend transitive OSV coverage: **partial due to ALPN resolver limitation**.
 
 ## CI dependency gate (task 0051)
 
-The `security-scans` job fails on a High or Critical advisory in the three jars or the screens' lock file (Trivy), or in the screens' own npm dependencies (`npm audit --omit=dev`). Advisories in development tools only (not in the built screens) are counted, not gating. An accepted advisory is listed in `.trivyignore` and here, with its reason.
+The `security-scans` job fails on a High or Critical advisory in the three jars or the screens' lock file (Trivy), or in the screens' own npm dependencies (`npm audit --omit=dev`). Advisories in development tools only (not in the built screens) are counted, not gating. An accepted advisory is listed in `.trivyignore` and here, with its reason. Trivy skips the IDs in `.trivyignore`. The `npm audit` gate counts High and Critical advisories by their GHSA ID and leaves out every GHSA ID listed in `.trivyignore` (round 7c). So one list feeds both scans.
 
 Accepted today:
 
-- the 2 moderate React Router advisories above (below the gate);
+- the 2 moderate React Router advisories from 2026-10-06 above (below the gate);
+- GHSA-x8j4-g9rr-8j87 (High) and GHSA-7m2v-44vx-v55w (Moderate) in `react-router 6.30.6`, until the react-router 7 upgrade in round 8 (owner 2026-12-02 23:27; see Frontend);
 - none in development tools: `vite` was updated 6.4.3 → 6.4.6 (a patch release, owner yes 2026-11-28; task 0051), which clears its High advisory.

@@ -357,12 +357,35 @@ public final class VisionModelAdapter implements VisionModelPort {
         if (items == null || !items.isArray()) return notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE");
         List<VisionPageResult.Item> found = new ArrayList<>();
         boolean incomplete = false;
+        int outOfScale = 0;
         for (JsonNode node : items) {
+            if (outOfScale(node)) {
+                // Task 0164 (owner D8, audit M8): a box outside the 0..1000 scale is refused, never clamped to the
+                // page's edge: the item can't be placed, so the page goes to a person.
+                outOfScale++;
+                incomplete = true;
+                continue;
+            }
             VisionPageResult.Item item = item(node);
             if (item == null) incomplete = true;
             else if (!found.contains(item)) found.add(item);
         }
+        if (outOfScale > 0) {
+            log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
+        }
         return VisionPageResult.read(page, AiModel.of(model, promptVersion, null), found, incomplete);
+    }
+
+    /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */
+    static boolean outOfScale(JsonNode node) {
+        JsonNode box = node.path("box");
+        if (!box.isArray() || box.size() != 4) return false;
+        for (int i = 0; i < 4; i++) {
+            if (!box.get(i).isNumber()) return false;
+            double v = box.get(i).doubleValue();
+            if (!(v >= 0 && v <= SCALE)) return true;
+        }
+        return false;
     }
 
     private static VisionPageResult.Item item(JsonNode node) {
@@ -377,7 +400,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         double[] n = new double[4];
         for (int i = 0; i < 4; i++) {
             if (!box.get(i).isNumber()) return null;
-            n[i] = Math.max(0, Math.min(1, box.get(i).doubleValue() / SCALE));
+            n[i] = box.get(i).doubleValue() / SCALE;
         }
         double left = Math.min(n[0], n[2]);
         double top = Math.min(n[1], n[3]);

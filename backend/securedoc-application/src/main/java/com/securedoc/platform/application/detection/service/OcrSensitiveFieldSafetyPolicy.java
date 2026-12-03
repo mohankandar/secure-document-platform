@@ -7,6 +7,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegion;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegionType;
 import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.FindingLocation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,7 +37,7 @@ import java.util.regex.Pattern;
 final class OcrSensitiveFieldSafetyPolicy {
 
     private static final String DETECTOR_NAME = "ocr-sensitive-field-guard";
-    private static final String DETECTOR_VERSION = "1.5.0";
+    private static final String DETECTOR_VERSION = "1.6.0";
     private static final double LOCATED_SCORE_CONFIDENCE = 0.94;
     private static final double REVIEW_SIGNAL_CONFIDENCE = 0.50;
 
@@ -69,6 +70,7 @@ final class OcrSensitiveFieldSafetyPolicy {
         Set<ReviewSignal> reviewSignals = new LinkedHashSet<>();
         int strongLabelCount = 0;
         int spatialScoreCandidateCount = 0;
+        int blankFields = 0;
 
         for (PageText page : pagesByNumber.values()) {
             if (page.source() != ExtractionSource.OCR || page.text().isBlank()) {
@@ -198,13 +200,20 @@ final class OcrSensitiveFieldSafetyPolicy {
             for (EntityType unresolvedType : unresolvedBlankLabels) {
                 if (!hasTypeOnPage(existingEntities, located, unresolvedType, page.pageNumber())) {
                     int[] label = labelPlaces.getOrDefault(unresolvedType, new int[] {-1, -1});
-                    reviewSignals.add(new ReviewSignal(
-                            unresolvedType, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE, -1, -1, label[0], label[1]));
+                    // E6: a truly blank field raises nothing; marks no reader could read go to a person.
+                    FieldState field = blankField(page, label[0], label[1]);
+                    if (field.field() == Field.BLANK) {
+                        blankFields++;
+                        continue;
+                    }
+                    reviewSignals.add(new ReviewSignal(unresolvedType, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE,
+                            -1, -1, label[0], label[1], field.box()));
                 }
             }
         }
 
-        return new Evaluation(located, List.copyOf(reviewSignals), strongLabelCount, spatialScoreCandidateCount);
+        return new Evaluation(located, List.copyOf(reviewSignals), strongLabelCount, spatialScoreCandidateCount,
+                blankFields);
     }
 
     private DetectedEntity exactScoreEntity(int pageNumber, String rawValue, int valueStart) {
@@ -663,19 +672,73 @@ final class OcrSensitiveFieldSafetyPolicy {
      * Task 0105: with the value's place when OCR read one, and the label's; -1 where unknown. Offsets only.
      */
     record ReviewSignal(EntityType entityType, int pageNumber, double confidence, int valueStart, int valueEnd,
-                        int labelStart, int labelEnd) {
+                        int labelStart, int labelEnd, FindingLocation.BoundingBox marks) {
+        ReviewSignal(EntityType entityType, int pageNumber, double confidence, int valueStart, int valueEnd,
+                     int labelStart, int labelEnd) {
+            this(entityType, pageNumber, confidence, valueStart, valueEnd, labelStart, labelEnd, null);
+        }
+
         ReviewSignal(EntityType entityType, int pageNumber, double confidence) {
             this(entityType, pageNumber, confidence, -1, -1, -1, -1);
         }
     }
 
+    /** E6: what is in a blank label's field area. */
+    enum Field { BLANK, MARKS, UNKNOWN }
+
+    /** E6: the field's state, and the box over its field area and the marks in it (marks only). */
+    record FieldState(Field field, FindingLocation.BoundingBox box) { }
+
+    /**
+     * E6 (owner, after task 0164): a strong label whose value OCR read as nothing. The field area is the one a person
+     * would get ({@link FindingPlacements#fieldArea}). Ink no OCR word explains in it: marks no reader could read, so a
+     * person ({@code UNREADABLE_AFTER_LABEL}). Neither ink nor any OCR word in it, on a page whose ink was checked: a
+     * truly blank field, nothing to find. Otherwise (a word OCR put elsewhere in the text, no ink check, no place for
+     * the label): unknown, held as before ({@code LABEL_WITHOUT_VALUE}).
+     */
+    static FieldState blankField(PageText page, int labelStart, int labelEnd) {
+        if (page == null || labelStart < 0 || labelEnd <= labelStart) return new FieldState(Field.UNKNOWN, null);
+        boolean inkChecked = page.visualRegions().stream().anyMatch(r -> r.type() == VisualRegionType.INK_CHECKED);
+        if (!inkChecked) return new FieldState(Field.UNKNOWN, null);
+        var label = FindingLocationMapper.resolveBoundingBox(page, labelStart, labelEnd);
+        if (label.isEmpty()) return new FieldState(Field.UNKNOWN, null);
+        FindingLocation.BoundingBox area = FindingPlacements.fieldArea(label.get());
+        double al = area.left(), at = area.top(), ar = al + area.width(), ab = at + area.height();
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() < labelEnd && labelStart < span.endOffset()) continue;
+            double cx = span.left() + span.width() / 2, cy = span.top() + span.height() / 2;
+            if (cx >= al && cx <= ar && cy >= at && cy <= ab) return new FieldState(Field.UNKNOWN, null);
+        }
+        double ml = al, mt = at, mr = ar, mb = ab;
+        boolean marks = false;
+        for (VisualRegion r : page.visualRegions()) {
+            if (r.type() != VisualRegionType.UNEXPLAINED_INK) continue;
+            double rl = r.left(), rt = r.top(), rr = rl + r.width(), rb = rt + r.height();
+            if (rr <= al || rl >= ar || rb <= at || rt >= ab) continue;
+            marks = true;
+            ml = Math.min(ml, rl);
+            mt = Math.min(mt, rt);
+            mr = Math.max(mr, rr);
+            mb = Math.max(mb, rb);
+        }
+        if (!marks) return new FieldState(Field.BLANK, null);
+        return new FieldState(Field.MARKS, FindingLocation.BoundingBox.of(ml, mt, Math.min(mr, 1) - ml,
+                Math.min(mb, 1) - mt));
+    }
+
     record Evaluation(List<DetectedEntity> locatedEntities,
                       List<ReviewSignal> reviewSignals,
                       int strongLabelCount,
-                      int spatialScoreCandidateCount) {
+                      int spatialScoreCandidateCount,
+                      int blankFields) {
         Evaluation {
             locatedEntities = List.copyOf(locatedEntities == null ? List.of() : locatedEntities);
             reviewSignals = List.copyOf(reviewSignals == null ? List.of() : reviewSignals);
+        }
+
+        Evaluation(List<DetectedEntity> locatedEntities, List<ReviewSignal> reviewSignals, int strongLabelCount,
+                   int spatialScoreCandidateCount) {
+            this(locatedEntities, reviewSignals, strongLabelCount, spatialScoreCandidateCount, 0);
         }
     }
 }

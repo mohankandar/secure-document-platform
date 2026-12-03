@@ -281,14 +281,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             }
         }
         // A page already waiting for a person with a check of the same kind is not added twice (a job run again).
+        // Task 0165: a value the final check holds with its box is the same when its kind and box are.
         java.util.Set<String> held = findings.stream().filter(f -> f.status() == FindingStatus.DETECTED
-                        && f.entityType() == com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
-                        && f.detectorSource() != null)
-                .map(f -> f.location().pageNumber() + ":" + f.detectorSource().detectorName())
+                        && f.detectorSource() != null
+                        && (f.entityType() == com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
+                                || com.securedoc.platform.application.secondcheck.FinalPatternCheck.SOURCE.equals(
+                                        f.detectorSource().detectorName())))
+                .map(DocumentRedactionService::heldKey)
                 .collect(java.util.stream.Collectors.toSet());
-        List<Finding> added = toCheck.stream()
-                .filter(f -> !held.contains(f.location().pageNumber() + ":" + f.detectorSource().detectorName()))
-                .toList();
+        List<Finding> added = toCheck.stream().filter(f -> !held.contains(heldKey(f))).toList();
         if (added.isEmpty()) return false;
         pageChecks(added);
         findingRepository.saveAll(added);
@@ -383,7 +384,11 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         boolean searchable = policyRepository != null && policyRepository.findByTenantId(command.tenantId())
                 .map(TenantRedactionPolicy::searchableRedactedPages).orElse(true);
         java.util.Map<Finding, FoundValue> foundValues = readFoundValues(originalArtifact, confirmedFindings);
-        RedactedValues redactedValues = RedactedValues.of(foundValues.values().stream().map(FoundValue::raw).toList());
+        // Task 0165 (LV-RED-005 names what it found): each value labelled with its kind and page, codes only.
+        java.util.Map<String, String> labelled = new java.util.LinkedHashMap<>();
+        foundValues.forEach((finding, value) -> labelled.putIfAbsent(value.raw(),
+                finding.entityType().name() + "@p" + finding.location().pageNumber()));
+        RedactedValues redactedValues = RedactedValues.labelled(labelled);
 
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         List<RedactionTarget> targets = keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings),
@@ -444,10 +449,13 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 // Task 0023 C3 (#142): keep the exact failed check as a code (was one generic UNKNOWN).
                 TechnicalFailureCode code = verification.failureCode() == null
                         ? TechnicalFailureCode.REDACTION_OUTPUT_UNPARSABLE : verification.failureCode();
-                log.warn("DOCUMENT_REDACTION_VERIFICATION_FAILED document={} package={} reasonCode={} pages={} expectedRedactions={} coveredRedactions={}",
+                // Task 0165: for a value found in the output, which covered value, how and where (codes only).
+                log.warn("DOCUMENT_REDACTION_VERIFICATION_FAILED document={} package={} reasonCode={} pages={} expectedRedactions={} coveredRedactions={} found={}",
                         command.documentId(), command.packageId(), code, verification.pageCount(),
-                        verification.expectedRedactionCount(), verification.coveredRedactionCount());
-                throw redactionSafetyFailure(code, "Redacted output failed security verification");
+                        verification.expectedRedactionCount(), verification.coveredRedactionCount(),
+                        verification.found() == null ? "-" : verification.found());
+                throw redactionSafetyFailure(code, "Redacted output failed security verification"
+                        + (verification.found() == null ? "" : ": " + verification.found()));
             }
             auditService.recordSuccess(
                     command.tenantId(), SYSTEM_ACTOR,
@@ -573,6 +581,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * a person finished is our defect. Task 0131 (owner): it is logged as one and the page goes back to a person; the
      * document no longer fails (was LV-RED-002).
      */
+    /** A page check: its page and checker. A held value (task 0165): also its kind and box. */
+    private static String heldKey(Finding f) {
+        String key = f.location().pageNumber() + ":" + f.detectorSource().detectorName();
+        if (f.entityType() == com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
+                || !f.location().hasBoundingBox()) return key;
+        FindingLocation.BoundingBox b = f.location().boundingBox();
+        return key + ":" + f.entityType() + ":" + b.left() + "," + b.top() + "," + b.width() + "," + b.height();
+    }
+
     private boolean finalCheckAsksForAPerson(RedactDocumentCommand command, Artifact original, List<Finding> findings,
                                              List<RedactionTarget> targets,
                                              com.securedoc.platform.application.secondcheck.SecondCheck.Finished finished,

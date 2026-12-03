@@ -95,6 +95,27 @@ public final class SecondCheck {
         this.visionModel = Objects.requireNonNull(visionModel);
     }
 
+    /**
+     * Task 0165 (0160 F46, owner 0147 "on any path"): the case's own field values (normalized, as
+     * {@code CaseOwnValues.normalized}); an ID-like item over one of them is the case's own number. Null: not wired.
+     */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<String>> ownValues;
+
+    public SecondCheck withOwnCaseValues(java.util.function.BiFunction<TenantId, DocumentId, Set<String>> values) {
+        this.ownValues = Objects.requireNonNull(values);
+        return this;
+    }
+
+    private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
+        if (ownValues == null) return Set.of();
+        try {
+            Set<String> values = ownValues.apply(tenantId, documentId);
+            return values == null ? Set.of() : values;
+        } catch (RuntimeException unreadable) {
+            return Set.of(); // nothing is dropped
+        }
+    }
+
     /** Opens the finished file. */
     @FunctionalInterface
     public interface Finished {
@@ -175,6 +196,7 @@ public final class SecondCheck {
         Set<Integer> redacted = targets.stream().map(RedactionTarget::pageNumber).collect(Collectors.toSet());
 
         Set<AiModel> models = new LinkedHashSet<>();
+        Set<String> own = ownValuesOf(tenantId, documentId);
         Map<Integer, Set<String>> hits = new TreeMap<>();
         int checked = 0;
         int skipped = finishedByAPerson;
@@ -184,7 +206,7 @@ public final class SecondCheck {
                 continue;
             }
             checked++;
-            Set<String> found = new LinkedHashSet<>(readText(tenantId, page, policy, targets, kept, models));
+            Set<String> found = new LinkedHashSet<>(readText(tenantId, page, policy, targets, kept, models, own));
             boolean byImage = policy.vision().enabled() && (redacted.contains(page.pageNumber())
                     || page.source() == TextExtractionPort.ExtractionSource.OCR
                     || page.text().strip().length() < LITTLE_TEXT);
@@ -219,7 +241,8 @@ public final class SecondCheck {
     }
 
     private Set<String> readText(TenantId tenantId, TextExtractionPort.PageText page, TenantRedactionPolicy policy,
-                                 List<RedactionTarget> targets, Set<String> kept, Set<AiModel> models) {
+                                 List<RedactionTarget> targets, Set<String> kept, Set<AiModel> models,
+                                 Set<String> own) {
         if (page.text().isBlank()) return Set.of();
         SensitiveContentAnalysisPort.AnalysisOutput output;
         try {
@@ -236,7 +259,11 @@ public final class SecondCheck {
         Set<String> found = new LinkedHashSet<>();
         for (DiscoveredSensitiveContent item : output.findings()) {
             Kind kind = kind(item.entityType());
-            if (!CODES.containsKey(kind) || VisionFindings.type(kind, policy.enabledEntityTypes()) == null) continue;
+            EntityType type = CODES.containsKey(kind) ? VisionFindings.type(kind, policy.enabledEntityTypes()) : null;
+            if (type == null) continue;
+            // Task 0165 (F46): the case's own number is not a value left behind, as on the vision path.
+            if (OWN_KINDS.contains(type) && !own.isEmpty() && item.matchedText() != null
+                    && !CaseValuePlaces.in(item.matchedText(), own).isEmpty()) continue;
             String compared = RedactedValues.comparable(item.matchedText());
             boolean onPurpose = kept.contains(compared)
                     || targets.stream().anyMatch(t -> t.kept() != null && t.kept().are(compared));
@@ -263,7 +290,7 @@ public final class SecondCheck {
 
     /**
      * Task 0131 (item 7, the final check): with the finished page's words, an item whose box clearly holds no value of
-     * its kind, or a masked one, is no hit, as in detection ({@link VisionFindings#holdsNoValue}).
+     * its kind, or a masked one, is no hit, as in detection (task 0165: {@link VisionFindings#decideModelBox}).
      */
     static Set<String> readImage(PageImagePort images, VisionModelPort visionModel, int number, String text,
                                  com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
@@ -281,6 +308,30 @@ public final class SecondCheck {
                                  com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
                                  TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
                                  List<Finding> dismissed, Set<AiModel> models, Set<String> ownValues) {
+        return readItems(images, visionModel, number, text, words, policy, finished, targets, dismissed, models, ownValues)
+                .stream().map(Seen::code).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * Task 0165: what the model still sees, one per item. {@code type} and {@code box} null: the page could not be read
+     * ({@link #UNREAD_CODE}). {@code reason}: with the page's words, the own-label rule's reason a person decides
+     * ({@link com.securedoc.platform.domain.finding.FindingPlacement#LEFT_READABLE} for a value the rule covers); null
+     * without them.
+     */
+    record Seen(String code, EntityType type, BoundingBox box, String reason, String labelWords) {
+        static Seen unread() {
+            return new Seen(UNREAD, null, null, null, null);
+        }
+    }
+
+    /**
+     * Task 0165 (E5, D9): with the finished page's words, each item is decided by the own-label rule as in detection
+     * ({@link VisionFindings#decideModelBox}): no value there is no hit (replaces task 0131's {@code holdsNoValue}).
+     */
+    static List<Seen> readItems(PageImagePort images, VisionModelPort visionModel, int number, String text,
+                                com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
+                                TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
+                                List<Finding> dismissed, Set<AiModel> models, Set<String> ownValues) {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         PageImagePort.PageImage image;
         try (InputStream in = finished.open()) {
@@ -289,13 +340,14 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return Set.of(UNREAD);
+            return List.of(Seen.unread());
         }
-        VisionPageResult result = visionModel.read(image, number);
+        VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
+                visionModel.read(image, number), image);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
             if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
-                return Set.of(UNREAD);
+                return List.of(Seen.unread());
             }
             throw new TechnicalDependencyException(TechnicalDependency.AI, failure(result.code()), false,
                     "The second check's vision model could not be asked");
@@ -312,30 +364,44 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return Set.of(UNREAD);
+            return List.of(Seen.unread());
         }
-        Set<String> found = new LinkedHashSet<>();
-        if (result.incomplete()) found.add(UNREAD);
+        List<Seen> found = new ArrayList<>();
+        if (result.incomplete()) found.add(Seen.unread());
         BufferedImage pixels = null;
         for (VisionPageResult.Item item : items) {
             EntityType type = CODES.containsKey(item.kind())
                     ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
-            if (words != null && VisionFindings.holdsNoValue(type, item.box(), words, today)) continue;
+            VisionFindings.Decision decision = null;
+            if (words != null) {
+                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today);
+                if (decision == null) continue;
+            }
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
             if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
                     OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
             if (pixels == null) pixels = decode(image);
-            if (pixels == null) return Set.of(UNREAD);
-            if (black(pixels, item.box()) < COVERED) found.add(CODES.get(item.kind()));
+            if (pixels == null) return List.of(Seen.unread());
+            if (black(pixels, item.box()) >= COVERED) continue;
+            String reason = null;
+            if (decision != null) {
+                // A kind the entity turned off is never covered as the kind it can't be told from (task 0163, bug 3).
+                reason = VisionFindings.stoodIn(item.kind(), type) ? com.securedoc.platform.domain.finding
+                        .FindingPlacement.KIND_UNSURE : decision.reason() == null ? com.securedoc.platform.domain
+                        .finding.FindingPlacement.LEFT_READABLE : decision.reason();
+            }
+            found.add(new Seen(CODES.get(item.kind()), type, item.box(), reason,
+                    decision == null ? null : decision.labelWords()));
         }
         return found;
     }
 
     /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
     private static final Set<EntityType> OWN_KINDS = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
 
     // ------------------------------------------------------------------------------------------------ what counts
 

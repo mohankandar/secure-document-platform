@@ -2,13 +2,19 @@ package com.securedoc.platform.infrastructure.ocr;
 
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
+import com.securedoc.platform.application.port.out.PageTurn;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,8 +47,130 @@ public class TesseractOcrAdapter implements OcrPort {
         this.tempRoot = root;
     }
 
+    /**
+     * Task 0164 (owner D8): the page is turned upright before Tesseract reads it (deskew, {@link PageStraightener}),
+     * and the words' places are put back on the page as it is. A page read poorly is asked for its orientation (a page
+     * on its side or upside down); when Tesseract is sure of a quarter turn, the page is read that way too and the
+     * better reading is kept. An upright page is read from the bytes as given, exactly as before.
+     */
     @Override
     public OcrPageOutput recognize(OcrPageInput input) {
+        BufferedImage page = decode(input.imageBytes());
+        if (page == null) return read(input);
+        PageStraightener.Straightened upright = PageStraightener.straighten(page);
+        OcrPageOutput out = read(input, upright);
+        if (out.confidence() < properties.getMinimumPageConfidence()) {
+            int quarter = quarterTurn(page);
+            if (quarter != 0) {
+                BufferedImage turned = PageStraightener.turn(page, quarter);
+                PageTurn first = new PageTurn(quarter, page.getWidth(), page.getHeight(), turned.getWidth(),
+                        turned.getHeight());
+                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned)), first);
+                log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
+                        input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
+                        String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
+                if (other.confidence() > out.confidence()) out = other;
+            }
+        }
+        return out;
+    }
+
+    /** The page as Tesseract reads it once turned upright, with its places on the page as given. */
+    private OcrPageOutput read(OcrPageInput input, PageStraightener.Straightened upright) {
+        if (!upright.turn().turned()) return read(input);
+        log.debug("OCR_PAGE_STRAIGHTENED page={} degrees={}", input.pageNumber(),
+                String.format(java.util.Locale.ROOT, "%.1f", upright.turn().degrees()));
+        OcrPageOutput out = read(new OcrPageInput(input.pageNumber(), png(upright.image()), "image/png",
+                upright.image().getWidth(), upright.image().getHeight()));
+        return onPage(out, upright.turn());
+    }
+
+    /** The words' places read on a turned image, put back on the page. */
+    static OcrPageOutput onPage(OcrPageOutput out, PageTurn turn) {
+        if (!turn.turned()) return out;
+        List<OcrTextSpan> spans = new ArrayList<>(out.spans().size());
+        for (OcrTextSpan span : out.spans()) {
+            double[] b = turn.toPage(span.left(), span.top(), span.width(), span.height());
+            spans.add(new OcrTextSpan(span.startOffset(), span.endOffset(), b[0], b[1], b[2], b[3], span.confidence()));
+        }
+        return new OcrPageOutput(out.text(), spans, out.confidence());
+    }
+
+    private static BufferedImage decode(byte[] bytes) {
+        try {
+            return ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private static byte[] png(BufferedImage image) {
+        try {
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", png)) throw new IOException("not written");
+            return png.toByteArray();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** Below this, Tesseract's orientation answer is not trusted (its own scale; about 2 is a clear answer). */
+    static final double ORIENTATION_MIN_CONFIDENCE = 2.0;
+
+    /**
+     * Task 0164: the quarter turn (90, 180 or 270 degrees, clockwise) that sets the page upright, by Tesseract's
+     * orientation detection; 0 when the page is upright, Tesseract is unsure, or the detection is not installed or
+     * fails (the page is then read as it is).
+     */
+    public int quarterTurn(BufferedImage page) {
+        Path tempDir = null;
+        try {
+            tempDir = tempRoot == null ? WorkFolder.newDirectory("securedoc-osd-")
+                    : Files.createTempDirectory(tempRoot, "securedoc-osd-");
+            Path imagePath = tempDir.resolve("page.png");
+            Files.write(imagePath, png(page));
+            Process process = new ProcessBuilder(List.of(properties.getExecutable(), imagePath.toString(), "stdout",
+                    "--psm", "0")).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            byte[] answer;
+            try (InputStream in = process.getInputStream()) {
+                answer = in.readNBytes(4096);
+            }
+            if (!process.waitFor(Math.max(1, properties.getTimeoutSeconds()), TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return 0;
+            }
+            if (process.exitValue() != 0) return 0;
+            return quarterTurn(new String(answer, StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (IOException | RuntimeException failed) {
+            log.debug("OCR_ORIENTATION_NOT_KNOWN failureType={}", failed.getClass().getSimpleName());
+            return 0;
+        } finally {
+            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
+
+    /** Reads Tesseract's orientation answer ("Rotate: 90", "Orientation confidence: 7.5"). */
+    static int quarterTurn(String answer) {
+        int rotate = 0;
+        double confidence = 0;
+        for (String line : answer.split("\\R")) {
+            String[] parts = line.split(":", 2);
+            if (parts.length < 2) continue;
+            try {
+                if (parts[0].trim().equals("Rotate")) rotate = Integer.parseInt(parts[1].trim());
+                if (parts[0].trim().equals("Orientation confidence")) confidence = Double.parseDouble(parts[1].trim());
+            } catch (NumberFormatException notANumber) {
+                return 0;
+            }
+        }
+        return (rotate == 90 || rotate == 180 || rotate == 270) && confidence >= ORIENTATION_MIN_CONFIDENCE ? rotate : 0;
+    }
+
+    /** One Tesseract reading of the image as given. */
+    OcrPageOutput read(OcrPageInput input) {
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
@@ -185,10 +313,10 @@ public class TesseractOcrAdapter implements OcrPort {
                     spans.add(new OcrTextSpan(start, end, left, top, width, height, word.confidence()));
                 }
 
-                if (word.confidence() > 0.0) {
-                    confidenceSum += word.confidence();
-                    confidenceCount++;
-                }
+                // Task 0164 (audit R-OCR mean): every word counts, a word Tesseract scored 0 or -1 as 0, so a page full
+                // of unreadable words does not read as a clear page.
+                confidenceSum += Math.max(0.0, word.confidence());
+                confidenceCount++;
             }
         }
 
@@ -201,60 +329,78 @@ public class TesseractOcrAdapter implements OcrPort {
      * Reconstructs OCR reading order from visual geometry rather than Tesseract block order.
      * This is deliberately page-layout neutral: it does not know anything about SSNs, DOBs,
      * cards or scores. It only preserves label/value adjacency for ordinary forms and tables.
+     *
+     * <p>Task 0168: built from Tesseract's own lines, never word by word. Tesseract follows a sloping scan line; a row
+     * band that grew with every word (the earlier rebuild) soon spanned two text rows on a slope and then took in the
+     * next row's words too, so a whole paragraph became one line with its rows interleaved, and no rule saw
+     * "born &lt;date&gt;" or "ending in &lt;four&gt;" (v6's sloping credit authorisations). Now each Tesseract line stays
+     * whole, and lines of different blocks join one visual row only as {@link #rowGap} allows.</p>
      */
     private List<VisualLine> buildVisualLines(List<WordRow> words) {
         if (words.isEmpty()) {
             return List.of();
         }
 
-        List<WordRow> ordered = new ArrayList<>(words);
-        ordered.sort(Comparator
-                .comparingDouble(WordRow::verticalCenter)
-                .thenComparingInt(WordRow::left));
+        java.util.Map<String, Piece> byTesseractLine = new java.util.LinkedHashMap<>();
+        for (WordRow word : words) {
+            byTesseractLine.computeIfAbsent(word.block() + ":" + word.paragraph() + ":" + word.line(),
+                    key -> new Piece()).add(word);
+        }
+        List<Piece> pieces = new ArrayList<>(byTesseractLine.values());
+        for (Piece piece : pieces) piece.sortLeftToRight();
+        pieces.sort(Comparator.comparingDouble(Piece::leftCenter).thenComparingInt(Piece::left));
 
         List<VisualLine> lines = new ArrayList<>();
-        for (WordRow word : ordered) {
+        for (Piece piece : pieces) {
             VisualLine best = null;
-            double bestCenterGap = Double.MAX_VALUE;
-
-            // Since words are sorted by vertical center, only recent lines can reasonably match.
-            for (int i = lines.size() - 1; i >= 0; i--) {
-                VisualLine line = lines.get(i);
-                double centerGap = Math.abs(word.verticalCenter() - line.verticalCenter());
-                if (centerGap > Math.max(12.0, word.height() * 2.0)
-                        && word.top() > line.bottom()) {
-                    break;
-                }
-                if (sameVisualRow(line, word) && centerGap < bestCenterGap) {
+            double bestGap = Double.MAX_VALUE;
+            for (VisualLine line : lines) {
+                double gap = rowGap(line, piece);
+                if (gap < bestGap) {
                     best = line;
-                    bestCenterGap = centerGap;
+                    bestGap = gap;
                 }
             }
-
             if (best == null) {
-                lines.add(new VisualLine(word));
+                lines.add(new VisualLine(piece));
             } else {
-                best.add(word);
+                best.add(piece);
             }
         }
 
-        lines.sort(Comparator
-                .comparingInt(VisualLine::top)
-                .thenComparingDouble(VisualLine::verticalCenter));
-        for (VisualLine line : lines) {
-            line.sortLeftToRight();
-        }
+        lines.sort(Comparator.comparingDouble(VisualLine::leftCenter).thenComparingInt(VisualLine::top));
         return lines;
     }
 
-    private boolean sameVisualRow(VisualLine line, WordRow word) {
-        int overlap = Math.max(0,
-                Math.min(line.bottom(), word.bottom()) - Math.max(line.top(), word.top()));
-        int minHeight = Math.max(1, Math.min(line.height(), word.height()));
-        double overlapRatio = (double) overlap / minHeight;
-        double centerGap = Math.abs(word.verticalCenter() - line.verticalCenter());
-        double centerTolerance = Math.max(4.0, 0.65 * Math.max(line.height(), word.height()));
-        return overlapRatio >= 0.35 || centerGap <= centerTolerance;
+    /**
+     * Task 0168: how far {@code piece} (one Tesseract line) lies from where {@code line} runs on, as a share of the
+     * taller word; {@link Double#MAX_VALUE} when they are not one visual row: they overlap across the page (two rows of
+     * one column), or their nearer ends, each carried on along its own line's slope, are further apart than the one
+     * "same row" tolerance (task 0162, owner D4: {@code PageRows.CENTRE_TOLERANCE} of the taller height).
+     */
+    static double rowGap(VisualLine line, Piece piece) {
+        Piece near = null;
+        int nearGap = Integer.MAX_VALUE;
+        for (Piece other : line.pieces()) {
+            int gap = Math.max(other.left(), piece.left()) - Math.min(other.right(), piece.right());
+            if (gap < 0) return Double.MAX_VALUE;
+            if (gap < nearGap) {
+                near = other;
+                nearGap = gap;
+            }
+        }
+        if (near == null) return Double.MAX_VALUE;
+        boolean pieceIsRight = piece.left() >= near.right();
+        WordRow end = pieceIsRight ? near.last() : near.first();
+        WordRow start = pieceIsRight ? piece.first() : piece.last();
+        double x = pieceIsRight ? start.left() : start.right();
+        double xEnd = pieceIsRight ? end.right() : end.left();
+        double byLine = end.verticalCenter() + near.slope() * (x - xEnd);
+        double byPiece = start.verticalCenter() + piece.slope() * (xEnd - x);
+        double taller = Math.max(end.height(), start.height());
+        double gap = Math.min(Math.abs(start.verticalCenter() - byLine), Math.abs(end.verticalCenter() - byPiece));
+        return gap <= com.securedoc.platform.application.detection.ownlabel.PageRows.CENTRE_TOLERANCE * taller
+                ? gap / taller : Double.MAX_VALUE;
     }
 
     private static int parseInt(String value) {
@@ -294,6 +440,14 @@ public class TesseractOcrAdapter implements OcrPort {
             return top + (height / 2.0);
         }
 
+        int right() {
+            return left + width;
+        }
+
+        double horizontalCenter() {
+            return left + (width / 2.0);
+        }
+
         /** Position only: the OCR word may be a found value (task 0015). */
         @Override
         public String toString() {
@@ -301,45 +455,78 @@ public class TesseractOcrAdapter implements OcrPort {
         }
     }
 
-    private static final class VisualLine {
+    /** Task 0168: one Tesseract line, its words left to right. */
+    static final class Piece {
         private final List<WordRow> words = new ArrayList<>();
-        private int top;
-        private int bottom;
-
-        private VisualLine(WordRow first) {
-            words.add(first);
-            top = first.top();
-            bottom = first.bottom();
-        }
 
         void add(WordRow word) {
             words.add(word);
-            top = Math.min(top, word.top());
-            bottom = Math.max(bottom, word.bottom());
-        }
-
-        List<WordRow> words() {
-            return words;
-        }
-
-        int top() {
-            return top;
-        }
-
-        int bottom() {
-            return bottom;
-        }
-
-        int height() {
-            return Math.max(1, bottom - top);
-        }
-
-        double verticalCenter() {
-            return top + (height() / 2.0);
         }
 
         void sortLeftToRight() {
             words.sort(Comparator.comparingInt(WordRow::left));
+        }
+
+        WordRow first() {
+            return words.get(0);
+        }
+
+        WordRow last() {
+            return words.get(words.size() - 1);
+        }
+
+        int left() {
+            return first().left();
+        }
+
+        int right() {
+            int right = 0;
+            for (WordRow w : words) right = Math.max(right, w.right());
+            return right;
+        }
+
+        double leftCenter() {
+            return first().verticalCenter();
+        }
+
+        /** Rise per pixel along the line, from its first and last word; 0 for one word. */
+        double slope() {
+            double run = last().horizontalCenter() - first().horizontalCenter();
+            return words.size() < 2 || run <= 0 ? 0.0 : (last().verticalCenter() - first().verticalCenter()) / run;
+        }
+    }
+
+    /** One visual row: Tesseract lines side by side, read left to right. */
+    private static final class VisualLine {
+        private final List<Piece> pieces = new ArrayList<>();
+
+        private VisualLine(Piece first) {
+            pieces.add(first);
+        }
+
+        void add(Piece piece) {
+            pieces.add(piece);
+            pieces.sort(Comparator.comparingInt(Piece::left));
+        }
+
+        List<Piece> pieces() {
+            return pieces;
+        }
+
+        List<WordRow> words() {
+            List<WordRow> words = new ArrayList<>();
+            for (Piece piece : pieces) words.addAll(piece.words);
+            return words;
+        }
+
+        int top() {
+            int top = Integer.MAX_VALUE;
+            for (Piece piece : pieces) for (WordRow w : piece.words) top = Math.min(top, w.top());
+            return top;
+        }
+
+        double leftCenter() {
+            return pieces.get(0).leftCenter();
         }
     }
 }

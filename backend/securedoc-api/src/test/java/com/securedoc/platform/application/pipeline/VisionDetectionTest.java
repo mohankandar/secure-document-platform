@@ -167,6 +167,23 @@ class VisionDetectionTest {
         assertFalse(detail.contains("219-09"), "no value");
     }
 
+    /**
+     * Task 0163 item 4 (D5, owner 1 Dec 12:53; 0160 V30-V34): the model found an SSN on page 2 and no date of birth,
+     * with both kinds on. The page is no longer held on the guess that the two come together.
+     */
+    @Test
+    void anSsnWithoutADateOfBirthNoLongerHoldsItsPage() {
+        for (boolean asJobs : new boolean[]{false, true}) {
+            Run run = new Run();
+            run.text.execute(run.extractCommand());
+            if (asJobs) run.findAsJobs();
+            else run.find.execute(run.detectCommand());
+            only(run, 2, EntityType.SSN);
+            assertTrue(run.findings.stream().noneMatch(f -> f.entityType() == EntityType.UNREAD_PAGE
+                    && f.location().pageNumber() == 2), "no GROUP_INCOMPLETE page check");
+        }
+    }
+
     @Test
     void theLastFourAreNeverKeptForWhatTheVisionModelFound() {
         keepLastFour = Set.of(EntityType.SSN);

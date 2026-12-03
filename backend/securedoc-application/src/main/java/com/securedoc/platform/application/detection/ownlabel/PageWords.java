@@ -1,0 +1,154 @@
+package com.securedoc.platform.application.detection.ownlabel;
+
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0162: a page's words with their places, the input of {@link OwnLabelRule}. Two builders give one model:
+ * {@link #fromPageText} from read words with boxes (OCR, typed pages with spans), {@link #fromText} from plain page
+ * text, where each text line is a row and the character column is the x position. In memory only.
+ */
+public final class PageWords {
+
+    private static final Pattern WORD = Pattern.compile("\\S+");
+
+    private final String text;
+    private final List<PageWord> words;
+    private final boolean boxesKnown;
+
+    private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
+        this.text = text == null ? "" : text;
+        this.words = List.copyOf(words);
+        this.boxesKnown = boxesKnown;
+    }
+
+    /** Plain text: line i is row i (top i, height 1), a word's character column is its left edge. */
+    public static PageWords fromText(String text) {
+        String t = text == null ? "" : text;
+        List<PageWord> words = new ArrayList<>();
+        int lineStart = 0;
+        int row = 0;
+        while (lineStart <= t.length()) {
+            int lineEnd = t.indexOf('\n', lineStart);
+            if (lineEnd < 0) lineEnd = t.length();
+            Matcher m = WORD.matcher(t).region(lineStart, lineEnd);
+            while (m.find()) {
+                words.add(new PageWord(m.group(), m.start(), m.end(), m.start() - lineStart, row,
+                        m.end() - m.start(), 1, 1.0));
+            }
+            row++;
+            lineStart = lineEnd + 1;
+        }
+        return new PageWords(t, words, false);
+    }
+
+    /** Words with boxes need at least this share of the page's words, or the page is read as plain text. */
+    private static final double MIN_PLACED_SHARE = 0.9;
+
+    /**
+     * Read words with boxes. A word is the text between spaces; its box is the union of the parts of the spans inside
+     * it (typed pages give one span per character, OCR one per word, a form field one for its whole value: a span is cut
+     * by its characters). No spans, or too few words placed: as plain text.
+     */
+    public static PageWords fromPageText(PageText page) {
+        if (page == null) return fromText("");
+        String t = page.text();
+        if (page.spans().isEmpty()) return fromText(t);
+        List<TextSpan> spans = page.spans().stream()
+                .filter(s -> s.startOffset() >= 0 && s.endOffset() <= t.length() && s.endOffset() > s.startOffset())
+                .sorted(Comparator.comparingInt(TextSpan::startOffset)).toList();
+        List<PageWord> words = new ArrayList<>();
+        int total = 0;
+        int from = 0;
+        Matcher m = WORD.matcher(t);
+        while (m.find()) {
+            total++;
+            while (from < spans.size() && spans.get(from).endOffset() <= m.start()) from++;
+            double left = Double.MAX_VALUE;
+            double top = Double.MAX_VALUE;
+            double right = -Double.MAX_VALUE;
+            double bottom = -Double.MAX_VALUE;
+            double confidence = 1.0;
+            for (int i = from; i < spans.size() && spans.get(i).startOffset() < m.end(); i++) {
+                TextSpan s = spans.get(i);
+                int a = Math.max(s.startOffset(), m.start());
+                int b = Math.min(s.endOffset(), m.end());
+                if (b <= a) continue;
+                int length = s.endOffset() - s.startOffset();
+                double x0 = s.left() + s.width() * (a - s.startOffset()) / length;
+                double x1 = s.left() + s.width() * (b - s.startOffset()) / length;
+                left = Math.min(left, x0);
+                right = Math.max(right, x1);
+                top = Math.min(top, s.top());
+                bottom = Math.max(bottom, s.top() + s.height());
+                confidence = Math.min(confidence, s.confidence());
+            }
+            if (right > left && bottom > top) {
+                words.add(new PageWord(m.group(), m.start(), m.end(), left, top, right - left, bottom - top, confidence));
+            }
+        }
+        if (total == 0 || words.size() < total * MIN_PLACED_SHARE) return fromText(t);
+        return new PageWords(t, words, true);
+    }
+
+    public String text() {
+        return text;
+    }
+
+    public List<PageWord> words() {
+        return words;
+    }
+
+    /** True when the words carry real boxes (read pages); false for plain text (rows are text lines). */
+    public boolean boxesKnown() {
+        return boxesKnown;
+    }
+
+    private java.util.Set<String> keys;
+
+    /** The page's words as labels compare them, once. */
+    java.util.Set<String> keys() {
+        if (keys == null) {
+            java.util.Set<String> k = new java.util.HashSet<>();
+            for (PageWord w : words) {
+                String key = KindLabels.key(w);
+                k.add(key);
+                if (key.chars().anyMatch(Character::isLetter)) {
+                    k.add(KindLabels.lettersFor(key, 'i'));
+                    k.add(KindLabels.lettersFor(key, 'l'));
+                }
+            }
+            keys = k;
+        }
+        return keys;
+    }
+
+    /** The words that share characters with {@code place} (text) or whose centre lies in it (box), in text order. */
+    public List<PageWord> wordsAt(ValuePlace place) {
+        List<PageWord> found = new ArrayList<>();
+        for (PageWord w : words) {
+            if (place.isBox()) {
+                double cx = w.left() + w.width() / 2;
+                double cy = w.centre();
+                if (cx >= place.left() && cx <= place.left() + place.width()
+                        && cy >= place.top() && cy <= place.top() + place.height()) {
+                    found.add(w);
+                }
+            } else if (w.start() < place.end() && place.start() < w.end()) {
+                found.add(w);
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public String toString() {
+        return "PageWords[words=" + words.size() + ", boxes=" + boxesKnown + "]";
+    }
+}

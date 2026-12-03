@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 13 | 25 |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 25 | 78 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 28 | 81 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 46 | **249** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 49 | **252** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -25,13 +25,13 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 | id | one line | severity | status | area | sources | evidence |
 |---|---|---|---|---|---|---|
-| [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:107` |
+| [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:137` |
 | [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | FIXED (0144) | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:26-30` |
 | [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | FIXED (0145) | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:71-73` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
-| [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:291-302` |
+| [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:322-333` |
 | [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | FIXED (0140) | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:67` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:693` |
@@ -40,7 +40,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-013](#lv-013) | Code still stops and deletes undelivered cases at 3-7 days (task 0115) | high | FIXED (0141) | 07 retention / 06 / 03 | IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8 | `PackageLifecycle.java:106` |
 | [LV-014](#lv-014) | A storage refusal (for example the 30 s after a restart) fails documents and cases instead of waiting like an AI outage | high | FIXED (0142) | 03 pipeline | 03 S2, CODE-011, IR-29 | `LocalFileStorageAdapter.java:38-40` |
 | [LV-015](#lv-015) | Acceptance test helpers default to the protected `securedoc-postgres` container and delete rows; `Set-TestReviewPolicy.ps1` changes the running app's policy | high | FIXED (0136) | 14 build-ci-tools | 14 #1, 15 #8, IR-21, CODE-005 | `TestTargetGuard.ps1:20-57` |
-| [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:419-451` |
+| [LV-016](#lv-016) | Detection completeness is not proven: verification checks that known boxes were applied, not that every value was found | high | RELEASE GATE | 01 detection | ARCH-001 | `DocumentRedactionService.java:424-459` |
 | [LV-017](#lv-017) | Exactly-once delivery: a destination can accept a PDF before LexaVault records success, so a retry after a crash may deliver twice | high | IDEA | 06 export | ARCH-003 | `ExportJobService.java:721` |
 | [LV-018](#lv-018) | AI provider confidentiality: a customer-chosen AI receives unredacted text and page images | high | RELEASE GATE | 01 detection | ARCH-004 | `SensitiveContentPromptBuilder.java:67` |
 | [LV-019](#lv-019) | PDF resource exhaustion: file size alone does not bound page dimensions, decompression or render time | high | RELEASE GATE | 01 detection / 02 intake | ARCH-005 | `PdfBoxBurnFlatRedactionAdapter.java:121-139` |
@@ -49,7 +49,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `ExportJobService.java:794-813` |
 | [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | FIXED (0137) | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
 | [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | FIXED (0137) | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:101` |
-| [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | OPEN | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:95` |
+| [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | OPEN | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:125` |
 | [LV-026](#lv-026) | The old review-task API is live and bypasses the V1 review rules (confirm without a box, confirm an unread page, no decide-once, no resume) | medium | OPEN | 05 review / 01 detection | 05 #5, 01 orchestration S2, 01 DETECTION-MAP #6 | `FindingReviewService.java:66` |
 | [LV-027](#lv-027) | "Manual fallback active" is read from the audit trail; a later normal review counts as fallback, and a failed audit write leaves the case stuck | medium | OPEN | 05 review | 05 #8, CODE-019 | `ManualFallbackPagePreviewService.java:111-115` |
 | [LV-028](#lv-028) | No size limit on watched-folder files, and each file is read five or more times | medium | OPEN | 02 intake | 02 S7, CODE-013 | `LocalWatchedFolderSourceAdapter.java:229-240` |
@@ -91,17 +91,17 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
 | [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:189-192` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:627-647` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:995-1004` |
-| [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:41` |
-| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.java:208-240` |
-| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:52` |
-| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:45-48` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131; score no longer decides, 0163) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:763-768` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:1032-1039` |
+| [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:42` |
+| [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131; removed 0163) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.groupIncomplete` (removed in 0163) |
+| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:58` |
+| [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:46-49` |
 | [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
-| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | PARTLY FIXED (0131) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:311-332` |
+| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | FIXED (0165) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:393-416` |
 | [LV-075](#lv-075) | The final check reads different OCR than detection did (redacted 150-DPI image upscaled), so a new misreading becomes a page check or a failed document | medium | OPEN | 01 detection | 01 redaction S2 | `PdfBoxBurnFlatRedactionAdapter.java:274-292` |
-| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:586-596` |
-| [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:470-477` |
+| [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:603-613` |
+| [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:478-485` |
 | [LV-078](#lv-078) | The trial-file check before review swallows every runtime failure as "nothing to review" | medium | OPEN | 01 detection | CODE-002, 05 #12 (part), 01 redaction S5 (part) | `DocumentRedactionService.java:213-221` |
 | [LV-079](#lv-079) | Routing reads the redacted file: a covered marker is lost, and substring matching lets a short marker value match inside other text | medium | OPEN | 01 detection / 06 export | 01 redaction S12 | `PdfRoutingMarkerDetectionAdapter.java:103-113` |
 | [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:301` |
@@ -135,7 +135,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:198-216` |
 | [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:165` |
 | [LV-110](#lv-110) | Priority can be changed on closed cases | low | OPEN | 04 cases | 04 S11 | `CasePriorityService.java:66-76` |
-| [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:316-329` |
+| [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:347-360` |
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
@@ -202,7 +202,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | OPEN | 14 build-ci-tools | 14 #11 | `Initialize-LexaVault-LocalDatabase.sh:1` |
 | [LV-176](#lv-176) | ROUND-PROCESS names queue files that are not in the repository | low | OPEN | 14 build-ci-tools | 14 #13 | `docs/process/ROUND-PROCESS.md:11` |
 | [LV-177](#lv-177) | Vision benchmark default prompt is v1; the product uses vision-prompt-v2 | low | OPEN | 15 leftovers | 15 #2 | `VisionClient.java:39` |
-| [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | FIXED (0133) | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:314-319` |
+| [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | FIXED (0133) | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:316-321` |
 | [LV-179](#lv-179) | Benchmark records `OLLAMA_NUM_PARALLEL` from its own process, not the server's | low | OPEN | 15 leftovers | 15 #5 | `BenchmarkMain.java:110` |
 | [LV-180](#lv-180) | GPU sampler reads the first GPU only | low | OPEN | 15 leftovers | 15 #6 | `GpuSampler.java:36-41` |
 | [LV-181](#lv-181) | Three router packages in the lockfile have no integrity hash | low | OPEN | 15 leftovers | 15 #7 | `frontend/securedoc-ui/package-lock.json:870` |
@@ -215,18 +215,18 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:264-274` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
-| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:385-388` |
+| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:398-401` |
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:345-359` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
-| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | OPEN | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:188-191` |
-| [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | OPEN | 01 detection | 01 OCR S10 | `PageRouter.java:67` |
-| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:115-119` |
-| [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-117` |
-| [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:106-123` |
-| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:660-665` |
-| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:702` |
-| [LV-202](#lv-202) | Redaction completion log always prints `redactedPagesExtractableText=false`, also in searchable mode | low | OPEN | 01 detection | CODE-004 | `DocumentRedactionService.java:560-565` |
+| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:316-319` |
+| [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | FIXED (0164) | 01 detection | 01 OCR S10 | `PageRouter.java:130-132` |
+| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:119-123` |
+| [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-118` |
+| [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:125-164` |
+| [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:677-682` |
+| [LV-201](#lv-201) | Keep-last-four is effectively off for scanned pages and vision finds | low | OPEN | 01 detection | 01 redaction S11, 01 DETECTION-MAP #8 | `DocumentRedactionService.java:719` |
+| [LV-202](#lv-202) | Redaction completion log always prints `redactedPagesExtractableText=false`, also in searchable mode | low | OPEN | 01 detection | CODE-004 | `DocumentRedactionService.java:568-573` |
 | [LV-203](#lv-203) | Scan Bridge defaults to SIMULATOR with demo ids, and the server accepts simulated scans in every profile | low | TO BUILD (owner Q8 19:21) | 02 intake | 02 O4, IR-26, X-2 (part) | `ScanBridgeProperties.java:12-16` |
 | [LV-204](#lv-204) | Undelivered-case mails repeat daily and every 12 h per entity and send "Recovered" messages | low | FIXED (0141) | 11 / 07 | 07 #5, 11 #15, IR-29 | `StoredNotices.java:102` |
 | [LV-205](#lv-205) | The compliance report still hides rejected cases (`SHOW_REJECTED_ROWS = false`) | low | TO BUILD (owner Q13 19:26) | 11 operations | IR-29, 11 cleanup (SHOW_REJECTED_ROWS) | `ComplianceReportService.java:78` |
@@ -259,18 +259,24 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-232](#lv-232) | 9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path | high | FIXED (0138) | 01 detection | 01 rules S5, QUEUE-A proposal 30 Nov | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917` |
 | [LV-233](#lv-233) | No short accuracy check on the customer's own test documents before an installation goes live with its chosen AI | medium | TO BUILD (owner, task 0139 follow-up) | 09 platform-setup / 01 detection | owner decision for 0139 (LV-083 note) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60` |
 | [LV-234](#lv-234) | IT changes the AI link and model names only in an install file and a restart; there is no screen for it in the app | low | IDEA | 09 platform-setup / 13b | task 0139 (owner Q15, Q18) | `backend/securedoc-api/src/main/resources/application.yml:13-16` |
-| [LV-235](#lv-235) | Second check with vision on but no vision model set up stops the document instead of sending the page to a person | medium | FIXED (0139) | 01 detection (redaction) | 0139 map update (01 redaction S13) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:294-301` |
+| [LV-235](#lv-235) | Second check with vision on but no vision model set up stops the document instead of sending the page to a person | medium | FIXED (0139) | 01 detection (redaction) | 0139 map update (01 redaction S13) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:345-353` |
 | [LV-236](#lv-236) | A licence's expiry date ("EXP 03/17/2031") was taken for a date of birth (34%) (D13) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D13), task 0147 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:651` |
-| [LV-237](#lv-237) | The case's member number, split by OCR ("148936221 30"), was taken for a bank account (61%) (D14) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71` |
-| [LV-238](#lv-238) | The case's contract number in an ID copy's title was taken for a bank account (70%) (D15) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71` |
+| [LV-237](#lv-237) | The case's member number, split by OCR ("148936221 30"), was taken for a bank account (61%) (D14) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147 | `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99` |
+| [LV-238](#lv-238) | The case's contract number in an ID copy's title was taken for a bank account (70%) (D15) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147 | `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99` |
 | [LV-239](#lv-239) | Bank account and routing numbers were found on pages with no bank context (ID copies) (D16) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D16), task 0147, round 5 bank items on ID copies | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:15-37` |
 | [LV-240](#lv-240) | The phone on the autopay form was partly boxed as a bank account ("Account Owner" above it counted as an account label) (D18) | medium | FIXED (0147) | 01 detection | owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D18), task 0147 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59` |
 | [LV-241](#lv-241) | Review opened for one case showed other cases' waiting case field checks (D17) | low | FIXED (0148) | 13a frontend-cases / 05 review | owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148 | `frontend/securedoc-ui/src/studio/reviewRules.ts:158-166` |
 | [LV-242](#lv-242) | The AI connector sent no thinking switch: a thinking model thought on every request and its answers came back empty or cut short (0139 regression) | high | FIXED (0149) | 01 detection | round-6 benchmark (B, 30 Nov 2026), task 0149 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:373-375` |
-| [LV-243](#lv-243) | PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document | medium | FIXED (0155) | 01 detection / 16 cross-cutting | v6 owner run 30 Nov 2026 (40 read errors, 92 warnings), task 0155 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:24-37` |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 25 | 78 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 46 | **249** |
+| [LV-243](#lv-243) | PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document | medium | FIXED (0155; at the source in 0157) | 01 detection / 16 cross-cutting | v6 owner run 30 Nov 2026 (40 read errors, 92 warnings), task 0155 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:25-38` |
+| [LV-256](#lv-256) | Scanned typed pages were routed to vision as HANDWRITING for their noise (53 of 59 on v6) | high | FIXED (0164) | 01 detection | audit 0161 R13 (owner D7, E12) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:391-404` |
+| [LV-257](#lv-257) | A word only containing "sign" or "initial" ("design", "assign") made ink a signature; DocuSign and the PDF's signature fields were not used | low | FIXED (0164) | 01 detection | audit 0161 R18 (owner D7) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:536-566` |
+| [LV-258](#lv-258) | No deskew or orientation step before OCR or the vision model: boxes on skewed photos landed on the wrong row | high | FIXED (0164) | 01 detection | audit 0161 M9 (owner D8); v6b `734688162053-01` | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-104` |
+| [LV-259](#lv-259) | A vision box outside the 0-1000 scale was clamped onto the page's edge, not refused | medium | FIXED (0164) | 01 detection | audit 0161 M8, audit bug 6 (owner D8) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:360-376` |
+| [LV-260](#lv-260) | The check-line finder added two bank items on any line-shaped row of a vision page | medium | FIXED (0164) | 01 detection | audit 0161 M17 (owner D8) | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:88-135` |
+| [LV-261](#lv-261) | The vision path's date drop was off on HANDWRITING pages (53 of 54 scanned vision pages) | medium | FIXED (0164) | 01 detection | audit 0161 M20, audit bug 7 (owner D7) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:218-218` |
+| [LV-267](#lv-267) | A second printed copy of a value (a passport's MRZ line, a repeated last four) was never found, so never boxed, and LV-RED-005 stopped the document | medium | FIXED (0169) | 01 detection | v7x (B, QUEUE-B 05:40), task 0169 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:214-255` |
+| [LV-268](#lv-268) | A label whose OCR box runs over its neighbours (Tesseract 5.3.4: "Passport" boxed over "No." and the number) was not seen, so the labelled value was not found | medium | FIXED (0164 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 23:19), Linux container run | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:497-511,575-588` |
+| [LV-269](#lv-269) | An MRZ line OCR read longer than 46 characters was no MRZ at all: its passport number and date of birth were neither covered nor held | medium | FIXED (0169 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 02:35; design chat 02:40), container run with the runner's fonts | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104` |
 
 ## Entries
 
@@ -280,9 +286,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: critical. Status: **FIXED in 0135**. Area: 05 review.
 - Sources: 05 #1, IR-1, 16 (known).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:107`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:234`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:137`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:74-80`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:37`, `frontend/securedoc-ui/src/studio/data.ts:234`.
 - `findByTenantId(tenantId, 0, 250)` loads cases of every status with no sort, then filters PENDING_REVIEW/IN_REVIEW in memory. Once an entity has more than 250 cases, a case waiting in Review may never be listed, and its files stay (cases in Review have no delete date under owner Q2). Fix: query only review statuses in SQL, ordered, with paging; test with 250+ finished cases plus one in Review.
-- **Fixed in 0135:** `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:104-107` reads `findInReview`: PENDING_REVIEW and IN_REVIEW chosen in SQL, oldest first, no cut-off (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:82-90`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:39-40`); the documents are read once (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:117-118`). The top-bar count is `totalItems` of the same answer. Test: `backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/persistence/adapter/ReviewQueueAllCasesPostgresTest.java` (300 finished cases + 1 in Review created last: listed and counted; fails with the old read). The screen side (LV-025) is not part of 0135.
+- **Fixed in 0135:** `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:134-137` reads `findInReview`: PENDING_REVIEW and IN_REVIEW chosen in SQL, oldest first, no cut-off (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:82-90`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:39-40`); the documents are read once (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:147-148`). The top-bar count is `totalItems` of the same answer. Test: `backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/persistence/adapter/ReviewQueueAllCasesPostgresTest.java` (300 finished cases + 1 in Review created last: listed and counted; fails with the old read). The screen side (LV-025) is not part of 0135.
 
 ### LV-002
 
@@ -290,7 +296,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: FIXED (0144). Area: 15 leftovers / 02 / 03 / 07.
 - Sources: IR-3, X-1.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:26-30`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:49-53`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:26-30`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:177-181`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
 - Every PDF step, decryption, OCR and upload writes an unencrypted temp copy; normal path deletes on close, a crash leaves it for ever, outside encryption, the erase log and every sweep. Uploads are spooled twice (Tomcat part over 4 KB, then the copy), and `MultipartUploadContent.from` leaks its temp file if the copy fails. The comment "No plain copy is ever written" is wrong. Fix: one configured temp folder inside protected storage, emptied at start and on a timer.
 
 - **Fixed in 0144:** one work folder (`securedoc.work-folder.path`, default `<storage root>/.work`, inside the protected storage area), owner-only (POSIX 700 or a Windows ACL with the owner only), one subfolder per server (`WorkFolder`, `WorkFolderConfig`). Every step writes there: PDF staging and PDFBox scratch files (`PdfBoxTempFileSupport`, `WorkFolder.pdfScratch`), decryption, OCR, the compliance report's scratch, the upload and polling copies, Tomcat's upload parts (multipart location). At start the server empties its own subfolder; every 15 minutes anything older than 12 hours is deleted in every server's subfolder. Upload and polling copies are `SealedWorkFile`s (AES-CTR, key in memory only): after a crash they can't be read. PDFBox and Tesseract still need plain files; those live only while the step runs and are swept. The upload leak on a failed copy is fixed. Tests: `WorkFolderTest`, `RequestBodyUploadContentTest`, `WorkFolderConfigTest`, `ScanBridgeFolderSweepTest`.
@@ -338,7 +344,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: OPEN. Area: 05 review.
 - Sources: 05 #6, 05 #7, IR-2, IR-22.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:291-302`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:361-365`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1132-1145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:322-333`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:392-396`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1132-1145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:65-72`.
 - The application module uses no `@Transactional` and this service is not run inside `withUnit`, so decision, audit, status change and dispatch commit separately. A stop between them, or two reviewers deciding the last two items at once (unlocked `packageHasPendingFindings`), leaves the case IN/PENDING_REVIEW with an empty queue for ever; no sweep looks for it. Fix: one unit with the case row locked, plus a periodic check that resumes review cases with nothing left.
 
 ### LV-008
@@ -358,7 +364,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: IR-14, 01 AI reader (prompts).
 - Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:67`, `backend/securedoc-ai/src/main/resources/second-check-text-v1.txt:1-12`.
 - The page is wrapped only in `<PAGE>` tags. Rule readers and the final pattern check do not depend on the AI, so labelled SSNs and cards stay protected, but names and unlabelled values come only from the AI. Fix: tell the model the page is untrusted data, add adversarial pages to the benchmark, and send a text-heavy page with an empty AI answer to a person. Likely, not run against a model.
-- **Fixed in 0140:** every text prompt says the page is untrusted data and its instructions are never followed (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:61`); a page cannot open or close its own page tag (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:71`); the AI's "nothing found" on a page with instruction-like words or on a page of at least 8000 characters (`backend/securedoc-api/src/main/resources/application.yml:195`) sends the page to a person, the rule findings staying (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:599`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/EmptyAnswerCheck.java:1-50`). Tests: `EmptyAnswerCheckTest`, `PromptInjectionDetectionTest` (4 adversarial pages). Still open: adversarial pages in the benchmark set (queue B's test-tools), the vision prompts, and a run against a real model (queue B's real-v3 run after this is in `next`).
+- **Fixed in 0140:** every text prompt says the page is untrusted data and its instructions are never followed (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:61`); a page cannot open or close its own page tag (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:71`); the AI's "nothing found" on a page with instruction-like words or on a page of at least 8000 characters (`backend/securedoc-api/src/main/resources/application.yml:195`) sends the page to a person, the rule findings staying (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:603`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/EmptyAnswerCheck.java:1-50`). Tests: `EmptyAnswerCheckTest`, `PromptInjectionDetectionTest` (4 adversarial pages). Still open: adversarial pages in the benchmark set (queue B's test-tools), the vision prompts, and a run against a real model (queue B's real-v3 run after this is in `next`).
 
 ### LV-010
 
@@ -517,7 +523,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 05 review / 13a.
 - Sources: 05 #2, 13a S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:95`, `frontend/securedoc-ui/src/studio/data.ts:234`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:125`, `frontend/securedoc-ui/src/studio/data.ts:234`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
 - `/review?case=` filters the returned items in the browser, so a case whose items sort later shows an empty list; "Redact all N like this" counts only loaded items. Fix: use the existing `packageId` scope from the screen and page properly.
 
 ### LV-026
@@ -572,7 +578,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 03 pipeline / 04 cases.
 - Sources: 03 S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:514-515`, `test-tools/owner-run/owner-run.mjs:895-897`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:63`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageWorkflowController.java:90`, `test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`.
 - Moves PENDING_REVIEW/IN_REVIEW to APPROVED. No screen calls it; the test tools call it for PENDING_FINAL_APPROVAL, which it refuses (LV-REV-002). `UUID.fromString` on the path variable is unchecked. Real approval is `FinalDeliveryApprovalService`. Removal candidate in CLEANUP.
 
 ### LV-032
@@ -802,7 +808,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 05 review.
 - Sources: 05 #3.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:235`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:320-321`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:235`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:351-352`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewFoundTextReader.java:75-106`.
 - Load risk with many reviewers or big cases; not measured. Fixing LV-001 is the first step.
 
 ### LV-057
@@ -820,7 +826,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 14 build-ci-tools.
 - Sources: 14 #7, 14 #8.
-- Evidence: `test-tools/intake-paths/intake-paths.mjs:710`, `test-tools/owner-run/owner-run.mjs:279`.
+- Evidence: `test-tools/intake-paths/intake-paths.mjs:710`, `test-tools/owner-run/owner-run.mjs:281`.
 - A regression in watched-folder intake, retention purge or export retries is caught only by hand runs.
 
 ### LV-059
@@ -880,7 +886,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:30-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldRedactionRule.java:72-95`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:251-253`.
 - Owner point 6, D10 member number. The bank-account prompt does not exclude member/contract/reference numbers either.
 - **Fixed in 0130 (text paths):** an account, routing, licence, passport or SSN finding equal to a non-sensitive case field value (letters and digits, 4 or more) is dropped after the rules and AI merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:649-708`); values from `CaseFieldService.get` (a sensitive value is never opened), wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:995-1007`. Vision path: task 0131. Test `DetectionScoring0130Test`.
-- **0147:** the v4 test (30 Nov) showed exact-span matching was not enough on OCR text (member number read "148936221 30", contract number "61 0098955906"): now matched loosely (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71`) on every path, vision and final check included. New entries LV-237 (D14) and LV-238 (D15).
+- **0147:** the v4 test (30 Nov) showed exact-span matching was not enough on OCR text (member number read "148936221 30", contract number "61 0098955906"): now matched loosely (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`) on every path, vision and final check included. New entries LV-237 (D14) and LV-238 (D15).
 
 ### LV-065
 
@@ -889,7 +895,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: in detection the OCR words inside each vision box are checked (`VF.evidence`, `ValueShapes`): a masked value or, read clearly, no value of the kind drops the item; a valid or damaged value in its own labelled field gets 0.90 (damaged values: owner decision 2026-11-29 22:35, "yes to item 5", in line with owner decision 2: clearly labelled sensitive values are redacted automatically). The final check's vision reading uses the same rule (`VisionFindings.holdsNoValue`). Still open: the second check's own vision reading.
 - Sources: 01 rules S7, 01 OCR S1, 01 redaction S4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:75-110`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:320-332`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1306-1325`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java:27`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:81-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:372-397`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1355-1375`.
 - Causes D3 (masked card) and the invented bank numbers in D10; conflicts with owner decision 4. The OCR text and places for the same page are available but not passed in.
 
 ### LV-066
@@ -909,9 +915,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: a vision item whose box holds a value of its kind in its own labelled field gets 0.90 (`OcrLabelBinding.LABEL_BOUND_CONFIDENCE`); other vision items keep 0.75. The AI-alone cap is 0130's.
 - Sources: 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:41`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:627-647`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:47`.
 - Against owner decision 2; round-5 tasks 0130/0131. Same page kind gives Review every time the rule reader misses (D12).
-- **0130 (AI text path):** an AI-alone value placed once, supported by its kind's validator, passing plausibility and bound to its own label on its line keeps at least 0.80 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:933-942`, `:584-600`); other AI-alone values stay at 0.75. Vision-only values: task 0131.
+- **0130 (AI text path):** an AI-alone value placed once, supported by its kind's validator, passing plausibility and bound to its own label on its line keeps at least 0.80 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:936-945`, `:584-600`); other AI-alone values stay at 0.75. Vision-only values: task 0131.
 
 ### LV-068
 
@@ -919,7 +925,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 AI reader S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:995-1004`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:159-161`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:998-1007`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/SensitiveContentPromptBuilder.java:159-161`.
 - A sensitive-value miss when the quote is short. Unsure how often.
 
 ### LV-069
@@ -928,17 +934,18 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S1, 01 DETECTION-MAP #5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:41`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:194-197`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:778`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:42`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:779`.
 - Only the score decides; the placement reason is never read for routing.
 
 ### LV-070
 
 **GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review**
 
-- Severity: medium. Status: FIXED (0131). Area: 01 detection.
+- Severity: medium. Status: FIXED (0131; removed 0163). Area: 01 detection.
+- Task 0163 (D5, owner 1 Dec 12:53): the check is removed; no page is held for an SSN without a date of birth or the other way round. Test `VisionDetectionTest.anSsnWithoutADateOfBirthNoLongerHoldsItsPage`.
 - Task 0131: a date of birth without an SSN holds the page only where an SSN may be on it (`VF.ssnPlausible`: an SSN/Social Security label, or an SSN-shaped number no finding covers). Test `ScannedPages0131Test.aLicenceWithADateOfBirthAndNoSsnIsNotHeldButAPageWithAnSsnLabelStillIs`.
 - Sources: 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:208-240`.
+- Evidence (before 0163): `VisionFindings.groupIncomplete`.
 - Ignores the document type (D10); conflicts with owner points 5 and the 1-2 of 24 target. Only SSN-without-DOB has a test.
 
 ### LV-071
@@ -948,7 +955,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0131). Area: 01 detection.
 - Task 0131: same kind, one box mostly inside the other on one row (larger at most 3 rows high): one finding whatever the area ratio, the tighter box, the higher score, both readers (`VF.sameValueOnRow`, `union`). The guard's unsure value box covers the value only (`OCRG.valueLength`, spatial signal place). Unboxed text findings still never merge with vision.
 - Sources: 01 orchestration S6, 01 OCR S6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:328-336`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:58`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:341-349`.
 - The 10x area-ratio rule keeps them apart; both go to Review. Owner decision 3.
 
 ### LV-072
@@ -958,7 +965,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
 - Task 0131: `OcrLabelBinding` binds SSN and date of birth to their label on the same OCR row from the word places (no separator, table cells, OCR-misread "pop" for DOB, split values) and the ID-card layout; located at 0.90 through the guard. The guard's own FIELD_LINE rule is unchanged.
 - Sources: 01 OCR S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:45-48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:154-167`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:46-49`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrSensitiveFieldSafetyPolicy.java:156-169`.
 - SSN/DOB/card never become findings here, only 0.50 review signals. Explains D10 (DOB) and D11 (table row).
 
 ### LV-073
@@ -967,15 +974,16 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S7, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:249-251`, `PageRouter.java:160`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:140-147`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:251-253`, `PageRouter.java:203`.
 - LAYER_DISAGREES sends the page to vision, but a poor scanner layer can hide values from the rule and AI readers. Unsure how often in the owner's set.
 
 ### LV-074
 
 **The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks**
 
-- Severity: medium. Status: PARTLY FIXED (0131). Area: 01 detection.
+- Severity: medium. Status: FIXED (0165). Area: 01 detection.
 - Task 0131: a final-check hit counts only in a valid format (`ValueShapes.validOrUnchecked`: DOB a possible birth date, card Luhn and not masked, routing ABA, SSN issued). No label rule yet.
+- Task 0165 (E5, D9): the final check takes the own-label rule's decision (0162's reader): own label and valid shape, or a strong shape, holds; an unlabelled weak shape is dropped. No number decides. See LV-262.
 - Sources: 01 redaction S1, 01 DETECTION-MAP #3.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:311-332`.
 - Most likely source of extra page checks on scanned documents (D10); against owner decision 2.
@@ -1062,7 +1070,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8.
 - Evidence (before 0139): `TextModelStartCheck.java` (lines 14-57 and 62-66) refused a start for a non-local server or another model digest, for the default server or the pool only; the short OpenAI adapter (lines 157-158 of the old `OpenAiCompatibleSensitiveContentAnalysisAdapter.java`) ignored the batch settings and recorded no digest; `ApplicationServiceConfig.java` (lines 740-787) chose `OllamaSensitiveContentAnalysisAdapter` by default.
 - Make the pin an install option, off by default; one AI link (text and vision model names, optional separate vision link) set at install and changeable by IT; one connector with every answer checked against the expected shape (a bad answer sends the page to a person); a short accuracy check on test documents before going live.
-- **0139:** one connector in the OpenAI-compatible chat format (`POST {link}/v1/chat/completions`, `response_format` json_schema) carries the old Ollama adapter's batching, retries and split (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:159-260`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:363-463`); it is the only choice besides `heuristic` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:918-935`). The local-and-pinned check is the install option `securedoc.ai.pin-enabled`, off by default (`backend/securedoc-api/src/main/resources/application.yml:154-156`); on, it checks the text server or pool nodes and the vision server for a local address and the named model in `GET /v1/models` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiServerPin.java:25-51`). No digest is pinned or recorded any more. An answer of the wrong shape after its retries, or no AI set up, sends the text pages to a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:549-563`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:594-614`). Tenant profiles and the secondary provider are still not pin-checked (01 AI reader S7, only matters with the option on). The accuracy check before going live is not built: LV-233. IT changing the link: LV-234.
+- **0139:** one connector in the OpenAI-compatible chat format (`POST {link}/v1/chat/completions`, `response_format` json_schema) carries the old Ollama adapter's batching, retries and split (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:159-260`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:363-463`); it is the only choice besides `heuristic` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:918-935`). The local-and-pinned check is the install option `securedoc.ai.pin-enabled`, off by default (`backend/securedoc-api/src/main/resources/application.yml:154-156`); on, it checks the text server or pool nodes and the vision server for a local address and the named model in `GET /v1/models` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiServerPin.java:25-51`). No digest is pinned or recorded any more. An answer of the wrong shape after its retries, or no AI set up, sends the text pages to a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:548-562`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:598-618`). Tenant profiles and the secondary provider are still not pin-checked (01 AI reader S7, only matters with the option on). The accuracy check before going live is not built: LV-233. IT changing the link: LV-234.
 
 ### LV-084
 
@@ -1316,7 +1324,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:316-329`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:347-360`.
 - `findings.person_reason` (task 0105) is not used; after a threshold change the label can be wrong.
 
 ### LV-112
@@ -1342,7 +1350,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #13.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewPagePreviewService.java:92`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:195`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/ReviewPagePreviewService.java:92`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:225`.
 - Inconsistent codes for the screen.
 
 ### LV-115
@@ -1894,7 +1902,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0133). Area: 15 leftovers.
 - Sources: 15 #3.
-- Evidence: `test-tools/owner-run/owner-run.mjs:314-319`.
+- Evidence: `test-tools/owner-run/owner-run.mjs:316-321`.
 - The in-repo runs are smaller and different. See LV-016.
 - Fixed in task 0133: `owner-run.mjs --set real-v3` runs the 24-contract set through the product; the PDFs stay outside the repository (map 15 #3, map 14).
 
@@ -1938,7 +1946,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S8.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:394-401`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:187-192`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:778`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:394-401`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:187-192`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:779`.
 - Per-entity thresholds change the meaning.
 
 ### LV-184
@@ -1999,7 +2007,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/PageBatchFindings.java:48-52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:304-319`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/PageBatchFindings.java:48-52`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:317-332`.
 - Only when batches overlap.
 
 ### LV-191
@@ -2008,7 +2016,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 orchestration S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:385-388`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:398-401`.
 - Intended agreement; the 10x area limit is the only guard.
 
 ### LV-192
@@ -2033,26 +2041,28 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S8, 01 DETECTION-MAP #10.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:134`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:231`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/extraction/service/TextExtractionService.java:323`, `PageRouter.java:170-171`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:231`.
 - Cost; same result only if Tesseract is deterministic.
 
 ### LV-195
 
 **Words with OCR confidence 0 are left out of the page mean**
 
-- Severity: low. Status: OPEN. Area: 01 detection.
-- Sources: 01 OCR S9.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:188-191`.
-- A page full of unreadable words can skip LOW_OCR_CONFIDENCE.
+- Severity: low. Status: FIXED (0164). Area: 01 detection.
+- Sources: 01 OCR S9; audit 0161 (owner D7).
+- Evidence (the fix): every word counts, a word scored 0 or -1 as 0 (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:316-319`).
+- A page full of unreadable words could skip LOW_OCR_CONFIDENCE.
+- Test: `OcrPageMean0164Test.wordsTesseractCouldNotScoreCountAsZeroInThePagesMean`.
 
 ### LV-196
 
 **`PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting**
 
-- Severity: low. Status: OPEN. Area: 01 detection.
-- Sources: 01 OCR S10.
-- Evidence: `PageRouter.java:67`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:231`.
-- Reader and router can disagree.
+- Severity: low. Status: FIXED (0164). Area: 01 detection.
+- Sources: 01 OCR S10; audit 0161 R10 (owner D7).
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:233`.
+- Reader and router could disagree.
+- The fix: the router reads the setting (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:130-132`). Test: `PageRouting0164Test.theRoutersStoredTextNumberIsTheSetting`.
 
 ### LV-197
 
@@ -2060,7 +2070,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:115-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:300-301`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:115-119`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:352-353`.
 - A missing finished-file vision model makes every unseen picture page a page check.
 
 ### LV-198
@@ -2069,7 +2079,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S6, 01 DETECTION-MAP #4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java:98-117`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java:98-118`.
 - Safe, but a person cannot clear it.
 
 ### LV-199
@@ -2078,7 +2088,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S7, 01 DETECTION-MAP #9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:106-123`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java:125-164`.
 - A PIN equal to a year fails the document.
 
 ### LV-200
@@ -2096,7 +2106,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 redaction S11, 01 DETECTION-MAP #8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:702`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:771-773`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/redaction/service/DocumentRedactionService.java:702`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:758-760`.
 - By design (task 0062); the owner sees full covers.
 
 ### LV-202
@@ -2380,7 +2390,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: high. Status: FIXED (0138). Area: 01 detection.
 - Sources: 01 rules S5 (never-issued and ITIN-shaped lines), queue A proposal (30 Nov), owner answer 3 (30 Nov): an ITIN is treated as an SSN; labelled 9xx is redacted automatically, unlabelled 9xx is recognised by its shape.
 - Evidence (before 0138): `LocalRuleBasedDetectionAdapter.isIssuable` counted area 9xx as never issued (labelled 0.75, unlabelled nothing) and an `itinShaped` skip dropped unlabelled ITIN-group values; an "ITIN:" label was an owner label, so a 9xx value under it went to a person; `ValueShapes.validSsn` made 9xx DAMAGED, so the OCR label binding skipped it and the final check did not count it; "Individual Taxpayer Identification Number" counted as another tax ID's label on the AI path.
-- **0138:** 9xx follows the normal SSN rules on the rules, AI and vision paths and in the final check (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:556`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:81`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:50`). Kind name: the ITIN kind stays where it was found (ITIN on, ITIN label, ITIN groups); every other 9xx value is an SSN finding; "ITIN beats SSN" keeps the higher confidence (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1213`). Never-issued values unchanged (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120). Tests: `Task0138ItinAsSsnRulesTest`, `ScannedPages0131Test.a9xxValueIsAnSsnOnTheVisionPath`, `SensitiveCandidatePlausibilityPolicyTest.a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther`, `OptInPatternKindsDetectionTest.a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff`. Benchmark: real-v3 run by queue B after it is in `next`.
+- **0138:** 9xx follows the normal SSN rules on the rules, AI and vision paths and in the final check (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:556`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:81`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:50`). Kind name: the ITIN kind stays where it was found (ITIN on, ITIN label, ITIN groups); every other 9xx value is an SSN finding; "ITIN beats SSN" keeps the higher confidence (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1262`). Never-issued values unchanged (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120). Tests: `Task0138ItinAsSsnRulesTest`, `ScannedPages0131Test.a9xxValueIsAnSsnOnTheVisionPath`, `SensitiveCandidatePlausibilityPolicyTest.a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther`, `OptInPatternKindsDetectionTest.a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff`. Benchmark: real-v3 run by queue B after it is in `next`.
 
 ### LV-233
 
@@ -2406,9 +2416,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: FIXED (0139; found in the 0139 map update). Area: 01 detection (redaction).
 - Sources: 01 redaction S13.
-- Evidence: with no link or no vision model the vision adapter answers every page with not-read LV-AI-006, reason `AI_NOT_CONFIGURED` (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:114`); the second check turns only LV-AI-005 into a page for a person and throws on every other code (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:294-301`), mapped to AI_REJECTED (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:423-428`). Its text path already treats AI_NOT_CONFIGURED as a page for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:229-233`).
+- Evidence: with no link or no vision model the vision adapter answers every page with not-read LV-AI-006, reason `AI_NOT_CONFIGURED` (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:114`); the second check turns only LV-AI-005 into a page for a person and throws on every other code (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:345-353`), mapped to AI_REJECTED (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:489-494`). Its text path already treats AI_NOT_CONFIGURED as a page for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:252-256`).
 - Owner rule for 0139: no AI set up sends the pages to a person. Applies when an entity has the second check and vision on and the installation names no vision model. Before review the failure is swallowed (`DRS:216-221` in map 01 redaction); after review it stops the document.
-- **Fixed in 0139:** the second check also turns a vision answer with reason `AI_NOT_CONFIGURED` into a page for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:297`); a server that is not local while the pin option is on still stops the document (a set-up error). Test: `SecondCheckRedactionTest.noAiSetUpSendsThePageToAPerson` (`backend/securedoc-api/src/test/java/com/securedoc/platform/application/redaction/SecondCheckRedactionTest.java:273`).
+- **Fixed in 0139:** the second check also turns a vision answer with reason `AI_NOT_CONFIGURED` into a page for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:349`); a server that is not local while the pin option is on still stops the document (a set-up error). Test: `SecondCheckRedactionTest.noAiSetUpSendsThePageToAPerson` (`backend/securedoc-api/src/test/java/com/securedoc/platform/application/redaction/SecondCheckRedactionTest.java:273`).
 
 ### LV-236
 
@@ -2417,7 +2427,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D13), task 0147; `610019058872-id-copy.pdf` p.1, case sent to Review.
 - Cause: the rule reader, on the card's row as OCR read it ("DOB 03/17/1980 EXP 03/17/2031"). The "damaged date after a birth label" branch (task 0103) took the real but future expiry date as a damaged birth date, because a birth label stood within 25 characters before it on its line (0.60, lowered to 0.34 by the OCR word confidence). The old labelled DOB rule knew "expiration date" but not "EXP" as another date's label. On the vision path `ValueShapes.dateOfBirth` made an OCR-damaged date with a future year DAMAGED (the year check skipped it, then the 6-8 digit rule applied). The AI path already rejected a future date, but did not know "EXP"/"Expires"/"Issued" as other dates' labels.
-- Evidence (the fix): rules: the labelled DOB rule skips a future date or one an expiry or issue word owns (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:360-364`, `futureDate` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:661-673`, `otherDateLabelOwns` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:713-719`); the damaged branch skips a real date, a future year or an expiry/issue-owned value (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:651`, `realOrFutureDate` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:675-683`); "iss" added to the non-birth words (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:435`). AI: `NON_BIRTH_DATE_CONTEXT` has exp, expires, expiry, expired, expiration, iss, issued, valid until/thru/through/to (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:30-34`). Vision: a DOB box holding a future date or with an expiry/issue word just left of it is dropped (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:155-160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrLabelBinding.java:294-299`); a future year is NONE, never DAMAGED, with OCR's O/l/I read as digits (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:92-101`). Owner rule: such a date is never a date of birth, on any path, not even for a person.
+- Evidence (the fix): rules: the labelled DOB rule skips a future date or one an expiry or issue word owns (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:360-364`, `futureDate` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:661-673`, `otherDateLabelOwns` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:713-719`); the damaged branch skips a real date, a future year or an expiry/issue-owned value (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:651`, `realOrFutureDate` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:675-683`); "iss" added to the non-birth words (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:435`). AI: `NON_BIRTH_DATE_CONTEXT` has exp, expires, expiry, expired, expiration, iss, issued, valid until/thru/through/to (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:30-34`). Vision: a DOB box holding a future date or with an expiry/issue word just left of it is dropped (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:190-194`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrLabelBinding.java:294-299`); a future year is NONE, never DAMAGED, with OCR's O/l/I read as digits (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:92-101`). Owner rule: such a date is never a date of birth, on any path, not even for a person.
 - Tests: `Task0147FalseAlarmsRulesTest.anExpiryDateIsNeverADateOfBirth` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:27`, real OCR of the v4 page in four Tesseract modes), `.theRealDateOfBirthBesideAnExpiryDateIsStillFound` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:42`, control), `ScannedPages0131Test.anExpiryDateIsNeverADateOfBirthOnTheVisionPath` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/ScannedPages0131Test.java:123`), `Task0147FalseAlarmsDetectionTest.theAisAlarmsOnAnIdCopyAreDroppedAndItsRealDateOfBirthStays` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:133`).
 
 ### LV-237
@@ -2427,7 +2437,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D14), task 0147; `610098955906-id-copy.pdf` p.1, "Member Number 14893622130". Same problem as LV-064 (task 0130), which matched exact spans only: see the 0147 note there.
 - Cause: the rule reader's unlabelled account number by shape (task 0103, 0.70) on OCR text; the detection service's case-value check (task 0130) dropped a finding only when its exact span equalled a case value, and OCR had split the value. The vision path and the final check did not use the case's values at all.
-- Evidence (the fix): `CaseValuePlaces` finds the case's own values in the page text loosely: letters and digits only, spaces, line breaks and - . / between pieces ignored, one OCR look-alike (O/D/Q for 0, I/L/| for 1, S 5, B 8, Z 2, G 6) or one other character off from 6 characters, never inside a longer number (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:19-24`, `:30-71`, `:73-91`). Used for the ID-like kinds (account, routing, licence, passport, SSN) on every path: rules and AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-145`), final check text search (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:317-321`, values wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1077-1090`) and its vision reading (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:327-328`). A Sensitive field's value is still never opened. And since LV-239 an ID copy (no bank words) gets no account at all.
+- Evidence (the fix): `CaseValuePlaces` finds the case's own values in the page text loosely: letters and digits only, spaces, line breaks and - . / between pieces ignored, one OCR look-alike (O/D/Q for 0, I/L/| for 1, S 5, B 8, Z 2, G 6) or one other character off from 6 characters, never inside a longer number (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:19-24`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:80-99`). Used for the ID-like kinds (account, routing, licence, passport, SSN) on every path: rules and AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:647-679`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-147`), final check text search (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java:317-321`, values wired `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1077-1090`) and its vision reading (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:383-384`). A Sensitive field's value is still never opened. And since LV-239 an ID copy (no bank words) gets no account at all.
 - Tests: `CaseValuePlacesTest.theMemberNumberSplitAndOneDigitOffIsStillTheCasesOwn` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:32`), `.otherNumbersAreNot` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:41`), `Task0147FalseAlarmsDetectionTest.aCasesOwnValueIsNeverAnAccountEvenOnABankPage` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:149`), `ScannedPages0131Test.bankContextAndTheCasesOwnValuesOnTheVisionPath` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/ScannedPages0131Test.java:139`), `Task0147FalseAlarmsRulesTest.noBankContextNoBankNumbers` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:50`).
 
 ### LV-238
@@ -2437,7 +2447,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D15), task 0147; same page, "attached to Contract No. 610098955906". Same problem as LV-064 and LV-237.
 - Cause: the rule reader's unlabelled account by shape (0.70, task 0103). The contract number is a case field, but on the OCR page it was read "61 0098955906" (three of four Tesseract modes in the test files), so 0130's exact-span match failed, and with the value split the business label "Contract No." no longer stood right before the digits the reader took.
-- Evidence (the fix): as LV-237 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseValuePlaces.java:30-71`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), plus no bank words on the page (LV-239).
+- Evidence (the fix): as LV-237 (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/LooseValues.java:51-99`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:647-679`), plus no bank words on the page (LV-239).
 - Tests: `CaseValuePlacesTest.theContractNumberSplitByOcrIsStillTheCasesOwn` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/CaseValuePlacesTest.java:24`), `Task0147FalseAlarmsRulesTest.noBankContextNoBankNumbers` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:50`), `Task0147FalseAlarmsDetectionTest.aCasesOwnValueIsNeverAnAccountEvenOnABankPage` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:149`).
 
 ### LV-239
@@ -2447,7 +2457,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D16), task 0147; round 5 also had bank items on ID copies (D10). Related: LV-061 (Review volume from unlabelled numbers; see the 0147 note there).
 - Cause: task 0103 made any unlabelled 8-17 digit number an account (0.70) and any unlabelled ABA-valid 9-digit number a routing number, whatever the page; the AI path checked an account's shape only; vision bank items had no value check.
-- Evidence (the fix): `BankContext.present` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:15-37`): account(s), acct, a/c, routing, ABA, RTN, transit, checking, savings, bank(ing), credit union, deposit, direct debit, ACH, IBAN, SWIFT, cuenta, ruta, banco, "pay to the order", cheque, "check no/number/#", MICR symbols. No bank words on the page: no account or routing number, on every path: rules (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:163-165`, `:176-177`; a check line found on the page counts as bank context), AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-145`; check-line items kept; page words unknown: nothing dropped), final check (the same rule reader; its vision reading `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:326`, also used by the second check). Owner rule: **this replaces task 0103's unlabelled account and routing numbers on pages with no bank words** (DETECTION-MAP step 5, map 01 rules "Bank context"). `OptInPatternDetectorTest$CheckLine.aNumberLineThatIsNotACheckLine` was changed to say so.
+- Evidence (the fix): `BankContext.present` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:15-37`): account(s), acct, a/c, routing, ABA, RTN, transit, checking, savings, bank(ing), credit union, deposit, direct debit, ACH, IBAN, SWIFT, cuenta, ruta, banco, "pay to the order", cheque, "check no/number/#", MICR symbols. No bank words on the page: no account or routing number, on every path: rules (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:163-165`, `:176-177`; a check line found on the page counts as bank context), AI (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:647-679`), vision (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:120-147`; check-line items kept; page words unknown: nothing dropped), final check (the same rule reader; its vision reading `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:382`, also used by the second check). Owner rule: **this replaces task 0103's unlabelled account and routing numbers on pages with no bank words** (DETECTION-MAP step 5, map 01 rules "Bank context"). `OptInPatternDetectorTest$CheckLine.aNumberLineThatIsNotACheckLine` was changed to say so.
 - Open point (map 01 DETECTION-MAP suspect 14, to confirm with a test): only unknown text (null) counts as bank context; a vision page or a finished page whose OCR text is empty counts as "no bank words", so a bank item boxed there is dropped.
 - Tests: `Task0147FalseAlarmsRulesTest.noBankContextNoBankNumbers` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:50`), `.aLabelledAccountOnABankPageIsStillFound` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:92`, control), `ScannedPages0131Test.bankContextAndTheCasesOwnValuesOnTheVisionPath` (`backend/securedoc-application/src/test/java/com/securedoc/platform/application/detection/service/ScannedPages0131Test.java:139`), `Task0147FalseAlarmsDetectionTest.theAisAlarmsOnAnIdCopyAreDroppedAndItsRealDateOfBirthStays` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:133`).
 - **0147, also:** a page with fewer than 40 letters and digits (a picture page OCR read little of, a photo of a check) is too little to rule a bank number out, so nothing is dropped there (fail closed) (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:26-37`). The old short labels "Bnk", "Rte", "R/T", "Chk", "Sav" count as bank words. A number with no label on a page with no bank words is no longer found, by this rule: `LabelFreeDetectionHardSetTest` lists BANK_ROUTING_NUMBER/NO_LABEL and BANK_ACCOUNT_NUMBER/NO_LABEL as decided limits.
@@ -2459,7 +2469,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0147). Area: 01 detection.
 - Sources: owner v4 test 30 Nov 2026 (DEFECTS-2026-11-30 D18), task 0147; every v4 autopay-enrollment PDF (e.g. 610015328228): "(876)" visible, "555-0123" boxed.
 - Cause: the rule reader's account label matched "Account" in "Account Owner" on the line above, so "(876) 555-0123" was an account in a header row (0.85); the account rule's phone test knew only the 555-555-5555 shape, not a bracketed area code or "555-0123".
-- Evidence (the fix): `ACCOUNT_LABEL` no longer matches "Account Owner/Holder/Name/Type/Information/Info" or "Name on Account" (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59`). `BankContext.phoneLike` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:39-58`): a phone label (phone, telephone, tel, fax, mobile, cell) or a bracketed area code right before the value on its line, or a phone shape with separators; such a value is never an account or routing number, in the rule reader (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:178-181`) and for the AI's findings (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:660-692`). Phones stay unredacted (V2).
+- Evidence (the fix): `ACCOUNT_LABEL` no longer matches "Account Owner/Holder/Name/Type/Information/Info" or "Name on Account" (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:54-59`). `BankContext.phoneLike` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BankContext.java:39-58`): a phone label (phone, telephone, tel, fax, mobile, cell) or a bracketed area code right before the value on its line, or a phone shape with separators; such a value is never an account or routing number, in the rule reader (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:178-181`) and for the AI's findings (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:647-679`). Phones stay unredacted (V2).
 - Tests: `Task0147FalseAlarmsRulesTest.thePhoneOnTheAutopayFormIsNoBankNumberAndTheBankPairStillIs` (`backend/securedoc-infrastructure/src/test/java/com/securedoc/platform/infrastructure/detection/Task0147FalseAlarmsRulesTest.java:78`, real text of the v4 form; the labelled routing and account pair is still found), `Task0147FalseAlarmsDetectionTest.thePhoneIsNoBankNumberAndTheBankPairStillIs` (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/policy/Task0147FalseAlarmsDetectionTest.java:162`).
 
 ### LV-241
@@ -2487,13 +2497,14 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **PDFBox 3.0.2 read a page with several content streams only up to 16384 bytes ("read() returns -1" in REDACT): the final check could miss a value split over two streams after that point; plus an "overwriting the existing file" warning for every redacted document**
 
-- Severity: medium. Status: FIXED (0155). Area: 01 detection / 16 cross-cutting.
+- Severity: medium. Status: FIXED (0155); fixed at the source in 0157 (PDFBox 3.0.8). Area: 01 detection / 16 cross-cutting.
 - Sources: v6 owner run 30 Nov 2026 22:46-22:53: `org.apache.pdfbox.io.RandomAccessInputStream` ERROR "read() returns -1, assumed position: 16384, actual position: 16384" 40 times (about 3 per document) and `org.apache.pdfbox.pdmodel.PDDocument` WARN "You are overwriting the existing file lexavault-redaction-output-…" 92 times (one per REDACT job). Task 0155; reproduced on the 104 v6 files.
 - Cause (read errors): a fault in PDFBox 3.0.2, not in the source files and not our streams read past their end. `PDPage.getContents()` joins a page's content streams; on a page **loaded from a file** or **newly built** it stops at 16384 bytes and logs the line, and the rest is missing (20000 bytes in, 16384 out). A page copied into another document, a single stream, and PDFBox's own parser, rendering and text extraction read in full. PDFBox 3.0.8 joins correctly (checked with the jar in the local Maven cache; upgrading is a dependency change, asked in QUEUE-C 1 Dec). Our redacted pages have several streams (picture, text layer, test mark), so the text layer pushes them over 16 KB.
 - Effect, measured on the old code: `PdfWholeFileCheck` reads every stream on its own as well, so it missed only a value whose text is split over two streams after the first 16 KB (said CLEAN). The test mark (`closeOpenStates`) and the cleaner (`rewritePage`) read redacted pages short but reached the same answer on today's pages (no marked content; q/Q balanced before the cut). `mustBeDrawn` reads source pages, but PDFBox's parser accepts anything, so its answer never changed. `keepUsed` reads copied pages, which were never cut. No leak and no lost content found in the v6 outputs.
 - Cause (warning): the output file is made first by `Files.createTempFile` (unique name, owner-only, task 0144), and `save(File)` warns when its file already exists. Nothing read it while it was written.
-- Evidence (the fix): `PageContent` reads each content stream on its own and joins them (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:24-37`); `getContents()` is no longer used in main code, and its 5 callers use `PageContent.tokens`: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfWholeFileCheck.java:64`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/NonProductionMark.java:131`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfOutputCleaner.java:135,235`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:175`. Outputs are saved into the pre-created file through a stream (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:54-59`): redaction (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:150`), decryption (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:44`), split PDFs (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/PdfBoxDerivedPdfBuilderAdapter.java:40`). The Scanner Bridge deletes its part file before saving and never warned.
+- Evidence (the fix): `PageContent` reads each content stream on its own and joins them (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PageContent.java:25-38`); `getContents()` is no longer used in main code, and its 5 callers use `PageContent.tokens`: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfWholeFileCheck.java:64`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/NonProductionMark.java:131`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfOutputCleaner.java:135,235`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:175`. Outputs are saved into the pre-created file through a stream (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:54-59`): redaction (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxBurnFlatRedactionAdapter.java:150`), decryption (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:44`), split PDFs (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/PdfBoxDerivedPdfBuilderAdapter.java:40`). The Scanner Bridge deletes its part file before saving and never warned.
 - Tests: `PageContentAcrossStreamsTest` (`backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/redaction/PageContentAcrossStreamsTest.java`; 5 of its 7 tests fail on the old code through the logged short read (the 2 that test the helper alone pass there), and `finalCheckSeesAValueSplitOverTwoStreamsAfterTheFirst16Kb` also by its answer: CLEAN on the old code), `ParallelRedactionV6Test` (12 redactions of 6 v6 files, typed and scanned, at once with text layer and mark: page count, every page renders, every box black, no warning and no short read; fails on the old code), `PdfBoxTempFileSupportSaveTest`, `PdfBoxDecryptionAdapterTest.theDecryptedCopyIsSavedWithoutPdfboxOverwriteWarning`, `PdfBoxDerivedPdfBuilderAdapterTest.savesWithoutPdfboxOverwriteWarning`.
+- Fixed at the source in 0157: PDFBox 3.0.8 (`pdfbox.version`, `backend/pom.xml:44-46`) joins a page's content streams in full. `PageContent` stays as a guard; `PageContentAcrossStreamsTest.pdfboxItselfJoinsEveryStreamPast16Kb` fails if PDFBox goes back below the fix.
 
 ### LV-244
 
@@ -2520,7 +2531,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: high. Status: FIXED (0150). Area: 01 detection / 12 database.
 - Sources: owner v6 test 30 Nov 2026 22:48-22:51: v6-26 `464718662643` (document 4, credit authorisation), v6-13 `580038649820` (document 2), v6-11 `588085146156` (document 2) stopped in FIND with LV-SYS-003; the owner's retry of v6-26 at 00:07 failed the same way. Task 0150.
 - Cause: PostgreSQL `22001 value too long for type character varying(50)` on `insert into findings`, then `25P02` for every later statement. The AI reader's version with its checks and 0130's own-label mark is `1.5.0;validation=SUPPORTS;plausibility=PASS;label=OWN` (53). When the rules find the same value the merge sets `merged-v1`, so it hit exactly the values only the AI found. Nothing leaked; the case stopped.
-- Evidence (the fix): `findings.detector_version` VARCHAR(120) (`backend/securedoc-infrastructure/src/main/resources/db/changelog/101-detector-version-120.xml:14-23`; `FindingEntity` length 120). `DetectorSource` refuses a version over 120 (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/DetectorSource.java:25-27`); the AI version is built in one place and its analyzer part cut to keep the marks (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:721`); the final and second checks' kind lists and a vision model's version are cut to fit with `~`.
+- Evidence (the fix): `findings.detector_version` VARCHAR(120) (`backend/securedoc-infrastructure/src/main/resources/db/changelog/101-detector-version-120.xml:14-23`; `FindingEntity` length 120). `DetectorSource` refuses a version over 120 (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/DetectorSource.java:25-27`); the AI version is built in one place and its analyzer part cut to keep the marks (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:708`); the final and second checks' kind lists and a vision model's version are cut to fit with `~`.
 - Tests: `AiOnlySsnSavedPostgresTest` (`backend/securedoc-api/src/test/java/com/securedoc/install/AiOnlySsnSavedPostgresTest.java:125`; an AI-only valid SSN with its own label and no rule finding is saved, covered at 0.80 or more, and FIND goes on; on the old column it fails with the owner's error), `DetectorVersionLengthTest` (every detector's longest version fits; 8), `DetectorSourceVersionLengthTest` (5).
 - Proof in the real run: queue B re-runs v6-11, v6-13 and v6-26 in the round-7 benchmark (expected: through or to Review, none stops).
 
@@ -2555,6 +2566,179 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Evidence (the fix): a rolling file by default in `.run\logs` (daily, 50 MB, 7 days, 1 GB) and INFO by default (`Start-LexaVault-Local.ps1:8-12`, `:86-102`; `backend/securedoc-api/src/main/resources/logback-json-rolling.xml:126-128`, new `logback-local-rolling.xml`); installs: `docs/install/INSTALL.md`, "The log file". New lines: `STARTUP_SETTINGS`, `PIPELINE_STATUS` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/observability/OperationsLogLines.java:57`, `:83`), `CASE_FINISHED` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940`), `AI_REQUEST` and `AI_REQUEST_SLOW` (`AiRequestLog`). Quieter scan and scan-bridge wait lines.
 - Tests: `OperationsLogLinesTest` (4), `AiRequestLogTest` (5), `CaseFinishedLineTest` (4), `WatchedFolderQuietScanTest` (4), `OperationalContinuityPostgresTest.aCaseLeavingProcessingWritesOneCaseFinishedLine`, `AiOnlySsnSavedPostgresTest` (no value in any DEBUG line of a real detection run).
 - Limits: the per-stage times are per server (the job rows keep no start time); a case stopped by lost claims outside a job's run writes no `CASE_FINISHED`.
+
+### LV-250
+
+**The case-field check held cases on reading problems and let a document of another contract through (D19)**
+
+- Severity: high. Status: FIXED (0156). Area: 08 casefields-admin / 12 database / 03 pipeline.
+- Sources: owner 30 Nov 2026 13:00-13:14 (D19 and its second example; "Case field check: new design", `queue\DEFECTS-2026-11-30.md`), 16:58 (one identifier, passing on Close), the v6 test of 1 Dec (v6-02 CLEAR, v6-15 HELD, v6-25 and v6-28 HELD). Task 0156.
+- Cause: task 0107's check was per case, so:
+  - one document with the value was enough, and a document of another contract passed (v6-02);
+  - a look-alike anywhere held the case, so a typed note that matches did not outweigh a scan read one digit off (D19, v6-15);
+  - a value no document printed held the case (v6-25, v6-28).
+- Evidence (the fix): a result per document and field: Matches, Close (OCR only, one character off in the field's own place), Different (the own place shows another value: typed any difference, OCR two or more) or Not printed.
+  - The domain rule is in `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/CaseFieldDocumentCheck.java:136-245`, with the own place at `:259-359` and the safeguard for Close at `:158-177`.
+  - Typed or OCR comes from the page routes (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:295-312`).
+  - Each document's result is stored in `case_field_check_documents` (migration 102).
+  - 0147's loose matcher is shared from the domain (`LooseValues`).
+  - `CASE_FINISHED` gives `FIELD_CHECK:DIFFERENT` and `FIELD_CHECK:CLOSE_UNCONFIRMED`.
+- Tests:
+  - `CaseFieldDocumentCheckTest` (30);
+  - `CaseFieldCheckServiceTest` (20: D19, v6-02, not printed, not read; 3 old tests changed for the owner's new rule);
+  - `CaseFieldCheckDocumentsPostgresTest` (4);
+  - v7 field-check cases (`test-tools/v7-field-check/v7gen.mjs`, owner-run `--set v7`: 14 cases, 8 pass and 6 hold).
+- Choices for the design chat (QUEUE-A, 0156 plan check, Q1 and Q2):
+  - names, dates and amounts give Matches or Not printed only;
+  - the safeguard is for the Primary field, or the only checked one.
+
+### LV-251
+
+**The field-check screen offered a scan's misread as the correction and was hard to read (D20)**
+
+- Severity: medium. Status: FIXED (0156). Area: 13a frontend-cases / 08 casefields-admin / 05 review.
+- Sources: owner 30 Nov 2026 13:04-13:07 (D20 and "D20, more"; "Use this value" put the misread 610050223800 into the field). Task 0156.
+- Cause: what the old screen did:
+  - "Use this value" filled in the first look-alike as printed, spaces and wrong digit included, whatever its source;
+  - no document results were shown;
+  - the page was a small fixed image;
+  - Previous and Next were always shown;
+  - the reason was always typed by hand;
+  - a contract number changed without a question.
+- Evidence (the fix): the view gives each document's result and source, and each value with how many documents agree; a found value is cleaned to the field's format and offered only when it passes the field's rules and a typed document shows it (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:224-270`). The screen (`frontend/securedoc-ui/src/studio/FieldCheck.tsx`, words `frontend/securedoc-ui/src/studio/fieldCheckRules.ts`):
+  - both buttons fill in the reason;
+  - "Change contract X to Y?" before the contract number changes;
+  - the Review viewer's zoom (`frontend/securedoc-ui/src/studio/pageViewer.tsx`, shared, not copied);
+  - the value highlighted (new `GET .../case-field-check/marks`, PDFBox text positions on the redacted copy);
+  - "Match 1 of N" only with 2 or more matches.
+- Tests: `fieldCheckRules.test.ts` (18), `CaseFieldCheckServiceTest` (offered and not offered values, cleaning), `PdfBoxValueBoxesAdapterTest` (3).
+
+### LV-252
+
+**A labelled AI value lost its label in a merge of the same AI's two readings and went to a person**
+
+- Severity: medium. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 O21; audit decisions 1 Dec, bug 1.
+- Cause: `mergeEvidence` gave every merge the version "merged-v1", also when one reader read the value twice, so `;label=OWN` was lost and the AI-alone cap (0.75) applied.
+- Evidence (the fix): the same reader's merge keeps its version, the own-label one first (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1215-1231`).
+- Test: `DetectionScoring0130Test.twoReadingsOfOneLabelledValueByTheSameAiKeepItsOwnLabel`.
+
+### LV-253
+
+**Auto-confirm ignored a placement that asked for a person (MODEL_BOX_IMPLAUSIBLE)**
+
+- Severity: high. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V12; audit decisions 1 Dec, bug 2.
+- Cause: auto-confirm read only the score and the box, so an implausible vision box at 0.90 (or merged over 0.80) was covered with no person.
+- Evidence (the fix): `SensitiveDataDetectionService.autoConfirms` refuses any finding whose placement names a reason for a person (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:778-787`).
+- Test: `AutoConfirm0163Test`.
+
+### LV-254
+
+**A kind the entity turned off could be covered through the vision kind fallback**
+
+- Severity: high. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V14; audit decisions 1 Dec, bug 3; scenario DET-13.
+- Cause: the model's SSN became an ITIN when SSN was off, and its government ID a passport when licence was off, and could then be covered automatically.
+- Evidence (the fix): such an item is placed for a person with `KIND_UNSURE` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:98-104`, `:247-250`). The text path never covers a kind turned off (checked).
+- Test: `ScannedPages0131Test.aKindTheEntityTurnedOffIsNeverCoveredAsTheKindItCantBeToldFrom`.
+
+### LV-255
+
+**ITIN was missing from the case's-own-value drop**
+
+- Severity: low. Status: FIXED (0163). Area: 01 detection.
+- Sources: assumption audit 0160 V23; audit decisions 1 Dec, bug 4.
+- Cause: the vision path (and the text path, after "ITIN beats SSN") did not drop an ITIN that was the case's own value.
+- Evidence (the fix): ITIN added to both lists (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:131-134`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:648-650`).
+- Test: `ScannedPages0131Test.anItinOverTheCasesOwnValueIsDroppedOnTheVisionPath`.
+
+### LV-256
+
+**Scanned typed pages were routed to vision as HANDWRITING for their noise (53 of 59 on v6)**
+
+- Severity: high. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 R13; owner decision D7 / E12 (1 Dec 2026 19:04). Task 0164.
+- Cause: on a scan only OCR words at confidence 0.6 or more explained ink, and any unexplained region counted as handwriting, so typed words read unsurely (fax, noise, skew), specks and slanted rules sent the page to vision (`VisionFindings` even said scans are routed HANDWRITING "for their noise").
+- Evidence (the fix): every OCR word holding a letter or digit explains its ink (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:391-396`); what is left counts as handwriting only with the shape of writing: letter-sized stroke marks, two or more or one joined written word, whatever other ink touches them (`:478-521`).
+- Found by the 0164 benchmark and fixed in 0164: that first version let a word OCR could not read (a value it garbled: a date of birth read as "Loess" at 0.00, SSNs at 0.00 and 0.22) explain its ink, so the page took the fast path and the value was delivered readable (v6: 1 before review, 3 as proposed; real-v3 and real-v4: one each as proposed). Now such a word, scored under 0.5, sends the page to vision as LOW_OCR_CONFIDENCE (`:110-117`, `:195-204`, `:402-404`). The benchmark also found a value OCR read no word of at all (a credit score touching table rules on a v6b photo copy, its ink 19 of 220 px of the region): the first version asked letter marks to be half the region's ink, so the page took the fast path; that condition is removed (test `PageRouting0164Test.digitsOcrReadNoWordOfSendTheScanToVisionWhateverInkTouchesThem`). Cost: v6 pages to vision 53, v6b 54 (54 and 52 before 0164); the gain kept is that HANDWRITING now means writing. Test: `PageRouting0164Test.aWordOcrCouldNotReadSendsTheScanToVision`.
+- Measured (all pages of v6 and v6b, before the vision model; `RoutingSurvey`), first version: HANDWRITING on v6's 40 scanned typed pages 34 → 7; v6 pages to vision 54 → 34. Every ID, passport and check copy still goes to vision; 2 of the 6 "handwritten" profile pages (v6 and v6b) go the fast path, because OCR reads the generator's handwriting font clearly (0.89-0.91).
+- Tests: `PageRouting0164Test` (DET-18, DET-19).
+
+### LV-257
+
+**A word only containing "sign" or "initial" ("design", "assign") made ink a signature; DocuSign and the PDF's signature fields were not used**
+
+- Severity: low. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 R18; owner decision D7. Task 0164.
+- Evidence (the fix): whole label words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PageRouter.java:92-94`, `:536-556`), "DocuSigned by" above the signature, and ink in the PDF's own signature fields (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfSignatureFields.java:29-55`; `PageRouter.java:559-566`).
+- Tests: `PageRouting0164Test.signatureLabelsAreWholeWords`, `aDocuSignPageWithSignaturesAndAnUnlabelledSignatureFieldGoesTheFastPath` (DET-20).
+
+### LV-258
+
+**No deskew or orientation step before OCR or the vision model: boxes on skewed photos landed on the wrong row**
+
+- Severity: high. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 M9; owner decision D8; owner's v6b test (the date-of-birth box on the skewed photo `734688162053-01` landed on the first name). Task 0164.
+- Evidence (the fix): `PageStraightener` finds the skew from the page's own rows and turns the image upright (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/PageStraightener.java:41-135`); Tesseract's orientation detection is asked when OCR reads a page poorly (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:57-76`, `:125-170`) and for every vision image, where OCR must confirm the turn (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:138-210`); owner 2 Dec 08:07 (option a): the vision image gets the quarter turn only, never the deskew (on deskewed pages the model put credit-score boxes a table row high), so OCR alone is deskewed); places go back to the page through `PageTurn` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/PageTurn.java:36-58`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vision/VisionPageReader.java:62-70`).
+- Tests: `PageStraightenerTest` (5), `VisionBoxes0164Test.aSkewedPhotoIsShownAsItIsAndTheDateOfBirthsBoxLandsOnTheDate` (DET-17).
+
+### LV-259
+
+**A vision box outside the 0-1000 scale was clamped onto the page's edge, not refused**
+
+- Severity: medium. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 M8; audit bug 6; owner decision D8. Task 0164.
+- Evidence (the fix): the item is refused, the page is incomplete (`ITEM_NOT_PLACED`, a person) and `VISION_BOX_OUT_OF_SCALE` is logged (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:360-376`, `:380-389`).
+- Test: `VisionModelAdapterTest.aBoxOutsideTheScaleIsRefusedNeverClampedAndThePageGoesToAPerson`.
+
+### LV-260
+
+**The check-line finder added two bank items on any line-shaped row of a vision page**
+
+- Severity: medium. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 M17; owner decision D8. Task 0164.
+- Evidence (the fix): a line is taken only when OCR of its strip reads a MICR symbol or an ABA-valid routing number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/PdfPageImageAdapter.java:88-135`); otherwise `CHECK_LINE_NOT_TAKEN` and the model's own items stay.
+- Test: `VisionBoxes0164Test.aCheckLineIsTakenOnlyWithItsMachineReadableEvidence`.
+
+### LV-261
+
+**The vision path's date drop was off on HANDWRITING pages (53 of 54 scanned vision pages)**
+
+- Severity: medium. Status: FIXED (0164). Area: 01 detection.
+- Sources: assumption audit 0161 M20; audit bug 7; owner decision D7. Task 0164.
+- Evidence (the fix): a box whose words read as a date is no number of another kind on every vision page and in the final check (`decideModelBox`, 0165); 0163 made the same change in its own-label `decide`, kept at the merge (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:218-218`).
+- Test: `ScannedPages0131Test.bankNumbersOverANameOrADateOnALicenceAreDroppedOnEveryVisionPage` (two expectations changed for the decision).
+
+### LV-262
+
+**The final check let written-out dates, MRZ dates and labelled last fours go out (the 14 v6b leaks)**
+
+- Severity: high. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F2, F6-F8; audit decisions 1 Dec, D9 (E5); scenarios DET-22, DET-23, DET-27.
+- Cause: the final check put the rule reader's hits through a second shape gate (`ValueShapes.validOrUnchecked`) that reads only numeric dates and calls "XXX-XX-####" masked, and it ignored the entity's last-four switch; it also held any hit at any score.
+- Evidence (the fix): the final check takes the reader's own decision and holds each value as itself, with its box, kind, reason and label words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java`, `search`, `heldValue`); the vision reading of a finished page is decided by the same rule (`VisionFindings.decideModelBox`). Each held item logs the reader that raised it.
+- Tests: `FinalCheck0165Test` (12), `LockedItemsNeverDeliveredTest.aMissedCardHoldsTheFileForAPersonWithItsKindAndBox`, `ReviewedPageStaysTest`, `FinalPatternCheckVisionTest`.
+
+### LV-263
+
+**LV-RED-005 stopped a document without saying what it found**
+
+- Severity: medium. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F35, F38, F39 (v6-08, v6-14, v6-24 stopped, cause not separable).
+- Cause: the verification compared the covered values with the output and answered only yes or no.
+- Evidence (the fix): each covered value carries a label (its kind and page, codes only); a match reports the label, the form (`WORD_RUN` or `INSIDE_WORD`) and the place (output page, `PAGE_TEXT` or `FILE`) on `DOCUMENT_REDACTION_VERIFICATION_FAILED ... found=` and in the failure message (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/RedactionVerificationPort.java`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/redaction/PdfBoxRedactionVerificationAdapter.java`). The stop stays (a leak); a person can continue the case by hand (0151).
+- Tests: `SearchableRedactedPagesTest.aValueFoundInTheOutputIsNamedByItsKindItsPageHowItMatchedAndWhere`, `.aMatchSaysWhichValueAndWhetherItWasWholeWordsOrInsideALongerWord`.
+
+### LV-264
+
+**The second check's text path had no case's-own-value test**
+
+- Severity: low. Status: FIXED (0165). Area: 01 detection (redaction).
+- Sources: assumption audit 0160 F46; owner 0147 "on any path".
+- Cause: only the vision path of the second check dropped an ID-like item over the case's own value.
+- Evidence (the fix): `SecondCheck.withOwnCaseValues`, used on the text path (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java`), wired with the final check's function (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java`).
+- Test: `SecondCheckRedactionTest.theCasesOwnNumberIsNoHitOnTheTextPath`.
 
 ## Source items with no entry of their own
 
@@ -2593,3 +2777,53 @@ Every suspect id from the maps and every review id is either in an entry above o
 | DOC-003, IR-19 | The two answers to owner question 4 contradicted each other. | Settled by the owner's 20:52 answer (Northwind and demo-okta removed from the repo); see LV-209. |
 | IR-20 | Duplicate rule vs undelivered rule did not say whether a case waiting for IT is "in progress". | Settled by owner Q16 (20:52): the resend is accepted; in LV-082. |
 | IR-27 | Q7, Q9 and Q10 had no answer line. | Q3 19:17 answers them; LV-081 asks for the answer to be written under each. |
+
+### LV-265
+
+**The OCR row rebuild merged a sloping paragraph into one line**
+
+- Severity: high. Status: FIXED (0168). Area: 01 detection (OCR).
+- Sources: owner v6b test; 0167 benchmark (B, QUEUE-B 01:40): SSN last four and written-out date of birth left readable as proposed on 3 of v6's 4 sloping credit authorisations.
+- Cause: words were grouped one by one into a row band that grew with each word. On a slope the band soon spanned two text rows and took in the next row's words, so the consent paragraph became one line with its rows interleaved; "born <date>" and "ending in <four>" were never side by side for the rules. Same at 220 and 300 dpi.
+- Evidence (the fix): rows built from Tesseract's own lines, joined across blocks along their slope (`buildVisualLines`, `rowGap`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java`).
+- Test: `TesseractOcrAdapterSpatialReadingOrderTest.aSlopingParagraphKeepsEachRowWholeSoItsLabelsStayWithTheirValues`, `.aLabelAndItsValueInTwoBlocksStayOneRowOnASlope`, `.twoRowsOfOneColumnNeverJoin` (all three fail on the old rebuild).
+
+### LV-266
+
+**Common label spellings were missing from the label table**
+
+- Severity: medium. Status: FIXED (0168). Area: 01 detection (rules).
+- Sources: 0167 benchmark (2 licence numbers under "Driver Lic. No."); task 0168 part 2.
+- Cause: under D3 a weak shape with no label it knows is dropped, so a spelling the table lacks is a leak (v6's "Account to Draft" was one).
+- Evidence (the fix): `KindLabels` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java`).
+- Test: `Task0168LabelSpellingsTest`.
+
+### LV-267
+
+**A second printed copy of a value was never found, so never boxed, and LV-RED-005 stopped the document**
+
+- Severity: medium (fail-closed: nothing was delivered, but every such document stops). Status: FIXED (0169). Area: 01 detection (rules).
+- Sources: v7x round `20261202-102129` (B, QUEUE-B 05:40): the labelled last-four paystub and both MRZ passports stopped with `REDACTION_VALUE_IN_OUTPUT_TEXT` (`found=PASSPORT_NUMBER@p1 form=INSIDE_WORD`, `SSN@p1 form=WORD_RUN`, both `in=PAGE_TEXT`); task 0169.
+- Cause: not the text layer. A redacted page is a picture and its text layer is OCR of the already-blacked-out picture (map 05, "Searchable layer"), so the layer held only what was still visible. Each stopped document had 2 findings, both boxed (`expectedRedactions=2 coveredRedactions=2`), while its page printed 3 values (the paystub) or 4 (each passport). (1) Passports (scans): OCR read the MRZ line's "<" filler as "ese" (and puts spaces into the line), so the strict 44-character MRZ pattern never matched: the MRZ copies of the passport number and date of birth were not found. (2) Paystub (typed): "Verified by phone: 2022 (last four of SSN)": "phone:" before the value was read as another field's label and dropped it, although the label in brackets right after it names the value.
+- Evidence (the fix): the MRZ is matched line by line with its spaces taken out, offsets mapped back; the first 28 characters must be read as printed, the filler may be damaged (`mrz`, `mrzLine`, `MRZ_LINE`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104,214-255`). An MRZ value's box is its share of the 44 fixed-width characters, not the OCR word, so the expiry, nationality and sex stay readable; a line not read as 44 characters goes to a person (`CHARACTERS_UNSURE`) (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/FindingLocationMapper.java:81-153`; design chat 12:06). A bracketed label after the value naming its kind decides over a label of something else before it when the value cannot be what that label names; when it could be both, a person decides (`TWO_LABELS_CLAIM`) (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:394-407,456-480`; design chat 12:06). LV-RED-005 is unchanged.
+- Test: `Task0169CopiesTest` (rule reader on the v7x texts, the MRZ share box; 10), `Task0169PrintedCopiesTest` (read, detect, box, burn with the OCR layer, LV-RED-005, on typed and scanned pages; 6). See `docs/work/0169-report.md` for which fail on the old code.
+
+### LV-268
+
+**A label whose OCR box runs over its neighbours was not seen, so the labelled value was not found**
+
+- Severity: medium (a labelled value missed with one OCR version; on the test page its MRZ copy still went to a person). Status: FIXED (0164 CI follow-up). Area: 01 detection (rules).
+- Sources: PR #78 CI (B, QUEUE-C 2 Dec 23:19). Found when the API tests ran in a Ubuntu 24.04 container with the CI runner's apt Tesseract 5.3.4 (eng data 4.1.0): `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson` lost the labelled passport number. Tesseract 5.4.0 (Windows) does not show it.
+- Cause: Tesseract 5.3.4 boxed the word "Passport" in "Passport No. A72556121" from 0.119 to 0.336 of the page width, over "No." (0.203) and into the number (0.243). The rule walked the row leftwards word by word and took a word only when its centre lay left of its right-hand neighbour's left edge. "Passport"'s centre (0.227) lay right of "No."'s left edge, so the row stopped at "No.", "Passport No." was never seen and the number had no label.
+- Evidence (the fix): words on a row are ordered by their left edges in both walks, leftwards (`rowLeftOf`) and rightwards (`rowRightOf`), so a stretched box hides no word. The same-row test (`PageRows.sameRow`) and leaving out the value's own words are unchanged (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:497-511,575-588`).
+- Test: `Task0169CopiesTest.aLabelWithAStretchedBoxStillLabelsItsValue` (the words and places Tesseract 5.3.4 gave, run on any machine; fails on the old rule). See `docs/work/0164-report.md` (CI follow-up).
+
+### LV-269
+
+**An MRZ line OCR read longer than 46 characters was no MRZ at all: its passport number and date of birth were neither covered nor held**
+
+- Severity: medium (a leak path: the MRZ copies of the number and the date of birth left readable and not sent to a person; a covered number elsewhere on the page would have let LV-RED-005 stop the document, the MRZ date of birth (YYMMDD) would not). Status: FIXED (0169 CI follow-up). Area: 01 detection (rules).
+- Sources: PR #78 CI attempt 2 (B, QUEUE-C 3 Dec 02:35): `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson`, held list empty; design chat 02:40 ("a possible product fault on Ubuntu installs"). Reproduced in a Ubuntu 24.04 container with apt Tesseract 5.3.4 and the runner's kind of fonts (Liberation, DejaVu, Noto: PDFBox renders the page's Courier with Liberation Mono); with only the DejaVu core fonts PDFBox fell back to LiberationSans and the test passed, which is why the first container run missed it.
+- Cause: the MRZ pattern took 14 to 18 characters after the fixed 28 (`\S{14,18}`), so a line OCR read with an added character or two past 46 did not match at all. Tesseract 5.3.4 read the test's 46-character line "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02" as 47 ("...<<<<<cc<cC<Cc<c<<02"): no MRZ, nothing found in it.
+- Evidence (the fix): the part after the fixed 28 characters may have any length (`MRZ_LINE`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104`); the fixed 28 (number, check digit, nationality, date of birth, check digit, sex, expiry, check digit) still decide, and a line not read as 44 characters still goes to a person (`CHARACTERS_UNSURE`, unchanged), longer or shorter.
+- Test: `Task0169CopiesTest.anMrzLineReadTooLongGoesToAPerson` (the page's words and places as Tesseract 5.3.4 gave them with the runner's fonts, plus lines of 54, 32 and 28 characters; fails on the old pattern). `Task0169PrintedCopiesTest` passes in the container with the runner's fonts. See `docs/work/0169-report.md` (CI follow-up).

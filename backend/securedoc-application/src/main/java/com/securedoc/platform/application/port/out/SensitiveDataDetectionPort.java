@@ -12,6 +12,21 @@ import java.util.List;
 public interface SensitiveDataDetectionPort {
 
     /**
+     * Task 0162 (E4): the detector name of a labelled SSN last four ("SSN ending in 1234", "XXX-XX-1234"). The caller
+     * keeps such a finding only when the entity treats labelled last fours as sensitive.
+     */
+    String SSN_LAST_FOUR_DETECTOR = "own-label-rule-last-four";
+
+    /**
+     * Task 0169: the detector name of a value read from a passport's MRZ line 2. The line is printed in a fixed-width
+     * font, so the box is the value's share of the line ({@code FindingLocationMapper.resolveMrzBox}), not the OCR word.
+     */
+    String MRZ_DETECTOR = "own-label-rule-mrz";
+
+    /** Task 0169: the characters of a passport's MRZ line (TD3). */
+    int MRZ_LINE_CHARACTERS = 44;
+
+    /**
      * Detects sensitive data in the given text pages.
      *
      * @param pages the extracted text pages to scan
@@ -22,7 +37,7 @@ public interface SensitiveDataDetectionPort {
     /**
      * Input representing a single page of extracted text.
      */
-    record PageInput(int pageNumber, String text) {
+    record PageInput(int pageNumber, String text, List<TextExtractionPort.TextSpan> spans) {
         public PageInput {
             if (pageNumber < 1) {
                 throw new IllegalArgumentException("Page number must be >= 1");
@@ -30,6 +45,12 @@ public interface SensitiveDataDetectionPort {
             if (text == null) {
                 text = "";
             }
+            spans = spans == null ? List.of() : List.copyOf(spans);
+        }
+
+        /** Text only: labels are found by text lines (task 0162). */
+        public PageInput(int pageNumber, String text) {
+            this(pageNumber, text, List.of());
         }
 
         /** Page number and length only: page text holds the values being redacted (task 0015). */
@@ -64,6 +85,9 @@ public interface SensitiveDataDetectionPort {
      * A single detected sensitive entity.
      * Contains safe metadata only: type, page, offsets, confidence and detector. It never carries
      * the found value, in full, masked or in part (task 0015).
+     *
+     * <p>Task 0162: {@code reasonCode} (an {@code OwnLabelRule} reason, for a finding a person decides) and
+     * {@code labelWords} (the label phrase as printed, never the value) are null when the reader gives none.</p>
      */
     record DetectedEntity(
             String entityType,
@@ -72,8 +96,15 @@ public interface SensitiveDataDetectionPort {
             int endOffset,
             double confidence,
             String detectorName,
-            String detectorVersion
+            String detectorVersion,
+            String reasonCode,
+            String labelWords
     ) {
+        public DetectedEntity(String entityType, int pageNumber, int startOffset, int endOffset, double confidence,
+                              String detectorName, String detectorVersion) {
+            this(entityType, pageNumber, startOffset, endOffset, confidence, detectorName, detectorVersion, null, null);
+        }
+
         public DetectedEntity {
             if (entityType == null || entityType.isBlank()) {
                 throw new IllegalArgumentException("EntityType must not be blank");

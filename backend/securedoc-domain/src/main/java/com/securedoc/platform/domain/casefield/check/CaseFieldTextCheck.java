@@ -41,7 +41,28 @@ public final class CaseFieldTextCheck {
         NOT_CHECKED
     }
 
-    public enum Outcome { MATCHES, LOOKS_ALIKE, NOT_FOUND, NOT_CHECKED }
+    /**
+     * A field's outcome for the case. Task 0156 (owner 30 Nov, D19): new checks give MATCHES, DIFFERENT, CLOSE_UNCONFIRMED,
+     * NOT_PRINTED, NOT_READ or NOT_CHECKED ({@link CaseFieldDocumentCheck}); LOOKS_ALIKE and NOT_FOUND are only read from
+     * checks recorded before it.
+     */
+    public enum Outcome {
+        MATCHES, LOOKS_ALIKE, NOT_FOUND, NOT_CHECKED,
+        /** Task 0156: a document shows another value in the identifier's own place. Holds the case. */
+        DIFFERENT,
+        /** Task 0156: a scan one character off that nothing confirms (the safeguard). Holds the case. */
+        CLOSE_UNCONFIRMED,
+        /** Task 0156: no document prints the field. Never a mismatch. */
+        NOT_PRINTED,
+        /** Task 0156: no document's text could be read: nothing was compared, so a person looks (fail closed). */
+        NOT_READ;
+
+        /** Whether this outcome holds the case for a person. */
+        public boolean holds() {
+            return this == LOOKS_ALIKE || this == NOT_FOUND || this == DIFFERENT || this == CLOSE_UNCONFIRMED
+                    || this == NOT_READ;
+        }
+    }
 
     /** One case field: its key, how it is compared and its entered values (more than one for a multi-value field). */
     public record Field(String key, Kind kind, List<String> values) {
@@ -158,6 +179,16 @@ public final class CaseFieldTextCheck {
         }
         return new FieldResult(field.key(), outcome, withValue.size(), documents.size(), places,
                 outcome == Outcome.LOOKS_ALIKE ? found : null);
+    }
+
+    /**
+     * Task 0156: whether a value of this kind is on the page, by this check's own matching (names in any order, dates in
+     * any written form, amounts in any form). Null when the value can't be read as its kind.
+     */
+    static Boolean appears(Kind kind, String value, String page) {
+        Matcher_ matcher = Matcher_.of(kind, value, new Others(Set.of(), Set.of()));
+        if (matcher == null) return null;
+        return page != null && !page.isBlank() && matcher.scan(page).exact();
     }
 
     /** What a page showed for one value: the exact value, and the first look-alike as printed. */

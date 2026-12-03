@@ -32,9 +32,11 @@ public class CaseFieldCheckConfig {
     public CaseFieldCheckService caseFieldCheckService(CaseFieldService fields, CaseFieldSettings settings,
                                                        DocumentRepository documents, ArtifactRepository artifacts,
                                                        StoragePort storage, CaseBatchStore batches,
-                                                       CaseFieldCheckStore store, AuditService audit) {
+                                                       CaseFieldCheckStore store, AuditService audit,
+                                                       com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes) {
+        // Task 0156: each page's reading (typed text or OCR) decides how strictly it is compared.
         return new CaseFieldCheckService(fields, settings, documents, new CaseDocumentTexts(artifacts, storage), batches,
-                store, audit, Clock.systemUTC());
+                store, audit, Clock.systemUTC()).withPageRoutes(pageRoutes);
     }
 
     @Bean
@@ -52,7 +54,9 @@ public class CaseFieldCheckConfig {
     @Bean
     public CaseFieldCheckPages caseFieldCheckPages(CaseFieldCheckService checks, DocumentRepository documents,
                                                    ArtifactRepository artifacts, StoragePort storage,
-                                                   ReviewPageRenderPort renderer) {
-        return new CaseFieldCheckPages(checks, documents, artifacts, storage, renderer);
+                                                   ReviewPageRenderPort renderer,
+                                                   com.securedoc.platform.application.port.out.PdfValueBoxesPort valueBoxes) {
+        // Task 0156 (D20): the found value is highlighted on the page.
+        return new CaseFieldCheckPages(checks, documents, artifacts, storage, renderer).withValueBoxes(valueBoxes);
     }
 }

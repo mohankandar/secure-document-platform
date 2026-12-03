@@ -277,8 +277,8 @@ const aiFindings = JSON.stringify({ findings: [
 const aiAnswer = JSON.stringify({ choices: [{ message: { role: 'assistant', content: aiFindings }, finish_reason: 'stop' }],
   usage: { prompt_tokens: 100, completion_tokens: 50 } });
 const aiModels = JSON.stringify({ object: 'list', data: [MODEL, VISION].map((m) => ({ id: m, object: 'model' })) });
-// The previous build (step 7) was made before task 0139 and still asks the older local-server paths; the stand-in
-// answers those too, only so that the upgrade step can start that build.
+// A previous build (step 7) made before task 0139 asks the older local-server paths; the stand-in answers those too,
+// only so that the upgrade step can start such a build (previousAiSettings).
 const previousBuildAnswer = JSON.stringify({ done: true, done_reason: 'stop', message: { content: aiFindings } });
 const previousBuildModels = JSON.stringify({ models: [MODEL, VISION].map((m) => ({ name: m, model: m, digest: DIGEST })) });
 const ai = createServer((req, res) => {
@@ -288,6 +288,29 @@ const ai = createServer((req, res) => {
       : path === '/v1/models' ? aiModels
         : path === '/api/chat' ? previousBuildAnswer : previousBuildModels));
 });
+
+/**
+ * The AI settings the previous build (step 7) starts with, read from that build itself: the AI connector its own
+ * application.yml names by default (`provider: ${SECUREDOC_AI_PROVIDER:<connector>}`).
+ * - `openai-compatible` (task 0139 and later, the only connector they know): the same settings as this build (appEnv).
+ * - `ollama` (before 0139): its local-server connector, with its own setting names and a model digest pin.
+ * Anything else, or no such line, stops the step: the proof does not guess how to start a build it does not know.
+ */
+function previousAiSettings(jar) {
+  const into = join(run, 'previous-settings');
+  mkdirSync(into, { recursive: true });
+  const r = spawnSync('jar', ['xf', jar, 'BOOT-INF/classes/application.yml'], { cwd: into, encoding: 'utf8' });
+  const yml = join(into, 'BOOT-INF', 'classes', 'application.yml');
+  if (r.status !== 0 || !existsSync(yml)) throw new Error(`the previous build's settings could not be read from ${jar} (jar xf exited ${r.status})`);
+  const connector = readFileSync(yml, 'utf8').match(/^\s*provider:\s*\$\{SECUREDOC_AI_PROVIDER:([A-Za-z_-]+)\}/m)?.[1];
+  if (connector === 'openai-compatible') return { env: {}, note: '' };
+  if (connector === 'ollama') {
+    return { env: { SECUREDOC_AI_PROVIDER: 'ollama', SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`,
+      SECUREDOC_AI_MODEL_DIGEST: DIGEST, SECUREDOC_AI_VISION_MODEL_DIGEST: DIGEST, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false' },
+    note: ' (the previous build predates 0139: it ran with its local-server AI settings)' };
+  }
+  throw new Error(`the previous build names an AI connector this proof does not know how to start: ${connector ?? 'none found'}`);
+}
 
 /** A one-page PDF with the fake values as text (no library). */
 function fakePdf() {
@@ -631,15 +654,14 @@ try {
     // The previous build, installed by its own package in a database of its own.
     const old = installation('upgrade', previousPkg, UPGRADE);
     // A build before 0114 ran Liquibase at a start without a profile (and stopped): this keeps it from that. Later builds
-    // run nothing at start anyway.
-    old.extraEnv = { SPRING_LIQUIBASE_ENABLED: 'false',
-      // A build before 0139 had a local-server connector with its own setting names and a model digest pin.
-      SECUREDOC_AI_PROVIDER: 'ollama', SECUREDOC_AI_OLLAMA_BASE_URL: `http://localhost:${aiPort}`,
-      SECUREDOC_AI_MODEL_DIGEST: DIGEST, SECUREDOC_AI_VISION_MODEL_DIGEST: DIGEST, SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED: 'false' };
+    // run nothing at start anyway. The AI settings are the ones the previous build itself knows (previousAiSettings).
+    const oldAi = previousAiSettings(old.jar);
+    old.extraEnv = { SPRING_LIQUIBASE_ENABLED: 'false', ...oldAi.env };
+    old.note += oldAi.note;
     databaseAndSchema(old);
     if (psql(`select has_table_privilege('${APP}', 'document_packages', 'INSERT')`, UPGRADE) !== 't') {
       // A build before 0114 gave the everyday account no rights on LexaVault's tables: it ran with the owner account.
-      Object.assign(old, { dbUser: OWNER, dbPassword: ownerPassword, note: ' (the previous build ran with the owner account: it gave the everyday account no rights on its tables)' });
+      Object.assign(old, { dbUser: OWNER, dbPassword: ownerPassword, note: old.note + ' (the previous build ran with the owner account: it gave the everyday account no rights on its tables)' });
     }
     setupAndFirstEntity(old);
     await startApp(old, 'previous');

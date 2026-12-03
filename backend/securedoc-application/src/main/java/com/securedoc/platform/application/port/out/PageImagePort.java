@@ -22,7 +22,21 @@ public interface PageImagePort {
 
     record CheckLine(BoundingBox routing, BoundingBox account) { }
 
-    record PageImage(byte[] png, int width, int height) {
+    /**
+     * @param turn task 0164: how the image was turned upright before the model sees it (null: not turned); the
+     *             model's boxes are on the turned image and {@link #onPage} puts them back on the page
+     */
+    record PageImage(byte[] png, int width, int height, PageTurn turn) {
+
+        public PageImage(byte[] png, int width, int height) {
+            this(png, width, height, null);
+        }
+
+        /** A box on this image as a box on the page. */
+        public BoundingBox onPage(BoundingBox onImage) {
+            return turn == null ? onImage : turn.toPage(onImage);
+        }
+
         /** No content. */
         @Override
         public String toString() {

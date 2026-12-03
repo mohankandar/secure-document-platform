@@ -37,6 +37,12 @@
     <include file="db/changelog/100-undelivered-kept-until-it-acts.xml"/>
     <!-- Task 0150: findings.detector_version to 120 characters; after 100, not at the end (see the file). -->
     <include file="db/changelog/101-detector-version-120.xml"/>
+    <!-- Task 0156: each document's result in a case-field check; after 101, not at the end (see the file). -->
+    <include file="db/changelog/102-case-field-check-documents.xml"/>
+    <!-- Task 0163: findings.label_words (the own-label rule's label phrase); after 102, not at the end (see the file). -->
+    <include file="db/changelog/103-finding-label-words.xml"/>
+    <!-- Task 0168 part 3a: label spelling counts; after 103, not at the end (see the file). -->
+    <include file="db/changelog/104-label-spelling-counts.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>

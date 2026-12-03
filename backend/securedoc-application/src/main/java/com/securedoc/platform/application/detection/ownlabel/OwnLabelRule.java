@@ -1,0 +1,815 @@
+package com.securedoc.platform.application.detection.ownlabel;
+
+import com.securedoc.platform.application.detection.ownlabel.KindLabels.Phrase;
+import com.securedoc.platform.domain.finding.EntityType;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0162 (owner decisions D1, D3, D4; principle of 1 Dec 12:59): the one rule every reader uses to decide a
+ * candidate value. A finding comes only from a value's own label and its own shape:
+ * <ul>
+ *   <li>own label and a valid shape: covered without a person;</li>
+ *   <li>only one of the two: a person decides, told which half failed ({@link ReasonCode});</li>
+ *   <li>neither: no finding.</li>
+ * </ul>
+ * A strong shape (an issuable 3-2-4 SSN, a card with a check digit and an issuer prefix, an ABA-valid routing number)
+ * with no label goes to a person; a weak shape with no label is dropped. A label of something else rules a value out,
+ * except a strong shape, which goes to a person. Pure: no I/O, no settings, no values kept or logged. The caller
+ * filters kinds the entity turned off.
+ *
+ * <p>Own label (D4), by position on the page, never by character distance: the label before the value on its row with
+ * only filler between (other values of the same kind may stand between, one label for a row of values); a label in
+ * brackets right after it; the caption on the row directly above; a column header further up the same column, the cells
+ * between holding values; an ID card's field code ("3 DOB", "4d DLN"). The nearest label decides.</p>
+ */
+public final class OwnLabelRule {
+
+    /** Below this word confidence (0-1) a read character is a guess (CHARACTERS_UNSURE). */
+    public static final double UNSURE_WORD_CONFIDENCE = 0.50;
+    /** Empty cells a column may have between a value and its header. */
+    private static final int MAX_EMPTY_CELLS = 2;
+
+    /** A word that ends a sentence ("850.", "1961;"), not an abbreviation's dot inside a bracket ("(No.)"). */
+    private static final Pattern SENTENCE_END = Pattern.compile("[.;!?]$");
+    private static final Pattern SSN_324 =Pattern.compile("^(\\d{3})[-–. ](\\d{2})[-–. ](\\d{4})$");
+    private static final Pattern MASK = Pattern.compile("(?i)[x*•#]{2,}");
+    private static final Pattern NUMERIC_DATE = Pattern.compile("^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})$");
+    private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$");
+    private static final String MONTHS = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
+            + "aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|febrero|marzo|abril|"
+            + "mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)";
+    private static final Pattern MONTH_FIRST = Pattern.compile(
+            "(?i)^" + MONTHS + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})$");
+    private static final Pattern DAY_FIRST = Pattern.compile(
+            "(?i)^(\\d{1,2})\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?(\\d{4})$");
+    private static final Pattern EIN = Pattern.compile("^\\d{2}-?\\d{7}$");
+    private static final Pattern PASSPORT = Pattern.compile("^[A-Z]{0,2}\\d{6,9}$");
+
+    private OwnLabelRule() {
+    }
+
+    // ------------------------------------------------------------------------------------------------- the decision
+
+    /**
+     * The decision from the evidence. {@code evidence.otherLabel} is set only when it competes with the own label: at the
+     * same place (both set), or nearer (the own label is then left out by {@link #evidence}).
+     */
+    public static Outcome decide(Evidence evidence) {
+        ValueShape shape = evidence.shape();
+        if (shape == ValueShape.MASKED) return Outcome.drop();
+        boolean strong = shape == ValueShape.STRONG;
+        boolean valid = strong || shape == ValueShape.VALID;
+        if (evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
+            return Outcome.person(ReasonCode.TWO_LABELS_CLAIM,
+                    evidence.ownLabel().words() + " / " + evidence.otherLabel().words());
+        }
+        if (evidence.hasOwnLabel()) {
+            String label = evidence.ownLabel().words();
+            if (!valid) return Outcome.person(ReasonCode.SHAPE_NOT_VALID, label);
+            if (evidence.charactersUnsure()) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, label);
+            return Outcome.cover(label);
+        }
+        if (evidence.hasOtherLabel()) {
+            return strong ? Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words()) : Outcome.drop();
+        }
+        return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop();
+    }
+
+    /** {@link #evidence} with the shape read from the text at {@code place}, then {@link #decide}. */
+    public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
+        return decide(evidence(kind, shapeOf(kind, text, today), page, place, unsure));
+    }
+
+    /**
+     * Task 0168 part 3 (owner 2 Dec 07:51): as {@link #evaluate}, for a value the AI or the vision model proposed. A
+     * proposal is never dropped for want of a label the rules know: it goes to a person as {@link
+     * ReasonCode#LABEL_NOT_RECOGNISED}, with the words before it on its row ({@link #unknownLabelWords}). Still dropped:
+     * a masked value, and a weak shape under the label of something else (labels of something else still win).
+     *
+     * <p>Task 0172 (design chat 14:25, D1): only a real value is kept for want of a label. A proposal with no label the
+     * rules know goes to a person as {@code LABEL_NOT_RECOGNISED} only when its characters have a valid shape for its
+     * kind ({@link #shapeOf}); with no valid shape (a name or a ZIP code proposed as an account) it is dropped, as D1
+     * says, unless its characters were read unsurely ({@link #proposalReadUnsurely}): then a person,
+     * {@code CHARACTERS_UNSURE}, never dropped.</p>
+     */
+    public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
+        Outcome outcome = decide(evidence);
+        if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
+        if (evidence.shape() == ValueShape.VALID) {
+            return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
+        }
+        if (proposalReadUnsurely(page, place, value)) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, null);
+        return outcome;
+    }
+
+    /**
+     * Task 0172: why {@link #evaluateProposal} dropped a proposal, for the log (a code, never a value): {@code MASKED},
+     * {@code OTHER_LABEL} (a weak shape under the label of something else) or {@code SHAPE_NOT_VALID} (D1: neither its
+     * own label nor a valid shape, read clearly).
+     */
+    public static String proposalDropReason(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        ValueShape shape = shapeOf(kind, text, today);
+        if (shape == ValueShape.MASKED) return "MASKED";
+        return evidence(kind, shape, page, place, false).hasOtherLabel() ? "OTHER_LABEL"
+                : ReasonCode.SHAPE_NOT_VALID.name();
+    }
+
+    /** Task 0172: below this mean word confidence the characters in a proposed box can't say there is no value. */
+    public static final double CLEAR_BOX_WORDS = 0.6;
+
+    /**
+     * Task 0172: the proposal's characters can't be judged: no words at its place, a word under {@link
+     * #UNSURE_WORD_CONFIDENCE}, or (a vision box) its words' mean under {@link #CLEAR_BOX_WORDS}, as task 0163 had it.
+     * A page known only as text (typed) is read surely.
+     */
+    static boolean proposalReadUnsurely(PageWords page, ValuePlace place, List<PageWord> value) {
+        if (value.isEmpty()) return true;
+        if (!page.boxesKnown()) return false;
+        if (value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE)) return true;
+        return place.isBox() && value.stream().mapToDouble(PageWord::confidence).average().orElse(0) < CLEAR_BOX_WORDS;
+    }
+
+    /** At most this many words before a value are kept as the label the rules did not know. */
+    static final int MAX_UNKNOWN_LABEL_WORDS = 4;
+    /** The last word of a label: a colon or "#" after it, or a number word ("No.", "Nbr", "Num", "Number"). */
+    private static final Pattern LABEL_END = Pattern.compile("(?i)(.*\\p{L}.*[:#]|#|no\\.?:?|nbr\\.?:?|num\\.?:?|number:?)");
+
+    /**
+     * Task 0168 part 3: the words right before a value on its row, nearest last, at most {@link
+     * #MAX_UNKNOWN_LABEL_WORDS}: what a label the list does not know would be. Words with a digit (another value, a
+     * field number), words with no letter, and words before a comma or semicolon are not taken. The nearest word must
+     * look like a label's end (a colon or "#" after it, or "No", "Nbr", "Num", "Number"): words before a value without
+     * one may be a name, which is a value and is never kept. Null when there are none.
+     */
+    static String unknownLabelWords(PageWords page, List<PageWord> value) {
+        if (value.isEmpty()) return null;
+        PageWord first = value.getFirst();
+        List<PageWord> before = new ArrayList<>();
+        for (PageWord w : page.words()) {
+            if (value.contains(w) || w.end() > first.start()) continue;
+            if (!PageRows.sameRow(w, first) || w.left() > first.left()) continue;
+            before.add(w);
+        }
+        before.sort(Comparator.comparingDouble(PageWord::left));
+        if (before.isEmpty() || !LABEL_END.matcher(before.getLast().text()).matches()) return null;
+        List<String> kept = new ArrayList<>();
+        for (int i = before.size() - 1; i >= 0 && kept.size() < MAX_UNKNOWN_LABEL_WORDS; i--) {
+            PageWord w = before.get(i);
+            // A dot may end an abbreviation ("Lic.", "No."); a comma or semicolon ends the words before.
+            if (w.hasDigit() || w.text().matches(".*[;!?,]$")
+                    || !w.text().matches(".*\\p{L}.*") && !w.text().equals("#")) break;
+            kept.addFirst(w.text());
+        }
+        return kept.isEmpty() ? null : String.join(" ", kept);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- the shape
+
+    /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
+    public static ValueShape shapeOf(EntityType kind, String valueText, LocalDate today) {
+        if (kind == null || valueText == null) return ValueShape.NONE;
+        String t = clean(valueText);
+        String digits = t.replaceAll("\\D", "");
+        if ((kind == EntityType.SSN || kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ACCOUNT_NUMBER)
+                && MASK.matcher(t).find() && digits.length() <= 4) {
+            return ValueShape.MASKED;
+        }
+        return switch (kind) {
+            case SSN -> ssn(t, digits);
+            case ITIN -> digits.length() == 9 && digits.charAt(0) == '9' && itinGroup(digits.substring(3, 5))
+                    ? ValueShape.VALID : ValueShape.NONE;
+            case DATE_OF_BIRTH -> {
+                LocalDate date = date(t);
+                yield date != null && !date.isAfter(today) && !date.isBefore(today.minusYears(120))
+                        ? ValueShape.VALID : ValueShape.NONE;
+            }
+            case CREDIT_CARD_NUMBER -> card(t, digits);
+            // D3 as decided: a valid ABA check digit is a strong shape (no range check: the decision names none).
+            case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
+                    ? ValueShape.STRONG : ValueShape.NONE;
+            case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
+                    ? ValueShape.VALID : ValueShape.NONE;
+            case CREDIT_SCORE -> {
+                if (!t.matches("\\d{3}")) yield ValueShape.NONE;
+                int n = Integer.parseInt(t);
+                yield n >= 300 && n <= 850 ? ValueShape.VALID : ValueShape.NONE;
+            }
+            case EIN -> EIN.matcher(t).matches() && digits.length() == 9 ? ValueShape.VALID : ValueShape.NONE;
+            case DRIVERS_LICENSE_NUMBER -> {
+                String compact = t.replaceAll("[^A-Za-z0-9]", "");
+                long letters = compact.chars().filter(Character::isLetter).count();
+                yield digits.length() >= 4 && compact.length() >= 5 && compact.length() <= 16 && letters <= 3
+                        && date(t) == null ? ValueShape.VALID : ValueShape.NONE;
+            }
+            case PASSPORT_NUMBER -> PASSPORT.matcher(t.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT)).matches()
+                    ? ValueShape.VALID : ValueShape.NONE;
+            case CVV -> t.matches("\\d{3,4}") ? ValueShape.VALID : ValueShape.NONE;
+            case PIN -> t.matches("\\d{4,6}") ? ValueShape.VALID : ValueShape.NONE;
+            default -> ValueShape.NONE;
+        };
+    }
+
+    /** OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value. */
+    private static String clean(String valueText) {
+        return valueText.strip().replaceAll("\\s+", " ")
+                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
+                .replaceAll(" ?([-–]) ?", "$1");
+    }
+
+    private static ValueShape ssn(String t, String digits) {
+        if (digits.length() != 9 || !t.matches("[0-9 .–-]+")) return ValueShape.NONE;
+        Matcher m = SSN_324.matcher(t);
+        boolean separated = m.matches();
+        return separated && issuable(digits) && !neverValid(digits) ? ValueShape.STRONG : ValueShape.VALID;
+    }
+
+    /** SSA ranges: area not 000 or 666, group not 00, serial not 0000. Task 0138: 9xx is issuable (an ITIN). */
+    public static boolean issuable(String digits) {
+        String area = digits.substring(0, 3);
+        return !area.equals("000") && !area.equals("666") && !digits.startsWith("00", 3) && !digits.endsWith("0000");
+    }
+
+    /** The two best-known numbers no person holds: the card sample and the 1938 wallet insert. */
+    public static boolean neverValid(String digits) {
+        return digits.equals("123456789") || digits.equals("078051120");
+    }
+
+    private static boolean itinGroup(String group) {
+        int g = Integer.parseInt(group);
+        return (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
+    }
+
+    private static ValueShape card(String t, String digits) {
+        if (digits.length() < 13 || digits.length() > 19 || !t.matches("[0-9 -]+")) return ValueShape.NONE;
+        boolean luhn = luhn(digits);
+        boolean issuer = issuerPrefix(digits);
+        if (luhn && issuer) return ValueShape.STRONG;
+        return luhn ? ValueShape.VALID : ValueShape.NONE;
+    }
+
+    /** Visa, Mastercard, Amex, Discover, UnionPay, JCB, Diners, each at its own lengths. */
+    public static boolean issuerPrefix(String d) {
+        int n = d.length();
+        int two = Integer.parseInt(d.substring(0, 2));
+        int three = Integer.parseInt(d.substring(0, 3));
+        int four = Integer.parseInt(d.substring(0, 4));
+        if (d.startsWith("4")) return n == 13 || n == 16 || n == 19;
+        if ((two >= 51 && two <= 55) || (four >= 2221 && four <= 2720)) return n == 16;
+        if (two == 34 || two == 37) return n == 15;
+        if (d.startsWith("6011") || two == 65 || (three >= 644 && three <= 649) || two == 62) return n >= 16;
+        if (four >= 3528 && four <= 3589) return n >= 16;
+        if (two == 36 || two == 38 || (three >= 300 && three <= 305)) return n == 14;
+        return false;
+    }
+
+    public static boolean luhn(String digits) {
+        int sum = 0;
+        boolean twice = false;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            int d = digits.charAt(i) - '0';
+            if (twice) {
+                d *= 2;
+                if (d > 9) d -= 9;
+            }
+            sum += d;
+            twice = !twice;
+        }
+        return sum % 10 == 0;
+    }
+
+    /** The ABA check digit of a 9-digit routing number (not all one digit). */
+    public static boolean aba(String d) {
+        if (d.length() != 9 || d.chars().distinct().count() == 1) return false;
+        int sum = 3 * (n(d, 0) + n(d, 3) + n(d, 6)) + 7 * (n(d, 1) + n(d, 4) + n(d, 7)) + (n(d, 2) + n(d, 5) + n(d, 8));
+        return sum % 10 == 0;
+    }
+
+    /** Valid first two digits of a routing number (Federal Reserve districts, thrift and electronic ranges). */
+    public static boolean routingPrefix(String digits) {
+        int two = Integer.parseInt(digits.substring(0, 2));
+        return two <= 12 || (two >= 21 && two <= 32) || (two >= 61 && two <= 72) || two == 80;
+    }
+
+    private static int n(String d, int i) {
+        return d.charAt(i) - '0';
+    }
+
+    /** A calendar date written in numbers (M/D/Y, D/M/Y, ISO) or in words ("July 17, 1971", "9 de marzo de 1980"). */
+    public static LocalDate date(String t) {
+        Matcher iso = ISO_DATE.matcher(t);
+        if (iso.matches()) return safe(Integer.parseInt(iso.group(1)), Integer.parseInt(iso.group(2)),
+                Integer.parseInt(iso.group(3)));
+        Matcher num = NUMERIC_DATE.matcher(t);
+        if (num.matches()) {
+            int a = Integer.parseInt(num.group(1));
+            int b = Integer.parseInt(num.group(2));
+            int y = Integer.parseInt(num.group(3));
+            if (num.group(3).length() == 2) y += y > 30 ? 1900 : 2000;
+            LocalDate d = safe(y, a, b);
+            return d != null ? d : safe(y, b, a);
+        }
+        Matcher mf = MONTH_FIRST.matcher(t);
+        if (mf.matches()) return safe(Integer.parseInt(mf.group(3)), month(mf.group(1)), Integer.parseInt(mf.group(2)));
+        Matcher df = DAY_FIRST.matcher(t);
+        if (df.matches()) return safe(Integer.parseInt(df.group(3)), month(df.group(2)), Integer.parseInt(df.group(1)));
+        return null;
+    }
+
+    private static int month(String name) {
+        String m = name.toLowerCase(Locale.ROOT);
+        String[][] names = {{"jan", "ene"}, {"feb"}, {"mar"}, {"apr", "abr"}, {"may"}, {"jun"}, {"jul"}, {"aug", "ago"},
+                {"sep", "set"}, {"oct"}, {"nov"}, {"dec", "dic"}};
+        for (int i = 0; i < names.length; i++) {
+            for (String prefix : names[i]) if (m.startsWith(prefix)) return i + 1;
+        }
+        return 0;
+    }
+
+    private static LocalDate safe(int y, int m, int d) {
+        try {
+            return LocalDate.of(y, m, d);
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------- the label
+
+    /**
+     * False when no word of the page starts a label of {@code kind}: then no value of the kind on the page has its own
+     * label, and a weak shape is dropped without looking further (a fast path for the rule readers).
+     */
+    public static boolean mayBeLabelled(EntityType kind, PageWords page) {
+        java.util.Set<String> keys = page.keys();
+        for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
+            if (keys.contains(phrase.get(0))) return true;
+        }
+        // DET-14: a card may carry an account label.
+        return kind == EntityType.CREDIT_CARD_NUMBER && mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER, page);
+    }
+
+    /**
+     * What the page shows about the value at {@code place}: its own label and a competing label of something else, by
+     * position (same row before, in brackets right after, the row directly above, the column header, an ID card's field
+     * code), never by character distance.
+     */
+    public static Evidence evidence(EntityType kind, ValueShape shape, PageWords page, ValuePlace place,
+                                    boolean charactersUnsure) {
+        return evidence(kind, shape, page, place, charactersUnsure, null);
+    }
+
+    /**
+     * As {@link #evidence(EntityType, ValueShape, PageWords, ValuePlace, boolean)}, with the page before
+     * ({@code previousPage}, null when not at hand): task 0167, a label at the foot of that page may own the first number
+     * at the top of this one.
+     */
+    public static Evidence evidence(EntityType kind, ValueShape shape, PageWords page, ValuePlace place,
+                                    boolean charactersUnsure, PageWords previousPage) {
+        List<PageWord> value = page.wordsAt(place);
+        if (value.isEmpty() || kind == null) return new Evidence(null, shape, null, charactersUnsure);
+        Found found = sameRowBefore(kind, page, value);
+        if (found.labels.isEmpty()) {
+            Found after = afterOnRow(page, value);
+            if (!after.labels.isEmpty()) found = after;
+        } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
+            // Task 0169 (design chat 12:06): a label in brackets right after the value that names its kind decides when
+            // the value cannot be what the label before names ("Verified by phone: 2022 (last four of SSN)": four digits
+            // are no phone number). When it could be both, both labels stand and a person decides (TWO_LABELS_CLAIM).
+            Found after = afterOnRow(page, value);
+            Match bracket = after.labels.stream().filter(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
+                    && m.kinds().contains(kind)).findFirst().orElse(null);
+            if (bracket != null) {
+                String valueText = joined(value);
+                boolean fitsBefore = found.labels.stream().anyMatch(m -> fitsLabel(m, valueText));
+                found = fitsBefore ? new Found(List.of(bracket, found.labels.get(0)), false)
+                        : new Found(List.of(bracket), false);
+            }
+        }
+        if (found.labels.isEmpty() && found.cellStart) {
+            found = above(page, value);
+        }
+        if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
+            found = previousPageFoot(kind, previousPage);
+        }
+        FoundLabel own = null;
+        FoundLabel other = null;
+        for (Match match : found.labels) {
+            boolean isOwn = match.kinds().contains(kind)
+                    || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
+                    && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
+            if (isOwn && own == null) own = label(match.words(), match.place(), kind);
+            else if (!isOwn && other == null && claims(match, value)) {
+                other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
+            }
+        }
+        return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    /**
+     * Task 0174 (design chat 16:45): does a label of something else claim the value? A rule-out label (no kind: Ref,
+     * Loan #, ISS, phone, an address line; E2) claims whatever it labels. A label of another sensitive kind claims the
+     * value only when the value fits that kind ({@link #fitsKind}): a date is never a licence number, so the card's
+     * "DRIVER LICENSE" title over a date of birth is not that date's label, and the value is judged on its own.
+     */
+    private static boolean claims(Match label, List<PageWord> value) {
+        if (label.kinds().isEmpty()) return true;
+        String text = joined(value);
+        return label.kinds().stream().anyMatch(k -> fitsKind(k, text));
+    }
+
+    /** The kinds {@link #shapeOf} has a shape check for; a label of any other kind claims its value as before. */
+    private static final Set<EntityType> SHAPE_CHECKED = java.util.EnumSet.of(EntityType.SSN, EntityType.ITIN,
+            EntityType.DATE_OF_BIRTH, EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER,
+            EntityType.BANK_ACCOUNT_NUMBER, EntityType.CREDIT_SCORE, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER,
+            EntityType.PASSPORT_NUMBER, EntityType.CVV, EntityType.PIN);
+
+    /**
+     * Task 0174: could {@code valueText} be a value of {@code kind}? A kind with no shape check: yes. A date of birth: any
+     * calendar date (whatever today is). Otherwise a valid, strong or masked shape ({@link #shapeOf}).
+     */
+    static boolean fitsKind(EntityType kind, String valueText) {
+        if (!SHAPE_CHECKED.contains(kind)) return true;
+        if (kind == EntityType.DATE_OF_BIRTH) return date(clean(valueText)) != null;
+        return shapeOf(kind, valueText, LocalDate.MAX) != ValueShape.NONE;
+    }
+
+    private static final Set<String> PHONE_WORDS = Set.of("phone", "telephone", "tel", "fax", "mobile", "cell");
+    private static final Set<String> ZIP_WORDS = Set.of("zip", "postal");
+    private static final Set<String> DATE_WORDS = Set.of("date", "dated", "issued", "issue", "iss", "exp", "expires",
+            "expiry", "expiration", "valid", "signed", "effective", "due", "closing", "statement", "payment");
+    private static final Pattern YEAR = Pattern.compile("^(19|20)\\d{2}$");
+
+    /**
+     * Task 0169: could the value be what this label names? A label of a kind: always (it is that kind's own label). A
+     * label of something else with a shape we can test: a phone label takes 7 or more digits, a zip label 5 or 9, a date
+     * label a date or a year. Any other label of something else: yes, so the value goes to a person rather than being
+     * decided by the bracket after it.
+     */
+    private static boolean fitsLabel(Match label, String valueText) {
+        if (!label.kinds().isEmpty()) return true;
+        Set<String> words = new HashSet<>();
+        label.words().forEach(w -> words.add(KindLabels.key(w)));
+        String digits = valueText.replaceAll("\\D", "");
+        if (words.stream().anyMatch(PHONE_WORDS::contains)) return digits.length() >= 7;
+        if (words.stream().anyMatch(ZIP_WORDS::contains)) return digits.length() == 5 || digits.length() == 9;
+        if (words.stream().anyMatch(DATE_WORDS::contains)) {
+            String t = valueText.strip();
+            return date(t) != null || YEAR.matcher(t).matches();
+        }
+        return true;
+    }
+
+    /** Labels found at one place; {@code cellStart}: nothing labels the value on its row and it starts its own cell. */
+    private record Found(List<Match> labels, boolean cellStart) {
+    }
+
+    /** A label found for the value, with the kinds its phrase names. */
+    private record Match(List<PageWord> words, LabelPlace place, Set<EntityType> kinds) {
+    }
+
+    /**
+     * The words left of {@code first} on its row, reading left to right. The row is followed word by word: each word is
+     * on the same row as its right-hand neighbour ({@link PageRows#sameRow}), so a scan's slope along a long line does
+     * not cut the row (a label twelve words to the left may sit a line-height higher than the value). Words are ordered
+     * by their left edges: OCR may stretch a word's box over its neighbours (Tesseract 5.3.4 boxed "Passport" in
+     * "Passport No. A72556121" over "No." and into the number), and a stretched right edge must not hide a word.
+     */
+    private static List<PageWord> rowLeftOf(PageWords page, PageWord first, Set<PageWord> inValue) {
+        List<PageWord> candidates = page.words().stream()
+                .filter(w -> !inValue.contains(w) && w.left() < first.left())
+                .sorted(Comparator.comparingDouble(PageWord::left).reversed()).toList();
+        List<PageWord> row = new ArrayList<>();
+        PageWord current = first;
+        for (PageWord w : candidates) {
+            if (w.left() < current.left() && PageRows.sameRow(w, current)) {
+                row.add(w);
+                current = w;
+            }
+        }
+        Collections.reverse(row);
+        return row;
+    }
+
+    private static Found sameRowBefore(EntityType kind, PageWords page, List<PageWord> value) {
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<PageWord> left = rowLeftOf(page, first, inValue);
+        boolean cellStart = left.isEmpty() || cellGap(page, left.get(left.size() - 1), first);
+        int i = left.size() - 1;
+        boolean border = false;
+        while (i >= 0) {
+            Phrase phrase = phraseEndingAt(left, i);
+            if (phrase != null) {
+                int startIndex = i - phrase.words().size() + 1;
+                LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
+                        ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
+                return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
+            }
+            PageWord w = left.get(i);
+            if (w.text().equals("|")) {
+                // A table's cell border: a row header further left still labels the row ("Date of Birth | 01/15/1980");
+                // blocked after it, the value starts its own cell and its column header may label it.
+                border = true;
+                i--;
+                continue;
+            }
+            if (KindLabels.filler(w) || sameKindValue(kind, w)) {
+                i--;
+                continue;
+            }
+            return new Found(List.of(), cellStart || border);
+        }
+        return new Found(List.of(), true);
+    }
+
+    /**
+     * Task 0167: a label right after the value on its row, with only filler between ("is", "is the", "was", "=", ":",
+     * brackets, "last four of"). It counts when it closes a bracket or no number follows it on the row; a label followed
+     * by a number starts the next field ("123-45-6789 Date of Birth 01/02/1980").
+     */
+    private static Found afterOnRow(PageWords page, List<PageWord> value) {
+        PageWord last = value.get(value.size() - 1);
+        // Never across a sentence end: "range 300 to 850. Your credit score can change" (the label is the next sentence's).
+        if (SENTENCE_END.matcher(last.text()).find()) return new Found(List.of(), false);
+        List<PageWord> right = rowRightOf(page, last, new HashSet<>(value));
+        int j = 0;
+        while (j < right.size() && KindLabels.FILLER.contains(KindLabels.key(right.get(j)))
+                && (!right.get(j).hasDigit() || KindLabels.key(right.get(j)).equals("4"))) { // "last 4 of SSN"
+            if (SENTENCE_END.matcher(right.get(j).text()).find()) return new Found(List.of(), false);
+            j++;
+        }
+        Phrase phrase = phraseStartingAt(right, j);
+        if (phrase == null) return new Found(List.of(), false);
+        int end = j + phrase.words().size() - 1;
+        boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
+        boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
+        if (!bracket && numberAfter) return new Found(List.of(), false);
+        LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
+        return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
+    }
+
+    /**
+     * The words right of {@code last} on its row, reading left to right, followed word by word as in rowLeftOf, and
+     * ordered by left edges as there (a value's or word's stretched box must not hide the word after it).
+     */
+    private static List<PageWord> rowRightOf(PageWords page, PageWord last, Set<PageWord> inValue) {
+        List<PageWord> candidates = page.words().stream()
+                .filter(w -> !inValue.contains(w) && w.left() > last.left())
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> row = new ArrayList<>();
+        PageWord current = last;
+        for (PageWord w : candidates) {
+            if (w.left() > current.left() && PageRows.sameRow(w, current)) {
+                row.add(w);
+                current = w;
+            }
+        }
+        return row;
+    }
+
+    /**
+     * Task 0167: the value is the first number on its page (numbers on the page's first row, a running header, aside):
+     * the top of the page, where a label at the foot of the page before may go on.
+     */
+    private static boolean firstNumberOnPage(PageWords page, List<PageWord> value) {
+        List<PageWord> words = page.words();
+        if (words.isEmpty()) return false;
+        PageWord top = words.get(0);
+        for (PageWord w : words) {
+            if (value.contains(w)) return true;
+            if (w.hasDigit() && !PageRows.sameRow(w, top)) return false;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0167: the last label on the page before owns the value when it is the kind's label and no value of the kind
+     * follows it on that page ("The borrower's date of birth follows" / next page "04/05/1961"). Nothing else crosses.
+     */
+    private static Found previousPageFoot(EntityType kind, PageWords previousPage) {
+        List<PageWord> words = previousPage.words();
+        for (int i = words.size() - 1; i >= 0; i--) {
+            Phrase phrase = phraseEndingAt(words, i);
+            if (phrase == null) continue;
+            if (!phrase.kinds().contains(kind)) return new Found(List.of(), false);
+            for (int k = i + 1; k < words.size(); k++) {
+                if (sameKindValue(kind, words.get(k))) return new Found(List.of(), false);
+                if (kind == EntityType.DATE_OF_BIRTH && k + 2 < words.size()
+                        && date(joined(words.subList(k, k + 3))) != null) {
+                    return new Found(List.of(), false);
+                }
+            }
+            List<PageWord> label = words.subList(i - phrase.words().size() + 1, i + 1);
+            return new Found(List.of(new Match(label, LabelPlace.PREVIOUS_PAGE, phrase.kinds())), false);
+        }
+        return new Found(List.of(), false);
+    }
+
+    /** The caption on the row directly above, or the column header further up (E10), the cells between holding values. */
+    private static Found above(PageWords page, List<PageWord> value) {
+        PageWord first = value.get(0);
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double skew = page.boxesKnown() ? first.height() * 0.5 : 0; // a scan's tilt moves a column a little
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<PageWord> aboveWords = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top())
+                .sorted(Comparator.comparingDouble(PageWord::centre).reversed()).toList();
+        Set<PageWord> seen = new HashSet<>();
+        int rowIndex = 0;
+        int emptyCells = 0;
+        for (PageWord anchor : aboveWords) {
+            if (seen.contains(anchor)) continue;
+            List<PageWord> row = aboveWords.stream().filter(w -> !seen.contains(w) && PageRows.sameRow(w, anchor))
+                    .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+            seen.addAll(row);
+            List<Match> labels = choose(page, hitsIn(page, row, rowIndex == 0 ? LabelPlace.LINE_ABOVE
+                    : LabelPlace.COLUMN_HEADER), first, x0 - skew, x1 + skew);
+            if (!labels.isEmpty()) return new Found(labels, false);
+            List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
+            if (cell.isEmpty()) {
+                // An empty cell in the column; past two in a row the value has no column above it.
+                if (++emptyCells > MAX_EMPTY_CELLS) return new Found(List.of(), false);
+                rowIndex++;
+                continue;
+            }
+            emptyCells = 0;
+            boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.filler(w));
+            if (!values) return new Found(List.of(), false);
+            rowIndex++;
+        }
+        return new Found(List.of(), false);
+    }
+
+    /** The words of {@code row} over the span {@code x0}-{@code x1}, grown by the words standing close beside them. */
+    private static List<PageWord> cellOver(PageWords page, List<PageWord> row, double x0, double x1) {
+        List<PageWord> cell = new ArrayList<>();
+        for (PageWord w : row) {
+            if (Math.min(w.right(), x1) > Math.max(w.left(), x0)) cell.add(w);
+        }
+        if (cell.isEmpty()) return cell;
+        int from = row.indexOf(cell.get(0));
+        int to = row.indexOf(cell.get(cell.size() - 1));
+        while (from > 0 && !cellGap(page, row.get(from - 1), row.get(from)) && !row.get(from - 1).text().equals("|")) from--;
+        while (to < row.size() - 1 && !cellGap(page, row.get(to), row.get(to + 1)) && !row.get(to + 1).text().equals("|")) to++;
+        return row.subList(from, to + 1);
+    }
+
+    /** A gap wider than the space between two words of one phrase: the words stand in different cells. */
+    private static boolean cellGap(PageWords page, PageWord leftWord, PageWord rightWord) {
+        double gap = rightWord.left() - leftWord.right();
+        return page.boxesKnown() ? gap > Math.max(leftWord.height(), rightWord.height()) * 1.2 : gap >= 2;
+    }
+
+    /** A label found in a row, with its left and right edge. */
+    private record Hit(Match label, double left, double right) {
+    }
+
+    /** The labels in a row, reading left to right, the longest phrase at each word. */
+    private static List<Hit> hitsIn(PageWords page, List<PageWord> row, LabelPlace place) {
+        List<Hit> hits = new ArrayList<>();
+        int i = 0;
+        while (i < row.size()) {
+            Phrase match = null;
+            for (Phrase phrase : KindLabels.ALL) {
+                int n = phrase.words().size();
+                if (i + n > row.size()) continue;
+                boolean same = true;
+                for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(i + k));
+                if (same) {
+                    match = phrase;
+                    break;
+                }
+            }
+            if (match == null) {
+                i++;
+                continue;
+            }
+            int n = match.words().size();
+            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1))) ? LabelPlace.ID_FIELD_CODE : place;
+            List<PageWord> words = row.subList(i, i + n);
+            if (endsItsCell(page, row, i + n)) {
+                hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
+            }
+            i += n;
+        }
+        return hits;
+    }
+
+    /**
+     * True when the words of {@code row} from {@code from} up to the next cell gap are filler, words in brackets or the
+     * start of another label: a caption ends with its label ("Date of Birth (mm/dd/yyyy)"); "EIN applied for" is no
+     * caption.
+     */
+    private static boolean endsItsCell(PageWords page, List<PageWord> row, int from) {
+        for (int j = from; j < row.size(); j++) {
+            if (cellGap(page, row.get(j - 1), row.get(j))) return true;
+            PageWord w = row.get(j);
+            if (w.text().equals("|")) return true;
+            if (KindLabels.filler(w)) continue;
+            return startsALabel(row, j);
+        }
+        return true;
+    }
+
+    private static boolean startsALabel(List<PageWord> row, int j) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (j + n > row.size()) continue;
+            boolean same = true;
+            for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(j + k));
+            if (same) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The labels of a row above that stand over the value: those over its span (box pages); on a page known only as
+     * text, where character columns don't line up, a header row's labels go with the value row's values in order when
+     * there are as many of each. Two different labels over one value both count (TWO_LABELS_CLAIM).
+     */
+    private static List<Match> choose(PageWords page, List<Hit> hits, PageWord first, double x0, double x1) {
+        if (hits.isEmpty()) return List.of();
+        if (!page.boxesKnown()) {
+            List<PageWord> values = page.words().stream().filter(w -> PageRows.sameRow(w, first) && w.hasDigit())
+                    .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+            int k = values.indexOf(first);
+            if (hits.size() > 1 && hits.size() == values.size() && k >= 0) return List.of(hits.get(k).label());
+        }
+        List<Match> over = new ArrayList<>();
+        for (Hit h : hits) {
+            if (Math.min(h.right(), x1) > Math.max(h.left(), x0)) over.add(h.label());
+        }
+        return over;
+    }
+
+    /** The longest label phrase whose last word is {@code words[i]}. */
+    private static Phrase phraseStartingAt(List<PageWord> words, int j) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (j + n > words.size()) continue;
+            boolean same = true;
+            for (int k = 0; k < n && same; k++) {
+                same = KindLabels.matches(phrase.words().get(k), words.get(j + k));
+            }
+            if (same) return phrase;
+        }
+        return null;
+    }
+
+    private static Phrase phraseEndingAt(List<PageWord> words, int i) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (i - n + 1 < 0) continue;
+            boolean same = true;
+            for (int k = 0; k < n && same; k++) {
+                same = KindLabels.matches(phrase.words().get(k), words.get(i - n + 1 + k));
+            }
+            if (same) return phrase;
+        }
+        return null;
+    }
+
+    /** Another value of the same kind on the row: one label may stand for a row of values. */
+    private static boolean sameKindValue(EntityType kind, PageWord w) {
+        if (!w.hasDigit()) return false;
+        String text = w.text().replaceAll("[,;]$", "");
+        if (kind == EntityType.DATE_OF_BIRTH) return date(text) != null;
+        ValueShape shape = shapeOf(kind, text, LocalDate.MAX);
+        return shape == ValueShape.STRONG || shape == ValueShape.VALID;
+    }
+
+    private static FoundLabel label(List<PageWord> words, LabelPlace place, EntityType kind) {
+        return new FoundLabel(joined(words).replaceAll("[\\s:#.\\-]+$", "").replaceAll("^[(]", "").replace(")", ""),
+                place, kind);
+    }
+
+    private static String joined(List<PageWord> words) {
+        StringBuilder b = new StringBuilder();
+        for (PageWord w : words) {
+            if (!b.isEmpty()) b.append(' ');
+            b.append(w.text());
+        }
+        return b.toString();
+    }
+}

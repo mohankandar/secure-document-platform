@@ -1,0 +1,554 @@
+package com.securedoc.platform.infrastructure.detection;
+
+import com.securedoc.platform.application.detection.ownlabel.Evidence;
+import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
+import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
+import com.securedoc.platform.application.detection.ownlabel.Outcome;
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
+import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
+import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
+import com.securedoc.platform.application.detection.ownlabel.ValueShape;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.domain.finding.EntityType;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0162 (owner decisions D1-D4, D10; E3, E4, E7): the rule readers on the one own-label rule. Candidates are found
+ * by their shape only, for every kind; {@link OwnLabelRule} decides each one from its own label (by position on the
+ * page) and its shape. COVER is written at {@link #COVER} and PERSON at {@link #PERSON} with the reason code and label
+ * words, until the detection service decides on the outcome itself (task 0163). Offsets only: no value is kept or
+ * logged. Kinds the entity turned off are dropped by the caller.
+ */
+final class OwnLabelRuleReader {
+
+    static final String DETECTOR_NAME = "own-label-rule";
+    static final String DETECTOR_VERSION = "1";
+    /** Above the default auto-cover threshold: covered without a person. */
+    static final double COVER = 0.95;
+    /** Below it: a person decides. */
+    static final double PERSON = 0.70;
+
+    /** 3-2-4 with dash, en dash, dot or space (a line break may follow a dash); OCR's letters for digits. */
+    private static final Pattern SSN_SHAPE = Pattern.compile(
+            "(?<![\\w-])([0-9OoIl|SB]{3})([-–. ]|[-–][ \\t]*\\n[ \\t]*)([0-9OoIl|SB]{2})([-–. ]|[-–][ \\t]*\\n[ \\t]*)"
+                    + "([0-9OoIl|SB]{4})(?![\\w-])");
+    private static final Pattern NINE_DIGITS = Pattern.compile("(?<![\\w-])([0-9OoIlSB]{9})(?![\\w-])");
+    /** E4: "ending in 1234", "last four of SSN: 1234", "SSN (last four only) 1234". */
+    private static final Pattern LAST_FOUR = Pattern.compile(
+            "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+in|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?(?<![\\d-])(\\d{4})(?![\\d-])");
+    /** Task 0167: four digits with the last-four label right after them ("1234 (last four of SSN)", "1234 - SSN last 4"). */
+    private static final Pattern FOUR_THEN_LABEL = Pattern.compile(
+            "(?<![\\d-])(\\d{4})(?![\\d-])(?=[ \\t]*[(\\[:=-]?[ \\t]*(?i:last[ \\t]+(?:four|4)|ssn|social))");
+    /** E4: "XXX-XX-1234", "***-**-1234": the visible four. */
+    private static final Pattern MASKED_SSN = Pattern.compile(
+            "(?<![\\w-])[Xx*•#]{3}[-– .]?[Xx*•#]{2}[-– .]?(\\d{4})(?![\\w-])");
+    private static final String MONTHS = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
+            + "aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|febrero|marzo|abril|"
+            + "mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)";
+    private static final Pattern NUMERIC_DATE = Pattern.compile(
+            "(?<![\\w/.-])([0-9OoIl|]{1,2})([/.-])([0-9OoIl|]{1,2})\\2([0-9OoIl|]{4}|\\d{2})(?![\\w/-]|\\.\\d)");
+    private static final Pattern ISO_DATE = Pattern.compile("(?<![\\w/.-])\\d{4}-\\d{2}-\\d{2}(?![\\w/-])");
+    /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
+    private static final Pattern WORD_DATE = Pattern.compile(
+            "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
+                    + "|(?<![\\w])\\d{1,2}\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?\\d{4}(?!\\d)");
+    private static final Pattern CARD_RUN = Pattern.compile(
+            "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9])");
+    private static final Pattern SCORE = Pattern.compile("(?<![\\w$.,/:(-])([3-8][0-9OoIl|]{2})(?![\\w%/:)-]|[.,]\\d)");
+    private static final Pattern ACCOUNT = Pattern.compile(
+            "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
+    /**
+     * Task 0174 (design chat 19:03): a run of mask characters ("****", "xxxx", "•••", "###") right before the digits,
+     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding.
+     */
+    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[ -]?$");
+    private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
+    private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
+    private static final Pattern LICENCE = Pattern.compile(
+            "(?<![A-Za-z0-9-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9])(?![A-Za-z0-9-])");
+    private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
+    private static final Pattern SHORT_NUMBER = Pattern.compile("(?<![\\w$.,/:(-])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
+    /** A code OCR split with one stray space ("7 34", "82 64"). */
+    private static final Pattern SPACED_CODE = Pattern.compile("(?<![\\w$.,/:(-])(\\d{1,4} \\d{1,4})(?![\\w%/:)-]|[.,]\\d)");
+    /** DET-25: the end of a line and the start of the next, both digits (a value split over two lines). */
+    private static final Pattern SPLIT = Pattern.compile(
+            "(?<![\\w/-])([A-Z]{0,2}\\d[\\d /-]*?)[ \\t]*\\n[ \\t]*(\\d[\\d -]*\\d|\\d)[ \\t]*(?=\\n|$)");
+    /** A token with digits and OCR's letters for digits ("O21OOOO21", "482Ol93746", "9l2-78-1234"). */
+    private static final Pattern MISREAD_TOKEN = Pattern.compile(
+            "(?<![A-Za-z0-9])([A-Z]{0,2}[0-9OoIl|SB][0-9OoIl|SB/-]{2,22}[0-9OoIl|SB])(?![A-Za-z0-9])");
+    /** The kinds a damaged or split value after its own label can be, in the order they are tried. */
+    private static final List<EntityType> LABELLED_KINDS = List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
+            EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
+            EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
+    /**
+     * E7: a passport's second MRZ line (TD3), 44 characters, matched on one line with its spaces taken out (OCR puts
+     * spaces into it: "A725561213USA6 907 020F..."). Task 0169: the first 28 characters (number, check digit,
+     * nationality, date of birth, check digit, sex, expiry, check digit) must be read as printed; the rest (optional
+     * data and the last check digits, mostly "&lt;" filler) may be OCR-damaged: on v7x OCR read "&lt;&lt;&lt;&lt;&lt;&lt;"
+     * as "ese", and the whole line was missed. The rest may have any length: OCR adds and drops characters there
+     * (Tesseract 5.3.4 read a 46-character line as 47), and a line not read as 44 characters goes to a person
+     * ({@code CHARACTERS_UNSURE}). A length limit here had left a 47-character line no MRZ at all, its passport number
+     * and date of birth neither covered nor held (PR #78 CI, LV-269).
+     */
+    private static final Pattern MRZ_LINE = Pattern.compile(
+            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S*");
+    private static final Pattern DATE_SHAPE = Pattern.compile("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}");
+    private static final Pattern PHONE_SHAPE = Pattern.compile("1?-?\\d{3}-\\d{3}-\\d{4}|\\d{3}-\\d{4}");
+    private static final Pattern ZIP4_SHAPE = Pattern.compile("\\d{5}-\\d{4}");
+    private static final Pattern SSN_DASHED = Pattern.compile("\\d{3}-\\d{2}-\\d{4}");
+    private static final Pattern EIN_DASHED = Pattern.compile("\\d{2}-\\d{7}");
+
+    private final Clock clock;
+
+    OwnLabelRuleReader(Clock clock) {
+        this.clock = clock;
+    }
+
+    void detect(PageInput input, List<DetectedEntity> results) {
+        detect(input, null, results);
+    }
+
+    /** Task 0167: {@code previous} is the page before (null when not at hand), for a label at its foot. */
+    void detect(PageInput input, PageInput previous, List<DetectedEntity> results) {
+        String text = input.text();
+        if (text.isBlank()) return;
+        PageWords page = words(input);
+        PageWords before = previous == null || previous.text().isBlank()
+                || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
+        LocalDate today = LocalDate.now(clock);
+        Page p = new Page(input.pageNumber(), text, page, before, today, results);
+        // First: a split value's first piece alone may have the shape of a shorter value of its kind ("48201").
+        splitAfterLabel(p);
+        ssns(p);
+        lastFours(p);
+        datesOfBirth(p);
+        mrz(p);
+        cards(p);
+        scores(p);
+        routing(p);
+        accounts(p);
+        itins(p);
+        eins(p);
+        licences(p);
+        passports(p);
+        shortCodes(p, EntityType.CVV, 3, 4);
+        shortCodes(p, EntityType.PIN, 4, 6);
+        damagedAfterLabel(p);
+    }
+
+    private static PageWords words(PageInput input) {
+        return input.spans().isEmpty() ? PageWords.fromText(input.text())
+                : PageWords.fromPageText(new PageText(input.pageNumber(), 0, 0, input.text(), input.spans()));
+    }
+
+    private record Page(int number, String text, PageWords words, PageWords previous, LocalDate today,
+                        List<DetectedEntity> results) {
+        /** The kind's label words are on this page, or on the page before (task 0167, a label at its foot). */
+        boolean mayBeLabelled(EntityType kind) {
+            return OwnLabelRule.mayBeLabelled(kind, words)
+                    || (previous != null && OwnLabelRule.mayBeLabelled(kind, previous));
+        }
+
+        Evidence evidence(EntityType kind, ValueShape shape, ValuePlace place, boolean unsure) {
+            return OwnLabelRule.evidence(kind, shape, words, place, unsure, previous);
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------------------- the kinds
+
+    private void ssns(Page p) {
+        Matcher m = SSN_SHAPE.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            String digits = digitsOf(m.group(1) + m.group(3) + m.group(5));
+            if (digits.length() != 9 || realDigits(raw) < 7) continue;
+            String clean = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
+            // "412 55 7531" with spaces only is a strong shape too (D3): without a label it goes to a person.
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.SSN, clean, p.today());
+            decide(p, EntityType.SSN, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
+        }
+        Matcher bare = NINE_DIGITS.matcher(p.text());
+        while (bare.find()) {
+            String digits = digitsOf(bare.group(1));
+            if (digits.length() != 9 || realDigits(bare.group(1)) < 7) continue;
+            // Nine digits together are many things: a weak shape, an SSN only with its own label.
+            decide(p, EntityType.SSN, bare.start(1), bare.end(1), ValueShape.VALID, misread(bare.group(1)), DETECTOR_NAME);
+        }
+    }
+
+    private void lastFours(Page p) {
+        if (!p.mayBeLabelled(EntityType.SSN)) return;
+        for (Pattern pattern : List.of(LAST_FOUR, MASKED_SSN, FOUR_THEN_LABEL)) {
+            Matcher m = pattern.matcher(p.text());
+            while (m.find()) {
+                decide(p, EntityType.SSN, m.start(1), m.end(1), ValueShape.VALID, false,
+                        SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR);
+            }
+        }
+    }
+
+    private void datesOfBirth(Page p) {
+        if (!p.mayBeLabelled(EntityType.DATE_OF_BIRTH)) return;
+        Matcher m = NUMERIC_DATE.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, mapped, p.today());
+            decide(p, EntityType.DATE_OF_BIRTH, m.start(), m.end(), shape, !raw.equals(mapped), DETECTOR_NAME);
+        }
+        for (Pattern pattern : List.of(ISO_DATE, WORD_DATE)) {
+            Matcher d = pattern.matcher(p.text());
+            while (d.find()) {
+                ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, d.group(), p.today());
+                decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
+            }
+        }
+    }
+
+    /** E7: the date of birth (positions 14-19) and the passport number (1-9) by their fixed place and check digits. */
+    private void mrz(Page p) {
+        String text = p.text();
+        int from = 0;
+        while (from <= text.length()) {
+            int newline = text.indexOf('\n', from);
+            int to = newline < 0 ? text.length() : newline;
+            mrzLine(p, from, to);
+            if (newline < 0) break;
+            from = newline + 1;
+        }
+    }
+
+    /** One line, its spaces taken out; a place in the joined line maps back to the page text through {@code at}. */
+    private void mrzLine(Page p, int from, int to) {
+        StringBuilder joined = new StringBuilder(to - from);
+        int[] at = new int[to - from];
+        for (int i = from; i < to; i++) {
+            char c = p.text().charAt(i);
+            if (Character.isWhitespace(c)) continue;
+            at[joined.length()] = i;
+            joined.append(c);
+        }
+        Matcher m = MRZ_LINE.matcher(joined);
+        if (!m.matches()) return;
+        // Task 0169: the box is the value's share of the 44 characters (FindingLocationMapper.resolveMrzBox). With more or
+        // fewer characters read, a share is not sure to hold the value: a person decides (CHARACTERS_UNSURE), with the
+        // OCR word's box, instead of the whole line being covered.
+        boolean unsure = joined.length() != SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
+        String detector = SensitiveDataDetectionPort.MRZ_DETECTOR;
+        FoundLabel dobLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.DATE_OF_BIRTH);
+        boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
+        LocalDate dob = mrzDate(m.group(4), p.today());
+        ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
+        add(p, EntityType.DATE_OF_BIRTH, at[m.start(4)], at[m.end(4) - 1] + 1,
+                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure)), detector);
+        String number = m.group(1).replace("<", "");
+        if (number.isEmpty()) return;
+        FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
+        ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
+        add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
+                OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
+    }
+
+    private void cards(Page p) {
+        Matcher m = CARD_RUN.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            String digits = digitsOf(raw);
+            if (digits.length() < 13 || digits.length() > 19 || realDigits(raw) < 10) continue;
+            String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
+                    ? String.valueOf((char) c) : String.valueOf(digitsOf(String.valueOf((char) c)))).reduce("", String::concat);
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)) continue; // no card at all
+            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
+        }
+    }
+
+    private void scores(Page p) {
+        if (!p.mayBeLabelled(EntityType.CREDIT_SCORE)) return;
+        Matcher m = SCORE.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group(1);
+            String digits = digitsOf(raw);
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_SCORE, digits, p.today());
+            if (shape != ValueShape.VALID) continue;
+            decide(p, EntityType.CREDIT_SCORE, m.start(1), m.end(1), shape, misread(raw), DETECTOR_NAME);
+        }
+    }
+
+    private void routing(Page p) {
+        Matcher m = NINE_DIGITS.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group(1);
+            String digits = digitsOf(raw);
+            if (digits.length() != 9 || realDigits(raw) < 7) continue;
+            if (digits.chars().distinct().count() == 1) continue; // "000000000": a blank field, no number
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, digits, p.today());
+            if (shape != ValueShape.STRONG && !p.mayBeLabelled(EntityType.BANK_ROUTING_NUMBER)) {
+                continue;
+            }
+            Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
+                    ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
+            Outcome outcome = OwnLabelRule.decide(evidence);
+            // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
+            if (outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS
+                    && evidence.otherLabel().kind() == EntityType.BANK_ACCOUNT_NUMBER) {
+                continue;
+            }
+            add(p, EntityType.BANK_ROUTING_NUMBER, m.start(1), m.end(1), outcome, DETECTOR_NAME);
+        }
+    }
+
+    private void accounts(Page p) {
+        if (!p.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER)) return;
+        Matcher m = ACCOUNT.matcher(p.text());
+        while (m.find()) {
+            String value = m.group(1);
+            int start = m.start(1);
+            int end = m.end(1);
+            if (DATE_SHAPE.matcher(value).matches() || PHONE_SHAPE.matcher(value).matches()
+                    || ZIP4_SHAPE.matcher(value).matches() || SSN_DASHED.matcher(value).matches()
+                    || EIN_DASHED.matcher(value).matches() || OptInPatternDetector.isAmount(p.text(), start, end)
+                    || OptInPatternDetector.partOfGroupedNumber(p.text(), start, end)
+                    || MASK_BEFORE.matcher(p.text().substring(Math.max(0, start - 8), start)).find()) {
+                continue;
+            }
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
+            if (shape != ValueShape.VALID) continue; // 4-17 digits, or no account number at all
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
+        }
+    }
+
+    private void itins(Page p) {
+        if (!p.mayBeLabelled(EntityType.ITIN)) return;
+        Matcher m = ITIN.matcher(p.text());
+        while (m.find()) {
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
+            if (shape != ValueShape.VALID) continue; // outside the ITIN groups: an SSN, which the SSN reader decides
+            decide(p, EntityType.ITIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
+        }
+    }
+
+    private void eins(Page p) {
+        if (!p.mayBeLabelled(EntityType.EIN)) return;
+        Matcher m = EIN.matcher(p.text());
+        while (m.find()) {
+            if (!OptInPatternDetector.isValidEinPrefix(Integer.parseInt(m.group(1)))) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.EIN, m.group(), p.today());
+            decide(p, EntityType.EIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
+        }
+    }
+
+    private void licences(Page p) {
+        if (!p.mayBeLabelled(EntityType.DRIVERS_LICENSE_NUMBER)) return;
+        Matcher m = LICENCE.matcher(p.text());
+        while (m.find()) {
+            if (!OptInPatternDetector.plausibleLicense(m.group(1))) continue;
+            decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
+        }
+    }
+
+    private void passports(Page p) {
+        if (!p.mayBeLabelled(EntityType.PASSPORT_NUMBER)) return;
+        Matcher m = PASSPORT.matcher(p.text());
+        while (m.find()) {
+            if (!OptInPatternDetector.plausiblePassport(m.group(1))) continue;
+            decide(p, EntityType.PASSPORT_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
+        }
+    }
+
+    /** CVV (3-4 digits) and PIN (4-6 digits): only with their own label; no "near a card" guess any more (R100). */
+    private void shortCodes(Page p, EntityType kind, int min, int max) {
+        if (!p.mayBeLabelled(kind)) return;
+        Matcher m = SHORT_NUMBER.matcher(p.text());
+        while (m.find()) {
+            int length = m.group(1).length();
+            if (length < min || length > max) continue;
+            decide(p, kind, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
+        }
+    }
+
+    /**
+     * DET-25: a value split over two lines after its own label ("Routing number: 0210" / "00021"). Joined, it has the
+     * kind's shape; joining is a guess, so a person decides (CHARACTERS_UNSURE), one finding per piece.
+     */
+    private void splitAfterLabel(Page p) {
+        Matcher m = SPLIT.matcher(p.text());
+        while (m.find()) {
+            String first = m.group(1).strip();
+            String second = m.group(2).strip();
+            for (EntityType kind : LABELLED_KINDS) {
+                // An SSN split after a dash is one value of the SSN pattern, covered as a whole.
+                if (kind == EntityType.SSN || !p.mayBeLabelled(kind)) continue;
+                String glue = first.endsWith("/") || first.endsWith("-") ? "" : kind == EntityType.CREDIT_CARD_NUMBER ? " " : "";
+                ValueShape shape = OwnLabelRule.shapeOf(kind, first + glue + second, p.today());
+                if (shape != ValueShape.VALID && shape != ValueShape.STRONG) continue;
+                if (known(p, kind, m.start(1), m.end(2))) break;
+                Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
+                        m.start(1) + first.length()), true);
+                if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
+                Outcome outcome = OwnLabelRule.decide(evidence);
+                add(p, kind, m.start(1), m.start(1) + first.length(), outcome, DETECTOR_NAME);
+                add(p, kind, m.start(2), m.start(2) + second.length(), outcome, DETECTOR_NAME);
+                break;
+            }
+        }
+    }
+
+    /**
+     * DET-25: a value with OCR's letters for digits right after its own label that the shape patterns could not take
+     * ("Routing number: O21OOOO21"; "CVV: 7 34"). Read with the letters as digits it has the kind's shape: a person
+     * decides (CHARACTERS_UNSURE). Without its own label nothing is found this way.
+     */
+    private void damagedAfterLabel(Page p) {
+        for (Pattern pattern : List.of(MISREAD_TOKEN, SPACED_CODE)) {
+            Matcher m = pattern.matcher(p.text());
+            while (m.find()) {
+                String raw = m.group(1);
+                if (pattern == MISREAD_TOKEN && !misread(raw.replaceFirst("^[A-Z]{1,2}(?=[0-9])", ""))) continue;
+                // A stray space is a code's damage (CVV, PIN); a longer number with a space is a grouped number.
+                List<EntityType> kinds = pattern == SPACED_CODE ? List.of(EntityType.CVV, EntityType.PIN) : LABELLED_KINDS;
+                if (pattern == SPACED_CODE && OptInPatternDetector.partOfGroupedNumber(p.text(), m.start(1), m.end(1))) continue;
+                for (EntityType kind : kinds) {
+                    if (known(p, kind, m.start(1), m.end(1)) || !p.mayBeLabelled(kind)) continue;
+                    String read = pattern == SPACED_CODE ? raw.replace(" ", "") : mapped(kind, raw);
+                    ValueShape shape = OwnLabelRule.shapeOf(kind, read, p.today());
+                    if (shape != ValueShape.VALID && shape != ValueShape.STRONG) continue;
+                    Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
+                            m.end(1)), true);
+                    if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
+                    add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(evidence), DETECTOR_NAME);
+                    break;
+                }
+            }
+        }
+    }
+
+    /** The token with OCR's letters read as digits; a licence's or passport's leading letters stay letters. */
+    private static String mapped(EntityType kind, String raw) {
+        String head = "";
+        String rest = raw;
+        if (kind == EntityType.DRIVERS_LICENSE_NUMBER || kind == EntityType.PASSPORT_NUMBER) {
+            Matcher lead = Pattern.compile("^[A-Z]{1,2}(?=[0-9OoIl|SB])").matcher(raw);
+            if (lead.find()) {
+                head = lead.group();
+                rest = raw.substring(head.length());
+            }
+        }
+        StringBuilder b = new StringBuilder(head);
+        for (char c : rest.toCharArray()) {
+            switch (c) {
+                case 'l', 'I', '|' -> b.append('1');
+                case 'O', 'o' -> b.append('0');
+                case 'S' -> b.append('5');
+                case 'B' -> b.append('8');
+                default -> b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private static boolean known(Page p, EntityType kind, int start, int end) {
+        return p.results().stream().anyMatch(x -> x.entityType().equals(kind.name()) && x.pageNumber() == p.number()
+                && x.startOffset() < end && start < x.endOffset());
+    }
+
+    // --------------------------------------------------------------------------------------------------- decisions
+
+    private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
+        Outcome outcome = OwnLabelRule.decide(p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure));
+        add(p, kind, start, end, outcome, detector);
+    }
+
+    /** One finding per line of the value, so a value split over two lines gets two small boxes, not one big one. */
+    private void add(Page p, EntityType kind, int start, int end, Outcome outcome, String detector) {
+        if (outcome.dropped()) return;
+        double confidence = outcome.covers() ? COVER : PERSON;
+        String reason = outcome.reason() == null ? null : outcome.reason().name();
+        String text = p.text();
+        int from = start;
+        while (from < end) {
+            int newline = text.indexOf('\n', from);
+            int to = newline < 0 || newline >= end ? end : newline;
+            int s = from;
+            int e = to;
+            while (s < e && Character.isWhitespace(text.charAt(s))) s++;
+            while (e > s && Character.isWhitespace(text.charAt(e - 1))) e--;
+            if (e > s) {
+                int fs = s;
+                int fe = e;
+                boolean known = p.results().stream().anyMatch(x -> x.entityType().equals(kind.name())
+                        && x.pageNumber() == p.number() && x.startOffset() < fe && fs < x.endOffset());
+                if (!known) {
+                    p.results().add(new DetectedEntity(kind.name(), p.number(), s, e, confidence, detector,
+                            DETECTOR_VERSION, reason, outcome.labelWords()));
+                }
+            }
+            from = to + 1;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------ helpers
+
+    /** OCR's letters for digits: l I | → 1, O o → 0, S → 5, B → 8. */
+    static String digitsOf(String raw) {
+        StringBuilder digits = new StringBuilder(raw.length());
+        for (char c : raw.toCharArray()) {
+            switch (c) {
+                case 'l', 'I', '|' -> digits.append('1');
+                case 'O', 'o' -> digits.append('0');
+                case 'S' -> digits.append('5');
+                case 'B' -> digits.append('8');
+                default -> {
+                    if (Character.isDigit(c)) digits.append(c);
+                }
+            }
+        }
+        return digits.toString();
+    }
+
+    private static boolean misread(String raw) {
+        return raw.chars().anyMatch(c -> Character.isLetter(c) || c == '|');
+    }
+
+    private static int realDigits(String raw) {
+        return (int) raw.chars().filter(Character::isDigit).count();
+    }
+
+    /** The ICAO 9303 check digit: weights 7, 3, 1; "<" is 0, letters A=10 to Z=35. */
+    static int checkDigit(String field) {
+        int[] weights = {7, 3, 1};
+        int sum = 0;
+        for (int i = 0; i < field.length(); i++) {
+            char c = field.charAt(i);
+            int v = Character.isDigit(c) ? c - '0' : Character.isLetter(c) ? c - 'A' + 10 : 0;
+            sum += v * weights[i % 3];
+        }
+        return sum % 10;
+    }
+
+    private static int digitOrFiller(String c) {
+        return c.equals("<") ? 0 : c.charAt(0) - '0';
+    }
+
+    /** YYMMDD; a year after this one's last two digits is in the last century. */
+    private static LocalDate mrzDate(String yymmdd, LocalDate today) {
+        int yy = Integer.parseInt(yymmdd.substring(0, 2));
+        int year = yy > today.getYear() % 100 ? 1900 + yy : 2000 + yy;
+        try {
+            LocalDate d = LocalDate.of(year, Integer.parseInt(yymmdd.substring(2, 4)), Integer.parseInt(yymmdd.substring(4)));
+            return d.isAfter(today) ? null : d;
+        } catch (java.time.DateTimeException e) {
+            return null;
+        }
+    }
+}

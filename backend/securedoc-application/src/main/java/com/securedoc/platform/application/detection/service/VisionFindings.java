@@ -1,6 +1,12 @@
 package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
+import com.securedoc.platform.application.detection.ownlabel.Outcome;
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
+import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
+import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
+import com.securedoc.platform.application.detection.ownlabel.ValueShape;
 import com.securedoc.platform.application.detection.service.PageBatchFindings.Candidate;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.AiModel;
@@ -77,14 +83,13 @@ public final class VisionFindings {
     }
 
     /**
-     * As {@link #of(VisionPageResult, TenantRedactionPolicy)}, with what the page's text shows inside each box (task 0131,
-     * owner decisions 2 and 4): an item whose box holds a masked value (D3) or, read clearly, no value of its kind (D10's
-     * bank numbers on a licence) is dropped; a value of its kind in its own labelled field on the row has the label
-     * evidence ({@link OcrLabelBinding#LABEL_BOUND_CONFIDENCE}); anything else keeps {@link #VISION_CONFIDENCE}. Without
-     * the page's text, or with no words in the box (handwriting, a poor scan), the item stays as the model gave it.
+     * As {@link #of(VisionPageResult, TenantRedactionPolicy)}, with what the page's text shows inside each box. Task 0163
+     * (owner decisions D1, D2, E1): the model only proposes; each box is decided by the own-label rule on the page's words
+     * ({@link #decide}). The score is a number for the logs only.
      *
-     * @param page        the page's text with word places; null: none
-     * @param handwriting the page has handwriting: a box OCR reads as words is never dropped
+     * @param page        the page's text with word places; null: none (every item then goes to a person)
+     * @param handwriting the page was routed for handwriting; task 0163: no longer part of the decision (it switched
+     *                    the date drop off on almost every scanned page, 0161 M20)
      */
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
                               LocalDate today) {
@@ -93,13 +98,20 @@ public final class VisionFindings {
             EntityType type = type(item.kind(), policy.enabledEntityTypes());
             if (type == null) continue;
             BoundingBox box = widened(item.box());
-            Double confidence = evidence(type, box, page, handwriting, today);
-            if (confidence == null) continue;
+            Decision decision = decide(type, box, page, item.checkLine(), today);
+            if (decision == null) continue;
+            FindingPlacement placement = modelBox(box, item.checkLine());
+            // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
+            if (stoodIn(item.kind(), type)) {
+                placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
+                        FindingPlacement.KIND_UNSURE);
+            }
+            placement = placement.decided(decision.reason(), decision.labelWords());
             found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
-                    confidence, item.checkLine() ? new DetectorSource("check-line", "1")
+                    decision.reason() == null ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE, item.checkLine() ? new DetectorSource("check-line", "1")
                     : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
                     FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
-                    modelBox(box, item.checkLine())));
+                    placement));
         }
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
@@ -110,16 +122,23 @@ public final class VisionFindings {
     }
 
     /**
-     * Task 0131: the box holds, read clearly, no value of the kind, or a masked one (the final check's reading of a
-     * finished page). Words read unclearly, or none: false. Never a date exception (the page may be handwritten).
+     * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
+     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
+     * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
      */
-    public static boolean holdsNoValue(EntityType type, BoundingBox box, PageText page, LocalDate today) {
-        return page != null && evidence(type, widened(box), page, true, today) == null;
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today) {
+        Decision decision = decide(type, widened(box), page, checkLine, today);
+        return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
     }
 
-    /** Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). */
+    /**
+     * Task 0147: the ID-like kinds a case's own number can be taken for (as on the text path). Task 0163 (audit bug 4,
+     * 0160 V23): ITIN too, the kind an SSN item becomes when the entity has only ITIN on.
+     */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN);
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN);
 
     /**
      * Task 0147 (owner, D14 to D16) on the vision path: a box whose words are the case's own value (matched loosely) is
@@ -143,59 +162,75 @@ public final class VisionFindings {
         return out;
     }
 
-    /** Read words below this mean confidence are not clear enough to say a box holds no value. */
-    static final double CLEAR_WORDS = 0.6;
-
-    /** The item's score from what its box holds; null: dropped (masked, or clearly no value of its kind). */
-    private static Double evidence(EntityType type, BoundingBox box, PageText page, boolean handwriting,
-                                   LocalDate today) {
-        if (page == null) return VISION_CONFIDENCE;
-        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
-        if (inside.words() == 0) return VISION_CONFIDENCE;
-        if (type == EntityType.DATE_OF_BIRTH) {
-            // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth,
-            // however unclearly it was read.
-            java.time.LocalDate date = ValueShapes.date(inside.text());
-            if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
-        }
-        ValueShapes.Shape shape = ValueShapes.of(type, inside.text(), today);
-        if (shape == null) return VISION_CONFIDENCE;
-        return switch (shape) {
-            case MASKED -> null;
-            // Words read clearly are no handwriting in the box, whatever the page's route says (on scans every page
-            // is routed HANDWRITING for its noise). A date is a clear reading of another kind even where OCR is unsure of
-            // its words, but not on a page with handwriting, where a handwritten number can be misread as one.
-            case NONE -> inside.confidence() >= CLEAR_WORDS || (!handwriting && ValueShapes.date(inside.text()) != null)
-                    ? null : VISION_CONFIDENCE;
-            // Owner decision 2: a value in its own labelled field; DAMAGED: OCR misread a digit of it (owner asked).
-            case VALID, DAMAGED -> OcrLabelBinding.labelLeftOf(page, type, box)
-                    ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE;
-        };
+    /** Task 0163: the own-label rule's decision on one vision box. {@code reason} null: covered. */
+    public record Decision(String reason, String labelWords) {
     }
+
+    /** Kinds that are pictures, not words: the rule has nothing to read. */
+    private static final Set<EntityType> PICTURES = java.util.EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO);
 
     /**
-     * Task 0131 (D10): whether a Social Security number may be on the page: an SSN or Social Security label in its
-     * text, or an SSN-shaped number no finding covers. Without the page's text: yes (fail closed).
+     * Task 0163 (D1, D2, E1), task 0168 part 3: what the own-label rule says of a vision box, from the page's words at
+     * its place. Null:
+     * dropped (a masked value; a weak shape under the label of something else; a date in a box of another kind; task
+     * 0147's future or issue/expiry date). Neither own label nor valid shape: a person, {@code LABEL_NOT_RECOGNISED}.
+     * <ul>
+     *   <li>own label and valid shape: covered;</li>
+     *   <li>its own label beside it, but the words in the box are no value of its kind: {@code BOX_WORDS_NOT_KIND}, the
+     *   box is in the wrong place and a person draws it (E1, the v6b date of birth boxed on a first name);</li>
+     *   <li>no words known or none in the box, words read unclearly, a picture kind: a person decides;</li>
+     *   <li>a check-line item (the MICR line) is never dropped: covered or a person.</li>
+     * </ul>
      */
-    static boolean ssnPlausible(PageText page, List<Candidate> found) {
-        if (page == null) return true;
-        String text = page.text();
-        if (SSN_LABEL.matcher(text).find()) return true;
-        java.util.regex.Matcher shape = SSN_SHAPE.matcher(text);
-        while (shape.find()) {
-            int start = shape.start();
-            int end = shape.end();
-            boolean covered = found.stream().anyMatch(c -> c.location().pageNumber() == page.pageNumber()
-                    && c.location().startOffset() < end && start < c.location().endOffset());
-            if (!covered) return true;
+    public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+        if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+        if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        if (type == EntityType.DATE_OF_BIRTH) {
+            // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth.
+            LocalDate date = ValueShapes.date(inside.text());
+            if ((date != null && date.isAfter(today)) || OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
         }
-        return false;
+        // Task 0168 part 3 (owner 2 Dec 07:51): the model's box is a proposal, never dropped for want of a label the rules
+        // know (an ID card's "DOB", a table's "Score" that OCR did not read): a person, LABEL_NOT_RECOGNISED.
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
+        if (outcome.covers()) return new Decision(null, outcome.labelWords());
+        if (outcome.forAPerson()) {
+            // Task 0172: kept for want of a label (a valid shape) or for unsure characters, with no label of its own.
+            boolean unlabelled = outcome.reason() == ReasonCode.LABEL_NOT_RECOGNISED
+                    || outcome.reason() == ReasonCode.CHARACTERS_UNSURE && outcome.labelWords() == null;
+            if (unlabelled) {
+                // A date is a reading of another kind however unsure OCR is of it (audit bug 7, 0161 M20).
+                if (type != EntityType.DATE_OF_BIRTH && ValueShapes.date(inside.text()) != null) {
+                    dropped(type, page, "DATE_OF_OTHER_KIND");
+                    return null;
+                }
+                // The check line (MICR) has no label by nature.
+                if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+            }
+            // Words with no digit at all are not a misread value: the box is on something else.
+            ReasonCode reason = outcome.reason() == ReasonCode.SHAPE_NOT_VALID && !inside.text().matches("(?s).*\\d.*")
+                    ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
+            return new Decision(reason.name(), outcome.labelWords());
+        }
+        // Dropped: a masked value, a weak shape under the label of something else (labels of something else win), or
+        // (task 0172, D1) neither its own label nor a valid shape, read clearly.
+        if (checkLine && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED) {
+            return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
+        }
+        dropped(type, page, OwnLabelRule.proposalDropReason(type, PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today));
+        return null;
     }
 
-    private static final java.util.regex.Pattern SSN_LABEL = java.util.regex.Pattern.compile(
-            "(?i)\\b(?:ssn|s\\.s\\.n|ss#|social\\W{0,3}security|soc\\.?\\s*sec)\\b");
-    private static final java.util.regex.Pattern SSN_SHAPE = java.util.regex.Pattern.compile(
-            "(?<![\\d-])(?:\\d{3}[- ]\\d{2}[- ]\\d{4}|\\d{9})(?![\\d-])");
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);
+
+    /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
+    private static void dropped(EntityType type, PageText page, String reason) {
+        log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
+    }
 
     /**
      * Task 0100 (R4): a page the text reader could not read (not blank). What the vision model said of it stays, and a
@@ -205,39 +240,8 @@ public final class VisionFindings {
         return unread(page, "TEXT_NOT_READABLE", models);
     }
 
-    /**
-     * Task 0103 (owner's run 2, long-60 pages 23 and 32): a person's values come together (SSN and date of birth). On a
-     * page the vision model read, when one of them was found (by the model or the text) and another kind of the group
-     * that the entity redacts was not, a person checks the page: the model may have missed it. Null when the group is
-     * whole or absent.
-     *
-     * <p>Task 0131 (D10): a date of birth without an SSN holds the page only where an SSN may be on it
-     * ({@link #ssnPlausible}); a licence has a date of birth and never an SSN. An SSN without a date of birth holds it as
-     * before.</p>
-     */
-    static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
-                                     AiModel model) {
-        return groupIncomplete(page, text, vision, enabled, model, true);
-    }
-
-    static Candidate groupIncomplete(int page, List<Candidate> text, List<Candidate> vision, Set<EntityType> enabled,
-                                     AiModel model, boolean ssnPlausible) {
-        Set<EntityType> wanted = java.util.EnumSet.noneOf(EntityType.class);
-        if (enabled.contains(EntityType.SSN) || enabled.contains(EntityType.ITIN)) wanted.add(EntityType.SSN);
-        if (enabled.contains(EntityType.DATE_OF_BIRTH)) wanted.add(EntityType.DATE_OF_BIRTH);
-        if (wanted.size() < 2) return null;
-        Set<EntityType> found = java.util.EnumSet.noneOf(EntityType.class);
-        for (List<Candidate> all : List.of(text, vision)) {
-            for (Candidate c : all) {
-                if (c.location().pageNumber() != page) continue;
-                if (c.type() == EntityType.SSN || c.type() == EntityType.ITIN) found.add(EntityType.SSN);
-                if (c.type() == EntityType.DATE_OF_BIRTH) found.add(EntityType.DATE_OF_BIRTH);
-            }
-        }
-        if (found.isEmpty() || found.containsAll(wanted)) return null;
-        if (!found.contains(EntityType.SSN) && !ssnPlausible) return null;
-        return unread(page, "GROUP_INCOMPLETE", model == null ? List.of() : List.of(model));
-    }
+    // Task 0163 (D5, owner 1 Dec 12:53): the "SSN and date of birth come together" page check (GROUP_INCOMPLETE, tasks
+    // 0103 and 0131) is gone: it held a page on a guess about what it should hold. Rows saved with it stay readable.
 
     /** A page for a person: it has no place, so it can never be redacted or delivered without a decision. */
     private static Candidate unread(int page, String why, List<AiModel> models) {
@@ -261,6 +265,15 @@ public final class VisionFindings {
             case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
             case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
         };
+    }
+
+    /**
+     * Task 0163 (audit bug 3, 0160 V14): the entity's kind stands in for the model's own, which the entity turned off (an
+     * SSN taken as an ITIN, a licence as a passport). The model can't tell them apart, so a person decides.
+     */
+    public static boolean stoodIn(VisionPageResult.Kind kind, EntityType type) {
+        return (kind == VisionPageResult.Kind.SSN && type == EntityType.ITIN)
+                || (kind == VisionPageResult.Kind.GOVERNMENT_ID && type == EntityType.PASSPORT_NUMBER);
     }
 
     private static EntityType first(Set<EntityType> enabled, EntityType... types) {
@@ -388,8 +401,30 @@ public final class VisionFindings {
         if (agreement) confidence = Math.min(1.0, confidence + AGREEMENT_BOOST);
         return new Candidate(a.type(), FindingLocation.withBounds(a.location().pageNumber(),
                 a.location().startOffset(), a.location().endOffset(), both), confidence, a.source(),
-                a.origin().with(b.origin()), a.placement() != null ? a.placement() : b.placement());
+                a.origin().with(b.origin()), placement(a, b));
     }
+
+    /**
+     * The merged finding's placement. Task 0163 (E11): two kinds that are not one family at one place go to a person,
+     * {@code KINDS_DISAGREE} (the text kind no longer wins silently). Otherwise the first one's, unless it asks for a
+     * person and the other reader placed the value itself.
+     */
+    private static FindingPlacement placement(Candidate a, Candidate b) {
+        FindingPlacement first = a.placement() != null ? a.placement() : b.placement();
+        if (!sameFamily(a.type(), b.type())) {
+            FindingPlacement base = first != null ? first : FindingPlacement.automatic(Reader.VISION, Method.AI_MODEL,
+                    How.MODEL_BOX);
+            return FindingPlacement.forPerson(base.reader(), base.method(), base.how(), FindingPlacement.KINDS_DISAGREE);
+        }
+        if (a.placement() != null && a.placement().reason() != null && !KIND_REASONS.contains(a.placement().reason())
+                && b.placement() != null && b.placement().reason() == null) {
+            return b.placement();
+        }
+        return first;
+    }
+
+    /** Reasons about the kind, not the place: another reader's box does not settle them. */
+    private static final Set<String> KIND_REASONS = Set.of(FindingPlacement.KIND_UNSURE, FindingPlacement.KINDS_DISAGREE);
 
     // -------------------------------------------------------------------------------- the file of one vision job
 

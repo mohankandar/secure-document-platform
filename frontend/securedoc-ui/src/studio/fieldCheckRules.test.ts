@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_WORDS, changedValues, fieldCheckHeading, fieldCheckWaitingHeading, fieldHint, firstPlace, foundLine, matchPlaces, nextStepLine, outcomeLabel, pageCaption,
-  type FieldCheckField,
+  FIELD_CHECK_WORDS, agreementLine, changesPrimary, contractChangeQuestion, correctedReason, keptReason, matchCounter,
+  needsPerson, notOfferedWhy, offeredValues, resultLabel, changedValues, fieldCheckHeading, fieldCheckWaitingHeading, fieldHint, firstPlace, foundLine, matchPlaces, nextStepLine, outcomeLabel, pageCaption,
+  type FieldCheckField, type FieldCheckValue,
 } from './fieldCheckRules.ts';
 
 function field(over: Partial<FieldCheckField>): FieldCheckField {
@@ -80,8 +81,9 @@ test('the page viewer starts at the first look-alike, and Next match walks throu
   const fields = [field({}), field({ outcome: 'LOOKS_ALIKE', places: [{ documentId: 'b', page: 3 }, { documentId: 'b', page: 3 }] }),
     field({ outcome: 'LOOKS_ALIKE', places: [{ documentId: 'a', page: 1 }] })];
   const docs = [{ documentId: 'a', fileName: 'one.pdf', pageCount: 2 }];
-  assert.deepEqual(firstPlace({ fields, documents: docs }), { documentId: 'b', page: 3 });
-  assert.deepEqual(matchPlaces(fields), [{ documentId: 'b', page: 3 }, { documentId: 'a', page: 1 }]);
+  // Task 0156: each place carries its field, for the highlight.
+  assert.deepEqual(firstPlace({ fields, documents: docs }), { documentId: 'b', page: 3, fieldKey: 'contract_number' });
+  assert.deepEqual(matchPlaces(fields), [{ documentId: 'b', page: 3, fieldKey: 'contract_number' }, { documentId: 'a', page: 1, fieldKey: 'contract_number' }]);
   assert.deepEqual(firstPlace({ fields: [field({})], documents: docs }), { documentId: 'a', page: 1 });
   assert.equal(firstPlace({ fields: [], documents: [] }), null);
 });
@@ -90,4 +92,86 @@ test('the page caption names the redacted copy, never the original', () => {
   assert.equal(pageCaption({ documentId: 'a', fileName: '01-loan-application.pdf', pageCount: 2 }, 1),
     'Redacted copy · 01-loan-application.pdf · page 1 of 2');
   assert.equal(pageCaption(undefined, 1), 'Redacted copy');
+});
+
+// ---- task 0156 (owner 30 Nov, D19 and D20) -------------------------------------------------------------------------
+
+function value(over: Partial<FieldCheckValue>): FieldCheckValue {
+  return { value: '6100-5022-3891', cleaned: '610050223891', entered: false, documents: 1, typed: 1, scanned: 0, offered: true,
+    firstDocumentId: 'a', firstPage: 2, ...over };
+}
+const DOCS = [{ documentId: 'a', fileName: 'promissory-note.pdf', pageCount: 2 }, { documentId: 'b', fileName: 'purchase-agreement.pdf', pageCount: 1 }];
+
+test('task 0156: the new outcomes have their pills, and only a difference holds the case', () => {
+  assert.deepEqual(outcomeLabel('DIFFERENT'), { text: "Doesn't match", tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED'), { text: 'Close · check', tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('NOT_PRINTED'), { text: 'Not printed', tone: 'muted' });
+  assert.deepEqual(outcomeLabel('NOT_READ'), { text: 'Not read', tone: 'stopped' });
+  assert.ok(needsPerson('DIFFERENT') && needsPerson('CLOSE_UNCONFIRMED') && needsPerson('NOT_READ'));
+  assert.ok(!needsPerson('NOT_PRINTED') && !needsPerson('MATCHES'));
+  assert.equal(fieldCheckHeading([field({ outcome: 'NOT_PRINTED' }), field({ outcome: 'DIFFERENT' })]), "1 case field doesn't match the documents");
+  assert.equal(foundLine(field({ outcome: 'NOT_PRINTED' })), 'Not printed in the documents');
+});
+
+test("task 0156: each document's result says where it was read", () => {
+  assert.equal(resultLabel({ result: 'MATCHES', source: 'TYPED' }), 'Matches · typed text');
+  assert.equal(resultLabel({ result: 'CLOSE', source: 'OCR' }), 'Close · scan');
+  assert.equal(resultLabel({ result: 'DIFFERENT', source: 'TYPED' }), 'Different · typed text');
+  assert.equal(resultLabel({ result: 'NOT_PRINTED', source: null }), 'Not printed');
+  assert.equal(resultLabel({ result: 'NOT_READ', source: null }), 'Not read');
+});
+
+test('task 0156: how many documents agree with each value', () => {
+  assert.equal(agreementLine({ documents: 2, typed: 1, scanned: 1 }), '2 documents · 1 typed, 1 scan');
+  assert.equal(agreementLine({ documents: 1, typed: 0, scanned: 1 }), '1 document · 1 scan');
+  assert.equal(agreementLine({ documents: 3, typed: 0, scanned: 3 }), '3 documents · 3 scans');
+  assert.equal(agreementLine({ documents: 0, typed: 0, scanned: 0 }), 'No document');
+});
+
+test('task 0156 D20: Use this value is offered only for a cleaned value that a typed document shows', () => {
+  const f = field({ outcome: 'DIFFERENT', values: [value({ entered: true, value: '610050223890' }), value({}),
+    value({ value: '610050223800', cleaned: '610050223800', typed: 0, scanned: 1, offered: false }),
+    value({ value: '148936221 30', cleaned: null, offered: false })] });
+  assert.deepEqual(offeredValues(f).map((v) => v.cleaned), ['610050223891'], 'cleaned to digits, never the scan-only one');
+  assert.equal(offeredValues({ ...f, hidden: true }).length, 0);
+  assert.equal(offeredValues({ ...f, correctable: false }).length, 0);
+  assert.equal(notOfferedWhy(f.values![2]), 'Read only from a scan: not offered as a correction.');
+  assert.equal(notOfferedWhy(f.values![3]), "Doesn't fit the field's format: not offered.");
+  assert.equal(notOfferedWhy(f.values![1]), null);
+});
+
+test('task 0156 D20: both buttons fill in the reason', () => {
+  assert.equal(correctedReason(value({}), DOCS), 'Corrected to the number printed in promissory-note.pdf, page 2');
+  const held = field({ outcome: 'CLOSE_UNCONFIRMED', values: [value({ entered: true, value: '610050223890', firstDocumentId: 'a' })],
+    results: [{ documentId: 'a', result: 'MATCHES', source: 'TYPED', page: 1, found: null },
+      { documentId: 'b', result: 'CLOSE', source: 'OCR', page: 1, found: '610050223800' }] });
+  assert.equal(keptReason([held, field({})], DOCS),
+    'Kept as entered: matches promissory-note.pdf (typed); the scanned page was read differently');
+  const unsupported = field({ outcome: 'DIFFERENT', values: [value({ entered: true, documents: 0, typed: 0, firstDocumentId: null })] });
+  assert.equal(keptReason([unsupported], DOCS), '', 'no document supports it: the person writes why');
+});
+
+test('task 0156 D20: a contract number changes only after a question', () => {
+  const fields = [field({}), field({ key: 'member_number', primary: false })];
+  assert.equal(changesPrimary(fields, { contract_number: '610050223891' }), 'contract_number');
+  assert.equal(changesPrimary(fields, { member_number: '14893822130' }), null);
+  assert.equal(contractChangeQuestion('610050223890', '610050223891'), 'Change contract 610050223890 to 610050223891?');
+  assert.equal(contractChangeQuestion(null, '610050223891'), 'Change the contract number to 610050223891?');
+});
+
+test('task 0156 D20: Previous / Next match only with two matches or more, labelled Match 1 of N', () => {
+  assert.equal(matchCounter(0, 1), null);
+  assert.equal(matchCounter(-1, 0), null);
+  assert.equal(matchCounter(0, 3), 'Match 1 of 3');
+  assert.equal(matchCounter(-1, 2), 'Match 1 of 2', 'a page that is not a match counts from the first');
+  const fields = [field({ outcome: 'DIFFERENT', places: [{ documentId: 'b', page: 1 }] }),
+    field({ key: 'member_number', outcome: 'CLOSE_UNCONFIRMED', places: [{ documentId: 'a', page: 2 }] }),
+    field({ key: 'x', outcome: 'NOT_PRINTED', places: [] })];
+  assert.deepEqual(matchPlaces(fields), [{ documentId: 'b', page: 1, fieldKey: 'contract_number' }, { documentId: 'a', page: 2, fieldKey: 'member_number' }]);
+});
+
+test('task 0156: the words name no value', () => {
+  for (const words of [FIELD_CHECK_WORDS.scanOnlyNotOffered, FIELD_CHECK_WORDS.notOfferedFormat, FIELD_CHECK_WORDS.confirmChangeConsequence]) {
+    assert.ok(!/\d{4}/.test(words), words);
+  }
 });

@@ -1,2 +1,10 @@
 # Task 0051 (hardening): dependency advisories accepted for the CI dependency scan (Trivy). Each one is listed with its
 # reason in SECURITY-DEPS.md. None today.
+
+# react-router 6.30.6, published 2026-12-01; accepted until the react-router 7 upgrade in round 8 (owner 2026-12-02 23:27).
+# Client-side route matching: a crafted link can only slow the user's own tab, no server impact. SECURITY-DEPS.md, Frontend.
+# Trivy names an advisory by its CVE; the CI's npm audit gate reads the GHSA IDs from this file.
+CVE-2026-139998
+GHSA-x8j4-g9rr-8j87
+CVE-2026-139997
+GHSA-7m2v-44vx-v55w

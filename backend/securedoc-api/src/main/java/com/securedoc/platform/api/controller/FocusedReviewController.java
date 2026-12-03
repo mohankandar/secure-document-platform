@@ -177,7 +177,11 @@ public class FocusedReviewController {
             /* Task 0083: kinds only, never a value; null unless the second check asks for this page. */
             java.util.List<String> secondCheck,
             /* Task 0131: the vision page check's reason code; null for every other item. */
-            String pageCheck
+            String pageCheck,
+            /* Task 0163 (D1): why a person decides (NO_OWN_LABEL, SHAPE_NOT_VALID, ...); null when none. */
+            String reasonCode,
+            /* Task 0163 (D1): the label phrase the rule saw, as printed; never a value. */
+            String labelWords
     ) {
         /** Redacted so the sensitive text cannot reach a log line through this DTO. */
         @Override
@@ -200,7 +204,7 @@ public class FocusedReviewController {
                     item.reason().name(),
                     item.foundText() == null ? null : new FoundTextResponse(
                             item.foundText().text(), item.foundText().before(), item.foundText().after()),
-                    item.foundBy(), item.secondCheck(), item.pageCheck());
+                    item.foundBy(), item.secondCheck(), item.pageCheck(), item.reasonCode(), item.labelWords());
         }
     }
 

@@ -250,6 +250,23 @@ class VisionModelAdapterTest {
         }
     }
 
+    /**
+     * Task 0164 (owner D8, audit M8): a box outside the 0..1000 scale (a model answering in pixels, or past the edge) is
+     * refused, never clamped onto the page's edge: the page is incomplete and goes to a person; the other items stay.
+     */
+    @Test
+    void aBoxOutsideTheScaleIsRefusedNeverClampedAndThePageGoesToAPerson() {
+        for (String box : List.of("[100, 200, 1300, 220]", "[-5, 200, 300, 220]", "[100, 200, 300, 1000.5]")) {
+            answer = "{\"items\": [{\"type\": \"SSN\", \"box\": " + box + "}, {\"type\": \"DATE_OF_BIRTH\", "
+                    + "\"box\": [0, 0, 1000, 50]}]}";
+            VisionPageResult result = adapter().read(IMAGE, 2);
+            assertTrue(result.read() && result.incomplete(), box + ": the page needs a person");
+            assertEquals(1, result.items().size(), box + ": only the item inside the scale is kept");
+            assertEquals(VisionPageResult.Kind.DATE_OF_BIRTH, result.items().get(0).kind());
+            assertEquals(1.0, result.items().get(0).box().width(), 1e-9, "the scale's own edge is inside it");
+        }
+    }
+
     /** Task 0139: with the pin option on (local only), a server on the internet is never asked. */
     @Test
     void localOnlyNeverAsksAServerOnTheInternet() {
@@ -319,6 +336,7 @@ class VisionModelAdapterTest {
     }
 
     /**
+     * Scenario DET-26 (vision answer cut short on a dense page: read in parts, never silently passed).
      * Task 0153: a stub server that cuts the answer short at the limit for the whole page. The page is read again in two
      * halves (top 0-55 %, bottom 45-100 % of its height); an item seen in both halves' shared band is one item, and every
      * box is put back on the whole page.
@@ -349,6 +367,7 @@ class VisionModelAdapterTest {
     }
 
     /** Task 0153: a half that is still cut short leaves the page not read (it goes to a person). */
+    /** Scenario DET-26: a half still cut short leaves the page not read (a person), never passed. */
     @Test
     void aHalfStillCutShortLeavesThePageNotRead() throws Exception {
         cutAboveHeight = 50;

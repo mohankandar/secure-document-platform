@@ -16,6 +16,8 @@
  * them against watched-drops-real-v3-expected.json, with two more sections: controls flagged and consistency per
  * document type. Without --set (or with --set run2) the round is the same as before.
  * Task 0153: --set v6 drops the 30 folders of watched-drops-v6 and scores them against sets\watched-drops-v6-expected.json.
+ * Task 0156: --set v7 drops the field-check cases of watched-drops-v7 (built by test-tools\v7-field-check\v7gen.mjs) and
+ * scores each one pass or hold against sets\watched-drops-v7-expected.json.
  *
  * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
  * LOCAL mode against it, with a real AI server.
@@ -35,7 +37,10 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, ren
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiSettings, chat, listModels, requireSetting } from '../lib/ai-settings.mjs';
+import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
+import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
+/** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
+const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -65,6 +70,28 @@ const SETS = {
   v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
     traps: ['v6-02', 'v6-15', 'v6-28'] },
+  // Task 0164: v6b, the same kinds and layout as v6 (photo, skew and image copies). Task 0166: its corrected expected file
+  // (227 / 418, the labelled last fours covered) is kept beside this tool (sets\), with the last-four setting it was made for.
+  v6b: { folder: 'watched-drops-v6b', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6b-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    traps: ['v6b-02', 'v6b-15', 'v6b-28'] },
+  // Task 0170: v6c, the owner's validation set (v6b's generator, a new seed), run first by the owner. Its expected file
+  // follows the owner's settings: EIN, ITIN and passport are off (settings.kinds_off; their values are must-not).
+  v6c: { folder: 'watched-drops-v6c', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6c-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6c-02', 'v6c-15', 'v6c-28'] },
+  // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
+  // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
+  // contract and member numbers as must-not (business identifiers are never redacted).
+  v7: { folder: 'watched-drops-v7', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7-expected.json'), format: 'v6',
+    kindsOn: [], traps: 'all' },
+  // Task 0166: the v7 additions (test-tools7-additions7add.mjs builds them): the own-label rule's edge cases, each value
+  // with its box; values that must reach a person and pages that must be checked are measured too. v7x runs with "Treat
+  // labeled last-four SSNs as sensitive" on, v7x-off with it off (each expected file names its setting).
+  v7x: { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected.json'), format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
+  'v7x-off': { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected-last-four-off.json'),
+    format: 'v6', kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
 };
 const setName = option('--set', 'run2');
 const SET = SETS[setName];
@@ -169,26 +196,34 @@ function realExpected() {
  * the passport's machine-readable lines (MRZ) runs into other characters there, so it counts anywhere on its page.
  */
 const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
-  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH' };
+  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
+  // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
+  'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 function v6Expected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
   const mustNot = [];
+  const person = [];
+  const pageChecks = [];
   const documents = new Map();
   for (const d of set.documents) {
     const kinds = new Set();
     const hard = new Set(d.hard_for_ocr ?? []);
-    for (const [label, value, page] of d.expected) {
+    for (const [label, value, page, box] of d.expected) {
       const kind = V6_KINDS[label];
       if (!kind) throw new Error(`${SET.expected}: unknown label "${label}" (add it to V6_KINDS)`);
       kinds.add(kind);
-      list.push({ file: d.file, page, kind, value, hard: hard.has(value), ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
+      list.push({ file: d.file, page, kind, value, hard: hard.has(value), ...(box ? { box } : {}),
+        ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
         ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) });
     }
     for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
+    // Task 0166 (v7x): kinds and places only, never values, for the measures.
+    for (const [label, , page, reason] of d.person ?? []) person.push({ file: d.file, page, kind: V6_KINDS[label], reason });
+    for (const page of d.page_checks ?? []) pageChecks.push({ file: d.file, page });
     documents.set(d.file, { type: d.type, kinds, controls: [], rendering: d.rendering });
   }
-  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts };
+  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts, settings: set.settings ?? null, person, pageChecks };
 }
 
 /** Kinds that are numbers or dates: in a control document, one of these that the document should not hold is flagged. */
@@ -204,7 +239,7 @@ function pdfboxClassPath() {
   const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
   const logging = join(m2, 'commons-logging', 'commons-logging');
   const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, '3.0.2', `${a}-3.0.2.jar`)),
+  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
     join(logging, version, `commons-logging-${version}.jar`)].join(';');
   return classPath;
 }
@@ -225,17 +260,27 @@ function ocr(png) {
   }
   return readFileSync(cache, 'utf8');
 }
+/** Task 0166: the scorer's vision reads retried after a server error, this round. */
+let visionRetries = 0;
 /** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
 async function vision(png) {
   const cache = `${png}.vision.txt`;
   if (!existsSync(cache)) {
     // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
     // (it was keep_alive in the request).
-    const answer = await chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+    // Task 0166: a server error mid-answer (HTTP 500) is read again, twice at most. Seen in the v7x round on a redacted
+    // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
+    // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
+    // so every other page reads as before. The scorecard counts these retries.
+    const answer = await retrying((n) => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+      ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
       messages: [{ role: 'user', content: [
         { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
         { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
-    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
+    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }), { onRetry: (n, e) => {
+      visionRetries++;
+      console.log(`  the vision model: ${e.message}; reading the page again (${n} of 2)`);
+    } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
     writeFileSync(cache, answer.content);
   }
   const text = readFileSync(cache, 'utf8');
@@ -441,9 +486,12 @@ function enabledKinds() {
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label) {
-  const { list: expected, documents, mustNot, contracts } = expectedValues();
+  const { list: expected, documents, mustNot, contracts, person, pageChecks } = expectedValues();
   const kinds = enabledKinds();
-  const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {} };
+  const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
+    // Task 0166: kinds and places only, for the measures (never a value).
+    expected: expected.map((v) => ({ kind: v.kind, file: v.file, page: v.page ?? null, ...(v.box ? { box: v.box } : {}) })),
+    expectedPerson: person ?? [], expectedPageChecks: pageChecks ?? [] };
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -470,7 +518,7 @@ async function score(run, drops, label) {
       if (SET.format === 'v6') result.v6 = { values: [], mustNot: [] };
       if (!out) {
         if (result.v6) {
-          for (const v of expected.filter((x) => x.file === file)) result.v6.values.push({ kind: v.kind, hard: v.hard, state: 'not delivered' });
+          for (const v of expected.filter((x) => x.file === file)) result.v6.values.push({ kind: v.kind, hard: v.hard, file, page: v.page, state: 'not delivered' });
           for (const m of mustNot.filter((x) => x.file === file)) result.v6.mustNot.push({ what: m.what, state: 'not delivered' });
         }
         continue;
@@ -549,6 +597,7 @@ async function score(run, drops, label) {
   }
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
   scored.timing = timing(run, cases);
+  scored.scoringVisionRetries = visionRetries;
   return scored;
 }
 
@@ -589,7 +638,8 @@ function timing(run, cases) {
 async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
-    v6.values.push({ kind: v.kind, hard: v.hard, page: page.page, state: (await readBy(v, methods)) ? 'missed' : 'covered' });
+    v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
+      state: (await readBy(v, methods)) ? 'missed' : 'covered' });
   }
   if (!before) return;
   const originalMethods = [['text layer', () => before.text], ['OCR', () => ocr(before.image)]];
@@ -613,10 +663,15 @@ function v6Totals(scored, cases, contracts) {
     else k[v.state]++;
   }
   const inReview = (c) => ['PENDING_REVIEW', 'IN_REVIEW'].includes(c.status) || c.findings.toPerson > 0 || c.fieldCheck?.state === 'HELD';
-  const traps = (SET.traps ?? []).map((prefix) => {
+  const trapList = SET.traps === 'all' ? (contracts ?? []).map((c) => c.folder) : (SET.traps ?? []);
+  const traps = trapList.map((prefix) => {
     const drop = scored.drops.find((d) => d.name.startsWith(prefix));
     const contract = contracts?.find((c) => c.folder === drop?.name);
-    return { drop: drop?.name ?? prefix, expected: contract?.field_check_expected ?? '?', outcome: drop ? fieldCheckText(drop) : 'no drop' };
+    // Task 0156: pass = the check let the case go on (CLEAR), hold = it waits for a person (HELD).
+    const state = drop?.fieldCheck?.state;
+    const as = state === 'HELD' ? 'hold' : state ? 'pass' : null;
+    return { drop: drop?.name ?? prefix, expected: contract?.field_check_expected ?? '?', outcome: drop ? fieldCheckText(drop) : 'no drop',
+      ok: as !== null && as === contract?.field_check_expected };
   });
   return {
     values: values.length, covered: values.filter((v) => v.state === 'covered').length, missed: values.filter((v) => v.state === 'missed').length,
@@ -689,15 +744,35 @@ async function findingsOf(packageId) {
   // Task 0105's own reason for a person (findings.person_reason), when the build has it; else Review's reason.
   hasPersonReason ??= sql("select count(*) from information_schema.columns where table_name = 'findings' and column_name = 'person_reason'") === '1';
   const list = rows(`select f.id::text, f.entity_type, coalesce(f.page_number::text, ''), f.status, (f.bbox_left is not null)::text,
-    ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}, lower(coalesce(d.checksum_value, ''))
+    ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}, lower(coalesce(d.checksum_value, '')),
+    coalesce(f.bbox_left::text || ' ' || f.bbox_top::text || ' ' || f.bbox_width::text || ' ' || f.bbox_height::text, '')
     from findings f join documents d on d.id = f.document_id where d.package_id = '${packageId}' order by 3, 2, 1`)
-    .map(([id, kind, page, status, place, personReason, checksum]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
-      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '', checksum,
+    .map(([id, kind, page, status, place, personReason, checksum, box]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+      ...(box ? { box: box.split(' ').map(Number) } : {}),
+      toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '',
+      ...(waiting.has(id) ? { reasonFrom: personReason ? 'finding' : 'review' } : {}), checksum,
       ...(masked.has(id) ? { maskedCard: true } : {}) }));
   return { list, toPerson: list.filter((f) => f.toPerson).length };
 }
 
 /* ---------- the scorecard ---------- */
+/**
+ * Task 0166: the measures of a scorecard. As proposed, the before-review scorecard of the same round is the first one:
+ * leaks before review, covered automatically and the reasons to a person come from it.
+ */
+function measuresOf(s, before) {
+  const first = s.label === 'as-proposed' && before?.label === 'before-review' ? before : null;
+  const findingsOfCard = (card) => card.drops.flatMap((d) => d.findings?.list ?? []);
+  const v6Values = s.files.flatMap((f) => f.v6?.values ?? []);
+  return measures({ now: s, first, kindsOn: s.kinds, values: s.files.some((f) => f.v6) ? v6Values : s.expected,
+    findings: findingsOfCard(s), firstFindings: first ? findingsOfCard(first) : null,
+    mustNot: s.files.some((f) => f.v6) ? s.files.flatMap((f) => f.v6?.mustNot ?? []) : null,
+    traps: s.v6?.traps?.length ? s.v6.traps : null, timing: s.timing, cases: s.drops.filter((d) => d.packageId),
+    expectedPerson: s.expectedPerson ?? [], expectedPageChecks: s.expectedPageChecks ?? [],
+    reasonSource: reasonSourceOf(findingsOfCard(first ?? s)) });
+}
+
+
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
@@ -727,13 +802,16 @@ function markdown(s, before) {
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
       ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
-      '', '| Trap | Field check expected | Outcome |', '|---|---|---|',
-      ...v.traps.map((x) => `| ${x.drop} | ${x.expected} | ${x.outcome} |`));
+      '', '| Trap | Field check expected | Outcome | As expected |', '|---|---|---|---|',
+      ...v.traps.map((x) => `| ${x.drop} | ${x.expected} | ${x.outcome} | ${x.ok ? 'yes' : '**no**'} |`),
+      '', `Field-check cases as expected: **${v.traps.filter((x) => x.ok).length} of ${v.traps.length}**.`);
   }
+  if (s.expected) lines.push('', ...measuresMarkdown(measuresOf(s, before), s.set ?? setName));
   if (s.timing) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
-      `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`, '',
+      `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`
+        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : ''), '',
       '| Stage | Jobs done | Queued to done (s, all jobs) | Working (s, from the log) | Waiting (s) | First queued to last done (s) |', '|---|---|---|---|---|---|',
       ...m.stages.map((x) => `| ${x.stage} | ${x.jobs} | ${x.queuedToDone} | ${x.working ?? '-'} | ${x.waiting ?? '-'} | ${x.span} |`));
   }
@@ -873,22 +951,37 @@ async function fieldCheckOf(packageId) {
  * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
  * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
  */
-async function switchKindsOn(kinds) {
+async function switchKindsOn(kinds, settings = null) {
   const read = async () => {
     const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
     if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
     return (await res.json()).sensitiveDataPolicy;
   };
   const policy = await read();
-  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])];
+  // Task 0170: kinds the expected file needs off (settings.kinds_off): switched off, and the round stops if one stays on.
+  const off = settings?.kinds_off ?? [];
+  const clash = kinds.filter((k) => off.includes(k));
+  if (clash.length) throw new Error(`the set switches on ${clash.join(', ')}, which its expected file needs off`);
+  const enabled = [...new Set([...(policy.enabledEntityTypes ?? []), ...kinds])].filter((k) => !off.includes(k));
   const { lockedItemsOn, ...rest } = policy; // the server's to say, never sent (as the Admin screen does)
+  // Task 0166: the setting the set's expected file was made for (a labelled last four is covered or not).
+  const lastFour = settings?.mask_ssn_last_four;
   const res = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
-    headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...rest, enabledEntityTypes: enabled }) });
+    headers: { ...PERSON, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...rest, enabledEntityTypes: enabled, ...(lastFour == null ? {} : { maskSsnLastFour: lastFour }) }) });
   if (!res.ok) throw new Error(`switching on ${kinds.join(', ')} answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const on = enabledKinds();
   const missing = kinds.filter((k) => !on.includes(k));
   if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
-  say(`Switched on for the round's entity: ${kinds.join(', ')}`);
+  const stillOn = off.filter((k) => on.includes(k));
+  if (stillOn.length) throw new Error(`still on after saving the policy (the expected file needs them off): ${stillOn.join(', ')}`);
+  if (off.length) say(`Off for the round's entity (the expected file's setting): ${off.join(', ')}`);
+  if (lastFour != null) {
+    const stored = sql(`select mask_ssn_last_four from tenant_redaction_policies where tenant_id = '${ENTITY}'`);
+    if (stored !== (lastFour ? 't' : 'f')) throw new Error(`"Treat labeled last-four SSNs as sensitive" is ${stored}, the expected file needs ${lastFour}`);
+    say(`"Treat labeled last-four SSNs as sensitive": ${lastFour ? 'on' : 'off'} (the expected file's setting)`);
+  }
+  say(`Switched on for the round's entity: ${kinds.join(', ') || 'nothing more'}`);
 }
 
 async function acceptAsProposed(drops) {
@@ -988,7 +1081,7 @@ async function round() {
     const end = () => { stopProcess(app.pid); removeDatabase(); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app);
-    if (SET.kindsOn) await switchKindsOn(SET.kindsOn);
+    if (SET.kindsOn) await switchKindsOn(SET.kindsOn, SET.format === 'v6' ? v6Expected().settings : null);
     const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13));
     say(`Dropping ${drops.length} folders into the watched folder...`);
     for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.name));
@@ -1090,6 +1183,8 @@ try {
 /** Task 0107: "HELD: contract_number LOOKS_ALIKE" or "CLEAR"; keys and outcomes only. */
 function fieldCheckText(d) {
   if (!d.fieldCheck) return '-';
-  const open = Object.entries(d.fieldCheck.outcomes ?? {}).filter(([, o]) => o === 'LOOKS_ALIKE' || o === 'NOT_FOUND');
+  // Task 0156: the outcomes that hold a case (DIFFERENT, CLOSE_UNCONFIRMED, NOT_READ), and those of checks before it.
+  const open = Object.entries(d.fieldCheck.outcomes ?? {})
+    .filter(([, o]) => ['DIFFERENT', 'CLOSE_UNCONFIRMED', 'NOT_READ', 'LOOKS_ALIKE', 'NOT_FOUND'].includes(o));
   return `${d.fieldCheck.state}${open.length ? `: ${open.map(([k, o]) => `${k} ${o}`).join(', ')}` : ''}${d.typo ? ' (typo on purpose)' : ''}`;
 }

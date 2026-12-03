@@ -7,7 +7,11 @@ import java.util.Objects;
 
 /**
  * Task 0105: how a finding was read, found and placed, kept on the finding itself so a plain query shows where work and
- * misses come from. Names are stored; never rename one. Never a value or text.
+ * misses come from. Names are stored; never rename one. Never a value.
+ *
+ * <p>Task 0163 (owner decision D1): the placement also carries the decision of the own-label rule. No reason: the value
+ * has its own label and a valid shape and may be covered without a person. A reason: a person decides, and
+ * {@code labelWords} (the label phrase as printed, never the value) says which label the rule saw.</p>
  *
  * @param reader    what read the value; never null for a new finding
  * @param method    a pattern rule, an AI model, or a check
@@ -15,8 +19,13 @@ import java.util.Objects;
  * @param reason    why a person is needed (which placement step failed); null when none is
  * @param placedBy  the person who placed or drew it; null when LexaVault placed it
  * @param placedAt  when the person did
+ * @param labelWords task 0163: the label phrase the own-label rule saw; null when none
  */
-public record FindingPlacement(Reader reader, Method method, How how, String reason, ActorId placedBy, Instant placedAt) {
+public record FindingPlacement(Reader reader, Method method, How how, String reason, ActorId placedBy, Instant placedAt,
+                               String labelWords) {
+
+    /** Task 0163: the longest label phrase kept (the column's width). */
+    public static final int MAX_LABEL_WORDS = 120;
 
     /** What read the value. */
     public enum Reader {
@@ -61,11 +70,51 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
     /** Reasons a person is needed. Stored; never rename one. */
     public static final String NO_PLACE = "NO_PLACE_FOUND";
     public static final String LABEL_WITHOUT_VALUE = "LABEL_WITHOUT_VALUE";
+    /** Task 0163 (E6): marks after a sensitive field's label that no reader could read or settle. */
+    public static final String UNREADABLE_AFTER_LABEL = "UNREADABLE_AFTER_LABEL";
+    /** Task 0163 (E11): two readers name different kinds at one place. */
+    public static final String KINDS_DISAGREE = "KINDS_DISAGREE";
+    /** Task 0163 (D2, E1): the words under a vision box hold no value of its kind; the person draws the box. */
+    public static final String BOX_WORDS_NOT_KIND = "BOX_WORDS_NOT_KIND";
+    /**
+     * Task 0163 (audit bug 3, 0160 V14): the vision model named a kind the entity turned off, and only a kind it can't
+     * tell from it (ITIN for SSN, passport for licence) is on: never covered without a person.
+     */
+    public static final String KIND_UNSURE = "KIND_UNSURE";
+    /**
+     * Task 0165 (E5, D9): the final check found a value its own label and its shape mark as one to cover still readable in
+     * the redacted copy. A person decides; the box shows where.
+     */
+    public static final String LEFT_READABLE = "LEFT_READABLE";
+    /** Task 0168 part 3: an AI or vision proposal with a label the rules do not know; a person decides. */
+    public static final String LABEL_NOT_RECOGNISED = "LABEL_NOT_RECOGNISED";
+    /**
+     * Task 0168 part 3.2: one of 3 or more such proposals on one page; the page's boxes are one item for a person (every
+     * box kept).
+     */
+    public static final String LABELS_NOT_RECOGNISED_ON_PAGE = "LABELS_NOT_RECOGNISED_ON_PAGE";
 
     public FindingPlacement {
         Objects.requireNonNull(reader, "reader");
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(how, "how");
+        labelWords = labelWords == null || labelWords.isBlank() ? null
+                : labelWords.strip().replace('|', '/').replaceAll("\\s+", " ");
+        if (labelWords != null && labelWords.length() > MAX_LABEL_WORDS) labelWords = labelWords.substring(0, MAX_LABEL_WORDS);
+    }
+
+    /** Before task 0163: no label words. */
+    public FindingPlacement(Reader reader, Method method, How how, String reason, ActorId placedBy, Instant placedAt) {
+        this(reader, method, how, reason, placedBy, placedAt, null);
+    }
+
+    /**
+     * Task 0163 (D1): the own-label rule's decision on this placement. {@code reason} null: covered without a person
+     * (unless the placement already asks for one, which stays); otherwise a person decides, for that reason.
+     */
+    public FindingPlacement decided(String decisionReason, String words) {
+        String kept = reason != null ? reason : decisionReason;
+        return new FindingPlacement(reader, method, how, kept, placedBy, placedAt, words);
     }
 
     public static FindingPlacement automatic(Reader reader, Method method, How how) {
@@ -79,22 +128,23 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
     /** A person placed or moved the box: what read and found the value stays. */
     public FindingPlacement placedBy(ActorId actor, Instant at) {
         return new FindingPlacement(reader, method, How.PERSON, reason, Objects.requireNonNull(actor),
-                Objects.requireNonNull(at));
+                Objects.requireNonNull(at), labelWords);
     }
 
-    /** For the page-batch files: names only, never a value. */
+    /** For the page-batch files: names and the label phrase, never a value. */
     public String encode() {
-        return reader + "|" + method + "|" + how + "|" + (reason == null ? "" : reason);
+        return reader + "|" + method + "|" + how + "|" + (reason == null ? "" : reason)
+                + (labelWords == null ? "" : "|" + labelWords);
     }
 
     /** Null for empty text or a name this version does not know. */
     public static FindingPlacement decode(String text) {
         if (text == null || text.isBlank()) return null;
         String[] parts = text.split("\\|", -1);
-        if (parts.length != 4) return null;
+        if (parts.length != 4 && parts.length != 5) return null;
         try {
             return new FindingPlacement(Reader.valueOf(parts[0]), Method.valueOf(parts[1]), How.valueOf(parts[2]),
-                    parts[3].isEmpty() ? null : parts[3], null, null);
+                    parts[3].isEmpty() ? null : parts[3], null, null, parts.length == 5 ? parts[4] : null);
         } catch (IllegalArgumentException unknown) {
             return null;
         }

@@ -42,6 +42,50 @@ The manifests keep their own contract and member numbers, the ones printed in th
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
 
+## The field-check set v7 (task 0156)
+
+```
+node test-tools\v7-field-check\v7gen.mjs
+node test-tools\owner-run\owner-run.mjs --set v7
+```
+
+The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7`: 14 cases and 20 one-page documents, typed or scanned, with made-up numbers. It also writes `sets\watched-drops-v7-expected.json`. The second command drops them and scores each case **pass** or **hold** against what the case-field check must do:
+- **Pass cases:** a match; not printed; a scan one digit off that a typed document or the member number confirms; spaced and hyphenated formats; a traded contract.
+- **Hold cases:** typed one digit off; a document of another contract; a scan two digits off; a neighbouring contract on a scan-only case; a different value under its label.
+
+The scorecard's trap table shows each case with "As expected" (yes/no), followed by the total. Each document's contract and member numbers count as must-not values, since business identifiers are never redacted. The 7c detection tasks add detection cases to v7 later.
+
+## The v6 and v6b sets (tasks 0153, 0164)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6
+node test-tools\owner-run\owner-run.mjs --set v6b
+```
+
+30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. Both expected files are in `sets\` (v6b's is the design chat's corrected file, 227 to cover, 418 must-not; its generator is `test-tools\v6b\v6bgen.py`). Each names the "Treat labeled last-four SSNs as sensitive" setting it was made for (`settings.mask_ssn_last_four`, on for both: a labelled last four is a value to cover); the round sets the entity to it before any drop and stops if it does not hold.
+
+## The v6c set: the owner's validation set (task 0170)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6c
+```
+
+The same 30 layouts, document types and traps as v6b, with new people and values (seed 198172148). PDFs are in `C:\dev\lexavault\test-pdfs\watched-drops-v6c` (and its zip). **The owner runs it first:** don't run it through the app before that. Its expected file (`sets\`) follows the owner's settings: labelled last fours are covered, and EIN, ITIN and passport are off, so their values are must-not (`settings.kinds_off`). The round switches those kinds off before any drop and stops if one stays on. 209 to cover, 452 must-not, 40 hard for OCR.
+
+How it was built (`test-tools\v6b\`): `SETNAME=v6c LAST_FOUR=on python v6bgen.py OUT 198172148` (Pillow, reportlab, poppler and the Debian fonts, in a throwaway Linux container). Then `python kinds_off.py OUT\_index.json EIN ITIN PASSPORT_NUMBER`, then `python sets\check_v6.py OUT --annotate` (Tesseract) for the values OCR can't read. `kinds_off.py` is tested by `kinds_off_test.py`.
+
+## The v7 additions (task 0166)
+
+```
+node test-tools\v7-additions\v7add.mjs
+node test-tools\owner-run\owner-run.mjs --set v7x
+node test-tools\owner-run\owner-run.mjs --set v7x-off
+```
+
+The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7x`: 14 one-document cases for the own-label rule's edge cases (written-out dates of birth typed, scanned, skewed and photographed; last four in three forms; MRZ valid and with a wrong check digit; account numbers under a column header; an e-signed contract with an SSN that has no label; unreadable marks after "SSN" and a blank SSN field; prompt injection in the text and in a picture; a routing number split over two lines; labels of something else beside SSN- and account-shaped numbers). It writes two expected files to `sets\`: `watched-drops-v7x-expected.json` (last-four setting on) and `…-last-four-off.json` (off; the labelled last fours must stay visible). Every value has its box on the page (page shares), so the scorecard can say whether a redaction sits on its value. Values that must reach a person carry the reason, and pages that must be checked are listed. Made-up values from a recorded seed (`--seed`, default 20261201). Needs Java and PDFBox in the local Maven repository.
+
+Tool tests (no app, no PDFs): `node --test test-tools\owner-run\measures.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+
 ## The 24-contract set (task 0133)
 
 ```
@@ -89,6 +133,7 @@ Markdown files per round in `test-tools\owner-run\results\`: `<round>-before-rev
 | **Unread pages** | pages LexaVault could not read and holds for a person | as expected (file 10, page 3) |
 | **Intake** | each folder: taken (a case), refused (with its `LV-` code; meaning in `docs\api\error-codes.md`), or waiting (no manifest) | drop-14 refused, drop-15 waiting, the rest taken |
 | **Time** | from the case being made until it was finished or waited for a person | |
+| **Measures** (task 0166) | the test strategy's measures, one table per kind to paste: leaks before review and as proposed, covered automatically, sent to a person by reason (the finding's own reason code where the build stores it, else Review's reason), values of a kind turned off that were covered anyway, and box on/off its value (where the expected file has boxes); then must-not values wrongly covered, false page checks (a page check on a page with no value of a kind that is on and none expected), values expected to reach a person and pages expected to be checked (v7x), field-check traps, vision pages and time | leaks 0, false page checks 0 |
 
 Expected answers: `expected.json` (files 01 to 13, from `test-pdfs\gen.py` and `test-pdfs\README.md`) and `test-pdfs\long\*-expected.txt`. A leak is counted only for a value whose kind is on, so switching a kind on in a later version can add leaks the earlier rounds could not show.
 
