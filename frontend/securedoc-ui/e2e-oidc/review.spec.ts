@@ -178,6 +178,11 @@ test('0186: the open case lists its items under a heading per page; another case
   await openReview(page);
   await expect(queue(page).locator('.cf-queue-case-title')).toHaveText('LN204881 · Maria Alvarez');
   await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4 findings');
+  // Task 0186 screen check: the count starts its own line under the heading (a long real file name wraps).
+  const title = await queue(page).locator('.cf-queue-page-title').boundingBox();
+  const count = await queue(page).locator('.cf-queue-page-title .cf-queue-meta').boundingBox();
+  expect(count!.x - title!.x).toBeLessThan(20); // the line's start, not after "page 1"
+  expect(count!.y).toBeGreaterThan(title!.y + 4);
   await expect(openItems(page)).toHaveCount(4);
   const other = queue(page).locator('.cf-queue-case-line');
   await expect(other).toHaveCount(1);

@@ -270,7 +270,7 @@ export default function Review({ caps }: { caps: string[] }) {
       {loadingItems && items.length === 0 && <Spinner label="Loading the case" />}
       {groups.map((g) => (
         <div key={g.key} className="cf-queue-page">
-          <p className="cf-queue-page-title">{pageHeading(g)} <span className="cf-queue-meta">{pageCount(g.items)}</span></p>
+          <p className="cf-queue-page-title"><PageHeading text={pageHeading(g)} /> <span className="cf-queue-meta">{pageCount(g.items)}</span></p>
           <ul>
             {g.items.map((item) => (
               <li key={item.findingId}>
@@ -653,4 +653,11 @@ function FieldCheckArea({ packageId, title, eyebrow, actions, onDecided, canEdit
     </aside>
     </>
   );
+}
+
+/** Task 0186 screen check: "{file} · page N"; a long file name may wrap, "page N" never splits. Same text. */
+function PageHeading({ text }: { text: string }) {
+  const at = text.lastIndexOf(' · page ');
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)} · <span className="cf-nowrap">{text.slice(at + 3)}</span></>;
 }
