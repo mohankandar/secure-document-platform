@@ -181,3 +181,41 @@ Map: `01-detection/03-orchestration.md` (agreement merge). No other product's na
 - Merged into `next` with `--no-ff` and pushed.
 
 No other product's name or behaviour in code.
+
+## Follow-up: PR #78 CI, an MRZ line read too long (3 Dec, LV-269)
+Branch `fix/0169-mrz-unread-line`, from `next` `7125a65c`. B's note: QUEUE-C, 3 Dec 02:35. Design chat: 02:40 ("a possible product fault on Ubuntu installs, not a test to adjust").
+
+**What happened.** On PR #78's CI (attempt 2), `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson` found nothing to hold: the held list was empty.
+- My 01:40 container run (Ubuntu 24.04, apt Tesseract 5.3.4) passed this test, so it reproduced the Tesseract version but not everything else.
+- The runner's log shows PDFBox finding 53 system fonts. My container had only the DejaVu core fonts, and PDFBox drew the page's Helvetica and Courier with its built-in LiberationSans fallback.
+- With the runner's kind of fonts installed (Liberation, DejaVu, Noto; Courier → Liberation Mono), the container failed exactly as CI did.
+
+**Cause, in the product.** Tesseract 5.3.4 read the test's 46-character MRZ line 2 as 47 characters: `A725561213USA6907020F3101012<<<<<cc<cC<Cc<c<<02`.
+- The MRZ pattern allowed 14 to 18 characters after the fixed 28 (`\S{14,18}`), and here there were 19.
+- So the line was no MRZ at all: its passport number and date of birth were neither covered nor held.
+- That is the leak path the design chat named. The rule "a line not read as 44 characters goes to a person" only worked for lines of 42 to 46 characters.
+
+**Fix.** `MRZ_LINE` lets the part after the fixed 28 characters have any length.
+- The fixed 28 (number, check digit, nationality, date of birth, check digit, sex, expiry, check digit) still decide whether a line is an MRZ.
+- Any length other than 44, longer or shorter, still goes to a person (`CHARACTERS_UNSURE`); that code is unchanged.
+- The test's expectations are unchanged.
+
+**Test.** `Task0169CopiesTest.anMrzLineReadTooLongGoesToAPerson` gives the rules the page's exact words and places as Tesseract 5.3.4 read them with the runner's fonts (taken from the container run). It expects:
+- the labelled copies covered;
+- both MRZ copies held as `CHARACTERS_UNSURE`;
+- the same for lines of 54, 32 and 28 characters.
+
+It fails on the old pattern (no MRZ value found) and passes with the fix, on any machine. `Task0169PrintedCopiesTest` passes 6 of 6 in the container with the runner's fonts.
+
+**Maps.** `01-detection/01-rules.md` (MRZ item; the reader citations after line 99 re-pointed by 3) and REGISTER (LV-269; LV-267's citations re-pointed).
+
+No other product's name or behaviour in code.
+
+### CI follow-up (LV-269): commands run
+- **Linux, as CI runs it, with the runner's kind of fonts.** Throwaway container `maven:3.9-eclipse-temurin-21` (Ubuntu 24.04) with apt `tesseract-ocr` 5.3.4 (eng 4.1.0) and `fonts-liberation`, `fonts-liberation2`, `fonts-dejavu`, `fonts-noto-color-emoji` (39 fonts; Courier → Liberation Mono). A copy of the branch's tree, run as `mvn -o -B verify` against my own throwaway PostgreSQL 16.
+  - Before the fix: `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson` failed as on CI (held list empty).
+  - With the fix: **BUILD SUCCESS**, 0 failed. Domain 176, application 609, scan bridge 149, infrastructure 337 (2 skipped), API 1208 (3 skipped).
+- **Windows (Tesseract 5.4.0).** `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0169ci-pg`): **BUILD SUCCESS**, 0 failed. Same counts, API 1208 (8 skipped).
+- Both runs were on `next` `7125a65c` + this change. `next` had not moved, so this is also the pre-merge test (§14). No frontend file changed.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- **Throwaways removed:** `lv-c-ci-pg`, `lv-c-ci-net`, `lv-c-0169ci-pg`. Nothing protected was touched, and no `lexavault-0106-pg` or AI server was used. No dependency changed.

@@ -204,6 +204,60 @@ class Task0169CopiesTest {
                 + " PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE PASSPORT_NUMBER:A72556121", b.toString());
     }
 
+    /**
+     * PR #78 CI (LV-269): the same page rendered with the CI runner's fonts (Liberation Mono for the MRZ) and read by
+     * Tesseract 5.3.4: MRZ line 2 came out 47 characters long (an extra "C"), the words and places as it gave them.
+     * Line 1's unreadable character is written as "S" here (same length).
+     */
+    private static final String RUNNER_FONTS_TEXT = String.join("\n", "PASSPORT", "United States of America",
+            "Surname: SAMPLE Given names: DANA", "Passport No. A72556121", "Date of birth 07/02/1969",
+            "P<USASAMPLE<<DANA<<<<<<<<ccccccccdcdccccccS<$<",
+            "A725561213USA6907020F3101012<<<<<cc<cC<Cc<c<<02");
+
+    private static final List<TextSpan> RUNNER_FONTS_PLACES = List.of(
+            span(0, 8, 0.1193, 0.0802, 0.1048, 0.0107, 0.96), // PASSPORT
+            span(9, 15, 0.1193, 0.1128, 0.0540, 0.0112, 0.96), // United
+            span(16, 22, 0.1807, 0.1132, 0.0540, 0.0107, 0.97), // States
+            span(23, 25, 0.2417, 0.1128, 0.0155, 0.0112, 0.97), // of
+            span(26, 33, 0.2626, 0.1128, 0.0722, 0.0112, 0.96), // America
+            span(34, 42, 0.1187, 0.1459, 0.0824, 0.0107, 0.96), // Surname:
+            span(43, 49, 0.2091, 0.1459, 0.0775, 0.0107, 0.96), // SAMPLE
+            span(50, 55, 0.2941, 0.1455, 0.0492, 0.0112, 0.97), // Given
+            span(56, 62, 0.3513, 0.1483, 0.0610, 0.0083, 0.96), // names:
+            span(63, 67, 0.4209, 0.1463, 0.0529, 0.0103, 0.96), // DANA
+            span(68, 76, 0.1193, 0.1789, 0.2166, 0.0136, 0.97), // Passport (stretched, LV-268)
+            span(77, 80, 0.2027, 0.1773, 0.0299, 0.0169, 0.93), // No.
+            span(81, 90, 0.2428, 0.1789, 0.0930, 0.0136, 0.92), // A72556121
+            span(91, 95, 0.1193, 0.2116, 0.0390, 0.0107, 0.96), // Date
+            span(96, 98, 0.1652, 0.2112, 0.0155, 0.0112, 0.96), // of
+            span(99, 104, 0.1877, 0.2112, 0.0353, 0.0112, 0.97), // birth
+            span(105, 115, 0.2305, 0.2112, 0.0968, 0.0112, 0.97), // 07/02/1969
+            span(116, 162, 0.1193, 0.2450, 0.5150, 0.0103, 0.00), // MRZ line 1
+            span(163, 210, 0.1176, 0.2777, 0.5396, 0.0103, 0.30)); // MRZ line 2 (47 characters)
+
+    @Test
+    @DisplayName("DET-10: an MRZ line read longer than 44 characters is still an MRZ: its values go to a person (LV-269)")
+    void anMrzLineReadTooLongGoesToAPerson() {
+        assertEquals(210, RUNNER_FONTS_TEXT.length(), "the places fit the text");
+        StringBuilder b = new StringBuilder();
+        for (DetectedEntity e : rules.detect(List.of(new PageInput(1, RUNNER_FONTS_TEXT, RUNNER_FONTS_PLACES))).entities()) {
+            if (!b.isEmpty()) b.append(' ');
+            b.append(e.entityType()).append(':').append(RUNNER_FONTS_TEXT, e.startOffset(), e.endOffset());
+            if (e.reasonCode() != null) b.append('/').append(e.reasonCode());
+        }
+        // Before: the MRZ pattern took 14 to 18 characters after the fixed 28, so the 47-character line was no MRZ and
+        // its passport number and date of birth were neither covered nor held.
+        // The labelled copies are covered (no reason); the MRZ copies go to a person.
+        assertEquals("DATE_OF_BIRTH:07/02/1969 DATE_OF_BIRTH:690702/CHARACTERS_UNSURE"
+                + " PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE PASSPORT_NUMBER:A72556121", b.toString());
+        // Any length other than 44, longer or shorter, goes to a person; the fixed 28 characters still decide.
+        for (String line : List.of("A725561213USA6907020F3101012<<<<<cc<cC<Cc<c<<02<<<<<<<",
+                "A725561213USA6907020F3101012<<02", "A725561213USA6907020F3101012")) {
+            assertEquals("690702@0.7/CHARACTERS_UNSURE", found(line, "DATE_OF_BIRTH"), line);
+            assertEquals("A72556121@0.7/CHARACTERS_UNSURE", found(line, "PASSPORT_NUMBER"), line);
+        }
+    }
+
     @Test
     @DisplayName("DET-27: a value inside a longer number is found whole (\"Acct 000123456789\")")
     void anAccountNumberIsFoundWhole() {
