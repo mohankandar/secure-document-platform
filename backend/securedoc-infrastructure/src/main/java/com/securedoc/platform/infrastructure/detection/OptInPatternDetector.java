@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.service.MicrLine;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 
 import java.util.ArrayList;
@@ -541,7 +542,7 @@ final class OptInPatternDetector {
             boolean plainTriple = micrLike && !anySymbol && groups.size() == 3 && i == 0;
             if (!(transit && (micrLike || checkPage)) && !plainTriple) continue;
             double base = transit ? 0.90 : 0.85;
-            add(found, ROUTING, pageNumber, lineStart + group[0], lineStart + group[1],
+            addMicr(found, ROUTING, pageNumber, lineStart + group[0], lineStart + group[1],
                     base - mapped.substitutions() * MISREAD_PENALTY);
             if (i + 1 < groups.size()) {
                 int[] account = groups.get(i + 1);
@@ -552,7 +553,7 @@ final class OptInPatternDetector {
                 // A short last group is usually the check number; take it as the account only with its on-us symbol.
                 boolean last = i + 2 == groups.size();
                 if (accountDigits.digits().length() < 6 && last && !touchesSymbol(line, account[0], account[1])) return;
-                add(found, ACCOUNT, pageNumber, lineStart + account[0], lineStart + account[1],
+                addMicr(found, ACCOUNT, pageNumber, lineStart + account[0], lineStart + account[1],
                         base - 0.05 - accountDigits.substitutions() * MISREAD_PENALTY);
             }
             return;
@@ -843,6 +844,17 @@ final class OptInPatternDetector {
 
     private static boolean overlaps(List<DetectedEntity> found, int start, int end) {
         return found.stream().anyMatch(e -> e.startOffset() < end && start < e.endOffset());
+    }
+
+    /**
+     * Task 0178 (E2): a value the MICR line placed; the line is its label ({@link MicrLine#LABEL_WORDS}), so it is
+     * covered with no reason for a person and wins its place over another reader's different kind.
+     */
+    private static void addMicr(List<DetectedEntity> found, String kind, int pageNumber, int start, int end,
+                                double confidence) {
+        if (overlaps(found, start, end)) return;
+        found.add(new DetectedEntity(kind, pageNumber, start, end, Math.max(0.5, Math.min(1.0, confidence)),
+                DETECTOR_NAME, DETECTOR_VERSION, null, MicrLine.LABEL_WORDS));
     }
 
     private static void add(List<DetectedEntity> found, String kind, int pageNumber, int start, int end,
