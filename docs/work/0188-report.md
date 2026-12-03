@@ -61,3 +61,6 @@ No value to cover was lost on any page.
 - API (no PostgreSQL, so its database tests skip): 1215 run, 4 failed, all four encoding task 0138, changed as listed above; the three classes again: 30 run, 0 failed. The full run with a throwaway PostgreSQL is the pre-merge (slot line).
 
 No other product's name or behaviour in code.
+
+## Pre-merge
+On `a2038040` (this branch with origin/next `660bef7d` merged in: 0186, 0189, 0191; no conflicts): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0188m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 716, scan bridge 149, infrastructure 353 / 2 skipped, API 1230 / 8 skipped, 0 failed. Infrastructure is one below `next` (354) because the rewritten `Task0138ItinAsSsnRulesTest` has 5 tests where it had 6 (its "an ITIN label is the value's SSN label" is now part of `labelled9xxIsAnItinNeverAnSsn`). No frontend or schema change.
