@@ -118,7 +118,9 @@ public final class VisionFindings {
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
         } else if (result.incomplete()) {
-            found.add(unread(result.page(), "ITEM_NOT_PLACED", List.of(result.model())));
+            // Task 0190: a page read in part says so (READ_IN_PART); otherwise an item the model could not place.
+            found.add(unread(result.page(), result.reason() != null ? result.reason() : "ITEM_NOT_PLACED",
+                    List.of(result.model())));
         }
         return found;
     }
@@ -232,7 +234,10 @@ public final class VisionFindings {
         return decision;
     }
 
-    /** Task 0184: the reasons the model's own reading of an item may settle: no label the page shows, unsure characters. */
+    /**
+     * Task 0184: the reasons the model's own reading of an item may settle: no label the page shows, unsure characters.
+     * Task 0190: and SHAPE_NOT_VALID under the kind's own label when OCR misread one character ({@link #misreadOf}).
+     */
     private static final Set<String> LIFTABLE = Set.of(ReasonCode.LABEL_NOT_RECOGNISED.name(),
             ReasonCode.CHARACTERS_UNSURE.name());
 
@@ -246,18 +251,38 @@ public final class VisionFindings {
      */
     static Decision lifted(EntityType type, Decision onPage, BoundingBox box, PageText page, boolean checkLine,
                            LocalDate today, OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        // Task 0190 (v6d-06): the page shows the kind's own label beside the box, but OCR misread the value (a letter
+        // where a digit is), so its words hold no valid shape. Lifted only on that misread, never on another reading.
+        boolean misread = onPage != null && ReasonCode.SHAPE_NOT_VALID.name().equals(onPage.reason())
+                && onPage.labelWords() != null;
         if (item == null || item.text() == null || item.labelWords() == null || onPage == null
-                || onPage.reason() == null || !LIFTABLE.contains(onPage.reason()) || checkLine
+                || onPage.reason() == null || !(LIFTABLE.contains(onPage.reason()) || misread) || checkLine
                 || PICTURES.contains(type)) {
             return null;
         }
         Outcome own = ownWords(type, item, today, lastFour);
         if (!own.covers()) return null;
-        if (page != null) {
-            String inside = OcrLabelBinding.textIn(page, box).text();
-            if (inside.chars().anyMatch(Character::isDigit) && !sameCharacters(inside, item.text())) return null;
-        }
+        String inside = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
+        if (misread) return misreadOf(inside, item.text()) ? new Decision(null, own.labelWords()) : null;
+        if (inside.chars().anyMatch(Character::isDigit) && !sameCharacters(inside, item.text())) return null;
         return new Decision(null, own.labelWords());
+    }
+
+    /**
+     * Task 0190: the page's characters are the model's but for one place where OCR read a letter or a mark and the model
+     * a digit (same length, separators and case aside, O read as 0, I and l as 1). A digit that disagrees is never a
+     * misread.
+     */
+    static boolean misreadOf(String onPage, String model) {
+        String a = characters(onPage);
+        String b = characters(model);
+        if (a.length() != b.length() || a.length() < 4) return false;
+        int differ = 0;
+        for (int i = 0; i < a.length(); i++) {
+            if (a.charAt(i) == b.charAt(i)) continue;
+            if (Character.isDigit(a.charAt(i)) || !Character.isDigit(b.charAt(i)) || ++differ > 1) return false;
+        }
+        return differ == 1;
     }
 
     /** Task 0184: the model's label words and characters as one row of text, judged by the own-label rule. */

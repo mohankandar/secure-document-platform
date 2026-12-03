@@ -114,6 +114,25 @@ class FinalPatternCheckVisionTest {
     }
 
     @Test
+    void task0190TheDebugTraceKeepsTheModelsOwnCharactersAndLabelWords() {
+        // A recorded replay rebuilds the items from the trace; without these 0184's lift could never run there.
+        answer = VisionPageResult.read(1, MODEL, List.of(new VisionPageResult.Item(VisionPageResult.Kind.DATE_OF_BIRTH,
+                DOB_PLACE, false, "08/07/1970", "Date of Birth")), false);
+        List<DebugTrace.Entry> recorded = new ArrayList<>();
+        DebugTrace.install((target, entries, images, boxes) -> recorded.addAll(entries), false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-06", "a.pdf"), true)) {
+            check(policy(true));
+        } finally {
+            DebugTrace.uninstall();
+        }
+        DebugTrace.Entry items = recorded.stream().filter(e -> e.step().equals("finalCheck.vision.decided"))
+                .findFirst().orElseThrow();
+        assertEquals(List.of(java.util.Map.of("kind", "DATE_OF_BIRTH", "checkLine", false,
+                "box", List.of(0.1, 0.5, 0.3, 0.05), "text", "08/07/1970", "labelWords", "Date of Birth")),
+                items.data().get("items"));
+    }
+
+    @Test
     void withVisionSwitchedOffTheModelIsNotAsked() {
         assertTrue(check(policy(false)).pagesToCheck().isEmpty());
         assertEquals(List.of(), asked);

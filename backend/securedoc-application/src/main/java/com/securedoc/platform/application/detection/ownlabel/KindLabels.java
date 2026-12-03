@@ -203,7 +203,9 @@ final class KindLabels {
                 p("trace"), p("trace", "number"), p("dd"), p("iss"), p("issued"), p("issue"), p("issue", "date"),
                 p("date", "issued"), p("exp"), p("expires"), p("expiry"), p("expiration"), p("expiration", "date"),
                 p("exp", "date"), p("valid"), p("valid", "thru"), p("valid", "through"), p("rev"), p("parcel"), p("vin"),
-                p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("policy"),
+                p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("member", "no"),
+                // Task 0190 (v6d-09): a timeshare's owner number is a member number; "Owner" alone labels a name.
+                p("owner", "no"), p("owner", "number"), p("owner", "id"), p("policy"),
                 p("claim"), p("case"), p("invoice"), p("order"), p("contract"), p("customer"), p("customer", "id"),
                 p("tracking"), p("serial"), p("batch"), p("lot"), p("part"), p("receipt"), p("ticket"),
                 p("employee"), p("employee", "id"), p("student"), p("patient"), p("file", "number"), p("file", "no"), p("application"),

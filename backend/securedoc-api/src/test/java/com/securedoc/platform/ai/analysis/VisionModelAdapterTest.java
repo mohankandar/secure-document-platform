@@ -49,6 +49,12 @@ class VisionModelAdapterTest {
     private String finishReason = "stop";
     /** Task 0153: a stub that cuts the answer short when the page image is taller than this (0: never). */
     private volatile int cutAboveHeight = 0;
+    /** Task 0190: finish reasons given in turn before {@link #finishReason} (for a page cut short once, then not). */
+    private final List<String> finishReasons = new CopyOnWriteArrayList<>();
+    /** Task 0190: what a stub cut short by {@link #cutAboveHeight} answers. */
+    private volatile String cutAnswer = "{\"items\": [{\"type\": \"SSN\", \"box\": [1";
+    /** Task 0190: per height, a cut-short answer for the image of that height. */
+    private final java.util.Map<Integer, String> cutAnswers = new java.util.concurrent.ConcurrentHashMap<>();
     /** Task 0153: the height of each image asked about (-1: not a PNG). */
     private final List<Integer> heights = new CopyOnWriteArrayList<>();
 
@@ -83,9 +89,10 @@ class VisionModelAdapterTest {
             heights.add(height);
             int status = statuses.isEmpty() ? 200 : statuses.remove(0);
             boolean cut = cutAboveHeight > 0 && height > cutAboveHeight;
+            String finish = cut ? "length" : finishReasons.isEmpty() ? finishReason : finishReasons.remove(0);
             send(exchange, status, "{\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":"
-                    + quoted(cut ? "{\"items\": [{\"type\": \"SSN\", \"box\": [1" : answers.isEmpty() ? answer : answers.remove(0))
-                    + "},\"finish_reason\":\"" + (cut ? "length" : finishReason)
+                    + quoted(cut ? cutAnswers.getOrDefault(height, cutAnswer) : answers.isEmpty() ? answer : answers.remove(0))
+                    + "},\"finish_reason\":\"" + finish
                     + "\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}");
         });
         server.start();
@@ -129,7 +136,20 @@ class VisionModelAdapterTest {
             assertEquals("4be03135a7d096c1aef92e86a55338a50036c111e9ff5e9a5f3b44a4fecf9b94", HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
         }
-        assertEquals("vision-prompt-v3", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt("vision-prompt-v3").contains("\"label\""));
+    }
+
+    /** Task 0190: v4 = v3 plus "List each item once" (v3 repeated one item until the answer limit on v6d-09). */
+    @Test
+    void thePromptIsV4() throws Exception {
+        try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v4.txt")) {
+            assertNotNull(in);
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+            assertEquals("e3ded1c068a26d5c7a3d6ebae963c9f6d733d9b52a7eada98592d8c86228b727", HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
+        }
+        assertEquals("vision-prompt-v4", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt().contains("List each item once"));
         assertTrue(VisionModelAdapter.prompt().contains("\"label\""));
     }
 
@@ -191,8 +211,8 @@ class VisionModelAdapterTest {
         assertEquals(0.2, result.items().get(0).box().top(), 1e-9);
         assertEquals(0.2, result.items().get(0).box().width(), 1e-9);
         assertEquals(0.02, result.items().get(0).box().height(), 1e-9);
-        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only).
-        assertEquals(new AiModel(MODEL, "vision-prompt-v3", AiModel.NO_DIGEST), result.model(),
+        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only); task 0190: v4.
+        assertEquals(new AiModel(MODEL, "vision-prompt-v4", AiModel.NO_DIGEST), result.model(),
                 "the chat format states no digest");
         assertFalse(result.toString().contains("6789"), "a value the model wrote is dropped");
 
@@ -387,7 +407,8 @@ class VisionModelAdapterTest {
         VisionPageResult result = adapter().read(page, 2);
 
         assertTrue(result.read(), result.toString());
-        assertEquals(List.of(200, 110, 110), heights, "the whole page, then its two halves of 55 % each");
+        assertEquals(List.of(200, 200, 110, 110), heights,
+                "the whole page, once more with the penalty (task 0190), then its two halves of 55 % each");
         assertEquals(2, result.items().size(), "the SSN in the shared band is one item: " + result.items());
         VisionPageResult.Item ssn = result.items().get(0);
         assertEquals(VisionPageResult.Kind.SSN, ssn.kind());
@@ -402,13 +423,118 @@ class VisionModelAdapterTest {
         assertFalse(result.incomplete());
     }
 
-    /** Task 0153: a half that is still cut short leaves the page not read (it goes to a person). */
-    /** Scenario DET-26: a half still cut short leaves the page not read (a person), never passed. */
+    /**
+     * Scenario DET-26: every answer cut short with no complete item leaves the page not read (a person), never passed.
+     * Task 0190: the other half is still asked after a half cut short (before: the page stopped at the first half).
+     */
     @Test
-    void aHalfStillCutShortLeavesThePageNotRead() throws Exception {
+    void cutShortEverywhereWithNothingCompleteLeavesThePageNotRead() throws Exception {
         cutAboveHeight = 50;
         assertNotRead(adapter().read(png(100, 200), 1), "LV-AI-005", "ANSWER_CUT_SHORT");
-        assertEquals(List.of(200, 110), heights, "the second half is not asked once the first is cut short");
+        assertEquals(List.of(200, 200, 110, 110), heights, "the page, once more, then both halves");
+        assertTrue(asked.get(1).contains("\"frequency_penalty\":0.3") && !asked.get(0).contains("frequency_penalty"));
+    }
+
+    /** One card item near the top of the page, as v3 repeated it on v6d-09 (a test value, not a real number). */
+    private static final String LOOPED = "{\"type\": \"CREDIT_CARD_NUMBER\", \"label\": \"Card Number\", "
+            + "\"text\": \"0000 1111 2222 3333\", \"box\": [300, 150, 500, 170]}";
+
+    /**
+     * Task 0190 (v6d-09): the model repeats one item until the answer limit. The page is asked once more with a
+     * frequency penalty and the items already listed, and the second answer (the card and the security code) counts; the
+     * looped item is one item. The page is read in part (a person), never read in full after a loop.
+     */
+    @Test
+    void anAnswerThatLoopsIsAskedOnceMoreWithAPenaltyAndBothAnswersCount() {
+        answers.add("{\"items\": [" + (LOOPED + ", ").repeat(40) + LOOPED.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": [" + LOOPED + ", {\"type\": \"CREDIT_CARD_NUMBER\", \"label\": \"Security Code\","
+                + " \"text\": \"000\", \"box\": [300, 200, 340, 220]}]}");
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        // The second answer finished, but the first looped: the page is read in part and a person looks it over.
+        assertTrue(result.read() && result.incomplete(), result.toString());
+        assertEquals(VisionPageResult.READ_IN_PART, result.reason());
+        assertEquals(2, result.items().size(), "the looped card is one item, and the code: " + result.items());
+        assertEquals(2, asked.size());
+        assertFalse(asked.get(0).contains("frequency_penalty"), "the first asking is as before");
+        assertTrue(asked.get(1).contains("\"frequency_penalty\":0.3"), asked.get(1));
+        // The second asking names what is already listed (kind, label, box), never its characters.
+        assertTrue(asked.get(1).contains("You have already listed these items") && asked.get(1).contains("Card Number")
+                && asked.get(1).contains("[300,150,500,170]"), asked.get(1));
+        assertFalse(asked.get(1).contains("0000 1111"), "never the characters");
+        assertFalse(asked.get(0).contains("You have already listed these items"));
+    }
+
+    /**
+     * Task 0190: a complete answer listing one item twice is the model looping too: asked once more, items joined. It
+     * finished, so the page is read as usual. A dense page cut short without a loop and then read in full stays read in
+     * full (task 0153; {@link #aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage}).
+     */
+    @Test
+    void aCompleteAnswerThatRepeatsAnItemIsAskedOnceMore() {
+        answers.add("{\"items\": [" + LOOPED + ", " + LOOPED + "]}");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 600, 300, 620]}]}");
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertEquals(2, asked.size());
+        assertTrue(result.read() && !result.incomplete() && result.reason() == null, result.toString());
+        assertEquals(List.of(VisionPageResult.Kind.CREDIT_CARD_NUMBER, VisionPageResult.Kind.SSN),
+                result.items().stream().map(VisionPageResult.Item::kind).toList());
+
+        asked.clear();
+        answer = "{\"items\": [" + LOOPED + "]}";
+        adapter().read(IMAGE, 1);
+        assertEquals(1, asked.size(), "an answer without a repeat is never asked again");
+    }
+
+    /**
+     * Task 0190: when the whole page and one half are still cut short, the complete items they gave are kept, the other
+     * half is read, and the page is read in part (READ_IN_PART): its items count and a person looks the page over. It is
+     * never "read in full".
+     */
+    @Test
+    void aPageReadInPartKeepsItsCompleteItemsAndGoesToAPerson() throws Exception {
+        cutAboveHeight = 150;
+        cutAnswers.put(200, "{\"items\": [" + LOOPED + ", " + LOOPED + ", {\"type\": \"SS");
+        // The two halves are 110 rows: not cut by height; the top half is cut by its finish reason.
+        finishReasons.add("length");
+        answers.add("{\"items\": [{\"type\": \"DATE_OF_BIRTH\", \"box\": [100, 500, 300, 520]}, {\"ty");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 800, 300, 850]}]}");
+        VisionPageResult result = adapter().read(png(100, 200), 3);
+
+        assertEquals(List.of(200, 200, 110, 110), heights, "the bottom half is asked after the top half is cut short");
+        assertTrue(asked.get(2).contains("You have already listed these items") && asked.get(2).contains("[300,273,500,309]"),
+                "the top half is told of the card, its box on the half: " + asked.get(2));
+        assertFalse(asked.get(3).contains("You have already listed these items"), "nothing listed lies on the bottom half");
+        assertTrue(result.read() && result.incomplete(), result.toString());
+        assertEquals(VisionPageResult.READ_IN_PART, result.reason());
+        assertEquals(List.of(VisionPageResult.Kind.CREDIT_CARD_NUMBER, VisionPageResult.Kind.DATE_OF_BIRTH,
+                        VisionPageResult.Kind.SSN), result.items().stream().map(VisionPageResult.Item::kind).toList(),
+                "the whole page's card (once), the top half's date of birth, the bottom half's SSN");
+    }
+
+    /** Task 0190: after a loop the halves may both finish, and the page is still read in part (a person). */
+    @Test
+    void aPageThatLoopedIsReadInPartEvenWhenBothHalvesFinish() throws Exception {
+        cutAboveHeight = 150;
+        cutAnswers.put(200, "{\"items\": [" + LOOPED + ", " + LOOPED + ", " + LOOPED + ", {\"ty");
+        answers.add("{\"items\": []}");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 800, 300, 850]}]}");
+        VisionPageResult result = adapter().read(png(100, 200), 3);
+        assertEquals(List.of(200, 200, 110, 110), heights);
+        assertEquals(VisionPageResult.READ_IN_PART, result.reason(), result.toString());
+        assertEquals(2, result.items().size(), "the card once, and the bottom half's SSN");
+    }
+
+    /** Task 0190: only closed items count; a brace inside a string is not one. */
+    @Test
+    void theCompleteItemsOfACutShortAnswer() {
+        assertEquals("{\"items\": []}", VisionModelAdapter.complete(""));
+        assertEquals("{\"items\": []}", VisionModelAdapter.complete("{\"items\": [{\"type\": \"SSN\", \"box\": [1"));
+        assertEquals("{\"items\": [{\"type\": \"SSN\", \"label\": \"a } {\\\" b\", \"box\": [1, 2, 3, 4]}]}",
+                VisionModelAdapter.complete("Here: {\"items\": [{\"type\": \"SSN\", \"label\": \"a } {\\\" b\", "
+                        + "\"box\": [1, 2, 3, 4]}, {\"type\": \"SS"));
+        assertEquals("{\"items\": [{\"a\": {\"b\": 1}}, {\"c\": 2}]}",
+                VisionModelAdapter.complete("{\"items\": [{\"a\": {\"b\": 1}}, {\"c\": 2}], \"more\": {\"x\": 1}}"));
     }
 
     private static PageImage png(int width, int height) throws java.io.IOException {

@@ -197,6 +197,63 @@ class Task0184VisionOwnWordsTest {
         return bytes.size() - 4 - bare.items().size() * 2 * 4;
     }
 
+    /** Task 0190 (v6d-06): a printed form's row, "Date of Birth" and the date as OCR read it. */
+    private static PageText form(String date) {
+        return new Page().row(0.197, "Date", 0.240, "of", 0.272, "Birth", 0.292, date, 0.380).build();
+    }
+
+    /**
+     * Task 0190 (v6d-06, owner benchmark): OCR read the printed date under "Date of Birth" as "|owo7/1970" (a letter
+     * where a digit is), so the page's words hold no valid date (SHAPE_NOT_VALID) and the date went to a person. The
+     * vision model read the same date clearly with the same label: covered. Made-up values.
+     */
+    @Test
+    void task0190AnOcrMisreadUnderItsOwnLabelIsCoveredByTheModelsClearReading() {
+        List<Candidate> dob = vision(form("|owo7/1970"), item(Kind.DATE_OF_BIRTH, DATE_BOX, "08/07/1970", "Date of Birth"), all());
+        assertEquals(1, dob.size());
+        assertNull(dob.get(0).placement().reason(), "covered: " + dob.get(0).placement().reason());
+        assertEquals("SHAPE_NOT_VALID", vision(form("|owo7/1970"), item(Kind.DATE_OF_BIRTH, DATE_BOX, null, null), all())
+                .get(0).placement().reason(), "without the model's words: a person, as before");
+    }
+
+    /** Task 0190: never on a page digit that disagrees, two misread places, or another length: a person, as before. */
+    @Test
+    void task0190AMisreadIsOneLetterWhereTheModelReadADigitAndNothingElse() {
+        for (String page : List.of("08/37/1970", "|owo7/197x", "|owo7/19701", "|owo7/970")) {
+            assertEquals("SHAPE_NOT_VALID", vision(form(page),
+                    item(Kind.DATE_OF_BIRTH, DATE_BOX, "08/07/1970", "Date of Birth"), all()).get(0).placement().reason(), page);
+        }
+        // The model's own words must still give its own label and a valid shape.
+        assertEquals("SHAPE_NOT_VALID", vision(form("|owo7/1970"),
+                item(Kind.DATE_OF_BIRTH, DATE_BOX, "08/07/1970", "Issued"), all()).get(0).placement().reason());
+        assertEquals("SHAPE_NOT_VALID", vision(form("|owo7/1970"),
+                item(Kind.DATE_OF_BIRTH, DATE_BOX, "08/37/1970", "Date of Birth"), all()).get(0).placement().reason());
+    }
+
+    /**
+     * Task 0190 (v6d-09 `-03`, design chat 17:22): the handwritten owner number under "Owner no. (if known):" was a card
+     * to a person. An owner number is the label of something else (E2): the proposal is dropped; and the model's own
+     * reading never lifts a value that does not fit a card (length, Luhn, issuer) into one. Made-up values.
+     */
+    @Test
+    void task0190AnOwnerNumberIsNeverACard() {
+        BoundingBox box = BoundingBox.of(0.4, 0.192, 0.12, 0.022);
+        PageText row = new Page().row(0.197, "Owner", 0.200, "no.", 0.250, "(if", 0.280, "known):", 0.310,
+                "41135945650", 0.400).build();
+        TenantRedactionPolicy cards = policy(EnumSet.of(EntityType.CREDIT_CARD_NUMBER, EntityType.SSN));
+        assertTrue(vision(row, item(Kind.CREDIT_CARD_NUMBER, box, null, null), cards).isEmpty(), "dropped: owner number");
+        assertTrue(vision(row, item(Kind.CREDIT_CARD_NUMBER, box, "41135945650", "Owner no."), cards).isEmpty(),
+                "the model's own words change nothing");
+        // Where OCR read nothing, an 11-digit reading under "Card Number" is no card: a person, never covered.
+        PageText empty = new Page().row(0.5, "Applicant", 0.1).build();
+        assertEquals("CHARACTERS_UNSURE", vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "41135945650", "Card Number"),
+                cards).get(0).placement().reason());
+        assertEquals("CHARACTERS_UNSURE", vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "4111 1111 1111 1112", "Card Number"),
+                cards).get(0).placement().reason(), "16 digits failing Luhn: never lifted");
+        assertNull(vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "4111 1111 1111 1111", "Card Number"), cards).get(0)
+                .placement().reason(), "a card that fits, under its own label: covered");
+    }
+
     private static VisionPageResult.Item item(Kind kind, BoundingBox box, String text, String label) {
         return new VisionPageResult.Item(kind, box, false, text, label);
     }

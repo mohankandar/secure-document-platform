@@ -338,7 +338,8 @@ public final class SecondCheck {
         for (VisionPageResult.Item item : result.items()) {
             var b = item.box();
             items.add(DebugTrace.data("kind", item.kind().name(),
-                    "checkLine", item.checkLine(), "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+                    "checkLine", item.checkLine(), "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height()),
+                    "text", item.text(), "labelWords", item.labelWords()));
         }
         DebugTrace.record(number, "vision.decided",
                 DebugTrace.data("read", result.read(), "code", result.code(),

@@ -1127,8 +1127,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         List<Map<String, Object>> items = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
             var b = item.box();
+            // Task 0190: the model's own characters and label words too, so a recorded replay can run 0184's lift.
             items.add(DebugTrace.data("kind", item.kind().name(), "checkLine", item.checkLine(),
-                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height()),
+                    "text", item.text(), "labelWords", item.labelWords()));
             if (b != null) {
                 DebugTrace.box(route.page(), "vision", item.kind().name(), b.left(), b.top(), b.width(), b.height());
             }
