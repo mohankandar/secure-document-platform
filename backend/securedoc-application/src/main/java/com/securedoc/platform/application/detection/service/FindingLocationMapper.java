@@ -90,7 +90,74 @@ public final class FindingLocationMapper {
             Optional<FindingLocation.BoundingBox> share = resolveMrzBox(page, startOffset, endOffset);
             if (share.isPresent()) return share;
         }
+        if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_WORD_DETECTOR.equals(detectorName)) {
+            Optional<FindingLocation.BoundingBox> share = resolveMrzWordBox(page, startOffset, endOffset);
+            if (share.isPresent()) return share;
+        }
         return resolveBoundingBox(page, startOffset, endOffset);
+    }
+
+    /**
+     * Task 0179: an MRZ value on a line not read as 44 characters, so the line's share can't be used. The reader takes
+     * the line's first 28 characters only as printed (number, check digits, nationality, dates, sex), so OCR's extra or
+     * missing characters are all in the rest. The value must lie in one OCR word whose printed characters are known: a
+     * word that ends within the first 28 has as many as OCR read; a word that holds the line's whole rest has those
+     * plus 44 less the line's length as read. Any other word: empty. The box is the value's share of that word's
+     * printed characters, one character wider on each side for the word box's own slack; on a passport the number ends
+     * four characters before the date of birth, so that can't reach it. Never wider than the word. Empty also when
+     * there are no spans: the reader then leaves the value with a person.
+     */
+    public static Optional<FindingLocation.BoundingBox> resolveMrzWordBox(PageText page, int startOffset, int endOffset) {
+        if (page == null || page.spans().isEmpty() || endOffset <= startOffset) return Optional.empty();
+        String text = page.text();
+        if (startOffset < 0 || endOffset > text.length()) return Optional.empty();
+        TextSpan word = null;
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() >= endOffset || span.endOffset() <= startOffset) continue;
+            if (word != null) return Optional.empty();
+            word = span;
+        }
+        if (word == null || word.startOffset() > startOffset || word.endOffset() < endOffset
+                || word.endOffset() > text.length() || word.width() <= 0) return Optional.empty();
+        int lineStart = text.lastIndexOf('\n', startOffset - 1) + 1;
+        int newline = text.indexOf('\n', startOffset);
+        int lineEnd = newline < 0 ? text.length() : newline;
+        if (word.startOffset() < lineStart || word.endOffset() > lineEnd) return Optional.empty();
+        int read = 0;          // characters of the line, as read
+        int wordFrom = -1;     // the word's first character, counted in the line
+        int wordTo = -1;       // after the word's last character
+        int first = -1;        // the value's first and last character, counted in the word
+        int last = -1;
+        for (int i = lineStart; i < lineEnd; i++) {
+            if (Character.isWhitespace(text.charAt(i))) continue;
+            if (i >= word.startOffset() && i < word.endOffset()) {
+                if (wordFrom < 0) wordFrom = read;
+                wordTo = read + 1;
+                if (i >= startOffset && i < endOffset) {
+                    if (first < 0) first = read - wordFrom;
+                    last = read - wordFrom;
+                }
+            }
+            read++;
+        }
+        if (first < 0 || wordFrom < 0) return Optional.empty();
+        int fixed = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_FIXED_CHARACTERS;
+        int lineCharacters = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
+        int inWord = wordTo - wordFrom;
+        int printed;
+        if (wordTo <= fixed) printed = inWord;
+        else if (wordTo == read && wordFrom <= fixed) printed = inWord + lineCharacters - read;
+        else return Optional.empty();
+        if (printed <= last) return Optional.empty();
+        double pitch = word.width() / printed;
+        double wordRight = word.left() + word.width();
+        double left = Math.max(word.left(), word.left() + (first - 1) * pitch);
+        double right = Math.min(wordRight, word.left() + (last + 2) * pitch);
+        double pad = 0.002;
+        double top = clamp(word.top() - pad);
+        double bottom = clamp(word.top() + word.height() + pad);
+        if (right <= left || bottom <= top) return Optional.empty();
+        return Optional.of(FindingLocation.BoundingBox.of(left, top, right - left, bottom - top));
     }
 
     /**
