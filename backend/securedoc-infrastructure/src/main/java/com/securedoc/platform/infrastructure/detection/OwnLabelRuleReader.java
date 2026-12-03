@@ -95,10 +95,13 @@ final class OwnLabelRuleReader {
      * spaces into it: "A725561213USA6 907 020F..."). Task 0169: the first 28 characters (number, check digit,
      * nationality, date of birth, check digit, sex, expiry, check digit) must be read as printed; the rest (optional
      * data and the last check digits, mostly "&lt;" filler) may be OCR-damaged: on v7x OCR read "&lt;&lt;&lt;&lt;&lt;&lt;"
-     * as "ese", and the whole line was missed.
+     * as "ese", and the whole line was missed. The rest may have any length: OCR adds and drops characters there
+     * (Tesseract 5.3.4 read a 46-character line as 47), and a line not read as 44 characters goes to a person
+     * ({@code CHARACTERS_UNSURE}). A length limit here had left a 47-character line no MRZ at all, its passport number
+     * and date of birth neither covered nor held (PR #78 CI, LV-269).
      */
     private static final Pattern MRZ_LINE = Pattern.compile(
-            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S{14,18}");
+            "([A-Z0-9<]{9})([0-9<])([A-Z<]{3})(\\d{6})([0-9<])([MFX<])(\\d{6})([0-9<])\\S*");
     private static final Pattern DATE_SHAPE = Pattern.compile("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}");
     private static final Pattern PHONE_SHAPE = Pattern.compile("1?-?\\d{3}-\\d{3}-\\d{4}|\\d{3}-\\d{4}");
     private static final Pattern ZIP4_SHAPE = Pattern.compile("\\d{5}-\\d{4}");
