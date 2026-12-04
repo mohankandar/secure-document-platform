@@ -37,6 +37,27 @@ class ScannerAttentionReportsTest {
     }
 
     @Test
+    void anEntityWithoutAScannerSourceHasNoScanner() {
+        // Task 0203 (owner 1 Dec 10:00): no Scan Bridge ever set up: the report leaves its scans out.
+        assertFalse(reports.anyScanner(tenant));
+        scanner(tenant, "push-1", true, IntegrationProviderType.PUSH_API);
+        assertFalse(reports.anyScanner(tenant), "another kind of source is no scanner");
+    }
+
+    @Test
+    void anEntityWithAScannerSourceHasOneEvenDisabledOrSilent() {
+        scanner(tenant, "scanner-1", false, IntegrationProviderType.SCANNER);
+        assertTrue(reports.anyScanner(tenant), "set up but switched off: still \"not known\", not left out");
+        assertEquals(Optional.empty(), reports.waiting(tenant));
+        assertFalse(reports.anyScanner(otherTenant), "another entity's scanner is not this one's");
+    }
+
+    @Test
+    void thePortsDefaultIsAScanner() {
+        assertTrue(ScanAttentionPort.NOT_KNOWN.anyScanner(tenant), "can't be told: \"not known\", as before");
+    }
+
+    @Test
     void nothingReportedSinceStartIsNotKnown() {
         assertEquals(Optional.empty(), reports.waiting(tenant));
     }

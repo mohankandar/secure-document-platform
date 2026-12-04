@@ -73,4 +73,9 @@ test('"Waiting for IT": cases and scans with their oldest wait; unknown scans ar
     '1 case (oldest waiting 30 min); scans not known');
   assert.equal(waitingForItLine({ waitingForIt: 0, waitingScans: 0 }), 'no cases; no scans');
   assert.equal(waitingForItLine({}), 'no cases; scans not known');
+  // Task 0203 (owner 1 Dec 10:00): no scanner source at all: the scans are left out, not "not known".
+  assert.equal(waitingForItLine({ waitingForIt: 1, waitingForItOldestHours: 0.5, waitingScans: null, scanBridge: false }),
+    '1 case (oldest waiting 30 min)');
+  assert.equal(waitingForItLine({ waitingForIt: 0, scanBridge: false }), 'no cases');
+  assert.equal(waitingForItLine({ waitingScans: null, scanBridge: true }), 'no cases; scans not known');
 });
