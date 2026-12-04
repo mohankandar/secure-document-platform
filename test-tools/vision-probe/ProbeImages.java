@@ -22,6 +22,8 @@ import java.util.List;
  *   crop    page.png boxes.txt out-folder     each box (one "left top width height" line, 0-1) as crop-N.png, 3x larger
  *   mask    page.png boxes.txt out.png        the page with every box filled black (what a redaction would leave)
  *   overlay page.png boxes.txt out.png        the page with every box drawn in red (to look at)
+ *   band    page.png from to out.png          rows from..to (0-1 of the height), full width, unscaled (task 0213: the
+ *                                             product's halves, VisionModelAdapter.Half, are such sub-images)
  * </pre>
  * Run with PDFBox on the class path: java -cp &lt;pdfbox jars&gt; ProbeImages.java render ...
  */
@@ -32,6 +34,8 @@ public class ProbeImages {
             case "crop" -> crop(ImageIO.read(new File(args[1])), boxes(new File(args[2])), new File(args[3]));
             case "mask" -> draw(ImageIO.read(new File(args[1])), boxes(new File(args[2])), new File(args[3]), true);
             case "overlay" -> draw(ImageIO.read(new File(args[1])), boxes(new File(args[2])), new File(args[3]), false);
+            case "band" -> band(ImageIO.read(new File(args[1])), Double.parseDouble(args[2]), Double.parseDouble(args[3]),
+                    new File(args[4]));
             default -> throw new IllegalArgumentException("unknown mode " + args[0]);
         }
     }
@@ -46,6 +50,17 @@ public class ProbeImages {
             ImageIO.write(image, "png", out);
             System.out.println(image.getWidth() + " " + image.getHeight());
         }
+    }
+
+    /** Task 0213: a band of the page's rows, full width, as the product's halves (no margin, no scaling). */
+    static void band(BufferedImage image, double from, double to, File out) throws Exception {
+        int top = (int) Math.floor(from * image.getHeight());
+        int rows = Math.min(image.getHeight(), (int) Math.ceil(to * image.getHeight())) - top;
+        BufferedImage part = image.getSubimage(0, top, image.getWidth(), rows);
+        BufferedImage copy = new BufferedImage(part.getWidth(), part.getHeight(), BufferedImage.TYPE_INT_RGB);
+        copy.getGraphics().drawImage(part, 0, 0, null);
+        ImageIO.write(copy, "png", out);
+        System.out.println(copy.getWidth() + " " + copy.getHeight());
     }
 
     static List<double[]> boxes(File file) throws Exception {
