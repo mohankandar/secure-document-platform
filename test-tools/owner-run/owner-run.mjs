@@ -71,12 +71,14 @@ const SETS = {
   // Each value has its page; each document also lists values that must NOT be covered (must_not). Scored as covered or
   // missed (by kind, hard_for_ocr apart), must-not values wrongly covered, and the field-check traps.
   v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
-    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    // Task 0193: the owner's settings, as v6c and v6d: EIN, ITIN and passport off (the expected file's settings.kinds_off).
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6-02', 'v6-15', 'v6-28'] },
   // Task 0164: v6b, the same kinds and layout as v6 (photo, skew and image copies). Task 0166: its corrected expected file
   // (227 / 418, the labelled last fours covered) is kept beside this tool (sets\), with the last-four setting it was made for.
   v6b: { folder: 'watched-drops-v6b', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6b-expected.json'), format: 'v6',
-    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    // Task 0193: the owner's settings, as v6c and v6d: EIN, ITIN and passport off (the expected file's settings.kinds_off).
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6b-02', 'v6b-15', 'v6b-28'] },
   // Task 0170: v6c, the owner's validation set (v6b's generator, a new seed), run first by the owner. Its expected file
   // follows the owner's settings: EIN, ITIN and passport are off (settings.kinds_off; their values are must-not).
