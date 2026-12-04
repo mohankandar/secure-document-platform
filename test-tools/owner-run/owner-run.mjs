@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
-import { attribute, coveredAt, pipelineWaits, placeInWord, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
+import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
@@ -672,12 +672,19 @@ function timing(run, cases) {
  * Task 0153: one delivered page of the v6 set. A value to cover is covered when no reader (text layer, OCR, vision for an
  * image page) reads it on the delivered page, else missed. A must-not value is wrongly covered when a reader reads it on
  * the original page and none reads it on the delivered one; read on neither, it is unknown.
- * Task 0199: a passport's machine-readable line value is judged by its place (placeInWord, coveredAt).
+ * Task 0199, 0203: a must-not value OCR places on the original page (placeNear) is judged by that place instead: wrongly
+ * covered when a delivered cover lies over at least COVER_SHARE of it, else kept.
  * Task 0183 follow-up (B, 3 Dec): on a page read without the vision model (typed), a must-not value about to be scored
  * wrongly covered is also looked for by the vision model on the delivered page. OCR of the delivered copy misreads a
  * character (a VIN's 0 as O, "15" as "1b" under the watermark) where a person still reads the value. Must-not only: a
  * value to cover is never looked for again, so no leak is hidden.
  */
+/**
+ * Task 0203: the share of a must-not value's place a delivered cover must lie over to count as covering it. Lower would
+ * count a cover's edge grazing the next row (0199's v6b-29: 4% of the EIN's height) as covering a value a person still
+ * reads in full; a tenth of the place hides at least part of a character.
+ */
+const COVER_SHARE = 0.1;
 async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
@@ -691,15 +698,17 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
     const there = await readBy(m, originalMethods);
     const still = await readBy(m, methods) || (there && !imagePage && await readBy(m, [['vision model', () => vision(page.image)]]));
     let state = still ? 'kept' : there ? 'wrongly covered' : 'unknown';
-    // Task 0199 (design chat 4 Dec 04:24): a value of a passport's machine-readable line is judged by its place. Once a
-    // cover sits in the line (its date of birth), readers no longer read the line as one run, so "read on neither copy"
-    // says nothing: covered when a covered finding lies over its own part of the line, else kept.
-    const mrzPlace = /MRZ/.test(m.what) ? placeInWord(ocrWords(before.image), m.value) : null;
-    if (mrzPlace) state = coveredAt(findings, { file, page: page.page, box: mrzPlace }) ? 'wrongly covered' : 'kept';
+    // Task 0203 (design chat 4 Dec 08:47; 0199 for a passport's machine-readable line): a must-not value with a place on
+    // the original page is judged by that place: wrongly covered when a delivered cover (a redacted finding's box) lies
+    // over at least COVER_SHARE of it, whatever a reader makes of the delivered copy; else kept. A stamp across a phone
+    // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
+    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test.
+    const place = placeNear(ocrWords(before.image), m.value);
+    if (place) state = coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE) ? 'wrongly covered' : 'kept';
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
-    v6.mustNot.push({ what: m.what, page: page.page, state,
-      ...(state === 'wrongly covered' ? (mrzPlace
-        ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: mrzPlace }) }
+    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
+      ...(state === 'wrongly covered' ? (place
+        ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
         : placed(findings, file, page.page, null, m.value, before.image)) : {}) });
   }
 }
