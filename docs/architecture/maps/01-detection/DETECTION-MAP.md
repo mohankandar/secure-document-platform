@@ -112,6 +112,7 @@ Verified by the design chat: ✔ (whole-repo search re-run). Others: evidence in
 12. `outbox_events` grows without limit (nothing reads or deletes it).
 13. **0139:** the second check's vision path stops the document when no vision model is set up, instead of sending the page to a person (LV-235; 05 redaction S13).
 14. **0147, fixed in 0147:** bank context counted as present only for unknown text (null), so a vision page whose OCR text was empty, or a finished page with almost no text in the final or second check's vision reading, would have dropped a bank item the model boxed (a photo of a check). Now a page with fewer than 40 letters and digits is "too little to judge" and nothing is dropped (`BankContext.java:26-37`). Tests: `ScannedPages0131Test.bankContextAndTheCasesOwnValuesOnTheVisionPath` (a page with one word: kept), `SecondCheckRedactionTest.everyKindFitsTheColumn` (the redacted image page keeps its bank items). See LV-239.
+15. **0194, open:** the second check (`SecondCheck.run`) reads a finished picture page with `extractReadable`, which takes the page's searchable layer (the burn's own OCR) instead of reading it again; the final check now reads by OCR (`extractByOcr`, 0194, 05 redaction (b)). And an ID card field OCR missed altogether (v6-19's "5DD") leaves the vision item to a person: only the model's own label words show the rule-out (design chat to decide, QUEUE-A 23:32).
 
 ## 7. Area files (full detail, every rule with `file:line`, task numbers and tests)
 - `detection-map/01-rules.md`: rule readers, labels, format checks, catalog.

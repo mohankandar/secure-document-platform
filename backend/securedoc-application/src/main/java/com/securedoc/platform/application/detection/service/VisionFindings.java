@@ -96,8 +96,9 @@ public final class VisionFindings {
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
-            BoundingBox box = widened(item.box());
-            // Task 0195: a box beside the value the model read is moved onto it (the page's words decide there).
+            // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
+            BoundingBox box = placedOnOwnCharacters(widened(item.box()), page, item);
+            // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
             BoundingBox onValue = placedByOwnCharacters(item, box, page);
             if (onValue != null) {
                 if (DebugTrace.on()) {
@@ -410,6 +411,72 @@ public final class VisionFindings {
         return differ == 1;
     }
 
+    /** Task 0194: a month/day/year date whose year may have an ID card's field code glued after it ("11/20/20244a"). */
+    private static final java.util.regex.Pattern CARD_DATE = java.util.regex.Pattern.compile(
+            "(?<!\\d)\\d{1,2}[/.\\-]\\d{1,2}[/.\\-](?:\\d{4}|\\d{2})(?=\\d{1,2}[A-Za-z]|[^\\d]|$)");
+    /** Task 0194: an ID card's field code, alone or with its label glued ("4a", "4b", "5DD", "4aISS", "3"). */
+    private static final java.util.regex.Pattern FIELD_CODE = java.util.regex.Pattern.compile("\\d{1,2}[A-Za-z]{0,4}");
+
+    /**
+     * Task 0194: the words are one date and, at most, ID card field codes and words with no digit; nothing else holds a
+     * digit. "11/20/20244a", "4a 11/20/2024", "EXP 08/10/2032" are; "11/20/2024 123456" is not.
+     */
+    static boolean dateWithFieldCode(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher m = CARD_DATE.matcher(text);
+        if (!m.find() || ValueShapes.date(m.group()) == null) return false;
+        String rest = (text.substring(0, m.start()) + " " + text.substring(m.end())).strip();
+        if (rest.isEmpty()) return true;
+        for (String token : rest.split("\\s+")) {
+            if (token.chars().anyMatch(Character::isDigit) && !FIELD_CODE.matcher(token).matches()) return false;
+        }
+        return true;
+    }
+
+    /** Task 0194: at most this many words of one row read as one value when the model's characters are looked for. */
+    private static final int MAX_RUN_WORDS = 4;
+
+    /**
+     * Task 0194 (item 3, v6-19): the model boxed its own characters a row away from them (its box holds no word; the
+     * "ending in 6571" last four boxed on the loan number below it). When the box holds no word and the model's own
+     * characters are those of exactly one word, or run of words on one row, whose row overlaps the box's height or lies
+     * next to it (at most one box height away) and whose place overlaps the box across, the box is moved onto those
+     * words: the item is decided where its value is. Otherwise, and without the model's characters, the box stays.
+     */
+    static BoundingBox placedOnOwnCharacters(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        if (page == null || item == null || item.text() == null || item.checkLine()
+                || characters(item.text()).length() < 4 || OcrLabelBinding.textIn(page, box).words() > 0) {
+            return box;
+        }
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        BoundingBox found = null;
+        for (int i = 0; i < words.size(); i++) {
+            StringBuilder run = new StringBuilder();
+            OcrLabelBinding.Word first = words.get(i);
+            OcrLabelBinding.Word last = first;
+            for (int j = i; j < Math.min(words.size(), i + MAX_RUN_WORDS); j++) {
+                OcrLabelBinding.Word w = words.get(j);
+                if (j > i && !OcrLabelBinding.sameRow(first, w)) break;
+                run.append(w.raw());
+                last = w;
+                if (!characters(run.toString()).equals(characters(item.text()))) continue;
+                BoundingBox at = BoundingBox.of(first.left(), Math.min(first.top(), last.top()),
+                        last.right() - first.left(), Math.max(first.height(), last.height()));
+                if (!near(at, box)) continue;
+                if (found != null) return box;
+                found = at;
+            }
+        }
+        return found == null ? box : widened(found);
+    }
+
+    /** Task 0194: {@code at} overlaps {@code box} across and lies on its rows or at most one box height above or below. */
+    private static boolean near(BoundingBox at, BoundingBox box) {
+        boolean across = at.left() < box.left() + box.width() && box.left() < at.left() + at.width();
+        double gap = Math.max(box.top() - (at.top() + at.height()), at.top() - (box.top() + box.height()));
+        return across && gap <= box.height();
+    }
+
     /** Task 0184: the model's label words and characters as one row of text, judged by the own-label rule. */
     static Outcome ownWords(EntityType type, VisionPageResult.Item item, LocalDate today, OwnLabelRule.LastFour lastFour) {
         String row = item.labelWords() + " " + item.text();
@@ -461,6 +528,14 @@ public final class VisionFindings {
                     dropped(type, page, "DATE_OF_OTHER_KIND");
                     return null;
                 }
+            }
+            // Task 0194 (item 2): an ID card's issue or expiry date with its field code beside it ("4a 11/20/2024", read
+            // glued as "11/20/20244a") is a date, not a number of another kind, with no label of the kind or under the
+            // label of something else.
+            boolean noOwnLabel = unlabelled || outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS;
+            if (noOwnLabel && type != EntityType.DATE_OF_BIRTH && dateWithFieldCode(inside.text())) {
+                dropped(type, page, "DATE_OF_OTHER_KIND");
+                return null;
             }
             // The check line (MICR) has no label by nature: a box that holds no value of its kind goes to a person.
             if (checkLine && unlabelled) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);

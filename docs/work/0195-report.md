@@ -1,7 +1,7 @@
 # Report 0195: vision Review causes and unplaced values
 
 Date: 2026-12-03
-Branch: `feature/0195-vision-review-causes`, from `next` `1dba4202`. Built and tested in worktree `lv-c-base` (owner).
+Branch: `feature/0195-vision-review-causes`, from `next` `1dba4202`; `next` `9c1b8007` (A's 0194) merged in. 0194 moves a box with **no** word onto the model's characters a row away (`placedOnOwnCharacters`); 0195 then moves a box holding other words onto the characters on its own row (`placedByOwnCharacters`). Both run, in that order. Built and tested in worktree `lv-c-base` (owner).
 Outcome: **done**; pre-merge in the slot (see Proof).
 
 ## Plan check and answers
@@ -67,7 +67,7 @@ Outcome: **done**; pre-merge in the slot (see Proof).
 ## Maps
 - 04-ocr-vision: prompt v5, kinds, CVV mapping, the 0195 paragraph (C1–C4), marching items, skipped types.
 - 01-rules: "Addr" in the other-label list. DETECTION-MAP: trace step `vision.placedByOwnCharacters`.
-- REGISTER: **LV-276 FIXED** (high); counts updated.
+- REGISTER: **LV-276 FIXED** (high); counts updated, with A's LV-275 (medium, FIXED), which `next` had not counted. The counts table was already behind the summary rows before this task (259 rows, 255 counted); I did not recount it.
 - check-refs: 0 broken.
 
 ## Independence
