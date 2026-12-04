@@ -19,6 +19,9 @@
  *                    halves (VisionModelAdapter.Half; the product also names the items already listed, the probe not).
  *                    Not scored against the expected values (the boxes are of the half).
  *   b-band<F>-<T>    (task 0213) as b-top, on rows F..T percent of the page's height (b-band0-30).
+ * Task 0215: --prompt-file <path> sends that prompt text instead (a test prompt, e.g. prompts/second-check-vision-v2-covers.txt);
+ * --image <png> sends that image as the page (a leak trap from ProbeImages trap) instead of the PDF's render. Each answer's
+ * items (kind, box 0-1; never the characters) are written to <tag>.items.json in --out.
  * Per variant it prints: the PNG bytes and size sent, the request size, seconds, finish reason, answer tokens, the items
  * (kinds), and the boxes scored against the page's expected values:
  *   - in a box: the value's digits read by OCR inside one of the boxes (the box holds the value);
@@ -58,8 +61,9 @@ mkdirSync(out, { recursive: true });
 const COORDINATES = 'Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image width and height, with the '
   + 'origin at the top left.';
 // --prompt second-check-vision-v1: the final check's prompt (trimmed, as the product sends it).
-const promptVersion = arg('prompt', 'vision-prompt-v2');
-const promptText = readFileSync(join(REPO_ROOT, 'backend', 'securedoc-ai', 'src', 'main', 'resources', `${promptVersion}.txt`), 'utf8')
+const promptFile = arg('prompt-file');
+const promptVersion = promptFile ? basename(promptFile, '.txt') : arg('prompt', 'vision-prompt-v2');
+const promptText = readFileSync(promptFile || join(REPO_ROOT, 'backend', 'securedoc-ai', 'src', 'main', 'resources', `${promptVersion}.txt`), 'utf8')
   .replace(/\r\n/g, '\n').replace('{COORDINATES}', COORDINATES);
 const prompt = promptVersion.startsWith('second-check-vision-') ? promptText.trim() : promptText;
 const SHAPE = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object',
@@ -166,7 +170,11 @@ function items(content) {
 
 /* ---------- one variant, measured and scored ---------- */
 const expected = expectedValues();
-const base = render(1400);
+const imageArg = arg('image');
+const base = imageArg ? (() => {
+  const png = readFileSync(imageArg);
+  return { file: imageArg, png, width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+})() : render(1400);
 const onPage = ocr(base.file);
 const pageReadable = expected.map((e) => readableIn(e.value, onPage));
 
@@ -189,6 +197,7 @@ async function run(variant, n) {
     request: payload.length, seconds: seconds.toFixed(1), finish: answer.finish, tokens: answer.tokens,
     promptTokens: answer.promptTokens, read: parsed !== null, items: parsed?.found.length ?? 0, unplaced: parsed?.unplaced ?? 0,
     kinds: parsed ? [...new Set(parsed.found.map((f) => f.kind))].join(' ') : '' };
+  if (parsed) writeFileSync(join(out, `${tag}.items.json`), JSON.stringify(parsed.found));
   if (parsed) {
     // Task 0213: per kind, how many items, and the most items with the same kind and characters (a loop or a march).
     const same = {};
