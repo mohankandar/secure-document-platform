@@ -100,4 +100,11 @@ test('task 0199: an MRZ line value is placed on its own part of the line and jud
   assert.equal(coveredAt([{ ...findings[0], box: line.box }], { file: 'p.pdf', page: 1, box: number }), true);
   // Over several words, or not read: as placeOfValue.
   assert.equal(placeInWord(words, '999999'), null);
+  // Fillers take their places (benchmark 20261204-111120, v6d-08: dropping them made the number's place 0.214 wide,
+  // reaching the date of birth's cover): 44 places, the number the first 10.
+  const full = { text: 'L898902C36UTO7408122F1204159<<<<<<<<<<123406', box: [0.1, 0.5, 0.88, 0.02] };
+  const inFull = placeInWord([full], 'L898902C36');
+  assert.ok(near(inFull, [0.1, 0.5, 0.2, 0.02]), String(inFull));
+  const afterFillers = placeInWord([full], '123406');
+  assert.ok(near(afterFillers, [0.1 + 0.02 * 38, 0.5, 0.12, 0.02]), String(afterFillers));
 });

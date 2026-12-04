@@ -93,6 +93,25 @@ class Task0199PassportFieldTest {
     }
 
     @Test
+    void rowsOcrReadAsSeveralWordsCountAcrossThem() {
+        // Benchmark 4 Dec, v6-24 (replay b11-v624pp): the finished page's first row read only in part, the second split
+        // after the number; the covered date of birth read as letters.
+        PageText split = new Page().word("P<USAHARTWELL<<JONAS", LEFT, 0.4455, 0.86)
+                .word("441729308", LEFT, 0.4727, 0.06).word("5USAMMEE", LEFT + 9.4 * PLACE, 0.4727, 0.06)
+                .word("F3104013<<<<<<<<<<<<<<06", LEFT + 20 * PLACE, 0.4727, 0.27).build();
+        assertTrue(VisionFindings.onlyAPassportNumberField(split, START));
+        assertTrue(read(split, START, passportOff()).isEmpty(), "passport off: no hold");
+        // The date of birth's first digits readable in the box, after the split: still held.
+        PageText dob = new Page().word("P<USAHARTWELL<<JONAS", LEFT, 0.4455, 0.86)
+                .word("441729308", LEFT, 0.4727, 0.06).word("5USA7001", LEFT + 9 * PLACE, 0.4727, 0.06).build();
+        assertFalse(VisionFindings.onlyAPassportNumberField(dob, START));
+        // A first row that is no passport's ("I<", "ID"...): still held.
+        PageText notP = new Page().word("I<USAHARTWELL<<JONAS", LEFT, 0.4455, 0.86)
+                .word("441729308", LEFT, 0.4727, 0.06).word("5USAMMEE", LEFT + 9.4 * PLACE, 0.4727, 0.06).build();
+        assertFalse(VisionFindings.onlyAPassportNumberField(notP, START));
+    }
+
+    @Test
     void noFirstRowAboveOrAnotherNumberBesideIsStillHeld() {
         PageText noFirst = new Page().word("4417293085USA", LEFT, 0.4727, 0.06).build();
         assertFalse(VisionFindings.onlyAPassportNumberField(noFirst, START), "no machine-readable first row: held");

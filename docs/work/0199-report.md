@@ -64,3 +64,23 @@ Bundles are in `C:\dev\lexavault\lv-b-0183\.run\debug\`. The model's answers var
 Maps: `01-detection/04-ocr-vision.md` (box widened, 0199), `01-detection/05-redaction.md` (final check, 0199). `test-tools/owner-run/README.md` (MRZ place scoring). REGISTER: LV-281 (new); LV-280 (2) marked fixed by 0199.
 
 No other product's name or behaviour in code.
+
+## Follow-up after the shared benchmark (`fix/0199-mrz-place`, 4 Dec)
+The shared benchmark on `next` `643c210a` (`benchmark-20261204-131301`) still showed a passport's MRZ number covered as proposed on v6d-08 and v6-24 (the final check's licence hold, accepted), while v6d-14, v6d-24 and all three v6b passports were no longer held. Two faults of mine:
+
+1. **The final-check rule read each MRZ row as one OCR word.** On the finished page OCR splits the rows: v6-24 (replay `b11-v624pp`) read the first row only as "P<USAEASTMAN<<IMANI" (under 25 characters, so not an MRZ line) and the second as "508286797" "0USAMMEE" "F3408308<<…". The box held only number-field digits (the covered date of birth reads as letters), but the rule did not see the rows.
+   - Fix (`VisionFindings.onlyAPassportNumberField`): a row is its words from the first row's left edge, joined left to right, and a character's place in the row counts across them. The first row needs "P", a filler or type letter, and a country at its start. The second row needs the same start as before. Any other digit in the box is still held.
+   - Test `Task0199PassportFieldTest.rowsOcrReadAsSeveralWordsCountAcrossThem`: the v6-24 split rows give no hold. Still held: a date-of-birth digit read in the box after the split, and a first row that is no passport's ("I<").
+2. **The scorer dropped the MRZ fillers when placing a value** (`placeInWord`), so each place was measured over 28 characters, not 44, and the number's place came out 0.214 wide instead of 0.141. That reached the date of birth's cover, which the report then named. The verdicts did not change (re-scored offline, all three v6 sets), only the attribution.
+   - Fix: every place of the word counts, fillers too. The new test in `review-cost.test.mjs` fails on the old code (checked) and passes now.
+
+Results:
+- `mvn -B -o -Pdev-build install -pl securedoc-domain,securedoc-application`: application 800 tests, 0 failed.
+- Tool tests: matching 5, measures 9, review-cost 6, 0 failed. `node --check` ok. check-refs 0 broken.
+- Replays (live, passport off): v6-24 `a11-v624pp` held 0 (benchmark: held as a licence); v6d-08 `a11-v6d08` held 0 (box `[0.114,0.468,0.223,0.02]`); v6d-14 `a11-v6d14` held 0, as before.
+
+Benchmark notes, recorded here:
+- The phone over-redactions (v6d-06 before review, v6 as proposed) are a scoring artifact. The phone is uncovered on the delivered page, but the test stamp crosses it, so OCR reads "(663)" and vision skips it.
+- The W-2 "state employer id" and the paystub masked account under final-check boxes are C's area (the v6d final-check replays).
+
+No other product's name or behaviour in code.
