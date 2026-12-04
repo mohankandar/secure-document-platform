@@ -533,12 +533,19 @@ public final class VisionModelAdapter implements VisionModelPort {
         boolean incomplete = false;
         int outOfScale = 0;
         int skipped = 0;
+        int notFound = 0;
         List<String> notUsed = new ArrayList<>();
         for (JsonNode node : items) {
             if (namesNothingSensitive(node)) {
                 // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
                 // are no item the prompt asks for and nothing to place.
                 skipped++;
+                continue;
+            }
+            if (nothingFound(node)) {
+                // Task 0197 (LV-280 (1), design chat 4 Dec 04:24; v6d-06, real-24): the model lists each type it did not
+                // find with an empty box and no characters. Nothing was seen: no item, and the page is not "incomplete".
+                notFound++;
                 continue;
             }
             if (outOfScale(node)) {
@@ -559,6 +566,7 @@ public final class VisionModelAdapter implements VisionModelPort {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
         }
         if (skipped > 0) log.info("VISION_TYPES_NOT_ASKED page={} items={}", page, skipped);
+        if (notFound > 0) log.info("VISION_TYPES_NOT_FOUND page={} items={}", page, notFound);
         // Task 0197 (v6d-06): a page check with no other line in the log; the type alone says why, never a value.
         if (!notUsed.isEmpty()) log.warn("VISION_ITEMS_NOT_USED page={} types={}", page, notUsed);
         List<VisionPageResult.Item> kept = oneOfEachRun(found);
@@ -660,6 +668,15 @@ public final class VisionModelAdapter implements VisionModelPort {
         while (top + height > 1.0) height = Math.nextDown(height);
         return width <= 0 || height <= 0 ? null : new VisionPageResult.Item(kind,
                 BoundingBox.of(left, top, width, height), false, words(node.path("text")), words(node.path("label")));
+    }
+
+    /**
+     * Task 0197 (LV-280 (1)): an item whose box is an empty list and that has no characters says "none of this type".
+     * Any other unusable box, or an empty box with characters, still makes the answer incomplete (fail closed).
+     */
+    static boolean nothingFound(JsonNode node) {
+        JsonNode box = node.path("box");
+        return box.isArray() && box.isEmpty() && words(node.path("text")) == null;
     }
 
     /**

@@ -2948,4 +2948,4 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Severity: medium (fail closed: each sends a case to a person). Status: OPEN, design decision asked. Area: 01 detection.
 - Sources: C's 0197 live replays (4 Dec).
 - (1) v6d-06 and real-24: the model lists each type it did not find with an empty box and no characters (`VISION_ITEMS_NOT_USED ... (empty)`); the answer counts as incomplete and the page is held. (2) v6d-14, v6d-24 with passport off: the start of MRZ line 2 (number, check digit, country) typed a licence, with readable digits. (3) v6d-09: a card form's "Exp." date typed a card number (`BOX_WORDS_NOT_KIND`).
-- Proposed: (1) an item with an empty box and no characters is no item; (2) and (3) for the design chat (A's 0194 own-label rule-out and B's 0193 MRZ rule are the nearest).
+- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) to B (task 0199), (3) to A (task 0200).

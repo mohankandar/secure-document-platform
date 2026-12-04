@@ -2,7 +2,7 @@
 
 Date: 2026-12-04
 Branch: `feature/0197-final-check-holds`, from `next` `d4b8b509`. Built and tested in worktree `lv-c-base`.
-Outcome: **done** for items 1 to 3; item 4 not needed (v2 kept). Three patterns left for a design decision (REGISTER LV-280).
+Outcome: **done** for items 1 to 3, plus LV-280 (1) (design chat 04:24); item 4 not needed (v2 kept). Left: LV-280 (2) to B (0199), (3) to A (0200), and all-zero boxes (below).
 
 ## Plan check
 QUEUE-C 4 Dec 02:30. No schema change, no dependency change, no frozen area. MRZ part reviewed by B (QUEUE-C 03:10); design chat answer 03:22.
@@ -15,7 +15,8 @@ All 17 holds (v6d 13, real-v3 4) are the final check's own vision reading (`seco
 2. **MRZ line** (item 2, with B): an item of another kind (not date of birth, not passport) whose own characters are an MRZ line (`VisionFindings.mrzLine`) is skipped, **only where the finished page's words in the box hold no digit**; page's words unknown or a readable number: held (B's review, design chat 03:22).
 3. **0195's drops in the final check** (`VisionFindings.decideModelBox` with the item): no number in the page's words nor in the model's characters, or both naming another kind's label: no hold (real-v3 ID-card rows).
 4. **Log:** an item the answer parser can't use is logged `VISION_ITEMS_NOT_USED page= types=` with its kind and what was wrong with its box (`empty`, `zeros`, ...), never the model's words or numbers. v6d-06's page check had left no line.
-5. Item 4 (back to v1): not needed.
+5. **Types listed as not found** (LV-280 (1), design chat 04:24): an item whose box is an empty list and that has no characters is no item, and the page is not incomplete (`VisionModelAdapter.nothingFound`, logged `VISION_TYPES_NOT_FOUND`). An empty box with characters, an all-zero box, or no box still makes the page incomplete.
+6. Item 4 (back to v1): not needed.
 
 ## Proof
 
@@ -37,16 +38,16 @@ All 17 holds (v6d 13, real-v3 4) are the final check's own vision reading (`seco
 | v6d-09 card auth `-02` | page check (answer looped) | held: "Exp." date typed a card number (LV-280 (3)) |
 | v6d-06 ts-purchase `-01`, real-24 | page check | page check: types listed with an empty box (LV-280 (1)) |
 
-v6d: 13 holds to 4; real-v3: 4 to 1.
+v6d: 13 holds to 4; real-v3: 4 to 1. With LV-280 (1) (replayed again on the final code): **v6d-06 no hold** (`VISION_TYPES_NOT_FOUND items=6`), so v6d 13 to 3. **real-24 still a page check**: there the model gave the same list with all-zero boxes `[0,0,0,0]`, not empty ones; not in the approved rule, so it holds (asked of the design chat).
 
 **A real readable value is still held:** the same passports replayed with passport on (K12): v6d-08 and v6d-14 still show the passport number in MRZ line 2 on the finished copy (detection's MRZ reader sent it to a person, `CHARACTERS_UNSURE`); the final check holds it as well.
 
 **Pre-merge:** see below.
 
 ## Left open (REGISTER LV-280)
-1. The model lists each type it did not find with an empty box and no characters; the answer counts as incomplete, so the page is held. Proposed: such an item is no item (a box with characters, or any other unusable box, still holds).
-2. With passport off, MRZ line 2's start (number, check digit, country) typed a licence, with readable digits: B's guard holds it. Nearest rule: B's 0193 MRZ rule.
-3. A card form's "Exp." date typed a card number: nearest rule A's 0194 own-label rule-out, which runs only for `LABEL_NOT_RECOGNISED`.
+1. Done for empty boxes (above). Open: the same "not found" list with all-zero boxes (real-24); asked of the design chat.
+2. To B (task 0199). With passport off, MRZ line 2's start (number, check digit, country) typed a licence, with readable digits: B's guard holds it. Nearest rule: B's 0193 MRZ rule.
+3. To A (task 0200). A card form's "Exp." date typed a card number: nearest rule A's 0194 own-label rule-out, which runs only for `LABEL_NOT_RECOGNISED`.
 
 ## Maps and register
 `01-detection/05-redaction.md` (the final check's (b) paragraph), `01-detection/04-ocr-vision.md` (the log). REGISTER LV-279 (FIXED), LV-280 (OPEN). check-refs 0 broken.

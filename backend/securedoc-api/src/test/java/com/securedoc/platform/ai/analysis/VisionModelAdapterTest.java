@@ -273,6 +273,24 @@ class VisionModelAdapterTest {
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "not on the list: unplaced");
     }
 
+    /** Task 0197 (LV-280 (1), v6d-06): types listed with an empty box and no characters are "none found". */
+    @Test
+    void task0197ATypeListedWithAnEmptyBoxAndNoCharactersIsNoItem() {
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \"412-55-7531\"},"
+                + " {\"type\": \"CREDIT_CARD_NUMBER\", \"box\": []}, {\"type\": \"CREDIT_SCORE\", \"box\": [],"
+                + " \"text\": \"\", \"label\": \"Credit Score\"}, {\"type\": \"FACE_PHOTO\", \"box\": []}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertTrue(result.read() && !result.incomplete(), result.toString());
+        assertEquals(1, result.items().size());
+
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [], \"text\": \"412-55-7531\"}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "characters seen but not placed: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0, 0]}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "any other unusable box: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\"}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "no box at all: still incomplete");
+    }
+
     /** Task 0184: each item's characters and label words are kept when given; an answer without them reads as before. */
     @Test
     void itemsKeepTheCharactersAndLabelWordsTheModelRead() {
