@@ -285,7 +285,16 @@ class VisionModelAdapterTest {
 
         answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [], \"text\": \"412-55-7531\"}]}";
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "characters seen but not placed: still incomplete");
-        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0, 0]}]}";
+        // Follow-up (design chat 05:10, real-24): four zeros cover nothing, like an empty box.
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0, 0]}, {\"type\": \"FACE_PHOTO\","
+                + " \"box\": [0.0, 0, 0, 0]}]}";
+        VisionPageResult zeros = adapter().read(IMAGE, 1);
+        assertTrue(zeros.read() && !zeros.incomplete() && zeros.items().isEmpty(), zeros.toString());
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0, 0], \"text\": \"412-55-7531\"}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "four zeros with characters: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0]}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "three zeros: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [500, 500, 500, 520]}]}";
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "any other unusable box: still incomplete");
         answer = "{\"items\": [{\"type\": \"SSN\"}]}";
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "no box at all: still incomplete");

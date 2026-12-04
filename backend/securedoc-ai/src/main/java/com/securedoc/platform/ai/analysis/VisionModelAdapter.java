@@ -672,11 +672,19 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     /**
      * Task 0197 (LV-280 (1)): an item whose box is an empty list and that has no characters says "none of this type".
-     * Any other unusable box, or an empty box with characters, still makes the answer incomplete (fail closed).
+     * Task 0197 follow-up (design chat 4 Dec 05:10; real-24): so does a box of four zeros, which covers nothing. Any
+     * other unusable box, or such a box with characters, still makes the answer incomplete (fail closed).
      */
     static boolean nothingFound(JsonNode node) {
+        if (words(node.path("text")) != null) return false;
         JsonNode box = node.path("box");
-        return box.isArray() && box.isEmpty() && words(node.path("text")) == null;
+        if (!box.isArray()) return false;
+        if (box.isEmpty()) return true;
+        if (box.size() != 4) return false;
+        for (JsonNode n : box) {
+            if (!n.isNumber() || n.doubleValue() != 0) return false;
+        }
+        return true;
     }
 
     /**
