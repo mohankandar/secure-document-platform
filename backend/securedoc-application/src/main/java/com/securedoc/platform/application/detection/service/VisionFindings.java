@@ -213,7 +213,8 @@ public final class VisionFindings {
         // naming the same label of something else.
         BoundingBox wide = widened(box);
         if (dateNotOfThisKind(type, wide, page, checkLine, item)) return null;
-        if (noNumberEither(type, wide, page, checkLine, item) || otherLabelEither(type, wide, page, checkLine, today,
+        if (noNumberEither(type, wide, page, checkLine, item) || noScoreEither(type, wide, page, checkLine, item)
+                || otherLabelEither(type, wide, page, checkLine, today,
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
             return null;
         }
@@ -299,7 +300,7 @@ public final class VisionFindings {
             dropped(type, page, "DATE_NOT_OF_THIS_KIND");
             return null;
         }
-        Decision onPage = noNumberEither(type, box, page, checkLine, item)
+        Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
                 : decided(type, box, page, checkLine, today, lastFour);
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
@@ -424,6 +425,37 @@ public final class VisionFindings {
         if (inside.words() == 0 || inside.text().chars().anyMatch(Character::isDigit)) return false;
         dropped(type, page, "NO_NUMBER_EITHER_READER");
         return true;
+    }
+
+    /** Task 0202: a credit score's value, a run of exactly three digits. */
+    private static final java.util.regex.Pattern THREE_DIGITS = java.util.regex.Pattern.compile("(?<!\\d)\\d{3}(?!\\d)");
+
+    /**
+     * Task 0202 (v6d-23 credit authorisation: "FICO 8" under "Model" proposed as a credit score): both readers say the
+     * box holds no score. Neither the model's own characters nor the page's words in the box hold a three-digit number
+     * from 300 to 850; then the item is no credit score and is dropped. Any such number in either reading keeps the usual
+     * decision, and so do no words read or no characters given (never on one reader alone).
+     */
+    static boolean noScoreEither(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                 VisionPageResult.Item item) {
+        if (type != EntityType.CREDIT_SCORE || item == null || item.text() == null || checkLine || page == null) {
+            return false;
+        }
+        if (holdsAScore(item.text())) return false;
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0 || holdsAScore(inside.text())) return false;
+        dropped(type, page, "NO_SCORE_EITHER_READER");
+        return true;
+    }
+
+    /** Task 0202: the text holds a three-digit number from 300 to 850. */
+    static boolean holdsAScore(String text) {
+        java.util.regex.Matcher m = THREE_DIGITS.matcher(text);
+        while (m.find()) {
+            int value = Integer.parseInt(m.group());
+            if (value >= 300 && value <= 850) return true;
+        }
+        return false;
     }
 
     /**
