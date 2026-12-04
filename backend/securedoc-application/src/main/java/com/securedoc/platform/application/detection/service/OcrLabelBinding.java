@@ -332,6 +332,21 @@ public final class OcrLabelBinding {
         return BoundingBox.of(left, top, right - left, bottom - top);
     }
 
+    /**
+     * Task 0200: label words that name a date of another kind than birth (a card's or an ID card's "Exp.", "ISS", "DD",
+     * "Valid"): any of their words, normalised, is one of {@link #NOT_BIRTH}. Null or blank: false.
+     */
+    static boolean namesAnotherDate(String labelWords) {
+        if (labelWords == null || labelWords.isBlank()) return false;
+        for (String raw : labelWords.trim().split("\\s+")) {
+            if (NOT_BIRTH.contains(norm(raw))) return true;
+            // An ID card's field code glued to its name ("4aISS", "5DD"): the letters after the code.
+            String letters = raw.replaceFirst("^\\d{1,2}[a-z]?", "");
+            if (!letters.equals(raw) && NOT_BIRTH.contains(norm(letters))) return true;
+        }
+        return false;
+    }
+
     /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
     static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
