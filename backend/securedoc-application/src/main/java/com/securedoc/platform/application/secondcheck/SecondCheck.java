@@ -420,7 +420,7 @@ public final class SecondCheck {
             VisionFindings.Decision decision = null;
             if (words != null) {
                 decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
-                        policy.maskSsnLastFour());
+                        policy.maskSsnLastFour(), item);
                 if (decision == null) continue;
             }
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;

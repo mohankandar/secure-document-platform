@@ -84,6 +84,19 @@ class Task0197FinalCheckHoldsTest {
         assertEquals(1, read(page, List.of(), licence).size(), "a licence number there is still held");
     }
 
+    @Test
+    void anIdCardsNameRowIsNoLicenceInTheFinalCheckEither() {
+        // real-v3 (real-05, real-10, real-13): a row of words beside the licence label held as a licence,
+        // BOX_WORDS_NOT_KIND. No number in the box nor in the model's characters: nothing there to cover.
+        BoundingBox row = BoundingBox.of(0.457, 0.223, 0.148, 0.018);
+        PageText page = new Page().word("DL", 0.420, 0.226, 0.9).word("WHITAKER,", 0.460, 0.226, 0.9)
+                .word("JOAN", 0.540, 0.226, 0.9).build();
+        assertTrue(read(page, List.of(), new VisionPageResult.Item(Kind.GOVERNMENT_ID, row, false, "WHITAKER, JOAN",
+                "NAME")).isEmpty(), "both readers: no number");
+        assertEquals(1, read(page, List.of(), new VisionPageResult.Item(Kind.GOVERNMENT_ID, row)).size(),
+                "without the model's characters: held as before");
+    }
+
     // ------------------------------------------------------------------------------------------------- helpers
 
     private static VisionPageResult.Item ssn(BoundingBox box, String text) {

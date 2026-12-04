@@ -205,6 +205,20 @@ public final class VisionFindings {
      * a value left readable (a covered one has no digits left in the finished page's words: no hit).
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today, boolean maskSsnLastFour, VisionPageResult.Item item) {
+        // Task 0197 (real-v3 ID cards: the NAME row held as a licence): 0195's drops where both readers agree hold for
+        // the final check's own reading too: no number in the page's words nor in the model's characters, or both
+        // naming the same label of something else.
+        BoundingBox wide = widened(box);
+        if (noNumberEither(type, wide, page, checkLine, item) || otherLabelEither(type, wide, page, checkLine, today,
+                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
+            return null;
+        }
+        return decideModelBox(type, box, page, checkLine, today, maskSsnLastFour);
+    }
+
+    /** As above, without the model's own reading of the item. */
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today, boolean maskSsnLastFour) {
         Decision decision = decide(type, widened(box), page, checkLine, today,
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
