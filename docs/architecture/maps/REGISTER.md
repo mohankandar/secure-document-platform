@@ -285,6 +285,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-275](#lv-275) | A card's issue date, a report reference and a loan number were offered to a person as a licence, an account and an SSN, and covered when accepted | medium | FIXED (0194 and its follow-up) | 01 detection | final benchmark 3 Dec (v6-12, v6-19, v6-22, v6d-16), task 0194 |
 | [LV-276](#lv-276) | Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes beside their value, ID-card name and address rows as licences; the CVV had no vision kind and stayed unplaced (v6-09 as-proposed leak) | high | FIXED (0195) | 01 detection | final benchmark 3 Dec (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26, v6-09, v6d-09, v6d-18, real-10), task 0195 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228` |
 | [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
+| [LV-281](#lv-281) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 |
 
 ## Entries
 
@@ -2927,3 +2928,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the check's own prompt (`second-check-vision-v1`) asked for no characters, so 0195's rule for alike items could not join them, and each box on blank space held no word: `CHARACTERS_UNSURE`, held. A page read in part was also asked again, and a clean second answer cleared its page check.
 - Fix: prompt `second-check-vision-v2` asks characters and label words (`backend/securedoc-ai/src/main/resources/second-check-vision-v2.txt`); six or more boxes of one kind without characters at the same left edge and size are one item and the page is read in part (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`); a page read in part is one page check, never asked again; each box moves onto the model's own characters in the finished page's words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405`). A box on blank space is still held.
 - Proof: report 0196 (live replays of v6d-18 and v6b-16, `Task0196FinalCheckVisionTest`, `FinalPatternCheckVisionTest`, `VisionModelAdapterTest`).
+
+### LV-281
+
+**A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score**
+
+- Severity: high (a leak once delivered). Status: FIXED (0198). Area: 01 detection.
+- Sources: benchmark of 4 Dec (B 03:44, `benchmark-20261204-084411.md`), v6 round `20261204-075340`, v6-16 `588811154786-02` (leak as proposed); task 0198 (design chat 4 Dec 04:24).
+- Cause: a covered vision item was burnt with the model's (widened) box; v6-16's stood half a row high (bottom 0.336, the score to 0.339).
+- Fix: a covered vision item grows its box over its whole value: the page's words with a digit whose centre lies in it, and the model's own characters where they stand once within one box height (`VisionFindings.coverWholeValue`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Never shrinks or moves.
+- Proof: report 0198 (`Task0198CoverWholeValueTest`, replay of v6-16 `-02`).

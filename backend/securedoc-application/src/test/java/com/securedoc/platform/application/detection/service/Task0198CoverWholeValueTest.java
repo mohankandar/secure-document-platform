@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * it was decided on: the words whose centre lies in its box. The box only grows, never shrinks or moves; an item for a
  * person keeps the model's box. Made-up values.
  */
-class VisionCoverValueWordsTest {
+class Task0198CoverWholeValueTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 4);
     private static final AiModel VISION = new AiModel("vl:1", "vision-prompt-v5", "d".repeat(64));
@@ -91,11 +91,54 @@ class VisionCoverValueWordsTest {
         assertTrue(box.top() + box.height() < 0.339, "unchanged for a person: " + box);
     }
 
+    @Test
+    void aNumberReadInTwoPiecesIsCoveredWhole() {
+        // OCR read the account number in two pieces; the model's box takes in the first, the model read all nine digits.
+        // (0195 moves the box onto the model's characters on its own row; the cover keeps the whole run.)
+        PageText page = new Page().row(0.400, 0.012, "Account", 0.084, "#:", 0.140, "12345678", 0.225, "9", 0.300).build();
+        BoundingBox box = BoundingBox.of(0.226, 0.400, 0.058, 0.012);
+        Candidate account = vision(page, new VisionPageResult.Item(Kind.BANK_ACCOUNT, box, false, "123456789", "Account #:"),
+                EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER)).get(0);
+        assertNull(account.placement().reason(), "covered under its own label");
+        BoundingBox cover = account.location().boundingBox();
+        assertTrue(cover.left() + cover.width() >= 0.300 + 0.0075 - 1e-9, "the last piece is covered: " + cover);
+    }
+
+    /** The model's characters a row below the covered box, within one box height (part 2 of 0198). */
+    private static final PageText NEXT_ROW = new Page()
+            .row(0.300, 0.010, "Score", 0.084, "742", 0.225)
+            .row(0.318, 0.010, "7421", 0.225).build();
+    private static final BoundingBox SCORE_BOX = BoundingBox.of(0.221, 0.296, 0.040, 0.016);
+
+    @Test
+    void theModelsOwnCharactersOnTheNextRowAreCoveredToo() {
+        BoundingBox cover = VisionFindings.coverWholeValue(SCORE_BOX, NEXT_ROW,
+                new VisionPageResult.Item(Kind.CREDIT_SCORE, SCORE_BOX, false, "7421", "Score"));
+        assertTrue(cover.top() + cover.height() >= 0.328 - 1e-9, "grown over the next row's characters: " + cover);
+        assertTrue(cover.top() <= SCORE_BOX.top() && cover.left() <= SCORE_BOX.left(), "never shrunk: " + cover);
+    }
+
+    @Test
+    void theModelsCharactersTwiceOrTooShortAddNothing() {
+        PageText twice = new Page()
+                .row(0.300, 0.010, "Score", 0.084, "742", 0.225)
+                .row(0.318, 0.010, "7421", 0.225)
+                .row(0.284, 0.010, "7421", 0.225).build();
+        assertEquals(SCORE_BOX, VisionFindings.coverWholeValue(SCORE_BOX, twice,
+                new VisionPageResult.Item(Kind.CREDIT_SCORE, SCORE_BOX, false, "7421", "Score")), "two places: as it was");
+        PageText shortOne = new Page().row(0.300, 0.010, "Score", 0.084, "742", 0.225).row(0.318, 0.010, "74", 0.225).build();
+        assertEquals(SCORE_BOX, VisionFindings.coverWholeValue(SCORE_BOX, shortOne,
+                new VisionPageResult.Item(Kind.CREDIT_SCORE, SCORE_BOX, false, "74", "Score")), "two characters: as it was");
+    }
+
     // --------------------------------------------------------------------------------------------------- helpers
 
     private static List<Candidate> vision(PageText page, VisionPageResult.Item item) {
-        TenantRedactionPolicy policy = new TenantRedactionPolicy(TenantId.generate(),
-                EnumSet.of(EntityType.CREDIT_SCORE, EntityType.SSN, EntityType.DATE_OF_BIRTH), 0.8,
+        return vision(page, item, EnumSet.of(EntityType.CREDIT_SCORE, EntityType.SSN, EntityType.DATE_OF_BIRTH));
+    }
+
+    private static List<Candidate> vision(PageText page, VisionPageResult.Item item, EnumSet<EntityType> kinds) {
+        TenantRedactionPolicy policy = new TenantRedactionPolicy(TenantId.generate(), kinds, 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now());
         return VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item), false), policy, page, false, TODAY);
     }

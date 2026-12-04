@@ -113,8 +113,8 @@ public final class VisionFindings {
             Decision decision = decide(type, box, page, item.checkLine(), today,
                     OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
-            // A covered item covers the whole of the value words it was decided on (v6-16: a box half a row high).
-            if (decision.reason() == null) box = OcrLabelBinding.withValueWords(page, box);
+            // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
+            if (decision.reason() == null) box = coverWholeValue(box, page, item);
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
             // Task 0188: an ITIN known by its value (9xx) is no stand-in.
@@ -545,6 +545,16 @@ public final class VisionFindings {
                 || characters(item.text()).length() < 4 || OcrLabelBinding.textIn(page, box).words() > 0) {
             return box;
         }
+        BoundingBox found = ownCharactersNear(box, page, item);
+        return found == null ? box : widened(found);
+    }
+
+    /**
+     * Task 0198: the place of the model's own characters on the page: exactly one word, or run of up to {@link
+     * #MAX_RUN_WORDS} words on one row, whose characters are the model's, lying across {@code box} and at most one box
+     * height above or below it. Null when there is none or more than one.
+     */
+    static BoundingBox ownCharactersNear(BoundingBox box, PageText page, VisionPageResult.Item item) {
         List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
         BoundingBox found = null;
         for (int i = 0; i < words.size(); i++) {
@@ -560,11 +570,39 @@ public final class VisionFindings {
                 BoundingBox at = BoundingBox.of(first.left(), Math.min(first.top(), last.top()),
                         last.right() - first.left(), Math.max(first.height(), last.height()));
                 if (!near(at, box)) continue;
-                if (found != null) return box;
+                if (found != null) return null;
                 found = at;
             }
         }
-        return found == null ? box : widened(found);
+        return found;
+    }
+
+    /** Task 0198: the fewest characters of the model's own that a covered box is grown over (a credit score's 3). */
+    static final int MIN_COVER_CHARACTERS = 3;
+
+    /**
+     * Task 0198 (design chat 4 Dec 04:24; the v6 leak, v6-16's credit score boxed half a row high): a covered item's box
+     * takes in the whole of each value word it was decided on ({@link OcrLabelBinding#withValueWords}) and the model's own
+     * characters (at least {@link #MIN_COVER_CHARACTERS}) where they stand once within one box height of it ({@link
+     * #ownCharactersNear}). The box only grows: it never shrinks or moves. A check-line item keeps its box.
+     */
+    static BoundingBox coverWholeValue(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        if (page == null || box == null) return box;
+        BoundingBox cover = OcrLabelBinding.withValueWords(page, box);
+        if (item == null || item.text() == null || item.checkLine()
+                || characters(item.text()).length() < MIN_COVER_CHARACTERS) {
+            return cover;
+        }
+        BoundingBox own = ownCharactersNear(box, page, item);
+        return own == null ? cover : union(cover, own);
+    }
+
+    private static BoundingBox union(BoundingBox a, BoundingBox b) {
+        double left = Math.min(a.left(), b.left()), top = Math.min(a.top(), b.top());
+        double right = Math.max(a.left() + a.width(), b.left() + b.width());
+        double bottom = Math.max(a.top() + a.height(), b.top() + b.height());
+        if (left == a.left() && top == a.top() && right == a.left() + a.width() && bottom == a.top() + a.height()) return a;
+        return BoundingBox.of(left, top, right - left, bottom - top);
     }
 
     /** Task 0194: {@code at} overlaps {@code box} across and lies on its rows or at most one box height above or below. */
