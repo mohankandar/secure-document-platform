@@ -81,6 +81,24 @@ test('a benchmark sums the sets against the targets', () => {
   assert.doesNotMatch(md, /5130|004417733/, 'no value in the report');
 });
 
+test('a set reported apart is shown on its own and left out of the totals and targets', () => {
+  const card = (set, leaks) => ({ set, round: 'r', commit: 'c', drops: [kase(`${set}-01`, [finding('CHARACTERS_UNSURE', 'vision')])],
+    files: [{ file: `${set}.pdf`, leaks, v6: { mustNot: [] } }],
+    timing: { roundSeconds: 100, stages: [], waits: pipelineWaits('') } });
+  const counted = setFigures(card('v6d', []), null, []);
+  const apart = { ...setFigures(card('v6d-layered', [{ page: 1, kind: 'SSN', by: ['OCR'], finding: null, placed: true }]), null, []), apart: true };
+  const md = benchmarkMarkdown([counted, apart], 'Shared benchmark');
+  assert.match(md, /\| \*\*Total\*\* \| \| \*\*1\*\* \| \*\*0\*\* \| \*\*0\*\* \| \*\*1\*\* \(at most 0\) \| 100 \|/);
+  // Owner 4 Dec 17:37: at most 10% to Review; 138 cases allow 13, and 13 meets it with 0 leaks and 0 over-redaction.
+  const many = (n, inReview) => ({ ...setFigures(card('v6d', []), null, []), review: { cases: n, counted: inReview, rows: [], fieldCheckHolds: [] } });
+  assert.match(benchmarkMarkdown([many(138, 13)]), /\*\*13\*\* \(at most 13\)[\s\S]*Targets: \*\*met\*\*/);
+  assert.match(benchmarkMarkdown([many(138, 14)]), /Targets: \*\*not met\*\*/);
+  assert.match(md, /## Reported apart \(not in the totals or the targets\)/);
+  assert.match(md, /\| v6d-layered \| r \| 1 \| 1 \/ - \| 0 \/ - \| 1 \| 100 \|/);
+  assert.match(md, /## Set v6d-layered \(apart\)/);
+  assert.match(md, /\| CHARACTERS_UNSURE \| vision \| 1 \| 1 \| 1: v6d-01 \|/, 'the summed cost has the counted set only');
+});
+
 test('task 0199: an MRZ line value is placed on its own part of the line and judged covered by place', () => {
   // A made-up MRZ line 2 as one OCR word: number (10 with its check digit), country, date of birth...
   const line = { text: 'L898902C36UTO7408122F1204159', box: [0.1, 0.5, 0.56, 0.02] };
