@@ -262,9 +262,13 @@ export function setMarkdown(f, heading = `Set ${f.set}`) {
 
 /**
  * The benchmark across sets: per set and in total, against the round-8 targets (owner 3 Dec 09:21 and 09:44): 0 leaks,
- * 0 over-redaction, at most 1 case in 100 to Review (field-check hold traps not counted).
+ * 0 over-redaction, at most 1 case in 100 to Review (field-check hold traps not counted). A set marked {@code apart}
+ * (design chat 4 Dec 17:15: `v6d-layered`, the same documents as v6d with a scanner's text layer) is scored and shown
+ * on its own and left out of the totals, the targets and the summed review cost.
  */
-export function benchmarkMarkdown(sets, title = 'Benchmark') {
+export function benchmarkMarkdown(all, title = 'Benchmark') {
+  const sets = all.filter((s) => !s.apart);
+  const apart = all.filter((s) => s.apart);
   const sum = (fn) => sets.reduce((n, s) => n + fn(s), 0);
   const leaks = (s) => Math.max(s.leaksBefore.length, s.leaksProposed?.length ?? 0);
   const over = (s) => Math.max(s.overBefore.length, s.overProposed?.length ?? 0);
@@ -291,7 +295,13 @@ export function benchmarkMarkdown(sets, title = 'Benchmark') {
     `Targets: ${met ? '**met**' : '**not met**'} (leaks ${total.leaks}, over-redaction ${total.over}, to Review ${total.review} of ${total.cases}).`, '',
     '## Review cost, all sets', '', '| Reason code | Detector | Items | Cases | Cases it alone sends to Review |', '|---|---|---|---|---|',
     ...ranked.map((x) => `| ${x.reason} | ${x.detector} | ${x.items} | ${x.cases.length} | ${x.alone.length}${x.alone.length ? `: ${x.alone.join(', ')}` : ''} |`), ''];
+  if (apart.length) {
+    lines.push('## Reported apart (not in the totals or the targets)', '',
+      '| Set | Round | Cases | Leaks (before review / as proposed) | Over-redaction (before / as proposed) | To Review | Time (s) |', '|---|---|---|---|---|---|---|',
+      ...apart.map((s) => `| ${s.set} | ${s.round} | ${s.review.cases} | ${s.leaksBefore.length} / ${s.leaksProposed?.length ?? '-'} | ${s.overBefore.length} / ${s.overProposed?.length ?? '-'} | ${s.review.counted} | ${s.roundSeconds ?? '-'} |`), '');
+  }
   for (const s of sets) lines.push(...setMarkdown(s));
+  for (const s of apart) lines.push(...setMarkdown(s, `Set ${s.set} (apart)`));
   lines.push('Values are never shown here: files, pages, kinds, detectors and codes only.', '');
   return lines.join('\n');
 }

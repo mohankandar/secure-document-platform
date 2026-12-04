@@ -91,11 +91,21 @@ node test-tools\owner-run\owner-run.mjs --set v6e
 
 v6e is the unseen set: the same 30 cases and traps as v6d, but built with `VARY=on`, so label spellings, label layouts (beside, above, column header, in a sentence), the document mix and order, type size and skew differ from v6 to v6d. Seed 110907586. Expected file `C:\dev\lexavault\queue	est-sets\watched-drops-v6e-expected.json` (its `varied.labels` lists the spellings used); same settings as v6d. Traps: v6e-02 hold, v6e-15 and v6e-28 pass. Built: `SETNAME=v6e LAST_FOUR=on VARY=on python v6bgen.py OUT 110907586`, then `kinds_off.py` and `check_v6.py --annotate` as for v6c.
 
+## The v6d-layered set (task 0209)
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6d-layered
+```
+
+v6d with a scanner's searchable text layer: every v6d page without text of its own keeps its picture and gets Tesseract's invisible text over it, as scanners and OCR tools write it (`test-tools\layered-scans\LayerScans.java`, folder `test-pdfs\watched-drops-v6d-layered`). Same cases, expected file, settings and traps as v6d. In the shared benchmark it is the sixth set, reported apart (design chat 4 Dec 17:15): `--apart` below.
+
 **One report for a benchmark of several sets** (round 8: v6d + real-v3 + real-v4, one round each, then):
 
 ```
-node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run folder v6d> <run folder real-v3> <run folder real-v4>
+node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run folder v6d> <run folder real-v3> <run folder real-v4> --apart <run folder v6d-layered>
 ```
+
+A run folder after `--apart` is a set scored and shown on its own ("Reported apart" table and its own section), left out of the totals, the targets and the summed Review cost.
 
 A run folder is the one each round names at its start. The report (`results\benchmark-<time>.md`) has, per set and in total, against the round-8 targets (0 leaks, 0 over-redaction, at most 1 case in 100 to Review): leaks and over-redaction (must-not values covered; for real-v3/v4 the controls flagged), each with its file, page, kind and **the finding at the value's place** (kind, detector, status, reason; "no finding there", or "not placed" when OCR can't read the value on the original page); the **Review cost** table, per reason code and detector: items, cases, and the cases it **alone** sends to Review, ranked by that; field-check holds apart (a hold trap held only by the field check is not counted); and the time: first job queued to last job done, FIND and VISION working and waiting, and the most jobs waiting at once (the app's `PIPELINE_STATUS` lines). Each round's own scorecard has the same section for its set. A value's place comes from Tesseract's word boxes on the original page image, matched in memory (the run folder keeps Tesseract's `.tsv` beside each page image, like its other readings); a report never shows a value.
 

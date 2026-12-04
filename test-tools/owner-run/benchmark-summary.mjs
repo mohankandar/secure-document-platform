@@ -3,7 +3,10 @@
  * targets: 0 leaks, 0 over-redaction, at most 1 case in 100 to Review (field-check hold traps not counted). Reads what
  * owner-run saved in each round's run folder (score-before-review.json, score-as-proposed.json); no app, no database.
  *
- *   node test-tools/owner-run/benchmark-summary.mjs [--title "Shared benchmark"] <run folder> <run folder> ...
+ *   node test-tools/owner-run/benchmark-summary.mjs [--title "Shared benchmark"] <run folder> ... [--apart <run folder>] ...
+ *
+ * A run folder after --apart is a set reported on its own, outside the totals and the targets (design chat 4 Dec 17:15:
+ * `v6d-layered`).
  *
  * A run folder is the one owner-run names at its start ("Run folder: ..."). Writes results\benchmark-<time>.md beside
  * this tool and prints its path. Files, pages, kinds, detectors and codes only; never a value.
@@ -17,6 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const titleAt = args.indexOf('--title');
 const title = titleAt >= 0 ? args[titleAt + 1] : 'Benchmark';
+const apartRuns = new Set(args.filter((a, i) => i > 0 && args[i - 1] === '--apart'));
 const runs = args.filter((a, i) => !a.startsWith('--') && !(titleAt >= 0 && i === titleAt + 1));
 if (!runs.length) {
   console.error('STOPPED: name at least one run folder (see the top of benchmark-summary.mjs)');
@@ -33,7 +37,7 @@ const sets = runs.map((run) => {
     process.exit(1);
   }
   const holdTraps = (before.v6?.traps ?? []).filter((t) => t.expected === 'hold').map((t) => t.drop);
-  return setFigures(before, read(run, 'as-proposed'), holdTraps);
+  return { ...setFigures(before, read(run, 'as-proposed'), holdTraps), apart: apartRuns.has(run) };
 });
 mkdirSync(join(here, 'results'), { recursive: true });
 const out = join(here, 'results', `benchmark-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.md`);
