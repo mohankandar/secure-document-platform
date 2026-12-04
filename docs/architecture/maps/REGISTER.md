@@ -296,6 +296,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
 | [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
 | [LV-289](#lv-289) | A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more) | low | FIXED (0210) | 01 detection | B's benchmark 4 Dec (`benchmark-20261204-181818`), C's offline trace (QUEUE-C 13:28), task 0210 | `SecondCheck.java`, `FinalPatternCheck.java`, `OcrLabelBinding.java` |
+| [LV-290](#lv-290) | A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row | low | FIXED (0211) | 01 detection | benchmark 4 Dec (v6-13), A's live trace (QUEUE-A 14:08), task 0211 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
@@ -3049,3 +3050,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: `SecondCheck.Seen.unread()` carried no cause and `FinalPatternCheck` built the hold with reason null, so a looped answer's `READ_IN_PART` was dropped; a page not rendered, check lines not searched, an image not decoded, items not placed and the model not set gave a page check with no log line. R2 ordered the box's words by their centres, so "DLN" a hair above "4d" came first and "4d" was another word; a glued "3D0B" was not matched against the table's reading "d0b".
 - Fix: every page check names its cause (`READ_IN_PART`, `ITEMS_NOT_PLACED`, `NOT_RENDERED`, `CHECK_LINES_NOT_SEARCHED`, `IMAGE_NOT_DECODED`, `MODEL_NOT_SET`, `ANSWER_NOT_USABLE`, `MODEL_NOT_ASKED`) in the hold, the log and the page check's placement; the pages held are exactly as before. R2 reads the box in reading order and cuts a field number off a glued label before matching the table (`OcrLabelBinding.whyNotBesideACover`).
 - Proof: report 0210 (`Task0210PageCheckCauseTest` 6; `Task0205FinalCheckTest.task0210*` 2, red on the old lines).
+
+### LV-290
+
+**A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row**
+
+- Severity: low (fail closed: covered as proposed; a Review case a person did not need). Status: FIXED (0211). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, v6-13 `580038649820-02`, `SHAPE_NOT_VALID:CREDIT_SCORE`); A's live replay and trace (QUEUE-A 4 Dec 14:08); task 0211 (design chat 14:10).
+- Cause: 0190's misread lift takes one place where OCR read a letter or a mark, never a digit that disagrees, and needs four characters; a score has three, and here OCR read a digit wrong.
+- Fix: `VisionFindings.scoreOneDigitApart` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`), in `lifted`'s misread path: credit score only, the model's value 300-850, the page's three digits at most one apart, the kind's own label left of the box on its row.
+- Proof: report 0211 (`Task0211ScoreOneDigitApartTest` 5, the lift fails without the change; live replays of v6-13).
