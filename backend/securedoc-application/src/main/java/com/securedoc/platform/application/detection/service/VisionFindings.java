@@ -1034,7 +1034,8 @@ public final class VisionFindings {
         return box(wide.left(), top, wide.left() + wide.width(), bottom);
     }
 
-    private static BoundingBox widened(BoundingBox b) {
+    /** The model's box as {@link #decideModelBox} reads it: grown by {@link #MARGIN} on every side (task 0205: R2, R4). */
+    public static BoundingBox widened(BoundingBox b) {
         return box(b.left() - MARGIN, b.top() - MARGIN, b.left() + b.width() + MARGIN, b.top() + b.height() + MARGIN);
     }
 
