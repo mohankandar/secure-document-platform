@@ -41,4 +41,4 @@ In QUEUE-A at 23:04, with the traces at 23:22. Every page was replayed live befo
 - No value to cover lost on any page.
 
 ## Pre-merge
-(follows)
+On `39e9f831` (this branch; origin/next `1dba4202` had not moved, so the pre-merge tree is the branch tip): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0194m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 734, scan bridge 149, infrastructure 353 / 2 skipped, API 1238 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
