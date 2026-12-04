@@ -100,9 +100,42 @@ public final class OwnLabelRule {
     public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
         if (notThisKind(kind, text)) return Outcome.drop();
-        return decide(kind, evidence(kind, shapeOf(kind, text, today), page, place, unsure));
+        return oneDigitOff(kind, text, page, decide(kind, evidence(kind, shapeOf(kind, text, today), page, place,
+                READ_WORDS_UNSURE)));
+    }
+
+    /**
+     * Task 0193 A2 (design chat 3 Dec 23:48): a value read from the page's words under its own label with a valid or
+     * strong shape is covered even when OCR was unsure of its characters (word confidence below {@link
+     * #UNSURE_WORD_CONFIDENCE}): the place is right and the label says what it is; the final check is the net. Without
+     * its own label, or with no valid shape, it goes to a person as before. Readers that mark characters unsure for other
+     * causes (an MRZ line read at the wrong length, a corrected letter) still decide by {@link #decide(Evidence)}.
+     */
+    private static final boolean READ_WORDS_UNSURE = false;
+
+    /** Task 0193 A1: an SSN of 3-2-4 groups with one group one digit long or short ("123-456-7890", "12-34-5678"). */
+    private static final Pattern SSN_ONE_DIGIT_OFF = Pattern.compile("^(\\d{2,4})[-–. ](\\d{1,3})[-–. ](\\d{3,5})$");
+
+    /**
+     * Task 0193 A1 (design chat 3 Dec 23:48): under its own SSN label, a 3-2-4 SSN as OCR read it with one digit added
+     * or missing in one group is covered at its place as read, not sent to a person for its shape. Not one starting with
+     * 9 (an ITIN); a rule-out or another kind's label never reaches here (no own label). Only on a page read with word
+     * places (the box as read): a vision model's own words alone never settle it (0184: a person).
+     */
+    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+        if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
+        return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    public static boolean ssnOneDigitOff(String valueText) {
+        if (valueText == null) return false;
+        String t = clean(valueText);
+        Matcher m = SSN_ONE_DIGIT_OFF.matcher(t);
+        // A date written 2-2-4 ("12-25-2026") is no SSN with a digit missing.
+        if (!m.matches() || m.group(1).charAt(0) == '9' || date(t) != null) return false;
+        int off = Math.abs(m.group(1).length() - 3) + Math.abs(m.group(2).length() - 2) + Math.abs(m.group(3).length() - 4);
+        return off == 1;
     }
 
     /**
@@ -120,10 +153,9 @@ public final class OwnLabelRule {
     public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
         if (notThisKind(kind, text)) return Outcome.drop();
-        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
-        Outcome outcome = decide(kind, evidence);
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
+        Outcome outcome = oneDigitOff(kind, text, page, decide(kind, evidence));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
@@ -351,7 +383,10 @@ public final class OwnLabelRule {
             // D3 as decided: a valid ABA check digit is a strong shape (no range check: the decision names none).
             case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
                     ? ValueShape.STRONG : ValueShape.NONE;
-            case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
+            // Task 0193 (design chat 3 Dec 23:48, answer A): an account has at least 5 digits; four digits alone are a
+            // last four (a must-not value, as a masked one: v6-26's "Checking ****5205" with its stars lost).
+            case BANK_ACCOUNT_NUMBER -> t.matches("\\d{4}") ? ValueShape.MASKED
+                    : digits.length() >= 5 && digits.length() <= 17 && t.matches("[0-9 -]+")
                     ? ValueShape.VALID : ValueShape.NONE;
             case CREDIT_SCORE -> {
                 if (!t.matches("\\d{3}")) yield ValueShape.NONE;

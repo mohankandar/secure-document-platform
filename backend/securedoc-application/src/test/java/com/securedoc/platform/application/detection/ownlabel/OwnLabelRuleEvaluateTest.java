@@ -333,13 +333,13 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Low word confidence on a read page: a person, CHARACTERS_UNSURE")
+    @DisplayName("Low word confidence on a read page, own label and strong shape: covered (task 0193 A2; was a person)")
     void unsureCharacters() {
         String text = "SSN 412-55-7531";
         List<TextSpan> spans = List.of(new TextSpan(0, 3, 0.1, 0.1, 0.04, 0.015, 0.96),
                 new TextSpan(4, 15, 0.15, 0.1, 0.11, 0.015, 0.31));
         PageWords page = PageWords.fromPageText(new PageText(1, 1000, 1400, text, spans));
-        assertEquals(Outcome.person(ReasonCode.CHARACTERS_UNSURE, "SSN"),
+        assertEquals(Outcome.cover("SSN"),
                 OwnLabelRule.evaluate(EntityType.SSN, page, ValuePlace.ofText(4, 15), TODAY));
     }
 

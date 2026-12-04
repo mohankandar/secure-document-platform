@@ -148,7 +148,6 @@ class OptInPatternDetectorTest {
             assertSpans("Account number: " + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
             assertSpans("Acct # 99120034", OptInPatternDetector.ACCOUNT, "99120034");
             assertSpans("A/C No. 5521-0098-77", OptInPatternDetector.ACCOUNT, "5521-0098-77");
-            assertSpans("Account no 8812", OptInPatternDetector.ACCOUNT, "8812");
             assertSpans("Bank account number:\n" + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
             assertSpans("Acc0unt number: " + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
@@ -158,6 +157,8 @@ class OptInPatternDetectorTest {
             assertNone("Account phone: 555-201-0142", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: 555-201-0142", OptInPatternDetector.ACCOUNT);
             assertNone("Account balance: $4,410.98", OptInPatternDetector.ACCOUNT);
+            // Task 0193 (design chat 3 Dec 23:48, answer A): four digits alone are a last four, no account.
+            assertNone("Account no 8812", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: $ 4410", OptInPatternDetector.ACCOUNT);
             assertNone("Account opened 10/31/2026", OptInPatternDetector.ACCOUNT);
             assertNone("Account opened 2026", OptInPatternDetector.ACCOUNT);

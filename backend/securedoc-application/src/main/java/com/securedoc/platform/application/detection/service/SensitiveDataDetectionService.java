@@ -446,6 +446,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
+            // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
+            text = VisionFindings.agreedWithVision(text, result, page, policy, today);
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
                     page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
@@ -1075,12 +1077,20 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * Task 0187: such a proposal through the own-label rule ({@link #byRule}): null when the rule drops it, otherwise kept
      * for a person with the rule's reason. The rule can't cover a value of the wrong number of digits; if it ever did,
-     * a person decides it anyway ({@code SHAPE_NOT_VALID}).
+     * a person decides it anyway ({@code SHAPE_NOT_VALID}). Task 0193 A1 (design chat 3 Dec 23:48): except an SSN under
+     * its own label that OCR read with one digit added or missing ({@link OwnLabelRule#ssnOneDigitOff}): covered as read.
      */
     static DetectedEntity heldForAPerson(EntityType type, PageText page, Map<Integer, PageWords> words,
                                          java.time.LocalDate today, boolean maskSsnLastFour, DetectedEntity e) {
         DetectedEntity ruled = byRule(type, page, words, today, maskSsnLastFour, e);
         if (ruled == null) return null;
+        int end = Math.min(ruled.endOffset(), page.text().length());
+        boolean oneDigitOff = ruled.reasonCode() == null && type == EntityType.SSN
+                && OwnLabelRule.ssnOneDigitOff(page.text().substring(Math.min(ruled.startOffset(), end), end));
+        if (oneDigitOff) {
+            log.info("AI_FINDING_COVERED type={} page={} reason=SSN_ONE_DIGIT_OFF", type, e.pageNumber());
+            return ruled;
+        }
         String reason = ruled.reasonCode() != null ? ruled.reasonCode() : ReasonCode.SHAPE_NOT_VALID.name();
         log.info("AI_FINDING_FOR_A_PERSON type={} page={} reason={}", type, e.pageNumber(), reason);
         return new DetectedEntity(ruled.entityType(), ruled.pageNumber(), ruled.startOffset(), ruled.endOffset(),
