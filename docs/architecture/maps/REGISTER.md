@@ -290,7 +290,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-281](#lv-281) | A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off | high | FIXED (0199) | 01 detection | B's benchmark 4 Dec (v6b-29; v6d-14, v6d-24), task 0199 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-282](#lv-282) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-283](#lv-283) | A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score | low | FIXED (0202) | 01 detection | benchmark 4 Dec (v6d-23), task 0202 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
-| [LV-285](#lv-285) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
+| [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
 
 ## Entries
 
@@ -2984,7 +2984,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Fix: a CREDIT_SCORE vision item is no finding when neither the model's own characters nor the page's words in its box hold a three-digit number from 300 to 850, in detection and the final check (`VisionFindings.noScoreEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
 - Proof: report 0202 (`Task0202NoScoreEitherReaderTest`, replays of v6d-23 `-03`).
 
-### LV-285
+### LV-286
 
 **The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone**
 

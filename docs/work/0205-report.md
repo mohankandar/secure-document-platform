@@ -2,7 +2,7 @@
 
 Date: 2026-12-04
 Branch: `feature/0205-final-check-label-cover-loop`, from `next` `ac98115a`. Built and tested in worktree `lv-c-base`.
-Outcome: **done**. R3 (W-2 box 15) and R5 (money amounts) are A's 0204. REGISTER LV-285.
+Outcome: **done**. R3 (W-2 box 15) and R5 (money amounts) are A's 0204. REGISTER LV-286.
 
 ## Plan check
 QUEUE-C 4 Dec 09:40. No schema change, no dependency change, no frozen area. Rules and limits as the design chat gave them (09:36).
@@ -26,7 +26,7 @@ QUEUE-C 4 Dec 09:40. No schema change, no dependency change, no frozen area. Rul
 ## Proof
 **Unit tests:** `cd backend; mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='com.securedoc.platform.application.**.*Test,VisionModelAdapterTest,*Vision*Test,FinalCheck*Test,FinalPattern*Test,SecondCheck*Test,Task019*Test,Task018*Test,Task020*Test,PageReplayTool*' -Dsurefire.failIfNoSpecifiedTests=false`: application 823, scan bridge 8 / 2 skipped, API 330 / 34 skipped, 0 failed. New: `Task0205FinalCheckTest` (15). Run against `next`'s `SecondCheck`, the 6 rule tests fail and the 8 "still held" controls pass (they are held today); the v6d-15 layout test fails when R2 reads the box without the margin (checked by removing it). Set-up corrections in my own new tests, none weakening: the controls first used page readings older rules already drop (a "Phone" label beside the phone; a clearly read "3DOB"), so they did not show today's hold; they now use the real readings (no label near the phone, "3DOB" read unsurely). Writing them also tightened R2: a field number counts only right before its label word (a "07" in the box is held). No test removed or weakened.
 **Replays:** `replay-page.sh lv-c-base <pdf> 1 f<run>-<name> <K9>` (PageReplayTool's Maven command, `AI=live`).
-**Maps:** `01-detection/05-redaction.md` (bullet "The final check's own vision items beside covers"), REGISTER LV-285 and counts. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+**Maps:** `01-detection/05-redaction.md` (bullet "The final check's own vision items beside covers"), REGISTER LV-286 and counts. `python docs/architecture/maps/check-refs.py .`: 0 broken.
 **Pre-merge:** PREMERGE
 
 No other product's name or behaviour in code.
