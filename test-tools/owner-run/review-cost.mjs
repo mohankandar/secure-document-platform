@@ -49,10 +49,15 @@ export function placeInWord(words, value) {
   if (v.length < 4 || !words?.length) return null;
   const one = words.find((x) => condense(x.text).includes(v));
   if (!one) return placeOfValue(words, value);
-  const all = condense(one.text);
-  const at = all.indexOf(v);
+  // Each place of the word counts, fillers ("<") and marks too: they take their width in fixed-width type.
+  const raw = String(one.text);
+  const kept = [];
+  for (let i = 0; i < raw.length; i++) if (/[a-z0-9]/i.test(raw[i])) kept.push(i);
+  const at = condense(raw).indexOf(v);
+  const first = kept[at];
+  const last = kept[at + v.length - 1];
   const [l, t, w, h] = one.box;
-  return [l + (w * at) / all.length, t, (w * v.length) / all.length, h];
+  return [l + (w * first) / raw.length, t, (w * (last - first + 1)) / raw.length, h];
 }
 
 /**
