@@ -55,6 +55,68 @@ final class HiddenNativeText {
                 ocr.visualRegions(), ocr.source(), ocr.sourceConfidence());
     }
 
+    /**
+     * Task 0209 (design chat 4 Dec 14:57): for a sender's scan with its own searchable layer ({@link ScanTextLayer}),
+     * read by our OCR: only the layer's words at places where OCR read nothing are added after the OCR text, each line's
+     * such words as one line, each character at its own place. A layer word over a word OCR read (the same or read
+     * worse) is not added, so a row is not read twice with the layer's misreadings in it.
+     */
+    static PageText onlyWhereOcrReadNothing(PageText ocr, PageText nativePage) {
+        if (nativePage == null || nativePage.text().isBlank()) return ocr;
+        String text = nativePage.text();
+        StringBuilder all = null;
+        List<TextSpan> spans = null;
+        int lineStart = 0;
+        while (lineStart < text.length()) {
+            int lineEnd = text.indexOf('\n', lineStart);
+            if (lineEnd < 0) lineEnd = text.length();
+            boolean lineOpen = false;
+            int wordStart = lineStart;
+            while (wordStart < lineEnd) {
+                while (wordStart < lineEnd && Character.isWhitespace(text.charAt(wordStart))) wordStart++;
+                int wordEnd = wordStart;
+                while (wordEnd < lineEnd && !Character.isWhitespace(text.charAt(wordEnd))) wordEnd++;
+                if (wordEnd > wordStart && nothingReadAt(ocr, nativePage, wordStart, wordEnd)) {
+                    if (all == null) {
+                        all = new StringBuilder(ocr.text());
+                        spans = new ArrayList<>(ocr.spans());
+                    }
+                    if (!lineOpen) {
+                        if (!all.isEmpty() && all.charAt(all.length() - 1) != '\n') all.append('\n');
+                        lineOpen = true;
+                    } else {
+                        all.append(' ');
+                    }
+                    int shift = all.length() - wordStart;
+                    all.append(text, wordStart, wordEnd);
+                    for (TextSpan span : nativePage.spans()) {
+                        if (span.startOffset() >= wordStart && span.endOffset() <= wordEnd) {
+                            spans.add(new TextSpan(span.startOffset() + shift, span.endOffset() + shift, span.left(),
+                                    span.top(), span.width(), span.height(), span.confidence()));
+                        }
+                    }
+                }
+                wordStart = wordEnd;
+            }
+            if (lineOpen) all.append('\n');
+            lineStart = lineEnd + 1;
+        }
+        return all == null ? ocr : new PageText(ocr.pageNumber(), ocr.width(), ocr.height(), all.toString(), spans,
+                ocr.visualRegions(), ocr.source(), ocr.sourceConfidence());
+    }
+
+    /** No OCR word stands over the layer word's place (and it has one, and letters or digits to read). */
+    private static boolean nothingReadAt(PageText ocr, PageText nativePage, int start, int end) {
+        if (letters(nativePage.text().substring(start, end)).isEmpty()) return false;
+        double[] box = box(nativePage.spans(), start, end);
+        if (box == null) return false;
+        for (TextSpan span : ocr.spans()) {
+            if (span.endOffset() > ocr.text().length()) continue;
+            if (shared(box, span) >= OVER) return false;
+        }
+        return true;
+    }
+
     private static boolean hasUnreadWord(PageText ocr, PageText nativePage, int lineStart, int lineEnd) {
         String text = nativePage.text();
         int wordStart = lineStart;
