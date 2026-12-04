@@ -52,4 +52,4 @@ Task: `queue/0216-task.md` (design chat 4 Dec 17:40). Outcome: **DONE (measured)
 ## Proof
 - The hook compiled and ran in all 28 replays (`mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest=PageReplayTool`, via the replay script; each BUILD SUCCESS).
 - Without `REPLAY_MISS` nothing is taken away: the tool runs as before, and the other replays today did not set it.
-- `python -I docs/architecture/maps/check-refs.py .`: .
+- `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
