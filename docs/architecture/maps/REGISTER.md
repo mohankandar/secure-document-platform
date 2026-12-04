@@ -287,7 +287,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
 | [LV-279](#lv-279) | The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide (v6d 11 of 30 to Review) | medium | FIXED (0197) | 01 detection | B's v6d and real-v3 benchmark (4 Dec), task 0197 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 | [LV-280](#lv-280) | Final-check holds left after 0197: types listed with an empty box make a page check; MRZ line 2's start typed a licence; a card's expiry typed a card number | medium | OPEN | 01 detection | C's 0197 live replays (4 Dec) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java` |
-| [LV-281](#lv-281) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 |
+| [LV-281](#lv-281) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
