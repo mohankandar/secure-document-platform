@@ -295,6 +295,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
 | [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
 | [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
+| [LV-289](#lv-289) | A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row | low | FIXED (0211) | 01 detection | benchmark 4 Dec (v6-13), A's live trace (QUEUE-A 14:08), task 0211 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
@@ -3038,3 +3039,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Fix: the final check's second reading by OCR has the OCR words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java`); the file's own text stays searched on its own (step (a), `extractTextLayer`). 0202's page side also tests each word alone (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`, `noScoreEither`).
 - Proof: report 0208 (`Task0208FinalCheckReadsOnceTest`, `Task0208ScoreWordByWordTest`, red on `next`; recorded and live BEFORE_KEEPING replays).
 - Open: detection meets the same doubling on a customer's own scan with a searchable layer (0209, B).
+
+### LV-289
+
+**A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row**
+
+- Severity: low (fail closed: covered as proposed; a Review case a person did not need). Status: FIXED (0211). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, v6-13 `580038649820-02`, `SHAPE_NOT_VALID:CREDIT_SCORE`); A's live replay and trace (QUEUE-A 4 Dec 14:08); task 0211 (design chat 14:10).
+- Cause: 0190's misread lift takes one place where OCR read a letter or a mark, never a digit that disagrees, and needs four characters; a score has three, and here OCR read a digit wrong.
+- Fix: `VisionFindings.scoreOneDigitApart` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`), in `lifted`'s misread path: credit score only, the model's value 300-850, the page's three digits at most one apart, the kind's own label left of the box on its row.
+- Proof: report 0211 (`Task0211ScoreOneDigitApartTest` 5, the lift fails without the change; live replays of v6-13).
