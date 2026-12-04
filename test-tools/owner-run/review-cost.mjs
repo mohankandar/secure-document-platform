@@ -40,6 +40,35 @@ export function placeOfValue(words, value) {
 }
 
 /**
+ * Task 0199 (design chat 4 Dec 04:24): the place of a value inside the one OCR word that holds it, by its share of the
+ * word's letters and digits: a passport's machine-readable line is one word in fixed-width type, so the number's place is
+ * its own part of the line, not the whole line. A value over several words: {@link placeOfValue}. Null when not read.
+ */
+export function placeInWord(words, value) {
+  const v = condense(value);
+  if (v.length < 4 || !words?.length) return null;
+  const one = words.find((x) => condense(x.text).includes(v));
+  if (!one) return placeOfValue(words, value);
+  const all = condense(one.text);
+  const at = all.indexOf(v);
+  const [l, t, w, h] = one.box;
+  return [l + (w * at) / all.length, t, (w * v.length) / all.length, h];
+}
+
+/**
+ * Task 0199: a covered finding (REDACTED, with a box) on the page lies over at least {@code share} of the place: the value
+ * there was covered, whatever a reader of the delivered copy makes of the line around it.
+ */
+export function coveredAt(findings, { file, page, box }, share = 0.5) {
+  if (!box) return false;
+  const area = box[2] * box[3];
+  if (area <= 0) return false;
+  return (findings ?? []).some((f) => f.file === file && f.page === page && f.status === 'REDACTED' && f.box
+    && (Math.max(0, Math.min(f.box[0] + f.box[2], box[0] + box[2]) - Math.max(f.box[0], box[0]))
+      * Math.max(0, Math.min(f.box[1] + f.box[3], box[1] + box[3]) - Math.max(f.box[1], box[1]))) >= share * area);
+}
+
+/**
  * The finding at a value's place: a finding of the same file and page whose box overlaps the place, the value's own kind
  * first. Without a place, the findings of that kind on the page (for a leak: the one that should have covered it).
  * Returns { kind, detector, status, reason, by } or null; never a value.
