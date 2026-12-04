@@ -210,6 +210,7 @@ public final class VisionFindings {
         // the final check's own reading too: no number in the page's words nor in the model's characters, or both
         // naming the same label of something else.
         BoundingBox wide = widened(box);
+        if (dateNotOfThisKind(type, wide, page, checkLine, item)) return null;
         if (noNumberEither(type, wide, page, checkLine, item) || otherLabelEither(type, wide, page, checkLine, today,
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
             return null;
@@ -292,6 +293,10 @@ public final class VisionFindings {
      */
     static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                            OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (dateNotOfThisKind(type, box, page, checkLine, item)) {
+            dropped(type, page, "DATE_NOT_OF_THIS_KIND");
+            return null;
+        }
         Decision onPage = noNumberEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
                 : decided(type, box, page, checkLine, today, lastFour);
@@ -330,6 +335,41 @@ public final class VisionFindings {
         BoundingBox onValue = placedByOwnCharacters(item, at, page);
         if (onValue != null) return onValue;
         return at == wide ? box : at;
+    }
+
+    /**
+     * Task 0200 (design chat 4 Dec 04:24; LV-280 (3), v6d-09's card "Exp." date): the page's words in the box are only a
+     * date ({@link #onlyADate}, or one with an ID card's field codes, {@link #dateWithFieldCode}), and either the item is
+     * a card number (a date is never a card: 13 to 19 digits) or the date stands under its own rule-out label: an expiry
+     * or issue word left of it on the page ({@link OcrLabelBinding#otherDateLabelLeftOf}) or in the model's own label
+     * words ("Exp.", "4a ISS", "5 DD"; {@link OcrLabelBinding#namesAnotherDate}). Then the item is no finding, whatever
+     * the reason code. Never for a date of birth (its own rules), a check line or a picture.
+     */
+    static boolean dateNotOfThisKind(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                     VisionPageResult.Item item) {
+        if (page == null || box == null || checkLine || type == EntityType.DATE_OF_BIRTH || PICTURES.contains(type)) {
+            return false;
+        }
+        String words = OcrLabelBinding.textIn(page, box).text();
+        if (!onlyADate(words) && !dateWithFieldCode(words)) return false;
+        return type == EntityType.CREDIT_CARD_NUMBER || OcrLabelBinding.otherDateLabelLeftOf(page, box)
+                || (item != null && OcrLabelBinding.namesAnotherDate(item.labelWords()));
+    }
+
+    /** Task 0200: a month and year ("08/29", "8/2029"). */
+    private static final java.util.regex.Pattern MONTH_YEAR =
+            java.util.regex.Pattern.compile("(0?[1-9]|1[0-2])[/.\\-](\\d{2}|\\d{4})");
+    /** Task 0200: three groups of digits with date separators, read as a date by {@link ValueShapes#date}. */
+    private static final java.util.regex.Pattern FULL_DATE =
+            java.util.regex.Pattern.compile("\\d{1,4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,4}");
+
+    /** Task 0200: the text is one date and nothing else: a full date, or a month and year. */
+    static boolean onlyADate(String text) {
+        if (text == null) return false;
+        String t = text.trim().replaceAll("[,;:]+$", "");
+        if (t.isEmpty() || t.contains(" ")) return false;
+        if (MONTH_YEAR.matcher(t).matches()) return true;
+        return FULL_DATE.matcher(t).matches() && ValueShapes.date(t) != null;
     }
 
     /**
