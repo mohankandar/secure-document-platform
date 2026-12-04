@@ -117,6 +117,18 @@ class VisionModelAdapterTest {
     }
 
     @Test
+    void task0197AnUnusableItemIsLoggedByItsKindOrOtherNeverByTheModelsWords() {
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        assertEquals("SSN(size 2)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"ssn\",\"box\":[1,2]}")));
+        assertEquals("CVV(zeros)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"CVV\",\"box\":[0,0,0,0]}")));
+        assertEquals("SSN(empty)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\",\"box\":[]}")));
+        assertEquals("SSN(no box)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\"}")));
+        assertEquals("SSN(no area)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\",\"box\":[5,5,5,9]}")));
+        assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"WHITAKER\"}")));
+        assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"412-56-7890\"}")));
+    }
+
+    @Test
     void thePromptIsTheBenchmarkedPromptV2() throws Exception {
         try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v2.txt")) {
             assertNotNull(in);
@@ -259,6 +271,24 @@ class VisionModelAdapterTest {
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "a type that may name a sensitive kind stays unplaced");
         answer = "{\"items\": [{\"type\": \"DD\", \"box\": [380, 160, 560, 180]}]}";
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "not on the list: unplaced");
+    }
+
+    /** Task 0197 (LV-280 (1), v6d-06): types listed with an empty box and no characters are "none found". */
+    @Test
+    void task0197ATypeListedWithAnEmptyBoxAndNoCharactersIsNoItem() {
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \"412-55-7531\"},"
+                + " {\"type\": \"CREDIT_CARD_NUMBER\", \"box\": []}, {\"type\": \"CREDIT_SCORE\", \"box\": [],"
+                + " \"text\": \"\", \"label\": \"Credit Score\"}, {\"type\": \"FACE_PHOTO\", \"box\": []}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertTrue(result.read() && !result.incomplete(), result.toString());
+        assertEquals(1, result.items().size());
+
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [], \"text\": \"412-55-7531\"}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "characters seen but not placed: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [0, 0, 0, 0]}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "any other unusable box: still incomplete");
+        answer = "{\"items\": [{\"type\": \"SSN\"}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "no box at all: still incomplete");
     }
 
     /** Task 0184: each item's characters and label words are kept when given; an answer without them reads as before. */

@@ -407,10 +407,22 @@ public final class SecondCheck {
                     ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
+            // Task 0197 (v6d passports): an item of another kind whose own characters are a passport's machine-readable
+            // line is the MRZ reader's, as in detection (0193), also where the line's number is covered and OCR reads
+            // the rest unsurely.
+            // B's review and the design chat (03:22): only where the finished page's words in the box hold no digit
+            // either; the page's words unknown or a readable number there: still held (the final check is the last net).
+            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                    && VisionFindings.mrzLine(item.text()) && words != null && !digitIn(words, item.box())) {
+                continue;
+            }
+            // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
+            // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
+            if (words != null && onACoveredValue(type, item.box(), words, targets, number)) continue;
             VisionFindings.Decision decision = null;
             if (words != null) {
                 decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
-                        policy.maskSsnLastFour());
+                        policy.maskSsnLastFour(), item);
                 if (decision == null) continue;
             }
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
@@ -471,6 +483,31 @@ public final class SecondCheck {
     private static boolean keptDigits(List<RedactionTarget> targets, int page, BoundingBox box) {
         RedactionTarget hit = RedactionTarget.of(page, box.left(), box.top(), box.width(), box.height());
         return targets.stream().anyMatch(t -> t.kept() != null && t.intersects(hit));
+    }
+
+    /** Task 0197: this share of a full cover inside a box makes the cover that box's value. */
+    static final double COVER_INSIDE = 0.5;
+
+    /** Task 0197: a digit in the finished page's words inside the box. */
+    private static boolean digitIn(TextExtractionPort.PageText words, BoundingBox box) {
+        return OcrLabelBinding.textIn(words, box).text().chars().anyMatch(Character::isDigit);
+    }
+
+    /**
+     * Task 0197: the box holds at least {@link #COVER_INSIDE} of a cover that removes a value in full, and the finished
+     * page's words in the box hold no digit: what the model sees there is the covered value. Never for a picture kind.
+     */
+    static boolean onACoveredValue(EntityType type, BoundingBox box, TextExtractionPort.PageText words,
+                                   List<RedactionTarget> targets, int page) {
+        if (type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
+        if (digitIn(words, box)) return false;
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
+            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
+            if (w > 0 && h > 0 && w * h >= COVER_INSIDE * t.width() * t.height()) return true;
+        }
+        return false;
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {

@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 31 | 83 |
+| medium | 48 | 2 | 0 | 0 | 0 | 3 | 32 | 85 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 55 | **257** |
+| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 56 | **259** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -285,6 +285,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-275](#lv-275) | A card's issue date, a report reference and a loan number were offered to a person as a licence, an account and an SSN, and covered when accepted | medium | FIXED (0194 and its follow-up) | 01 detection | final benchmark 3 Dec (v6-12, v6-19, v6-22, v6d-16), task 0194 |
 | [LV-276](#lv-276) | Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes beside their value, ID-card name and address rows as licences; the CVV had no vision kind and stayed unplaced (v6-09 as-proposed leak) | high | FIXED (0195) | 01 detection | final benchmark 3 Dec (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26, v6-09, v6d-09, v6d-18, real-10), task 0195 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228` |
 | [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
+| [LV-279](#lv-279) | The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide (v6d 11 of 30 to Review) | medium | FIXED (0197) | 01 detection | B's v6d and real-v3 benchmark (4 Dec), task 0197 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
+| [LV-280](#lv-280) | Final-check holds left after 0197: types listed with an empty box make a page check; MRZ line 2's start typed a licence; a card's expiry typed a card number | medium | OPEN | 01 detection | C's 0197 live replays (4 Dec) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java` |
 | [LV-281](#lv-281) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 |
 
 ## Entries
@@ -2928,6 +2930,26 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the check's own prompt (`second-check-vision-v1`) asked for no characters, so 0195's rule for alike items could not join them, and each box on blank space held no word: `CHARACTERS_UNSURE`, held. A page read in part was also asked again, and a clean second answer cleared its page check.
 - Fix: prompt `second-check-vision-v2` asks characters and label words (`backend/securedoc-ai/src/main/resources/second-check-vision-v2.txt`); six or more boxes of one kind without characters at the same left edge and size are one item and the page is read in part (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`); a page read in part is one page check, never asked again; each box moves onto the model's own characters in the finished page's words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405`). A box on blank space is still held.
 - Proof: report 0196 (live replays of v6d-18 and v6b-16, `Task0196FinalCheckVisionTest`, `FinalPatternCheckVisionTest`, `VisionModelAdapterTest`).
+
+
+### LV-279
+
+**The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide**
+
+- Severity: medium (cases went to a person: fail closed, but v6d had 11 of 30 to Review). Status: FIXED (0197). Area: 01 detection.
+- Sources: B's benchmark on `next` `d4b8b509` (4 Dec: v6d round `20261204-064105`, 13 final-check holds; real-v3 round `20261204-070759`, 4); task 0197 (design chat 4 Dec 02:21); B's review and the design chat's answer (03:10, 03:22).
+- Cause: `second-check-vision-v2` (0196) asks for label words, so the model boxes the label or row with a covered value: the black share stays under 0.35 and the box holds no words. A passport's MRZ line was typed a licence (the 0193 drop needs the whole line, which the finished copy no longer has). 0195's drops where both readers agree were on detection's path only.
+- Fix: `SecondCheck.onACoveredValue` (half a full cover inside, no readable digit); the MRZ skip by the model's characters only where the finished page's words in the box hold no digit; `VisionFindings.decideModelBox` with the item (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
+- Proof: report 0197 (live replays: v6d 13 holds to 4, real-v3 4 to 1; `Task0197FinalCheckHoldsTest`).
+
+### LV-280
+
+**Final-check holds left after 0197**
+
+- Severity: medium (fail closed: each sends a case to a person). Status: OPEN, design decision asked. Area: 01 detection.
+- Sources: C's 0197 live replays (4 Dec).
+- (1) v6d-06 and real-24: the model lists each type it did not find with an empty box and no characters (`VISION_ITEMS_NOT_USED ... (empty)`); the answer counts as incomplete and the page is held. (2) v6d-14, v6d-24 with passport off: the start of MRZ line 2 (number, check digit, country) typed a licence, with readable digits. (3) v6d-09: a card form's "Exp." date typed a card number (`BOX_WORDS_NOT_KIND`).
+- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) to B (task 0199), (3) to A (task 0200).
 
 ### LV-281
 
