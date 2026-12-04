@@ -49,7 +49,7 @@ Coordinated with A's 0198 (both change `VisionFindings`): 0198 grows a covered b
 - `mvn -B -o -Pdev-build install -pl securedoc-domain,securedoc-application`: BUILD SUCCESS, application 783 tests, 0 failed.
 - `node --test test-tools/owner-run/{matching,measures,review-cost}.test.mjs` (each file): 5, 9, 6 passed, 0 failed. `node --check test-tools/owner-run/owner-run.mjs`: ok.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
-- Pre-merge: to follow, under the slot, after 0197 is in `next`.
+- Pre-merge on `8594b835` (0199 + origin/next `267aae58`, with 0197): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 783, scan bridge 149, infrastructure 355 / 2 skipped, API 1245 / 8 skipped, 0 failed (`lv-b-0199m-pg` removed). check-refs: 0 broken. No frontend or schema change.
 
 ## Replays (live AI; kinds as the rounds: SSN, DOB, card, score, CVV, PIN, routing, account, licence; passport, EIN and ITIN off)
 
