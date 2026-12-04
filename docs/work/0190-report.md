@@ -69,7 +69,14 @@ Frontend: `npm run test:vocabulary`, 291 passed.
 - **Recorded replay (item 4):** v6d-06 p1 live, then `REPLAY_AI=recorded` from that bundle. The vision items keep `text` and `labelWords` (4 of 4). The recorded run gives the same findings, lifts and final check (held 1) as the live one.
 - **Left on v6d-06:** the co-owner SSN, which OCR read with a digit missing, still goes to a person (`SHAPE_NOT_VALID`, B's 0187). A missing digit is not a misread of one character, so the lift does not cover it.
 
-**Pre-merge:** _to follow_ (backend clean verify with my own throwaway PostgreSQL; frontend `npm ci`, build and every suite).
+**Pre-merge** (merge slot, QUEUE C 18:40), on `aa3d6788`, which is the branch with `next` `8ef0b851` merged in (0188, 0189, 0191):
+- **Backend:** `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0190r-pg`, `LEXAVAULT_TEST_PG_*`, removed afterwards): **BUILD SUCCESS**. Domain 176, application 723, scan bridge 149, infrastructure 353 (2 skipped), API 1236 (8 skipped), 0 failed.
+  - The first run (in `lv-c`) had 35 failures and 23 errors in the API module. All of them are `NoClassDefFoundError` for javac's `$1` switch classes (`IdentityAdmissionMapping$1`, `AiPinStartCheck$1`, …), or 500 errors caused by them.
+  - At 18:46, while the API tests ran, the editor's Java build rewrote `securedoc-application/target/classes` and `test-classes` in `lv-c`. Its compiler writes no `$1` classes. This is not a code fault.
+  - The rerun on the same commit was in my `lv-c-base` worktree, which the editor does not build. Nothing was changed between the two runs. An earlier full verify of the branch alone (`0aeedd18`) had also passed: API 1236, 0 failed.
+- **Frontend:** `cd frontend/securedoc-ui; npm ci; npm run build`, then `npm run test:<suite>` with `LV_E2E_PORT_BASE=15375`. Build passed; auth 10, vocabulary 291, ui-framework 8, oidc-signin 242 and tablet 110 passed.
+  - **a11y** (`LV_E2E_PORT_BASE=15475`, because port 15377 is still held): 454 passed and 2 failed, both in `keyboard0089` "0059 Notifications and the approval page" (light: Notifications (IT); dark: approval page). 0190 changes neither screen; its frontend change is only the `READ_IN_PART` wording.
+  - That group rerun alone with `--repeat-each=3`: first 17 of 18 passed (1 failed), then 18 of 18. I count these as the timing flake also seen in 0186 and changed nothing for them.
 
 ## Tests removed or changed
 - `VisionModelAdapterTest`:
