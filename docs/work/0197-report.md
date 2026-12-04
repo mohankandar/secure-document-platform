@@ -42,7 +42,7 @@ v6d: 13 holds to 4; real-v3: 4 to 1. With LV-280 (1) (replayed again on the fina
 
 **A real readable value is still held:** the same passports replayed with passport on (K12): v6d-08 and v6d-14 still show the passport number in MRZ line 2 on the finished copy (detection's MRZ reader sent it to a person, `CHARACTERS_UNSURE`); the final check holds it as well.
 
-**Pre-merge:** see below.
+**Pre-merge** (merge slot, 4 Dec 04:29), on `8ad6b05b` (the branch with `next` `e45a8f1b` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` in `lv-c-base`, with my own throwaway PostgreSQL (`lv-c-0197m-pg`, `LEXAVAULT_TEST_PG_*`, removed afterwards): **BUILD SUCCESS**. Domain 176, application 774, scan bridge 149, infrastructure 355 / 2 skipped, API 1245 / 8 skipped, 0 failed. check-refs 0 broken. No frontend or schema change. (An earlier run, stopped to add LV-280 (1) first, finished anyway on the code before it, also passing; it does not count.)
 
 ## Left open (REGISTER LV-280)
 1. Done for empty boxes (above). Open: the same "not found" list with all-zero boxes (real-24); asked of the design chat.
