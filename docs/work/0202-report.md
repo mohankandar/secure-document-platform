@@ -15,7 +15,7 @@ B's benchmark of 4 Dec (08:13, v6d round `20261204-111120`) had one vision `CHAR
 ## Proof
 **Unit tests** `Task0202NoScoreEitherReaderTest` (application, 8; made-up values): "FICO 8" under "Model" with neither reader holding a score is dropped (detection) and no hit (final check); a score in the model's characters, or in the page's words, keeps the usual way; one reader alone (no characters, no words in the box, no page) never drops; only a credit score, never a check line; `holdsAScore` (300 and 850 in, 299, 851, four digits and "FICO 8" out); the final check still sees a readable score.
 One assertion was taken out while writing the test and is not a 0202 behaviour: end to end, my made-up page with "742" in the page's words and "FICO 8" from the model was dropped by the older `SHAPE_NOT_VALID` rule, not by 0202. The test keeps the direct check that 0202 leaves that item alone.
-`mvn -o -B -Pdev-build -pl securedoc-application -am test`: see the pre-merge line.
+`mvn -o -B -Pdev-build -pl securedoc-application -am test`: BUILD SUCCESS, application 808, 0 failed. `check-refs.py`: 0 broken.
 
 **Page replay**, v6d-23 `463972612519-03` (kinds as the v6d round, `lv-a-0194-base`):
 - Before (live, `next` `78786b3b`, run 2): 4 findings: DATE_OF_BIRTH, SSN and CREDIT_SCORE covered, and CREDIT_SCORE `CHARACTERS_UNSURE` (the FICO item).
@@ -23,4 +23,4 @@ One assertion was taken out while writing the test and is not a 0202 behaviour: 
 - After, live (`v6d23-0202live`): the model listed the FICO item again; dropped with `NO_SCORE_EITHER_READER`; the same 3 covered.
 
 ## Pre-merge
-(Filled in at the merge.)
+On `b111a857` (origin/next `78786b3b` had not moved: the tree is the branch tip): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0202-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 808, scan bridge 149, infrastructure 355 / 2 skipped, API 1245 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
