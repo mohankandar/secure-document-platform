@@ -533,11 +533,19 @@ public final class VisionModelAdapter implements VisionModelPort {
         boolean incomplete = false;
         int outOfScale = 0;
         int skipped = 0;
+        int notFound = 0;
+        List<String> notUsed = new ArrayList<>();
         for (JsonNode node : items) {
             if (namesNothingSensitive(node)) {
                 // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
                 // are no item the prompt asks for and nothing to place.
                 skipped++;
+                continue;
+            }
+            if (nothingFound(node)) {
+                // Task 0197 (LV-280 (1), design chat 4 Dec 04:24; v6d-06, real-24): the model lists each type it did not
+                // find with an empty box and no characters. Nothing was seen: no item, and the page is not "incomplete".
+                notFound++;
                 continue;
             }
             if (outOfScale(node)) {
@@ -548,14 +556,19 @@ public final class VisionModelAdapter implements VisionModelPort {
                 continue;
             }
             VisionPageResult.Item item = item(node);
-            if (item == null) incomplete = true;
-            else if (!found.contains(item)) found.add(item);
+            if (item == null) {
+                incomplete = true;
+                notUsed.add(unusedType(node));
+            } else if (!found.contains(item)) found.add(item);
             else repeats = true;
         }
         if (outOfScale > 0) {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
         }
         if (skipped > 0) log.info("VISION_TYPES_NOT_ASKED page={} items={}", page, skipped);
+        if (notFound > 0) log.info("VISION_TYPES_NOT_FOUND page={} items={}", page, notFound);
+        // Task 0197 (v6d-06): a page check with no other line in the log; the type alone says why, never a value.
+        if (!notUsed.isEmpty()) log.warn("VISION_ITEMS_NOT_USED page={} types={}", page, notUsed);
         List<VisionPageResult.Item> kept = oneOfEachRun(found);
         boolean marched = kept.size() < found.size();
         if (marched) log.warn("VISION_ITEMS_MARCHED page={} items={} kept={}", page, found.size(), kept.size());
@@ -655,6 +668,42 @@ public final class VisionModelAdapter implements VisionModelPort {
         while (top + height > 1.0) height = Math.nextDown(height);
         return width <= 0 || height <= 0 ? null : new VisionPageResult.Item(kind,
                 BoundingBox.of(left, top, width, height), false, words(node.path("text")), words(node.path("label")));
+    }
+
+    /**
+     * Task 0197 (LV-280 (1)): an item whose box is an empty list and that has no characters says "none of this type".
+     * Any other unusable box, or an empty box with characters, still makes the answer incomplete (fail closed).
+     */
+    static boolean nothingFound(JsonNode node) {
+        JsonNode box = node.path("box");
+        return box.isArray() && box.isEmpty() && words(node.path("text")) == null;
+    }
+
+    /**
+     * Task 0197: why an item could not be used, for the log: a known kind whose box is unusable ("SSN(box)"), or
+     * "OTHER" for a type the prompt does not ask for. Never the model's own words: they may be a value.
+     */
+    static String unusedType(JsonNode node) {
+        try {
+            return VisionPageResult.Kind.valueOf(node.path("type").asString("").trim().toUpperCase(Locale.ROOT)).name()
+                    + "(" + boxShape(node.path("box")) + ")";
+        } catch (IllegalArgumentException unknown) {
+            return "OTHER";
+        }
+    }
+
+    /** Task 0197: what was wrong with an item's box, without its numbers. */
+    private static String boxShape(JsonNode box) {
+        if (box.isMissingNode() || box.isNull()) return "no box";
+        if (!box.isArray()) return "not a list";
+        if (box.isEmpty()) return "empty";
+        if (box.size() != 4) return "size " + Math.min(box.size(), 99);
+        boolean zeros = true;
+        for (JsonNode n : box) {
+            if (!n.isNumber()) return "not numbers";
+            zeros &= n.doubleValue() == 0;
+        }
+        return zeros ? "zeros" : "no area";
     }
 
     /** Task 0184: the longest text or label kept from one item; a longer one is not a value or a label. */
