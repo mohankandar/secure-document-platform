@@ -53,3 +53,9 @@ v6d: 13 holds to 4; real-v3: 4 to 1. With LV-280 (1) (replayed again on the fina
 `01-detection/05-redaction.md` (the final check's (b) paragraph), `01-detection/04-ocr-vision.md` (the log). REGISTER LV-279 (FIXED), LV-280 (OPEN). check-refs 0 broken.
 
 No other product's name or behaviour in code.
+
+## Follow-up: all-zero boxes (design chat 4 Dec 05:10)
+Branch `feature/0197b-zero-box`, from `next` `22a60768`. `VisionModelAdapter.nothingFound` also takes a box of four zeros with no characters as "none of this type" (real-24's model gave its "not found" list that way). Characters with such a box, any other unusable box, or no box still make the page incomplete.
+
+- Unit tests: `cd backend; mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='VisionModelAdapterTest,*Vision*Test,FinalPattern*Test,Task019*Test' -Dsurefire.failIfNoSpecifiedTests=false`: 105, 8 (2 skipped), 46, 0 failed. `VisionModelAdapterTest.task0197ATypeListedWithAnEmptyBoxAndNoCharactersIsNoItem` extended (four zeros: no item; with characters, three zeros, or another unusable box: incomplete). No test removed or weakened.
+- Live replay of real-24 `610099717670` page 1: before (round `20261204-070759` and C's 0197 replays) a page check; after **no hold** (`VISION_TYPES_NOT_FOUND items=6`). real-v3: 4 final-check holds to 0 on the replayed pages.
