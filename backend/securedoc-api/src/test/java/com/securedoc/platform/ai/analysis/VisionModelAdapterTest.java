@@ -119,7 +119,11 @@ class VisionModelAdapterTest {
     @Test
     void task0197AnUnusableItemIsLoggedByItsKindOrOtherNeverByTheModelsWords() {
         tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
-        assertEquals("SSN(box)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"ssn\",\"box\":[1,2]}")));
+        assertEquals("SSN(size 2)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"ssn\",\"box\":[1,2]}")));
+        assertEquals("CVV(zeros)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"CVV\",\"box\":[0,0,0,0]}")));
+        assertEquals("SSN(empty)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\",\"box\":[]}")));
+        assertEquals("SSN(no box)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\"}")));
+        assertEquals("SSN(no area)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"SSN\",\"box\":[5,5,5,9]}")));
         assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"WHITAKER\"}")));
         assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"412-56-7890\"}")));
     }

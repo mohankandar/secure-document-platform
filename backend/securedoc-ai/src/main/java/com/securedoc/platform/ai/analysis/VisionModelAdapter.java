@@ -669,10 +669,24 @@ public final class VisionModelAdapter implements VisionModelPort {
     static String unusedType(JsonNode node) {
         try {
             return VisionPageResult.Kind.valueOf(node.path("type").asString("").trim().toUpperCase(Locale.ROOT)).name()
-                    + "(box)";
+                    + "(" + boxShape(node.path("box")) + ")";
         } catch (IllegalArgumentException unknown) {
             return "OTHER";
         }
+    }
+
+    /** Task 0197: what was wrong with an item's box, without its numbers. */
+    private static String boxShape(JsonNode box) {
+        if (box.isMissingNode() || box.isNull()) return "no box";
+        if (!box.isArray()) return "not a list";
+        if (box.isEmpty()) return "empty";
+        if (box.size() != 4) return "size " + Math.min(box.size(), 99);
+        boolean zeros = true;
+        for (JsonNode n : box) {
+            if (!n.isNumber()) return "not numbers";
+            zeros &= n.doubleValue() == 0;
+        }
+        return zeros ? "zeros" : "no area";
     }
 
     /** Task 0184: the longest text or label kept from one item; a longer one is not a value or a label. */
