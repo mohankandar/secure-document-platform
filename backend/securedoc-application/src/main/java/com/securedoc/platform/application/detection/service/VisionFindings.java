@@ -472,6 +472,9 @@ public final class VisionFindings {
         if (holdsAScore(item.text())) return false;
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0 || holdsAScore(inside.text())) return false;
+        // Task 0208 (F2, A's 0207 audit): each word alone too. Words lying on top of each other (a row read twice) are
+        // joined without a space ("742" with "7", "4", "2" over it), so the joined text can lose a score a word holds.
+        if (OcrLabelBinding.inReadingOrder(page, box).stream().anyMatch(w -> holdsAScore(w.raw()))) return false;
         dropped(type, page, "NO_SCORE_EITHER_READER");
         return true;
     }

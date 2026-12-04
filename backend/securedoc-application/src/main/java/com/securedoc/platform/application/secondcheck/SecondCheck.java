@@ -320,9 +320,22 @@ public final class SecondCheck {
      * ({@link com.securedoc.platform.domain.finding.FindingPlacement#LEFT_READABLE} for a value the rule covers); null
      * without them.
      */
+    /** Task 0210: why a page is checked by a person (codes only, never a value). See {@link Seen#unread(String)}. */
+    static final String NOT_RENDERED = "NOT_RENDERED";
+    static final String ANSWER_NOT_USABLE = "ANSWER_NOT_USABLE";
+    static final String MODEL_NOT_SET = "MODEL_NOT_SET";
+    static final String MODEL_NOT_ASKED = "MODEL_NOT_ASKED";
+    static final String CHECK_LINES_NOT_SEARCHED = "CHECK_LINES_NOT_SEARCHED";
+    static final String ITEMS_NOT_PLACED = "ITEMS_NOT_PLACED";
+    static final String IMAGE_NOT_DECODED = "IMAGE_NOT_DECODED";
+
     record Seen(String code, EntityType type, BoundingBox box, String reason, String labelWords) {
-        static Seen unread() {
-            return new Seen(UNREAD, null, null, null, null);
+        /**
+         * Task 0210 (design chat 14:10): a page the model's reading can't vouch for, with its cause (one of the
+         * {@code PAGE_*} codes): every page check names why it holds. It holds exactly as before.
+         */
+        static Seen unread(String cause) {
+            return new Seen(UNREAD, null, null, java.util.Objects.requireNonNull(cause), null);
         }
 
         /**
@@ -367,16 +380,15 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return List.of(Seen.unread());
+            return List.of(Seen.unread(NOT_RENDERED));
         }
         VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
                 visionModel.read(image, number), image);
         if (DebugTrace.on()) traceItems(number, result);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
-            if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
-                return List.of(Seen.unread());
-            }
+            if (LvErrorCode.AI_005.code().equals(result.code())) return List.of(Seen.unread(ANSWER_NOT_USABLE));
+            if ("AI_NOT_CONFIGURED".equals(result.reason())) return List.of(Seen.unread(MODEL_NOT_SET));
             throw new TechnicalDependencyException(TechnicalDependency.AI, failure(result.code()), false,
                     "The second check's vision model could not be asked");
         }
@@ -392,13 +404,19 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return List.of(Seen.unread());
+            return List.of(Seen.unread(CHECK_LINES_NOT_SEARCHED));
         }
         List<Seen> found = new ArrayList<>();
         boolean looped = result.incomplete() && VisionPageResult.READ_IN_PART.equals(result.reason());
         List<BoundingBox> covers = covers(targets, number);
+        if (DebugTrace.on()) {
+            // Task 0210: the full covers of the checked page (places only), so a replay shows what a box stood beside.
+            DebugTrace.record(number, "vision.covers", DebugTrace.data("boxes", covers.stream()
+                    .map(c -> List.of(c.left(), c.top(), c.width(), c.height())).toList()));
+        }
         if (result.incomplete()) {
-            found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart() : Seen.unread());
+            found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart()
+                    : Seen.unread(ITEMS_NOT_PLACED));
         }
         BufferedImage pixels = null;
         for (VisionPageResult.Item given : items) {
@@ -438,6 +456,10 @@ public final class SecondCheck {
                     && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
                 continue;
             }
+            if (DebugTrace.on() && words != null && (item.text() == null || item.text().isBlank())) {
+                DebugTrace.record(number, "vision.notBesideCover", DebugTrace.data("kind", type.name(), "why",
+                        OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
+            }
             if (maskedAccountLastFour(type, item, words)) continue;
             VisionFindings.Decision decision = null;
             if (words != null) {
@@ -450,7 +472,7 @@ public final class SecondCheck {
             if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
                     OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
             if (pixels == null) pixels = decode(image);
-            if (pixels == null) return List.of(Seen.unread());
+            if (pixels == null) return List.of(Seen.unread(IMAGE_NOT_DECODED));
             if (black(pixels, item.box()) >= COVERED) continue;
             String reason = null;
             if (decision != null) {

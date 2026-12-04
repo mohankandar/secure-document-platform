@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 59 | **261** |
+| low | 111 | 7 | 10 | 0 | 1 | 9 | 9 | 147 |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 60 | **262** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -294,6 +294,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-285](#lv-285) | Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person | low | FIXED (0204) | 01 detection | benchmark 4 Dec (v6b-26), C's 0201 replays, task 0204 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java` |
 | [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
 | [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
+| [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
+| [LV-289](#lv-289) | A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more) | low | FIXED (0210) | 01 detection | B's benchmark 4 Dec (`benchmark-20261204-181818`), C's offline trace (QUEUE-C 13:28), task 0210 | `SecondCheck.java`, `FinalPatternCheck.java`, `OcrLabelBinding.java` |
 
 ## Entries
 
@@ -3026,3 +3028,24 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: LV-281 (2)'s rule (0199) joined a row's words left to right across every reading. Before the finished file is kept, the page's words also hold its hidden text layer (`HiddenNativeText.with`, one word per character, added as lines of their own); the two readings interleaved, the second row no longer started as one, and the layer's digits had no field place. 0199's replays ran BEFORE_REVIEW only.
 - Fix: `VisionFindings.onlyAPassportNumberField` with `readingRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): rows per reading (one line of the page's text), overlapping words left out; the field is the row's first ten places (one place = the widest machine-readable row / 44); any other digit in the box, of any reading, is held.
 - Proof: report 0206 (`Task0206MrzFieldPositionalTest` 4: the double reading and the layer alone fail on the 0199 rule and pass now; the readable date of birth, a number on a line of its own and a row without a check digit are held on both).
+
+### LV-288
+
+**The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less)**
+
+- Severity: high (the last net held less: a readable date of birth, 9-digit SSN, licence or credit score under a label of several words was not held). Status: FIXED (0208). Area: 01 detection.
+- Sources: B's v6d-08 trace (QUEUE-B 4 Dec 12:31, the double reading at BEFORE_KEEPING); A's audit, task 0207 (QUEUE-A 12:54, L1 and L2); task 0208 (design chat 13:24).
+- Cause: `extractByOcr` (0194) still ran task 0099's `HiddenNativeText`: every line of the finished file's own text (the burn's searchable layer) with a word OCR had not read at its place was appended with its own places, on top of the OCR words (156 of 158 final-check OCR readings in the replay bundles). The rules read a row's label by left edges, so "Date of Birth" read "Date Date of of Birth Birth" and was no label; 0202's score test read the box's words joined, so "742" with "7", "4", "2" over it held no score.
+- Fix: the final check's second reading by OCR has the OCR words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java`); the file's own text stays searched on its own (step (a), `extractTextLayer`). 0202's page side also tests each word alone (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`, `noScoreEither`).
+- Proof: report 0208 (`Task0208FinalCheckReadsOnceTest`, `Task0208ScoreWordByWordTest`, red on `next`; recorded and live BEFORE_KEEPING replays).
+- Open: detection meets the same doubling on a customer's own scan with a searchable layer (0209, B).
+
+### LV-289
+
+**A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more)**
+
+- Severity: low (fail closed: no value is left; a person could not see why a page came to them, and two label shapes were held). Status: FIXED (0210). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, `benchmark-20261204-181818`: five page checks with no reason); C's offline trace (QUEUE-C 4 Dec 13:28); task 0210 (design chat 13:24, causes approved 14:10); live BEFORE_KEEPING replays (report 0210).
+- Cause: `SecondCheck.Seen.unread()` carried no cause and `FinalPatternCheck` built the hold with reason null, so a looped answer's `READ_IN_PART` was dropped; a page not rendered, check lines not searched, an image not decoded, items not placed and the model not set gave a page check with no log line. R2 ordered the box's words by their centres, so "DLN" a hair above "4d" came first and "4d" was another word; a glued "3D0B" was not matched against the table's reading "d0b".
+- Fix: every page check names its cause (`READ_IN_PART`, `ITEMS_NOT_PLACED`, `NOT_RENDERED`, `CHECK_LINES_NOT_SEARCHED`, `IMAGE_NOT_DECODED`, `MODEL_NOT_SET`, `ANSWER_NOT_USABLE`, `MODEL_NOT_ASKED`) in the hold, the log and the page check's placement; the pages held are exactly as before. R2 reads the box in reading order and cuts a field number off a glued label before matching the table (`OcrLabelBinding.whyNotBesideACover`).
+- Proof: report 0210 (`Task0210PageCheckCauseTest` 6; `Task0205FinalCheckTest.task0210*` 2, red on the old lines).

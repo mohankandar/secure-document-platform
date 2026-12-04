@@ -16,6 +16,7 @@ import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
+import com.securedoc.platform.application.detection.service.OcrLabelBinding;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +107,32 @@ class Task0205FinalCheckTest {
         assertTrue(read(page, List.of(cover), answer(new VisionPageResult.Item(Kind.DATE_OF_BIRTH, box))).isEmpty());
         assertEquals(1, read(page, List.of(), answer(new VisionPageResult.Item(Kind.DATE_OF_BIRTH, box))).size(),
                 "without the cover: held as today");
+    }
+
+    @Test
+    void task0210TheFieldNumberCountsInReadingOrderEvenWhereItsNameSitsAHairHigher() {
+        // v6b-06 at BEFORE_KEEPING: "DLN" centres 0.001 above "4d"; ordered by height alone the number came after it.
+        BoundingBox box = BoundingBox.of(0.333, 0.168, 0.079, 0.019);
+        List<BoundingBox> covers = List.of(BoundingBox.of(0.419, 0.163, 0.118, 0.028));
+        PageText page = new Page().word("4d", 0.339, 0.1770, 0.016).word("DLN", 0.360, 0.1760, 0.028).build();
+        assertNull(OcrLabelBinding.whyNotBesideACover(page, EntityType.DRIVERS_LICENSE_NUMBER, box, covers));
+        PageText after = new Page().word("DLN", 0.339, 0.1760, 0.028).word("4d", 0.372, 0.1770, 0.016).build();
+        assertEquals("OTHER_WORD", OcrLabelBinding.whyNotBesideACover(after, EntityType.DRIVERS_LICENSE_NUMBER, box,
+                covers), "a number after the name in reading order is another word: held");
+        assertEquals("NO_COVER_BESIDE", OcrLabelBinding.whyNotBesideACover(page, EntityType.DRIVERS_LICENSE_NUMBER, box,
+                List.of()));
+    }
+
+    @Test
+    void task0210AGluedLabelReadWithADigitForItsLetterIsStillItsLabel() {
+        // v6d-19: OCR read "3DOB" as "3D0B"; "d0b" is a reading of "DOB" the label table knows.
+        PageText page = new Page().word("3D0B", 0.350, 0.200, 0.03, 0.45).word("15", 0.600, 0.200, 0.015)
+                .word("SEX", 0.618, 0.200, 0.022).build();
+        assertTrue(read(page, List.of(DOB_COVER), answer(new VisionPageResult.Item(Kind.DATE_OF_BIRTH, DOB_LABEL)))
+                .isEmpty());
+        PageText other = new Page().word("3D0X", 0.350, 0.200, 0.03, 0.45).build();
+        assertEquals(1, read(other, List.of(DOB_COVER), answer(new VisionPageResult.Item(Kind.DATE_OF_BIRTH,
+                DOB_LABEL))).size(), "another word: held");
     }
 
     @Test
