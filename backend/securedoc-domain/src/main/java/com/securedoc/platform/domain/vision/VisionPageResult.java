@@ -13,9 +13,9 @@ import java.util.Objects;
  * logged or stored in the database.
  *
  * @param code       why the page was not read, as an LV code; null when it was read or vision is switched off
- * @param reason     an internal code only (for example MODEL_NOT_INSTALLED); null when the page was read
+ * @param reason     an internal code only (for example MODEL_NOT_INSTALLED); null when the page was read, or (task 0190) READ_IN_PART for a page read in part
  * @param model      the model that read the page; null when it was not read
- * @param incomplete the model named items that could not be placed: the page also goes to a person
+ * @param incomplete the model named items that could not be placed, or (task 0190) the answer stopped before the end: the page also goes to a person
  */
 public record VisionPageResult(int page, boolean read, String code, String reason, AiModel model, List<Item> items,
                                boolean incomplete) {
@@ -68,13 +68,30 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
     public VisionPageResult {
         if (page < 1) throw new IllegalArgumentException("Page must be >= 1");
         items = List.copyOf(items);
-        boolean consistent = read ? model != null && reason == null && code == null
+        // Task 0190: a page read in part carries READ_IN_PART and is always incomplete (it goes to a person).
+        boolean consistent = read ? model != null && code == null && (reason == null || incomplete && READ_IN_PART.equals(reason))
                 : model == null && reason != null && items.isEmpty() && !incomplete;
         if (!consistent) throw new IllegalArgumentException("Inconsistent vision result");
     }
 
     public static VisionPageResult read(int page, AiModel model, List<Item> items, boolean incomplete) {
         return new VisionPageResult(page, true, null, null, model, items, incomplete);
+    }
+
+    /**
+     * Task 0190: the reason of a page whose answer stopped before the end (cut short at the answer limit): the complete
+     * items it gave are kept, and the page always goes to a person to look over the rest. Never "read in full".
+     */
+    public static final String READ_IN_PART = "READ_IN_PART";
+
+    /** Task 0190: see {@link #READ_IN_PART}. */
+    public static VisionPageResult readInPart(int page, AiModel model, List<Item> items) {
+        return new VisionPageResult(page, true, null, READ_IN_PART, model, items, true);
+    }
+
+    /** The same result with other items (boxes moved or added); a page read in part stays read in part. */
+    public VisionPageResult withItems(List<Item> other) {
+        return new VisionPageResult(page, read, code, reason, model, other, incomplete);
     }
 
     public static VisionPageResult notRead(int page, String code, String reason) {

@@ -16,7 +16,7 @@ The product keeps its promise: a worker above the number finishes the turn it be
 - `ElasticWorkers.parked()` (package-private): the number of workers waiting before their next look because they are above the number. No behaviour change; the count is kept inside the existing lock.
 - The test waits until the three workers above the number are parked, then resets its highest count. A parked worker has finished its job and cannot claim another until the number rises, so what the test proves is unchanged and no sleep timing decides it.
 
-**Maps:** 03-pipeline (elastic worker counts, file length); REGISTER LV-273 (low, FIXED 0192).
+**Maps:** 03-pipeline (elastic worker counts, file length); REGISTER LV-274 (low, FIXED 0192; LV-273 is 0190's).
 
 ## Proof
 - `WorkersThatGrowTest` (7 tests) 50 times in a row, each a separate run (`mvn -o -B -q -Pdev-build surefire:test -pl securedoc-api -Dtest=WorkersThatGrowTest`): **50 passed, 0 failed**.

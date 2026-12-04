@@ -53,7 +53,7 @@ public final class VisionPageReader {
             items.add(new VisionPageResult.Item(VisionPageResult.Kind.ROUTING_NUMBER, line.routing(), true));
             items.add(new VisionPageResult.Item(VisionPageResult.Kind.BANK_ACCOUNT, line.account(), true));
         }
-        return VisionPageResult.read(result.page(), result.model(), items, result.incomplete());
+        return result.withItems(items); // task 0190: keeps a page read in part as it is
     }
 
     /**
@@ -65,7 +65,7 @@ public final class VisionPageReader {
         for (VisionPageResult.Item item : result.items()) {
             items.add(item.withBox(image.onPage(item.box())));
         }
-        return VisionPageResult.read(result.page(), result.model(), items, result.incomplete());
+        return result.withItems(items); // task 0190: keeps a page read in part as it is
     }
 
     /** Nearly all of the first lies in the second, so dropping the first uncovers nothing. */

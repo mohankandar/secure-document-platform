@@ -343,7 +343,7 @@ test('0131: each page-check reason has its own plain sentence; an AI error code 
   assert.equal(pageCheckWhy('GROUP_INCOMPLETE'),
     'A date of birth was found but no Social Security number: check the page for one. Mark it if it is there.');
   assert.equal(pageCheckLabel('GROUP_INCOMPLETE'), 'Check for a Social Security number');
-  const reasons = ['GROUP_INCOMPLETE', 'TEXT_NOT_READABLE', 'ITEM_NOT_PLACED', 'VISION_OFF'];
+  const reasons = ['GROUP_INCOMPLETE', 'TEXT_NOT_READABLE', 'ITEM_NOT_PLACED', 'READ_IN_PART', 'VISION_OFF'];
   const whys = new Set(reasons.map((r) => pageCheckWhy(r)));
   assert.equal(whys.size, reasons.length, 'one sentence per reason');
   for (const r of reasons) {
