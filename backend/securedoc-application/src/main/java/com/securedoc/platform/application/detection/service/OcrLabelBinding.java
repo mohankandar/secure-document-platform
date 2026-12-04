@@ -355,6 +355,22 @@ public final class OcrLabelBinding {
     }
 
     /**
+     * Task 0204 (R3, v6d-12 W-2 box 15): the words "State ID" stand on the box's row, ending left of the box's middle and
+     * at most 0.15 of the page left of it: the employer's state ID number's own label (box 15 of a W-2).
+     */
+    static boolean stateIdLabelLeftOf(PageText page, BoundingBox box) {
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> row = words(page).stream().filter(w -> sameRow(w, probe))
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
+        for (int i = 1; i < row.size(); i++) {
+            Word id = row.get(i);
+            if (!"state".equals(row.get(i - 1).norm()) || !"id".equals(id.norm())) continue;
+            if (id.right() <= box.left() + box.width() / 2 && box.left() - id.right() <= 0.15) return true;
+        }
+        return false;
+    }
+
+    /**
      * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
      * box's value is in its own labelled field.
      */
