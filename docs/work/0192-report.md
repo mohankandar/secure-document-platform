@@ -24,3 +24,6 @@ The product keeps its promise: a worker above the number finishes the turn it be
 - `check-refs.py`: 6924 references, 0 broken.
 
 No other product's name or behaviour in code.
+
+## Pre-merge
+On `5e7b099e` (this branch with origin/next `203f14ce` merged in: 0190; one conflict, in REGISTER, where 0190 had also taken LV-273: 0190 keeps LV-273, this is LV-274): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0192m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 723, scan bridge 149, infrastructure 353 / 2 skipped, API 1236 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
