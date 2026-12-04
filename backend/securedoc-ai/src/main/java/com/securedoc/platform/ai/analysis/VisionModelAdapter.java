@@ -52,8 +52,11 @@ import java.util.Objects;
 public final class VisionModelAdapter implements VisionModelPort {
     private static final Logger log = LoggerFactory.getLogger(VisionModelAdapter.class);
 
-    /** Task 0184: v3 also asks each item's characters and label words (v2: kinds and boxes only). */
-    public static final String PROMPT_VERSION = "vision-prompt-v3";
+    /**
+     * Task 0184: v3 also asks each item's characters and label words (v2: kinds and boxes only). Task 0190: v4 = v3 plus
+     * "List each item once": on a card page (v6d-09) v3 repeated its first item until the answer limit, twice.
+     */
+    public static final String PROMPT_VERSION = "vision-prompt-v4";
     /** Task 0083: the second check's own prompt, asked of the same model. */
     public static final String SECOND_CHECK_VERSION = "second-check-vision-v1";
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
@@ -69,6 +72,11 @@ public final class VisionModelAdapter implements VisionModelPort {
     /** Task 0153: two items of one kind in the halves' shared band that overlap this much are one item. */
     private static final double SAME_ITEM = 0.5;
     private static final int ATTEMPTS = 2;
+    /**
+     * Task 0190: an answer cut short at the limit, or one that lists an item twice (the model looping), is asked once
+     * more with this {@code frequency_penalty}, the setting the benchmark's scorer uses against the same loop.
+     */
+    static final double LOOP_PENALTY = 0.3;
 
     private final String promptVersion;
     private final String prompt;
@@ -116,13 +124,9 @@ public final class VisionModelAdapter implements VisionModelPort {
         try {
             if (chat == null) return notRead(page, LvErrorCode.AI_006, "AI_NOT_CONFIGURED");
             if (localOnly && !local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
-            VisionPageResult result = askReadable(image, page);
-            if (cutShort(result)) {
-                // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which
-                // share 10 % of the page's height; the items are joined and their boxes put back on the whole page.
-                // A half that is still cut short leaves the page not read (it goes to a person).
-                result = inHalves(image, page, result);
-            }
+            Answer first = askReadable(image, page, 0);
+            VisionPageResult result = first.result();
+            if (first.cutShort() || first.repeats()) result = again(image, page, first);
             if (!result.read()) {
                 // Codes only: no value and no answer text.
                 log.warn("VISION_PAGE_NOT_READ page={} code={} reasonCode={} prompt={}", page, result.code(),
@@ -139,40 +143,118 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
     }
 
-    private VisionPageResult askReadable(PageImage image, int page) throws IOException, InterruptedException {
-        VisionPageResult result = ask(image, page, false);
-        if (!result.read() && "ANSWER_NOT_READABLE".equals(result.reason())) {
+    /**
+     * One answer: the page as read, and (task 0190) for an answer cut short the complete items it held before the limit
+     * ({@code kept}, exact repeats dropped), and whether the model listed an item more than once ({@code repeats}).
+     */
+    private record Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats) {
+        boolean cutShort() {
+            return !result.read() && "ANSWER_CUT_SHORT".equals(result.reason());
+        }
+    }
+
+    private Answer askReadable(PageImage image, int page, double penalty) throws IOException, InterruptedException {
+        return askReadable(image, page, penalty, prompt);
+    }
+
+    private Answer askReadable(PageImage image, int page, double penalty, String text)
+            throws IOException, InterruptedException {
+        Answer answer = ask(image, page, false, penalty, text);
+        if (!answer.result().read() && "ANSWER_NOT_READABLE".equals(answer.result().reason())) {
             // Task 0119: on a page with nothing to find the model can answer in words ("There are none.") instead
             // of JSON. Asked once more with the answer's JSON shape enforced; only an unreadable answer is asked
             // again, so a readable answer is never changed (the shape alone was seen to find less).
-            result = ask(image, page, true);
+            answer = ask(image, page, true, penalty, text);
         }
-        return result;
+        return answer;
     }
 
-    private static boolean cutShort(VisionPageResult result) {
-        return !result.read() && "ANSWER_CUT_SHORT".equals(result.reason());
+    /**
+     * Task 0190: the page asked once more with {@link #LOOP_PENALTY} after an answer cut short or listing an item twice,
+     * telling the model which items it has already listed ({@link #notAgain}): on v6d-09 the penalty alone still gave the
+     * same item 65 times. The items of both answers are joined (one item seen twice is one item). A page still cut short
+     * is read in two halves (task 0153). Nothing a cut-short answer listed is lost. A page whose answer looped until it was
+     * cut short is never "read in full", whatever the next askings give (on v6d-09 the next asking found nothing more,
+     * and the handwritten security code stayed readable): it is read in part and goes to a person.
+     */
+    private VisionPageResult again(PageImage image, int page, Answer first) throws IOException, InterruptedException {
+        log.info("VISION_ASKED_AGAIN page={} cause={} frequencyPenalty={}", page,
+                first.cutShort() ? "CUT_SHORT" : "REPEATED_ITEM", LOOP_PENALTY);
+        List<VisionPageResult.Item> items = new ArrayList<>();
+        for (VisionPageResult.Item item : first.result().read() ? first.result().items() : first.kept()) join(items, item);
+        boolean looped = first.cutShort() && first.repeats();
+        Answer second = askReadable(image, page, LOOP_PENALTY, notAgain(items));
+        if (second.result().read()) {
+            for (VisionPageResult.Item item : second.result().items()) join(items, item);
+            if (looped) return VisionPageResult.readInPart(page, second.result().model(), items);
+            boolean incomplete = second.result().incomplete() || first.result().read() && first.result().incomplete();
+            return VisionPageResult.read(page, second.result().model(), items, incomplete);
+        }
+        if (first.result().read()) return first.result(); // the first answer was complete; the second could not be used
+        for (VisionPageResult.Item item : second.kept()) join(items, item);
+        // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which share 10 %
+        // of the page's height; the items are joined and their boxes put back on the whole page.
+        return inHalves(image, page, items, looped || second.cutShort() && second.repeats());
     }
 
-    /** Task 0153: the page in two halves; {@code whole} (the cut-short answer) when the image can't be split. */
-    private VisionPageResult inHalves(PageImage image, int page, VisionPageResult whole)
+    /**
+     * Task 0153: the page in two halves. Task 0190: {@code items} already kept from the whole page's cut-short answers
+     * stay; a half cut short keeps its complete items and the other half is still asked; the page is then read in part
+     * (a person looks it over), as it is after an answer that {@code looped}. Nothing kept at all: not read, as before.
+     */
+    private VisionPageResult inHalves(PageImage image, int page, List<VisionPageResult.Item> items, boolean looped)
             throws IOException, InterruptedException {
         List<Half> halves = Half.of(image);
-        if (halves.isEmpty()) return whole;
-        List<VisionPageResult.Item> items = new ArrayList<>();
+        boolean inPart = halves.isEmpty() || looped;
         boolean incomplete = false;
-        AiModel used = null;
         for (Half half : halves) {
-            VisionPageResult part = askReadable(half.image(), page);
-            if (!part.read()) return part;
-            used = part.model();
-            incomplete |= part.incomplete();
-            for (VisionPageResult.Item item : part.items()) {
+            List<VisionPageResult.Item> listed = new ArrayList<>();
+            for (VisionPageResult.Item item : items) {
+                BoundingBox onHalf = half.onHalf(item.box());
+                if (onHalf != null) listed.add(item.withBox(onHalf));
+            }
+            Answer part = askReadable(half.image(), page, LOOP_PENALTY, notAgain(listed));
+            if (!part.result().read() && !part.cutShort()) return part.result();
+            inPart |= part.cutShort();
+            if (part.result().read()) incomplete |= part.result().incomplete();
+            for (VisionPageResult.Item item : part.result().read() ? part.result().items() : part.kept()) {
                 join(items, item.withBox(half.onPage(item.box())));
             }
         }
-        log.info("VISION_PAGE_READ_IN_HALVES page={} items={} maxOutputTokens={}", page, items.size(), answerTokens);
-        return VisionPageResult.read(page, used, items, incomplete);
+        log.info("VISION_PAGE_READ_IN_HALVES page={} items={} inPart={} maxOutputTokens={}", page, items.size(), inPart,
+                answerTokens);
+        if (!inPart) return VisionPageResult.read(page, used(), items, incomplete);
+        return items.isEmpty() ? notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT")
+                : VisionPageResult.readInPart(page, used(), items);
+    }
+
+    /**
+     * Task 0190: the prompt, and the items already listed (kind, label words and box; never the characters), with "do not
+     * list these again". The prompt alone when there are none.
+     */
+    String notAgain(List<VisionPageResult.Item> listed) {
+        if (listed.isEmpty()) return prompt;
+        List<Map<String, Object>> shown = new ArrayList<>();
+        for (VisionPageResult.Item item : listed) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("type", item.kind().name());
+            if (item.labelWords() != null) one.put("label", item.labelWords());
+            BoundingBox b = item.box();
+            one.put("box", List.of(Math.round(b.left() * SCALE), Math.round(b.top() * SCALE),
+                    Math.round((b.left() + b.width()) * SCALE), Math.round((b.top() + b.height()) * SCALE)));
+            shown.add(one);
+        }
+        try {
+            return prompt + "\n\nYou have already listed these items: " + json.writeValueAsString(shown)
+                    + "\nDo not list them again. List only the other items on the page, each once; if there are none,"
+                    + " return {\"items\": []}.";
+        } catch (JacksonException notWritten) {
+            return prompt;
+        }
+    }
+
+    private AiModel used() {
+        return AiModel.of(model, promptVersion, null);
     }
 
     /** An item of the same kind already found in the shared band is one item: the box that holds both is kept. */
@@ -241,6 +323,16 @@ public final class VisionModelAdapter implements VisionModelPort {
             return new Half(new PageImage(png.toByteArray(), part.getWidth(), rows), from, pageHeight);
         }
 
+        /** Task 0190: a box on the whole page as a box on this half; null when its middle is not on this half. */
+        BoundingBox onHalf(BoundingBox onPage) {
+            double rows = image.height();
+            double middle = (onPage.top() + onPage.height() / 2) * pageHeight;
+            if (middle < offset || middle > offset + rows) return null;
+            double top = Math.max(0, (onPage.top() * pageHeight - offset) / rows);
+            double bottom = Math.min(1, ((onPage.top() + onPage.height()) * pageHeight - offset) / rows);
+            return box(onPage.left(), top, onPage.width(), bottom - top);
+        }
+
         /** A box on this half (0 to 1 of the half) as a box on the whole page. */
         BoundingBox onPage(BoundingBox onHalf) {
             double rows = image.height();
@@ -275,20 +367,22 @@ public final class VisionModelAdapter implements VisionModelPort {
                             "text", Map.of("type", "string"),
                             "label", Map.of("type", "string"))))));
 
-    private VisionPageResult ask(PageImage image, int page, boolean shaped) throws IOException, InterruptedException {
+    private Answer ask(PageImage image, int page, boolean shaped, double penalty, String text)
+            throws IOException, InterruptedException {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
         body.put("temperature", 0);
         body.put("max_tokens", answerTokens);
         if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
+        if (penalty > 0) body.put("frequency_penalty", penalty); // task 0190: only when asked again
         // Task 0153: the image first, then the text, as the server read it before 0139 (the image on the message ahead
         // of its words). With the text first the vision model returned items on pages with none (names and signing
         // dates as dates of birth and ID numbers, a card on a page with no number): the round-6 rise in Review.
         body.put("messages", List.of(Map.of("role", "user", "content", List.of(
                 Map.of("type", "image_url", "image_url", Map.of("url",
                         "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png()))),
-                Map.of("type", "text", "text", prompt)))));
+                Map.of("type", "text", "text", text)))));
         if (shaped) body.put("response_format", Map.of("type", "json_schema", "json_schema",
                 Map.of("name", "answer", "schema", ANSWER_SHAPE)));
         HttpRequest.Builder builder = HttpRequest.newBuilder(chat).timeout(timeout)
@@ -323,8 +417,9 @@ public final class VisionModelAdapter implements VisionModelPort {
                 String name = "vision-sent-" + image.width() + "x" + image.height() + "-" + attempt;
                 DebugTrace.image(page, name, image.png());
                 DebugTrace.record(page, "vision.request",
-                        DebugTrace.data("model", model, "prompt", prompt,
-                                "shaped", shaped, "image", name, "attempt", attempt, "status", status,
+                        DebugTrace.data("model", model, "prompt", text,
+                                "shaped", shaped, "frequencyPenalty", penalty, "image", name, "attempt", attempt,
+                                "status", status,
                                 "millis", requestMillis,
                                 "rawAnswer", new String(response.body(), java.nio.charset.StandardCharsets.UTF_8)));
             }
@@ -332,12 +427,16 @@ public final class VisionModelAdapter implements VisionModelPort {
             AiRequestLog.done(AiRequestLog.Kind.VISION, requestMillis, 0, 0, "HTTP_" + status, false);
             boolean passing = status == 429 || status >= 500;
             if (passing && attempt < ATTEMPTS) continue;
-            return notRead(page, status == 429 ? LvErrorCode.AI_003 : status >= 500 ? LvErrorCode.AI_001
-                    : LvErrorCode.AI_004, "HTTP_" + status);
+            return failed(notRead(page, status == 429 ? LvErrorCode.AI_003 : status >= 500 ? LvErrorCode.AI_001
+                    : LvErrorCode.AI_004, "HTTP_" + status));
         }
     }
 
-    private VisionPageResult answer(byte[] body, int page, long requestMillis) {
+    private static Answer failed(VisionPageResult notRead) {
+        return new Answer(notRead, List.of(), false);
+    }
+
+    private Answer answer(byte[] body, int page, long requestMillis) {
         try {
             JsonNode envelope = json.readTree(body);
             JsonNode choice = envelope.path("choices").path(0);
@@ -352,12 +451,53 @@ public final class VisionModelAdapter implements VisionModelPort {
                                     + " hint=\"the AI server may be thinking before it answers, or the answer cap is too small: set securedoc.ai.reasoning-effort (for example none) or raise securedoc.ai.vision.max-output-tokens; the page is read in two halves next\"", model, page, answerTokens,
                             reasoningEffort.isEmpty() ? "not set" : reasoningEffort);
                 }
-                return notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT");
+                // Task 0190: the complete items it gave before the limit are kept (exact repeats dropped).
+                Answer partial = reading(complete(choice.path("message").path("content").asString("")), page);
+                return new Answer(notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT"),
+                        partial.result().read() ? partial.result().items() : List.of(), partial.repeats());
             }
-            return parse(choice.path("message").path("content").asString(""), page);
+            return reading(choice.path("message").path("content").asString(""), page);
         } catch (JacksonException | IllegalArgumentException notAnAnswer) {
-            return notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE");
+            return failed(notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE"));
         }
+    }
+
+    /**
+     * Task 0190: the items of an answer cut short that are complete (each a closed {...} in the "items" list), as a whole
+     * answer; anything after the last complete item is dropped. Strings are skipped, so a brace inside one is not counted.
+     */
+    static String complete(String content) {
+        int at = content.indexOf("\"items\"");
+        int open = at < 0 ? -1 : content.indexOf('[', at);
+        StringBuilder kept = new StringBuilder("{\"items\": [");
+        if (open >= 0) {
+            int depth = 0;
+            int start = -1;
+            boolean inString = false;
+            boolean escaped = false;
+            int count = 0;
+            for (int i = open + 1; i < content.length(); i++) {
+                char c = content.charAt(i);
+                if (inString) {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                } else if (c == '"') {
+                    inString = true;
+                } else if (c == '{') {
+                    if (depth++ == 0) start = i;
+                } else if (c == '}') {
+                    if (--depth == 0 && start >= 0) {
+                        kept.append(count++ == 0 ? "" : ", ").append(content, start, i + 1);
+                        start = -1;
+                    }
+                    if (depth < 0) break;
+                } else if (c == ']' && depth == 0) {
+                    break;
+                }
+            }
+        }
+        return kept.append("]}").toString();
     }
 
     /**
@@ -365,6 +505,11 @@ public final class VisionModelAdapter implements VisionModelPort {
      * is dropped. An item that cannot be placed is not lost.
      */
     VisionPageResult parse(String content, int page) {
+        return reading(content, page).result();
+    }
+
+    /** {@link #parse}, and (task 0190) whether the model listed one item more than once. */
+    private Answer reading(String content, int page) {
         int start = content.indexOf('{');
         int end = content.lastIndexOf('}');
         JsonNode items = null;
@@ -375,8 +520,9 @@ public final class VisionModelAdapter implements VisionModelPort {
                 items = null;
             }
         }
-        if (items == null || !items.isArray()) return notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE");
+        if (items == null || !items.isArray()) return failed(notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE"));
         List<VisionPageResult.Item> found = new ArrayList<>();
+        boolean repeats = false;
         boolean incomplete = false;
         int outOfScale = 0;
         for (JsonNode node : items) {
@@ -390,11 +536,12 @@ public final class VisionModelAdapter implements VisionModelPort {
             VisionPageResult.Item item = item(node);
             if (item == null) incomplete = true;
             else if (!found.contains(item)) found.add(item);
+            else repeats = true;
         }
         if (outOfScale > 0) {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
         }
-        return VisionPageResult.read(page, AiModel.of(model, promptVersion, null), found, incomplete);
+        return new Answer(VisionPageResult.read(page, used(), found, incomplete), List.of(), repeats);
     }
 
     /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */

@@ -282,6 +282,21 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
+    @DisplayName("0190: an owner or member number (\"Owner no.\", v6d-09) is the label of something else, never a card")
+    void ownerAndMemberNumbersAreLabelsOfSomethingElse() {
+        Outcome owner = eval(EntityType.CREDIT_CARD_NUMBER, "Owner no. (if known): 41135945650", "41135945650");
+        assertEquals(Decision.DROP, owner.decision(), owner.toString());
+        // A value that does fit a card (Luhn, issuer) under it is never dropped: a person decides (the leak guard).
+        assertEquals(ReasonCode.OTHER_LABEL_CLAIMS, eval(EntityType.CREDIT_CARD_NUMBER, "Owner Number 4111111111111111",
+                "4111111111111111").reason());
+        assertEquals(Decision.DROP, eval(EntityType.BANK_ACCOUNT_NUMBER, "Member No. 34393009454", "34393009454").decision());
+        // A name row's "Owner" alone is no label of something else: an SSN under its own label stays covered.
+        assertEquals(Decision.COVER, eval(EntityType.SSN, "Owner SSN 412-55-7531", "412-55-7531").decision());
+        assertEquals(Decision.COVER, eval(EntityType.CREDIT_CARD_NUMBER, "Owner Card Number 4111111111111111",
+                "4111111111111111").decision());
+    }
+
+    @Test
     @DisplayName("DET-12: Ref, Trans, DD, Loan #, Member beside SSN- and account-shaped numbers")
     void labelsOfSomethingElse() {
         assertEquals(Decision.DROP, eval(EntityType.BANK_ACCOUNT_NUMBER, "Trans 0044177331", "0044177331").decision());

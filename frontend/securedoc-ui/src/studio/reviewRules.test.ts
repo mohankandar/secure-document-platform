@@ -160,6 +160,8 @@ test('0186: findings saved before the codes and page checks get short reasons; h
   assert.equal(reviewReason({ entityType: 'SSN', reason: 'POLICY_REVIEW' }), 'Your policy asks a person to confirm each Social Security Number.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'TEXT_NOT_READABLE' }), 'The text on this page could not be read; the photo reading alone is not enough.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'LV-AI-005' }), 'The photo reading could not read this page.');
+  // Task 0190: a page the vision model read only in part says so, not "could not read".
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'READ_IN_PART' }), 'The photo reading stopped part-way through this page; look over all of it.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['FINAL', 'CARD'] }), 'The final check can still read card number on this page.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['FINAL', 'UNREAD'] }), 'The final check could not read this page: confirm it is clean.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['SSN'] }), 'The second check found SSN on this page.');

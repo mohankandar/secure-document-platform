@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 13 | 25 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 14 | 26 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 29 | 81 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 50 | **252** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 51 | **253** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -280,6 +280,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-270](#lv-270) | The development debug trace writes page text and values to disk (risk, guarded) | low | GUARDED (0181) | 01 detection, 14 tools | task 0181 (owner 09:40) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/debug/DebugTraceSetup.java:51` |
 | [LV-271](#lv-271) | On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person | medium | FIXED (0177) | 01 detection | v6d (owner 3 Dec; B, QUEUE-B 08:30), task 0177 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330` |
 | [LV-272](#lv-272) | Vision items carried no characters or label words, so a value only the vision model read (a handwritten date, an ID card value OCR missed) went to a person even beside its own label | medium | FIXED (0184) | 01 detection | task 0184 (design chat 11:35) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247` |
+| [LV-273](#lv-273) | A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not (v6d-09: CVV readable on a page read in part) | high | FIXED (0190) | 01 detection | task 0190 (design chat 15:10, 17:22) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:180` |
 
 ## Entries
 
@@ -2528,7 +2529,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0153). Area: 01 detection.
 - Sources: v6 run (1 Dec 2026): `AI_ANSWER_CUT_SHORT provider=vision ... maxOutputTokens=2048`, then `VISION_PAGE_NOT_READ code=LV-AI-005`; task 0153.
 - Evidence (the fix): `securedoc.ai.vision.max-output-tokens`, default 4096 (`backend/securedoc-api/src/main/resources/application.yml:164`; `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:63`, `withMaxOutputTokens`); a page still cut short is read in two halves with 10 % of the height shared, items joined and boxes put back on the page; a half still cut short leaves the page not read (fail closed): `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:116-122`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:152-246`.
-- Tests: `VisionModelAdapterTest.theAnswerLimitIsTheSettingAnd4096WhenNotSet`, `aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage` (a stub server that cuts at the limit), `aHalfStillCutShortLeavesThePageNotRead`.
+- Tests: `VisionModelAdapterTest.theAnswerLimitIsTheSettingAnd4096WhenNotSet`, `aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage` (a stub server that cuts at the limit), `cutShortEverywhereWithNothingCompleteLeavesThePageNotRead` (was `aHalfStillCutShortLeavesThePageNotRead`; 0190: the other half is still asked).
 ### LV-246
 
 **An SSN only the AI found, valid, with its own label, stopped the case in FIND: its detector version (53 characters) did not fit `findings.detector_version` (50) (D21)**
@@ -2862,3 +2863,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the vision prompt (v2) forbade writing out any value, so an item was kind + box only; the decision used only the OCR words in the box, and with none (or no label OCR read) the own-label rule could not cover it.
 - Fix: prompt v3 asks per item for the characters as printed and the label words (`backend/securedoc-ai/src/main/resources/vision-prompt-v3.txt`); an item the page's words leave to a person for want of a label or for unsure characters is covered when its own label words and characters give its own label and a valid shape, the same own-label rule as text, never dropped on the model's word (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247`). The values are kept in memory, in the vision job file and in the development trace; never logged, never in the database.
 - Proof: live page replay of 14 pages (v6d's vision-only items, the 8 v6d photo-ID pages, a handwritten profile from v6 and v6b), item by item before and after: 0 leaks, no must-not value covered; 4 values from a person to covered (v6b-01 licence, v6d-01 date of birth, v6d-06 labelled last four, v6d-19 licence), all on the expected lists; final-check holds 6 → 2; no answer cut short (at most 336 answer tokens). Report 0184. Tests: `Task0184VisionOwnWordsTest`, `VisionModelAdapterTest`.
+
+### LV-273
+
+**A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not**
+
+- Severity: high (a value could stay readable on a page marked checked). Status: FIXED (0190). Area: 01 detection.
+- Sources: task 0190: v6d-09 `733367657253-02` page 1 (the CVV readable; the model listed the card number 65 times until the 4096-token limit); v6d-09 `-03` (a handwritten owner number read as a card); v6d-06 (a date of birth OCR misread).
+- Cause: an answer cut short was thrown away whole, and the halves were asked the same way; the model looped there too. Nothing kept the complete items, and nothing said the page was read only in part.
+- Fix: the complete items of a cut-short answer are kept and exact repeats dropped; the page is asked once more with the items already listed (kind, label, box; never characters) and "list each item once" (prompt v4, `backend/securedoc-ai/src/main/resources/vision-prompt-v4.txt`); a page whose answer looped is always `READ_IN_PART` (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java`): its items count and the page goes to a person with its own page check. Also: "Owner No." / "Member No." label something else (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java:208`); a vision item under its own label whose OCR differs by one non-digit where the model read a digit is covered (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:276`).
+- Proof: report 0190 (live replays before and after, unit tests `VisionModelAdapterTest`, `VisionFindingsTest`, `Task0184VisionOwnWordsTest`, `OwnLabelRuleEvaluateTest`).

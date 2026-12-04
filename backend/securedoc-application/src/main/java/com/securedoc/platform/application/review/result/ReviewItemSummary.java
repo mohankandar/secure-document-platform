@@ -27,7 +27,7 @@ public record ReviewItemSummary(
         java.util.List<String> foundBy,
         /* Task 0083: the kinds the second check of the finished file found on this page; null for every other item. */
         java.util.List<String> secondCheck,
-        /* Task 0131: why the vision page check holds this page (TEXT_NOT_READABLE, ITEM_NOT_PLACED, GROUP_INCOMPLETE before 0163,
+        /* Task 0131: why the vision page check holds this page (TEXT_NOT_READABLE, ITEM_NOT_PLACED, READ_IN_PART (0190), GROUP_INCOMPLETE before 0163,
            an LV code, VISION_OFF); null for every other item. A code, never a value. */
         String pageCheck,
         /* Task 0163 (D1): why a person decides (the own-label rule's or a placement step's code); null when none. */

@@ -354,11 +354,15 @@ class PageReplayTool {
             List<VisionPageResult.Item> items = new ArrayList<>();
             for (JsonNode item : data.path("items")) {
                 JsonNode b = item.path("box");
+                // Task 0190: the model's own characters and label words come back too (0184's lift needs them).
                 items.add(new VisionPageResult.Item(VisionPageResult.Kind.valueOf(item.path("kind").asString()),
                         b.isArray() ? new BoundingBox(b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(),
-                                b.get(3).asDouble()) : null, item.path("checkLine").asBoolean()));
+                                b.get(3).asDouble()) : null, item.path("checkLine").asBoolean(),
+                        item.path("text").asString(null), item.path("labelWords").asString(null)));
             }
-            byPage.put(page, VisionPageResult.read(page, model, items, data.path("incomplete").asBoolean()));
+            byPage.put(page, VisionPageResult.READ_IN_PART.equals(data.path("reason").asString(null))
+                    ? VisionPageResult.readInPart(page, model, items)
+                    : VisionPageResult.read(page, model, items, data.path("incomplete").asBoolean()));
         }
         return new VisionModelPort() {
             @Override

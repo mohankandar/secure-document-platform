@@ -248,6 +248,11 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Item not placed: check by hand',
     why: 'The vision model saw something sensitive on this page but could not say where. Look over the whole page and mark it.',
   },
+  // Task 0190: the vision model's answer stopped before the end of the page; what it gave is listed.
+  READ_IN_PART: {
+    label: 'Read in part: check by hand',
+    why: 'The vision model stopped before it had read the whole page. What it found is listed; look over the whole page and mark anything else.',
+  },
   VISION_OFF: {
     label: 'Not read: check by hand',
     why: 'This page needs the vision model, and the vision model is switched off for your entity. Nothing on it was passed unread: look over the whole page.',
@@ -407,6 +412,7 @@ const PAGE_CHECK_REASONS: Record<string, string> = {
   GROUP_INCOMPLETE: 'A date of birth was found but no Social Security Number: check the page for one.',
   TEXT_NOT_READABLE: 'The text on this page could not be read; the photo reading alone is not enough.',
   ITEM_NOT_PLACED: 'The photo reading saw something sensitive here, but not where it is.',
+  READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
 };
 
