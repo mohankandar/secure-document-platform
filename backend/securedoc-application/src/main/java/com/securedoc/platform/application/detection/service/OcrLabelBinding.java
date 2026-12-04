@@ -308,6 +308,30 @@ public final class OcrLabelBinding {
         return value.toString();
     }
 
+    /**
+     * A covered box takes in the whole of each value word it was decided on: the words with a digit whose centre lies in
+     * {@code box} (as {@link #textIn} counts them). The box only grows: a model's box half a row off its value (v6-16's
+     * credit score, benchmark 4 Dec) otherwise covers part of the characters and leaves the value readable. No such word:
+     * the box as given.
+     */
+    static BoundingBox withValueWords(PageText page, BoundingBox box) {
+        if (page == null || box == null) return box;
+        double left = box.left(), top = box.top();
+        double right = box.left() + box.width(), bottom = box.top() + box.height();
+        for (Word w : inReadingOrder(page, box)) {
+            if (!w.hasDigit()) continue;
+            left = Math.min(left, w.left());
+            top = Math.min(top, w.top());
+            right = Math.max(right, w.right());
+            bottom = Math.max(bottom, w.top() + w.height());
+        }
+        if (left == box.left() && top == box.top() && right == box.left() + box.width()
+                && bottom == box.top() + box.height()) {
+            return box;
+        }
+        return BoundingBox.of(left, top, right - left, bottom - top);
+    }
+
     /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
     static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);

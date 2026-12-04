@@ -287,6 +287,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
 | [LV-279](#lv-279) | The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide (v6d 11 of 30 to Review) | medium | FIXED (0197) | 01 detection | B's v6d and real-v3 benchmark (4 Dec), task 0197 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 | [LV-280](#lv-280) | Final-check holds left after 0197: types listed with an empty box make a page check; MRZ line 2's start typed a licence; a card's expiry typed a card number | medium | OPEN | 01 detection | C's 0197 live replays (4 Dec) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java` |
+| [LV-281](#lv-281) | A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off | high | FIXED (0199) | 01 detection | B's benchmark 4 Dec (v6b-29; v6d-14, v6d-24), task 0199 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-282](#lv-282) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
@@ -2959,3 +2961,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (1) 0184's lift covered a vision SSN at its widened box; the 0.4% margin took the bottom edge into the EIN (off) on the next row. (2) The final check's vision model typed the start of the MRZ second row (number, check digit, country) a licence; its readable digits kept 0197's MRZ skip from applying.
 - Fix: (1) `VisionFindings.widenedOffOtherRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): the widening stops at a word on another row that holds a digit and is not the model's own characters. (2) `VisionFindings.onlyAPassportNumberField`, used in `SecondCheck.readItems` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java`) with passport numbers off. Scorer: MRZ-line must-not values judged by their place (`test-tools/owner-run/review-cost.mjs`).
 - Proof: report 0199 (`Task0199CoverRowsTest`, `Task0199PassportFieldTest`, `review-cost.test.mjs`; live replays of v6b-29 and v6d-14, v6d-24).
+- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) to B (task 0199), (3) to A (task 0200).
+
+### LV-282
+
+**A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score**
+
+- Severity: high (a leak once delivered). Status: FIXED (0198). Area: 01 detection.
+- Sources: benchmark of 4 Dec (B 03:44, `benchmark-20261204-084411.md`), v6 round `20261204-075340`, v6-16 `588811154786-02` (leak as proposed); task 0198 (design chat 4 Dec 04:24).
+- Cause: a covered vision item was burnt with the model's (widened) box; v6-16's stood half a row high (bottom 0.336, the score to 0.339).
+- Fix: a covered vision item grows its box over its whole value: the page's words with a digit whose centre lies in it, and the model's own characters where they stand once within one box height (`VisionFindings.coverWholeValue`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Never shrinks or moves.
+- Proof: report 0198 (`Task0198CoverWholeValueTest`, replay of v6-16 `-02`).
