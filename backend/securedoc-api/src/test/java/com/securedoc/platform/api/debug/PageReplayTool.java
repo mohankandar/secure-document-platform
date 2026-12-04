@@ -100,7 +100,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * only), {@code live} (the models in {@code REPLAY_AI_SETTINGS}, lexavault-ai.properties) or {@code recorded} (the AI's
  * proposals and the vision model's items from the earlier bundle {@code REPLAY_ANSWERS}, the file's folder; no model is
  * asked); {@code REPLAY_KINDS} the kinds on (default: the catalog's defaults and the benchmark's extra kinds);
- * {@code REPLAY_MASK_LAST_FOUR} {@code true} (default) or {@code false}. Test-set documents only.</p>
+ * {@code REPLAY_MASK_LAST_FOUR} {@code true} (default) or {@code false}; task 0201: {@code REPLAY_KEEPING} {@code on}
+ * (default: the final check also runs as before the finished file is kept) or {@code off}, {@code REPLAY_MARKED}
+ * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -116,6 +118,8 @@ class PageReplayTool {
     private DocumentPackage pkg;
     private Document document;
     private Artifact original;
+    /** Task 0201: the finished file the redaction service stored at BEFORE_KEEPING, when the check held nothing. */
+    private byte[] keptFile;
     private TenantRedactionPolicy policy;
 
     @Test
@@ -243,6 +247,9 @@ class PageReplayTool {
             DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.result", DebugTrace.data(
                     "pagesChecked", result.pagesChecked(), "pagesToCheck", result.pagesToCheck().size(),
                     "audit", result.auditDetail()));
+            if (!env("REPLAY_KEEPING", "on").equalsIgnoreCase("off")) {
+                keeping(check, onlyThesePages, tesseract, finishedFile.getParent());
+            }
         } finally {
             DebugTrace.uninstall();
         }
@@ -252,6 +259,63 @@ class PageReplayTool {
             System.out.println("REPLAY_FINDING page=" + f.location().pageNumber() + " kind=" + f.entityType()
                     + " status=" + f.status() + " reason=" + (f.placement() == null ? null : f.placement().reason()));
         }
+    }
+
+    /**
+     * Task 0201: the final check as the app runs it before the finished file is kept
+     * ({@code DocumentRedactionService.finalCheckAsksForAPerson}, {@code BEFORE_KEEPING}; in a benchmark nearly every
+     * final check runs there). Every finding still waiting is taken as proposed (one with a place confirmed; a page
+     * check or one without a place marked as looked at), and the product's own redaction service makes the finished
+     * file and runs the check: its targets with the kept last four, the test-licence mark ({@code REPLAY_MARKED},
+     * default {@code true}, as in a benchmark) and the values read again from the original. Without the audit trail no
+     * page counts as finished by a person, so every page is read again (the safe side). In recorded mode the check gets
+     * the earlier bundle's final-check answers back, as at BEFORE_REVIEW. {@code REPLAY_KEEPING=off} skips it.
+     */
+    private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle)
+            throws Exception {
+        int waiting = (int) saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).count();
+        int asProposed = acceptAsProposed(saved, ActorId.of(UUID.randomUUID()));
+        int lookedAt = waiting - asProposed;
+        if (document.status() == DocumentStatus.DETECTING) document.startRedaction();
+        boolean marked = !env("REPLAY_MARKED", "true").equalsIgnoreCase("false");
+        DebugTrace.record(DebugTrace.DOCUMENT, "keeping", DebugTrace.data("asProposed", asProposed,
+                "lookedAt", lookedAt, "marked", marked));
+        com.securedoc.platform.application.redaction.result.RedactDocumentResult kept =
+                new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
+                        new Packages(), new Artifacts(), new Findings(), new Storage(),
+                        new PdfBoxBurnFlatRedactionAdapter(tesseract),
+                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
+                        new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
+                        new AuditService(record -> { }), new Policies(), reading)
+                        .withNonProductionMark(() -> marked).withFinalCheck(check)
+                        .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
+                                document.id(), pkg.id(), tenantId, CorrelationId.generate()));
+        // Everything waiting was decided above, so what still waits is what the check held.
+        List<Finding> held = saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).toList();
+        if (keptFile != null) Files.write(bundle.resolve("kept.pdf"), keptFile);
+        DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.keeping.result", DebugTrace.data(
+                "kept", kept.redactedArtifactId() != null, "held", held.size(),
+                "kinds", held.stream().map(f -> f.entityType().name()).toList()));
+        System.out.println("REPLAY_KEEPING kept=" + (kept.redactedArtifactId() != null) + " held=" + held.size());
+    }
+
+    /**
+     * A person who accepts what was proposed: each waiting finding with a box is confirmed (redacted as proposed);
+     * one without a box, or a page check, is looked at and dismissed, so nothing waits when keeping starts. Returns
+     * how many were confirmed.
+     */
+    static int acceptAsProposed(List<Finding> findings, ActorId person) {
+        int asProposed = 0;
+        for (Finding f : List.copyOf(findings)) {
+            if (f.status() != FindingStatus.DETECTED) continue;
+            if (f.location().hasBoundingBox() && f.entityType() != EntityType.UNREAD_PAGE) {
+                f.confirm(person, "replay: as proposed");
+                asProposed++;
+            } else {
+                f.dismiss(person, "replay: looked at");
+            }
+        }
+        return asProposed;
     }
 
     private static String env(String name, String fallback) {
@@ -461,8 +525,12 @@ class PageReplayTool {
     }
 
     private final class Findings implements FindingRepository {
-        @Override public void save(Finding finding) { saved.add(finding); }
-        @Override public void saveAll(List<Finding> findings) { saved.addAll(findings); }
+        // Task 0201: saving a finding again (the redaction service marks its findings redacted) replaces it.
+        @Override public void save(Finding finding) {
+            saved.removeIf(f -> f.id().equals(finding.id()));
+            saved.add(finding);
+        }
+        @Override public void saveAll(List<Finding> findings) { findings.forEach(this::save); }
         @Override public Optional<Finding> findByIdAndTenantId(FindingId id, TenantId tenant) { return Optional.empty(); }
         @Override public List<Finding> findByDocumentIdAndTenantId(DocumentId documentId, TenantId tenant) {
             return List.copyOf(saved);
@@ -510,7 +578,13 @@ class PageReplayTool {
     private final class Storage implements StoragePort {
         @Override public ArtifactStorageReference store(TenantId tenant, String path, InputStream content,
                                                         long sizeBytes, String mimeType) {
-            throw new UnsupportedOperationException("the replay stores nothing");
+            // Task 0201: the finished file of the BEFORE_KEEPING run, kept in memory and written to the bundle.
+            try {
+                keptFile = content.readAllBytes();
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return ArtifactStorageReference.local("kept.pdf");
         }
         @Override public InputStream retrieve(ArtifactStorageReference reference) {
             return new ByteArrayInputStream(pdf);
