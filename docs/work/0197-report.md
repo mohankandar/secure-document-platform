@@ -59,3 +59,7 @@ Branch `feature/0197b-zero-box`, from `next` `22a60768`. `VisionModelAdapter.not
 
 - Unit tests: `cd backend; mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='VisionModelAdapterTest,*Vision*Test,FinalPattern*Test,Task019*Test' -Dsurefire.failIfNoSpecifiedTests=false`: 105, 8 (2 skipped), 46, 0 failed. `VisionModelAdapterTest.task0197ATypeListedWithAnEmptyBoxAndNoCharactersIsNoItem` extended (four zeros: no item; with characters, three zeros, or another unusable box: incomplete). No test removed or weakened.
 - Live replay of real-24 `610099717670` page 1: before (round `20261204-070759` and C's 0197 replays) a page check; after **no hold** (`VISION_TYPES_NOT_FOUND items=6`). real-v3: 4 final-check holds to 0 on the replayed pages.
+- Pre-merge (merge slot, 4 Dec 05:56), on `c2c8d526` (the branch with `next` `bc7bea26` merged in; REGISTER conflict on LV-280 with A's 0200 line, both kept; LV-280 now FIXED): `cd backend; mvn -o -B -Pdev-build clean verify` in `lv-c-base`, own throwaway PostgreSQL (`lv-c-0197m-pg`, removed): **BUILD SUCCESS**. Domain 176, application 799, scan bridge 149, infrastructure 355 / 2 skipped, API 1245 / 8 skipped, 0 failed. check-refs 0 broken. No frontend or schema change.
+- REGISTER counts table: adjusted only for LV-280 (medium OPEN to FIXED). It is behind the rows (264 rows, table 259; LV-077 and LV-270 rows carry statuses outside its columns); not recounted here.
+
+No other product's name or behaviour in code.
