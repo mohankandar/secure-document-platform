@@ -157,6 +157,13 @@ public final class OwnLabelRule {
         return text != null && SSN_MASKED_LAST_FOUR.matcher(text.strip()).matches();
     }
 
+    /**
+     * Task 0193: such an SSN with its last four read partly as letters OCR reads for digits (O, o, D, Q for 0; I, l, L, |,
+     * i, ! for 1; Z for 2; S, s for 5; G, b for 6; T for 7; B for 8; g, q for 9). Exactly four characters after the mask.
+     */
+    private static final Pattern SSN_MASK_MISREAD_LAST_FOUR = Pattern.compile(
+            "(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?[0-9OoDQIlL|i!ZSsGbTBgq]{4}(?![\\w-])");
+
     /** Task 0176: the mask of such an SSN right before a place that holds only its four digits. */
     private static final Pattern SSN_MASK_BEFORE = Pattern.compile("(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?$");
 
@@ -201,7 +208,11 @@ public final class OwnLabelRule {
         if (place.isBox()) {
             String text = joined(page.wordsAt(place));
             Matcher m = SSN_MASKED_LAST_FOUR.matcher(text);
-            return m.find() && text.replaceAll("\\D", "").length() == 4 ? place : null;
+            if (m.find() && text.replaceAll("\\D", "").length() == 4) return place;
+            // Task 0193 (v6-26): OCR read the four digits after an intact mask partly as letters ("XXX-XX-LOL7"). Each is a
+            // letter OCR reads for a digit, so it is still the masked last four; its digits don't decide its cover.
+            Matcher misread = SSN_MASK_MISREAD_LAST_FOUR.matcher(text);
+            return misread.find() && text.replaceAll("\\D", "").length() <= 4 ? place : null;
         }
         String all = page.text();
         if (place.start() < 0 || place.end() > all.length() || place.start() >= place.end()) return null;

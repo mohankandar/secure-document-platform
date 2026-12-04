@@ -303,12 +303,32 @@ public final class VisionFindings {
                 .replaceAll("[^0-9A-Z*]", "");
     }
 
+    /**
+     * Task 0193: the words are a machine-readable (MRZ) line or lines. An MRZ line is printed without spaces, so OCR reads
+     * it as one long word: at least one word of 25 characters or more, and all the words together hold at least three
+     * fillers ("<", or "«" as OCR reads it) and at most two marks other than letters, digits and fillers. OCR reads many
+     * fillers as letters ("c", "e", "K"; v6d-08 kept 4 of its line's fillers), so the letters' case is not asked.
+     */
+    static boolean mrzLine(String words) {
+        if (words == null) return false;
+        String joined = words.replaceAll("\\s", "");
+        boolean longWord = java.util.Arrays.stream(words.split("\\s+")).anyMatch(w -> w.length() >= 25);
+        return longWord && joined.replaceAll("[^<«]", "").length() >= 3
+                && joined.replaceAll("[A-Za-z0-9<«]", "").length() <= 2;
+    }
+
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                                     OwnLabelRule.LastFour lastFour) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        // Task 0193 item 1: a passport's machine-readable line is the MRZ reader's (its date of birth and number with their
+        // own characters' boxes). An item of any other kind there, boxed over the whole line, is not that kind.
+        if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER && mrzLine(inside.text())) {
+            dropped(type, page, "MRZ_LINE");
+            return null;
+        }
         if (type == EntityType.DATE_OF_BIRTH) {
             // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth.
             LocalDate date = ValueShapes.date(inside.text());
