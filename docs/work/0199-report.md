@@ -84,3 +84,4 @@ Benchmark notes, recorded here:
 - The W-2 "state employer id" and the paystub masked account under final-check boxes are C's area (the v6d final-check replays).
 
 No other product's name or behaviour in code.
+- Pre-merge on `d7d8ad3b` (its base is origin/next `643c210a`, which had not moved): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 800, scan bridge 149, infrastructure 355 / 2 skipped, API 1245 / 8 skipped, 0 failed (`lv-b-0199f-pg` removed). No frontend or schema change.
