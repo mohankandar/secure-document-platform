@@ -514,7 +514,8 @@ public final class SecondCheck {
             case CREDIT_SCORE -> ONE_SCORE.matcher(value).matches();
             case BANK_ACCOUNT -> digits >= 4 && digits <= 17;
             case GOVERNMENT_ID -> digits >= 5;
-            case SIGNATURE, FACE_PHOTO, CVV -> false; // CVV: not asked by the second check (0195)
+            case CVV -> digits == 3 || digits == 4; // task 0217: asked since second-check-vision-v3
+            case SIGNATURE, FACE_PHOTO -> false;
         };
     }
 
@@ -683,6 +684,7 @@ public final class SecondCheck {
         codes.put(Kind.ROUTING_NUMBER, "ROUTING");
         codes.put(Kind.GOVERNMENT_ID, "ID");
         codes.put(Kind.FACE_PHOTO, "FACE");
+        codes.put(Kind.CVV, "CVV"); // task 0217
         return codes;
     }
 }
