@@ -46,4 +46,4 @@ v6b-01's handwritten SSN stays with a person (design chat 14:10).
 Run 2 also had a page check, `UNREAD_PAGE` with `READ_IN_PART`: the model's answer for the page was read in part, and the replay tool's person cleared it. That is detection's page check (0190, C's 0210 causes), not this rule, and the 14:06 run and run 1 had none. It is the model's variation from run to run, so the Review count for v6-13 can still be 1 on such a run.
 
 ## Pre-merge
-PREMERGE
+On `194807ff` (this branch with origin/next `4af47a88`, C's 0210, merged in; REGISTER conflict: C took LV-289, this is LV-290): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0211m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 851, scan bridge 149, infrastructure 360 / 2 skipped, API 1246 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
