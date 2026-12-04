@@ -20,6 +20,6 @@ QUEUE-C 4 Dec 16:41 (design chat 16:30). No schema change, no dependency change,
 ## Proof
 **Tests:** `cd backend; mvn -o -q -B -Pdev-build test -pl securedoc-api -am -Dtest='NoRedactedValueSavedTest,AiPagesForAPersonDetectionTest,LabelFreeDetectionHardSetTest,OptInPatternKindsDetectionTest' -Dsurefire.failIfNoSpecifiedTests=false`: 5, 5, 6, 14, 0 failed. No test removed; no assertion weakened (the same SSN and last four are searched in the same text; only ids and times are left out).
 **Maps:** `01-detection/03-orchestration.md` (the `NoRedactedValueSavedTest` line). `python docs/architecture/maps/check-refs.py .`: 0 broken.
-**Pre-merge:** PREMERGE_PLACEHOLDER
+**Pre-merge:** origin/next `1b78b42d` (had not moved), with 0214 and 0212 merged on it (`210623d9`, one tested tree for both). `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0212m-pg`, removed): BUILD SUCCESS, domain 176, application 862, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed (`AiPagesForAPersonDetectionTest` included). No frontend or schema change.
 
 No other product's name or behaviour in code.
