@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 16 | 28 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 9 | 147 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 60 | **262** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 61 | **263** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -296,6 +296,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
 | [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
 | [LV-289](#lv-289) | A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more) | low | FIXED (0210) | 01 detection | B's benchmark 4 Dec (`benchmark-20261204-181818`), C's offline trace (QUEUE-C 13:28), task 0210 | `SecondCheck.java`, `FinalPatternCheck.java`, `OcrLabelBinding.java` |
+| [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
 
 ## Entries
 
@@ -3049,3 +3050,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: `SecondCheck.Seen.unread()` carried no cause and `FinalPatternCheck` built the hold with reason null, so a looped answer's `READ_IN_PART` was dropped; a page not rendered, check lines not searched, an image not decoded, items not placed and the model not set gave a page check with no log line. R2 ordered the box's words by their centres, so "DLN" a hair above "4d" came first and "4d" was another word; a glued "3D0B" was not matched against the table's reading "d0b".
 - Fix: every page check names its cause (`READ_IN_PART`, `ITEMS_NOT_PLACED`, `NOT_RENDERED`, `CHECK_LINES_NOT_SEARCHED`, `IMAGE_NOT_DECODED`, `MODEL_NOT_SET`, `ANSWER_NOT_USABLE`, `MODEL_NOT_ASKED`) in the hold, the log and the page check's placement; the pages held are exactly as before. R2 reads the box in reading order and cuts a field number off a glued label before matching the table (`OcrLabelBinding.whyNotBesideACover`).
 - Proof: report 0210 (`Task0210PageCheckCauseTest` 6; `Task0205FinalCheckTest.task0210*` 2, red on the old lines).
+
+### LV-291
+
+**A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them**
+
+- Severity: high (a date of birth, SSN or credit score under a misread label was not found; the final check was the only net). Status: FIXED (0209). Area: 01 detection.
+- Sources: B's layered v6d (`test-tools/layered-scans/LayerScans.java`, `watched-drops-v6d-layered`, QUEUE-B 4 Dec 14:11: 8 findings lost rules-only, e.g. v6d-18 "seciat seclicity number"); A's audit 0207 F3 (one reading per place); task 0209 (design chat 4 Dec 13:24 and 14:57).
+- Cause: a page with 32 or more stored characters was read from its stored text, whatever drew it; a scanner's or OCR tool's invisible layer is the sender's reading, often worse than ours.
+- Fix: such a page (every glyph invisible, a picture over at least half the page: `ScanTextLayer.onlyInvisibleOverPicture`) is read by our OCR, and the layer is added word by word only where OCR read nothing (`HiddenNativeText.onlyWhereOcrReadNothing`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java`); our own finished file is still read from its layer (`extractFinished`), and the final check still searches the stored layer on its own. A word lying on an earlier word with the same characters is left out (`OneReading.fold`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OneReading.java`).
+- Proof: report 0209 (`Task0209ScanWithLayerTest` 5, `Task0209OneReadingTest` 4, red on `next`; rules-only replays of 104 v6d PDFs, original and layered).

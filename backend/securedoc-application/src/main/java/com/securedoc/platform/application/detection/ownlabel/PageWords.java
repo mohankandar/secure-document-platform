@@ -94,7 +94,9 @@ public final class PageWords {
             }
         }
         if (total == 0 || words.size() < total * MIN_PLACED_SHARE) return fromText(t);
-        return new PageWords(t, words, true);
+        // Task 0209: one reading per place (a page's own text added after OCR's reads its words again).
+        return new PageWords(t, OneReading.fold(words, PageWord::text, PageWord::left, PageWord::top, PageWord::width,
+                PageWord::height), true);
     }
 
     public String text() {
