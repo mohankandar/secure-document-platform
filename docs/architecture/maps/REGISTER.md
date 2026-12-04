@@ -289,6 +289,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-280](#lv-280) | Final-check holds left after 0197: types listed with an empty box make a page check; MRZ line 2's start typed a licence; a card's expiry typed a card number | medium | FIXED (0197, 0199, 0200) | 01 detection | C's 0197 live replays (4 Dec) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java` |
 | [LV-281](#lv-281) | A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off | high | FIXED (0199) | 01 detection | B's benchmark 4 Dec (v6b-29; v6d-14, v6d-24), task 0199 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-282](#lv-282) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-283](#lv-283) | A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score | low | FIXED (0202) | 01 detection | benchmark 4 Dec (v6d-23), task 0202 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
@@ -2971,3 +2972,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: a covered vision item was burnt with the model's (widened) box; v6-16's stood half a row high (bottom 0.336, the score to 0.339).
 - Fix: a covered vision item grows its box over its whole value: the page's words with a digit whose centre lies in it, and the model's own characters where they stand once within one box height (`VisionFindings.coverWholeValue`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Never shrinks or moves.
 - Proof: report 0198 (`Task0198CoverWholeValueTest`, replay of v6-16 `-02`).
+
+### LV-283
+
+**A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score**
+
+- Severity: low (a needless Review item; nothing leaked, the real score was covered). Status: FIXED (0202). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13, `benchmark-20261204-131301.md`), v6d round `20261204-111120`, v6d-23 `463972612519-03` (vision `CHARACTERS_UNSURE`); traced by A (QUEUE-A 4 Dec 08:38); task 0202.
+- Cause: besides the real score the model listed the scoring model's name as a credit score (characters "FICO 8", label "Model"); OCR read those words unsurely, so the own-label rule asked a person.
+- Fix: a CREDIT_SCORE vision item is no finding when neither the model's own characters nor the page's words in its box hold a three-digit number from 300 to 850, in detection and the final check (`VisionFindings.noScoreEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
+- Proof: report 0202 (`Task0202NoScoreEitherReaderTest`, replays of v6d-23 `-03`).
