@@ -207,6 +207,42 @@ class VisionModelAdapterTest {
     }
 
     /**
+     * Task 0196 (v6d-18, the final check's reading): boxes of one kind <b>without characters</b>, same left edge and size,
+     * marching down the page, six or more, are one item and the page is read in part. Five stay five; signatures never
+     * join (a column of initials is real).
+     */
+    @Test
+    void boxesWithoutCharactersThatMarchAreOneItemButFewerOrSignaturesStay() {
+        answers.add(column("CREDIT_SCORE", 6));
+        answers.add("{\"items\": []}");
+        VisionPageResult marched = adapter().read(IMAGE, 1);
+        assertEquals("READ_IN_PART", marched.reason(), marched.toString());
+        assertEquals(1, marched.items().size());
+
+        asked.clear();
+        answer = column("CREDIT_SCORE", 5);
+        VisionPageResult five = adapter().read(IMAGE, 1);
+        assertEquals(1, asked.size());
+        assertTrue(five.read() && five.reason() == null && five.items().size() == 5, five.toString());
+
+        asked.clear();
+        answer = column("SIGNATURE", 8);
+        VisionPageResult initials = adapter().read(IMAGE, 1);
+        assertEquals(8, initials.items().size(), "initials in a column stay");
+        assertTrue(initials.reason() == null, initials.toString());
+    }
+
+    private static String column(String type, int n) {
+        StringBuilder out = new StringBuilder("{\"items\": [");
+        for (int i = 0; i < n; i++) {
+            if (i > 0) out.append(", ");
+            out.append("{\"type\": \"").append(type).append("\", \"box\": [588, ").append(300 + 15 * i)
+                    .append(", 638, ").append(315 + 15 * i).append("]}");
+        }
+        return out.append("]}").toString();
+    }
+
+    /**
      * Task 0195 (real-10): an ID card's other fields named as their own types (NAME, ADDR, EXP, CLASS) are skipped, and
      * the page is not "incomplete" for them; any other unknown type still is (it may name a sensitive kind).
      */
@@ -250,10 +286,14 @@ class VisionModelAdapterTest {
     @Test
     void theSecondChecksPromptsAreTheMeasuredOnes() throws Exception {
         assertEquals("7a454303cc58", sha(SensitiveContentPromptBuilder.secondCheck())); // task 0140: v2 (untrusted page)
-        assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+        assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt("second-check-vision-v1")));
+        // Task 0196: v2 asks each item's characters and label words, and lists each item once.
+        assertEquals("6c89a5162613", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+        assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("\"text\": \"<characters>\""));
+        assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("List each item once"));
         VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", ENOUGH, false,
                 VisionModelAdapter.SECOND_CHECK_VERSION);
-        assertEquals(new AiModel(MODEL, "second-check-vision-v1", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
+        assertEquals(new AiModel(MODEL, "second-check-vision-v2", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
     }
 

@@ -323,6 +323,14 @@ public final class SecondCheck {
         static Seen unread() {
             return new Seen(UNREAD, null, null, null, null);
         }
+
+        /**
+         * Task 0196: the model's answer looped or stopped part-way (READ_IN_PART): one page check for a person, never
+         * cleared by asking the page again.
+         */
+        static Seen readInPart() {
+            return new Seen(UNREAD, null, null, VisionPageResult.READ_IN_PART, null);
+        }
     }
 
     /**
@@ -386,9 +394,15 @@ public final class SecondCheck {
             return List.of(Seen.unread());
         }
         List<Seen> found = new ArrayList<>();
-        if (result.incomplete()) found.add(Seen.unread());
+        if (result.incomplete()) {
+            found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart() : Seen.unread());
+        }
         BufferedImage pixels = null;
-        for (VisionPageResult.Item item : items) {
+        for (VisionPageResult.Item given : items) {
+            // Task 0196: a box beside the model's own characters on the finished page is moved onto them, as in
+            // detection; a covered value has no words, so a box only moves onto characters still readable.
+            VisionPageResult.Item item = words == null ? given
+                    : given.withBox(VisionFindings.placedOnValue(given, given.box(), words));
             EntityType type = CODES.containsKey(item.kind())
                     ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;

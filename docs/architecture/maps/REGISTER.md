@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 30 | 82 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 31 | 83 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 54 | **256** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 55 | **257** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -284,6 +284,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-274](#lv-274) | Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job | low | FIXED (0192) | 03 pipeline | 0156 pre-merge (1 Dec), 0191 pre-merge (3 Dec), task 0192 | `backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137` |
 | [LV-275](#lv-275) | A card's issue date, a report reference and a loan number were offered to a person as a licence, an account and an SSN, and covered when accepted | medium | FIXED (0194 and its follow-up) | 01 detection | final benchmark 3 Dec (v6-12, v6-19, v6-22, v6d-16), task 0194 |
 | [LV-276](#lv-276) | Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes beside their value, ID-card name and address rows as licences; the CVV had no vision kind and stayed unplaced (v6-09 as-proposed leak) | high | FIXED (0195) | 01 detection | final benchmark 3 Dec (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26, v6-09, v6d-09, v6d-18, real-10), task 0195 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228` |
+| [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
 
 ## Entries
 
@@ -2916,3 +2917,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the vision model boxed whole MRZ lines as a licence; OCR misread mask characters and digits (a star as a quote mark, "1917" as "LOL7", a digit added or lost in an SSN group); a word under 0.50 confidence sent a labelled, valid value to a person; a vision item with the right characters and label was decided at its box one row off and dropped, while the AI's reading of the same value had no label.
 - Fix: `VisionFindings.mrzLine` drops a vision item of another kind on an MRZ line (`MRZ_LINE`); a masked SSN last four with misread digits stays the labelled last four (`OwnLabelRule.maskedLastFourPlace`); a mask with an OCR mark before the digits stays a mask (`OwnLabelRuleReader` `MASK_BEFORE`); four digits alone are no account (`OwnLabelRule.shapeOf`); A1 one digit off under the SSN label is covered as read (`OwnLabelRule.oneDigitOff`, 0187's `heldForAPerson`); A2 the page's words under their own label with a valid shape are covered when unsure (`READ_WORDS_UNSURE`); B1 an unlabelled text proposal the vision model read under its own label is covered at its own place (`VisionFindings.agreedWithVision`) (all in `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Leak guards unchanged: nothing is dropped on a model's word; the final check is the net. v6 and v6b expected files follow the owner's settings (EIN, ITIN, passport off).
 - Proof: report 0193 (unit tests; live page replays before and after).
+
+### LV-278
+
+**The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times**
+
+- Severity: medium (the case went to a person: fail closed, but 83 items for one page). Status: FIXED (0196). Area: 01 detection.
+- Sources: C's 0195 live replay of v6d-18 `585925192779-02` (4 Dec: the check's answer listed one credit score 93 times, 83 held); task 0196 (design chat 4 Dec 00:36).
+- Cause: the check's own prompt (`second-check-vision-v1`) asked for no characters, so 0195's rule for alike items could not join them, and each box on blank space held no word: `CHARACTERS_UNSURE`, held. A page read in part was also asked again, and a clean second answer cleared its page check.
+- Fix: prompt `second-check-vision-v2` asks characters and label words (`backend/securedoc-ai/src/main/resources/second-check-vision-v2.txt`); six or more boxes of one kind without characters at the same left edge and size are one item and the page is read in part (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`); a page read in part is one page check, never asked again; each box moves onto the model's own characters in the finished page's words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405`). A box on blank space is still held.
+- Proof: report 0196 (live replays of v6d-18 and v6b-16, `Task0196FinalCheckVisionTest`, `FinalPatternCheckVisionTest`, `VisionModelAdapterTest`).

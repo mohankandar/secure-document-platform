@@ -305,6 +305,20 @@ public final class VisionFindings {
     }
 
     /**
+     * Task 0196: for the final check's reading of a finished page, the model's box moved onto its own characters in the
+     * page's words, as in detection (0194's {@link #placedOnOwnCharacters}, then 0195's {@link #placedByOwnCharacters});
+     * else the box as given. A value that is covered has no words, so a box is only ever moved onto readable characters.
+     */
+    public static BoundingBox placedOnValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || page == null || item.checkLine() || item.text() == null) return box;
+        BoundingBox wide = widened(box);
+        BoundingBox at = placedOnOwnCharacters(wide, page, item);
+        BoundingBox onValue = placedByOwnCharacters(item, at, page);
+        if (onValue != null) return onValue;
+        return at == wide ? box : at;
+    }
+
+    /**
      * Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): the page's words show no label beside the item
      * ({@code LABEL_NOT_RECOGNISED}: OCR missed an ID card's "5DD", "ISS", "EXP" or a "Loan #" altogether), and the model's
      * own label words are the label of something else under which the own-label rule drops the value (a weak shape:
