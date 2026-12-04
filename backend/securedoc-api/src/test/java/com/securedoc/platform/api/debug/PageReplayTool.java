@@ -442,6 +442,10 @@ class PageReplayTool {
         @Override public TextExtractionOutput extractReadable(InputStream content, String mimeType, Set<Integer> wanted) {
             return reader.extractReadable(content, mimeType, asked(wanted));
         }
+        // Task 0194: the final check reads a picture page again by OCR, as the product does.
+        @Override public TextExtractionOutput extractByOcr(InputStream content, String mimeType, Set<Integer> wanted) {
+            return reader.extractByOcr(content, mimeType, asked(wanted));
+        }
         @Override public TextExtractionOutput extractTextLayer(InputStream content, String mimeType) {
             return only(reader.extractTextLayer(content, mimeType));
         }

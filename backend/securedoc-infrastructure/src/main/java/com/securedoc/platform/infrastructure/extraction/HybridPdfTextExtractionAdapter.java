@@ -81,6 +81,16 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true).text();
     }
 
+    /**
+     * Task 0194: as {@link #extractReadable}, and every page is read by OCR, even one that carries a text layer. For the
+     * final check's second reading of a picture page: the finished page's searchable layer is the burn step's own OCR of
+     * the redacted image (it lost a whole row on v6d-16), so reading it again is no second reading.
+     */
+    @Override
+    public TextExtractionOutput extractByOcr(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true, true).text();
+    }
+
     /** Task 0119: the stored text of every page with its form fields; no OCR. */
     @Override
     public TextExtractionOutput extractTextLayer(InputStream content, String mimeType) {
@@ -111,6 +121,12 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
      */
     private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
                                  boolean lenient) {
+        return extract(content, mimeType, onlyPages, routeThreshold, lenient, false);
+    }
+
+    /** As above; {@code byOcr} (task 0194): a page's text layer never stands in for OCR. */
+    private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
+                                 boolean lenient, boolean byOcr) {
         if (!PDF_MIME_TYPE.equals(mimeType)) {
             return new RoutedOutput(onlyPages == null ? nativeExtractor.extract(content, mimeType)
                     : nativeExtractor.extractPages(content, mimeType, onlyPages), List.of());
@@ -139,7 +155,7 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                     hasEmbeddedText = true;
                 }
 
-                if (hasMeaningfulNativeText(nativePage)
+                if (!byOcr && hasMeaningfulNativeText(nativePage)
                         && !shouldOcrSparseNativePage(renderer, index, nativePage)) {
                     // Task 0053: with the form fields; whether the page needs OCR was decided by its own text.
                     PageText withFields = PdfFormFieldText.with(document, document.getPage(index), nativePage);
