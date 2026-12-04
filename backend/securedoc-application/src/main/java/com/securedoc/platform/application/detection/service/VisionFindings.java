@@ -138,6 +138,58 @@ public final class VisionFindings {
     }
 
     /**
+     * Task 0193 B1 (design chat 3 Dec 23:48; v6-06): a text proposal (the AI's) that waits for a person only for want of
+     * a label the page shows ({@code LABEL_NOT_RECOGNISED}) is covered at its own place when the vision model read the
+     * same value: an item of the same kind whose characters are exactly the page's characters at the proposal's place,
+     * whose own label words give the kind's own label and a valid shape by the own-label rule ({@link #ownWords}), and
+     * whose box lies across the proposal's and on its row or at most one box height away (the model's box one row off).
+     * Two readers agree on the characters and one read the label. Any other reason, kind or reading stays as it was.
+     */
+    static List<Candidate> agreedWithVision(List<Candidate> text, VisionPageResult result, PageText page,
+                                            TenantRedactionPolicy policy, LocalDate today) {
+        if (page == null || result == null || !result.read() || text.isEmpty()) return text;
+        List<Candidate> out = new ArrayList<>(text.size());
+        for (Candidate c : text) {
+            String label = visionAgrees(c, result, page, policy, today);
+            out.add(label != null ? covered(c, label) : c);
+        }
+        return out;
+    }
+
+    /** The vision item's own label words when one agrees ({@link #agreedWithVision}); null when none does. */
+    private static String visionAgrees(Candidate c, VisionPageResult result, PageText page,
+                                        TenantRedactionPolicy policy, LocalDate today) {
+        FindingPlacement p = c.placement();
+        FindingLocation at = c.location();
+        if (p == null || !ReasonCode.LABEL_NOT_RECOGNISED.name().equals(p.reason())
+                || at.pageNumber() != result.page() || !at.hasBoundingBox()
+                || at.startOffset() < 0 || at.endOffset() > page.text().length() || at.startOffset() >= at.endOffset()) {
+            return null;
+        }
+        String onPage = page.text().substring(at.startOffset(), at.endOffset());
+        OwnLabelRule.LastFour lastFour = OwnLabelRule.LastFour.detect(policy.maskSsnLastFour());
+        for (VisionPageResult.Item item : result.items()) {
+            if (item.text() == null || item.labelWords() == null || item.checkLine() || item.box() == null) continue;
+            if (type(item.kind(), policy.enabledEntityTypes()) != c.type()) continue;
+            if (!characters(onPage).equals(characters(item.text())) || characters(onPage).isEmpty()) continue;
+            if (!near(at.boundingBox(), item.box()) && !near(item.box(), at.boundingBox())) continue;
+            Outcome own = ownWords(c.type(), item, today, lastFour);
+            if (own.covers()) {
+                log.info("VISION_AGREES kind={} page={}", c.type(), at.pageNumber());
+                return own.labelWords();
+            }
+        }
+        return null;
+    }
+
+    private static Candidate covered(Candidate c, String label) {
+        FindingPlacement p = c.placement();
+        return new Candidate(c.type(), c.location(), Math.max(c.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE),
+                c.source(), c.origin(), new FindingPlacement(p.reader(), p.method(), p.how(), null, p.placedBy(),
+                p.placedAt(), label));
+    }
+
+    /**
      * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
      * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
      * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
@@ -494,12 +546,32 @@ public final class VisionFindings {
                 .replaceAll("[^0-9A-Z*]", "");
     }
 
+    /**
+     * Task 0193: the words are a machine-readable (MRZ) line or lines. An MRZ line is printed without spaces, so OCR reads
+     * it as one long word: at least one word of 25 characters or more, and all the words together hold at least three
+     * fillers ("<", or "«" as OCR reads it) and at most two marks other than letters, digits and fillers. OCR reads many
+     * fillers as letters ("c", "e", "K"; v6d-08 kept 4 of its line's fillers), so the letters' case is not asked.
+     */
+    static boolean mrzLine(String words) {
+        if (words == null) return false;
+        String joined = words.replaceAll("\\s", "");
+        boolean longWord = java.util.Arrays.stream(words.split("\\s+")).anyMatch(w -> w.length() >= 25);
+        return longWord && joined.replaceAll("[^<«]", "").length() >= 3
+                && joined.replaceAll("[A-Za-z0-9<«]", "").length() <= 2;
+    }
+
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                                     OwnLabelRule.LastFour lastFour) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        // Task 0193 item 1: a passport's machine-readable line is the MRZ reader's (its date of birth and number with their
+        // own characters' boxes). An item of any other kind there, boxed over the whole line, is not that kind.
+        if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER && mrzLine(inside.text())) {
+            dropped(type, page, "MRZ_LINE");
+            return null;
+        }
         if (type == EntityType.DATE_OF_BIRTH) {
             // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth.
             LocalDate date = ValueShapes.date(inside.text());

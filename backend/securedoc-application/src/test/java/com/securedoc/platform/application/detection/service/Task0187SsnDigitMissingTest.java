@@ -24,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * word confidence 0.28). The AI proposed it under its SSN label; the plausibility check dropped it for not having nine
  * digits, before the own-label rule saw it, so nothing covered it and no person saw it. Such a proposal now goes through
  * the own-label rule: under its own label or read unsurely, a person decides; read clearly with no label of its own, it is
- * dropped (D1). It is never covered. Made-up values.
+ * dropped (D1). Task 0193 A1 (design chat 3 Dec 23:48): under its own label it is now covered as read (it was a person,
+ * SHAPE_NOT_VALID). Made-up values.
  */
 class Task0187SsnDigitMissingTest {
 
@@ -69,11 +70,11 @@ class Task0187SsnDigitMissingTest {
     }
 
     @Test
-    void underItsOwnLabelAndReadUnsurelyItGoesToAPerson() {
+    void underItsOwnLabelAndReadUnsurelyItIsCovered() {
         PageText page = row(new String[] {"Co-Owner", "SSN:", EIGHT, "Date", "03/14/2026"}, 0.28);
         DetectedEntity held = held(page);
         assertNotNull(held, "never dropped under its own label");
-        assertEquals("SHAPE_NOT_VALID", held.reasonCode(), "a person decides; the rule names the shape");
+        assertNull(held.reasonCode(), "0193 A1: covered as read (was SHAPE_NOT_VALID)");
         assertEquals("SSN", held.labelWords());
         assertEquals(page.text().indexOf(EIGHT), held.startOffset());
         assertTrue(held.confidence() <= SensitiveDataDetectionService.AI_ALONE_CONFIDENCE);
@@ -81,10 +82,20 @@ class Task0187SsnDigitMissingTest {
     }
 
     @Test
-    void underItsOwnLabelAndReadClearlyItStillGoesToAPerson() {
+    void underItsOwnLabelAndReadClearlyItIsCovered() {
         DetectedEntity held = held(row(new String[] {"SSN:", EIGHT}, 0.95));
         assertNotNull(held);
-        assertEquals("SHAPE_NOT_VALID", held.reasonCode());
+        assertNull(held.reasonCode(), "0193 A1 (was SHAPE_NOT_VALID)");
+        // Two digits off is no misread of one digit: still a person.
+        String seven = "71-56-639";
+        PageText page = row(new String[] {"SSN:", seven}, 0.95);
+        int at = page.text().indexOf(seven);
+        DetectedEntity twoOff = SensitiveDataDetectionService.heldForAPerson(EntityType.SSN, page, new HashMap<>(), TODAY,
+                false, new DetectedEntity("SSN", 1, at, at + seven.length(), 0.75, "ai",
+                        SensitiveDataDetectionService.aiFindingVersion("text-prompt", ValidationOutcome.NOT_APPLICABLE,
+                                true, false)));
+        assertNotNull(twoOff);
+        assertEquals("SHAPE_NOT_VALID", twoOff.reasonCode());
     }
 
     @Test

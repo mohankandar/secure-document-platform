@@ -71,9 +71,10 @@ final class OwnLabelRuleReader {
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
     /**
      * Task 0174 (design chat 19:03): a run of mask characters ("****", "xxxx", "•••", "###") right before the digits,
-     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding.
+     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding. Task
+     * 0193 (v6-26): also one quotation mark or apostrophe OCR read for a mask character ("***\"5205").
      */
-    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[ -]?$");
+    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[\"'’”`]?[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
