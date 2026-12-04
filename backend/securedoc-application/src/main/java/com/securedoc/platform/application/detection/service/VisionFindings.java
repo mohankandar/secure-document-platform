@@ -351,6 +351,13 @@ public final class VisionFindings {
             return false;
         }
         String words = OcrLabelBinding.textIn(page, box).text();
+        // (b), v6d-09's finished card form (the date's characters read as "~Toaer"): the model's own characters are a
+        // date under its own rule-out label ("Exp."), and the page's words in the box hold no digit (B's MRZ guard,
+        // design chat 03:22: a readable number there is still held).
+        if (item != null && onlyADate(item.text()) && OcrLabelBinding.namesAnotherDate(item.labelWords())
+                && words.chars().noneMatch(Character::isDigit)) {
+            return true;
+        }
         if (!onlyADate(words) && !dateWithFieldCode(words)) return false;
         return type == EntityType.CREDIT_CARD_NUMBER || OcrLabelBinding.otherDateLabelLeftOf(page, box)
                 || (item != null && OcrLabelBinding.namesAnotherDate(item.labelWords()));

@@ -98,6 +98,29 @@ class Task0200DateNeverACardTest {
     }
 
     @Test
+    void theExpiryTheFinishedPageReadsAsLettersIsNoCardWhenTheModelReadADateUnderExp() {
+        // (b), v6d-09 (C's replay): OCR read the finished card form's expiry as "~Toaer"; the model read "MM/YY" under
+        // "Exp.". No digit on the page there: nothing readable to hold.
+        PageText page = new Page().row(0.173, "Card", 0.540, "Type", 0.565, "Discover", 0.630)
+                .row(0.199, "~Toaer", 0.632).build();
+        assertNull(VisionFindings.decideModelBox(EntityType.CREDIT_CARD_NUMBER, EXP_BOX, page, false, TODAY, false,
+                item(Kind.CREDIT_CARD_NUMBER, EXP_BOX, "08/29", "Exp.")));
+    }
+
+    @Test
+    void aReadableNumberUnderTheModelsDateIsStillHeld() {
+        // The model calls it a date under "Exp.", but the page's words there hold digits: the last net still holds it.
+        PageText page = new Page().row(0.199, "6011", 0.632).build();
+        assertFalse(VisionFindings.dateNotOfThisKind(EntityType.CREDIT_CARD_NUMBER, EXP_BOX, page, false,
+                item(Kind.CREDIT_CARD_NUMBER, EXP_BOX, "08/29", "Exp.")), "a digit on the page: not dropped by (b)");
+        // Letters only, but the model's label is no rule-out: still held.
+        PageText letters = new Page().row(0.173, "Card", 0.540, "Type", 0.565, "Discover", 0.630)
+                .row(0.199, "~Toaer", 0.632).build();
+        assertNotNull(VisionFindings.decideModelBox(EntityType.CREDIT_CARD_NUMBER, EXP_BOX, letters, false, TODAY,
+                false, item(Kind.CREDIT_CARD_NUMBER, EXP_BOX, "08/29", "Card Number")));
+    }
+
+    @Test
     void onlyADateIsADate() {
         assertTrue(VisionFindings.onlyADate("08/29"));
         assertTrue(VisionFindings.onlyADate("08/2029"));
