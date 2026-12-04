@@ -608,7 +608,9 @@ public final class VisionFindings {
         String value = page == null ? "" : OcrLabelBinding.valueIn(page, box);
         if (misread) {
             // Task 0195 (real-05): the same characters with a stray mark beside them is a misread too.
+            // Task 0211 (v6-13): a credit score one digit apart under its own label on the row.
             return misreadOf(value, item.text()) || sameCharacters(value, item.text())
+                    || scoreOneDigitApart(type, page, box, value, item.text())
                     ? new Decision(null, own.labelWords()) : null;
         }
         if (!value.isEmpty() && !sameCharacters(value, item.text())) return null;
@@ -630,6 +632,25 @@ public final class VisionFindings {
             if (Character.isDigit(a.charAt(i)) || !Character.isDigit(b.charAt(i)) || ++differ > 1) return false;
         }
         return differ == 1;
+    }
+
+    /**
+     * Task 0211 (v6-13, design chat 4 Dec 14:10): a credit score the model reads as three digits in 300-850 where OCR read
+     * the same three places with at most one digit different (so no score), under the kind's own label on the box's row.
+     * Credit score only; it decides who looks, never the cover.
+     */
+    static boolean scoreOneDigitApart(EntityType type, PageText page, BoundingBox box, String onPage, String model) {
+        if (type != EntityType.CREDIT_SCORE || page == null || onPage == null || model == null) return false;
+        String m = model.strip();
+        String p = onPage.strip();
+        if (!m.matches("\\d{3}") || !p.matches("\\d{3}")) return false;
+        int score = Integer.parseInt(m);
+        if (score < 300 || score > 850) return false;
+        int differ = 0;
+        for (int i = 0; i < 3; i++) {
+            if (m.charAt(i) != p.charAt(i)) differ++;
+        }
+        return differ <= 1 && OcrLabelBinding.labelLeftOf(page, EntityType.CREDIT_SCORE, box);
     }
 
     /** Task 0194: a month/day/year date whose year may have an ID card's field code glued after it ("11/20/20244a"). */
