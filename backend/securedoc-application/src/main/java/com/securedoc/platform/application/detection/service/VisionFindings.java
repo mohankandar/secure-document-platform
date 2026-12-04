@@ -96,7 +96,18 @@ public final class VisionFindings {
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
+            // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
             BoundingBox box = placedOnOwnCharacters(widened(item.box()), page, item);
+            // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
+            BoundingBox onValue = placedByOwnCharacters(item, box, page);
+            if (onValue != null) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(page.pageNumber(), "vision.placedByOwnCharacters", DebugTrace.data("kind",
+                            item.kind().name(), "from", List.of(box.left(), box.top(), box.width(), box.height()),
+                            "to", List.of(onValue.left(), onValue.top(), onValue.width(), onValue.height())));
+                }
+                box = onValue;
+            }
             EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
             if (type == null) continue;
             Decision decision = decide(type, box, page, item.checkLine(), today,
@@ -215,7 +226,9 @@ public final class VisionFindings {
      */
     static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                            OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
-        Decision onPage = decided(type, box, page, checkLine, today, lastFour);
+        Decision onPage = noNumberEither(type, box, page, checkLine, item)
+                || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
+                : decided(type, box, page, checkLine, today, lastFour);
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
         Decision decision = lifted != null ? lifted : onPage;
         if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
@@ -233,6 +246,112 @@ public final class VisionFindings {
                     "labelWords", decision == null ? null : decision.labelWords()));
         }
         return decision;
+    }
+
+    /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */
+    private static final Set<EntityType> NOT_NUMBERS = java.util.EnumSet.of(EntityType.DATE_OF_BIRTH,
+            EntityType.SIGNATURE, EntityType.FACE_PHOTO);
+
+    /**
+     * Task 0195 (real-21, real-05: an ID card's NAME row proposed as a licence number): both readers say the box holds no
+     * number. The page's words in it have no digit, and the model's own characters for it have none. Then the item is
+     * no value of a number kind and is dropped. Never on one reader alone: no words read, or no characters given, keep
+     * the usual decision.
+     */
+    static boolean noNumberEither(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                  VisionPageResult.Item item) {
+        if (item == null || item.text() == null || checkLine || page == null || NOT_NUMBERS.contains(type)) return false;
+        if (item.text().chars().anyMatch(Character::isDigit)) return false;
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0 || inside.text().chars().anyMatch(Character::isDigit)) return false;
+        dropped(type, page, "NO_NUMBER_EITHER_READER");
+        return true;
+    }
+
+    /**
+     * Task 0195 (real-13, real-05: an ID card's ADDR row proposed as a licence number): both readers name the same label
+     * of something else. The model's own label words are the first words of the page's text in the box, and the
+     * own-label rule, run on the model's own label and characters, drops the item (a weak shape under the label of
+     * something else). A strong shape under another label goes to a person there ({@code OTHER_LABEL_CLAIMS}) and is never
+     * dropped here; neither is an item without the model's words or with no words read in the box.
+     */
+    static boolean otherLabelEither(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                    OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || checkLine || page == null
+                || PICTURES.contains(type)) {
+            return false;
+        }
+        String label = characters(item.labelWords());
+        if (label.isEmpty()) return false;
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.inReadingOrder(page, box);
+        StringBuilder start = new StringBuilder();
+        int after = 0;
+        while (after < words.size() && start.length() < label.length()) start.append(characters(words.get(after++).raw()));
+        if (!start.toString().equals(label) || after == words.size()) return false;
+        String rest = String.join(" ", words.subList(after, words.size()).stream().map(OcrLabelBinding.Word::raw).toList());
+        // Both readers: the model's characters and the page's own words after the label, each under that label.
+        if (ownWords(type, item, today, lastFour).decision() != Outcome.Decision.DROP) return false;
+        VisionPageResult.Item onPage = new VisionPageResult.Item(item.kind(), item.box(), item.checkLine(), rest,
+                item.labelWords());
+        if (ownWords(type, onPage, today, lastFour).decision() != Outcome.Decision.DROP) return false;
+        dropped(type, page, "OTHER_LABEL_BOTH_READERS");
+        return true;
+    }
+
+    /**
+     * Task 0195 (v6d-23, v6d-26, v6b-26, v6b-16): the model's box beside the value it read. The box holds none of the
+     * model's own characters, while on the box's row, within one box width of it, exactly one run of the page's words
+     * holds exactly those characters. Null: no such run, or more than one. The item is then decided at that run, by the
+     * page's own words as any box. The model's characters only find the place, they decide nothing.
+     */
+    static BoundingBox placedByOwnCharacters(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || item.text() == null || item.checkLine() || page == null || box == null) return null;
+        String inBox = characters(OcrLabelBinding.textIn(page, box).text());
+        List<String> tries = new ArrayList<>();
+        tries.add(item.text());
+        // "ending in 5130": the value from its first word with a digit; first, when the words before it are the ones
+        // the box is on ("number ending in"), else after the whole reading ("November 25, 1953").
+        String[] tokens = item.text().strip().split("\\s+");
+        for (int i = 0; i < tokens.length; i++) {
+            if (tokens[i].chars().anyMatch(Character::isDigit)) {
+                if (i > 0) {
+                    String value = String.join(" ", java.util.Arrays.copyOfRange(tokens, i, tokens.length));
+                    String before = characters(String.join(" ", java.util.Arrays.copyOfRange(tokens, 0, i)));
+                    tries.add(!before.isEmpty() && inBox.contains(before) ? 0 : 1, value);
+                }
+                break;
+            }
+        }
+        List<OcrLabelBinding.Word> all = OcrLabelBinding.words(page);
+        OcrLabelBinding.Word probe = new OcrLabelBinding.Word("", "", -1, -1, box.left(), box.top(), box.width(),
+                box.height(), 0);
+        List<OcrLabelBinding.Word> row = all.stream().filter(w -> OcrLabelBinding.sameRow(probe, w)
+                        && w.left() >= box.left() - box.width() && w.right() <= box.left() + 2 * box.width())
+                .sorted(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left)).toList();
+        for (String wanted : tries) {
+            String target = characters(wanted);
+            if (target.length() < 3 || target.chars().noneMatch(Character::isDigit)) continue;
+            if (inBox.contains(target)) return null; // the box is on the value already
+            List<BoundingBox> runs = new ArrayList<>();
+            for (int i = 0; i < row.size(); i++) {
+                StringBuilder run = new StringBuilder();
+                for (int j = i; j < row.size() && j < i + 6; j++) {
+                    run.append(row.get(j).raw());
+                    String got = characters(run.toString());
+                    if (got.equals(target)) {
+                        runs.add(box(row.get(i).left(), row.subList(i, j + 1).stream()
+                                        .mapToDouble(OcrLabelBinding.Word::top).min().orElseThrow(),
+                                row.get(j).right(), row.subList(i, j + 1).stream()
+                                        .mapToDouble(w -> w.top() + w.height()).max().orElseThrow()));
+                        break;
+                    }
+                    if (!target.startsWith(got)) break;
+                }
+            }
+            if (runs.size() == 1) return widened(runs.get(0));
+            if (runs.size() > 1) return null;
+        }
+        return null;
     }
 
     /**
@@ -263,9 +382,15 @@ public final class VisionFindings {
         }
         Outcome own = ownWords(type, item, today, lastFour);
         if (!own.covers()) return null;
-        String inside = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
-        if (misread) return misreadOf(inside, item.text()) ? new Decision(null, own.labelWords()) : null;
-        if (inside.chars().anyMatch(Character::isDigit) && !sameCharacters(inside, item.text())) return null;
+        // Task 0195: the page's value inside the box (its words with a digit, row by row, left to right), without a label
+        // the box also holds ("DL 7084-55-0283") and in reading order on a sloping row (a W-2's SSN).
+        String value = page == null ? "" : OcrLabelBinding.valueIn(page, box);
+        if (misread) {
+            // Task 0195 (real-05): the same characters with a stray mark beside them is a misread too.
+            return misreadOf(value, item.text()) || sameCharacters(value, item.text())
+                    ? new Decision(null, own.labelWords()) : null;
+        }
+        if (!value.isEmpty() && !sameCharacters(value, item.text())) return null;
         return new Decision(null, own.labelWords());
     }
 
@@ -470,6 +595,7 @@ public final class VisionFindings {
             case GOVERNMENT_ID -> first(enabled, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER);
             case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
             case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
+            case CVV -> first(enabled, EntityType.CVV);
         };
     }
 
