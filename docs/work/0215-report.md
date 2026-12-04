@@ -50,4 +50,4 @@ v2 itself missed 5 of the 14 traps: a bank-statement account, a card's security 
 - `node --check test-tools/vision-probe/vision-probe.mjs`: no error. `ProbeImages` ran for every render, cover list and trap above.
 - One trap image was looked at: the card's security code is back in view beside the card number's cover.
 - The AI settings came from lv-a's ignored `lexavault-ai.properties` through a scratch wrapper that prints nothing from it.
-- No backend change. `python -I docs/architecture/maps/check-refs.py .`: .
+- No backend change. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
