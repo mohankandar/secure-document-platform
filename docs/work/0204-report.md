@@ -33,4 +33,4 @@ BEFORE_KEEPING replays (C's 0201 tool, live, kinds K9 as the rounds) on `next` `
 Run 3 of the W-2 was added after I made the rule record its drop in the trace (runs 1 and 2 had no drop line for it, the rule then returned silently on the final check's path).
 
 ## Pre-merge
-(Filled in at the merge.)
+On `b01fd3f8` (this branch with origin/next `aa7ab465`, B's 0203, merged in; no conflict): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0204-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 816, scan bridge 149, infrastructure 358 / 2 skipped, API 1246 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
