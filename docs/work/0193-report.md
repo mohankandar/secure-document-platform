@@ -75,7 +75,7 @@ Target now: 0 leaks and 0 over-redaction, and at most 6 of 138 cases to Review (
   - application: 749 tests, 0 failed;
   - infrastructure: 355 tests, 0 failed, 107 skipped (no database).
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
-- Pre-merge: see below.
+- Pre-merge on `1c199129` (0193 + origin/next `70e1a36c`, with 0194 and 0195): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 758, scan bridge 149, infrastructure 355 / 2 skipped, API 1242 / 8 skipped, 0 failed (`lv-b-0193m-pg` removed). check-refs: 0 broken. No frontend or schema change.
 
 ## Replays (live AI, the set's kinds: SSN, DOB, card, score, CVV, PIN, routing, account, licence)
 
