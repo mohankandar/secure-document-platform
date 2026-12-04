@@ -1,6 +1,7 @@
 /**
  * Task 0183 (owner 3 Dec 09:50): one report for a benchmark of several sets, per set and in total, against the round-8
- * targets: 0 leaks, 0 over-redaction, at most 1 case in 100 to Review (field-check hold traps not counted). Reads what
+ * targets: 0 leaks, 0 over-redaction, at most 10% of the cases to Review (owner 4 Dec 17:37; field-check hold traps not
+ * counted). Reads what
  * owner-run saved in each round's run folder (score-before-review.json, score-as-proposed.json); no app, no database.
  *
  *   node test-tools/owner-run/benchmark-summary.mjs [--title "Shared benchmark"] <run folder> ... [--apart <run folder>] ...
