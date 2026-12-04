@@ -54,6 +54,7 @@ Each run read the number field at both moments, so the rule was exercised. In ev
 - `mvn -B -o -Pdev-build install -pl securedoc-domain,securedoc-application`: BUILD SUCCESS, domain 176, application 835, 0 failed.
 - `-Dtest='Task0206*,Task0199*,Task0197*,Task0205*,Task0193*'`: 49, 0 failed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- Pre-merge on `70475393` (based on origin/next `93de3ec7`, which had not moved): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 835, scan bridge 149, infrastructure 358 / 2 skipped, API 1246 / 8 skipped, 0 failed (`lv-b-0206m-pg` removed). No frontend or schema change.
 
 Maps: `01-detection/05-redaction.md` (final check: 0206, `VisionFindings.java:789`, `:858`; `SecondCheck.java:427`). REGISTER: **LV-287** (new, FIXED by 0206); the counts table gets +1 medium FIXED.
 
