@@ -80,8 +80,9 @@ All except the passports are C's area (0201).
 - `node --test test-tools/owner-run/{matching,measures,review-cost}.test.mjs` (each file): 5, 9, 7 passed, 0 failed. `node --check test-tools/owner-run/owner-run.mjs`: ok.
 - `mvn -B -o -Pdev-build install -DskipTests` (domain, application, infrastructure, api): BUILD SUCCESS. `-Dtest=ScannerAttentionReportsTest`: 11, 0 failed.
 - `cd frontend/securedoc-ui; npm ci --prefer-offline` (the worktree had no `node_modules`; the locked versions, nothing added), `npm run build`: ok.
-- `npm run test:standalone` with `LV_E2E_PORT_BASE=15275`: see the pre-merge line below.
+- `npm run test:standalone` with `LV_E2E_PORT_BASE=15275`: all passed (counts in the pre-merge line below).
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- Pre-merge on `b892ecfc` (the branch with origin/next `ac98115a` merged in, which had not moved): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 811, scan bridge 149, infrastructure 355 / 2 skipped, API 1246 / 8 skipped, 0 failed (`lv-b-0203m-pg` removed). `npm run build`: ok. The merge changed no frontend file, so the `test:standalone` run on the branch stands: auth 10, vocabulary 291, ui-framework 8, oidc-signin 242, tablet 110, a11y 456, all passed. check-refs: 0 broken. No schema change.
 
 Maps: `11-operations.md` (Waiting for IT: `scanBridge`), `13b-frontend-admin.md` (the line). `test-tools/owner-run/README.md` (judged by place).
 
