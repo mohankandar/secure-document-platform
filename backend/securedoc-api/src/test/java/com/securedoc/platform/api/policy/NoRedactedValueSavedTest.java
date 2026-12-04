@@ -339,6 +339,16 @@ class NoRedactedValueSavedTest {
             });
             return;
         }
+        // Task 0214: an id or a time stamp is random and holds no document text; written out, "7531" turned up in one
+        // by chance (about 1 run in 100) and failed a "no value is kept" check. A date (a date of birth) is still written.
+        if (value instanceof java.util.UUID) {
+            out.append("<id> ");
+            return;
+        }
+        if (value instanceof java.time.Instant) {
+            out.append("<time> ");
+            return;
+        }
         Class<?> type = value.getClass();
         if (!type.getName().startsWith("com.securedoc") || type.isEnum() || seen.put(value, Boolean.TRUE) != null) {
             out.append(value).append(' ');
@@ -358,6 +368,16 @@ class NoRedactedValueSavedTest {
                 }
             }
         }
+    }
+
+    @Test
+    void task0214TheDumpLeavesOutIdsAndTimesButKeepsEveryValue() {
+        String ids = dump(java.util.List.of(java.util.UUID.fromString("00000000-0000-4000-8000-000000007531"),
+                java.time.Instant.parse("2026-12-04T20:38:12.537531Z")));
+        assertFalse(ids.contains("7531"), "an id or a time stamp is no value");
+        assertTrue(dump(java.util.List.of("Borrower SSN: 412-55-7531")).contains("7531"), "text is still written");
+        assertTrue(dump(java.util.List.of(java.time.LocalDate.of(1975, 3, 1))).contains("1975-03-01"),
+                "a date is still written");
     }
 
     // --- wiring ------------------------------------------------------------------------------
