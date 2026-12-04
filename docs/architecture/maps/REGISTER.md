@@ -2950,7 +2950,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Severity: medium (fail closed: each sends a case to a person). Status: OPEN, design decision asked. Area: 01 detection.
 - Sources: C's 0197 live replays (4 Dec).
 - (1) v6d-06 and real-24: the model lists each type it did not find with an empty box and no characters (`VISION_ITEMS_NOT_USED ... (empty)`); the answer counts as incomplete and the page is held. (2) v6d-14, v6d-24 with passport off: the start of MRZ line 2 (number, check digit, country) typed a licence, with readable digits. (3) v6d-09: a card form's "Exp." date typed a card number (`BOX_WORDS_NOT_KIND`).
-- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) FIXED in 0199 (LV-281), (3) to A (task 0200).
+- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) FIXED in 0199 (LV-281), (3) FIXED in 0200: a date is never a card number, and a date under its own rule-out label is no number of another kind (`VisionFindings.dateNotOfThisKind`, report 0200).
 
 ### LV-281
 
@@ -2961,7 +2961,6 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (1) 0184's lift covered a vision SSN at its widened box; the 0.4% margin took the bottom edge into the EIN (off) on the next row. (2) The final check's vision model typed the start of the MRZ second row (number, check digit, country) a licence; its readable digits kept 0197's MRZ skip from applying.
 - Fix: (1) `VisionFindings.widenedOffOtherRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): the widening stops at a word on another row that holds a digit and is not the model's own characters. (2) `VisionFindings.onlyAPassportNumberField`, used in `SecondCheck.readItems` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java`) with passport numbers off. Scorer: MRZ-line must-not values judged by their place (`test-tools/owner-run/review-cost.mjs`).
 - Proof: report 0199 (`Task0199CoverRowsTest`, `Task0199PassportFieldTest`, `review-cost.test.mjs`; live replays of v6b-29 and v6d-14, v6d-24).
-- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) still holds, asked of the design chat. (2) to B (task 0199), (3) to A (task 0200).
 
 ### LV-282
 
