@@ -63,7 +63,7 @@ node test-tools\owner-run\owner-run.mjs --set v6
 node test-tools\owner-run\owner-run.mjs --set v6b
 ```
 
-30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. Both expected files are in `sets\` (v6b's is the design chat's corrected file, 227 to cover, 418 must-not; its generator is `test-tools\v6b\v6bgen.py`). Each names the "Treat labeled last-four SSNs as sensitive" setting it was made for (`settings.mask_ssn_last_four`, on for both: a labelled last four is a value to cover); the round sets the entity to it before any drop and stops if it does not hold.
+30 contracts and 104 documents each, scored as covered or missed per kind, must-not values wrongly covered and three field-check traps. Both expected files are in `sets\` (v6b's is the design chat's corrected file, 227 to cover, 418 must-not; its generator is `test-tools\v6b\v6bgen.py`). Each names the "Treat labeled last-four SSNs as sensitive" setting it was made for (`settings.mask_ssn_last_four`, on for both: a labelled last four is a value to cover); the round sets the entity to it before any drop and stops if it does not hold. **Task 0193:** v6's and v6b's expected files now follow the owner's settings as v6c, v6d and v6e do: EIN, ITIN and passport off (`kinds_off.py`, 24 values moved to must-not in each), so a v6 or v6b round switches them off.
 
 ## The v6c set: the owner's validation set (task 0170)
 

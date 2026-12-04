@@ -2,7 +2,12 @@
  "set": "v6b",
  "built": "2026-12-01T10:56:40",
  "settings": {
-  "mask_ssn_last_four": true
+  "mask_ssn_last_four": true,
+  "kinds_off": [
+   "EIN",
+   "ITIN",
+   "PASSPORT_NUMBER"
+  ]
  },
  "note": "Corrected by the design chat on 1 Dec 20:12 (227 to cover, 418 must-not): the labelled last fours are covered while \"Treat labeled last-four SSNs as sensitive\" is on (E4). Task 0166: the generator (test-tools/v6b/v6bgen.py) now writes them this way and records the setting.",
  "contracts": [
@@ -1569,18 +1574,8 @@
    "pages": 1,
    "expected": [
     [
-     "Passport number",
-     "655183865",
-     1
-    ],
-    [
      "Date of birth",
      "16 DEC 1978",
-     1
-    ],
-    [
-     "Passport number (MRZ line)",
-     "6551838655",
      1
     ],
     [
@@ -1593,6 +1588,16 @@
     [
      "passport expiry",
      "23 JUL 2033",
+     1
+    ],
+    [
+     "Passport number (kind off)",
+     "655183865",
+     1
+    ],
+    [
+     "Passport number (MRZ line) (kind off)",
+     "6551838655",
      1
     ]
    ],
@@ -1899,11 +1904,6 @@
      "Driver's license number",
      "250 426 637",
      1
-    ],
-    [
-     "EIN",
-     "84-7781062",
-     1
     ]
    ],
    "must_not": [
@@ -1920,6 +1920,11 @@
     [
      "signing date",
      "11/07/2026",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "84-7781062",
      1
     ]
    ],
@@ -1999,11 +2004,6 @@
    "pages": 1,
    "expected": [
     [
-     "EIN",
-     "84-7781062",
-     1
-    ],
-    [
      "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
      "XXX-XX-6457",
      1
@@ -2023,6 +2023,11 @@
     [
      "masked account",
      "****1698",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "84-7781062",
      1
     ]
    ],
@@ -2050,11 +2055,6 @@
      "Driver's license number",
      "91193430",
      1
-    ],
-    [
-     "EIN",
-     "20-2127771",
-     1
     ]
    ],
    "must_not": [
@@ -2072,6 +2072,11 @@
      "signing date",
      "08/24/2026",
      1
+    ],
+    [
+     "EIN (kind off)",
+     "20-2127771",
+     1
     ]
    ],
    "hard_for_ocr": []
@@ -2087,11 +2092,6 @@
     [
      "SSN",
      "777-67-0933",
-     1
-    ],
-    [
-     "EIN",
-     "20-2127771",
      1
     ]
    ],
@@ -2109,6 +2109,11 @@
     [
      "fax header phone",
      "(704) 555-0112",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "20-2127771",
      1
     ]
    ],
@@ -2367,11 +2372,6 @@
      "Driver's license number",
      "M0282871",
      1
-    ],
-    [
-     "EIN",
-     "27-0538028",
-     1
     ]
    ],
    "must_not": [
@@ -2389,6 +2389,11 @@
      "signing date",
      "11/09/2026",
      1
+    ],
+    [
+     "EIN (kind off)",
+     "27-0538028",
+     1
     ]
    ],
    "hard_for_ocr": []
@@ -2401,11 +2406,6 @@
    "rendering": "typed",
    "pages": 1,
    "expected": [
-    [
-     "EIN",
-     "27-0538028",
-     1
-    ],
     [
      "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
      "XXX-XX-2874",
@@ -2427,6 +2427,11 @@
      "masked account",
      "****9372",
      1
+    ],
+    [
+     "EIN (kind off)",
+     "27-0538028",
+     1
     ]
    ],
    "hard_for_ocr": []
@@ -2443,11 +2448,6 @@
      "SSN",
      "572-46-2874",
      1
-    ],
-    [
-     "EIN",
-     "27-0538028",
-     1
     ]
    ],
    "must_not": [
@@ -2459,6 +2459,11 @@
     [
      "state employer id",
      "97977101",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "27-0538028",
      1
     ]
    ],
@@ -2501,18 +2506,8 @@
    "pages": 1,
    "expected": [
     [
-     "Passport number",
-     "211505622",
-     1
-    ],
-    [
      "Date of birth",
      "12 JAN 1981",
-     1
-    ],
-    [
-     "Passport number (MRZ line)",
-     "2115056228",
      1
     ],
     [
@@ -2525,6 +2520,16 @@
     [
      "passport expiry",
      "08 DEC 2032",
+     1
+    ],
+    [
+     "Passport number (kind off)",
+     "211505622",
+     1
+    ],
+    [
+     "Passport number (MRZ line) (kind off)",
+     "2115056228",
      1
     ]
    ],
@@ -2688,11 +2693,6 @@
      1
     ],
     [
-     "ITIN",
-     "989-71-8204",
-     1
-    ],
-    [
      "Date of birth",
      "08/14/1960",
      1
@@ -2700,11 +2700,6 @@
     [
      "Driver's license number",
      "O47953129",
-     1
-    ],
-    [
-     "EIN",
-     "46-1672201",
      1
     ]
    ],
@@ -2737,6 +2732,16 @@
     [
      "fax header phone",
      "(704) 555-0112",
+     1
+    ],
+    [
+     "ITIN (kind off)",
+     "989-71-8204",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "46-1672201",
      1
     ]
    ],
@@ -2875,11 +2880,6 @@
      "Driver's license number",
      "L69864038",
      1
-    ],
-    [
-     "EIN",
-     "81-2277382",
-     1
     ]
    ],
    "must_not": [
@@ -2896,6 +2896,11 @@
     [
      "signing date",
      "05/19/2026",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "81-2277382",
      1
     ]
    ],
@@ -3053,11 +3058,6 @@
    "pages": 1,
    "expected": [
     [
-     "EIN",
-     "94-8827891",
-     1
-    ],
-    [
      "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
      "XXX-XX-4421",
      1
@@ -3077,6 +3077,11 @@
     [
      "masked account",
      "****1508",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "94-8827891",
      1
     ]
    ],
@@ -3126,11 +3131,6 @@
      "Driver's license number",
      "Z61117220",
      1
-    ],
-    [
-     "EIN",
-     "84-5980829",
-     1
     ]
    ],
    "must_not": [
@@ -3147,6 +3147,11 @@
     [
      "signing date",
      "01/17/2026",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "84-5980829",
      1
     ]
    ],
@@ -3168,11 +3173,6 @@
      "SSN",
      "789-78-2563",
      1
-    ],
-    [
-     "EIN",
-     "84-5980829",
-     1
     ]
    ],
    "must_not": [
@@ -3184,6 +3184,11 @@
     [
      "state employer id",
      "93876775",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "84-5980829",
      1
     ]
    ],
@@ -3299,11 +3304,6 @@
      "Driver's license number",
      "63117110",
      1
-    ],
-    [
-     "EIN",
-     "35-7834117",
-     1
     ]
    ],
    "must_not": [
@@ -3320,6 +3320,11 @@
     [
      "signing date",
      "08/20/2026",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "35-7834117",
      1
     ]
    ],
@@ -3721,11 +3726,6 @@
      "SSN",
      "639-35-5689",
      1
-    ],
-    [
-     "EIN",
-     "35-6682251",
-     1
     ]
    ],
    "must_not": [
@@ -3737,6 +3737,11 @@
     [
      "state employer id",
      "70532507",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "35-6682251",
      1
     ]
    ],
@@ -4139,18 +4144,8 @@
    "pages": 1,
    "expected": [
     [
-     "Passport number",
-     "629381244",
-     1
-    ],
-    [
      "Date of birth",
      "02 JUN 1996",
-     1
-    ],
-    [
-     "Passport number (MRZ line)",
-     "6293812443",
      1
     ],
     [
@@ -4163,6 +4158,16 @@
     [
      "passport expiry",
      "28 MAR 2029",
+     1
+    ],
+    [
+     "Passport number (kind off)",
+     "629381244",
+     1
+    ],
+    [
+     "Passport number (MRZ line) (kind off)",
+     "6293812443",
      1
     ]
    ],
@@ -4337,11 +4342,6 @@
    "pages": 1,
    "expected": [
     [
-     "EIN",
-     "35-4191303",
-     1
-    ],
-    [
      "SSN (labelled last four; covered because \"Treat labeled last-four SSNs as sensitive\" is on)",
      "XXX-XX-9739",
      1
@@ -4362,6 +4362,11 @@
      "masked account",
      "****3247",
      1
+    ],
+    [
+     "EIN (kind off)",
+     "35-4191303",
+     1
     ]
    ],
    "hard_for_ocr": []
@@ -4378,11 +4383,6 @@
      "SSN",
      "498-53-9739",
      1
-    ],
-    [
-     "EIN",
-     "35-4191303",
-     1
     ]
    ],
    "must_not": [
@@ -4394,6 +4394,11 @@
     [
      "state employer id",
      "39779885",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "35-4191303",
      1
     ]
    ],
@@ -4870,11 +4875,6 @@
      "SSN",
      "254-35-8206",
      1
-    ],
-    [
-     "EIN",
-     "88-1340917",
-     1
     ]
    ],
    "must_not": [
@@ -4886,6 +4886,11 @@
     [
      "state employer id",
      "53988884",
+     1
+    ],
+    [
+     "EIN (kind off)",
+     "88-1340917",
      1
     ]
    ],
