@@ -231,6 +231,10 @@ public final class VisionFindings {
                 : decided(type, box, page, checkLine, today, lastFour);
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
         Decision decision = lifted != null ? lifted : onPage;
+        if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
+            dropped(type, page, "OTHER_LABEL_OWN_WORDS");
+            decision = null;
+        }
         if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
             DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
                     "text", item.text(), "label", item.labelWords(), "lifted", lifted != null,
@@ -246,6 +250,31 @@ public final class VisionFindings {
                     "labelWords", decision == null ? null : decision.labelWords()));
         }
         return decision;
+    }
+
+    /**
+     * Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): the page's words show no label beside the item
+     * ({@code LABEL_NOT_RECOGNISED}: OCR missed an ID card's "5DD", "ISS", "EXP" or a "Loan #" altogether), and the model's
+     * own label words are the label of something else under which the own-label rule drops the value (a weak shape:
+     * {@code OTHER_LABEL}). The item is then no finding, as it would be had OCR read the label. Only where the page's
+     * characters inside the box are exactly the model's. A strong shape under a rule-out label (option B, an issued-range
+     * SSN; D3, an ABA-valid routing number) is sent to a person by the rule and never dropped here; nor is an item with
+     * unsure characters, on a check line, or a picture. 0184's "lift only" stands for every other case.
+     */
+    static boolean ruledOutByOwnWords(EntityType type, Decision onPage, BoundingBox box, PageText page,
+                                      boolean checkLine, LocalDate today, OwnLabelRule.LastFour lastFour,
+                                      VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || page == null || onPage == null
+                || !ReasonCode.LABEL_NOT_RECOGNISED.name().equals(onPage.reason()) || checkLine
+                || PICTURES.contains(type)) {
+            return false;
+        }
+        if (!sameCharacters(OcrLabelBinding.textIn(page, box).text(), item.text())) return false;
+        String row = item.labelWords() + " " + item.text();
+        ValuePlace place = ValuePlace.ofText(row.length() - item.text().length(), row.length());
+        Outcome own = OwnLabelRule.evaluateProposal(type, PageWords.fromText(row), place, today, lastFour);
+        return own.dropped()
+                && "OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, PageWords.fromText(row), place, today));
     }
 
     /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */

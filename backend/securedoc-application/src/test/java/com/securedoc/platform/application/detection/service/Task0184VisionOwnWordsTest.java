@@ -91,9 +91,10 @@ class Task0184VisionOwnWordsTest {
     @Test
     void theLabelOfSomethingElseNeverCoversIt() {
         // "4a ISS" is an issue date's code: a rule-out (0174), so the model's reading can't make it a date of birth.
+        // Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): where the page shows no label and its characters
+        // are the model's, the model's own rule-out label drops it (was: a person, 0184's "lift only").
         List<Candidate> iss = vision(card("04/05/1961"), item(Kind.DATE_OF_BIRTH, DATE_BOX, "04/05/1961", "4a ISS"), all());
-        assertEquals(1, iss.size(), "not dropped on the model's word either: the page's words decide as before");
-        assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, iss.get(0).placement().reason());
+        assertTrue(iss.isEmpty(), "dropped: the model's rule-out label, the page's own characters");
     }
 
     @Test
