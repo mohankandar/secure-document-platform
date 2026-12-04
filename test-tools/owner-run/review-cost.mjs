@@ -61,6 +61,56 @@ export function placeInWord(words, value) {
 }
 
 /**
+ * Task 0203 (design chat 4 Dec 08:47): the place of a value on the original page, for judging over-redaction by place.
+ * As {@link placeInWord}; when OCR read none of the page's runs exactly, a run of at most six words that holds the value
+ * with one character read wrong, dropped or added (a stamp across "(563)" read "(663)", across "555" read "§55"), for values of 7 or more letters and digits, and
+ * only when exactly one place on the page matches so (two candidates: null, the caller keeps its reading test).
+ */
+export function placeNear(words, value) {
+  const exact = placeInWord(words, value);
+  if (exact) return exact;
+  const v = condense(value);
+  if (v.length < 7 || !words?.length) return null;
+  const runs = [];
+  for (let i = 0; i < words.length; i++) {
+    let joined = '';
+    for (let j = i; j < Math.min(words.length, i + 6); j++) {
+      joined += condense(words[j].text);
+      if (joined.length >= v.length - 1 && oneOff(joined, v)) { runs.push([i, j]); break; }
+    }
+  }
+  // A run that holds a shorter matching run is that run, with words before it.
+  const minimal = runs.filter(([i, j]) => !runs.some(([a, b]) => (a > i && b <= j) || (a >= i && b < j)));
+  if (minimal.length !== 1) return null;
+  const run = words.slice(minimal[0][0], minimal[0][1] + 1);
+  const left = Math.min(...run.map((w) => w.box[0]));
+  const top = Math.min(...run.map((w) => w.box[1]));
+  const right = Math.max(...run.map((w) => w.box[0] + w.box[2]));
+  const bottom = Math.max(...run.map((w) => w.box[1] + w.box[3]));
+  return [left, top, right - left, bottom - top];
+}
+
+/**
+ * {@code text} holds {@code v} with at most one edit: a character read wrong, dropped (a stamp's "§" for a digit, which
+ * condensing removes) or added.
+ */
+function oneOff(text, v) {
+  for (const len of [v.length, v.length - 1, v.length + 1]) {
+    for (let s = 0; s + len <= text.length; s++) if (withinOneEdit(text.slice(s, s + len), v)) return true;
+  }
+  return false;
+}
+
+function withinOneEdit(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+/**
  * Task 0199: a covered finding (REDACTED, with a box) on the page lies over at least {@code share} of the place: the value
  * there was covered, whatever a reader of the delivered copy makes of the line around it.
  */

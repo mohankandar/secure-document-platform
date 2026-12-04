@@ -71,6 +71,17 @@ public class ScannerAttentionReports implements ScanAttentionPort {
                 .put(source.id(), new Report(count, oldest, now));
     }
 
+    /** Task 0203: a scanner source of the entity, enabled or not; the connections can't be read: true ("not known"). */
+    @Override
+    public boolean anyScanner(TenantId entity) {
+        try {
+            return connections.list(entity).stream().anyMatch(c ->
+                    c.providerType() == com.securedoc.platform.domain.integration.IntegrationProviderType.SCANNER);
+        } catch (RuntimeException unreadable) {
+            return true;
+        }
+    }
+
     @Override
     public Optional<Waiting> waiting(TenantId entity) {
         Map<com.securedoc.platform.domain.identity.IntegrationConnectionId, Report> known = reports.get(entity);
