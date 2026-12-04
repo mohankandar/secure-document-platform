@@ -58,3 +58,5 @@ Branch `fix/0194-model-label-ruleout`, from `next` `70e1a36c` (0194 and C's 0195
 - v6-22 `-04` photo ID (the licence that must stay covered): licence and DOB covered, unchanged.
 
 No other product's name or behaviour in code. No schema, dependency or frontend change.
+
+**Pre-merge (follow-up):** on `f26ed89c` (this branch with origin/next `893c4c6c` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0194f-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 764, scan bridge 149, infrastructure 355 / 2 skipped, API 1242 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
