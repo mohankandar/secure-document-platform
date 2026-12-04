@@ -97,7 +97,7 @@ public final class VisionFindings {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
             // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
-            BoundingBox box = placedOnOwnCharacters(widened(item.box()), page, item);
+            BoundingBox box = placedOnOwnCharacters(widenedOffOtherRows(item.box(), page, item.text()), page, item);
             // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
             BoundingBox onValue = placedByOwnCharacters(item, box, page);
             if (onValue != null) {
@@ -773,6 +773,33 @@ public final class VisionFindings {
         boolean plausible = box.width() >= MIN_SIDE && box.height() >= MIN_SIDE && box.width() * box.height() <= MAX_AREA;
         return plausible ? FindingPlacement.automatic(Reader.VISION, method, How.MODEL_BOX)
                 : FindingPlacement.forPerson(Reader.VISION, method, How.MODEL_BOX, IMPLAUSIBLE_BOX);
+    }
+
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, v6b-29): {@link #widened}, except that the margin above and below never reaches
+     * into a word on another row that holds a digit and is not the model's own characters (the employer's EIN under a
+     * skewed SSN row). A word whose centre lies in the model's own box is on its rows and is never cut: the model's own box
+     * is always kept, only the margin stops short. Without the page's words: {@link #widened} as before.
+     */
+    static BoundingBox widenedOffOtherRows(BoundingBox model, PageText page, String ownText) {
+        BoundingBox wide = widened(model);
+        if (page == null) return wide;
+        double top = wide.top();
+        double bottom = wide.top() + wide.height();
+        double modelTop = model.top();
+        double modelBottom = model.top() + model.height();
+        String own = ownText == null ? "" : characters(ownText);
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (w.raw().chars().noneMatch(Character::isDigit)) continue;
+            boolean across = w.left() < wide.left() + wide.width() && wide.left() < w.right();
+            double centre = w.top() + w.height() / 2;
+            if (!across || (centre >= modelTop && centre <= modelBottom)) continue;
+            String chars = characters(w.raw());
+            if (!own.isEmpty() && !chars.isEmpty() && own.contains(chars)) continue;
+            if (centre > modelBottom) bottom = Math.min(bottom, Math.max(modelBottom, w.top()));
+            else top = Math.max(top, Math.min(modelTop, w.top() + w.height()));
+        }
+        return box(wide.left(), top, wide.left() + wide.width(), bottom);
     }
 
     private static BoundingBox widened(BoundingBox b) {
