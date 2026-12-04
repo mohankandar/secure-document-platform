@@ -53,3 +53,6 @@ Task: `queue/0216-task.md` (design chat 4 Dec 17:40). Outcome: **DONE (measured)
 - The hook compiled and ran in all 28 replays (`mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest=PageReplayTool`, via the replay script; each BUILD SUCCESS).
 - Without `REPLAY_MISS` nothing is taken away: the tool runs as before, and the other replays today did not set it.
 - `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
+
+## Pre-merge
+On the combined tree `12dc6333` (origin/next `730343f7` + 0215 + 0216, merged in that order; no conflict): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0216m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 862, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.

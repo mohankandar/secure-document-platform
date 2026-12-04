@@ -51,3 +51,6 @@ v2 itself missed 5 of the 14 traps: a bank-statement account, a card's security 
 - One trap image was looked at: the card's security code is back in view beside the card number's cover.
 - The AI settings came from lv-a's ignored `lexavault-ai.properties` through a scratch wrapper that prints nothing from it.
 - No backend change. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
+
+## Pre-merge
+On the combined tree `12dc6333` (origin/next `730343f7` + 0215 + 0216, merged in that order; no conflict): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0216m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 862, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
