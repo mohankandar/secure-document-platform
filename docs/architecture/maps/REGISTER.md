@@ -3020,6 +3020,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's own vision reading at BEFORE_KEEPING: (R2) photo IDs, items without characters boxed on the labels "3DOB" and "4dDLN" beside one cover, the field numbers counted as digits; (R1) a W-2 SSN fully covered, but OCR read the black bar as a garbled word with digits and a 1-pixel speck; (R4) a paystub account masked by its sender, OCR read the mask as letters, `SHAPE_NOT_VALID`; (R6) a looped answer's card boxes without characters on a phone row and on blank space, held besides the page check.
 - Fix: `SecondCheck.readItems` with `OcrLabelBinding.readableDigitIn`, `onlyOwnLabelBesideACover` and `digitsIn`; `SecondCheck.maskedAccountLastFour` and the looped-answer step. A readable value of the kind is still held.
 - Proof: report 0205 (`Task0205FinalCheckTest` 15: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).
+- 0212 (R7, design chat 14:57): B's benchmark of 4 Dec (`benchmark-20261204-181818`) still held three photo IDs (v6b-04, v6b-27, v6b-30): the model's date-of-birth item without characters boxed one row below its label "3 DOB", on the next row's unread field number. An item without characters one row off its own label, where the label passes R2 and the box's row has no readable digit up to the cover's end, is no hold (`OcrLabelBinding.labelOneRowOff`). Proof: report 0212 (`Task0212LabelOneRowOffTest`).
 
 ### LV-287
 
