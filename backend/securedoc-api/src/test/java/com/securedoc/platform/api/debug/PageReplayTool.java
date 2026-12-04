@@ -203,6 +203,7 @@ class PageReplayTool {
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
                     "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision));
             detection.execute(DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate()));
+            missed(env("REPLAY_MISS", ""));
 
             // The finished file: what is covered is burned in, as the redaction step does; the rest waits for a person.
             List<RedactionTarget> targets = new ArrayList<>();
@@ -259,6 +260,27 @@ class PageReplayTool {
             System.out.println("REPLAY_FINDING page=" + f.location().pageNumber() + " kind=" + f.entityType()
                     + " status=" + f.status() + " reason=" + (f.placement() == null ? null : f.placement().reason()));
         }
+    }
+
+    /**
+     * Task 0216 (leak traps): {@code REPLAY_MISS} "page:left,top,width,height" (0-1 of the page) takes away every
+     * finding on that page whose box overlaps the place by at least 30 % of the smaller box, as if detection had not found
+     * it: the value is left uncovered in the finished file, and the final check must hold it. Empty: nothing taken away.
+     */
+    private void missed(String place) {
+        if (place.isBlank()) return;
+        String[] pageAndBox = place.split(":");
+        int page = Integer.parseInt(pageAndBox[0].trim());
+        double[] b = java.util.Arrays.stream(pageAndBox[1].split(",")).mapToDouble(s -> Double.parseDouble(s.trim())).toArray();
+        List<Finding> gone = saved.stream().filter(f -> f.location().pageNumber() == page && f.location().hasBoundingBox())
+                .filter(f -> {
+                    BoundingBox x = f.location().boundingBox();
+                    double w = Math.max(0, Math.min(b[0] + b[2], x.left() + x.width()) - Math.max(b[0], x.left()));
+                    double h = Math.max(0, Math.min(b[1] + b[3], x.top() + x.height()) - Math.max(b[1], x.top()));
+                    return w * h >= 0.3 * Math.min(b[2] * b[3], x.width() * x.height());
+                }).toList();
+        saved.removeAll(gone);
+        System.out.println("REPLAY_MISSED " + gone.size() + " kinds=" + gone.stream().map(f -> f.entityType().name()).toList());
     }
 
     /**
