@@ -148,9 +148,81 @@ class VisionModelAdapterTest {
             assertEquals("e3ded1c068a26d5c7a3d6ebae963c9f6d733d9b52a7eada98592d8c86228b727", HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
         }
-        assertEquals("vision-prompt-v4", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt("vision-prompt-v4").contains("List each item once"));
+        assertTrue(VisionModelAdapter.prompt("vision-prompt-v4").contains("\"label\""));
+    }
+
+    /** Task 0195: v5 = v4 plus the CVV type (a card's security code had no vision kind: v6-09, v6d-09). */
+    @Test
+    void thePromptIsV5() throws Exception {
+        try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v5.txt")) {
+            assertNotNull(in);
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+            assertEquals("7c6843b35dd4d0c47bd5873f38312ced86f8eec4a1f57a00bed85b00156ad6ab", HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
+        }
+        assertEquals("vision-prompt-v5", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt().contains("- CVV: a card's security code, 3 or 4 digits"));
         assertTrue(VisionModelAdapter.prompt().contains("List each item once"));
-        assertTrue(VisionModelAdapter.prompt().contains("\"label\""));
+    }
+
+    /** Task 0195: a CVV item is read as its own kind. */
+    @Test
+    void aCvvItemIsItsOwnKind() {
+        answer = "{\"items\": [{\"type\": \"CVV\", \"box\": [100, 200, 140, 220], \"text\": \"784\","
+                + " \"label\": \"Security Code\"}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertTrue(result.read() && !result.incomplete(), result.toString());
+        assertEquals(VisionPageResult.Kind.CVV, result.items().get(0).kind());
+        assertEquals("Security Code", result.items().get(0).labelWords());
+    }
+
+    /**
+     * Task 0195 (v6d-18): one item listed again and again, its box one row lower each time, the answer ending normally,
+     * is one item; the page is asked once more and is read in part (a person looks it over). Two alike stay two.
+     */
+    @Test
+    void anItemThatMarchesDownThePageIsOneItemAndThePageIsReadInPart() {
+        StringBuilder marching = new StringBuilder("{\"items\": [");
+        for (int i = 0; i < 6; i++) {
+            if (i > 0) marching.append(", ");
+            marching.append("{\"type\": \"CREDIT_SCORE\", \"box\": [227, ").append(300 + 15 * i).append(", 277, ")
+                    .append(315 + 15 * i).append("], \"text\": \"655\", \"label\": \"Credit Score\"}");
+        }
+        answers.add(marching.append("]}").toString());
+        answers.add("{\"items\": []}");
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertEquals(2, asked.size(), "asked once more");
+        assertEquals("READ_IN_PART", result.reason(), result.toString());
+        assertEquals(1, result.items().size(), "one item");
+        assertEquals(0.300, result.items().get(0).box().top(), 1e-9, "the first");
+
+        asked.clear();
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 100, 300, 120], \"text\": \"412-55-7531\"},"
+                + " {\"type\": \"SSN\", \"box\": [100, 800, 300, 820], \"text\": \"412-55-7531\"}]}";
+        VisionPageResult twice = adapter().read(IMAGE, 1);
+        assertEquals(1, asked.size(), "two alike are no loop");
+        assertTrue(twice.read() && twice.reason() == null, twice.toString());
+        assertEquals(2, twice.items().size(), "both kept: both are covered");
+    }
+
+    /**
+     * Task 0195 (real-10): an ID card's other fields named as their own types (NAME, ADDR, EXP, CLASS) are skipped, and
+     * the page is not "incomplete" for them; any other unknown type still is (it may name a sensitive kind).
+     */
+    @Test
+    void anIdCardsOtherFieldsAreSkippedButAnUnknownTypeStaysUnplaced() {
+        answer = "{\"items\": [{\"type\": \"GOVERNMENT_ID\", \"box\": [380, 160, 560, 180], \"text\": \"3113-06-3178\"},"
+                + " {\"type\": \"NAME\", \"box\": [380, 210, 560, 230]}, {\"type\": \"addr\", \"box\": [380, 240, 650, 290]},"
+                + " {\"type\": \"Exp.\", \"box\": [380, 300, 540, 320]}, {\"type\": \"CLASS\", \"box\": [380, 330, 520, 350]}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertTrue(result.read() && !result.incomplete(), result.toString());
+        assertEquals(1, result.items().size());
+
+        answer = "{\"items\": [{\"type\": \"TAX_ID\", \"box\": [380, 160, 560, 180]}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "a type that may name a sensitive kind stays unplaced");
+        answer = "{\"items\": [{\"type\": \"DD\", \"box\": [380, 160, 560, 180]}]}";
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "not on the list: unplaced");
     }
 
     /** Task 0184: each item's characters and label words are kept when given; an answer without them reads as before. */
@@ -211,8 +283,8 @@ class VisionModelAdapterTest {
         assertEquals(0.2, result.items().get(0).box().top(), 1e-9);
         assertEquals(0.2, result.items().get(0).box().width(), 1e-9);
         assertEquals(0.02, result.items().get(0).box().height(), 1e-9);
-        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only); task 0190: v4.
-        assertEquals(new AiModel(MODEL, "vision-prompt-v4", AiModel.NO_DIGEST), result.model(),
+        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only); task 0190: v4; task 0195: v5.
+        assertEquals(new AiModel(MODEL, "vision-prompt-v5", AiModel.NO_DIGEST), result.model(),
                 "the chat format states no digest");
         assertFalse(result.toString().contains("6789"), "a value the model wrote is dropped");
 

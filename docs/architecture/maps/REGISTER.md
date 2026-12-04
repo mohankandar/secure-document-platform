@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 14 | 26 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 29 | 81 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 52 | **254** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 53 | **255** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -282,6 +282,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-272](#lv-272) | Vision items carried no characters or label words, so a value only the vision model read (a handwritten date, an ID card value OCR missed) went to a person even beside its own label | medium | FIXED (0184) | 01 detection | task 0184 (design chat 11:35) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247` |
 | [LV-273](#lv-273) | A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not (v6d-09: CVV readable on a page read in part) | high | FIXED (0190) | 01 detection | task 0190 (design chat 15:10, 17:22) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:180` |
 | [LV-274](#lv-274) | Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job | low | FIXED (0192) | 03 pipeline | 0156 pre-merge (1 Dec), 0191 pre-merge (3 Dec), task 0192 | `backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137` |
+| [LV-276](#lv-276) | Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes beside their value, ID-card name and address rows as licences; the CVV had no vision kind and stayed unplaced (v6-09 as-proposed leak) | high | FIXED (0195) | 01 detection | final benchmark 3 Dec (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26, v6-09, v6d-09, v6d-18, real-10), task 0195 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228` |
 
 ## Entries
 
@@ -2884,3 +2885,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: `ElasticWorkers.busy()` counts a worker only once it has claimed a job. When the number came down from 5 to 2, a worker above it could already be past its look (`mayLook`) without a job yet; the test read `busy() <= 2`, reset its highest count and then saw that worker's last job (3). The product kept its promise: a worker above the number finishes the turn it began and waits before its next look.
 - Fix: `ElasticWorkers.parked()` counts the workers waiting before their next look (package-private, no behaviour change; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ElasticWorkers.java:64`); the test waits until the three above the number are parked, then resets its highest count (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137`). No sleep timing; what it proves is unchanged.
 - Proof: the class 50 times in a row and the API module once (report 0192).
+
+### LV-276
+
+**Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes stood beside their value, ID-card name and address rows were taken for licences, and the CVV had no vision kind**
+
+- Severity: high (the CVV left readable as proposed on v6-09). Status: FIXED (0195). Area: 01 detection.
+- Sources: final benchmark 3 Dec (B, `benchmark-20261204-033228.md`): vision `CHARACTERS_UNSURE` and `BOX_WORDS_NOT_KIND` items (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26); the unplaced CVV (v6-09, v6d-09); B's 0193 page checks (v6d-18, real-10); task 0195 (design chat 3 Dec 23:48).
+- Cause: `OcrLabelBinding.textIn` orders a box's words by height first, so the lift saw a sloping row scrambled and a box holding its label never matched the model's characters; a box beside its value held no value; an ID card's NAME and ADDR rows came as licence numbers; the prompt had no CVV type; an answer listing one item one row lower each time was no exact repeat; an ID card's other fields named as types were counted as unplaced.
+- Fix: the lift compares the value words in reading order (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrLabelBinding.java`); a box is moved onto the one same-row run of the model's own characters (`placedByOwnCharacters`); a number kind is dropped only when both readers agree it is no number or both name the same label of something else (`noNumberEither`, `otherLabelEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228`); prompt v5 with CVV (`backend/securedoc-ai/src/main/resources/vision-prompt-v5.txt`); three or more alike items are one and the page is read in part; NAME/ADDR/EXP/CLASS-type items are skipped (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`). No leak guard loosened.
+- Proof: report 0195 (live replays before and after, `Task0195VisionPlacesTest`, `VisionModelAdapterTest`).
