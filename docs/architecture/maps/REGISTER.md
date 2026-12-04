@@ -293,6 +293,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-284](#lv-284) | A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered | medium | FIXED (0204) | 01 detection | benchmark 4 Dec (v6d-12), C's 0201 replays, task 0204 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-285](#lv-285) | Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person | low | FIXED (0204) | 01 detection | benchmark 4 Dec (v6b-26), C's 0201 replays, task 0204 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java` |
 | [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
+| [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
 
 ## Entries
 
@@ -3015,3 +3016,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's own vision reading at BEFORE_KEEPING: (R2) photo IDs, items without characters boxed on the labels "3DOB" and "4dDLN" beside one cover, the field numbers counted as digits; (R1) a W-2 SSN fully covered, but OCR read the black bar as a garbled word with digits and a 1-pixel speck; (R4) a paystub account masked by its sender, OCR read the mask as letters, `SHAPE_NOT_VALID`; (R6) a looped answer's card boxes without characters on a phone row and on blank space, held besides the page check.
 - Fix: `SecondCheck.readItems` with `OcrLabelBinding.readableDigitIn`, `onlyOwnLabelBesideACover` and `digitsIn`; `SecondCheck.maskedAccountLastFour` and the looped-answer step. A readable value of the kind is still held.
 - Proof: report 0205 (`Task0205FinalCheckTest` 15: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).
+
+### LV-288
+
+**The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less)**
+
+- Severity: high (the last net held less: a readable date of birth, 9-digit SSN, licence or credit score under a label of several words was not held). Status: FIXED (0208). Area: 01 detection.
+- Sources: B's v6d-08 trace (QUEUE-B 4 Dec 12:31, the double reading at BEFORE_KEEPING); A's audit, task 0207 (QUEUE-A 12:54, L1 and L2); task 0208 (design chat 13:24).
+- Cause: `extractByOcr` (0194) still ran task 0099's `HiddenNativeText`: every line of the finished file's own text (the burn's searchable layer) with a word OCR had not read at its place was appended with its own places, on top of the OCR words (156 of 158 final-check OCR readings in the replay bundles). The rules read a row's label by left edges, so "Date of Birth" read "Date Date of of Birth Birth" and was no label; 0202's score test read the box's words joined, so "742" with "7", "4", "2" over it held no score.
+- Fix: the final check's second reading by OCR has the OCR words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java`); the file's own text stays searched on its own (step (a), `extractTextLayer`). 0202's page side also tests each word alone (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`, `noScoreEither`).
+- Proof: report 0208 (`Task0208FinalCheckReadsOnceTest`, `Task0208ScoreWordByWordTest`, red on `next`; recorded and live BEFORE_KEEPING replays).
+- Open: detection meets the same doubling on a customer's own scan with a searchable layer (0209, B).
