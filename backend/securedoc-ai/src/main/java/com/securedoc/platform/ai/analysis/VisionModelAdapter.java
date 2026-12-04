@@ -533,6 +533,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         boolean incomplete = false;
         int outOfScale = 0;
         int skipped = 0;
+        List<String> notUsed = new ArrayList<>();
         for (JsonNode node : items) {
             if (namesNothingSensitive(node)) {
                 // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
@@ -548,14 +549,18 @@ public final class VisionModelAdapter implements VisionModelPort {
                 continue;
             }
             VisionPageResult.Item item = item(node);
-            if (item == null) incomplete = true;
-            else if (!found.contains(item)) found.add(item);
+            if (item == null) {
+                incomplete = true;
+                notUsed.add(unusedType(node));
+            } else if (!found.contains(item)) found.add(item);
             else repeats = true;
         }
         if (outOfScale > 0) {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
         }
         if (skipped > 0) log.info("VISION_TYPES_NOT_ASKED page={} items={}", page, skipped);
+        // Task 0197 (v6d-06): a page check with no other line in the log; the type alone says why, never a value.
+        if (!notUsed.isEmpty()) log.warn("VISION_ITEMS_NOT_USED page={} types={}", page, notUsed);
         List<VisionPageResult.Item> kept = oneOfEachRun(found);
         boolean marched = kept.size() < found.size();
         if (marched) log.warn("VISION_ITEMS_MARCHED page={} items={} kept={}", page, found.size(), kept.size());
@@ -655,6 +660,19 @@ public final class VisionModelAdapter implements VisionModelPort {
         while (top + height > 1.0) height = Math.nextDown(height);
         return width <= 0 || height <= 0 ? null : new VisionPageResult.Item(kind,
                 BoundingBox.of(left, top, width, height), false, words(node.path("text")), words(node.path("label")));
+    }
+
+    /**
+     * Task 0197: why an item could not be used, for the log: a known kind whose box is unusable ("SSN(box)"), or
+     * "OTHER" for a type the prompt does not ask for. Never the model's own words: they may be a value.
+     */
+    static String unusedType(JsonNode node) {
+        try {
+            return VisionPageResult.Kind.valueOf(node.path("type").asString("").trim().toUpperCase(Locale.ROOT)).name()
+                    + "(box)";
+        } catch (IllegalArgumentException unknown) {
+            return "OTHER";
+        }
     }
 
     /** Task 0184: the longest text or label kept from one item; a longer one is not a value or a label. */

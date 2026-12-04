@@ -117,6 +117,14 @@ class VisionModelAdapterTest {
     }
 
     @Test
+    void task0197AnUnusableItemIsLoggedByItsKindOrOtherNeverByTheModelsWords() {
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        assertEquals("SSN(box)", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"ssn\",\"box\":[1,2]}")));
+        assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"WHITAKER\"}")));
+        assertEquals("OTHER", VisionModelAdapter.unusedType(json.readTree("{\"type\":\"412-56-7890\"}")));
+    }
+
+    @Test
     void thePromptIsTheBenchmarkedPromptV2() throws Exception {
         try (InputStream in = VisionModelAdapter.class.getResourceAsStream("/vision-prompt-v2.txt")) {
             assertNotNull(in);
