@@ -451,12 +451,21 @@ public final class OcrLabelBinding {
      */
     public static boolean onlyOwnLabelBesideACover(PageText page, EntityType type, BoundingBox box,
                                                    List<BoundingBox> covers) {
+        return whyNotBesideACover(page, type, box, covers) == null;
+    }
+
+    /**
+     * Task 0210: why {@link #onlyOwnLabelBesideACover} says no, as a code for the debug trace ({@code NO_LABEL},
+     * {@code OTHER_WORD}, {@code NO_COVER_BESIDE}, {@code DIGIT_ON_ROW}); null when it says yes. Never a value.
+     */
+    public static String whyNotBesideACover(PageText page, EntityType type, BoundingBox box, List<BoundingBox> covers) {
         List<Word> words = words(page);
         List<Word> inside = inBox(words, box);
         Set<String> tokens = new java.util.HashSet<>();
         LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
-        List<Word> read = inside.stream().filter(w -> !coveredOrSpeck(w, covers))
-                .sorted(Comparator.comparingDouble(Word::centre).thenComparingDouble(Word::left)).toList();
+        // Task 0210: in reading order (row by row, left to right in a row), so a field number stands before its name
+        // even where the name's centre sits a hair higher (v6b-06: "4d DLN" read as "DLN 4d").
+        List<Word> read = inReadingOrder(page, box).stream().filter(w -> !coveredOrSpeck(w, covers)).toList();
         boolean label = false;
         for (int i = 0; i < read.size(); i++) {
             Word w = read.get(i);
@@ -468,17 +477,17 @@ public final class OcrLabelBinding {
                     && (tokens.contains(read.get(i + 1).norm()) || labelAt(words, read.get(i + 1), type) != null)) {
                 continue; // the field's number, right before its name
             } else {
-                return false;
+                return "OTHER_WORD";
             }
         }
-        if (!label) return false;
+        if (!label) return "NO_LABEL";
         double right = box.left() + box.width();
         BoundingBox cover = covers.stream()
                 .filter(c -> c.left() >= box.left() + box.width() / 2 && c.left() - right <= COVER_BESIDE
                         && Math.min(c.top() + c.height(), box.top() + box.height()) - Math.max(c.top(), box.top())
                         >= box.height() / 2)
                 .min(Comparator.comparingDouble(BoundingBox::left)).orElse(null);
-        if (cover == null) return false;
+        if (cover == null) return "NO_COVER_BESIDE";
         double coverEnd = cover.left() + cover.width();
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
         List<Word> row = words.stream().filter(w -> !inside.contains(w) && sameRow(w, probe)
@@ -488,25 +497,35 @@ public final class OcrLabelBinding {
             if (coveredOrSpeck(w, covers)) continue;
             boolean letters = w.norm().chars().anyMatch(Character::isLetter);
             if (!w.hasDigit()) {
-                if (letters && w.left() >= coverEnd - 0.002) return true; // the next label
+                if (letters && w.left() >= coverEnd - 0.002) return null; // the next label
                 continue;
             }
             // The next field's number with its name ("9 CLASS", "9CLASS") is the next label too.
-            if (FIELD_CODE_AND_NAME.matcher(w.norm()).matches()) return true;
+            if (FIELD_CODE_AND_NAME.matcher(w.norm()).matches()) return null;
             if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < row.size() && !row.get(i + 1).hasDigit()
                     && row.get(i + 1).norm().chars().anyMatch(Character::isLetter)) {
-                return true;
+                return null;
             }
-            return false;
+            return "DIGIT_ON_ROW";
         }
-        return true;
+        return null;
     }
 
-    /** A field number glued to one of the kind's label words ("4ddln", "3dob"). */
+    /**
+     * A field number glued to one of the kind's label words ("4ddln", "3dob"); task 0210: also where the label word is
+     * one of its OCR readings with a digit ("3d0b": "d0b" is a reading of "DOB" the label table already knows).
+     */
     private static boolean gluedToItsLabel(String norm, Set<String> tokens) {
         java.util.regex.Matcher m = FIELD_CODE_GLUED.matcher(norm);
-        if (!m.matches()) return false;
-        return tokens.contains(m.group(2)) || tokens.contains(m.group(1) + m.group(2));
+        if (m.matches() && (tokens.contains(m.group(2)) || tokens.contains(m.group(1) + m.group(2)))) return true;
+        // The field number (one or two digits, with or without its letter) cut off, the rest one of the label words.
+        for (int digits = 1; digits <= 2 && digits < norm.length() && Character.isDigit(norm.charAt(digits - 1));
+             digits++) {
+            String rest = norm.substring(digits);
+            if (tokens.contains(rest)) return true;
+            if (rest.length() > 1 && Character.isLetter(rest.charAt(0)) && tokens.contains(rest.substring(1))) return true;
+        }
+        return false;
     }
 
     private static Map<EntityType, List<List<String>>> labels() {

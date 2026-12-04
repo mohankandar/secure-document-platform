@@ -20,7 +20,7 @@ v6b-01's handwritten SSN stays with a person (design chat 14:10).
   - the page's value words in the box are three digits with at most one different;
   - the kind's own label stands left of the box on its row (`OcrLabelBinding.labelLeftOf`).
 - Anything else goes its usual way, including any other kind. The cover box is never changed, and no item is dropped or narrowed.
-- Maps: 04-ocr-vision (0211 under 0184/0195). REGISTER LV-289.
+- Maps: 04-ocr-vision (0211 under 0184/0195). REGISTER LV-290 (C's 0210 took LV-289).
 - No other product's name or behaviour in code. No schema, dependency or frontend change.
 
 ## Proof
