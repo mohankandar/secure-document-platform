@@ -107,6 +107,14 @@ node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run 
 
 A run folder after `--apart` is a set scored and shown on its own ("Reported apart" table and its own section), left out of the totals, the targets and the summed Review cost.
 
+**Speed per round** (design chat 4 Dec 17:15, for round 9):
+
+```
+node test-tools\owner-run\speed.mjs <run folder> <run folder> ...
+```
+
+From each run folder's app log, drops and scorecard: per kind of work (AI text calls, vision page reads, the final check before keeping and its vision pages, the text step with OCR, redaction less its final check) the summed time and the wall-clock time it was going on, within the round; the share of the round an AI call was going on; a case's time from taken to settled. Prints a Markdown table; times and counts only. First use: `docs/work/round8-speed-report.md`.
+
 A run folder is the one each round names at its start. The report (`results\benchmark-<time>.md`) has, per set and in total, against the round-8 targets (0 leaks, 0 over-redaction, at most 1 case in 100 to Review): leaks and over-redaction (must-not values covered; for real-v3/v4 the controls flagged), each with its file, page, kind and **the finding at the value's place** (kind, detector, status, reason; "no finding there", or "not placed" when OCR can't read the value on the original page); the **Review cost** table, per reason code and detector: items, cases, and the cases it **alone** sends to Review, ranked by that; field-check holds apart (a hold trap held only by the field check is not counted); and the time: first job queued to last job done, FIND and VISION working and waiting, and the most jobs waiting at once (the app's `PIPELINE_STATUS` lines). Each round's own scorecard has the same section for its set. A value's place comes from Tesseract's word boxes on the original page image, matched in memory (the run folder keeps Tesseract's `.tsv` beside each page image, like its other readings); a report never shows a value.
 
 ## The v7 additions (task 0166)
