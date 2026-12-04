@@ -54,7 +54,7 @@ B saw held 1 on v6d-08 with these bundles. My run of `next` did not reproduce it
 What held each of these six is the final check's **vision** reading, not the rules. 0208 removes the doubled OCR reading and does not touch vision. These holds are C's 0210 (the rules to propose there).
 
 ## Pre-merge
-PREMERGE
+On `3bbb1cd2` (this branch with origin/next `7ac1bae4`, B's 0206, merged in; two doc conflicts, REGISTER and 05-redaction, kept both sides): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0208m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 838, scan bridge 149, infrastructure 360 / 2 skipped, API 1246 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## Next
 - A: the two vision `SHAPE_NOT_VALID` causes (v6-13 `580038649820-02`, v6b-01 `739744724706-04`): live replays to see the model's items, then a QUESTION if a rule is needed.
