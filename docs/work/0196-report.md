@@ -21,6 +21,10 @@ The final check's own prompt (`second-check-vision-v1`, "Do not transcribe anyth
 
 **Unit tests:** `cd backend; mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='com.securedoc.platform.application.**.*Test,VisionModelAdapterTest,*Vision*Test,FinalCheck*Test,FinalPattern*Test,SecondCheck*Test,DetectionScoring*Test,LabelFree*Test,OwnLabel*Test,Task019*Test,Task018*Test,Task017*Test' -Dsurefire.failIfNoSpecifiedTests=false`: BUILD SUCCESS, 0 failed. Application 763; API 347 (33 skipped); `VisionModelAdapterTest` 31; `Task0196FinalCheckVisionTest` 4.
 
+**Pre-merge** (merge slot, 4 Dec 01:10), on `2853ecce` (the branch with `next` `c2f83e29`, A's 0194 follow-up, merged in; both add a method to `VisionFindings`, both kept):
+- **Backend:** `cd backend; mvn -o -B -Pdev-build clean verify` in `lv-c-base`, with my own throwaway PostgreSQL (`lv-c-0196m-pg`, `LEXAVAULT_TEST_PG_*`, removed afterwards): **BUILD SUCCESS**. Domain 176, application 769, scan bridge 149, infrastructure 355 (2 skipped), API 1243 (8 skipped), 0 failed.
+- **Frontend:** no change; not run.
+
 **Live page replays** (`PageReplayTool` through Maven, `REPLAY_AI=live`, v6d kinds or v6b kinds). The final check's vision holds, page 1:
 
 | Page | Before | After |
