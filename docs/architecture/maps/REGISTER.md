@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 14 | 26 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 29 | 81 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 51 | **253** |
+| low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 52 | **254** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -281,6 +281,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-271](#lv-271) | On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person | medium | FIXED (0177) | 01 detection | v6d (owner 3 Dec; B, QUEUE-B 08:30), task 0177 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330` |
 | [LV-272](#lv-272) | Vision items carried no characters or label words, so a value only the vision model read (a handwritten date, an ID card value OCR missed) went to a person even beside its own label | medium | FIXED (0184) | 01 detection | task 0184 (design chat 11:35) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247` |
 | [LV-273](#lv-273) | A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not (v6d-09: CVV readable on a page read in part) | high | FIXED (0190) | 01 detection | task 0190 (design chat 15:10, 17:22) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:180` |
+| [LV-274](#lv-274) | Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job | low | FIXED (0192) | 03 pipeline | 0156 pre-merge (1 Dec), 0191 pre-merge (3 Dec), task 0192 | `backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137` |
 
 ## Entries
 
@@ -2873,3 +2874,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: an answer cut short was thrown away whole, and the halves were asked the same way; the model looped there too. Nothing kept the complete items, and nothing said the page was read only in part.
 - Fix: the complete items of a cut-short answer are kept and exact repeats dropped; the page is asked once more with the items already listed (kind, label, box; never characters) and "list each item once" (prompt v4, `backend/securedoc-ai/src/main/resources/vision-prompt-v4.txt`); a page whose answer looped is always `READ_IN_PART` (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java`): its items count and the page goes to a person with its own page check. Also: "Owner No." / "Member No." label something else (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java:208`); a vision item under its own label whose OCR differs by one non-digit where the model read a digit is covered (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:276`).
 - Proof: report 0190 (live replays before and after, unit tests `VisionModelAdapterTest`, `VisionFindingsTest`, `Task0184VisionOwnWordsTest`, `OwnLabelRuleEvaluateTest`).
+
+### LV-274
+
+**Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job**
+
+- Severity: low (a test, not the product). Status: FIXED (0192). Area: 03 pipeline.
+- Sources: A's 0156 pre-merge (1 Dec 16:32) and B's 0191 pre-merge (3 Dec 17:45), both `WorkersThatGrowTest:137` "no more than two after the number came down: 3", both passed on a re-run; task 0192 (design chat 18:25).
+- Cause: `ElasticWorkers.busy()` counts a worker only once it has claimed a job. When the number came down from 5 to 2, a worker above it could already be past its look (`mayLook`) without a job yet; the test read `busy() <= 2`, reset its highest count and then saw that worker's last job (3). The product kept its promise: a worker above the number finishes the turn it began and waits before its next look.
+- Fix: `ElasticWorkers.parked()` counts the workers waiting before their next look (package-private, no behaviour change; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ElasticWorkers.java:64`); the test waits until the three above the number are parked, then resets its highest count (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137`). No sleep timing; what it proves is unchanged.
+- Proof: the class 50 times in a row and the API module once (report 0192).
