@@ -290,6 +290,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-281](#lv-281) | A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off | high | FIXED (0199) | 01 detection | B's benchmark 4 Dec (v6b-29; v6d-14, v6d-24), task 0199 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-282](#lv-282) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-283](#lv-283) | A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score | low | FIXED (0202) | 01 detection | benchmark 4 Dec (v6d-23), task 0202 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-284](#lv-284) | A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered | medium | FIXED (0204) | 01 detection | benchmark 4 Dec (v6d-12), C's 0201 replays, task 0204 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-285](#lv-285) | Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person | low | FIXED (0204) | 01 detection | benchmark 4 Dec (v6b-26), C's 0201 replays, task 0204 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java` |
 | [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
 
 ## Entries
@@ -2984,6 +2986,26 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Fix: a CREDIT_SCORE vision item is no finding when neither the model's own characters nor the page's words in its box hold a three-digit number from 300 to 850, in detection and the final check (`VisionFindings.noScoreEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
 - Proof: report 0202 (`Task0202NoScoreEitherReaderTest`, replays of v6d-23 `-03`).
 
+### LV-284
+
+**A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered**
+
+- Severity: medium (over-redaction of the employer's number, and a needless hold). Status: FIXED (0204). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13), 3x across the rounds (box about `[0.087,0.36,0.31,0.02]`); C's BEFORE_KEEPING replays (0201) of v6d-12 `588153371585-02`; task 0204 (design chat 4 Dec 09:36, C's R3).
+- Cause: the model listed box 15 ("CO" plus eight digits) as a GOVERNMENT_ID under "State ID"; the page's words in its box did not start with that label, so 0195's both-readers rule did not drop it and the final check held it (`CHARACTERS_UNSURE`).
+- Fix: on a page that names itself Form W-2, "State ID" / "Employer's state ID number" (the model's label words, or the page's words just left of the box) rules out a driver's licence, in detection and the final check (`VisionFindings.stateIdOnFormW2`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Only the licence kind.
+- Proof: report 0204 (`Task0204StateIdOnFormW2Test`, BEFORE_KEEPING replays of v6d-12 `-02`).
+
+### LV-285
+
+**Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person**
+
+- Severity: low (a needless hold; nothing leaked). Status: FIXED (0204). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13), v6b round `20261204-124856`, v6b-26 `465109821653-05` (`STRONG_SHAPE_NO_LABEL`, BEFORE_KEEPING); C's 0201 replays; task 0204 (design chat 4 Dec 09:36, C's R5).
+- Cause: the OCR rules' 3-2-4 shape takes a dot, a space or a dash between groups, so "380.93" and the "7480" of "7480.66" (OCR dropping the comma) were joined into an SSN shape.
+- Fix: a 3-2-4 match that joins a money amount (a two-digit decimal part, or a thousands comma) is no SSN shape (`OwnLabelRuleReader.joinsAMoneyAmount`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java`). Dashed, spaced, dotted-throughout and nine-digit SSNs are unchanged.
+- Proof: report 0204 (`Task0204MoneyNotSsnTest`, BEFORE_KEEPING replays of v6b-26 `-05`).
+
 ### LV-286
 
 **The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone**
@@ -2992,4 +3014,4 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's benchmark on `next` `643c210a` (4 Dec, `benchmark-20261204-131301.md`); report 0201 (replays at BEFORE_KEEPING reproduce the holds); task 0205 (design chat 4 Dec 09:36, R1, R2, R4, R6; R3 and R5 are A's 0204).
 - Cause: the final check's own vision reading at BEFORE_KEEPING: (R2) photo IDs, items without characters boxed on the labels "3DOB" and "4dDLN" beside one cover, the field numbers counted as digits; (R1) a W-2 SSN fully covered, but OCR read the black bar as a garbled word with digits and a 1-pixel speck; (R4) a paystub account masked by its sender, OCR read the mask as letters, `SHAPE_NOT_VALID`; (R6) a looped answer's card boxes without characters on a phone row and on blank space, held besides the page check.
 - Fix: `SecondCheck.readItems` with `OcrLabelBinding.readableDigitIn`, `onlyOwnLabelBesideACover` and `digitsIn`; `SecondCheck.maskedAccountLastFour` and the looped-answer step. A readable value of the kind is still held.
-- Proof: report 0205 (`Task0205FinalCheckTest` 14: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).
+- Proof: report 0205 (`Task0205FinalCheckTest` 15: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).

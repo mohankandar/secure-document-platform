@@ -177,6 +177,7 @@ final class OwnLabelRuleReader {
             String digits = digitsOf(m.group(1) + m.group(3) + m.group(5));
             if (digits.length() != 9 || realDigits(raw) < 7) continue;
             if (digits.charAt(0) == '9') continue; // task 0188: an ITIN, never an SSN; the ITIN reader decides it
+            if (joinsAMoneyAmount(p.text(), m)) continue; // task 0204 (R5): "380.93 7,480.66" is two amounts
             String clean = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
             // "412 55 7531" with spaces only is a strong shape too (D3): without a label it goes to a person.
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.SSN, clean, p.today());
@@ -190,6 +191,21 @@ final class OwnLabelRuleReader {
             // Nine digits together are many things: a weak shape, an SSN only with its own label.
             decide(p, EntityType.SSN, bare.start(1), bare.end(1), ValueShape.VALID, misread(bare.group(1)), DETECTOR_NAME);
         }
+    }
+
+    /**
+     * Task 0204 (C's R5 from 0201; v6b-26 bank statement, "ACH DEBIT UTILITY 380.93 7,480.66" read as an SSN shape): the
+     * 3-2-4 match joins a money amount. Its first two groups are a number with a two-digit decimal part ("380.93", the
+     * dot only there), or the digits around it continue as money: a two-digit decimal part or a thousands group right
+     * after the last group ("7480.66", "7480,000"), or a thousands comma right before the first ("1,380"). A dashed or
+     * spaced SSN, nine digits together, or one with dots throughout ("412.55.7531") is unchanged.
+     */
+    static boolean joinsAMoneyAmount(String text, Matcher m) {
+        if (".".equals(m.group(2)) && !".".equals(m.group(4))) return true;
+        String after = text.substring(m.end(), Math.min(text.length(), m.end() + 6));
+        if (after.matches("(?s)(\\.\\d{2}|,\\d{3})(?!\\d).*")) return true;
+        int start = m.start();
+        return start >= 2 && text.charAt(start - 1) == ',' && Character.isDigit(text.charAt(start - 2));
     }
 
     private void lastFours(Page p) {
