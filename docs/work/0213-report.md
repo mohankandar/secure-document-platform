@@ -45,3 +45,6 @@ Narrower bands, once each:
 ## Proof
 - `node --check test-tools/vision-probe/vision-probe.mjs`: no error. The probe runs above used the new options; the AI settings came from lv-a's ignored `lexavault-ai.properties` through a scratch wrapper that prints nothing from it.
 - No backend change, so no backend build was needed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
+
+## Pre-merge
+On `18fa5bb3` (this branch with origin/next `42e29a5d`, B's 0209, merged in; no conflict): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0213m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 855, scan bridge 149, infrastructure 365 / 2 skipped, API 1246 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
