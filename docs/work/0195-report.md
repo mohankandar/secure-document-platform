@@ -37,6 +37,10 @@ Outcome: **done**; pre-merge in the slot (see Proof).
 - `cd backend; mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='com.securedoc.platform.application.**.*Test,VisionModelAdapterTest,*Vision*Test,FinalCheck*Test,DetectionScoring*Test,LabelFree*Test,OwnLabel*Test' -Dsurefire.failIfNoSpecifiedTests=false`: BUILD SUCCESS, 0 failed (before C4).
 - `... -Dtest='VisionModelAdapterTest,Task0195VisionPlacesTest,*Vision*Test,SecondCheck*Test,DetectorVersion*Test'`: BUILD SUCCESS, 0 failed. `VisionModelAdapterTest` 30, `Task0195VisionPlacesTest` 9.
 
+**Pre-merge** (merge slot, 4 Dec 00:02), on `582f0e50` (the branch with `next` `9c1b8007` merged in):
+- **Backend:** `cd backend; mvn -o -B -Pdev-build clean verify` in `lv-c-base`, with my own throwaway PostgreSQL (`lv-c-0195m-pg`, `LEXAVAULT_TEST_PG_*`, removed afterwards): **BUILD SUCCESS**. Domain 176, application 743, scan bridge 149, infrastructure 353 (2 skipped), API 1242 (8 skipped), 0 failed.
+- **Frontend:** no change; not run.
+
 **Live page replays** (`PageReplayTool` through Maven, `REPLAY_AI=live`, the set's kinds). Before = `next` `1dba4202`; after = this branch. Vision items for a person on page 1:
 
 | Page | Before | After |
