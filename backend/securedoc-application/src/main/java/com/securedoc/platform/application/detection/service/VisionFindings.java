@@ -213,6 +213,7 @@ public final class VisionFindings {
         // naming the same label of something else.
         BoundingBox wide = widened(box);
         if (dateNotOfThisKind(type, wide, page, checkLine, item)) return null;
+        if (stateIdOnFormW2(type, wide, page, checkLine, item)) return null;
         if (noNumberEither(type, wide, page, checkLine, item) || noScoreEither(type, wide, page, checkLine, item)
                 || otherLabelEither(type, wide, page, checkLine, today,
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
@@ -300,6 +301,7 @@ public final class VisionFindings {
             dropped(type, page, "DATE_NOT_OF_THIS_KIND");
             return null;
         }
+        if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
         Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
                 : decided(type, box, page, checkLine, today, lastFour);
@@ -424,6 +426,32 @@ public final class VisionFindings {
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0 || inside.text().chars().anyMatch(Character::isDigit)) return false;
         dropped(type, page, "NO_NUMBER_EITHER_READER");
+        return true;
+    }
+
+    /** Task 0204: a page that names itself Form W-2 (a wage and tax statement). */
+    private static final java.util.regex.Pattern FORM_W2 = java.util.regex.Pattern.compile(
+            "(?i)\\bform\\s*w-?2\\b|\\bwage\\s+and\\s+tax\\s+statement\\b");
+    /** Task 0204: the model's label words for box 15 of a W-2, a box number before them allowed ("15 State ID"). */
+    private static final java.util.regex.Pattern STATE_ID_LABEL = java.util.regex.Pattern.compile(
+            "(?i)^\\s*(?:\\d{1,2}[a-z]?\\s+)?(?:employer[’']?s?\\s+)?state\\s+id"
+                    + "(?:\\s*(?:number|no\\.?|#))?\\s*[:#.]?\\s*$");
+
+    /**
+     * Task 0204 (C's R3 from 0201; v6d-12 W-2 box 15): on a page that names itself Form W-2, "State ID" or "Employer's
+     * state ID number" is the employer's state ID, never a driver's licence. A licence item is no finding when the
+     * model's own label words are that label (a box number before them allowed), or the page's words "State ID" stand
+     * just left of the box on its row. Only the licence kind: an SSN, an account or any other kind goes its usual way;
+     * not on a check line.
+     */
+    static boolean stateIdOnFormW2(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                   VisionPageResult.Item item) {
+        if (type != EntityType.DRIVERS_LICENSE_NUMBER || checkLine || page == null || page.text() == null) return false;
+        if (!FORM_W2.matcher(page.text()).find()) return false;
+        boolean modelLabel = item != null && item.labelWords() != null
+                && STATE_ID_LABEL.matcher(item.labelWords()).matches();
+        if (!modelLabel && !OcrLabelBinding.stateIdLabelLeftOf(page, box)) return false;
+        dropped(type, page, "STATE_ID_ON_FORM_W2");
         return true;
     }
 
