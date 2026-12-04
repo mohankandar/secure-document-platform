@@ -43,6 +43,6 @@ Each keeps the final check the last net: a readable value of the kind is still h
 **Build and tests:** `cd backend; mvn -o -q -B -Pdev-build -pl securedoc-api -am test -Dtest='PageReplayTool*' -Dsurefire.failIfNoSpecifiedTests=false`: `PageReplayToolKeepingTest` 1 (new), `PageReplayToolSettingsTest` 2, `PageReplayTool` 1 skipped (runs only with a PDF named); 0 failed. No test removed or weakened.
 **Replays:** `replay-page.sh lv-c-base <pdf> <page> k<run>-<name> <K9>` (PageReplayTool's Maven command, `AI=live`), twice per page.
 **Maps:** `python docs/architecture/maps/check-refs.py .`: 0 broken.
-**Pre-merge:** PREMERGE
+**Pre-merge** (origin/next `23418943` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0201m-pg`, removed): BUILD SUCCESS, domain 176, application 808, scan bridge 149, infrastructure 355 / 2 skipped, API 1246 / 8 skipped, 0 failed. No frontend or schema change.
 
 No other product's name or behaviour in code.
