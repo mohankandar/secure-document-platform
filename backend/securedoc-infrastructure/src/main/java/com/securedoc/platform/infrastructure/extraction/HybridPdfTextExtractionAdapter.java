@@ -174,8 +174,11 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                     // retry and outcome are unchanged.
                     throw failure.page() != null ? failure : failure.withPage(pageNumber);
                 }
-                // Task 0099: with the page's own text that OCR did not see (white, tiny, covered).
-                PageText withFields = PdfFormFieldText.with(document, document.getPage(index),
+                // Task 0099: with the page's own text that OCR did not see (white, tiny, covered). Task 0208: never for
+                // the final check's second reading by OCR: a finished file's own text is the burn step's searchable
+                // layer, lying on top of the OCR words (each row read twice, so a label of several words was no longer
+                // found); the final check searches that text on its own (extractTextLayer, with its form fields).
+                PageText withFields = byOcr ? ocrPage.page() : PdfFormFieldText.with(document, document.getPage(index),
                         HiddenNativeText.with(ocrPage.page(), nativePage));
                 normalizedPages.add(withFields);
                 totalChars += withFields.text().length();
