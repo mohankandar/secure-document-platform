@@ -617,6 +617,49 @@ public final class VisionFindings {
                 && joined.replaceAll("[A-Za-z0-9<«]", "").length() <= 2;
     }
 
+    /** Task 0199: the start of a passport's second machine-readable line: 9 number places, a check digit, a country. */
+    private static final java.util.regex.Pattern MRZ_SECOND_LINE_START =
+            java.util.regex.Pattern.compile("^[A-Z0-9<«]{9}\\d([A-Z<«]{1,3}|$)");
+
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, LV-280 (2)): with passport numbers off, the only readable digits the finished
+     * page shows in {@code box} are a passport's number field: the first ten places (number and check digit) of a word
+     * that starts the machine-readable line's second row, under a first row ("P", at least 25 characters, fillers) that
+     * starts at the same left edge. Each character's place is its share of its word (the line is in fixed-width type),
+     * and a character counts as in the box when its centre is. Any other digit in the box, the page's words unknown or no
+     * such word: false (still held).
+     */
+    public static boolean onlyAPassportNumberField(PageText page, BoundingBox box) {
+        if (page == null || box == null) return false;
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        double boxRight = box.left() + box.width();
+        boolean field = false;
+        for (OcrLabelBinding.Word w : words) {
+            String raw = w.raw();
+            if (raw.isEmpty() || w.width() <= 0) continue;
+            double centre = w.top() + w.height() / 2;
+            if (centre < box.top() || centre > box.top() + box.height()) continue;
+            if (w.left() > boxRight || w.left() + w.width() < box.left()) continue;
+            boolean secondRow = MRZ_SECOND_LINE_START.matcher(raw).find() && underAFirstRow(words, w);
+            double share = w.width() / raw.length();
+            for (int i = 0; i < raw.length(); i++) {
+                if (!Character.isDigit(raw.charAt(i))) continue;
+                double c = w.left() + share * (i + 0.5);
+                if (c < box.left() || c > boxRight) continue;
+                if (!secondRow || i >= 10) return false;
+                field = true;
+            }
+        }
+        return field;
+    }
+
+    private static boolean underAFirstRow(List<OcrLabelBinding.Word> words, OcrLabelBinding.Word second) {
+        double place = second.width() / second.raw().length();
+        return words.stream().anyMatch(first -> first != second && first.raw().startsWith("P") && mrzLine(first.raw())
+                && first.top() < second.top() && second.top() - first.top() <= 3 * second.height()
+                && Math.abs(first.left() - second.left()) <= 2 * place);
+    }
+
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                                     OwnLabelRule.LastFour lastFour) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
