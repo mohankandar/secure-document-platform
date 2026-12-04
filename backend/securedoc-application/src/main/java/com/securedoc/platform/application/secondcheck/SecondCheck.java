@@ -416,6 +416,14 @@ public final class SecondCheck {
                     && VisionFindings.mrzLine(item.text()) && words != null && !digitIn(words, item.box())) {
                 continue;
             }
+            // Task 0199 (design chat 04:24, LV-280 (2)): with passport numbers off, digits in the box that are only the
+            // machine-readable line's passport-number field are a passport number (off), not another kind: no hold.
+            // Any other readable digit in the box is still held.
+            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                    && !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER)
+                    && VisionFindings.onlyAPassportNumberField(words, item.box())) {
+                continue;
+            }
             // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
             // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
             if (words != null && onACoveredValue(type, item.box(), words, targets, number)) continue;

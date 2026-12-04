@@ -14,7 +14,7 @@ Benchmark of 4 Dec (B 03:44), the only leak: v6 round `20261204-075340`, v6-16-b
 
 The box only grows; it never shrinks or moves. An item for a person keeps the model's box; part 2 does not apply on a check line. Leak guards unchanged; drops unchanged.
 
-Maps: 04-ocr-vision (0198 entry). REGISTER LV-281. No other product's name or behaviour in code. No schema, dependency or frontend change.
+Maps: 04-ocr-vision (0198 entry). REGISTER LV-282. No other product's name or behaviour in code. No schema, dependency or frontend change.
 
 ## Proof
 **Unit tests** `Task0198CoverWholeValueTest` (application, 7; made-up values from v6-16's word places): the score boxed half a row high is covered whole (red on `next` with the benchmark's exact cover `[0.206,0.313,0.048,0.023]`); a word without a digit is never added; a box that already holds the value is unchanged; an item for a person keeps the model's box; a number OCR read in two pieces is covered whole; the model's characters on the next row are covered; found twice or shorter than 3: nothing added.
