@@ -228,6 +228,6 @@ Tests (class name and what each asserts, read at that level):
 - `StagedPipelinePostgresTest` (1223): jobs, gates, Review routing, vision gathering, claims, outage
 - `LabelFreeDetectionHardSetTest` (394): every finding's status matches its score against the threshold; decoys never auto-covered
 - `OptInPatternKindsDetectionTest` (503): confidence rule, REVIEW_ALL, ITIN over SSN, names always reviewed
-- `NoRedactedValueSavedTest` (520): no value saved anywhere
+- `NoRedactedValueSavedTest` (553): no value saved anywhere. Its reflective `dump` (shared by `AiPagesForAPersonDetectionTest`, `LabelFreeDetectionHardSetTest`, `OptInPatternKindsDetectionTest`) writes a `UUID` as `<id>` and an `Instant` as `<time>` (task 0214: a random id or time stamp held "7531" by chance, about 1 run in 100, and failed a "no value is kept" check); text and dates are still written
 - `AuthorizationEndpointContractTest`: FindingReviewController capabilities only
 - No tests found for `aiAloneGoesToAPerson`, `mergeEvidence` (other than its 0169 and 0179 cases), `FindingReviewService`, `ProcessingWorkCoordinator` or `ProcessingPolicyDefaults`.

@@ -81,6 +81,13 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true).text();
     }
 
+    /** Task 0209: as {@link #extractReadable}, for our own finished file: its invisible layer is our own reading. */
+    @Override
+    public TextExtractionOutput extractFinished(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true, false, true)
+                .text();
+    }
+
     /**
      * Task 0194: as {@link #extractReadable}, and every page is read by OCR, even one that carries a text layer. For the
      * final check's second reading of a picture page: the finished page's searchable layer is the burn step's own OCR of
@@ -127,6 +134,16 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
     /** As above; {@code byOcr} (task 0194): a page's text layer never stands in for OCR. */
     private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
                                  boolean lenient, boolean byOcr) {
+        return extract(content, mimeType, onlyPages, routeThreshold, lenient, byOcr, false);
+    }
+
+    /**
+     * As above; {@code ourLayer} (task 0209): the file is our own finished file, whose invisible layer over a picture is
+     * our own reading of the redacted page, so it stands for the page as before. Otherwise such a page (a sender's
+     * scan with its own searchable layer, {@link ScanTextLayer}) is read by our OCR.
+     */
+    private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
+                                 boolean lenient, boolean byOcr, boolean ourLayer) {
         if (!PDF_MIME_TYPE.equals(mimeType)) {
             return new RoutedOutput(onlyPages == null ? nativeExtractor.extract(content, mimeType)
                     : nativeExtractor.extractPages(content, mimeType, onlyPages), List.of());
@@ -155,7 +172,10 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                     hasEmbeddedText = true;
                 }
 
-                if (!byOcr && hasMeaningfulNativeText(nativePage)
+                // Task 0209: a sender's scan with its own searchable layer is read by our OCR.
+                boolean sendersScan = !byOcr && !ourLayer && hasMeaningfulNativeText(nativePage)
+                        && ScanTextLayer.onlyInvisibleOverPicture(document.getPage(index));
+                if (!byOcr && !sendersScan && hasMeaningfulNativeText(nativePage)
                         && !shouldOcrSparseNativePage(renderer, index, nativePage)) {
                     // Task 0053: with the form fields; whether the page needs OCR was decided by its own text.
                     PageText withFields = PdfFormFieldText.with(document, document.getPage(index), nativePage);
@@ -178,8 +198,10 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 // the final check's second reading by OCR: a finished file's own text is the burn step's searchable
                 // layer, lying on top of the OCR words (each row read twice, so a label of several words was no longer
                 // found); the final check searches that text on its own (extractTextLayer, with its form fields).
+                // Task 0209: on a sender's scan, its layer only where OCR read nothing (one reading per place).
                 PageText withFields = byOcr ? ocrPage.page() : PdfFormFieldText.with(document, document.getPage(index),
-                        HiddenNativeText.with(ocrPage.page(), nativePage));
+                        sendersScan ? HiddenNativeText.onlyWhereOcrReadNothing(ocrPage.page(), nativePage)
+                                : HiddenNativeText.with(ocrPage.page(), nativePage));
                 normalizedPages.add(withFields);
                 totalChars += withFields.text().length();
                 usedOcr = true;

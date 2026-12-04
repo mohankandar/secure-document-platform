@@ -173,7 +173,8 @@ public final class SecondCheck {
         int finishedByAPerson = 0;
         try (InputStream in = finished.open()) {
             if (checkedByAPerson.isEmpty()) {
-                pages = extraction.extractReadable(in, "application/pdf", null).pages();
+                // Task 0209: our own finished file: its layer over a redacted picture is our own reading.
+                pages = extraction.extractFinished(in, "application/pdf", null).pages();
             } else {
                 // Task 0119: no OCR of the pages a person finished.
                 Set<Integer> notChecked = new java.util.TreeSet<>();
@@ -185,7 +186,7 @@ public final class SecondCheck {
                     pages = List.of();
                 } else {
                     try (InputStream again = finished.open()) {
-                        pages = extraction.extractReadable(again, "application/pdf", notChecked).pages();
+                        pages = extraction.extractFinished(again, "application/pdf", notChecked).pages();
                     }
                 }
             }
@@ -454,6 +455,15 @@ public final class SecondCheck {
             if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
                     && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
                     && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
+                continue;
+            }
+            // Task 0212 (R7, design chat 14:57): an item without characters whose box (no digit in it) sits one row off
+            // its own label, the label the model named, left-aligned, passing R2, with no readable digit on the box's row
+            // from the label's left edge to the cover's right edge: that covered value's label too. Anything else: held.
+            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                    && OcrLabelBinding.labelOneRowOff(words, type, VisionFindings.widened(item.box()), item.labelWords(),
+                    covers)) {
                 continue;
             }
             if (DebugTrace.on() && words != null && (item.text() == null || item.text().isBlank())) {
