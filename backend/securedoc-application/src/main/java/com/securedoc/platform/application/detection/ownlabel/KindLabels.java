@@ -214,7 +214,7 @@ final class KindLabels {
                 p("tracking"), p("serial"), p("batch"), p("lot"), p("part"), p("receipt"), p("ticket"),
                 p("employee"), p("employee", "id"), p("student"), p("patient"), p("file", "number"), p("file", "no"), p("application"),
                 p("document"), p("form"), p("check"), p("cheque"), p("phone"), p("telephone"), p("tel"), p("fax"),
-                p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("street"),
+                p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("addr"), p("street"), // "addr": an ID card's field (0195)
                 p("apt"), p("suite"), p("unit"), p("page"), p("account", "owner"), p("account", "holder"),
                 p("account", "name"), p("account", "type"), p("account", "information"), p("account", "info"),
                 p("name", "on", "account"), p("business", "license"), p("business", "license", "number"),

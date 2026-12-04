@@ -54,9 +54,10 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     /**
      * Task 0184: v3 also asks each item's characters and label words (v2: kinds and boxes only). Task 0190: v4 = v3 plus
-     * "List each item once": on a card page (v6d-09) v3 repeated its first item until the answer limit, twice.
+     * "List each item once": on a card page (v6d-09) v3 repeated its first item until the answer limit, twice. Task 0195:
+     * v5 = v4 plus the CVV type (v6-09, v6d-09: the card's security code, which OCR missed, had no vision kind).
      */
-    public static final String PROMPT_VERSION = "vision-prompt-v4";
+    public static final String PROMPT_VERSION = "vision-prompt-v5";
     /** Task 0083: the second check's own prompt, asked of the same model. */
     public static final String SECOND_CHECK_VERSION = "second-check-vision-v1";
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
@@ -147,7 +148,7 @@ public final class VisionModelAdapter implements VisionModelPort {
      * One answer: the page as read, and (task 0190) for an answer cut short the complete items it held before the limit
      * ({@code kept}, exact repeats dropped), and whether the model listed an item more than once ({@code repeats}).
      */
-    private record Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats) {
+    private record Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats, boolean marched) {
         boolean cutShort() {
             return !result.read() && "ANSWER_CUT_SHORT".equals(result.reason());
         }
@@ -182,19 +183,24 @@ public final class VisionModelAdapter implements VisionModelPort {
                 first.cutShort() ? "CUT_SHORT" : "REPEATED_ITEM", LOOP_PENALTY);
         List<VisionPageResult.Item> items = new ArrayList<>();
         for (VisionPageResult.Item item : first.result().read() ? first.result().items() : first.kept()) join(items, item);
-        boolean looped = first.cutShort() && first.repeats();
+        // Task 0195 (v6d-18): a run of one item listed again and again, one row lower each time, is a loop too.
+        boolean looped = first.cutShort() && first.repeats() || first.marched();
         Answer second = askReadable(image, page, LOOP_PENALTY, notAgain(items));
         if (second.result().read()) {
             for (VisionPageResult.Item item : second.result().items()) join(items, item);
-            if (looped) return VisionPageResult.readInPart(page, second.result().model(), items);
+            if (looped || second.marched()) return VisionPageResult.readInPart(page, second.result().model(), items);
             boolean incomplete = second.result().incomplete() || first.result().read() && first.result().incomplete();
             return VisionPageResult.read(page, second.result().model(), items, incomplete);
         }
-        if (first.result().read()) return first.result(); // the first answer was complete; the second could not be used
+        if (first.result().read()) {
+            // The first answer was complete; the second could not be used. One that marched is still read in part.
+            return looped ? VisionPageResult.readInPart(page, first.result().model(), first.result().items())
+                    : first.result();
+        }
         for (VisionPageResult.Item item : second.kept()) join(items, item);
         // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which share 10 %
         // of the page's height; the items are joined and their boxes put back on the whole page.
-        return inHalves(image, page, items, looped || second.cutShort() && second.repeats());
+        return inHalves(image, page, items, looped || second.cutShort() && second.repeats() || second.marched());
     }
 
     /**
@@ -215,7 +221,7 @@ public final class VisionModelAdapter implements VisionModelPort {
             }
             Answer part = askReadable(half.image(), page, LOOP_PENALTY, notAgain(listed));
             if (!part.result().read() && !part.cutShort()) return part.result();
-            inPart |= part.cutShort();
+            inPart |= part.cutShort() || part.marched();
             if (part.result().read()) incomplete |= part.result().incomplete();
             for (VisionPageResult.Item item : part.result().read() ? part.result().items() : part.kept()) {
                 join(items, item.withBox(half.onPage(item.box())));
@@ -433,7 +439,7 @@ public final class VisionModelAdapter implements VisionModelPort {
     }
 
     private static Answer failed(VisionPageResult notRead) {
-        return new Answer(notRead, List.of(), false);
+        return new Answer(notRead, List.of(), false, false);
     }
 
     private Answer answer(byte[] body, int page, long requestMillis) {
@@ -454,7 +460,8 @@ public final class VisionModelAdapter implements VisionModelPort {
                 // Task 0190: the complete items it gave before the limit are kept (exact repeats dropped).
                 Answer partial = reading(complete(choice.path("message").path("content").asString("")), page);
                 return new Answer(notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT"),
-                        partial.result().read() ? partial.result().items() : List.of(), partial.repeats());
+                        partial.result().read() ? partial.result().items() : List.of(), partial.repeats(),
+                        partial.marched());
             }
             return reading(choice.path("message").path("content").asString(""), page);
         } catch (JacksonException | IllegalArgumentException notAnAnswer) {
@@ -525,7 +532,14 @@ public final class VisionModelAdapter implements VisionModelPort {
         boolean repeats = false;
         boolean incomplete = false;
         int outOfScale = 0;
+        int skipped = 0;
         for (JsonNode node : items) {
+            if (namesNothingSensitive(node)) {
+                // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
+                // are no item the prompt asks for and nothing to place.
+                skipped++;
+                continue;
+            }
             if (outOfScale(node)) {
                 // Task 0164 (owner D8, audit M8): a box outside the 0..1000 scale is refused, never clamped to the
                 // page's edge: the item can't be placed, so the page goes to a person.
@@ -541,7 +555,55 @@ public final class VisionModelAdapter implements VisionModelPort {
         if (outOfScale > 0) {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
         }
-        return new Answer(VisionPageResult.read(page, used(), found, incomplete), List.of(), repeats);
+        if (skipped > 0) log.info("VISION_TYPES_NOT_ASKED page={} items={}", page, skipped);
+        List<VisionPageResult.Item> kept = oneOfEachRun(found);
+        boolean marched = kept.size() < found.size();
+        if (marched) log.warn("VISION_ITEMS_MARCHED page={} items={} kept={}", page, found.size(), kept.size());
+        return new Answer(VisionPageResult.read(page, used(), kept, incomplete), List.of(), repeats || marched,
+                marched);
+    }
+
+    /** Task 0195: this many items of one kind with the same characters and label words are the model looping. */
+    static final int MARCH = 3;
+
+    /**
+     * Task 0195 (v6d-18: one credit score listed 46 times, its box one row lower each time, the answer ending normally):
+     * {@link #MARCH} or more items of one kind with the same characters and the same label words are one item, the
+     * first; the page is then read in part and goes to a person. Two alike (an SSN in a header and in the body) stay two.
+     * Items without characters are never joined.
+     */
+    static List<VisionPageResult.Item> oneOfEachRun(List<VisionPageResult.Item> found) {
+        Map<String, Integer> count = new java.util.HashMap<>();
+        for (VisionPageResult.Item item : found) {
+            if (item.text() != null) count.merge(runKey(item), 1, Integer::sum);
+        }
+        List<VisionPageResult.Item> kept = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (VisionPageResult.Item item : found) {
+            if (item.text() != null && count.get(runKey(item)) >= MARCH && !seen.add(runKey(item))) continue;
+            kept.add(item);
+        }
+        return kept;
+    }
+
+    private static String runKey(VisionPageResult.Item item) {
+        return item.kind() + "|" + item.text().replaceAll("\\s+", "") + "|"
+                + (item.labelWords() == null ? "" : item.labelWords().replaceAll("\\s+", " "));
+    }
+
+    /**
+     * Task 0195 (real-10, design chat 3 Dec 23:48): the types an ID card's other fields are named by. An item of one of
+     * these is skipped, not counted as unplaced. Any other unknown type may name a sensitive kind: it stays unplaced, and
+     * the page goes to a person.
+     */
+    static final java.util.Set<String> NOT_SENSITIVE_TYPES = java.util.Set.of("NAME", "FULL_NAME", "ADDR", "ADDRESS",
+            "EXP", "EXPIRY", "EXPIRES", "EXPIRATION", "EXPIRATION_DATE", "EXP_DATE", "ISS", "ISSUED", "ISSUE_DATE",
+            "CLASS", "SEX", "GENDER", "HGT", "HEIGHT", "WGT", "WEIGHT", "EYES", "HAIR");
+
+    static boolean namesNothingSensitive(JsonNode node) {
+        String type = node.path("type").asString("").trim().toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s.\\-]+", "_").replaceAll("^_+|_+$", "");
+        return NOT_SENSITIVE_TYPES.contains(type);
     }
 
     /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */

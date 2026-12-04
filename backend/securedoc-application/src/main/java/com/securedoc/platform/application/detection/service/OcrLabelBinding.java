@@ -265,6 +265,49 @@ public final class OcrLabelBinding {
         return new BoxText(text.toString(), inside.size(), inside.isEmpty() ? 0 : confidence / inside.size());
     }
 
+    /**
+     * Task 0195: the words inside {@code box} in reading order: row by row from the top, left to right in a row. (On a
+     * sloping row {@link #textIn} orders by each word's centre and can put a row's words out of order.)
+     */
+    static List<Word> inReadingOrder(PageText page, BoundingBox box) {
+        List<Word> inside = new ArrayList<>();
+        for (Word w : words(page)) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.centre();
+            if (cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top() && cy <= box.top() + box.height()) {
+                inside.add(w);
+            }
+        }
+        inside.sort(Comparator.comparingDouble(Word::centre));
+        List<List<Word>> rows = new ArrayList<>();
+        for (Word w : inside) {
+            List<Word> row = rows.stream().filter(r -> sameRow(r.get(0), w)).findFirst().orElse(null);
+            if (row == null) {
+                row = new ArrayList<>();
+                rows.add(row);
+            }
+            row.add(w);
+        }
+        List<Word> ordered = new ArrayList<>();
+        for (List<Word> row : rows) {
+            row.sort(Comparator.comparingDouble(Word::left));
+            ordered.addAll(row);
+        }
+        return ordered;
+    }
+
+    /**
+     * Task 0195: the value read inside {@code box}: its words that hold a digit, in reading order, joined. A label in the
+     * box ("DL", "Employee's social security number") is left out. Empty: no such word.
+     */
+    static String valueIn(PageText page, BoundingBox box) {
+        StringBuilder value = new StringBuilder();
+        for (Word w : inReadingOrder(page, box)) {
+            if (w.hasDigit()) value.append(value.isEmpty() ? "" : " ").append(w.raw());
+        }
+        return value.toString();
+    }
+
     /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
     static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);

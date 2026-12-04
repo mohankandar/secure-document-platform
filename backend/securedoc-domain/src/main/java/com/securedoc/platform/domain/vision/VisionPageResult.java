@@ -23,7 +23,9 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
     /** The kinds the prompt asks for. The names are the prompt's; never rename one. */
     public enum Kind {
         SSN, DATE_OF_BIRTH, CREDIT_CARD_NUMBER, CREDIT_SCORE, BANK_ACCOUNT, ROUTING_NUMBER, GOVERNMENT_ID, SIGNATURE,
-        FACE_PHOTO
+        FACE_PHOTO,
+        /** Task 0195 (prompt v5): a card's security code. */
+        CVV
     }
 
     /**

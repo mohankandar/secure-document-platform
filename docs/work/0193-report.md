@@ -91,6 +91,6 @@ Target now: 0 leaks and 0 over-redaction, and at most 6 of 138 cases to Review (
 
 Bundles are in `C:\dev\lexavault\lv-b-0183\.run\debug\`. The model's answers vary from run to run. The benchmark (B, after 0193, 0194 and 0195 are in `next`) is the proof for the 6-of-138 target and 0/0.
 
-Maps: `01-detection/01-rules.md` (A1, A2, account, MRZ mask, misread last four); `01-detection/04-ocr-vision.md` (MRZ line, B1). REGISTER: LV-276.
+Maps: `01-detection/01-rules.md` (A1, A2, account, MRZ mask, misread last four); `01-detection/04-ocr-vision.md` (MRZ line, B1). REGISTER: LV-277 (C's 0195 took LV-276).
 
 No other product's name or behaviour in code.
