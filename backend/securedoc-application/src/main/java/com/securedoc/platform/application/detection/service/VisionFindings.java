@@ -113,6 +113,8 @@ public final class VisionFindings {
             Decision decision = decide(type, box, page, item.checkLine(), today,
                     OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
+            // A covered item covers the whole of the value words it was decided on (v6-16: a box half a row high).
+            if (decision.reason() == null) box = OcrLabelBinding.withValueWords(page, box);
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
             // Task 0188: an ITIN known by its value (9xx) is no stand-in.
