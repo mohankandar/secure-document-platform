@@ -776,18 +776,39 @@ public final class VisionFindings {
             java.util.regex.Pattern.compile("^P[<«A-Z][A-Z]{3}");
 
     /**
-     * Task 0199 (design chat 4 Dec 04:24, LV-280 (2)): with passport numbers off, the only readable digits the finished
-     * page shows in {@code box} are a passport's number field: the first ten places (number and check digit) of the
-     * machine-readable line's second row, under a first row ("P", a filler or type letter, a country) that starts at the
-     * same left edge. OCR may read a row as several words (benchmark 4 Dec, v6-24: "508286797" "0USAMMEE" ...), so a row
-     * is its words from that left edge, joined left to right, and a character's place in the row counts across them.
-     * Each character's place on the page is its share of its word (fixed-width type); it is in the box when its centre
-     * is. Any other digit in the box, the page's words unknown or no such rows: false (still held).
+     * Task 0199 (design chat 4 Dec 04:24, LV-280 (2)), made positional by task 0206 (design chat 4 Dec 12:50): with
+     * passport numbers off, the only readable digits the finished page shows in {@code box} are a passport's number
+     * field, the first ten places (number and check digit) of the machine-readable line's second row, under a first row
+     * ("P", a filler or type letter, a country) that starts at the same left edge.
+     * <p>The page's words may hold more than one reading of a row: before the finished file is kept, its hidden text
+     * layer (one word per character) stands over the OCR words (benchmark 4 Dec, v6d-08). A reading is one line of the
+     * page's text, so readings are never mixed; within one, a row's words are joined left to right, a word over one
+     * already taken left out (OCR may split a row: v6-24, "508286797" "0USAMMEE" ...). The type is fixed-width: one place
+     * is the widest machine-readable row read / 44, and a character of a row's word stands at its word's left edge plus
+     * its places. A digit is the number field only as a word of a second row that starts as one (nine places, a check
+     * digit, a country or its end) and within that row's first ten places. Any other digit of any reading whose centre
+     * is in the box, the page's words unknown or no such rows: false (still held).
      */
     public static boolean onlyAPassportNumberField(PageText page, BoundingBox box) {
         if (page == null || box == null) return false;
         List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
-        java.util.Map<OcrLabelBinding.Word, Integer> fieldPlaces = numberFieldPlaces(words);
+        List<MrzRow> rows = readingRows(page.text(), words);
+        List<MrzRow> firstRows = rows.stream().filter(r -> MRZ_FIRST_LINE_START.matcher(r.joined()).find()).toList();
+        List<MrzRow> secondRows = new ArrayList<>();
+        double place = 0;
+        for (MrzRow first : firstRows) {
+            for (MrzRow second : rows) {
+                if (second == first || !MRZ_SECOND_LINE_START.matcher(second.joined()).find()) continue;
+                double rowPlace = Math.max(first.width(), second.width()) / MRZ_PLACES;
+                // Rows stand about two places apart; a text layer's characters are lower than OCR's words.
+                double height = Math.max(Math.max(first.height(), second.height()), rowPlace);
+                if (second.top() <= first.top() || second.top() - first.top() > 3 * height
+                        || Math.abs(second.left() - first.left()) > 2 * rowPlace) continue;
+                if (!secondRows.contains(second)) secondRows.add(second);
+                place = Math.max(place, rowPlace);
+            }
+        }
+        if (secondRows.isEmpty() || place <= 0) return false;
         double boxRight = box.left() + box.width();
         boolean field = false;
         for (OcrLabelBinding.Word w : words) {
@@ -796,46 +817,78 @@ public final class VisionFindings {
             double centre = w.top() + w.height() / 2;
             if (centre < box.top() || centre > box.top() + box.height()) continue;
             if (w.left() > boxRight || w.left() + w.width() < box.left()) continue;
-            int inField = fieldPlaces.getOrDefault(w, 0);
-            double share = w.width() / raw.length();
+            MrzRow row = secondRows.stream().filter(r -> r.words().contains(w)).findFirst().orElse(null);
+            double share = row == null ? w.width() / raw.length() : place;
             for (int i = 0; i < raw.length(); i++) {
                 if (!Character.isDigit(raw.charAt(i))) continue;
                 double c = w.left() + share * (i + 0.5);
                 if (c < box.left() || c > boxRight) continue;
-                if (i >= inField) return false;
+                if (row == null || c > row.left() + MRZ_NUMBER_FIELD * place) return false;
                 field = true;
             }
         }
         return field;
     }
 
+    /** Task 0206: places of a passport's machine-readable row (TD3), and of its number field with the check digit. */
+    private static final int MRZ_PLACES = 44;
+    private static final int MRZ_NUMBER_FIELD = 10;
+
+    /** Task 0206: one reading's row: its words left to right (none over another), and what they read joined. */
+    private record MrzRow(List<OcrLabelBinding.Word> words, String joined) {
+        double left() {
+            return words.get(0).left();
+        }
+
+        double width() {
+            return words.stream().mapToDouble(w -> w.left() + w.width()).max().orElse(left()) - left();
+        }
+
+        double top() {
+            return words.get(0).top();
+        }
+
+        double height() {
+            return words.stream().mapToDouble(OcrLabelBinding.Word::height).max().orElse(0);
+        }
+    }
+
     /**
-     * Task 0199: for each word of a passport's second machine-readable row, how many of its leading characters are the
-     * row's number field (the row's first ten places). A row: the words on one row from a word at the first row's left
-     * edge, left to right, joined. The second row must start as one (nine places, a check digit, a country or its end).
+     * Task 0206: the rows of each reading. A reading is one line of the page's text (the OCR's lines, and each line of a
+     * hidden text layer added after them); its words are put in rows on the page, each row left to right, and a word
+     * that stands over more than half of one already taken (the same characters read again) is left out.
      */
-    private static java.util.Map<OcrLabelBinding.Word, Integer> numberFieldPlaces(List<OcrLabelBinding.Word> words) {
-        java.util.Map<OcrLabelBinding.Word, Integer> places = new java.util.HashMap<>();
-        for (OcrLabelBinding.Word first : words) {
-            if (first.width() <= 0 || !MRZ_FIRST_LINE_START.matcher(first.raw()).find()) continue;
-            for (OcrLabelBinding.Word start : words) {
-                if (start == first || start.raw().isEmpty() || start.width() <= 0) continue;
-                double place = start.width() / start.raw().length();
-                if (start.top() <= first.top() || start.top() - first.top() > 3 * start.height()
-                        || Math.abs(start.left() - first.left()) > 2 * place) continue;
-                List<OcrLabelBinding.Word> row = words.stream()
-                        .filter(x -> x == start || (OcrLabelBinding.sameRow(x, start) && x.left() > start.left()))
-                        .sorted(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left)).toList();
-                String joined = row.stream().map(OcrLabelBinding.Word::raw).collect(java.util.stream.Collectors.joining());
-                if (!MRZ_SECOND_LINE_START.matcher(joined).find()) continue;
-                int offset = 0;
-                for (OcrLabelBinding.Word x : row) {
-                    places.merge(x, Math.max(0, Math.min(x.raw().length(), 10 - offset)), Math::max);
-                    offset += x.raw().length();
+    private static List<MrzRow> readingRows(String text, List<OcrLabelBinding.Word> words) {
+        java.util.Map<Integer, List<OcrLabelBinding.Word>> byLine = new java.util.TreeMap<>();
+        for (OcrLabelBinding.Word w : words) {
+            if (w.raw().isEmpty() || w.width() <= 0) continue;
+            int line = 0;
+            for (int i = text.indexOf('\n'); i >= 0 && i < w.start(); i = text.indexOf('\n', i + 1)) line++;
+            byLine.computeIfAbsent(line, k -> new ArrayList<>()).add(w);
+        }
+        List<MrzRow> rows = new ArrayList<>();
+        for (List<OcrLabelBinding.Word> line : byLine.values()) {
+            List<List<OcrLabelBinding.Word>> lineRows = new ArrayList<>();
+            for (OcrLabelBinding.Word w : line.stream()
+                    .sorted(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left)).toList()) {
+                List<OcrLabelBinding.Word> row = lineRows.stream()
+                        .filter(r -> OcrLabelBinding.sameRow(r.get(0), w)).findFirst().orElse(null);
+                if (row == null) {
+                    lineRows.add(new ArrayList<>(List.of(w)));
+                } else if (row.stream().noneMatch(t -> overlap(t, w) > 0.5 * Math.min(t.width(), w.width()))) {
+                    row.add(w);
                 }
             }
+            for (List<OcrLabelBinding.Word> row : lineRows) {
+                rows.add(new MrzRow(List.copyOf(row), row.stream().map(OcrLabelBinding.Word::raw)
+                        .collect(java.util.stream.Collectors.joining())));
+            }
         }
-        return places;
+        return rows;
+    }
+
+    private static double overlap(OcrLabelBinding.Word a, OcrLabelBinding.Word b) {
+        return Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
     }
 
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,

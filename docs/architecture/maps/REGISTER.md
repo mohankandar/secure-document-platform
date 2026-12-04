@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 15 | 27 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 34 | 86 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 8 | 146 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 58 | **260** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 59 | **261** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -293,6 +293,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-284](#lv-284) | A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered | medium | FIXED (0204) | 01 detection | benchmark 4 Dec (v6d-12), C's 0201 replays, task 0204 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-285](#lv-285) | Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person | low | FIXED (0204) | 01 detection | benchmark 4 Dec (v6b-26), C's 0201 replays, task 0204 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java` |
 | [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
+| [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
 | [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
 
 ## Entries
@@ -3016,6 +3017,16 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's own vision reading at BEFORE_KEEPING: (R2) photo IDs, items without characters boxed on the labels "3DOB" and "4dDLN" beside one cover, the field numbers counted as digits; (R1) a W-2 SSN fully covered, but OCR read the black bar as a garbled word with digits and a 1-pixel speck; (R4) a paystub account masked by its sender, OCR read the mask as letters, `SHAPE_NOT_VALID`; (R6) a looped answer's card boxes without characters on a phone row and on blank space, held besides the page check.
 - Fix: `SecondCheck.readItems` with `OcrLabelBinding.readableDigitIn`, `onlyOwnLabelBesideACover` and `digitsIn`; `SecondCheck.maskedAccountLastFour` and the looped-answer step. A readable value of the kind is still held.
 - Proof: report 0205 (`Task0205FinalCheckTest` 15: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).
+
+### LV-287
+
+**Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number**
+
+- Severity: medium (fail closed: a case to a person; accepted as proposed, a must-not value covered). Status: FIXED (0206). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, v6d `20261204-155620`, v6d-08 as proposed); B's offline trace (QUEUE-B 12:31, recorded replays `o12-v6d08-{a,b,c}`: BEFORE_REVIEW held 0, BEFORE_KEEPING held 1); task 0206 (design chat 4 Dec 12:50).
+- Cause: LV-281 (2)'s rule (0199) joined a row's words left to right across every reading. Before the finished file is kept, the page's words also hold its hidden text layer (`HiddenNativeText.with`, one word per character, added as lines of their own); the two readings interleaved, the second row no longer started as one, and the layer's digits had no field place. 0199's replays ran BEFORE_REVIEW only.
+- Fix: `VisionFindings.onlyAPassportNumberField` with `readingRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): rows per reading (one line of the page's text), overlapping words left out; the field is the row's first ten places (one place = the widest machine-readable row / 44); any other digit in the box, of any reading, is held.
+- Proof: report 0206 (`Task0206MrzFieldPositionalTest` 4: the double reading and the layer alone fail on the 0199 rule and pass now; the readable date of birth, a number on a line of its own and a row without a check digit are held on both).
 
 ### LV-288
 
