@@ -97,7 +97,7 @@ public final class VisionFindings {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
             // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
-            BoundingBox box = placedOnOwnCharacters(widened(item.box()), page, item);
+            BoundingBox box = placedOnOwnCharacters(widenedOffOtherRows(item.box(), page, item.text()), page, item);
             // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
             BoundingBox onValue = placedByOwnCharacters(item, box, page);
             if (onValue != null) {
@@ -113,6 +113,8 @@ public final class VisionFindings {
             Decision decision = decide(type, box, page, item.checkLine(), today,
                     OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
+            // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
+            if (decision.reason() == null) box = coverWholeValue(box, page, item);
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
             // Task 0188: an ITIN known by its value (9xx) is no stand-in.
@@ -604,6 +606,16 @@ public final class VisionFindings {
                 || characters(item.text()).length() < 4 || OcrLabelBinding.textIn(page, box).words() > 0) {
             return box;
         }
+        BoundingBox found = ownCharactersNear(box, page, item);
+        return found == null ? box : widened(found);
+    }
+
+    /**
+     * Task 0198: the place of the model's own characters on the page: exactly one word, or run of up to {@link
+     * #MAX_RUN_WORDS} words on one row, whose characters are the model's, lying across {@code box} and at most one box
+     * height above or below it. Null when there is none or more than one.
+     */
+    static BoundingBox ownCharactersNear(BoundingBox box, PageText page, VisionPageResult.Item item) {
         List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
         BoundingBox found = null;
         for (int i = 0; i < words.size(); i++) {
@@ -619,11 +631,39 @@ public final class VisionFindings {
                 BoundingBox at = BoundingBox.of(first.left(), Math.min(first.top(), last.top()),
                         last.right() - first.left(), Math.max(first.height(), last.height()));
                 if (!near(at, box)) continue;
-                if (found != null) return box;
+                if (found != null) return null;
                 found = at;
             }
         }
-        return found == null ? box : widened(found);
+        return found;
+    }
+
+    /** Task 0198: the fewest characters of the model's own that a covered box is grown over (a credit score's 3). */
+    static final int MIN_COVER_CHARACTERS = 3;
+
+    /**
+     * Task 0198 (design chat 4 Dec 04:24; the v6 leak, v6-16's credit score boxed half a row high): a covered item's box
+     * takes in the whole of each value word it was decided on ({@link OcrLabelBinding#withValueWords}) and the model's own
+     * characters (at least {@link #MIN_COVER_CHARACTERS}) where they stand once within one box height of it ({@link
+     * #ownCharactersNear}). The box only grows: it never shrinks or moves. A check-line item keeps its box.
+     */
+    static BoundingBox coverWholeValue(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        if (page == null || box == null) return box;
+        BoundingBox cover = OcrLabelBinding.withValueWords(page, box);
+        if (item == null || item.text() == null || item.checkLine()
+                || characters(item.text()).length() < MIN_COVER_CHARACTERS) {
+            return cover;
+        }
+        BoundingBox own = ownCharactersNear(box, page, item);
+        return own == null ? cover : union(cover, own);
+    }
+
+    private static BoundingBox union(BoundingBox a, BoundingBox b) {
+        double left = Math.min(a.left(), b.left()), top = Math.min(a.top(), b.top());
+        double right = Math.max(a.left() + a.width(), b.left() + b.width());
+        double bottom = Math.max(a.top() + a.height(), b.top() + b.height());
+        if (left == a.left() && top == a.top() && right == a.left() + a.width() && bottom == a.top() + a.height()) return a;
+        return BoundingBox.of(left, top, right - left, bottom - top);
     }
 
     /** Task 0194: {@code at} overlaps {@code box} across and lies on its rows or at most one box height above or below. */
@@ -662,6 +702,49 @@ public final class VisionFindings {
         boolean longWord = java.util.Arrays.stream(words.split("\\s+")).anyMatch(w -> w.length() >= 25);
         return longWord && joined.replaceAll("[^<«]", "").length() >= 3
                 && joined.replaceAll("[A-Za-z0-9<«]", "").length() <= 2;
+    }
+
+    /** Task 0199: the start of a passport's second machine-readable line: 9 number places, a check digit, a country. */
+    private static final java.util.regex.Pattern MRZ_SECOND_LINE_START =
+            java.util.regex.Pattern.compile("^[A-Z0-9<«]{9}\\d([A-Z<«]{1,3}|$)");
+
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, LV-280 (2)): with passport numbers off, the only readable digits the finished
+     * page shows in {@code box} are a passport's number field: the first ten places (number and check digit) of a word
+     * that starts the machine-readable line's second row, under a first row ("P", at least 25 characters, fillers) that
+     * starts at the same left edge. Each character's place is its share of its word (the line is in fixed-width type),
+     * and a character counts as in the box when its centre is. Any other digit in the box, the page's words unknown or no
+     * such word: false (still held).
+     */
+    public static boolean onlyAPassportNumberField(PageText page, BoundingBox box) {
+        if (page == null || box == null) return false;
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        double boxRight = box.left() + box.width();
+        boolean field = false;
+        for (OcrLabelBinding.Word w : words) {
+            String raw = w.raw();
+            if (raw.isEmpty() || w.width() <= 0) continue;
+            double centre = w.top() + w.height() / 2;
+            if (centre < box.top() || centre > box.top() + box.height()) continue;
+            if (w.left() > boxRight || w.left() + w.width() < box.left()) continue;
+            boolean secondRow = MRZ_SECOND_LINE_START.matcher(raw).find() && underAFirstRow(words, w);
+            double share = w.width() / raw.length();
+            for (int i = 0; i < raw.length(); i++) {
+                if (!Character.isDigit(raw.charAt(i))) continue;
+                double c = w.left() + share * (i + 0.5);
+                if (c < box.left() || c > boxRight) continue;
+                if (!secondRow || i >= 10) return false;
+                field = true;
+            }
+        }
+        return field;
+    }
+
+    private static boolean underAFirstRow(List<OcrLabelBinding.Word> words, OcrLabelBinding.Word second) {
+        double place = second.width() / second.raw().length();
+        return words.stream().anyMatch(first -> first != second && first.raw().startsWith("P") && mrzLine(first.raw())
+                && first.top() < second.top() && second.top() - first.top() <= 3 * second.height()
+                && Math.abs(first.left() - second.left()) <= 2 * place);
     }
 
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
@@ -834,6 +917,33 @@ public final class VisionFindings {
         boolean plausible = box.width() >= MIN_SIDE && box.height() >= MIN_SIDE && box.width() * box.height() <= MAX_AREA;
         return plausible ? FindingPlacement.automatic(Reader.VISION, method, How.MODEL_BOX)
                 : FindingPlacement.forPerson(Reader.VISION, method, How.MODEL_BOX, IMPLAUSIBLE_BOX);
+    }
+
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, v6b-29): {@link #widened}, except that the margin above and below never reaches
+     * into a word on another row that holds a digit and is not the model's own characters (the employer's EIN under a
+     * skewed SSN row). A word whose centre lies in the model's own box is on its rows and is never cut: the model's own box
+     * is always kept, only the margin stops short. Without the page's words: {@link #widened} as before.
+     */
+    static BoundingBox widenedOffOtherRows(BoundingBox model, PageText page, String ownText) {
+        BoundingBox wide = widened(model);
+        if (page == null) return wide;
+        double top = wide.top();
+        double bottom = wide.top() + wide.height();
+        double modelTop = model.top();
+        double modelBottom = model.top() + model.height();
+        String own = ownText == null ? "" : characters(ownText);
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (w.raw().chars().noneMatch(Character::isDigit)) continue;
+            boolean across = w.left() < wide.left() + wide.width() && wide.left() < w.right();
+            double centre = w.top() + w.height() / 2;
+            if (!across || (centre >= modelTop && centre <= modelBottom)) continue;
+            String chars = characters(w.raw());
+            if (!own.isEmpty() && !chars.isEmpty() && own.contains(chars)) continue;
+            if (centre > modelBottom) bottom = Math.min(bottom, Math.max(modelBottom, w.top()));
+            else top = Math.max(top, Math.min(modelTop, w.top() + w.height()));
+        }
+        return box(wide.left(), top, wide.left() + wide.width(), bottom);
     }
 
     private static BoundingBox widened(BoundingBox b) {

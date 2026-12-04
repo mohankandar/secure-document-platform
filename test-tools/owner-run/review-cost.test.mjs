@@ -2,7 +2,7 @@
 // (node --test test-tools/owner-run/review-cost.test.mjs). Small made-up scorecards, no real values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attribute, benchmarkMarkdown, findingText, pipelineWaits, placeOfValue, reviewCost, setFigures } from './review-cost.mjs';
+import { attribute, benchmarkMarkdown, coveredAt, findingText, pipelineWaits, placeInWord, placeOfValue, reviewCost, setFigures } from './review-cost.mjs';
 
 const w = (text, l, t = 0.3) => ({ text, box: [l, t, 0.01 * text.length, 0.012] });
 
@@ -79,4 +79,25 @@ test('a benchmark sums the sets against the targets', () => {
   assert.match(md, /\| real-v3\.pdf \| 2 \| contract number \| - \| BANK_ACCOUNT_NUMBER · ai · REDACTED \|/);
   assert.match(md, /\| CHARACTERS_UNSURE \| vision \| 1 \| 1 \| 1: v6d-01 \|/);
   assert.doesNotMatch(md, /5130|004417733/, 'no value in the report');
+});
+
+test('task 0199: an MRZ line value is placed on its own part of the line and judged covered by place', () => {
+  // A made-up MRZ line 2 as one OCR word: number (10 with its check digit), country, date of birth...
+  const line = { text: 'L898902C36UTO7408122F1204159', box: [0.1, 0.5, 0.56, 0.02] };
+  const words = [{ text: 'P<UTOERIKSSON', box: [0.1, 0.47, 0.3, 0.02] }, line];
+  const number = placeInWord(words, 'L898902C36');
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  assert.ok(near(number, [0.1, 0.5, 0.2, 0.02]), String(number));
+  const dob = placeInWord(words, '740812');
+  assert.ok(near(dob, [0.1 + 0.02 * 13, 0.5, 0.12, 0.02]), String(dob));
+  const findings = [{ file: 'p.pdf', page: 1, kind: 'DATE_OF_BIRTH', status: 'REDACTED', box: dob }];
+  assert.equal(coveredAt(findings, { file: 'p.pdf', page: 1, box: number }), false, 'the DOB cover is not on the number');
+  assert.equal(coveredAt(findings, { file: 'p.pdf', page: 1, box: dob }), true);
+  // A finding for a person (not REDACTED), another page or file: no cover.
+  assert.equal(coveredAt([{ ...findings[0], status: 'DETECTED' }], { file: 'p.pdf', page: 1, box: dob }), false);
+  assert.equal(coveredAt(findings, { file: 'p.pdf', page: 2, box: dob }), false);
+  // A whole-line cover covers the number.
+  assert.equal(coveredAt([{ ...findings[0], box: line.box }], { file: 'p.pdf', page: 1, box: number }), true);
+  // Over several words, or not read: as placeOfValue.
+  assert.equal(placeInWord(words, '999999'), null);
 });
