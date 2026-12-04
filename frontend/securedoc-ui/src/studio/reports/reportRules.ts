@@ -62,14 +62,16 @@ export function bucketDate(bucket: string, zone?: string | null): string {
 /**
  * Task 0154 (owner 30 Nov 2026): the report line "Waiting for IT": cases not delivered that wait for IT and scans that
  * never became a case, each with its oldest wait. Scans whose count is not known (null) say so; never shown as 0.
+ * Task 0203 (owner 1 Dec 2026 10:00): an entity with no scanner source at all (scanBridge false) has no scan part.
  */
 export function waitingForItLine(p: {
   waitingForIt?: number | null; waitingForItOldestHours?: number | null;
-  waitingScans?: number | null; waitingScansOldestHours?: number | null;
+  waitingScans?: number | null; waitingScansOldestHours?: number | null; scanBridge?: boolean;
 }): string {
   const cases = p.waitingForIt ?? 0;
   const casePart = cases === 0 ? 'no cases'
     : `${cases} ${cases === 1 ? 'case' : 'cases'} (oldest waiting ${hours(p.waitingForItOldestHours ?? 0)})`;
+  if (p.scanBridge === false) return casePart;
   const scans = p.waitingScans;
   const scanPart = scans === null || scans === undefined ? 'scans not known'
     : scans === 0 ? 'no scans'

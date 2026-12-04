@@ -583,6 +583,8 @@ export interface OperationalReports {
     waitingForItOldestHours?: number;
     waitingScans?: number | null;
     waitingScansOldestHours?: number;
+    /** Task 0203: false when the entity has no scanner source at all (the report leaves the scans out). */
+    scanBridge?: boolean;
   };
   export: {
     exportedPackages: number;

@@ -2,7 +2,7 @@
 // (node --test test-tools/owner-run/review-cost.test.mjs). Small made-up scorecards, no real values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attribute, benchmarkMarkdown, coveredAt, findingText, pipelineWaits, placeInWord, placeOfValue, reviewCost, setFigures } from './review-cost.mjs';
+import { attribute, benchmarkMarkdown, coveredAt, findingText, pipelineWaits, placeInWord, placeNear, placeOfValue, reviewCost, setFigures } from './review-cost.mjs';
 
 const w = (text, l, t = 0.3) => ({ text, box: [l, t, 0.01 * text.length, 0.012] });
 
@@ -107,4 +107,23 @@ test('task 0199: an MRZ line value is placed on its own part of the line and jud
   assert.ok(near(inFull, [0.1, 0.5, 0.2, 0.02]), String(inFull));
   const afterFillers = placeInWord([full], '123406');
   assert.ok(near(afterFillers, [0.1 + 0.02 * 38, 0.5, 0.12, 0.02]), String(afterFillers));
+});
+
+test('task 0203: a must-not value is placed with one character read wrong, dropped or added, at one place only', () => {
+  const near = (a, b) => a && a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  const words = [{ text: 'Phone', box: [0.5, 0.3, 0.05, 0.02] }, { text: "(663)'555-0167", box: [0.6, 0.3, 0.1, 0.02] },
+    { text: 'Fax', box: [0.5, 0.4, 0.03, 0.02] }, { text: '(407)', box: [0.6, 0.4, 0.03, 0.02] }, { text: '§55-0159', box: [0.64, 0.4, 0.06, 0.02] }];
+  // A stamp across the phone: one digit read wrong (v6d-06), one read as a mark that condensing drops (v6-06).
+  assert.ok(near(placeNear(words, '(563) 555-0167'), [0.6, 0.3, 0.1, 0.02]));
+  assert.ok(near(placeNear(words, '(407) 555-0159'), [0.6, 0.4, 0.1, 0.02]));
+  // Two edits, a short value, or two places that match with one edit: no place (the reading test stays).
+  assert.equal(placeNear(words, '(564) 556-0167'), null);
+  assert.equal(placeNear(words, '555-018'), null, 'under 7 letters and digits: exact only');
+  const twice = [{ text: '555-0161', box: [0.1, 0.1, 0.1, 0.02] }, { text: '555-0162', box: [0.1, 0.5, 0.1, 0.02] }];
+  assert.equal(placeNear(twice, '555-0163'), null);
+  // A cover over a tenth of the place counts; a cover grazing its edge does not (COVER_SHARE in owner-run is 0.1).
+  const place = [0.6, 0.3, 0.1, 0.02];
+  const cover = (box) => [{ file: 'p.pdf', page: 1, status: 'REDACTED', box }];
+  assert.equal(coveredAt(cover([0.6, 0.319, 0.1, 0.02]), { file: 'p.pdf', page: 1, box: place }, 0.1), false, 'a twentieth of the height grazed');
+  assert.equal(coveredAt(cover([0.6, 0.31, 0.1, 0.02]), { file: 'p.pdf', page: 1, box: place }, 0.1), true, 'half the height');
 });

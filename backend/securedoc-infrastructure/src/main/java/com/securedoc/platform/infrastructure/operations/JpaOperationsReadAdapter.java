@@ -409,7 +409,8 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
         double scanOldest = scanWait.map(w -> w.oldest() == null ? 0.0 : hoursSince(w.oldest(), now)).orElse(0.0);
         return new OperationalReportSnapshot.Processing(
                 overview.processing(), overview.needsReview(), overview.needsApproval(), overview.exported(),
-                overview.technicalAttention(), overview.rejected(), cases, oldestHours, scanCount, scanOldest);
+                overview.technicalAttention(), overview.rejected(), cases, oldestHours, scanCount, scanOldest,
+                scans.anyScanner(tenantId));
     }
 
     static final String WAITING_FOR_IT_SQL = """
