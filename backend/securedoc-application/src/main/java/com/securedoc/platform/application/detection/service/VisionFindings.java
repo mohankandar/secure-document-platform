@@ -595,7 +595,7 @@ public final class VisionFindings {
      * fillers ("<", or "«" as OCR reads it) and at most two marks other than letters, digits and fillers. OCR reads many
      * fillers as letters ("c", "e", "K"; v6d-08 kept 4 of its line's fillers), so the letters' case is not asked.
      */
-    static boolean mrzLine(String words) {
+    public static boolean mrzLine(String words) {
         if (words == null) return false;
         String joined = words.replaceAll("\\s", "");
         boolean longWord = java.util.Arrays.stream(words.split("\\s+")).anyMatch(w -> w.length() >= 25);
