@@ -3,6 +3,7 @@ package com.securedoc.platform.application.secondcheck;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.service.BankContext;
 import com.securedoc.platform.application.detection.service.CaseValuePlaces;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
 import com.securedoc.platform.application.detection.service.OcrLabelBinding;
 import com.securedoc.platform.application.detection.service.VisionFindings;
 import com.securedoc.platform.application.exception.TechnicalDependency;
@@ -394,6 +395,8 @@ public final class SecondCheck {
             return List.of(Seen.unread());
         }
         List<Seen> found = new ArrayList<>();
+        boolean looped = result.incomplete() && VisionPageResult.READ_IN_PART.equals(result.reason());
+        List<BoundingBox> covers = covers(targets, number);
         if (result.incomplete()) {
             found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart() : Seen.unread());
         }
@@ -427,12 +430,22 @@ public final class SecondCheck {
             // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
             // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
             if (words != null && onACoveredValue(type, item.box(), words, targets, number)) continue;
+            // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
+            // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
+            // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
+            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                    && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
+                continue;
+            }
+            if (maskedAccountLastFour(type, item, words)) continue;
             VisionFindings.Decision decision = null;
             if (words != null) {
                 decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
                         policy.maskSsnLastFour(), item);
                 if (decision == null) continue;
             }
+            if (onlyTheLoop(looped, item, decision)) continue;
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
             if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
                     OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
@@ -508,7 +521,8 @@ public final class SecondCheck {
     static boolean onACoveredValue(EntityType type, BoundingBox box, TextExtractionPort.PageText words,
                                    List<RedactionTarget> targets, int page) {
         if (type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
-        if (digitIn(words, box)) return false;
+        // Task 0205 (R1): what OCR reads on a cover, or a speck, is no readable digit; any other digit still counts.
+        if (OcrLabelBinding.readableDigitIn(words, box, covers(targets, page))) return false;
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
             double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
@@ -516,6 +530,42 @@ public final class SecondCheck {
             if (w > 0 && h > 0 && w * h >= COVER_INSIDE * t.width() * t.height()) return true;
         }
         return false;
+    }
+
+    /** Task 0205: the covers applied in full on {@code page} of the checked file (a cover keeping digits is not one). */
+    static List<BoundingBox> covers(List<RedactionTarget> targets, int page) {
+        return targets.stream().filter(t -> t.pageNumber() == page && t.kept() == null && t.width() > 0 && t.height() > 0)
+                .map(t -> BoundingBox.of(t.left(), t.top(), t.width(), t.height())).toList();
+    }
+
+    /** Task 0205 (R4): three or more mask signs, then at most four digits ("*****1234", "XXXX 1234"). */
+    private static final java.util.regex.Pattern MASKED_LAST_FOUR =
+            java.util.regex.Pattern.compile("[*Xx•#]{3,}[ -]?\\d{1,4}");
+
+    /**
+     * Task 0205 (R4, design chat 09:36): an account item whose own characters are a number masked by its sender to its
+     * last four, where the page's words in the box hold four digits or fewer: the visible last four, not a hold and
+     * not a cover. Account kinds only; a masked SSN or ITIN keeps its own rules (0176).
+     */
+    static boolean maskedAccountLastFour(EntityType type, VisionPageResult.Item item,
+                                         TextExtractionPort.PageText words) {
+        return (type == EntityType.BANK_ACCOUNT_NUMBER || type == EntityType.CREDIT_CARD_NUMBER)
+                && item.text() != null && MASKED_LAST_FOUR.matcher(item.text().strip()).matches()
+                && words != null && OcrLabelBinding.digitsIn(words, VisionFindings.widened(item.box())) <= 4;
+    }
+
+    /**
+     * Task 0205 (R6): with a looped answer a person already checks the whole page, so an item without its own
+     * characters whose box holds no readable value of its kind is not also held as a box (it would only propose a
+     * cover in the wrong place). A valid value of the kind read in the box, or the page's words unknown: held.
+     */
+    private static boolean onlyTheLoop(boolean looped, VisionPageResult.Item item, VisionFindings.Decision decision) {
+        if (!looped || item.checkLine() || (item.text() != null && !item.text().isBlank()) || decision == null) {
+            return false;
+        }
+        String reason = decision.reason();
+        return ReasonCode.CHARACTERS_UNSURE.name().equals(reason) || ReasonCode.SHAPE_NOT_VALID.name().equals(reason)
+                || ReasonCode.BOX_WORDS_NOT_KIND.name().equals(reason);
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {

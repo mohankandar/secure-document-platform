@@ -374,6 +374,125 @@ public final class OcrLabelBinding {
         return false;
     }
 
+    // ------------------------------------------------------------------- task 0205: a label beside its covered value
+
+    /** Task 0205 (R1): a word narrower or lower than this share of the page is a speck, not a read character. */
+    static final double SPECK = 0.002;
+    /** Task 0205 (R2): the most space between a label's box and the cover of its value on the same row. */
+    static final double COVER_BESIDE = 0.05;
+    /** An ID card's field number ("3", "4d", "15"). */
+    private static final Pattern FIELD_CODE = Pattern.compile("\\d{1,2}[a-z]?");
+    /** A field number glued to the name of the next field ("9class", "4ddln"). */
+    private static final Pattern FIELD_CODE_GLUED = Pattern.compile("\\d{1,2}([a-z]?)([a-z]+)");
+    private static final Pattern FIELD_CODE_AND_NAME = Pattern.compile("\\d{1,2}[a-z]?[a-z]{2,}");
+
+    private static List<Word> inBox(List<Word> words, BoundingBox box) {
+        List<Word> inside = new ArrayList<>();
+        for (Word w : words) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.centre();
+            if (cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top() && cy <= box.top() + box.height()) {
+                inside.add(w);
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Task 0205 (R1): what OCR reads on a cover (a black bar read as a garbled word, confidence 0) or a speck of a few
+     * pixels is no readable character: most of the word's area inside one of {@code covers}, or the word narrower or
+     * lower than {@link #SPECK}.
+     */
+    static boolean coveredOrSpeck(Word w, List<BoundingBox> covers) {
+        if (w.width() < SPECK || w.height() < SPECK) return true;
+        double area = w.width() * w.height();
+        for (BoundingBox c : covers) {
+            double x = Math.min(c.left() + c.width(), w.right()) - Math.max(c.left(), w.left());
+            double y = Math.min(c.top() + c.height(), w.top() + w.height()) - Math.max(c.top(), w.top());
+            if (x > 0 && y > 0 && x * y > area / 2) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0205 (R1): a word with a digit inside {@code box} (its centre inside) that is a readable character: not
+     * lying mostly on one of {@code covers} and not a speck. Any other word with a digit counts.
+     */
+    public static boolean readableDigitIn(PageText page, BoundingBox box, List<BoundingBox> covers) {
+        return inBox(words(page), box).stream().anyMatch(w -> w.hasDigit() && !coveredOrSpeck(w, covers));
+    }
+
+    /** Task 0205 (R4): the digits in the words inside {@code box}. */
+    public static int digitsIn(PageText page, BoundingBox box) {
+        return (int) textIn(page, box).text().chars().filter(Character::isDigit).count();
+    }
+
+    /**
+     * Task 0205 (R2, design chat 09:36): the box holds only a label of {@code type} (its words, and a field number such
+     * as "3" or "4d"), a cover from {@code covers} starts right beside it on its row, and the row to the right up to the
+     * next label holds no readable digit outside a cover: the box is the label of that covered value. A box with no
+     * label of the kind, with any other word, without a cover beside it, or with a readable digit on the row: false.
+     */
+    public static boolean onlyOwnLabelBesideACover(PageText page, EntityType type, BoundingBox box,
+                                                   List<BoundingBox> covers) {
+        List<Word> words = words(page);
+        List<Word> inside = inBox(words, box);
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        List<Word> read = inside.stream().filter(w -> !coveredOrSpeck(w, covers))
+                .sorted(Comparator.comparingDouble(Word::centre).thenComparingDouble(Word::left)).toList();
+        boolean label = false;
+        for (int i = 0; i < read.size(); i++) {
+            Word w = read.get(i);
+            if (labelAt(words, w, type) != null || gluedToItsLabel(w.norm(), tokens)) {
+                label = true;
+            } else if (tokens.contains(w.norm())) {
+                continue;
+            } else if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < read.size()
+                    && (tokens.contains(read.get(i + 1).norm()) || labelAt(words, read.get(i + 1), type) != null)) {
+                continue; // the field's number, right before its name
+            } else {
+                return false;
+            }
+        }
+        if (!label) return false;
+        double right = box.left() + box.width();
+        BoundingBox cover = covers.stream()
+                .filter(c -> c.left() >= box.left() + box.width() / 2 && c.left() - right <= COVER_BESIDE
+                        && Math.min(c.top() + c.height(), box.top() + box.height()) - Math.max(c.top(), box.top())
+                        >= box.height() / 2)
+                .min(Comparator.comparingDouble(BoundingBox::left)).orElse(null);
+        if (cover == null) return false;
+        double coverEnd = cover.left() + cover.width();
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> row = words.stream().filter(w -> !inside.contains(w) && sameRow(w, probe)
+                && w.left() >= right - 0.002).sorted(Comparator.comparingDouble(Word::left)).toList();
+        for (int i = 0; i < row.size(); i++) {
+            Word w = row.get(i);
+            if (coveredOrSpeck(w, covers)) continue;
+            boolean letters = w.norm().chars().anyMatch(Character::isLetter);
+            if (!w.hasDigit()) {
+                if (letters && w.left() >= coverEnd - 0.002) return true; // the next label
+                continue;
+            }
+            // The next field's number with its name ("9 CLASS", "9CLASS") is the next label too.
+            if (FIELD_CODE_AND_NAME.matcher(w.norm()).matches()) return true;
+            if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < row.size() && !row.get(i + 1).hasDigit()
+                    && row.get(i + 1).norm().chars().anyMatch(Character::isLetter)) {
+                return true;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /** A field number glued to one of the kind's label words ("4ddln", "3dob"). */
+    private static boolean gluedToItsLabel(String norm, Set<String> tokens) {
+        java.util.regex.Matcher m = FIELD_CODE_GLUED.matcher(norm);
+        if (!m.matches()) return false;
+        return tokens.contains(m.group(2)) || tokens.contains(m.group(1) + m.group(2));
+    }
+
     private static Map<EntityType, List<List<String>>> labels() {
         Map<EntityType, List<List<String>>> labels = new EnumMap<>(EntityType.class);
         labels.put(EntityType.SSN, List.of(List.of("ssn"), List.of("s.s.n"), List.of("social", "security"),
