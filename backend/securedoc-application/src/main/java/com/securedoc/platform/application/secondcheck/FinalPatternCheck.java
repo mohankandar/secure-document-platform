@@ -127,7 +127,8 @@ public final class FinalPatternCheck {
     }
 
     private static boolean onlyUnread(List<SecondCheck.Seen> seen) {
-        return seen.size() == 1 && seen.get(0).type() == null;
+        // Task 0196: a page read in part (the answer looped) is not asked again: its page check stays.
+        return seen.size() == 1 && seen.get(0).type() == null && seen.get(0).reason() == null;
     }
 
     /** The pages that were pictures in the original: routed to vision, or read by OCR for routing. */

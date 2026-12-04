@@ -59,7 +59,7 @@ public final class VisionModelAdapter implements VisionModelPort {
      */
     public static final String PROMPT_VERSION = "vision-prompt-v5";
     /** Task 0083: the second check's own prompt, asked of the same model. */
-    public static final String SECOND_CHECK_VERSION = "second-check-vision-v1";
+    public static final String SECOND_CHECK_VERSION = "second-check-vision-v2"; // v2: task 0196, characters and label
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
             + "width and height, with the origin at the top left.";
     private static final double SCALE = 1000;
@@ -570,23 +570,38 @@ public final class VisionModelAdapter implements VisionModelPort {
      * Task 0195 (v6d-18: one credit score listed 46 times, its box one row lower each time, the answer ending normally):
      * {@link #MARCH} or more items of one kind with the same characters and the same label words are one item, the
      * first; the page is then read in part and goes to a person. Two alike (an SSN in a header and in the body) stay two.
-     * Items without characters are never joined.
+     * Task 0196: items without characters are joined only as {@link #MARCH_WITHOUT_CHARACTERS} says; never a signature or
+     * a face (a column of initials is real).
      */
     static List<VisionPageResult.Item> oneOfEachRun(List<VisionPageResult.Item> found) {
         Map<String, Integer> count = new java.util.HashMap<>();
-        for (VisionPageResult.Item item : found) {
-            if (item.text() != null) count.merge(runKey(item), 1, Integer::sum);
-        }
+        for (VisionPageResult.Item item : found) count.merge(runKey(item), 1, Integer::sum);
         List<VisionPageResult.Item> kept = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (VisionPageResult.Item item : found) {
-            if (item.text() != null && count.get(runKey(item)) >= MARCH && !seen.add(runKey(item))) continue;
+            boolean picture = item.kind() == VisionPageResult.Kind.SIGNATURE
+                    || item.kind() == VisionPageResult.Kind.FACE_PHOTO;
+            int least = item.text() != null ? MARCH : picture ? Integer.MAX_VALUE : MARCH_WITHOUT_CHARACTERS;
+            if (count.get(runKey(item)) >= least && !seen.add(runKey(item))) continue;
             kept.add(item);
         }
         return kept;
     }
 
+    /**
+     * Task 0196 (v6d-18, the final check's reading: 93 credit-score boxes without characters, two columns marching down
+     * blank space): this many items of one kind <b>without characters</b>, with the same left edge and the same size, are
+     * the model looping too. More than {@link #MARCH}: three bureau scores in one column are real.
+     */
+    static final int MARCH_WITHOUT_CHARACTERS = 6;
+
     private static String runKey(VisionPageResult.Item item) {
+        if (item.text() == null) {
+            // Task 0196: without characters, the box's left edge and size (to 0.005 of the page) stand in for them.
+            BoundingBox b = item.box();
+            return item.kind() + "|box|" + Math.round(b.left() * 200) + "|" + Math.round(b.width() * 200) + "|"
+                    + Math.round(b.height() * 200);
+        }
         return item.kind() + "|" + item.text().replaceAll("\\s+", "") + "|"
                 + (item.labelWords() == null ? "" : item.labelWords().replaceAll("\\s+", " "));
     }
@@ -673,7 +688,7 @@ public final class VisionModelAdapter implements VisionModelPort {
             if (in == null) throw new IllegalStateException(version + " is missing");
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n")
                     .replace("{COORDINATES}", COORDINATES);
-            return SECOND_CHECK_VERSION.equals(version) ? text.trim() : text;
+            return version.startsWith("second-check-vision-") ? text.trim() : text;
         } catch (IOException e) {
             throw new IllegalStateException(version + " could not be read");
         }

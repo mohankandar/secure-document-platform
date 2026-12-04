@@ -300,6 +300,20 @@ public final class VisionFindings {
         return decision;
     }
 
+    /**
+     * Task 0196: for the final check's reading of a finished page, the model's box moved onto its own characters in the
+     * page's words, as in detection (0194's {@link #placedOnOwnCharacters}, then 0195's {@link #placedByOwnCharacters});
+     * else the box as given. A value that is covered has no words, so a box is only ever moved onto readable characters.
+     */
+    public static BoundingBox placedOnValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || page == null || item.checkLine() || item.text() == null) return box;
+        BoundingBox wide = widened(box);
+        BoundingBox at = placedOnOwnCharacters(wide, page, item);
+        BoundingBox onValue = placedByOwnCharacters(item, at, page);
+        if (onValue != null) return onValue;
+        return at == wide ? box : at;
+    }
+
     /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */
     private static final Set<EntityType> NOT_NUMBERS = java.util.EnumSet.of(EntityType.DATE_OF_BIRTH,
             EntityType.SIGNATURE, EntityType.FACE_PHOTO);

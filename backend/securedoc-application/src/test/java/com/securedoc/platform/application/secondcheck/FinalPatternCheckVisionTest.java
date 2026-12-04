@@ -95,6 +95,23 @@ class FinalPatternCheckVisionTest {
     }
 
     @Test
+    void task0196AnAnswerThatLoopedIsOnePageCheckAndIsNotAskedAgain() {
+        // v6d-18: the check's answer marched down the page; asked again, a clean answer had cleared the page check.
+        dobCovered = true;
+        VisionPageResult clean = VisionPageResult.read(1, MODEL, List.of(), false);
+        answer = VisionPageResult.readInPart(1, MODEL, List.of(new VisionPageResult.Item(
+                VisionPageResult.Kind.DATE_OF_BIRTH, DOB_PLACE)));
+        model = (image, page) -> {
+            asked.add(page);
+            return asked.size() == 1 ? answer : clean;
+        };
+        FinalPatternCheck.Result result = check(policy(true));
+        assertEquals(List.of(1), asked, "not asked again");
+        assertEquals(1, result.pagesToCheck().size());
+        assertEquals(List.of("UNREAD"), FinalPatternCheck.kindsOf(result.pagesToCheck().get(0)), "one page check");
+    }
+
+    @Test
     void theDebugTraceKeepsTheFinalChecksOwnVisionItems() {
         // Task 0181 (A, QUEUE-C 11:34): a page replay gives the final check its own recorded answer back, so the check's
         // items are recorded under its own name, not mixed with detection's vision.decided.
