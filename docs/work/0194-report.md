@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 Branch: `feature/0194-over-redaction`, from `next` `1dba4202`.
-Outcome: **DONE for items 1 and 3 and for item 2's dates; item 2's document discriminator (DD) waits for the design chat** (the only fix drops on the model's own words, against 0184's "lift only"). It goes into `next` under the slot; the slot line gives the pre-merge test.
+Outcome: **DONE.** Items 1, 3 and item 2's dates in `next` (`9c1b8007`); item 2's document discriminator (DD) in the follow-up `fix/0194-model-label-ruleout` (design chat 4 Dec 00:35, "(b), narrowly"; section "Follow-up" below).
 
 ## Plan check
 In QUEUE-A at 23:04, with the traces at 23:22. Every page was replayed live before any change, by the Maven route (owner, 3 Dec 15:07), on `next` (v6d-16 again in a clean worktree, `lv-a-0194-base`, after a build clash), with the set's kinds (v6: the tool's default; v6d: EIN, ITIN and passport off). The models answer differently from run to run, so a live replay does not always show the benchmark's item.
@@ -42,3 +42,21 @@ In QUEUE-A at 23:04, with the traces at 23:22. Every page was replayed live befo
 
 ## Pre-merge
 On `39e9f831` (this branch; origin/next `1dba4202` had not moved, so the pre-merge tree is the branch tip): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0194m-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 734, scan bridge 149, infrastructure 353 / 2 skipped, API 1238 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
+
+## Follow-up: the DD (design chat 4 Dec 00:35, "(b), narrowly")
+Branch `fix/0194-model-label-ruleout`, from `next` `70e1a36c` (0194 and C's 0195 in).
+
+**Change.** `VisionFindings.ruledOutByOwnWords`, in `decide` after the lift: a vision item is dropped (`OTHER_LABEL_OWN_WORDS`) only when the page's decision is `LABEL_NOT_RECOGNISED`, nothing was lifted, the page's characters in the box are exactly the model's (`sameCharacters`), it is no check line and no picture kind, and the own-label rule on the model's label words + characters drops the value as `OTHER_LABEL` (a weak shape under a rule-out: ID-card DD, ISS, EXP; E2's "Loan #"). A strong shape under a rule-out (option B's SSN, D3's routing number) is not dropped by that rule, so it still goes to a person. Every other model word still only lifts (0184).
+
+**Test changed:** `Task0184VisionOwnWordsTest.theLabelOfSomethingElseNeverCoversIt` expected the date-of-birth item under the model's "4a ISS" (no label on the page) to stay with a person; by the design chat's answer it is now dropped, and the test says so.
+
+**Tests** (made-up values): `Task0194ModelLabelRuleOutTest` (6): the DD the model labels "5 DD" is dropped; the card's licence stays covered (own label on the page, and lifted on the model's "4d DLN" when OCR missed it); without the model's words the DD goes to a person as before; other characters than the page's go to a person; a weak value under the model's "Loan #" is no SSN; option B and D3 still go to a person.
+`mvn -o -B -Pdev-build test -pl securedoc-application -am -Dtest='Task0194*,Task0184*,Task0195*,Task0188*,VisionFindingsTest'`: BUILD SUCCESS (0184 17, 0188 8, 0194 rule-out 6, 0194 over-redaction 9, 0195 9, VisionFindings 15, final check by OCR 2; 0 failed).
+
+**Page replays** (this branch, on the AI and vision answers recorded in the before runs, characters and label words included; no model asked):
+- v6-19 `-03` photo ID: the DD dropped (`OTHER_LABEL_OWN_WORDS`, model label "5 DD", on-page reason `LABEL_NOT_RECOGNISED`); the issue date dropped (`DATE_OF_OTHER_KIND`, as before). Findings: licence and DOB, both covered; nothing to a person (before: the DD to a person).
+- v6-22 `-04` photo ID (the licence that must stay covered): licence and DOB covered, unchanged.
+
+No other product's name or behaviour in code. No schema, dependency or frontend change.
+
+**Pre-merge (follow-up):** on `f26ed89c` (this branch with origin/next `893c4c6c` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0194f-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 764, scan bridge 149, infrastructure 355 / 2 skipped, API 1242 / 8 skipped, 0 failed. `check-refs.py`: 0 broken. No frontend or schema change.
