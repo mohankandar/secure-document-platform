@@ -94,3 +94,10 @@ Bundles are in `C:\dev\lexavault\lv-b-0183\.run\debug\`. The model's answers var
 Maps: `01-detection/01-rules.md` (A1, A2, account, MRZ mask, misread last four); `01-detection/04-ocr-vision.md` (MRZ line, B1). REGISTER: LV-277 (C's 0195 took LV-276).
 
 No other product's name or behaviour in code.
+
+## Follow-up: v6 and v6b rounds (`fix/0193-v6-kinds-on`, 4 Dec)
+The shared benchmark stopped v6 and v6b at the start: `owner-run.mjs` still switched EIN, ITIN and passport on for them, which their expected files (item 2) need off. Item 2 had been checked only by re-scoring v6 offline. Fix: v6 and v6b `kindsOn` as v6c and v6d (`test-tools/owner-run/owner-run.mjs`, the `SETS` table). Test tooling only.
+- `node --check test-tools/owner-run/owner-run.mjs`: ok. `node --test` matching 5, measures 9, review-cost 5: 0 failed.
+- The benchmark's v6 (`20261204-075340`) and v6b (`20261204-081901`) rounds ran with it.
+
+No other product's name or behaviour in code.
