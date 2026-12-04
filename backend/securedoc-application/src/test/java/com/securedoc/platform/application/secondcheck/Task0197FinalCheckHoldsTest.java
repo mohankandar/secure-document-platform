@@ -82,6 +82,10 @@ class Task0197FinalCheckHoldsTest {
         assertTrue(read(page, List.of(), mrz).isEmpty(), "the MRZ reader's line");
         VisionPageResult.Item licence = new VisionPageResult.Item(Kind.GOVERNMENT_ID, line, false, "D1234567", "DL");
         assertEquals(1, read(page, List.of(), licence).size(), "a licence number there is still held");
+        // B's review (03:10): the MRZ reader missed the line and a number is still readable under its label: held.
+        // (Without a label beside it the final check's box decision drops it as LABEL_NOT_RECOGNISED, since 0165.)
+        PageText readable = new Page().word("DL", 0.080, 0.472, 0.9).word("L898902C3", 0.150, 0.472, 0.9).build();
+        assertEquals(1, read(readable, List.of(), mrz).size(), "a readable number in the box is still held");
     }
 
     @Test
