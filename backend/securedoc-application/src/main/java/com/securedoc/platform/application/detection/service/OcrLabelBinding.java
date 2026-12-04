@@ -484,11 +484,7 @@ public final class OcrLabelBinding {
         }
         if (!label) return "NO_LABEL";
         double right = box.left() + box.width();
-        BoundingBox cover = covers.stream()
-                .filter(c -> c.left() >= box.left() + box.width() / 2 && c.left() - right <= COVER_BESIDE
-                        && Math.min(c.top() + c.height(), box.top() + box.height()) - Math.max(c.top(), box.top())
-                        >= box.height() / 2)
-                .min(Comparator.comparingDouble(BoundingBox::left)).orElse(null);
+        BoundingBox cover = coverBeside(box, covers);
         if (cover == null) return "NO_COVER_BESIDE";
         double coverEnd = cover.left() + cover.width();
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
@@ -511,6 +507,79 @@ public final class OcrLabelBinding {
             return "DIGIT_ON_ROW";
         }
         return null;
+    }
+
+    /**
+     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
+     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
+     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
+     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
+     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
+     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
+     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     */
+    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
+                                         List<BoundingBox> covers) {
+        if (modelLabel == null || modelLabel.isBlank()) return false;
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        boolean named = false;
+        for (String raw : modelLabel.trim().split("\\s+")) {
+            String n = norm(raw);
+            if (n.isEmpty()) continue;
+            if (tokens.contains(n) || gluedToItsLabel(n, tokens)) named = true;
+            else if (!FIELD_CODE.matcher(n).matches()) return false;
+        }
+        if (!named) return false;
+        List<Word> words = words(page);
+        double right = box.left() + box.width();
+        double bottom = box.top() + box.height();
+        for (Word w : words) {
+            boolean touches = w.left() < right && w.right() > box.left() && w.top() < bottom
+                    && w.top() + w.height() > box.top();
+            if (touches && w.hasDigit()) return false;
+        }
+        for (Word first : words) {
+            Word last = labelAt(words, first, type);
+            if (last == null && gluedToItsLabel(first.norm(), tokens)) last = first;
+            if (last == null) continue;
+            // The field's number right before its name, on its row, belongs to the label.
+            Word start = first;
+            for (Word w : words) {
+                if (w != first && FIELD_CODE.matcher(w.norm()).matches() && sameRow(w, first) && w.right() <= first.left()
+                        && first.left() - w.right() <= 0.02) {
+                    start = w;
+                }
+            }
+            double top = Math.min(start.top(), last.top());
+            double labelBottom = Math.max(start.top() + start.height(), last.top() + last.height());
+            double gap = labelBottom <= box.top() ? box.top() - labelBottom
+                    : top >= bottom ? top - bottom : -1;
+            if (gap < 0 || gap > box.height()) continue;
+            if (start.left() < box.left() || start.left() > box.left() + box.width() / 2) continue;
+            BoundingBox label = BoundingBox.of(start.left(), top, last.right() - start.left(), labelBottom - top);
+            label = VisionFindings.widened(label);
+            if (whyNotBesideACover(page, type, label, covers) != null) continue;
+            BoundingBox cover = coverBeside(label, covers);
+            if (cover == null) continue;
+            double coverEnd = cover.left() + cover.width();
+            Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+            double from = start.left();
+            boolean digit = words.stream().anyMatch(w -> sameRow(w, probe) && w.right() > from - 0.002
+                    && w.left() < coverEnd && w.hasDigit() && !coveredOrSpeck(w, covers));
+            if (!digit) return true;
+        }
+        return false;
+    }
+
+    /** The first cover from {@code covers} starting beside {@code box} on its row (R2's test), or null. */
+    private static BoundingBox coverBeside(BoundingBox box, List<BoundingBox> covers) {
+        double right = box.left() + box.width();
+        return covers.stream()
+                .filter(c -> c.left() >= box.left() + box.width() / 2 && c.left() - right <= COVER_BESIDE
+                        && Math.min(c.top() + c.height(), box.top() + box.height()) - Math.max(c.top(), box.top())
+                        >= box.height() / 2)
+                .min(Comparator.comparingDouble(BoundingBox::left)).orElse(null);
     }
 
     /**
