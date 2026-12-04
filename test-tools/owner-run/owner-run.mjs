@@ -91,6 +91,11 @@ const SETS = {
   v6d: { folder: 'watched-drops-v6d', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
+  // Task 0209: v6d with a searchable layer on its scanned pages (test-tools\layered-scans\LayerScans.java: Tesseract's
+  // invisible text over each page without text, as scanners and OCR tools write it). Same files, expected file and settings.
+  'v6d-layered': { folder: 'watched-drops-v6d-layered', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
   // Task 0182: v6e, the round-8 unseen set (v6bgen.py with VARY=on: label spellings, label layouts, document mix and
   // order, size and skew vary; trap cases keep their v6b plans). Same settings as v6d.
   v6e: { folder: 'watched-drops-v6e', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6e-expected.json', format: 'v6',

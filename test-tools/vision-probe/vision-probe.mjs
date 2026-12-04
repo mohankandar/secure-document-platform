@@ -15,6 +15,10 @@
  *   b-px<N>          as b, the page rendered with its longer side N pixels (the product: 1400).
  *   b-top-p          as b, with top_p and the penalties of the model's own defaults sent (see --top-p).
  *   b-tokens<N>      as b, max_tokens N.
+ *   b-top, b-bottom  (task 0213) as b-image-first, on the page's top 0-55 % or bottom 45-100 % only, the product's
+ *                    halves (VisionModelAdapter.Half; the product also names the items already listed, the probe not).
+ *                    Not scored against the expected values (the boxes are of the half).
+ *   b-band<F>-<T>    (task 0213) as b-top, on rows F..T percent of the page's height (b-band0-30).
  * Per variant it prints: the PNG bytes and size sent, the request size, seconds, finish reason, answer tokens, the items
  * (kinds), and the boxes scored against the page's expected values:
  *   - in a box: the value's digits read by OCR inside one of the boxes (the box holds the value);
@@ -57,7 +61,7 @@ const COORDINATES = 'Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of t
 const promptVersion = arg('prompt', 'vision-prompt-v2');
 const promptText = readFileSync(join(REPO_ROOT, 'backend', 'securedoc-ai', 'src', 'main', 'resources', `${promptVersion}.txt`), 'utf8')
   .replace(/\r\n/g, '\n').replace('{COORDINATES}', COORDINATES);
-const prompt = promptVersion === 'second-check-vision-v1' ? promptText.trim() : promptText;
+const prompt = promptVersion.startsWith('second-check-vision-') ? promptText.trim() : promptText;
 const SHAPE = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object',
   required: ['type', 'box'], properties: { type: { type: 'string' }, box: { type: 'array', items: { type: 'number' } } } } } } };
 
@@ -85,6 +89,13 @@ const ocr = (png, psm = '6') => {
     return execFileSync('tesseract', [png, '-', '--psm', psm], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return ''; }
 };
+
+/** Task 0213: a band of the 1400 px page (the product's halves). */
+function band(from, to) {
+  const file = join(out, `page-1400-${from}-${to}.png`);
+  const [width, height] = images('band', base.file, String(from), String(to), file).trim().split(' ').map(Number);
+  return { file, png: readFileSync(file), width, height };
+}
 
 /* ---------- the expected values of this file ---------- */
 function expectedValues() {
@@ -114,7 +125,8 @@ function request(variant, image) {
   const picture = { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } };
   const body = { model, stream: false, temperature: 0, max_tokens: tokens };
   if (effort) body.reasoning_effort = effort;
-  body.messages = [{ role: 'user', content: variant === 'b-image-first' ? [picture, text] : [text, picture] }];
+  const imageFirst = variant === 'b-image-first' || variant === 'b-top' || variant === 'b-bottom' || variant.startsWith('b-band');
+  body.messages = [{ role: 'user', content: imageFirst ? [picture, text] : [text, picture] }];
   if (variant === 'b-shaped') body.response_format = { type: 'json_schema', json_schema: { name: 'answer', schema: SHAPE } };
   if (variant === 'b-top-p') Object.assign(body, JSON.parse(arg('top-p', '{"top_p":0.8,"presence_penalty":1.5}')));
   const m = /^b-tokens(\d+)$/.exec(variant);
@@ -160,7 +172,9 @@ const pageReadable = expected.map((e) => readableIn(e.value, onPage));
 
 async function run(variant, n) {
   const px = /^b-px(\d+)$/.exec(variant);
-  const image = px ? render(Number(px[1])) : base;
+  const cut = /^b-band(\d+)-(\d+)$/.exec(variant);
+  const image = px ? render(Number(px[1])) : variant === 'b-top' ? band(0, 0.55) : variant === 'b-bottom' ? band(0.45, 1)
+    : cut ? band(Number(cut[1]) / 100, Number(cut[2]) / 100) : base;
   const { url, body } = request(variant, image);
   const payload = JSON.stringify(body);
   const started = Date.now();
@@ -176,6 +190,19 @@ async function run(variant, n) {
     promptTokens: answer.promptTokens, read: parsed !== null, items: parsed?.found.length ?? 0, unplaced: parsed?.unplaced ?? 0,
     kinds: parsed ? [...new Set(parsed.found.map((f) => f.kind))].join(' ') : '' };
   if (parsed) {
+    // Task 0213: per kind, how many items, and the most items with the same kind and characters (a loop or a march).
+    const same = {};
+    try {
+      const s = answer.content.indexOf('{'); const e = answer.content.lastIndexOf('}');
+      for (const it of JSON.parse(answer.content.slice(s, e + 1)).items ?? []) {
+        const key = `${it?.type}|${it?.text ?? ''}|${it?.label ?? ''}`;
+        same[key] = (same[key] ?? 0) + 1;
+      }
+    } catch { /* counted as not read above */ }
+    row.mostAlike = Math.max(0, ...Object.values(same));
+    row.perKind = parsed.found.reduce((m, f) => ({ ...m, [f.kind]: (m[f.kind] ?? 0) + 1 }), {});
+  }
+  if (parsed && variant !== 'b-top' && variant !== 'b-bottom' && !cut) {
     const boxesFile = join(out, `${tag}.boxes.txt`);
     writeFileSync(boxesFile, parsed.found.map((f) => f.box.join(' ')).join('\n'));
     // Scored on the 1400 px page, whatever size was sent: boxes are 0-1 of the image.

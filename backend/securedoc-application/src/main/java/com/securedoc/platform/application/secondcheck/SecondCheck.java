@@ -173,7 +173,8 @@ public final class SecondCheck {
         int finishedByAPerson = 0;
         try (InputStream in = finished.open()) {
             if (checkedByAPerson.isEmpty()) {
-                pages = extraction.extractReadable(in, "application/pdf", null).pages();
+                // Task 0209: our own finished file: its layer over a redacted picture is our own reading.
+                pages = extraction.extractFinished(in, "application/pdf", null).pages();
             } else {
                 // Task 0119: no OCR of the pages a person finished.
                 Set<Integer> notChecked = new java.util.TreeSet<>();
@@ -185,7 +186,7 @@ public final class SecondCheck {
                     pages = List.of();
                 } else {
                     try (InputStream again = finished.open()) {
-                        pages = extraction.extractReadable(again, "application/pdf", notChecked).pages();
+                        pages = extraction.extractFinished(again, "application/pdf", notChecked).pages();
                     }
                 }
             }

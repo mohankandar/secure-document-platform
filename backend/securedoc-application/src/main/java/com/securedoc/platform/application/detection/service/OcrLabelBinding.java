@@ -91,7 +91,9 @@ public final class OcrLabelBinding {
             words.add(new Word(raw, norm(raw), span.startOffset(), span.endOffset(), span.left(), span.top(),
                     span.width(), span.height(), span.confidence()));
         }
-        return words;
+        // Task 0209: one reading per place (a page's own text added after OCR's reads its words again).
+        return com.securedoc.platform.application.detection.ownlabel.OneReading.fold(words, Word::raw, Word::left,
+                Word::top, Word::width, Word::height);
     }
 
     static String norm(String raw) {
