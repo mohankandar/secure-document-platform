@@ -52,6 +52,31 @@ class Task0225VisionPlacesByCharactersTest {
         assertTrue(found.stream().anyMatch(c -> c.placement().reason() != null), "never dropped: " + found);
     }
 
+    @Test
+    void aBoxOnAnotherReadableValueHoldsThePage() {
+        // Design chat 12:20: characters nowhere, the box on another number (no shared run of 3): the box is not trusted,
+        // the page is held (one page check, its cause named) whatever the box's own words make of it.
+        PageText page = new Page().word("Social", 0.100, 0.200, 0.9).word("Security", 0.150, 0.200, 0.9)
+                .word("Number", 0.220, 0.200, 0.9).word("Account", 0.100, 0.260, 0.9).word("4417", 0.170, 0.260, 0.9)
+                .build();
+        List<Candidate> found = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(new VisionPageResult.Item(
+                Kind.SSN, BoundingBox.of(0.165, 0.255, 0.04, 0.022), false, "321-54-9876", "Social Security Number")),
+                false), policy(), page, false, TODAY);
+        assertTrue(found.stream().anyMatch(c -> c.type() == EntityType.UNREAD_PAGE), "the page is held: " + found);
+    }
+
+    @Test
+    void aCellOcrReadAsSignsIsNoOtherValue() {
+        // The box's words hold no digit (OCR read the value as "="): no other value there, so the box is trusted and
+        // today's rules decide (0195 c4): no extra page check.
+        PageText page = new Page().word("Social", 0.100, 0.200, 0.9).word("Security", 0.150, 0.200, 0.9)
+                .word("Number", 0.220, 0.200, 0.9).word("=", 0.320, 0.200, 0.9).build();
+        List<Candidate> found = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(new VisionPageResult.Item(
+                Kind.SSN, BoundingBox.of(0.318, 0.196, 0.08, 0.02), false, "321-54-9876", "Social Security Number")),
+                false), policy(), page, false, TODAY);
+        assertTrue(found.stream().noneMatch(c -> c.type() == EntityType.UNREAD_PAGE), "no page check: " + found);
+    }
+
     private static List<Candidate> vision(VisionPageResult.Item item) {
         PageText page = new Page().word("Social", 0.100, 0.200, 0.9).word("Security", 0.150, 0.200, 0.9)
                 .word("Number", 0.220, 0.200, 0.9).word("219-09-9999", 0.320, 0.200, 0.9)

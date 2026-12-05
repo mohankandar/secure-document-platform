@@ -156,7 +156,8 @@ public final class SecondCheck {
     public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy, Finished finished,
                       List<RedactionTarget> targets, List<Finding> dismissed, List<String> keptByPerson) {
         Set<Integer> checkedByAPerson = dismissed.stream()
-                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE && !f.location().hasBoundingBox())
+                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE && !f.location().hasBoundingBox()
+                        && !NotPlacedPageCheck.is(f))
                 .map(f -> f.location().pageNumber()).collect(Collectors.toSet());
         return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, checkedByAPerson, null);
     }
@@ -215,6 +216,12 @@ public final class SecondCheck {
                     || page.text().strip().length() < LITTLE_TEXT);
             if (byImage) found.addAll(readImage(images, visionModel, page.pageNumber(), page.text(), policy, finished,
                     targets, dismissed, models));
+            // Task 0225 (ii): a page whose "not placed" check a person dismissed is read again, but that same cause is
+            // let stand there, so it never loops back for it.
+            int number = page.pageNumber();
+            if (dismissed.stream().anyMatch(f -> f.location().pageNumber() == number && NotPlacedPageCheck.is(f))) {
+                found.remove(UNREAD);
+            }
             if (!found.isEmpty()) hits.put(page.pageNumber(), found);
         }
         List<AiModel> tookPart = List.copyOf(models);
@@ -423,7 +430,6 @@ public final class SecondCheck {
         boolean notPlacedHeld = false;
         for (VisionPageResult.Item given : items) {
             boolean nowhere = false;
-            int before = found.size();
             placed: {
                 // Task 0196: a box beside the model's own characters on the finished page is moved onto them, as in
                 // detection; a covered value has no words, so a box only moves onto characters still readable.
@@ -432,6 +438,18 @@ public final class SecondCheck {
                 EntityType type = CODES.containsKey(item.kind())
                         ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
                 if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) break placed;
+                // Task 0225 (design chat 11:05, 11:40; C's trusted-box proposal): the model's own characters (a value)
+                // stand nowhere on the finished page's words and its box is on other readable words: the box is not
+                // trusted, no rule-out at it may let the item go; the page is held.
+                // (c) (design chat 12:20): a box on a cover is trusted only where the covered finding's own characters
+                // (in memory, read from the original) share a run with the model's; on a cover of another value, or of
+                // one without characters (a box a person drew, a value only the vision model read): held.
+                OnCover onCover = words == null ? OnCover.NONE : onACover(given, item.box(), targets, number);
+                if (words != null && VisionFindings.ownCharactersNowhere(given, words) && (onCover == OnCover.OTHER
+                        || (onCover == OnCover.NONE && !VisionFindings.boxTrusted(given, item.box(), words, false)))) {
+                    nowhere = true;
+                    break placed;
+                }
                 if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) break placed;
                 // Task 0197 (v6d passports): an item of another kind whose own characters are a passport's machine-readable
                 // line is the MRZ reader's, as in detection (0193), also where the line's number is covered and OCR reads
@@ -493,8 +511,8 @@ public final class SecondCheck {
                 if (words != null) {
                     decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
                             policy.maskSsnLastFour(), item);
-                    // Task 0225 (design chat 5 Dec 11:05, fail closed): no value in the box, and the model's own
-                    // characters stand nowhere on the finished page's words: never let go, the page is held.
+                    // Task 0225 (design chat 11:05, 12:20 (b)): a trusted box whose words decide no value, the model's own
+                    // characters nowhere on the finished page's words: never let go, the page is held.
                     nowhere = decision == null && VisionFindings.ownCharactersNowhere(given, words)
                             && OcrLabelBinding.textIn(words, item.box()).text().chars().noneMatch(Character::isDigit);
                     if (decision == null) break placed;
@@ -516,12 +534,35 @@ public final class SecondCheck {
                 found.add(new Seen(CODES.get(item.kind()), type, item.box(), reason,
                         decision == null ? null : decision.labelWords()));
             }
-            if (nowhere && found.size() == before && !notPlacedHeld) {
+            if (nowhere && !notPlacedHeld) {
                 found.add(Seen.unread(ITEMS_NOT_PLACED));
                 notPlacedHeld = true;
             }
         }
         return found;
+    }
+
+    /** Task 0225 (c): where a vision item's box stands against the page's full covers. */
+    private enum OnCover { NONE, SAME_VALUE, OTHER }
+
+    /**
+     * Task 0225 (c): the box overlaps no full cover (NONE); one of the covers it overlaps covers the model's own value,
+     * their characters sharing a run (SAME_VALUE); or it overlaps only covers of other values or of values without
+     * characters (OTHER).
+     */
+    private static OnCover onACover(VisionPageResult.Item item, BoundingBox box, List<RedactionTarget> targets,
+                                    int page) {
+        OnCover on = OnCover.NONE;
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            if (!(box.left() < t.left() + t.width() && t.left() < box.left() + box.width()
+                    && box.top() < t.top() + t.height() && t.top() < box.top() + box.height())) continue;
+            if (t.covered() != null && VisionFindings.sharesARunWith(item.text(), t.covered().toCompare())) {
+                return OnCover.SAME_VALUE;
+            }
+            on = OnCover.OTHER;
+        }
+        return on;
     }
 
     /** Task 0147: the kinds a case's own number can be taken for (as in detection). */

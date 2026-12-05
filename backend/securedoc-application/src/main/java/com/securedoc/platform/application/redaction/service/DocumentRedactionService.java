@@ -192,6 +192,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         java.util.Set<Integer> pages = new java.util.TreeSet<>();
         for (Finding finding : findings) {
             if (finding.status() == FindingStatus.DETECTED) continue;
+            // Task 0225 (ii): a dismissed "not placed" page check does not finish its page; the re-read still runs.
+            if (com.securedoc.platform.application.secondcheck.NotPlacedPageCheck.is(finding)) continue;
             boolean byAPerson = decided.contains(finding.id().value().toString())
                     || (finding.placement() != null && finding.placement().placedBy() != null)
                     || (finding.entityType() == com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
@@ -242,8 +244,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 || (f.status() == FindingStatus.DETECTED && f.entityType()
                         != com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE)).toList();
         List<Finding> placed = proposed.stream().filter(f -> f.location().hasBoundingBox()).toList();
-        List<RedactionTarget> targets = keepLastFour(placed, buildRedactionTargets(placed),
-                readFoundValues(original, placed));
+        java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed);
+        List<RedactionTarget> targets = withCoveredCharacters(placed,
+                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues);
         List<Finding> dismissed = findings.stream().filter(f -> f.status() == FindingStatus.DISMISSED).toList();
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
@@ -391,8 +394,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         RedactedValues redactedValues = RedactedValues.labelled(labelled);
 
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
-        List<RedactionTarget> targets = keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings),
-                foundValues);
+        List<RedactionTarget> targets = withCoveredCharacters(confirmedFindings,
+                keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings), foundValues), foundValues);
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was
@@ -742,6 +745,23 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 }
             }
             out.add(target);
+        }
+        return out;
+    }
+
+    /**
+     * Task 0225 (c, design chat 5 Dec 12:20): each cover carries the characters of the value it removes, read again from
+     * the original for this redaction (in memory only, never saved or logged), so the final check can tell a vision item
+     * on that cover re-reporting it from one on another value. A finding without a text span has none.
+     */
+    private static List<RedactionTarget> withCoveredCharacters(List<Finding> findings, List<RedactionTarget> targets,
+                                                               java.util.Map<Finding, FoundValue> values) {
+        if (findings.size() != targets.size()) return targets;
+        List<RedactionTarget> out = new ArrayList<>(targets.size());
+        for (int n = 0; n < findings.size(); n++) {
+            FoundValue value = values.get(findings.get(n));
+            out.add(value == null ? targets.get(n)
+                    : targets.get(n).covering(new PdfRedactionPort.CoveredCharacters(value.raw())));
         }
         return out;
     }

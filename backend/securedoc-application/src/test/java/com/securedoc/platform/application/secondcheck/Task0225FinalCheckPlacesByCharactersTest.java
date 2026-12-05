@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.secondcheck;
 
 import com.securedoc.platform.application.port.out.PageImagePort;
+import com.securedoc.platform.application.port.out.PdfRedactionPort;
 import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
@@ -84,6 +85,57 @@ class Task0225FinalCheckPlacesByCharactersTest {
         assertEquals(EntityType.CREDIT_SCORE, seen.get(0).type());
     }
 
+    // ---------------------------------------------- the trusted box (design chat 5 Dec 12:20): (a), (b), (c)
+
+    /** The SSN's place on the row, covered: no word there. */
+    private static final BoundingBox SSN_PLACE = BoundingBox.of(0.212, 0.296, 0.03, 0.02);
+
+    private static PageText coveredSsnPage() {
+        return new Page().word("Employee", 0.100, 0.300, 0.9).word("SSN", 0.150, 0.300, 0.9)
+                .word("Signature", 0.100, 0.350, 0.9).word("Applicant", 0.180, 0.350, 0.9).build();
+    }
+
+    private static PdfRedactionPort.RedactionTarget cover(String characters) {
+        PdfRedactionPort.RedactionTarget place = PdfRedactionPort.RedactionTarget.of(1, 0.210, 0.294, 0.035, 0.024);
+        return characters == null ? place : place.covering(new PdfRedactionPort.CoveredCharacters(characters));
+    }
+
+    @Test
+    void c_aBoxOnTheCoverOfTheSameValueIsThatCoveredValue() {
+        List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(cover("412-56-7788")),
+                new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, "412-56-7788", "Employee SSN"));
+        assertTrue(seen.isEmpty(), "the covered SSN, re-reported: " + seen);
+    }
+
+    @Test
+    void c_aWrongBoxOverTheCoverOfAnotherValueIsHeld() {
+        // The design chat's test (11:40, 12:20): the model's characters are on no word of the page and its box lies on a
+        // cover whose own value is another: the box is not trusted, no rule-out at it lets the item go.
+        List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(cover("903-11-2468")),
+                new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, "412-56-7788", "Employee SSN"));
+        assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), seen);
+    }
+
+    @Test
+    void c_aBoxOnACoverWithoutCharactersIsHeld() {
+        // A box a person drew, or a value only the vision model read: no characters to compare, so not trusted.
+        List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(cover(null)),
+                new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, "412-56-7788", "Employee SSN"));
+        assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), seen);
+    }
+
+    @Test
+    void a_b_aBoxOnAnotherReadableValueIsHeldAndTheCharactersNeverPrinted() {
+        // A model that boxes a value rows away: characters nowhere, the box on another row's number (no shared run): held as a page.
+        PageText page = new Page().word("Employee", 0.100, 0.300, 0.9).word("SSN", 0.150, 0.300, 0.9)
+                .word("Account", 0.100, 0.350, 0.9).word("4417", 0.180, 0.350, 0.9).build();
+        List<SecondCheck.Seen> seen = read(page, List.of(), new VisionPageResult.Item(Kind.SSN,
+                BoundingBox.of(0.178, 0.346, 0.03, 0.02), false, "412-56-7788", "Employee SSN"));
+        assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), seen);
+        assertEquals("CoveredCharacters[****]", new PdfRedactionPort.CoveredCharacters("412-56-7788").toString());
+        assertTrue(!cover("412-56-7788").toString().contains("7788"), "a cover never prints its value");
+    }
+
     // ------------------------------------------------------------------------------------------------- helpers
 
     private static VisionPageResult.Item item(String characters) {
@@ -97,11 +149,16 @@ class Task0225FinalCheckPlacesByCharactersTest {
     }
 
     private static List<SecondCheck.Seen> read(PageText words, VisionPageResult.Item item) {
+        return read(words, List.of(), item);
+    }
+
+    private static List<SecondCheck.Seen> read(PageText words, List<PdfRedactionPort.RedactionTarget> targets,
+                                               VisionPageResult.Item item) {
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
         VisionModelPort model = (image, page) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(), InputStream::nullInputStream,
-                List.of(), List.of(), new LinkedHashSet<>(), Set.of());
+                targets, List.of(), new LinkedHashSet<>(), Set.of());
     }
 
     /** A white page; with the value covered, a black box over "655". */
@@ -120,7 +177,7 @@ class Task0225FinalCheckPlacesByCharactersTest {
     }
 
     private static TenantRedactionPolicy policy() {
-        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.CREDIT_SCORE), 0.80,
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.CREDIT_SCORE, EntityType.SSN), 0.80,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(),
                 true, new VisionSettings(true, 0.85));
     }

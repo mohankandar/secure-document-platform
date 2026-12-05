@@ -194,7 +194,8 @@ public final class FinalPatternCheck {
                       SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
                       List<String> keptByPerson) {
         Set<Integer> checked = dismissed.stream()
-                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE && !f.location().hasBoundingBox())
+                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE && !f.location().hasBoundingBox()
+                        && !NotPlacedPageCheck.is(f))
                 .map(f -> f.location().pageNumber()).collect(Collectors.toSet());
         return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, checked, List.of(),
                 Moment.BEFORE_KEEPING, null);
@@ -300,6 +301,10 @@ public final class FinalPatternCheck {
             dismissed.stream().filter(f -> f.location().pageNumber() == page && !f.location().hasBoundingBox())
                     .map(f -> kindsOf(f) != null ? kindsOf(f) : SecondCheck.kindsOf(f)).filter(Objects::nonNull)
                     .forEach(letStand::addAll);
+            // Task 0225 (ii): a dismissed "not placed" page check (detection's too) lets its own cause stand on a re-read.
+            if (dismissed.stream().anyMatch(f -> f.location().pageNumber() == page && NotPlacedPageCheck.is(f))) {
+                letStand.add(SecondCheck.UNREAD_CODE);
+            }
             List<Held> left = new ArrayList<>(values.stream().filter(h -> !letStand.contains(h.code())).toList());
             if (moment == Moment.BEFORE_REVIEW) {
                 // A value a waiting finding has no place for yet is shown with that finding already; one at the place
