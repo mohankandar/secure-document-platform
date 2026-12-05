@@ -4,13 +4,14 @@
  * Every reading is cached beside the page picture.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chat, retrying } from '../lib/ai-settings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
+export const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 let classPath;
 export function pdfboxClassPath() {
@@ -31,14 +32,43 @@ export function readPdf(pdf, folder) {
   for (const p of read.pages) p.image = join(folder, `page-${p.page}.png`);
   return read;
 }
+/**
+ * Task 0171: how this pass reads. cache: the scorer cache (scorer-cache.mjs) when the pass reads the new way, else null;
+ * shareVision: the proof's new-way pass, (png) => the old way's page image whose vision answer it takes, else null.
+ */
+export const readingWay = { cache: null, shareVision: null };
+export const TESSERACT_ARGS = ['stdout'];
+export function tesseract(png) {
+  const out = spawnSync('tesseract', [png, ...TESSERACT_ARGS], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  return { ok: out.status === 0, text: out.status === 0 ? out.stdout : '' };
+}
 export function ocr(png) {
   const cache = `${png}.ocr.txt`;
   if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    writeFileSync(cache, out.status === 0 ? out.stdout : '');
+    // Task 0171: the new way takes a page image's OCR text from the scorer cache when the same image was read before.
+    writeFileSync(cache, readingWay.cache ? readingWay.cache.ocr(png, tesseract) : tesseract(png).text);
   }
   return readFileSync(cache, 'utf8');
 }
+/**
+ * Task 0171: one JVM reads every PDF in `todo` ({pdf, folder}); PdfPages is compiled once per version into
+ * `classes` (the scorer cache's folder for this PdfPages, PDFBox and Java). `workDir` holds the batch list.
+ */
+export function readMany(todo, classes, workDir) {
+  if (!existsSync(join(classes, 'PdfPages.class'))) {
+    const part = `${classes}.part-${process.pid}`;
+    rmSync(part, { recursive: true, force: true });
+    mkdirSync(part, { recursive: true });
+    execFileSync('javac', ['-cp', pdfboxClassPath(), '-d', part, join(here, 'PdfPages.java')], { stdio: 'ignore' });
+    try { renameSync(part, classes); } catch { rmSync(part, { recursive: true, force: true }); }
+  }
+  const list = join(workDir, `scorer-batch-${process.pid}.txt`);
+  writeFileSync(list, todo.map(({ pdf, folder }) => `${pdf}\t${folder}`).join('\n'));
+  try {
+    execFileSync('java', ['-cp', `${classes};${pdfboxClassPath()}`, 'PdfPages', '--batch', list], { stdio: 'ignore' });
+  } finally { rmSync(list, { force: true }); }
+}
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 /**
  * Task 0183: the OCR words of a page image with their places (shares of the page), in reading order, for placing a
  * leaked or wrongly covered value (review-cost.mjs placeOfValue). Cached beside the image in the run folder; the words
@@ -67,6 +97,12 @@ export function visionReader(ai) {
   /** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
   async function read(png) {
     const cache = `${png}.vision.txt`;
+    // Task 0171, the proof: the new-way pass takes the old way's answer for a byte-identical page image, so the vision
+    // model's own variation can't make a difference; a different image is asked as usual (and shows in the proof).
+    const other = readingWay.shareVision?.(png);
+    if (!existsSync(cache) && other && existsSync(`${other}.vision.txt`) && sha256(other) === sha256(png)) {
+      writeFileSync(cache, readFileSync(`${other}.vision.txt`));
+    }
     if (!existsSync(cache)) {
       // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
       // (it was keep_alive in the request).
