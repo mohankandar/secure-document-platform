@@ -43,6 +43,7 @@ The manifests keep their own contract and member numbers, the ones printed in th
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
 - `--debug-trace` (task 0181): the app writes the development debug trace of every test-set case (its manifest is marked `test_source`) to `<run>\debug\<contract>\<file>\page-<n>\`.
 - `--reading python` (task 0218): the round runs with the reading service (`SECUREDOC_READING_ENGINE=PYTHON`) at `--reading-url` (default `http://127.0.0.1:8765`; start it first, `docs/install/READING-SERVICE.md`). The round stops if the service does not answer `/v1/health`. The scorecard header names the reading. Default `standard`.
+  The scorecard's first line gives the run's `READING_FALLBACK` count: the pages the app read the standard way instead (the service busy or away). A python run with any is marked **a mixed run** and is not a reading-service result (design chat 5 Dec 07:46).
 
 ## The field-check set v7 (task 0156)
 
