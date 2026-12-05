@@ -49,8 +49,13 @@ Commands, from `backend`:
 - **Red check:** with the watched folder's On branch taken out, 4 of the 5 new watched-folder tests fail. The fifth is the Off test, which passes either way.
 - Frontend `npx tsc --noEmit -p tsconfig.json`: exit 0.
 - owner-run: `node --check` OK; tool tests `node --test` 24/24.
-- Still to run, under the slot:
-  - the full `clean verify` with throwaway PostgreSQL;
-  - `npm run test:standalone` and `test:tablet`;
-  - the data dictionary script;
-  - the two-runs proof: two owner-run rounds in a row on one database, against one on a fresh database.
+- **Full verify** (5 Dec 03:21-03:35, under the slot): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (removed after).
+  - Domain 176, application 893, scan bridge 149: all pass. Infrastructure 365 with 2 skipped: all pass.
+  - API 1247 with 8 skipped: 1 failure, expected: `DataDictionaryPostgresTest`. The committed dictionary has 1181 columns, the live schema 1182 (the new column).
+  - The first run also failed `AppendixDetailAllowListTest` (94 against 95): 0223 adds `INTAKE_SETTINGS_CHANGED` to the appendix allow list. Its detail is the switch's on/off value only. **Test changed:** count 95 and a check for the new action, as the test asks when the list changes (`377b34b9`).
+- **Frontend** `npm run test:standalone` (with the frontend change, 03:37-04:03): all pass.
+  - auth 10, vocabulary 291, ui-framework 8;
+  - oidc-signin 242, tablet 110 (WebKit, iPad settings), a11y 456.
+- **Not yet:**
+  - **Data dictionary:** the permission check refuses `scripts\Update-LexaVault-DataDictionary.ps1` for this session. It is on the owner's morning list (design chat 03:50). Then commit `docs/data` and run the API module again.
+  - **The two-runs proof** (owner-run twice on one database against once on a fresh one), on the slot after C.
