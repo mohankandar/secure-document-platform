@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Branch: `feature/0224-doctr-engine`, stacked on A's `feature/0218-reading-service` `3236ae2d` (not for `next` before PR #79, and after 0218). Built and tested in worktree `lv-c-base`.
-Outcome: **built; proof 1 done; proof 2 (`--quick` side by side) waits for `--quick` in `next`**. The model weights' licence is the owner's call (open).
+Outcome: **built; proof 1 passed; proof 2 (`--quick` side by side, B 08:06) not passed: 0 leaks both ways, but 2 over-redactions as proposed with docTR (0 with Standard)**, traced to the MRZ line read as one word (below). Packages approved and the weights' use decided by the owner (08:01).
 
 ## Plan check
 QUEUE-C 5 Dec 01:32 (design chat), task file `queue/0224-task.md`; C's 0219 pick (QUEUE-C 01:19), A's agreement on the contract (QUEUE-C 01:05). No schema change. No Java product code. No frozen area. The Python packages are new for the service only (listed below for the owner); nothing is added to the Java build.
@@ -48,7 +48,7 @@ docTR's **code** is Apache-2.0 (README "Distributed under the Apache 2.0 License
 - not in the README, LICENSE or release notes v0.8.1 and v0.12.0;
 - no model card (Mindee has no public models on Hugging Face).
 
-The design chat put this to the owner (QUEUE-C 02:17). Until the owner decides, the engine stays off by default and nothing ships.
+The design chat put this to the owner (QUEUE-C 02:17). **Owner 5 Dec 08:01:** torch, torchvision and python-doctr are approved as the Python service's dependencies; the docTR weights are used now, and the owner writes to Mindee in parallel for a written confirmation. The engine stays off by default (`tesseract-passthrough`).
 
 ## Proof
 **Python tests:** `python -m unittest -v` in `reading-service`, with the standard library only: 26 run, 0 failed, 3 skipped (the real-model tests). That is A's 13 (after 0218's waiting slots, `24a06824`, merged in), plus 10 new in `test_doctr_engine.py` and 3 real-model ones:
@@ -85,7 +85,24 @@ Fallbacks: 0; every service answer was 200. This is the page reading as the Text
 
 **Java:** `ReadingEngineValueComparisonTest` compiles (`mvn -o -B -q -Pdev-build test-compile -pl securedoc-api -am`). It runs only with `RUN_READING_SERVICE_TESTS=true` and `LEXAVAULT_READING_SETS`.
 
-**Still to do:** proof 2, one `--quick` with `--reading python` (cpu) beside one Standard run (0 leaks and 0 over-redaction both ways on both; Review and time side by side). It waits for B's `--quick` in `next`, after PR #79.
+**Proof 2** (B, QUEUE-B 5 Dec 08:06; `--quick` on preview/round9 `eb1e5dc5`, 60 cases + 14 leak traps; docTR on cpu, `--max-reads 16`; `READING_FALLBACK` 0 in both rounds):
+
+| | Standard (06:44) | Python, docTR cpu |
+|---|---|---|
+| leaks before review / as proposed | 0 / 0 | 0 / 0 |
+| over-redaction before review / as proposed | 0 / 0 | **0 / 2** |
+| to Review (target at most 7 of 60) | 8 | 8 |
+| leak traps | 14 of 14 | 14 of 14 |
+| processing, v6d + v6 | 515 + 483 s | 352 + 383 s |
+| `--quick` total | 63 min 48 s | 54 min 29 s |
+
+**Not passed:** the 2 over-redactions (one v6d, one v6 passport case, page 1) are the MRZ line's passport number (kind off) under the `DATE_OF_BIRTH` box from `own-label-rule-mrz`, which comes from the MRZ share of the word's box. Traced (C, 5 Dec):
+- docTR reads each MRZ line as **one word** of the whole line (box from the line's first to its last character, confidence about 50). Tesseract splits it into several words.
+- docTR's character count for the line is not steady: the same page read at 150, 200, 220 and 300 dpi and at the image's own size gives 43, 44 or 45 characters (the fillers at the end).
+- Line not read as 44 characters: the MRZ date of birth is `CHARACTERS_UNSURE`, and its box is the union of its words (0169). With docTR that is the **whole line**, number included (the app's box: 0.115 to 0.742 of the page width, the docTR word plus the pad). With Tesseract it is only the date's own word.
+- Before review the item goes to a person (0 over-redaction). Accepted as proposed, the whole line is covered and the passport number (kind off) with it.
+
+Proposal to the design chat (not built): an unsure MRZ value in a word that holds the whole line is boxed by its share of that word (0179's `resolveMrzWordBox`), not the whole word; with no share, a person places it. That is a detection rule change, so it needs the design chat's word.
 
 **Maps:** `01-detection/04-ocr-vision.md` (0224 after 0218), `14-build-ci-tools.md` (the reading-service row). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
