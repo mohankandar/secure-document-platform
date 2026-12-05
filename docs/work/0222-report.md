@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Branch: `feature/0222-vision-box-never-stops`, from `next` `93f2adc1`. Built and tested in worktree `lv-b-0222`.
-Outcome: **done, pre-merge pending** (see "Proof"). REGISTER LV-294.
+Outcome: **done**; pre-merge passed. Merged into `next` only after PR #79 is merged (`next` is that PR's head). REGISTER LV-294.
 
 ## Plan check
 QUEUE-B 5 Dec 00:19 (design chat: option (a) of B's 00:15 question, the first round 9 fix). No schema change, no dependency change, no frozen area (the Review screen already shows an LV code as a page check's cause, with its general "check this page by hand" words).
@@ -30,7 +30,7 @@ In B's v6 re-run of 5 Dec (`20261205-044118`, on `next` `93f2adc1`), v6-16 `bank
 **Commands:**
 - `cd backend; mvn -B -o -Pdev-build -pl securedoc-application test -Dtest='Task0222*'`: 4 passed.
 - `... -pl securedoc-application -am test -Dtest='Task0222*,Task0198*,Task0194*,Task0205*,*VisionFindings*'`: the other 56 passed.
-- Pre-merge (backend clean verify with a throwaway PostgreSQL): PRE_MERGE_RESULT
+- Pre-merge on origin/next `93f2adc1` + 0222: `mvn -B -o -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-b-0222-pg`, removed): BUILD SUCCESS. Domain 176, application 885 (881 + 4), scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped; 0 failed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## Maps
