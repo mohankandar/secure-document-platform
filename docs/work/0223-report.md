@@ -13,10 +13,9 @@ Asked by: the owner, 5 Dec 00:15 (task `queue\0223-task.md`). Plan check answere
   - The API's replay of the same request (same source package and revision): that is a retry, not a new arrival.
 - **Not covered:** polling (unchanged, task 0081) and manual upload (it has no duplicate check).
 
-## Waiting for the design chat
-Posted in QUEUE-A at 01:35 and 01:40; built as recommended, to be changed if the answer differs:
-- (i') On means every arrival is its own new case, with no joining. The plan's (i) would have joined a delivered case, because 0104's "open case" includes delivered ones.
-- (a) The per-drop record stays in both modes (see above).
+## Design chat answers (5 Dec 02:17)
+- (i') approved: On means every arrival is its own new case, with no joining. The plan's (i) would have joined a delivered case, because 0104's "open case" includes delivered ones.
+- (a) approved: the per-drop record stays in both modes (see above).
 
 ## Schema
 Changeset `105-accept-duplicate-documents.xml`: `tenant_redaction_policies.accept_duplicate_documents` BOOLEAN NOT NULL DEFAULT true, with remarks and a rollback. Owner approved the schema change (task text, design chat 01:32 (iii)). Data dictionary: see Proof.
