@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-125 tables, 1181 columns.
+125 tables, 1182 columns.
 
 ## LexaVault tables
 
@@ -1966,6 +1966,7 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `review_mode` | character varying(40) | yes | `'UNCERTAIN_ONLY'::character varying` | Which findings go to manual review: UNCERTAIN_ONLY or REVIEW_ALL. |
 | `updated_at` | timestamp with time zone | yes |  | When the policy was last changed. |
 | `mask_ssn_last_four` | boolean | yes | `true` | Whether a social security number's last four digits, shown on their own and labelled as an SSN, are found and redacted (true, the default) or left visible and not found (false); a full nine-digit SSN is found either way while SSN is on. The admin screen calls it 'Treat labeled last-four SSNs as sensitive'. |
+| `accept_duplicate_documents` | boolean | yes | `true` | Business Admin setting Accept duplicate documents (task 0223, on by default for every entity): true takes a file received before in again as a new arrival; false refuses it as already received (LV-INT-017). |
 | `searchable_redacted_pages` | boolean | yes | `true` | Whether redacted pages get an invisible text layer so they can be searched, on by default. |
 | `page_batch_size` | integer | yes | `20` | Pages per batch when large documents are split for text and find, 1 to 500, default 20. |
 | `page_batch_overlap` | integer | yes | `2` | Pages each batch shares with the next one, 0 to 20, default 2. |
