@@ -137,6 +137,19 @@ public class BusinessAdminController {
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 
+    /** Task 0223: Accept duplicate documents, saved on its own card; every other policy value stays as stored. */
+    @PutMapping("/intake-settings")
+    @Transactional
+    @RequireCapability(UserCapability.TENANT_POLICY_MANAGE)
+    public ResponseEntity<BusinessAdminConfigurationResponse> updateIntakeSettings(
+            @RequestBody com.securedoc.platform.api.dto.UpdateIntakeSettingsRequest body, HttpServletRequest request) {
+        if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "Intake settings are required");
+        var principal = contextResolver.resolvePrincipal(request);
+        service.updateIntakeSettings(principal.tenantId(), principal.actorId(),
+                contextResolver.resolveCorrelationId(request), body.acceptDuplicateDocuments());
+        return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
+    }
+
     @PutMapping("/lifecycle-policy")
     @RequireCapability(UserCapability.TENANT_POLICY_MANAGE)
     public ResponseEntity<BusinessAdminConfigurationResponse> updateLifecyclePolicy(
@@ -213,7 +226,8 @@ public class BusinessAdminController {
                 reporting.straightThroughTargetPercent(), reporting.reviewWaitTargetMinutes(),
                 reporting.reviewWaitTargetPercent(), reporting.minutesPerPage());
         return new BusinessAdminConfigurationResponse(identifiers, dashboardColumns, policyResponse, lifecycleResponse, reportingResponse, CATALOG,
-                switchedOff, service.sensitiveFieldsAvailable());
+                switchedOff, service.sensitiveFieldsAvailable(),
+                new BusinessAdminConfigurationResponse.IntakeSettingsResponse(policy.acceptDuplicateDocuments()));
     }
 
     private static final BusinessAdminConfigurationResponse.RedactionCatalogResponse CATALOG =

@@ -1,0 +1,142 @@
+package com.securedoc.platform.infrastructure.ocr;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Task 0218: asks the reading service (docs/architecture/READING-SERVICE-CONTRACT.md, contract 1) for one page's words
+ * and gives them as Tesseract's TSV word rows, so {@link TesseractOcrAdapter} builds the page from them exactly as from
+ * its own reading. Any answer that is not a whole, well-formed reading is {@link Unavailable} with a reason code; the
+ * caller then reads the page the standard way. Nothing about the page is logged here.
+ */
+public class ReadingServiceClient {
+
+    public static final String CONTRACT = "1";
+    static final String TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+    private static final Pattern ERROR_CODE = Pattern.compile("[A-Z_]{1,40}");
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** The page was not read by the service; {@code reason} is a code, never page text. */
+    public static final class Unavailable extends Exception {
+        private final String reason;
+
+        public Unavailable(String reason) {
+            super(reason, null, false, false);
+            this.reason = reason;
+        }
+
+        public String reason() {
+            return reason;
+        }
+    }
+
+    /** One reading: the TSV word rows and the engine that read them. */
+    public record Reading(List<String> tsv, String engine, String engineVersion, int words) {
+    }
+
+    private final URI base;
+    private final HttpClient http;
+    private final Duration answerTimeout;
+
+    public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout) {
+        this.base = url == null || url.isBlank() ? null : URI.create(url.strip().replaceAll("/+$", "") + "/");
+        this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).version(HttpClient.Version.HTTP_1_1).build();
+        this.answerTimeout = answerTimeout;
+    }
+
+    public boolean configured() {
+        return base != null;
+    }
+
+    /**
+     * Reads one page image. {@code sparse}: Tesseract's sparse-text reading (task 0177's second reading); else the page
+     * reading at {@code psm}. {@code width} and {@code height} are the image's, checked against the answer's when given.
+     */
+    public Reading read(byte[] image, String mimeType, int width, int height, String language, int psm, boolean sparse)
+            throws Unavailable {
+        if (base == null) throw new Unavailable("NOT_CONFIGURED");
+        String query = "v1/read?mode=" + (sparse ? "sparse" : "page") + "&language="
+                + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm;
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(query))
+                .timeout(answerTimeout)
+                .header("Content-Type", mimeType)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(image))
+                .build();
+        HttpResponse<byte[]> response;
+        try {
+            response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (HttpConnectTimeoutException e) {
+            throw new Unavailable("CONNECT_TIMEOUT");
+        } catch (HttpTimeoutException e) {
+            throw new Unavailable("TIMEOUT");
+        } catch (IOException e) {
+            throw new Unavailable("CONNECT_FAILED");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Unavailable("INTERRUPTED");
+        }
+        JsonNode body;
+        try {
+            body = JSON.readTree(response.body());
+        } catch (RuntimeException e) {
+            body = null;
+        }
+        if (response.statusCode() != 200) {
+            String code = body == null ? "" : body.path("error").asString("");
+            throw new Unavailable("HTTP_" + response.statusCode() + (ERROR_CODE.matcher(code).matches() ? "_" + code : ""));
+        }
+        if (body == null || !body.isObject()) throw new Unavailable("BAD_ANSWER");
+        if (!CONTRACT.equals(body.path("contract").asString())) throw new Unavailable("OTHER_CONTRACT");
+        if ((body.has("width") && body.path("width").asInt(-1) != width)
+                || (body.has("height") && body.path("height").asInt(-1) != height)) {
+            throw new Unavailable("OTHER_IMAGE_SIZE");
+        }
+        JsonNode words = body.path("words");
+        if (!words.isArray()) throw new Unavailable("BAD_ANSWER");
+        List<String> tsv = new ArrayList<>(words.size() + 1);
+        tsv.add(TSV_HEADER);
+        for (JsonNode word : words) {
+            tsv.add(row(word));
+        }
+        return new Reading(List.copyOf(tsv), safe(body.path("engine").asString("")),
+                safe(body.path("engineVersion").asString("")), words.size());
+    }
+
+    /** One word as a Tesseract TSV word row (level 5). */
+    private static String row(JsonNode word) throws Unavailable {
+        if (!word.isObject() || !word.path("text").isString()) throw new Unavailable("BAD_ANSWER");
+        StringBuilder row = new StringBuilder("5\t1");
+        for (String key : List.of("block", "paragraph", "line", "word", "left", "top", "width", "height")) {
+            JsonNode n = word.path(key);
+            if (!n.canConvertToInt() || !n.isIntegralNumber() || n.asInt() < 0) throw new Unavailable("BAD_ANSWER");
+            row.append('\t').append(n.asInt());
+        }
+        JsonNode confidence = word.path("confidence");
+        if (!confidence.isNumber() || Double.isNaN(confidence.asDouble()) || confidence.asDouble() > 100.0) {
+            throw new Unavailable("BAD_ANSWER");
+        }
+        // The text is the last column: a tab or line break in it would break the row.
+        String text = word.path("text").asString().replaceAll("[\\t\\r\\n]", " ");
+        return row.append('\t').append(Double.toString(confidence.asDouble())).append('\t').append(text).toString();
+    }
+
+    /** An engine name or version for a log line: short, plain characters only. */
+    private static String safe(String value) {
+        String plain = value.replaceAll("[^A-Za-z0-9 ._+\\-]", "");
+        return plain.length() > 60 ? plain.substring(0, 60) : plain;
+    }
+}

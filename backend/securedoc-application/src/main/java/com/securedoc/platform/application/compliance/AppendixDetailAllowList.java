@@ -47,6 +47,7 @@ public final class AppendixDetailAllowList {
             // Business identity and intake
             AuditAction.BUSINESS_RECORD_CREATED, AuditAction.BUSINESS_RECORD_LINKED,
             AuditAction.BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED, AuditAction.SENSITIVE_DATA_POLICY_CHANGED,
+            AuditAction.INTAKE_SETTINGS_CHANGED,
             AuditAction.DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED,
             AuditAction.DOCUMENT_INTELLIGENCE_LAST_KNOWN_GOOD_CHANGED, AuditAction.DOCUMENT_INTELLIGENCE_ROLLED_BACK,
             AuditAction.DASHBOARD_CONFIGURATION_CHANGED, AuditAction.INTAKE_WAITING_FOR_TRIGGER,

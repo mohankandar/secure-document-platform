@@ -19,14 +19,27 @@ import java.nio.file.Files;
  * also text too small or too pale to see) and whether the page has any text at all.
  * Run with PDFBox on the class path:  java -cp <pdfbox jars> PdfPages.java in.pdf out-folder
  * A file that cannot be opened writes pages.json with "error" and no pages.
+ * Task 0171: {@code PdfPages --batch list.txt} reads many PDFs in one JVM, one "in.pdf<TAB>out-folder" per line; each
+ * is read by the same {@link #read} as a single file.
  */
 public class PdfPages {
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("usage: PdfPages <in.pdf> <out-folder>");
-        File out = new File(args[1]);
+        if (args.length == 2 && args[0].equals("--batch")) {
+            for (String line : Files.readAllLines(new File(args[1]).toPath(), StandardCharsets.UTF_8)) {
+                if (line.isBlank()) continue;
+                String[] pair = line.split("\t", 2);
+                read(new File(pair[0]), new File(pair[1]));
+            }
+            return;
+        }
+        if (args.length != 2) throw new IllegalArgumentException("usage: PdfPages <in.pdf> <out-folder> | --batch <list.txt>");
+        read(new File(args[0]), new File(args[1]));
+    }
+
+    static void read(File in, File out) throws Exception {
         out.mkdirs();
         StringBuilder json = new StringBuilder("{\"pages\":[");
-        try (PDDocument document = Loader.loadPDF(new File(args[0]))) {
+        try (PDDocument document = Loader.loadPDF(in)) {
             PDFTextStripper stripper = new PDFTextStripper();
             PDFRenderer renderer = new PDFRenderer(document);
             PDAcroForm form = document.getDocumentCatalog().getAcroForm();

@@ -1,0 +1,207 @@
+"""Tests for the reading service (task 0218). Standard library only:  python -m unittest -v  (in this folder)."""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+import zlib
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import reading_service as rs
+
+SAMPLE = Path(__file__).resolve().parent.parent / "docs" / "training" / "assets" / "cases.png"
+
+
+def tiny_png(width=3, height=2) -> bytes:
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + b"\xff" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class FakeEngine:
+    name = "fake"
+
+    def __init__(self, fail=None, gate=None):
+        self.fail = fail
+        self.gate = gate
+        self.calls = []
+
+    def version(self):
+        return "fake 1"
+
+    def read(self, image, language, psm):
+        self.calls.append((language, psm))
+        if self.gate:
+            self.gate.wait(5)
+        if self.fail:
+            raise self.fail
+        return [{"block": 1, "paragraph": 1, "line": 1, "word": 1, "left": 1, "top": 1, "width": 1, "height": 1,
+                 "confidence": 91.5, "text": "word"}]
+
+
+class Running:
+    def __init__(self, engine, max_reads=4, wait_seconds=30.0):
+        self.service = rs.Service(engine, max_reads, wait_seconds)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), rs.handler_for(self.service))
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def call(self, path, body=None, content_type="image/png"):
+        request = urllib.request.Request(self.url + path, data=body, method="POST" if body is not None else "GET")
+        if body is not None:
+            request.add_header("Content-Type", content_type)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status, json.loads(answer.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class ContractTest(unittest.TestCase):
+    def setUp(self):
+        self.engine = FakeEngine()
+        self.running = Running(self.engine)
+
+    def tearDown(self):
+        self.running.close()
+
+    def test_health_names_engine_and_contract(self):
+        status, body = self.running.call("/v1/health")
+        self.assertEqual(200, status)
+        self.assertEqual({"status": "ok", "contract": "1", "engine": "fake", "engineVersion": "fake 1"}, body)
+
+    def test_read_answers_words_and_png_size(self):
+        status, body = self.running.call("/v1/read?mode=page&language=eng&psm=6", tiny_png(3, 2))
+        self.assertEqual(200, status)
+        self.assertEqual(("1", "fake", "page", 3, 2), (body["contract"], body["engine"], body["mode"], body["width"],
+                                                       body["height"]))
+        self.assertEqual("word", body["words"][0]["text"])
+        self.assertEqual([("eng", 6)], self.engine.calls)
+
+    def test_sparse_mode_is_tesseract_sparse_text_whatever_psm_says(self):
+        self.running.call("/v1/read?mode=sparse&psm=6", tiny_png())
+        self.assertEqual([("eng", 11)], self.engine.calls)
+
+    def test_not_an_image_is_400_with_a_code_only(self):
+        status, body = self.running.call("/v1/read", b"%PDF-1.7 not a page image")
+        self.assertEqual((400, {"contract": "1", "error": "UNREADABLE_IMAGE"}), (status, body))
+        self.assertEqual([], self.engine.calls)
+
+    def test_wrong_content_type_is_400(self):
+        status, _ = self.running.call("/v1/read", tiny_png(), content_type="application/octet-stream")
+        self.assertEqual(400, status)
+
+    def test_bad_mode_language_or_psm_is_400(self):
+        for query in ("mode=both", "language=eng;rm", "psm=x", "psm=14"):
+            status, body = self.running.call("/v1/read?" + query, tiny_png())
+            self.assertEqual((400, "BAD_REQUEST"), (status, body["error"]), query)
+
+    def test_too_large_is_413(self):
+        old = rs.MAX_IMAGE_BYTES
+        rs.MAX_IMAGE_BYTES = 10
+        try:
+            status, body = self.running.call("/v1/read", tiny_png())
+        finally:
+            rs.MAX_IMAGE_BYTES = old
+        self.assertEqual((413, "IMAGE_TOO_LARGE"), (status, body["error"]))
+
+    def test_unknown_path_is_404(self):
+        self.assertEqual(404, self.running.call("/v1/other")[0])
+
+    def test_engine_failure_answers_its_code_and_no_text(self):
+        for error, code in ((rs.ReadingError(500, "ENGINE_FAILED"), 500), (rs.ReadingError(504, "ENGINE_TIMEOUT"), 504),
+                            (RuntimeError("SSN 123-45-6789"), 500)):
+            self.engine.fail = error
+            with self.assertLogs("reading-service") as logged:
+                status, body = self.running.call("/v1/read", tiny_png())
+            self.assertNotIn("123", " ".join(logged.output))
+            self.assertEqual(code, status)
+            self.assertEqual({"contract", "error"}, set(body))
+            self.assertNotIn("123", json.dumps(body))
+
+
+class BusyTest(unittest.TestCase):
+    """Over the limit a read waits for a free slot (design chat 5 Dec 07:46); BUSY only when the wait runs out."""
+
+    def _first_read_holds_the_only_slot(self, running):
+        first = threading.Thread(target=running.call, args=("/v1/read", tiny_png()))
+        first.start()
+        for _ in range(100):
+            if running.service.engine.calls:
+                break
+            threading.Event().wait(0.02)
+        return first
+
+    def test_a_read_over_the_limit_waits_and_is_read(self):
+        gate = threading.Event()
+        running = Running(FakeEngine(gate=gate), max_reads=1, wait_seconds=10)
+        try:
+            first = self._first_read_holds_the_only_slot(running)
+            threading.Timer(0.3, gate.set).start()
+            status, body = running.call("/v1/read", tiny_png())
+            self.assertEqual(200, status)
+            self.assertEqual("word", body["words"][0]["text"])
+            self.assertEqual(2, len(running.service.engine.calls), "both pages read by the engine, none refused")
+        finally:
+            gate.set()
+            first.join(5)
+            running.close()
+
+    def test_a_read_whose_wait_runs_out_is_503_busy(self):
+        gate = threading.Event()
+        running = Running(FakeEngine(gate=gate), max_reads=1, wait_seconds=0.2)
+        try:
+            first = self._first_read_holds_the_only_slot(running)
+            status, body = running.call("/v1/read", tiny_png())
+            self.assertEqual((503, "BUSY"), (status, body["error"]))
+            self.assertEqual(1, len(running.service.engine.calls), "the waiting page was never read")
+        finally:
+            gate.set()
+            first.join(5)
+            running.close()
+
+
+class TsvTest(unittest.TestCase):
+    def test_only_word_rows_with_text(self):
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "1\t1\t0\t0\t0\t0\t0\t0\t100\t50\t-1\t",
+            "5\t1\t1\t1\t1\t1\t10\t20\t30\t12\t96.123456\tSSN",
+            "5\t1\t1\t1\t1\t2\t45\t20\t5\t12\t-1\t ",
+            "5\t1\t2\t1\t1\t1\t5\t40\t9\t11\t0\tx"])
+        words = rs.words_from_tsv(tsv)
+        self.assertEqual(["SSN", "x"], [w["text"] for w in words])
+        self.assertEqual(96.123456, words[0]["confidence"])
+        self.assertEqual((2, 5, 40, 9, 11), tuple(words[1][k] for k in ("block", "left", "top", "width", "height")))
+
+
+@unittest.skipUnless(shutil.which("tesseract") and SAMPLE.is_file(), "Tesseract or the sample page is not here")
+class PassThroughTest(unittest.TestCase):
+    """The pass-through reads a page from its standard input exactly as Tesseract reads the same page from a file."""
+
+    def test_same_words_as_tesseract_reading_the_file(self):
+        engine = rs.TesseractPassThrough("tesseract", 120)
+        through = engine.read(SAMPLE.read_bytes(), "eng", 3)
+        with tempfile.TemporaryDirectory() as folder:
+            base = os.path.join(folder, "out")
+            subprocess.run(["tesseract", str(SAMPLE), base, "-l", "eng", "--psm", "3", "tsv"], check=True,
+                           capture_output=True, timeout=120)
+            direct = rs.words_from_tsv(Path(base + ".tsv").read_text(encoding="utf-8"))
+        self.assertGreater(len(direct), 10)
+        self.assertEqual(direct, through)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -30,6 +30,9 @@ import java.util.Set;
  *
  * <p>Task 0119: {@code finalCheckReread} (on by default) has the final check read again, with OCR and the vision model,
  * the picture pages no person looked at in the case. The final check's text search of every page is not switchable.
+ *
+ * <p>Task 0223 (owner 5 Dec): {@code acceptDuplicateDocuments} (on by default, for every entity) takes a file received
+ * before as a new arrival; off refuses it as "already received", as before 0223.
  */
 public record TenantRedactionPolicy(
         TenantId tenantId,
@@ -46,8 +49,21 @@ public record TenantRedactionPolicy(
         VisionSettings vision,
         boolean secondCheck,
         boolean documentContext,
-        boolean finalCheckReread
+        boolean finalCheckReread,
+        boolean acceptDuplicateDocuments
 ) {
+    /** The policy as it was before task 0223: a file received before is taken in as a new arrival (on). */
+    public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
+                                 ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
+                                 boolean searchableRedactedPages, PageBatchSettings pageBatches,
+                                 Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
+                                 VisionSettings vision, boolean secondCheck, boolean documentContext,
+                                 boolean finalCheckReread) {
+        this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
+                searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
+                documentContext, finalCheckReread, true);
+    }
+
     /** The policy as it was before task 0119: the final check reads picture pages again (on). */
     public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,

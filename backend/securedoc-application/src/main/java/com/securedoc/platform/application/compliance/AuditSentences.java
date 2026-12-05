@@ -102,6 +102,7 @@ public final class AuditSentences {
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),
             entry("SENSITIVE_DATA_POLICY_CHANGED", "Changed the sensitive-data settings"),
+            entry("INTAKE_SETTINGS_CHANGED", "Changed whether duplicate documents are accepted"),
             entry("DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED", "Changed the AI settings"),
             entry("DOCUMENT_INTELLIGENCE_LAST_KNOWN_GOOD_CHANGED", "Saved the AI settings as known good"),
             entry("DOCUMENT_INTELLIGENCE_ROLLED_BACK", "Went back to the known-good AI settings"),

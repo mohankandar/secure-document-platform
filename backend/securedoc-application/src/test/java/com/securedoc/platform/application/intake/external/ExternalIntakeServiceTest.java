@@ -718,6 +718,56 @@ class ExternalIntakeServiceTest {
      */
     @Test
     void aRevisionForAContractWithAnOpenCaseIsHeldOrRefusedWhenEveryFileWasReceivedBefore() {
+        RevisionFixture f = revisionFixture();
+        ExternalIntakeService service = f.service();
+        AuthenticatedPrincipal principal = f.principal();
+        String received = f.received();
+        List<PackageId> made = f.made();
+        Map<PackageId, PackageId> holds = f.holds();
+        List<PackageId> hidden = f.hidden();
+        DocumentPackage contractCase = f.contractCase();
+
+        var copies = assertThrows(com.securedoc.platform.application.exception.IntakeValidationException.class,
+                () -> service.createPushIntake(new PushIntakeCreateInput("SRC-1", "2", Map.of("contractNumber", "C-1"),
+                        Map.of(), List.of(new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received))),
+                        principal, CorrelationId.generate()));
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.DUPLICATE_INTAKE, copies.rejectionCode(),
+                "answered LV-INT-017, already received");
+        assertTrue(made.isEmpty(), "nothing made");
+
+        ExternalIntakeSnapshot next = service.createPushIntake(new PushIntakeCreateInput("SRC-1", "3",
+                        Map.of("contractNumber", "C-1"), Map.of(), List.of(
+                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received),
+                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-2", "two.pdf", "c".repeat(64)))),
+                principal, CorrelationId.generate());
+        PackageId holding = PackageId.of(next.packageId());
+        assertEquals(contractCase.id(), holds.get(holding), "held for the contract's case");
+        assertEquals(List.of(holding), hidden, "the holding case is not shown on the dashboard");
+    }
+
+    /**
+     * Task 0223 (owner 5 Dec): with "Accept duplicate documents" on, the same revision with every file received before is
+     * not refused and not held: it is a new case of its own, shown on the dashboard.
+     */
+    @Test
+    void withDuplicatesAcceptedARevisionWithEveryFileReceivedBeforeIsANewCaseNeitherRefusedNorHeld() {
+        RevisionFixture f = revisionFixture();
+        f.service().withDuplicateSetting(t -> true);
+
+        ExternalIntakeSnapshot again = f.service().createPushIntake(new PushIntakeCreateInput("SRC-1", "2",
+                        Map.of("contractNumber", "C-1"), Map.of(), List.of(
+                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", f.received()))),
+                f.principal(), CorrelationId.generate());
+
+        assertEquals(1, f.made().size(), "one new case made");
+        assertEquals(f.made().get(0), PackageId.of(again.packageId()));
+        assertNotEquals(f.contractCase().id(), f.made().get(0), "not the contract's open case");
+        assertTrue(f.holds().isEmpty(), "not held for the contract's case");
+        assertTrue(f.hidden().isEmpty(), "shown on the dashboard");
+    }
+
+    /** The fixture of the task 0104 revision tests: a contract with an open case and one file received before. */
+    private RevisionFixture revisionFixture() {
         MutableClock clock = new MutableClock(Instant.parse("2026-09-01T00:00:00Z"));
         TenantId tenant = TenantId.generate();
         ActorId actor = ActorId.generate();
@@ -788,24 +838,13 @@ class ExternalIntakeServiceTest {
                 new com.securedoc.platform.application.port.out.DirectErasure(new EmptyArtifactRepository(), new NoopStorage()),
                 visibility, dispatcher);
         service.withBatches(batches, joiner, (t, fields) -> UUID.randomUUID(), (t, fields) -> List.of());
-
-        var copies = assertThrows(com.securedoc.platform.application.exception.IntakeValidationException.class,
-                () -> service.createPushIntake(new PushIntakeCreateInput("SRC-1", "2", Map.of("contractNumber", "C-1"),
-                        Map.of(), List.of(new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received))),
-                        principal, CorrelationId.generate()));
-        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.DUPLICATE_INTAKE, copies.rejectionCode(),
-                "answered LV-INT-017, already received");
-        assertTrue(made.isEmpty(), "nothing made");
-
-        ExternalIntakeSnapshot next = service.createPushIntake(new PushIntakeCreateInput("SRC-1", "3",
-                        Map.of("contractNumber", "C-1"), Map.of(), List.of(
-                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-1", "one.pdf", received),
-                        new PushIntakeCreateInput.ManifestDocumentInput("DOC-2", "two.pdf", "c".repeat(64)))),
-                principal, CorrelationId.generate());
-        PackageId holding = PackageId.of(next.packageId());
-        assertEquals(contractCase.id(), holds.get(holding), "held for the contract's case");
-        assertEquals(List.of(holding), hidden, "the holding case is not shown on the dashboard");
+        return new RevisionFixture(service, principal, received, made, holds, hidden, contractCase);
     }
+
+    private record RevisionFixture(ExternalIntakeService service, AuthenticatedPrincipal principal, String received,
+                                   List<PackageId> made, Map<PackageId, PackageId> holds, List<PackageId> hidden,
+                                   DocumentPackage contractCase) { }
+
     private static final class MutableClock extends Clock {
         private Instant instant;
         MutableClock(Instant instant) { this.instant = instant; }
