@@ -19,8 +19,12 @@
  * Task 0156: --set v7 drops the field-check cases of watched-drops-v7 (built by test-tools\v7-field-check\v7gen.mjs) and
  * scores each one pass or hold against sets\watched-drops-v7-expected.json.
  *
- * A THROWAWAY database container (lexavault-0106-pg) is started for each round and removed at the end; the app runs in
- * LOCAL mode against it, with a real AI server.
+ * Task 0223: ONE test database container (lexavault-0106-pg) is kept and used again by every round, and only by
+ * these rounds; the app runs in LOCAL mode against it, with a real AI server. The first round makes it (its password is
+ * kept in %TEMP%\lexavault-0106\db, never printed) and records the entity's policy as it starts; each later round puts
+ * that policy back before switching its set's kinds on, names its drops with the round's name, and counts only the
+ * cases its own drops made, after its own start. --fresh-db removes the database and its files first; --drop-db
+ * removes them and stops. A round stops if an earlier one left work unfinished in the database (--fresh-db then).
  *
  * The AI server (task 0139): the product names no model, and neither does this runner. The link and the two models come
  * from --ai-link / --text-model / --vision-model, else SECUREDOC_AI_BASE_URL / SECUREDOC_AI_MODEL /
@@ -148,6 +152,10 @@ const WAITING_FOR_A_PERSON = ['PENDING_REVIEW', 'IN_REVIEW', 'PENDING_FINAL_APPR
 const workRoot = join(tmpdir(), 'lexavault-0106');
 const keptFile = join(workRoot, 'kept-round.json');
 const activeFile = join(workRoot, 'active-round.json');
+// Task 0223: the reused test database's own folder: its password, the entity's first policy, and the case files.
+const dbDir = join(workRoot, 'db');
+const dbPasswordFile = join(dbDir, 'password');
+const dbStateFile = join(dbDir, 'state.json');
 const resultsDir = join(here, 'results');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -268,13 +276,58 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 const words = (text) => (text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []);
 function bag(list) { const m = new Map(); for (const w of list) m.set(w, (m.get(w) ?? 0) + 1); return m; }
 
-/* ---------- the throwaway database and the app ---------- */
-function startDatabase(password) {
-  if (execFileSync('docker', ['ps', '-aq', '--filter', `name=^/${container}$`], { encoding: 'utf8' }).trim()) {
-    throw new Error(`the container ${container} exists already: another round is running or was kept (--after or --stop ends it)`);
+/* ---------- the test database (one, used again by every round; task 0223) and the app ---------- */
+const containerState = () => execFileSync('docker', ['ps', '-a', '--filter', `name=^/${container}$`, '--format', '{{.State}}'],
+  { encoding: 'utf8' }).trim();
+/**
+ * The test database: the one kept from an earlier round when there is one (started again if it was stopped), else a new
+ * one with a new password kept in dbDir (never printed). A container owner-run did not make here (no password kept) is
+ * never touched: the round stops. Returns the password and whether the database is new.
+ */
+function ensureDatabase() {
+  const state = containerState();
+  if (state) {
+    if (!existsSync(dbPasswordFile)) {
+      throw new Error(`the container ${container} exists, but its password is not in ${dbDir}: remove it with --drop-db (it is this tool's own test database)`);
+    }
+    if (state !== 'running') execFileSync('docker', ['start', container], { stdio: 'ignore' });
+    return { password: readFileSync(dbPasswordFile, 'utf8').trim(), fresh: false };
   }
+  rmSync(dbDir, { recursive: true, force: true });
+  mkdirSync(dbDir, { recursive: true });
+  const password = randomUUID().replaceAll('-', '');
+  writeFileSync(dbPasswordFile, password);
   execFileSync('docker', ['run', '-d', '--name', container, '-e', 'POSTGRES_DB=securedoc', '-e', 'POSTGRES_USER=securedoc',
     '-e', 'POSTGRES_PASSWORD', '-p', `127.0.0.1:${dbPort}:5432`, 'postgres:16-alpine'], { stdio: 'ignore', env: { ...process.env, POSTGRES_PASSWORD: password } });
+  return { password, fresh: true };
+}
+/** Task 0223: an earlier round cut off can leave work the next app would pick up; such a database is not used again. */
+function requireNoUnfinishedWork() {
+  if (!sql(`select to_regclass('public.pipeline_jobs')`)) return;
+  const open = Number(sql(`select count(*) from pipeline_jobs where status in ('READY', 'RUNNING', 'WAITING_RETRY')`));
+  if (open > 0) throw new Error(`the test database holds ${open} unfinished processing step(s) from an earlier round: run again with --fresh-db`);
+}
+/**
+ * Task 0223: the entity's policy as the first round found it is recorded; every later round puts it back first, so a
+ * set's kinds switched on in an earlier round are not on in this one, and duplicates are accepted (the default).
+ */
+async function entityAsNew() {
+  const state = existsSync(dbStateFile) ? JSON.parse(readFileSync(dbStateFile, 'utf8')) : null;
+  if (!state) {
+    const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
+    if (!res.ok) throw new Error(`reading the entity's first policy answered HTTP ${res.status}`);
+    const { lockedItemsOn, ...policy } = (await res.json()).sensitiveDataPolicy;
+    writeFileSync(dbStateFile, JSON.stringify({ created: new Date().toISOString(), policy }, null, 2));
+    return;
+  }
+  const put = async (path, body) => {
+    const res = await fetch(`${base}/api/v1/business-admin/${path}`, { method: 'PUT',
+      headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`putting the entity's first ${path} back answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  };
+  await put('sensitive-data-policy', state.policy);
+  await put('intake-settings', { acceptDuplicateDocuments: true });
+  say(`Test database used again (made ${state.created}); the entity's first policy is back.`);
 }
 async function waitForDatabase() {
   for (let i = 0; i < 60 && spawnSync('docker', ['exec', container, 'pg_isready', '-U', 'securedoc'], { stdio: 'ignore' }).status !== 0; i++) await sleep(1000);
@@ -289,7 +342,8 @@ function install(password, run) {
 }
 function startApp(password, run) {
   const app = spawn('java', [`-Djava.io.tmpdir=${join(run, 'tmp')}`, '-jar', jar, '--spring.profiles.active=local',
-    `--securedoc.storage.local.root-path=${join(run, 'storage')}`, `--platform.erase-log.location=${join(run, 'erase-log')}`,
+    // Task 0223: the case files live with the database they belong to, so earlier rounds' cases keep theirs.
+    `--securedoc.storage.local.root-path=${join(dbDir, 'storage')}`, `--platform.erase-log.location=${join(dbDir, 'erase-log')}`,
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
     ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : [])], {
@@ -316,7 +370,11 @@ function stopProcess(pid) {
   if (!pid) return;
   spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
 }
-function removeDatabase() { spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' }); }
+/** Task 0223: removes the test database and its folder (password, first policy, case files). */
+function removeDatabase() {
+  spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  rmSync(dbDir, { recursive: true, force: true });
+}
 
 /* ---------- the round: the drops ---------- */
 /**
@@ -324,7 +382,7 @@ function removeDatabase() { spawnSync('docker', ['rm', '-f', container], { stdio
  * manifests keep their own contract numbers (the ones printed in the documents; every round has a new database), unless
  * --new-numbers; --typo changes the first one by two swapped digits.
  */
-function makeDrops(run, roundNumber) {
+function makeDrops(run, roundNumber, roundId) {
   const source = join(testPdfs, SET.folder);
   const drops = [];
   readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).sort().forEach((folder, i) => {
@@ -353,7 +411,10 @@ function makeDrops(run, roundNumber) {
       manifest.metadata = { ...(manifest.metadata ?? {}), test_source: `${setName}/${folder}` };
       writeFileSync(join(prepared, 'manifest.json'), JSON.stringify(manifest, null, 2));
     }
-    drops.push({ name, folder, files, hasManifest, contract, typo: typoed });
+    // Task 0223: the folder dropped carries the round's name, so the database used again sees a new drop each round.
+    const drop = `${name}~${roundId}`;
+    drops.push({ name, drop, folder, files, hasManifest, contract, typo: typoed,
+      reference: `installed/${createHash('sha256').update(drop, 'utf8').digest('hex').slice(0, 12)}` });
   });
   return drops;
 }
@@ -373,15 +434,16 @@ function originalOf(folder, f) {
 async function intakeResults(run, drops) {
   const watched = join(run, 'watched');
   const placed = (d) => ['_archive', '_problem'].find((sub) => {
-    try { return readdirSync(join(watched, sub)).some((n) => n === d.name || n.startsWith(`${d.name}-`)); } catch { return false; }
+    try { return readdirSync(join(watched, sub)).some((n) => n === d.drop || n.startsWith(`${d.drop}-`)); } catch { return false; }
   });
+  // Drops are named only by a hash of the folder name (WatchedFolderDropReference): the first 12 hex of its SHA-256.
+  // Task 0223: only this round's drops are read (the database is used again by every round).
+  const refs = drops.map((d) => `'${d.reference}'`).join(',') || 'null';
   await until('every folder drop to be taken, refused or seen waiting', () => drops.every((d) => placed(d)
-    || (!d.hasManifest && Number(sql(`select count(*) from intake_observations where status = 'WAITING_FOR_TRIGGER'`)) > 0)), 600);
-  const observations = rows(`select coalesce(source_reference, ''), status, coalesce(package_id::text, ''), coalesce(reason_code, '') from intake_observations`);
+    || (!d.hasManifest && Number(sql(`select count(*) from intake_observations where status = 'WAITING_FOR_TRIGGER' and source_reference in (${refs})`)) > 0)), 600);
+  const observations = rows(`select coalesce(source_reference, ''), status, coalesce(package_id::text, ''), coalesce(reason_code, '') from intake_observations where source_reference in (${refs})`);
   for (const d of drops) {
     d.where = placed(d) ?? 'still in the watched folder';
-    // Drops are named only by a hash of the folder name (WatchedFolderDropReference): the first 12 hex of its SHA-256.
-    d.reference = `installed/${createHash('sha256').update(d.name, 'utf8').digest('hex').slice(0, 12)}`;
     const o = observations.find((r) => r[0] === d.reference);
     d.intake = o ? o[1] : (d.hasManifest ? 'not seen' : 'WAITING_FOR_TRIGGER');
     d.packageId = o?.[2] || null;
@@ -1065,27 +1127,35 @@ async function round() {
   const run = join(workRoot, roundId);
   for (const d of ['storage', 'watched', 'prepared', 'logs', 'tmp', 'export', 'install']) mkdirSync(join(run, d), { recursive: true });
   say(`Round ${roundId} (set ${setName}). Run folder: ${run}`);
-  const password = randomUUID().replaceAll('-', '');
+  // Task 0223: one test database, so one round at a time (a kept review round still has its app on it).
+  if (existsSync(keptFile)) throw new Error('a round is kept for review on the test database: end it first with --after or --stop');
+  if (existsSync(activeFile)) throw new Error('another round is running, or one was cut off: --stop ends it');
+  if (args.includes('--fresh-db')) removeDatabase();
+  const startedAt = new Date();
   let app; let kept = false;
-  startDatabase(password);
+  const { password, fresh } = ensureDatabase();
   try {
     await waitForDatabase();
-    say('Database ready; install steps...');
+    requireNoUnfinishedWork();
+    say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
     install(password, run);
     say('Starting the app...');
     app = startApp(password, run);
     // A round stopped half-way (Ctrl+C, the window closed) still ends its app and its throwaway database; one cut
     // off harder is ended with --stop.
     writeFileSync(activeFile, JSON.stringify({ round: roundId, run, pid: app.pid }));
-    const end = () => { stopProcess(app.pid); removeDatabase(); rmSync(activeFile, { force: true }); process.exit(130); };
+    // Task 0223: the test database stays for the next round; one left with unfinished work is refused then.
+    const end = () => { stopProcess(app.pid); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app);
+    await entityAsNew();
     if (SET.kindsOn) await switchKindsOn(SET.kindsOn, SET.format === 'v6' ? v6Expected().settings : null);
-    const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13));
+    const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId);
     say(`Dropping ${drops.length} folders into the watched folder...`);
-    for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.name));
+    for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.drop));
     // The originals stay readable for the scoring: copy them back once the app has taken the folders.
     await intakeResults(run, drops);
+    onlyThisRoundsCases(drops, startedAt);
     for (const d of drops) {
       mkdirSync(join(run, 'prepared', d.name), { recursive: true });
       for (const f of d.files) cpSync(originalOf(d.folder, f), join(run, 'prepared', d.name, f));
@@ -1113,8 +1183,24 @@ async function round() {
       say('When the review is done: node test-tools\\owner-run\\owner-run.mjs --after');
     }
   } finally {
-    if (!kept) { stopProcess(app?.pid); removeDatabase(); }
+    if (!kept) stopProcess(app?.pid);
     rmSync(activeFile, { force: true });
+  }
+}
+
+/**
+ * Task 0223: the scoring counts only the cases this round's drops made, after its start. A drop that ended in an
+ * earlier round's case (or in a case made before this round) stops the round: its score would mix rounds.
+ */
+function onlyThisRoundsCases(drops, startedAt) {
+  const ids = drops.filter((d) => d.packageId);
+  if (!ids.length) return;
+  const made = new Map(rows(`select id::text, extract(epoch from created_at)::bigint from document_packages
+    where id in (${ids.map((d) => `'${d.packageId}'`).join(',')})`).map(([id, t]) => [id, Number(t)]));
+  const earlier = ids.filter((d) => !(made.get(d.packageId) >= Math.floor(startedAt.getTime() / 1000) - 1));
+  if (earlier.length) {
+    throw new Error(`these drops ended in a case made before this round: ${earlier.map((d) => d.name).join(', ')} `
+      + "(an earlier round's case; is Accept duplicate documents on?)");
   }
 }
 
@@ -1123,9 +1209,8 @@ async function after(scoreIt) {
     // --stop with no kept round: end one that was cut off, if any.
     const cut = existsSync(activeFile) ? JSON.parse(readFileSync(activeFile, 'utf8')) : null;
     stopProcess(cut?.pid);
-    removeDatabase();
     rmSync(activeFile, { force: true });
-    say(cut ? `Round ${cut.round} ended: app stopped, its throwaway database removed.` : 'No round was running; the throwaway database is gone.');
+    say(cut ? `Round ${cut.round} ended: app stopped (the test database stays; --drop-db removes it).` : 'No round was running.');
     return;
   }
   if (!existsSync(keptFile)) throw new Error('no round is kept for review (run one with --review first)');
@@ -1144,9 +1229,8 @@ async function after(scoreIt) {
     }
   } finally {
     stopProcess(kept.pid);
-    removeDatabase();
     rmSync(keptFile, { force: true });
-    say('The round is ended: app stopped, its throwaway database removed.');
+    say('The round is ended: app stopped (the test database stays for the next round; --drop-db removes it).');
   }
 }
 
@@ -1172,6 +1256,11 @@ function rewrite(run) {
 
 try {
   if (args.includes('--rewrite')) rewrite(resolve(option('--rewrite', '')));
+  else if (args.includes('--drop-db')) {
+    if (existsSync(keptFile) || existsSync(activeFile)) throw new Error('a round is kept or running: end it first with --after or --stop');
+    removeDatabase();
+    say('The test database and its folder are removed.');
+  }
   else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
 } catch (e) {

@@ -291,10 +291,12 @@ public final class BusinessAdminConfigurationService {
         boolean documentContext = documentContextEnabled != null ? documentContextEnabled : storedContext;
         boolean storedReread = previous.map(TenantRedactionPolicy::finalCheckReread).orElse(true);
         boolean finalCheckReread = finalCheckRereadEnabled != null ? finalCheckRereadEnabled : storedReread;
+        // Task 0223: Accept duplicate documents is saved on its own card (updateIntakeSettings); this save keeps it.
+        boolean acceptDuplicates = previous.map(TenantRedactionPolicy::acceptDuplicateDocuments).orElse(true);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(
                 tenantId, enabledTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, Instant.now(),
                 searchableRedactedPages, batches, newPacks, lastFour, true, vision, secondCheck, documentContext,
-                finalCheckReread);
+                finalCheckReread, acceptDuplicates);
         if (previous.isPresent() && sameSensitiveDataPolicy(previous.get(), policy.enabledEntityTypes(),
                 autoRedactThreshold, reviewMode, maskSsnLastFour)
                 && previous.get().searchableRedactedPages() == searchableRedactedPages
@@ -316,6 +318,32 @@ public final class BusinessAdminConfigurationService {
                 AuditAction.SENSITIVE_DATA_POLICY_CHANGED,
                 "SensitiveDataPolicy", tenantId.toString(), correlationId,
                 sensitiveDataPolicyChangeDetail(policy, previous.orElse(null)));
+        return policy;
+    }
+
+    /**
+     * Task 0223 (owner 5 Dec): the Business Admin's "Accept duplicate documents". On: a file received before is taken in
+     * again as a new arrival; off: it is refused as "already received" (LV-INT-017), as before 0223. Every other policy
+     * value stays as stored. A save that changes nothing writes nothing and no audit record; a change is audited as
+     * {@link AuditAction#INTAKE_SETTINGS_CHANGED} with the value before and after.
+     */
+    public TenantRedactionPolicy updateIntakeSettings(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
+                                                      Boolean acceptDuplicateDocuments) {
+        if (acceptDuplicateDocuments == null) {
+            throw new ValidationException(LvErrorCode.CFG_001, "Accept duplicate documents must be on or off");
+        }
+        TenantRedactionPolicy stored = policy(tenantId);
+        if (stored.acceptDuplicateDocuments() == acceptDuplicateDocuments) return stored;
+        TenantRedactionPolicy policy = new TenantRedactionPolicy(stored.tenantId(), stored.enabledEntityTypes(),
+                stored.autoRedactThreshold(), stored.reviewMode(), stored.maskSsnLastFour(), Instant.now(),
+                stored.searchableRedactedPages(), stored.pageBatches(), stored.packs(), stored.keepLastFour(),
+                stored.lockedItemsOn(), stored.vision(), stored.secondCheck(), stored.documentContext(),
+                stored.finalCheckReread(), acceptDuplicateDocuments);
+        policyRepository.save(policy);
+        auditService.recordSuccess(tenantId, actorId, AuditAction.INTAKE_SETTINGS_CHANGED, "IntakeSettings",
+                tenantId.toString(), correlationId, "Intake settings changed: acceptDuplicateDocuments="
+                        + acceptDuplicateDocuments + ", previous=[acceptDuplicateDocuments="
+                        + stored.acceptDuplicateDocuments() + "]");
         return policy;
     }
 

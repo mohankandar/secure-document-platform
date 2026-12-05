@@ -579,7 +579,36 @@ export default function PolicyArea({ entityName }: { entityName: string }) {
       </div>
       <ErrorBoundary title="Keeping exported copies couldn't be shown" request="GET /business-admin/export-retention"><ExportRetentionCard /></ErrorBoundary>
       <ErrorBoundary title="Cases page settings couldn't be shown" request="GET /business-admin/case-page-settings"><CasePageCard /></ErrorBoundary>
+      <ErrorBoundary title="Taking in documents couldn't be shown" request="GET /business-admin/configuration"><IntakeCard data={data} mutate={apply} /></ErrorBoundary>
     </div>
+  );
+}
+
+/**
+ * Task 0223 (owner 5 Dec): Accept duplicate documents, on by default for every entity. On: a file received before is
+ * taken in again as a new arrival; off: it is refused as already received. Saved on its own, so it never rides along
+ * with (or is undone by) the Sensitive data card's save.
+ */
+function IntakeCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown }) {
+  const accept = data.intakeSettings?.acceptDuplicateDocuments ?? true;
+  return (
+    <SettingsCard
+      title="Taking in documents"
+      description="What happens when a document arrives that LexaVault has received before."
+      value={{ acceptDuplicateDocuments: accept }}
+      savedMessage="Taking in documents saved."
+      onSave={async (d) => mutate(await apiClient.updateIntakeSettings(d))}
+    >
+      {(d, set) => (
+        <div data-testid="intake-settings">
+          <Toggle label="Accept duplicate documents" checked={d.acceptDuplicateDocuments}
+            hint={d.acceptDuplicateDocuments
+              ? 'A document received before is taken in again and processed. Default: on.'
+              : 'A document received before is refused as already received.'}
+            onChange={(v) => set({ ...d, acceptDuplicateDocuments: v })} />
+        </div>
+      )}
+    </SettingsCard>
   );
 }
 
