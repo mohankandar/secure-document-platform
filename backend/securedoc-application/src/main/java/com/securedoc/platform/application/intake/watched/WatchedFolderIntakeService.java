@@ -157,6 +157,39 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     private java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId, Map<String, String>, java.util.UUID>
             recordFor;
 
+    /** Task 0223: without the setting, duplicates are refused as before 0223. */
+    private java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates = tenant -> false;
+
+    /**
+     * Task 0223 (owner 5 Dec): the entity's "Accept duplicate documents". On: every drop is its own new case. It never
+     * joins the contract's open case, and files received before are neither skipped nor refused. Off: as before 0223.
+     * In both, the same drop seen again (the same folder with the same content, as when the folder leaves or copies an
+     * accepted drop in place) is recorded as a duplicate once and makes no case.
+     */
+    public WatchedFolderIntakeService withDuplicateSetting(
+            java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates) {
+        this.acceptsDuplicates = Objects.requireNonNull(acceptsDuplicates);
+        return this;
+    }
+
+    /**
+     * Task 0223: the case's intake fingerprint. Off: the drop's content fingerprint, as before. On: that and the drop's
+     * reference, so the same files in another drop make another case (the fingerprint is unique per entity), while the
+     * same drop, retried after a crash, still finds its own half-made case.
+     */
+    private String caseFingerprint(com.securedoc.platform.domain.identity.TenantId tenant, WatchedFolderCandidate candidate,
+                                   String fingerprint) {
+        if (fingerprint == null || !acceptsDuplicates.test(tenant)) return fingerprint;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            update(digest, fingerprint);
+            update(digest, "drop=" + dropReference(candidate));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
+    }
+
     /** Task 0067: the same service, taking less while the queue is long and nothing while space is short. */
     public WatchedFolderIntakeService withGate(com.securedoc.platform.application.intake.IntakeGate gate) {
         this.gate = Objects.requireNonNull(gate);
@@ -246,8 +279,9 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             }
 
             PackageId packageId;
+            String caseFingerprint = caseFingerprint(principal.tenantId(), candidate, fingerprint);
             try {
-                packageId = resolveCreateOrResume(principal, candidate, fingerprint, correlationId, scanLease);
+                packageId = resolveCreateOrResume(principal, candidate, fingerprint, caseFingerprint, correlationId, scanLease);
                 requireCurrentLease(scanLease);
             } catch (CaseBusyException busy) {
                 // Task 0104: the contract's case is processing or in Review: the drop goes back to wait for its turn,
@@ -302,7 +336,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                         ? new IntakeFailure(IntakeRejectionCode.RECOVERY_CONFLICT.name(), e.getClass().getSimpleName())
                         : IntakeFailure.of(e);
                 // Task 0102: before the refusal is recorded and the folder moved, so a crash in between retries both.
-                closeHalfMadeCase(principal, candidate, fingerprint, reason, correlationId);
+                closeHalfMadeCase(principal, candidate, caseFingerprint, reason, correlationId);
                 reject(principal,candidate,reason,fingerprint,correlationId,scanLease,cause);
                 continue;
             }
@@ -317,17 +351,25 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
 
     private PackageId resolveCreateOrResume(AuthenticatedPrincipal principal,
                                             WatchedFolderCandidate candidate,
+                                            String contentFingerprint,
                                             String fingerprint,
                                             CorrelationId correlationId,
                                             WatchedFolderScanLease scanLease) {
         Optional<DocumentPackage> existing = packageRepository.findByTenantIdAndIntakeFingerprint(
                 principal.tenantId(), fingerprint);
+        boolean newArrival = !fingerprint.equals(contentFingerprint);
+        if (newArrival && existing.isEmpty()) {
+            // Task 0223: a case this drop half-made before the setting was switched on is still its own.
+            existing = packageRepository.findByTenantIdAndIntakeFingerprint(principal.tenantId(), contentFingerprint)
+                    .filter(p -> sameWatchedSource(p, candidate));
+        }
         if (existing.isPresent() && sameWatchedSource(existing.get(), candidate)) {
             return resumeExisting(principal, candidate, existing.get(), correlationId, scanLease);
         }
         // Task 0104: the contract has an open case: this drop is its next batch (also a resend of the same files, whose
-        // copies are recorded and skipped), never a new case and never refused.
-        Optional<PackageId> joined = joinOpenCase(principal, candidate, correlationId, scanLease);
+        // copies are recorded and skipped), never a new case and never refused. Task 0223: not while the entity accepts
+        // duplicates; then every drop is its own case.
+        Optional<PackageId> joined = newArrival ? Optional.empty() : joinOpenCase(principal, candidate, correlationId, scanLease);
         if (joined.isPresent()) return joined.get();
         if (existing.isPresent()) {
             return resumeExisting(principal, candidate, existing.get(), correlationId, scanLease);
