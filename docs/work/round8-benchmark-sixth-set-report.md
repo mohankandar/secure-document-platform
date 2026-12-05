@@ -38,3 +38,9 @@ The design chat's 17:15 note to B (QUEUE-B):
 Maps: `14-build-ci-tools.md` (the `--apart` option; new row for `speed.mjs`).
 
 No other product's name or behaviour in code.
+
+## Follow-up: the Review target is 12% (owner 4 Dec 20:11)
+Branch `feature/b-review-target-12`. The owner moved the target to 12% (at most 16 of 138; the design chat's 20:14 note); 0 leaks and 0 over-redaction stay absolute.
+- `REVIEW_SHARE_PERCENT = 12` in `review-cost.mjs`; comments and the README say so.
+- Test: 138 cases with 16 to Review meet the target, and 17 do not. It fails with 10% (checked by setting it back) and passes now.
+- `node --test test-tools/owner-run/*.test.mjs`: 24 pass, 0 fail.
