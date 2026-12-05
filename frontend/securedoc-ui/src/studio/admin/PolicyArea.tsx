@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { apiClient } from '../../api/client';
-import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, ReportingConfiguration } from '../../types';
+import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, ReadingEngine, ReportingConfiguration } from '../../types';
 import { Notice, Spinner } from '../atoms';
 import { onArrowKeys } from '../arrowKeys';
 import { SettingsCard, Toggle, Loading, useBusinessAdmin, SelectField, DurationField } from './shared';
@@ -11,7 +11,7 @@ import useSWR from 'swr';
 import { RETENTION_WORDS, retentionPlaceholder, retentionValueError, type RetentionSettings } from '../exportRules';
 import { HelpTip } from './HelpTip';
 import { MAX_MINUTES_PER_PAGE, MIN_MINUTES_PER_PAGE, MINUTES_PER_PAGE_ERROR, TIME_SAVED_SETTING_IS_NEW, minutesPerPageError } from '../reports/timeSavedRules';
-import { SENSITIVE_TYPES, sensitiveTypeName, SENSITIVE_TYPES_HEADING, CATALOG_WORDS, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
+import { SENSITIVE_TYPES, sensitiveTypeName, SENSITIVE_TYPES_HEADING, CATALOG_WORDS, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, READING_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
 import {
   MODE_WORDS, PRESETS, PREVIEW_WORDS, applyPreset, confirmWords, estimateQuery, estimateRunner, needsConfirm, presetOf, previewHeadline,
   previewTiles, reviewChanged, saveLabel, setKeepLastFour, setPack, tunedOff, type ConfirmWords, type EstimateRunner, type PolicyEstimate,
@@ -212,6 +212,9 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
           )}
           <Toggle label="Treat labeled last-four SSNs as sensitive" hint="When on, a last-four value is also redacted, but only when it is explicitly labeled SSN." checked={d.maskSsnLastFour} disabled={!d.enabledEntityTypes.includes('SSN')} onChange={(v) => set({ ...d, maskSsnLastFour: v })} />
           <Toggle label={SEARCHABLE_PAGES_WORDS.label} hint={SEARCHABLE_PAGES_WORDS.hint} checked={d.searchableRedactedPages !== false} onChange={(v) => set({ ...d, searchableRedactedPages: v })} />
+          <SelectField label={READING_WORDS.label} hint={READING_WORDS.hint} value={d.readingEngine ?? 'STANDARD'}
+            options={[['STANDARD', READING_WORDS.standard], ['PYTHON', READING_WORDS.python]] as [ReadingEngine, string][]}
+            onChange={(v) => set({ ...d, readingEngine: v })} />
           <Toggle label={VISION_WORDS.label} hint={VISION_WORDS.hint} checked={d.visionEnabled !== false} onChange={(v) => set({ ...d, visionEnabled: v })} />
           <div className="cf-ad-threshold">
             <label htmlFor="cf-vision-threshold">{VISION_WORDS.threshold} <strong>{Math.round((d.visionOcrThreshold ?? 0.85) * 100)}%</strong></label>

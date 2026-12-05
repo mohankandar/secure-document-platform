@@ -455,7 +455,8 @@ public final class ComplianceReportService {
                 .with(p.packs().stream().map(Enum::name).collect(Collectors.toSet()),
                         p.keepLastFour().stream().map(Enum::name).collect(Collectors.toSet()))
                 .withVision(p.vision()).withSecondCheck(p.secondCheck())
-                .withDocumentContext(p.documentContext()).withFinalCheckReread(p.finalCheckReread());
+                .withDocumentContext(p.documentContext()).withFinalCheckReread(p.finalCheckReread())
+                .withReading(p.readingEngine().name());
     }
 
     private LifecyclePolicy lifecyclePolicyAt(TenantId tenantId, Instant at) {

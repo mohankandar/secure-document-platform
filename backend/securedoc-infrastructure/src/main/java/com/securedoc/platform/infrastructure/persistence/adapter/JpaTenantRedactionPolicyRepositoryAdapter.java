@@ -49,6 +49,7 @@ public class JpaTenantRedactionPolicyRepositoryAdapter implements TenantRedactio
         entity.setSecondCheckEnabled(policy.secondCheck());
         entity.setDocumentContextEnabled(policy.documentContext());
         entity.setFinalCheckRereadEnabled(policy.finalCheckReread());
+        entity.setReadingEngine(policy.readingEngine().name());
         entity.setLockedItemsOn(policy.lockedItemsOn());
         entity.setUpdatedAt(policy.updatedAt());
         repository.save(entity);
@@ -68,6 +69,8 @@ public class JpaTenantRedactionPolicyRepositoryAdapter implements TenantRedactio
                 stored.packs(), stored.keepLastFour(), entity.isLockedItemsOn(),
                 new com.securedoc.platform.domain.business.VisionSettings(
                         entity.isVisionEnabled(), entity.getVisionOcrThreshold()),
-                entity.isSecondCheckEnabled(), entity.isDocumentContextEnabled(), entity.isFinalCheckRereadEnabled());
+                entity.isSecondCheckEnabled(), entity.isDocumentContextEnabled(), entity.isFinalCheckRereadEnabled(),
+                // Task 0218: the column's check allows only the two; anything else would be refused here (fail closed).
+                com.securedoc.platform.domain.business.ReadingEngine.of(entity.getReadingEngine()));
     }
 }

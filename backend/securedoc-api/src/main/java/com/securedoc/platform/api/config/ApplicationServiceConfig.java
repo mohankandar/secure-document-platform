@@ -1465,6 +1465,10 @@ public class ApplicationServiceConfig {
                 processingIncidentService, packageProcessingRecoveryService, auditService,
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
+                // Task 0218: each entity's Business Admin reading (standard when it has no policy yet).
+                .withReadingChoice(tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
+                        .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::readingEngine)
+                        .orElse(com.securedoc.platform.domain.business.ReadingEngine.STANDARD))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));

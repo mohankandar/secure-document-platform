@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0218 (owner 4 Dec 2026 20:03, design chat 20:34): how an entity's pages are read into words for finding
+        values. STANDARD is LexaVault's own reading; PYTHON asks the reading service beside the app, and a page it does not
+        read is read the standard way (logged). The burn check and the final check always read the standard way.
+
+        Included right after 104 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="105-01-reading-engine" author="lexavault">
+        <addColumn tableName="tenant_redaction_policies">
+            <column name="reading_engine" type="VARCHAR(16)" defaultValue="STANDARD"
+                    remarks="How the entity's pages are read into words for finding values: STANDARD (LexaVault's own reading, the default) or PYTHON (the reading service beside the app, falling back to standard page by page). The burn check and the final check always read standard.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql dbms="postgresql">
+            ALTER TABLE tenant_redaction_policies
+            ADD CONSTRAINT chk_tenant_redaction_policies_reading_engine CHECK (reading_engine IN ('STANDARD', 'PYTHON'));
+        </sql>
+        <rollback>
+            <dropColumn tableName="tenant_redaction_policies" columnName="reading_engine"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

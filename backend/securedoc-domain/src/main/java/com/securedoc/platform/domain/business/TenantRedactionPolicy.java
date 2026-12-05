@@ -30,6 +30,9 @@ import java.util.Set;
  *
  * <p>Task 0119: {@code finalCheckReread} (on by default) has the final check read again, with OCR and the vision model,
  * the picture pages no person looked at in the case. The final check's text search of every page is not switchable.
+ *
+ * <p>Task 0218: {@code readingEngine} (standard by default) is how pages are read for finding values ({@link
+ * ReadingEngine}); the burn check and the final check always read standard.
  */
 public record TenantRedactionPolicy(
         TenantId tenantId,
@@ -46,8 +49,21 @@ public record TenantRedactionPolicy(
         VisionSettings vision,
         boolean secondCheck,
         boolean documentContext,
-        boolean finalCheckReread
+        boolean finalCheckReread,
+        ReadingEngine readingEngine
 ) {
+    /** The policy as it was before task 0218: standard reading. */
+    public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
+                                 ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
+                                 boolean searchableRedactedPages, PageBatchSettings pageBatches,
+                                 Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
+                                 VisionSettings vision, boolean secondCheck, boolean documentContext,
+                                 boolean finalCheckReread) {
+        this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
+                searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
+                documentContext, finalCheckReread, ReadingEngine.STANDARD);
+    }
+
     /** The policy as it was before task 0119: the final check reads picture pages again (on). */
     public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
@@ -119,6 +135,7 @@ public record TenantRedactionPolicy(
         Objects.requireNonNull(vision, "vision must not be null");
         Objects.requireNonNull(packs, "packs must not be null");
         Objects.requireNonNull(keepLastFour, "keepLastFour must not be null");
+        Objects.requireNonNull(readingEngine, "readingEngine must not be null");
         if (autoRedactThreshold < 0.0 || autoRedactThreshold > 1.0) {
             throw new IllegalArgumentException("autoRedactThreshold must be between 0 and 1");
         }

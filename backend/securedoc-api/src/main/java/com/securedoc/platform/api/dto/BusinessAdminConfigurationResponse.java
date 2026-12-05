@@ -74,7 +74,9 @@ public record BusinessAdminConfigurationResponse(
             boolean secondCheckEnabled,
             boolean documentContextEnabled,
             /* Task 0119: the final check reads picture pages no person looked at again (on by default). */
-            boolean finalCheckRereadEnabled
+            boolean finalCheckRereadEnabled,
+            /* Task 0218: how pages are read for finding values, STANDARD (default) or PYTHON. */
+            String readingEngine
     ) {}
 
     /** Task 0062: the redaction catalog and the regulation packs; the same for every entity. */

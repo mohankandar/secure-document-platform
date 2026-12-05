@@ -228,6 +228,13 @@ securedoc:
       sparse-native-image-dark-pixel-ratio: ${SECUREDOC_OCR_SPARSE_IMAGE_DARK_PIXEL_RATIO:0.006}
       minimum-page-confidence: ${SECUREDOC_OCR_MIN_PAGE_CONFIDENCE:0.55}
       blank-page-dark-pixel-ratio: ${SECUREDOC_OCR_BLANK_DARK_PIXEL_RATIO:0.0015}
+  reading:
+    # Task 0218: the reading service beside the app (docs/install/READING-SERVICE.md), used only for an entity whose
+    # Business Admin "Reading" is Python. Blank: there is none, and such an entity's pages are read the standard way
+    # (each logs READING_FALLBACK). Waiting for a page is limited by the OCR timeout above.
+    python:
+      url: ${SECUREDOC_READING_PYTHON_URL:}
+      connect-timeout-ms: ${SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS:2000}
   delivery:
     # Unit 22: one active final-delivery provider per deployment. Business Admin owns
     # retention/approval policy; provider connection details remain IT/Platform configuration.

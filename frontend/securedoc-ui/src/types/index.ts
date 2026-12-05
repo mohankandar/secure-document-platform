@@ -60,6 +60,9 @@ export interface BusinessAdminIdentifierDefinition extends IdentifierDefinition 
 
 export type BusinessReviewMode = 'UNCERTAIN_ONLY' | 'REVIEW_ALL';
 
+/** Task 0218: STANDARD is LexaVault's own reading; PYTHON is the reading service beside the app. */
+export type ReadingEngine = 'STANDARD' | 'PYTHON';
+
 export interface SensitiveDataPolicyConfiguration {
   enabledEntityTypes: string[];
   autoRedactThreshold: number;
@@ -76,6 +79,8 @@ export interface SensitiveDataPolicyConfiguration {
   documentContextEnabled?: boolean;
   /** Task 0119: the final check reads picture pages no person looked at again (OCR and the vision model). Absent from an older server: on. */
   finalCheckRereadEnabled?: boolean;
+  /** Task 0218: how pages are read for finding values. Absent from an older server: STANDARD. */
+  readingEngine?: ReadingEngine;
   /** Task 0062: regulation packs in force, and the kinds whose last four digits stay visible. */
   enabledPacks?: string[];
   keepLastFourKinds?: string[];

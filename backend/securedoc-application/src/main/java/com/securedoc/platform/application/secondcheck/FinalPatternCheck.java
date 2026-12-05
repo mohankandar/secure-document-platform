@@ -262,7 +262,9 @@ public final class FinalPatternCheck {
             List<TextExtractionPort.PageText> read;
             try (InputStream in = finished.open()) {
                 // Task 0194: by OCR, never the finished page's searchable layer (the burn's own OCR: v6d-16 lost a row).
-                read = extraction.extractByOcr(in, "application/pdf", reread).pages();
+                // Task 0218: always the standard reading; the safety net never depends on the entity's reading choice.
+                read = com.securedoc.platform.application.reading.ReadingScope.standard(
+                        () -> extraction.extractByOcr(in, "application/pdf", reread)).pages();
             } catch (IOException e) {
                 throw new IllegalStateException("The finished file could not be read for the final check");
             }

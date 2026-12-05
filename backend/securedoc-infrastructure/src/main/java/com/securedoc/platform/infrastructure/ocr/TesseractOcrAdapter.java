@@ -4,10 +4,13 @@ import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
+import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.domain.business.ReadingEngine;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -31,6 +34,12 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The adapter never logs recognized text. Tesseract word boxes are normalized
  * into the provider-neutral OCR span model consumed by the hybrid PDF extractor.
+ *
+ * <p>Task 0218: when this thread's reading is {@link ReadingEngine#PYTHON} ({@link ReadingScope}), the words of each
+ * image come from the reading service ({@link ReadingServiceClient}) instead of the Tesseract command; straightening,
+ * the quarter turn (its orientation check stays the command's), the sparse second reading and the page built from the
+ * words are the same on both paths. A page the service does not read is read by the command, and logged
+ * ({@code READING_FALLBACK}).
  */
 @Component
 public class TesseractOcrAdapter implements OcrPort {
@@ -41,8 +50,23 @@ public class TesseractOcrAdapter implements OcrPort {
     /** Test seam: where the per-page temp folder is created (null = the work folder, task 0144). */
     private Path tempRoot;
 
+    /** Task 0218: the reading service, or null when there is none (then every page is read by the command). */
+    private final ReadingServiceClient readingService;
+
     public TesseractOcrAdapter(TesseractOcrProperties properties) {
+        this(properties, (ReadingServiceClient) null);
+    }
+
+    @Autowired
+    public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading) {
+        this(properties, reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
+                java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
+                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()))));
+    }
+
+    TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
         this.properties = Objects.requireNonNull(properties);
+        this.readingService = readingService;
     }
 
     void useTempRoot(Path root) {
@@ -212,6 +236,10 @@ public class TesseractOcrAdapter implements OcrPort {
      * the first found none at. The second reading only adds: when it fails the page keeps the first reading.
      */
     OcrPageOutput read(OcrPageInput input, boolean sparseToo) {
+        if (ReadingScope.current() == ReadingEngine.PYTHON) {
+            OcrPageOutput byService = readByService(input, sparseToo);
+            if (byService != null) return byService;
+        }
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
@@ -238,6 +266,36 @@ public class TesseractOcrAdapter implements OcrPort {
         } finally {
             // Task 0023 B9 (#370): the folder holds the page image and the recognized text.
             TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
+
+    /**
+     * Task 0218: the image's words from the reading service, built into the page as the command's are; null when the
+     * service did not give a whole reading (then the caller reads the page by the command). Both readings come from the
+     * service or neither does: a page never mixes the two.
+     */
+    private OcrPageOutput readByService(OcrPageInput input, boolean sparseToo) {
+        try {
+            if (readingService == null) throw new ReadingServiceClient.Unavailable("NOT_CONFIGURED");
+            long started = System.nanoTime();
+            ReadingServiceClient.Reading first = readingService.read(input.imageBytes(), input.imageMimeType(),
+                    input.pixelWidth(), input.pixelHeight(), properties.getLanguage(),
+                    properties.getPageSegmentationMode(), false);
+            List<String> sparse = List.of();
+            if (sparseToo && properties.getPageSegmentationMode() != SPARSE_TEXT_PSM) {
+                sparse = readingService.read(input.imageBytes(), input.imageMimeType(), input.pixelWidth(),
+                        input.pixelHeight(), properties.getLanguage(), SPARSE_TEXT_PSM, true).tsv();
+            }
+            long ms = (System.nanoTime() - started) / 1_000_000;
+            log.debug("READING_SERVICE page={} engine={} version={} words={} ms={}", input.pageNumber(), first.engine(),
+                    first.engineVersion(), first.words(), ms);
+            DebugTrace.record(input.pageNumber(), "reading.service", DebugTrace.data("engine", first.engine(),
+                    "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
+            return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
+        } catch (ReadingServiceClient.Unavailable unavailable) {
+            log.warn("READING_FALLBACK page={} reason={} reading=STANDARD", input.pageNumber(), unavailable.reason());
+            DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason()));
+            return null;
         }
     }
 
