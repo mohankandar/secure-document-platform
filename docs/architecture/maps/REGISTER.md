@@ -3127,6 +3127,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (1) the model's own characters were not used to place its item, so a box rows away was decided on the wrong words; (2) a box on a cover was taken as that covered value whatever the model read; (3) a dismissed page check counted as a page finished by a person (0119), so the check before keeping skipped it.
 - Fix: placement by own characters; where they stand nowhere, the box is trusted only on the same value (a shared run, no other digit, or a cover carrying that value's characters), else the page is held; a dismissed "not placed" page check no longer finishes its page (its own cause is let stand on the re-read). Round 10 (design chat 13:40, not built): such an item should not be dismissable with one click in Review.
 - Proof: report 0225 (14 leak traps 14/14 with both models; application tests 915 run, 0 failed).
+- Follow-up 0225b (A's replay 5 Dec 18:49): the model's word for a black bar ("BLOCKED OUT") counted as a value through the O/I/L lookalike mapping and held 6 pages with today's models; only a text with a real digit counts now (report 0225b).
 
 
 ### LV-297

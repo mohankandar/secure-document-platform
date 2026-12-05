@@ -136,6 +136,35 @@ class Task0225FinalCheckPlacesByCharactersTest {
         assertTrue(!cover("412-56-7788").toString().contains("7788"), "a cover never prints its value");
     }
 
+    // ---------------------------------------- 0225b (A's replay 18:49): a word the model writes for a black bar
+
+    @Test
+    void b_aBarWordOnACoverIsNotHeldAsAValueStandingNowhere() {
+        // "BLOCKED OUT" gets lookalike digits (O to 0, L to 1) but holds no real digit: not a value, so 0225 does not
+        // hold it as standing nowhere on another value's cover; the checks after it see a covered place.
+        for (String bar : List.of("BLOCKED OUT", "REDACTED", "[blacked out]")) {
+            List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(cover("903-11-2468")),
+                    new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, bar, "Employee SSN"));
+            assertTrue(!seen.contains(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), bar + ": " + seen);
+        }
+    }
+
+    @Test
+    void b_theSameWordOffACoverIsDecidedOnThePagesWordsAsBefore0225() {
+        // No cover: the item is decided on the page's words as before 0225, never held as "not placed" for a word.
+        List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(),
+                new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, "BLOCKED OUT", "Employee SSN"));
+        assertTrue(!seen.contains(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), seen.toString());
+    }
+
+    @Test
+    void b_aRealValueOnAnotherValuesCoverIsStillHeld() {
+        // Unchanged by 0225b: the model's text holds real digits.
+        List<SecondCheck.Seen> seen = read(coveredSsnPage(), List.of(cover("903-11-2468")),
+                new VisionPageResult.Item(Kind.SSN, SSN_PLACE, false, "412-56-7788", "Employee SSN"));
+        assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)), seen);
+    }
+
     // ------------------------------------------------------------------------------------------------- helpers
 
     private static VisionPageResult.Item item(String characters) {

@@ -448,6 +448,10 @@ public final class VisionFindings {
      */
     public static boolean ownCharactersNowhere(VisionPageResult.Item item, PageText page) {
         if (page == null || item == null || item.text() == null || item.checkLine()) return false;
+        // Task 0225b (A's replay 5 Dec 18:49): only a text the model wrote with a real digit is a value. A word it writes
+        // for a black bar ("REDACTED", "BLACKED OUT") gets lookalike digits from characters() (O, I, L), and was held as
+        // a value standing nowhere on another value's cover; it now goes on to the checks after 0225 (a bar is covered).
+        if (item.text().chars().noneMatch(c -> c >= '0' && c <= '9')) return false;
         String own = characters(item.text());
         return own.length() >= MIN_COVER_CHARACTERS && own.chars().anyMatch(Character::isDigit)
                 && ownCharactersOnPage(own, null, page) == null;
