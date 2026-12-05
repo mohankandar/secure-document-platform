@@ -46,10 +46,14 @@ import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
-import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
-import { readingFallbacksIn, readingFallbacksMarkdown } from './reading-fallbacks.mjs';
+import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPdf, readingWay, visionReader } from './readings.mjs';
+import { countReadingFallbacks, readingFallbacksIn, readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
+import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { linesOfCases, setsDisagree } from './combined-round.mjs';
+import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -71,6 +75,11 @@ const debugTrace = args.includes('--debug-trace');
 const reading = option('--reading', 'standard').toUpperCase();
 if (!['STANDARD', 'PYTHON'].includes(reading)) throw new Error('--reading must be standard or python');
 const readingUrl = option('--reading-url', 'http://127.0.0.1:8765');
+// Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
+// OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
+// into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
+// after the proof showed every measure equal (owner 2 Dec).
+const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--scorer-cache') ? 'cache' : 'old';
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -129,9 +138,17 @@ const SETS = {
   'v7x-off': { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected-last-four-off.json'),
     format: 'v6', kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
 };
-const setName = option('--set', 'run2');
-const SET = SETS[setName];
-if (!SET) { console.error(`STOPPED: unknown --set ${setName} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
+// Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
+// together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
+const setNames = option('--sets', '').split(',').filter(Boolean);
+if (setNames.length && args.includes('--set')) { console.error('STOPPED: --set and --sets together'); process.exit(1); }
+let setName = setNames[0] ?? option('--set', 'run2');
+let SET = SETS[setName];
+for (const n of setNames.length ? setNames : [setName]) {
+  if (!SETS[n]) { console.error(`STOPPED: unknown --set ${n} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
+}
+/** Speed-up 3: the set the helpers below (drops, expected answers, scoring) work on. */
+function useSet(name) { setName = name; SET = SETS[name]; }
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
@@ -274,6 +291,44 @@ const MASKED_CARD = /^[X*•\s-]{4,}\d{4}$/i;
 function placed(findings, file, page, kind, value, image) {
   const box = placeOfValue(ocrWords(image), value);
   return { placed: box != null, finding: attribute(findings, { file, page, kind, box }) };
+}
+
+/* ---------- task 0171: the scorer's new way and its proof (the reads themselves are in readings.mjs) ---------- */
+let useCache = false;       // this pass reads the new way
+let readRoot = 'read';      // where this pass writes its reads in the run folder
+let cacheInstance = null;
+const firstLine = (cmd, cmdArgs) => {
+  const r = spawnSync(cmd, cmdArgs, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`scorer cache: ${cmd} ${cmdArgs.join(' ')} failed`);
+  return `${r.stdout}${r.stderr}`.trim();
+};
+/** The cache and its keys: everything a page read or an OCR text depends on besides the file itself. */
+function scorerCache() {
+  if (cacheInstance) return cacheInstance;
+  const javaVersion = firstLine('java', ['-version']);
+  const tesseractVersion = firstLine('tesseract', ['--version']);
+  // Tesseract's language data: the folder it names ("List of available languages in "<dir>" (n):"), language eng.
+  const langs = firstLine('tesseract', ['--list-langs']);
+  const tessdata = langs.match(/"([^"]+)"/)?.[1];
+  const eng = tessdata && join(tessdata, 'eng.traineddata');
+  if (!eng || !existsSync(eng)) throw new Error('scorer cache: Tesseract\'s eng.traineddata not found');
+  const pdfPages = readFileSync(join(here, 'PdfPages.java'));
+  cacheInstance = new ScorerCache({
+    dir: join(workRoot, 'scorer-cache'),
+    readKey: keyOf('PdfPages', pdfPages, PDFBOX, javaVersion),
+    ocrKey: keyOf('tesseract', tesseractVersion, readFileSync(eng), JSON.stringify(TESSERACT_ARGS),
+      process.env.TESSDATA_PREFIX ?? '', process.env.OMP_THREAD_LIMIT ?? ''),
+  });
+  cacheInstance.classes = join(cacheInstance.dir, 'classes', keyOf(pdfPages, PDFBOX, javaVersion));
+  return cacheInstance;
+}
+/** One JVM reads every PDF in `todo` ({pdf, folder}); PdfPages is compiled once per version into the cache. */
+const readMany = (todo) => readManyPdfs(todo, scorerCache().classes, workRoot);
+/** Sets how the next reads are made: the new way (the scorer cache) or the old; share: the proof's vision sharing. */
+function readNewWay(on, share = null) {
+  useCache = on;
+  readingWay.cache = on ? scorerCache() : null;
+  readingWay.shareVision = share;
 }
 
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
@@ -519,13 +574,25 @@ function enabledKinds() {
 }
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
-async function score(run, drops, label) {
+async function score(run, drops, label, previous) {
   const { list: expected, documents, mustNot, contracts, person, pageChecks } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
     // Task 0166: kinds and places only, for the measures (never a value).
     expected: expected.map((v) => ({ kind: v.kind, file: v.file, page: v.page ?? null, ...(v.box ? { box: v.box } : {}) })),
     expectedPerson: person ?? [], expectedPageChecks: pageChecks ?? [] };
+  // Task 0171, the new way: every PDF this pass will read (each delivered file and its original, the same pairs as the
+  // loop below), from the scorer cache or in one JVM, before the loop reads them from their folders as always.
+  if (useCache) {
+    const pairs = [];
+    for (const d of drops.filter((x) => x.packageId)) {
+      for (const out of deliveredFiles(run, d.packageId).filter((o) => d.files.includes(o.file))) {
+        pairs.push({ pdf: join(run, 'prepared', d.name, out.file), folder: join(run, readRoot, 'original', d.name, out.file) });
+        pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
+      }
+    }
+    scorerCache().readPdfs(pairs, readMany);
+  }
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -534,6 +601,7 @@ async function score(run, drops, label) {
     entry.status = pkg?.[0];
     entry.seconds = d.settledAt && pkg ? Math.max(0, Math.round(d.settledAt / 1000 - Number(pkg[1]))) : null;
     entry.findings = await findingsOf(d.packageId);
+    entry.findingsKey = findingsKey(entry.findings.list);
     entry.fieldCheck = await fieldCheckOf(d.packageId);
     entry.typo = d.typo || undefined;
     entry.unreadPages = entry.findings.list.filter((f) => f.kind === 'UNREAD_PAGE').length;
@@ -547,7 +615,14 @@ async function score(run, drops, label) {
       where d.package_id = '${d.packageId}' and f.entity_type = 'UNREAD_PAGE'`).map(([sum, page]) => `${fileOf.get(sum.toLowerCase())}#${page}`));
     for (const file of d.files) {
       const out = delivered.find((x) => x.file === file);
-      const result = { drop: d.name, file, delivered: Boolean(out), leaks: [], extra: [], pages: 0 };
+      // Speed-up 1: the delivered file's hash, so the as-proposed pass can tell a byte-identical file.
+      const outSha = out ? sha256(out.path) : null;
+      const reused = out ? reusableResult(previous, d.name, file, outSha, entry.findingsKey) : null;
+      if (reused) {
+        scored.files.push(reused);
+        continue;
+      }
+      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], extra: [], pages: 0 };
       scored.files.push(result);
       if (SET.format === 'v6') result.v6 = { values: [], mustNot: [] };
       if (!out) {
@@ -557,8 +632,8 @@ async function score(run, drops, label) {
         }
         continue;
       }
-      const original = readPdf(join(run, 'prepared', d.name, file), join(run, 'read', 'original', d.name, file));
-      const redacted = readPdf(out.path, join(run, 'read', label, out.cycle, d.name, file));
+      const original = readPdf(join(run, 'prepared', d.name, file), join(run, readRoot, 'original', d.name, file));
+      const redacted = readPdf(out.path, join(run, readRoot, label, out.cycle, d.name, file));
       result.pages = redacted.pages.length;
       if (redacted.pages.length !== original.pages.length) result.pageCountChanged = `${original.pages.length} -> ${redacted.pages.length}`;
       for (const page of redacted.pages) {
@@ -619,6 +694,7 @@ async function score(run, drops, label) {
     toPerson: all.filter((f) => f.toPerson).length,
     unreadPages: cases.reduce((n, c) => n + c.unreadPages, 0),
     filesNotDelivered: scored.files.filter((f) => !f.delivered).length,
+    filesReused: scored.files.filter((f) => f.reused).length,
   };
   scored.totals.automaticPercent = cases.length ? Math.round((100 * scored.totals.automatic) / cases.length) : 0;
   // A case still in Review counts whatever holds it (a finding, a page to check, the case field check, or nothing the
@@ -648,6 +724,8 @@ function timing(run, cases) {
   const ids = cases.map((c) => `'${c.packageId}'`).join(',') || 'null';
   let log = '';
   try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { /* no log */ }
+  // Speed-up 3: in a round of several sets the app log holds every set's cases; each set counts the lines of its own.
+  if (setNames.length > 1) log = linesOfCases(log, cases.map((c) => c.packageId));
   const ms = (re) => [...log.matchAll(re)].map((m) => Number(m[1]));
   const stages = rows(`select stage, count(*), coalesce(extract(epoch from sum(updated_at - created_at)), 0),
     coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs
@@ -842,8 +920,10 @@ function markdown(s, before) {
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
     `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
+    ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
+    ...(t.filesReused ? [`| Files scored before review and reused (same bytes, same findings) | ${t.filesReused} |`] : []),
     `| Extra redaction (words covered that are not sensitive) | ${t.extraWords} |`,
     `| Automatic (done before anyone touched it) | ${t.automatic} of ${t.accepted} cases (${t.automaticPercent}%) |`,
     `| Cases stuck (no change for ${STUCK_MINUTES} minutes) | ${t.stuck} |`,
@@ -991,6 +1071,42 @@ async function aiServer() {
   return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort,
     reading: reading === 'PYTHON' ? `python (${readingUrl})` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
+/**
+ * Task 0171: one scoring pass in the way asked for. The proof scores the old way first (its result makes the scorecard,
+ * as without the switch), then the new way into read-new\ with the old way's vision answers, and writes the comparison:
+ * every scored field (only `at` and `scoringVisionRetries` may differ) and every read file by its hash.
+ */
+async function scorePass(run, drops, label, previous) {
+  if (scorerWay !== 'prove') {
+    readNewWay(scorerWay === 'cache');
+    try { return await score(run, drops, label, previous); } finally { readNewWay(false); }
+  }
+  const t0 = Date.now();
+  const old = await score(run, drops, label, previous);
+  const t1 = Date.now();
+  const oldRead = join(run, 'read');
+  const newRead = join(run, 'read-new');
+  readRoot = 'read-new';
+  readNewWay(true, (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null));
+  let neu;
+  try { neu = await score(run, drops, label, previous); } finally { readNewWay(false); readRoot = 'read'; }
+  const t2 = Date.now();
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const differences = diffScores(plain(old), plain(neu), MAY_DIFFER);
+  const lines = proofMarkdown({ label, differences, reads: compareReads(oldRead, newRead),
+    oldSeconds: Math.round((t1 - t0) / 1000), newSeconds: Math.round((t2 - t1) / 1000), cacheStats: { ...scorerCache().stats } });
+  // Speed-up 3: in a round of several sets each set's proof has its own name.
+  const tag = setNames.length > 1 ? `-${setName}` : '';
+  writeFileSync(join(run, `score-${label}${tag}.new-way.json`), JSON.stringify(neu, null, 2));
+  writeFileSync(join(run, `scorer-proof-${label}${tag}.md`), lines.join('\n') + '\n');
+  mkdirSync(resultsDir, { recursive: true });
+  writeFileSync(join(resultsDir, `${old.round ?? basenameOf(run)}${tag}-${label}-scorer-proof.md`), lines.join('\n') + '\n');
+  say(`Scorer proof (${label}${tag ? `, set ${setName}` : ''}):${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
+    + `old way ${Math.round((t1 - t0) / 1000)} s, new way ${Math.round((t2 - t1) / 1000)} s`);
+  return old;
+}
+const basenameOf = (p) => p.split(/[\\/]/).pop();
+
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
   if (before) Object.assign(s.totals, { automatic: before.totals.automatic, automaticPercent: before.totals.automaticPercent });
@@ -1180,7 +1296,7 @@ async function round() {
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
-    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run) };
+    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run) };
     write(s);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
@@ -1188,7 +1304,8 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted, readingFallbacks: readingFallbacksIn(run) };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed', s)), accepted, readingFallbacks: readingFallbacksIn(run) };
+      say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
     }
     if (mode === 'review') {
@@ -1201,6 +1318,106 @@ async function round() {
     }
   } finally {
     if (!kept) stopProcess(app?.pid);
+    rmSync(activeFile, { force: true });
+  }
+}
+
+/**
+ * Speed-up 3 (owner 5 Dec 08:01): one round of several sets (--sets a,b) on one app. The sets must switch on the same
+ * kinds and need the same settings (one entity), and their folders must have their own names (setsDisagree). Every
+ * set's folders are dropped together; once all cases are done each set is scored against its own expected file, all
+ * proposals are accepted together, and each set is scored again. A set's scorecards are written as round
+ * <round>-<set>, its score files into <run>\sets\<set>, the folder benchmark-summary reads ("Set <set> run folder:").
+ */
+/** A set's READING_FALLBACK count in a round of several sets: the app log's lines of its own cases; null with no log. */
+function setFallbacks(run, drops) {
+  let log;
+  try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { return null; }
+  return countReadingFallbacks(linesOfCases(log, drops.map((d) => d.packageId)));
+}
+async function combinedRound() {
+  if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');
+  if (only.length) throw new Error('--sets runs whole sets (no --only)');
+  const plans = setNames.map((name) => {
+    useSet(name);
+    for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+    const source = join(testPdfs, SET.folder);
+    return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
+      folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
+  });
+  const disagree = setsDisagree(plans);
+  if (disagree) throw new Error(`the sets cannot share one round: ${disagree}`);
+  if (!existsSync(jar)) throw new Error(`not found: ${jar}`);
+  jarIsCurrent();
+  useAi();
+  const versions = await aiServer();
+  const roundId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const run = join(workRoot, roundId);
+  for (const d of ['storage', 'watched', 'prepared', 'logs', 'tmp', 'export', 'install']) mkdirSync(join(run, d), { recursive: true });
+  say(`Round ${roundId} (sets ${setNames.join(' + ')}, one app). Run folder: ${run}`);
+  for (const name of setNames) say(`Set ${name} run folder: ${join(run, 'sets', name)}`);
+  if (existsSync(keptFile)) throw new Error('a round is kept for review on the test database: end it first with --after or --stop');
+  if (existsSync(activeFile)) throw new Error('another round is running, or one was cut off: --stop ends it');
+  if (args.includes('--fresh-db')) removeDatabase();
+  const startedAt = new Date();
+  let app;
+  const { password, fresh } = ensureDatabase();
+  try {
+    await waitForDatabase();
+    requireNoUnfinishedWork();
+    say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
+    install(password, run);
+    say('Starting the app...');
+    app = startApp(password, run);
+    writeFileSync(activeFile, JSON.stringify({ round: roundId, run, pid: app.pid }));
+    const end = () => { stopProcess(app.pid); rmSync(activeFile, { force: true }); process.exit(130); };
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
+    await waitForApp(app);
+    await entityAsNew();
+    if (plans[0].kindsOn.length) await switchKindsOn(plans[0].kindsOn, plans[0].settings);
+    const bySet = setNames.map((name) => { useSet(name); return { name, drops: makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId) }; });
+    const drops = bySet.flatMap((b) => b.drops);
+    say(`Dropping ${drops.length} folders (${bySet.map((b) => `${b.name} ${b.drops.length}`).join(', ')}) into the watched folder...`);
+    for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.drop));
+    await intakeResults(run, drops);
+    onlyThisRoundsCases(drops, startedAt);
+    for (const b of bySet) {
+      useSet(b.name);
+      for (const d of b.drops) {
+        mkdirSync(join(run, 'prepared', d.name), { recursive: true });
+        for (const f of d.files) cpSync(originalOf(d.folder, f), join(run, 'prepared', d.name, f));
+      }
+    }
+    say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
+    await waitForCases(run, drops);
+    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames,
+      part: false, ...context(), ...versions, ...extra });
+    say('Scoring (text layer, OCR, and the vision model for image pages)...');
+    for (const b of bySet) {
+      useSet(b.name);
+      mkdirSync(join(run, 'sets', b.name), { recursive: true });
+      say(`Set ${b.name}:`);
+      b.before = card(b, { ...(await scorePass(run, b.drops, 'before-review')), readingFallbacks: setFallbacks(run, b.drops) });
+      write(b.before);
+      writeFileSync(join(run, 'sets', b.name, 'drops.json'), JSON.stringify(b.drops, null, 2));
+    }
+    writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
+    if (!args.includes('--no-accept')) {
+      say('');
+      say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
+      const accepted = await acceptAsProposed(drops);
+      await waitForCases(run, drops);
+      for (const b of bySet) {
+        useSet(b.name);
+        say(`Set ${b.name}:`);
+        const mine = Object.fromEntries(b.drops.filter((d) => accepted[d.name]).map((d) => [d.name, accepted[d.name]]));
+        const s2 = card(b, { ...(await scorePass(run, b.drops, 'as-proposed', b.before)), accepted: mine, readingFallbacks: setFallbacks(run, b.drops) });
+        say(`As proposed (${b.name}): ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
+        write(s2, b.before);
+      }
+    }
+  } finally {
+    stopProcess(app?.pid);
     rmSync(activeFile, { force: true });
   }
 }
@@ -1241,7 +1458,7 @@ async function after(scoreIt) {
       say('Waiting for the exports the review released...');
       await waitForCases(kept.run, drops);
       useAi(kept);
-      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ...(await aiServer()), ...(await score(kept.run, drops, 'after-review')) };
+      const s = { round: kept.round, run: kept.run, part: kept.part, ...context(), ...(await aiServer()), ...(await scorePass(kept.run, drops, 'after-review')) };
       write(s, before);
     }
   } finally {
@@ -1278,6 +1495,7 @@ try {
     removeDatabase();
     say('The test database and its folder are removed.');
   }
+  else if (setNames.length > 1) await combinedRound();
   else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
 } catch (e) {
