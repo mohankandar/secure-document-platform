@@ -64,6 +64,9 @@ No other product's name or behaviour in code. No schema change, no new dependenc
 - **Full build** (on `eb261f23`, contains `next` `9afdc301`): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0218v-pg`, removed after) gives **BUILD SUCCESS**.
   - Counts: domain 176, application 871, scan bridge 149, infrastructure 365 / 2 skipped, API 1262 / 9 skipped, 0 failed.
   - The ninth API skip is the opt-in `ReadingServiceComparisonTest`.
+- **Pre-merge** (5 Dec 05:09, on `b960f1cc`, contains `next` `513fe66e`, PR #79's head): the same command with my own throwaway PostgreSQL (`lv-a-0218-pg`, removed after) gives **BUILD SUCCESS**.
+  - Counts: domain 176, application 885, scan bridge 149, infrastructure 365 / 2 skipped, API 1262 / 9 skipped, 0 failed.
+  - `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## Not done here (by design)
 - No engine other than pass-through (task 0219 picks it).
