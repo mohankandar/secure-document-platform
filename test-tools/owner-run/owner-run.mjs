@@ -37,12 +37,13 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, ren
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
+import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
+import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
+import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
-const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -198,9 +199,6 @@ function expectedValues() {
  * [label, value] pairs; a label starting with "(control)" is a control (a value, or a whole document, that must NOT give
  * a finding). The values carry no page, so they count on any page of their file.
  */
-const REAL_KINDS = { SSN: 'SSN', 'Date of birth': 'DATE_OF_BIRTH', 'Bank routing number': 'BANK_ROUTING_NUMBER',
-  'Bank account number': 'BANK_ACCOUNT_NUMBER', 'Credit card number': 'CREDIT_CARD_NUMBER',
-  "Driver's license number": 'DRIVERS_LICENSE_NUMBER', 'Credit score': 'CREDIT_SCORE' };
 function realExpected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
@@ -228,10 +226,6 @@ function realExpected() {
  * and the values OCR can't read on the made file (hard_for_ocr). A CVV or score counts only next to its label; a value of
  * the passport's machine-readable lines (MRZ) runs into other characters there, so it counts anywhere on its page.
  */
-const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
-  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
-  // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
-  'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 function v6Expected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
@@ -243,12 +237,9 @@ function v6Expected() {
     const kinds = new Set();
     const hard = new Set(d.hard_for_ocr ?? []);
     for (const [label, value, page, box] of d.expected) {
-      const kind = V6_KINDS[label];
-      if (!kind) throw new Error(`${SET.expected}: unknown label "${label}" (add it to V6_KINDS)`);
-      kinds.add(kind);
-      list.push({ file: d.file, page, kind, value, hard: hard.has(value), ...(box ? { box } : {}),
-        ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
-        ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) });
+      const entry = v6Value(SET.expected, d.file, label, value, page, box, hard.has(value));
+      kinds.add(entry.kind);
+      list.push(entry);
     }
     for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
     // Task 0166 (v7x): kinds and places only, never values, for the measures.
@@ -266,85 +257,15 @@ const NUMBER_KINDS = ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'BANK_ROUTING_NUMBE
 const MASKED_CARD = /^[X*•\s-]{4,}\d{4}$/i;
 
 /* ---------- reading a PDF: text layer, OCR, vision ---------- */
-let classPath;
-function pdfboxClassPath() {
-  if (classPath) return classPath;
-  const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
-  const logging = join(m2, 'commons-logging', 'commons-logging');
-  const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
-    join(logging, version, `commons-logging-${version}.jar`)].join(';');
-  return classPath;
-}
-/** The pages of one PDF: { pages: [{ page, hasText, text, image }], error }. Cached in `folder`. */
-function readPdf(pdf, folder) {
-  if (!existsSync(join(folder, 'pages.json'))) {
-    execFileSync('java', ['-cp', pdfboxClassPath(), join(here, 'PdfPages.java'), pdf, folder], { stdio: 'ignore' });
-  }
-  const read = JSON.parse(readFileSync(join(folder, 'pages.json'), 'utf8'));
-  for (const p of read.pages) p.image = join(folder, `page-${p.page}.png`);
-  return read;
-}
-function ocr(png) {
-  const cache = `${png}.ocr.txt`;
-  if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    writeFileSync(cache, out.status === 0 ? out.stdout : '');
-  }
-  return readFileSync(cache, 'utf8');
-}
-/**
- * Task 0183: the OCR words of a page image with their places (shares of the page), in reading order, for placing a
- * leaked or wrongly covered value (review-cost.mjs placeOfValue). Cached beside the image in the run folder; the words
- * are matched in memory and never written to a scorecard.
- */
-function ocrWords(png) {
-  if (!png || !existsSync(png)) return [];
-  const cache = `${png}.tsv`;
-  if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout', 'tsv'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    writeFileSync(cache, out.status === 0 ? out.stdout : '');
-  }
-  const lines = readFileSync(cache, 'utf8').split(/\r?\n/).slice(1).map((l) => l.split('\t'));
-  const page = lines.find((c) => c[0] === '1');
-  if (!page) return [];
-  const [pw, ph] = [Number(page[8]), Number(page[9])];
-  return lines.filter((c) => c[0] === '5' && c[11]?.trim()).map((c) => ({ text: c[11].trim(),
-    box: [Number(c[6]) / pw, Number(c[7]) / ph, Number(c[8]) / pw, Number(c[9]) / ph] }));
-}
 /** Task 0183: a value's place on the original page (null: OCR did not read it) and the finding there. */
 function placed(findings, file, page, kind, value, image) {
   const box = placeOfValue(ocrWords(image), value);
   return { placed: box != null, finding: attribute(findings, { file, page, kind, box }) };
 }
 
-/** Task 0166: the scorer's vision reads retried after a server error, this round. */
-let visionRetries = 0;
-/** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
-async function vision(png) {
-  const cache = `${png}.vision.txt`;
-  if (!existsSync(cache)) {
-    // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
-    // (it was keep_alive in the request).
-    // Task 0166: a server error mid-answer (HTTP 500) is read again, twice at most. Seen in the v7x round on a redacted
-    // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
-    // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
-    // so every other page reads as before. The scorecard counts these retries.
-    const answer = await retrying((n) => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
-      ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
-        { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
-    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }), { onRetry: (n, e) => {
-      visionRetries++;
-      console.log(`  the vision model: ${e.message}; reading the page again (${n} of 2)`);
-    } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
-    writeFileSync(cache, answer.content);
-  }
-  const text = readFileSync(cache, 'utf8');
-  // On an empty page the model says so ("There is no text on this page."): that is no text, not words of the page.
-  return /^\W*(there is |there are )?no (visible |readable )?(text|words)\b[^\n]{0,40}$/i.test(text.trim()) ? '' : text;
-}
+/** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
+const pageVision = visionReader(() => AI);
+const vision = (png) => pageVision.read(png);
 
 /* ---------- matching ---------- */
 // Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
@@ -644,7 +565,7 @@ async function score(run, drops, label) {
   }
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
   scored.timing = timing(run, cases);
-  scored.scoringVisionRetries = visionRetries;
+  scored.scoringVisionRetries = pageVision.retries();
   return scored;
 }
 

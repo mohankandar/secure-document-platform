@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 17 | 29 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 18 | 30 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 63 | **265** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 64 | **266** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -299,6 +299,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-290](#lv-290) | A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row | low | FIXED (0211) | 01 detection | benchmark 4 Dec (v6-13), A's live trace (QUEUE-A 14:08), task 0211 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
 | [LV-292](#lv-292) | A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path) | high | FIXED (0217) | 01 detection | A's 0216 leak traps (card-auth `733367657253-02`, kept twice), task 0217 | `backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `SecondCheck.java` |
+| [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 
 ## Entries
 
@@ -3082,3 +3083,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: 0195 gave detection's vision (prompt v5) the CVV type but left the final check's own prompt (`second-check-vision-v2`) without it, to keep that task small; `SecondCheck` skipped a CVV item (`plausible`: CVV false, no code). OCR reads the boxed "Security Code" cell as nothing, so neither the rules nor the OCR re-read can hold it.
 - Fix: `second-check-vision-v3` = v2 plus v5's CVV line (`backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `VisionModelAdapter.SECOND_CHECK_VERSION`); `SecondCheck` has a CVV code and a 3 or 4 digit shape; the item is judged by `VisionFindings.decideModelBox` as every kind.
 - Proof: report 0217 (`Task0217FinalCheckCvvTest` 5, 4 red without the change; A's 14 traps twice live at BEFORE_KEEPING).
+
+### LV-293
+
+**A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction)**
+
+- Severity: high (it blocked the round's target: 2 over-redactions as proposed, a must-not value covered). Status: FIXED (0220 for the card reading, 0221 for the ID reading). Area: 01 detection.
+- Sources: B's shared benchmark (QUEUE-B 4 Dec 21:26 and 22:02): v6-05 `732253320587-02` p1 held 2 CARD boxes (`CHARACTERS_UNSURE`) at BEFORE_KEEPING on the member and contract numbers. Task 0220 (design chat 22:11); task 0221 (design chat 22:52: in 2 of 6 v3 runs the model calls the owner number an ID).
+- Cause: the final check's vision (`second-check-vision-v3` and v2 alike: 3 of 3 live runs on v2) reads the handwritten "Contract #:" (12 digits) and "Owner no." (11 digits) as `CREDIT_CARD_NUMBER`; OCR reads no words in either box, so `VisionFindings.decideModelBox` sends both to a person as `CHARACTERS_UNSURE`. Not 0217's CVV line.
+- Fix: `SecondCheck.cardWithoutACardShape`: a card item whose own characters hold a digit, with no card shape (13 to 19 digits, Luhn) in those characters or in the page's words in its box, is no hit. Blank characters stay held (a card OCR can't read and the model couldn't spell out). `SecondCheck.idUnderAnotherNumbersLabel` (0221): an ID item under another number's own label (closed list), with no ID label word and no SSN, ITIN or card shape in either reading, is no hit.
+- Proof: report 0220 (`Task0220CardNoHitTest` 7, 1 red without the change; `Task0221IdUnderAnotherLabelTest` 7, 3 red without the change; the page live; A's 14 traps once after each).

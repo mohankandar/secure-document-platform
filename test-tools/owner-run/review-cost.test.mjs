@@ -89,10 +89,10 @@ test('a set reported apart is shown on its own and left out of the totals and ta
   const apart = { ...setFigures(card('v6d-layered', [{ page: 1, kind: 'SSN', by: ['OCR'], finding: null, placed: true }]), null, []), apart: true };
   const md = benchmarkMarkdown([counted, apart], 'Shared benchmark');
   assert.match(md, /\| \*\*Total\*\* \| \| \*\*1\*\* \| \*\*0\*\* \| \*\*0\*\* \| \*\*1\*\* \(at most 0\) \| 100 \|/);
-  // Owner 4 Dec 17:37: at most 10% to Review; 138 cases allow 13, and 13 meets it with 0 leaks and 0 over-redaction.
+  // Owner 4 Dec 20:11: at most 12% to Review; 138 cases allow 16, and 16 meets it with 0 leaks and 0 over-redaction.
   const many = (n, inReview) => ({ ...setFigures(card('v6d', []), null, []), review: { cases: n, counted: inReview, rows: [], fieldCheckHolds: [] } });
-  assert.match(benchmarkMarkdown([many(138, 13)]), /\*\*13\*\* \(at most 13\)[\s\S]*Targets: \*\*met\*\*/);
-  assert.match(benchmarkMarkdown([many(138, 14)]), /Targets: \*\*not met\*\*/);
+  assert.match(benchmarkMarkdown([many(138, 16)]), /\*\*16\*\* \(at most 16\)[\s\S]*Targets: \*\*met\*\*/);
+  assert.match(benchmarkMarkdown([many(138, 17)]), /Targets: \*\*not met\*\*/);
   assert.match(md, /## Reported apart \(not in the totals or the targets\)/);
   assert.match(md, /\| v6d-layered \| r \| 1 \| 1 \/ - \| 0 \/ - \| 1 \| 100 \|/);
   assert.match(md, /## Set v6d-layered \(apart\)/);

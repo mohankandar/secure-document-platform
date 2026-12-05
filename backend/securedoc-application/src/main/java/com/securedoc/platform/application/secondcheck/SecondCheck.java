@@ -471,6 +471,20 @@ public final class SecondCheck {
                         OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
             }
             if (maskedAccountLastFour(type, item, words)) continue;
+            if (cardWithoutACardShape(type, item, words)) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.cardNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                            item.box().top(), item.box().width(), item.box().height())));
+                }
+                continue;
+            }
+            if (idUnderAnotherNumbersLabel(item, words)) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.idNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                            item.box().top(), item.box().width(), item.box().height())));
+                }
+                continue;
+            }
             VisionFindings.Decision decision = null;
             if (words != null) {
                 decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
@@ -585,6 +599,104 @@ public final class SecondCheck {
         return (type == EntityType.BANK_ACCOUNT_NUMBER || type == EntityType.CREDIT_CARD_NUMBER)
                 && item.text() != null && MASKED_LAST_FOUR.matcher(item.text().strip()).matches()
                 && words != null && OcrLabelBinding.digitsIn(words, VisionFindings.widened(item.box())) <= 4;
+    }
+
+    /** Task 0220: a run of digits with only spaces or dashes between them. */
+    private static final java.util.regex.Pattern DIGIT_RUN = java.util.regex.Pattern.compile("\\d(?:[ -]?\\d)*");
+
+    /**
+     * Task 0220 (design chat 22:11, v6-05): a card item from the final check's vision is no hit where the model gave
+     * characters with a digit, and neither those characters nor the finished page's words in its box hold a card number
+     * shape. Blank characters, the page's words unknown, or any card shape in either reading: held as before.
+     */
+    static boolean cardWithoutACardShape(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words) {
+        if (type != EntityType.CREDIT_CARD_NUMBER || item.kind() != Kind.CREDIT_CARD_NUMBER || item.checkLine()
+                || words == null || item.text() == null || item.text().chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        return !cardShape(item.text())
+                && !cardShape(OcrLabelBinding.textIn(words, VisionFindings.widened(item.box())).text());
+    }
+
+    /**
+     * Task 0220: 13 to 19 digits in one run (spaces or dashes allowed) passing the Luhn check. A longer run counts when
+     * any 13 to 19 digits in a row inside it pass, so a card glued to another number still has its shape.
+     */
+    static boolean cardShape(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher run = DIGIT_RUN.matcher(text);
+        while (run.find()) {
+            String digits = run.group().replaceAll("[ -]", "");
+            for (int length = 13; length <= Math.min(19, digits.length()); length++) {
+                for (int from = 0; from + length <= digits.length(); from++) {
+                    if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule
+                            .luhn(digits.substring(from, from + length))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Task 0221: the closed list of another number's label words, each followed by a number word. */
+    private static final Set<String> OTHER_NUMBER_LABELS = Set.of("contract", "member", "owner", "account", "acct",
+            "policy", "loan", "reference", "ref", "order", "invoice", "confirmation");
+    private static final Set<String> NUMBER_WORDS = Set.of("number", "no", "num", "nbr", "nr", "#");
+    /** Task 0221: a word that makes a label an ID's (or an SSN's or ITIN's): such a label is never another number's. */
+    private static final Set<String> ID_LABEL_WORDS = Set.of("driver", "drivers", "licence", "license", "lic", "dl",
+            "dln", "id", "identification", "ident", "passport", "permit", "ssn", "itin", "social", "tin", "taxpayer");
+
+    /**
+     * Task 0221 (design chat 22:52, v6-05): an ID item from the final check's vision is no hit where all hold: the
+     * model gave characters with a digit; its label (the model's label words, or the page's words left of it on its row
+     * when the model gave none) is another number's (contract, member, owner, account, policy, loan, reference, order,
+     * invoice or confirmation, then number, no. or #); no ID label word in the model's label, the page's row label or
+     * the page's words in the box; and neither the characters nor the page's words in the box hold an SSN or ITIN
+     * shape (9 digits in one run) or a card shape. Anything else: held as before.
+     */
+    static boolean idUnderAnotherNumbersLabel(VisionPageResult.Item item, TextExtractionPort.PageText words) {
+        if (item.kind() != Kind.GOVERNMENT_ID || item.checkLine() || words == null || item.text() == null
+                || item.text().chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        String model = item.labelWords() == null ? "" : item.labelWords();
+        String row = OcrLabelBinding.rowLabelLeftOf(words, item.box());
+        if (!anotherNumbersLabel(model.isBlank() ? row : model) || idLabelWord(model) || idLabelWord(row)) return false;
+        String inBox = OcrLabelBinding.textIn(words, VisionFindings.widened(item.box())).text();
+        if (idLabelWord(inBox)) return false;
+        for (String reading : List.of(item.text(), inBox)) {
+            if (nineDigitRun(reading) || cardShape(reading)) return false;
+        }
+        return true;
+    }
+
+    private static List<String> labelTokens(String label) {
+        if (label == null) return List.of();
+        return java.util.Arrays.stream(label.toLowerCase(Locale.ROOT).replace("#", " # ").split("[^a-z0-9#]+"))
+                .filter(t -> !t.isEmpty()).toList();
+    }
+
+    static boolean anotherNumbersLabel(String label) {
+        List<String> tokens = labelTokens(label);
+        for (int i = 0; i + 1 < tokens.size(); i++) {
+            if (OTHER_NUMBER_LABELS.contains(tokens.get(i)) && NUMBER_WORDS.contains(tokens.get(i + 1))) return true;
+        }
+        return false;
+    }
+
+    static boolean idLabelWord(String text) {
+        return labelTokens(text).stream().anyMatch(ID_LABEL_WORDS::contains);
+    }
+
+    /** Task 0221: an SSN's or ITIN's shape, 9 digits in one run (spaces or dashes allowed). */
+    static boolean nineDigitRun(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher run = DIGIT_RUN.matcher(text);
+        while (run.find()) {
+            if (run.group().replaceAll("[ -]", "").length() == 9) return true;
+        }
+        return false;
     }
 
     /**

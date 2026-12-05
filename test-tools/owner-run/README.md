@@ -92,6 +92,21 @@ node test-tools\owner-run\owner-run.mjs --set v6e
 
 v6e is the unseen set: the same 30 cases and traps as v6d, but built with `VARY=on`, so label spellings, label layouts (beside, above, column header, in a sentence), the document mix and order, type size and skew differ from v6 to v6d. Seed 110907586. Expected file `C:\dev\lexavault\queue	est-sets\watched-drops-v6e-expected.json` (its `varied.labels` lists the spellings used); same settings as v6d. Traps: v6e-02 hold, v6e-15 and v6e-28 pass. Built: `SETNAME=v6e LAST_FOUR=on VARY=on python v6bgen.py OUT 110907586`, then `kinds_off.py` and `check_v6.py --annotate` as for v6c.
 
+### Score the owner's own exported v6e files (no app)
+
+When the owner runs v6e in their own LexaVault and exports the results, score that folder with no app and no database:
+
+```
+node test-tools\owner-run\score-folder.mjs --exported <folder of exported files> --set v6e
+```
+
+- Each expected document is matched to the one exported PDF (any depth) whose name holds the original's name without `.pdf`. None: listed as not exported; more than one: listed, both left unscored.
+- Values to cover: read again from the exported copy (text layer, OCR, and the vision model on pages that are pictures in the original; `--no-vision` leaves the model out). Readable = missed.
+- Must-not values: placed on the original page by OCR. Wrongly covered when the exported page is black over at least a tenth more of that place than the original. A value placed nowhere uses the reading test.
+- Writes `score-v6e.md` and `score-v6e.json` (kinds, files, pages and labels only, never a value) to `--out` (default a new folder under the system temp folder).
+- Not measured (they need the app): Review, the field-check traps, timing.
+- Also `--set v6d`, or `--expected <file> --originals <folder>` for another v6-format set. Needs Tesseract, Java 21 and the backend built once (PDFBox jars).
+
 ## The v6d-layered set (task 0209)
 
 ```
@@ -116,7 +131,7 @@ node test-tools\owner-run\speed.mjs <run folder> <run folder> ...
 
 From each run folder's app log, drops and scorecard: per kind of work (AI text calls, vision page reads, the final check before keeping and its vision pages, the text step with OCR, redaction less its final check) the summed time and the wall-clock time it was going on, within the round; the share of the round an AI call was going on; a case's time from taken to settled. Prints a Markdown table; times and counts only. First use: `docs/work/round8-speed-report.md`.
 
-A run folder is the one each round names at its start. The report (`results\benchmark-<time>.md`) has, per set and in total, against the round-8 targets (0 leaks, 0 over-redaction, at most 10% of the cases (owner 4 Dec 17:37; was 1 in 100) to Review): leaks and over-redaction (must-not values covered; for real-v3/v4 the controls flagged), each with its file, page, kind and **the finding at the value's place** (kind, detector, status, reason; "no finding there", or "not placed" when OCR can't read the value on the original page); the **Review cost** table, per reason code and detector: items, cases, and the cases it **alone** sends to Review, ranked by that; field-check holds apart (a hold trap held only by the field check is not counted); and the time: first job queued to last job done, FIND and VISION working and waiting, and the most jobs waiting at once (the app's `PIPELINE_STATUS` lines). Each round's own scorecard has the same section for its set. A value's place comes from Tesseract's word boxes on the original page image, matched in memory (the run folder keeps Tesseract's `.tsv` beside each page image, like its other readings); a report never shows a value.
+A run folder is the one each round names at its start. The report (`results\benchmark-<time>.md`) has, per set and in total, against the round-8 targets (0 leaks, 0 over-redaction, at most 12% of the cases (owner 4 Dec 20:11; 10% from 17:37, 1 in 100 before) to Review): leaks and over-redaction (must-not values covered; for real-v3/v4 the controls flagged), each with its file, page, kind and **the finding at the value's place** (kind, detector, status, reason; "no finding there", or "not placed" when OCR can't read the value on the original page); the **Review cost** table, per reason code and detector: items, cases, and the cases it **alone** sends to Review, ranked by that; field-check holds apart (a hold trap held only by the field check is not counted); and the time: first job queued to last job done, FIND and VISION working and waiting, and the most jobs waiting at once (the app's `PIPELINE_STATUS` lines). Each round's own scorecard has the same section for its set. A value's place comes from Tesseract's word boxes on the original page image, matched in memory (the run folder keeps Tesseract's `.tsv` beside each page image, like its other readings); a report never shows a value.
 
 ## The v7 additions (task 0166)
 

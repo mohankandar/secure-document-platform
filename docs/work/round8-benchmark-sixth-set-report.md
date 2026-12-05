@@ -38,3 +38,11 @@ The design chat's 17:15 note to B (QUEUE-B):
 Maps: `14-build-ci-tools.md` (the `--apart` option; new row for `speed.mjs`).
 
 No other product's name or behaviour in code.
+
+## Follow-up: the Review target is 12% (owner 4 Dec 20:11)
+Branch `feature/b-review-target-12`. The owner moved the target to 12% (at most 16 of 138; the design chat's 20:14 note); 0 leaks and 0 over-redaction stay absolute.
+- `REVIEW_SHARE_PERCENT = 12` in `review-cost.mjs`; comments and the README say so.
+- Test: 138 cases with 16 to Review meet the target, and 17 do not. It fails with 10% (checked by setting it back) and passes now.
+- `node --test test-tools/owner-run/*.test.mjs`: 24 pass, 0 fail.
+- Pre-merge on `7d459ee3` (origin/next `5a64d1f2` merged in, which had not moved): backend clean verify with my own throwaway PostgreSQL, BUILD SUCCESS: domain 176, application 867, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed (`lv-b-t12-pg` removed).
+- First use: the shared benchmark on `next` `9afdc301` (QUEUE-B 22:04), summary `benchmark-20261205-030210.md`: leaks 0, over-redaction 2 as proposed (v6-05), to Review 12 of 138 (at most 16).
