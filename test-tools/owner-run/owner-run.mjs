@@ -47,6 +47,7 @@ import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
+import { readingFallbacksIn, readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
@@ -839,7 +840,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
@@ -1179,7 +1180,7 @@ async function round() {
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
-    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'before-review')) };
+    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run) };
     write(s);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
@@ -1187,7 +1188,7 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted, readingFallbacks: readingFallbacksIn(run) };
       write(s2, s);
     }
     if (mode === 'review') {
