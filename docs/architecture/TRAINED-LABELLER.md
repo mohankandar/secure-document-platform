@@ -193,20 +193,77 @@ Training runs **overnight or outside the owner's test times** (12:00–13:00, 19
 | The ModernBERT-base model files (fetched once, pinned) | the base | about 0.6 GB | same |
 | torch (already approved 08:01) | | already in C's venv | |
 | Disk for the training pages and readings | | about 15–20 GB | before page making |
-| **Print and scan about 50 pages, and photograph about 50 with a phone** | real paper mess | about 1–2 h of the owner's time | any day in round 10; the pages come from the generator |
+| **Print and scan about 50 pages, and photograph about 50 with a phone** (the print pack, §12) | real paper mess | about 2.5 h of the owner's time | when round 10 asks; the pages come from the generator |
 | Check the terms of the URLA and any county forms we use | licence | | before the first page making |
 
 These are new dependencies (`transformers`, `safetensors`, `accelerate`, `onnxruntime`) and a schema change (`labeller_probability`): each needs the owner's yes.
+**Owner 08:57: the four dependencies are approved for round 10.** The schema column is still open.
 
-## 12. Build order (round 10, after the word)
+## 12. The print pack (for the owner, when round 10 asks)
 
-1. Generators record label words and boxes; page maker with mess; reading as the product does; held-out guard. Tests.
+About 100 real-paper pages: 50 printed and scanned, 50 printed and photographed with a phone. They teach the model what real paper does to words, which simulated mess can only imitate. The design chat tells the owner when the pack is ready.
+
+### 12.1 What A prepares
+- **One PDF to print**, `print-pack-1.pdf`: 100 pages, every value made up, from the generator's recorded seed.
+- **Every page carries two marks:**
+  - **A page code** in its bottom right corner, e.g. `LVP1-037`, printed small but clearly. After scanning, it ties each picture back to the page's known labels, so nobody has to sort or name anything.
+  - **A footer line**, "Test document: made-up data. Not a real person or account.", so a page can never be taken for a real one.
+- **The answer key** (each word's label and box) stays on the computer, beside the PDF. It is never printed.
+
+### 12.2 Which pages
+
+| Form | Scan | Photograph | Why |
+|---|---|---|---|
+| URLA / 1003 (borrower and co-borrower pages) | 8 | 6 | the most common loan document; many labels |
+| Closing Disclosure / Loan Estimate | 5 | 4 | dense tables, many numbers that must stay |
+| W-2, 1040 first page, 4506-C | 6 | 5 | SSN and EIN side by side (the ITIN/EIN look-alikes) |
+| Paystubs | 5 | 6 | small print; often photographed in real life |
+| Bank statements and voided checks (MICR line) | 6 | 6 | routing and account; check lines |
+| Driver's licence and passport look-alikes (one per page, card size) | 6 | 10 | IDs are usually photographed; MRZ |
+| Timeshare contracts, deeds, notes | 6 | 4 | long text, signatures, notary blocks |
+| Handwritten fill-ins (printed blank, filled **by hand** with values from a printed sheet) | 8 | 9 | handwriting is the hardest reading |
+| **Total** | **50** | **50** | |
+
+### 12.3 How to scan (50 pages)
+- Use the office scanner or printer's scan button, saving PDF or PNG.
+- Mix the settings on purpose (about a third each):
+  - 300 dpi in colour;
+  - 300 dpi in black and white;
+  - 200 dpi in grayscale.
+- A few pages a little crooked (just place them by hand), and a few photocopied first, then scanned.
+- One file per page, or one file for all: the page codes sort them.
+
+### 12.4 How to photograph (50 pages)
+- Use any phone camera, normal settings, no scanning app (we want the real photo).
+- Mix:
+  - on a desk and in hand;
+  - straight and at an angle (up to about 30°);
+  - daylight and lamp light, a few with a shadow across the page;
+  - a few pages folded once and unfolded;
+  - ID cards at their real size, filling most of the photo.
+- Every page needs its page code visible. If a photo cuts off the code, take it again.
+
+### 12.5 Where to put the files
+Drop the scans and photos into one folder, `C:\dev\lexavault\test-pdfs\print-pack-1\returned\`, and post "print pack done" to the design chat.
+
+### 12.6 Rules
+The pack holds made-up values only.
+- It is **never** mixed with real documents.
+- It is **never** sent outside the owner's machine.
+- It is a **training** set: never used as a held-out or sign-off set.
+
+### 12.7 Time
+About 1 hour to print, 30 minutes to scan, 30 minutes to photograph, and 30 minutes for the handwritten fill-ins.
+
+## 13. Build order (round 10, after the word)
+
+1. Generators record label words and boxes; page maker with mess; the print pack (§12); reading as the product does; held-out guard. Tests.
 2. The trainer (Python, in `reading-service/labeller/`); training on the owner's machine; per-word scores (§8.1).
 3. `POST /v1/label` in the service; the Java seam in FIND behind `securedoc.labeller.engine` (off); fallback and count; the own-label rule's input from labeller spans.
 4. Proof §8.2–8.5; the owner's sign-off; then on by default.
 5. The pilot training tool (§9).
 
-## 13. Questions for the design chat
+## 14. Questions for the design chat
 
 1. **Base model:** ModernBERT-base (recommended), with DeBERTa-v3-base as the fallback?
 2. **Labels:** the 12 kinds plus `OTHER_ID` / `OTHER_DATE`, value and label (§3)? Names and addresses stay with the rules and the AI in round 10?

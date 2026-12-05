@@ -17,8 +17,16 @@ Asked by: the owner, 5 Dec 08:22 and 08:26–08:28 (`queue\0226-task.md`). Desig
 - time on the owner's machine, and what the owner must install.
 
 ## Questions
-Six questions for the design chat (§13): base model, labels, where it sits, four new dependencies, one schema column, and the cover line.
+Six questions for the design chat (§14): base model, labels, where it sits, four new dependencies, one schema column, and the cover line.
 
 ## Checks
 - Design text only: no product code, schema or dependency changed.
 - No other product's name or behaviour in code.
+
+## Follow-up (design chat 08:58, owner 08:57)
+- The four dependencies are approved for round 10; the design says so (§11).
+- New §12, **the print pack**:
+  - 100 made-up pages: 50 to scan, 50 to photograph, across 8 form groups, with handwritten fill-ins;
+  - each page has a page code that ties the scan back to its labels, and a "made-up data" footer;
+  - scan and photo settings mixed on purpose;
+  - the folder for the returned files, the rules, and about 2.5 h of the owner's time.
