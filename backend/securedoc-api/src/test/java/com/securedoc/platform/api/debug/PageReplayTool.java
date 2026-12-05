@@ -57,6 +57,9 @@ import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAd
 import com.securedoc.platform.infrastructure.extraction.HybridPdfTextExtractionAdapter;
 import com.securedoc.platform.infrastructure.extraction.PdfBoxTextExtractionAdapter;
 import com.securedoc.platform.infrastructure.extraction.PdfPageImageAdapter;
+import com.securedoc.platform.application.reading.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.infrastructure.ocr.ReadingServiceProperties;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrAdapter;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
 import com.securedoc.platform.infrastructure.redaction.PdfBoxBurnFlatRedactionAdapter;
@@ -102,7 +105,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * asked); {@code REPLAY_KINDS} the kinds on (default: the catalog's defaults and the benchmark's extra kinds);
  * {@code REPLAY_MASK_LAST_FOUR} {@code true} (default) or {@code false}; task 0201: {@code REPLAY_KEEPING} {@code on}
  * (default: the final check also runs as before the finished file is kept) or {@code off}, {@code REPLAY_MARKED}
- * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}. Test-set documents only.</p>
+ * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}; task 0224: {@code REPLAY_READING}
+ * {@code standard} (default) or {@code python} (detection's pages read by the reading service at
+ * {@code REPLAY_READING_URL}). Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -151,6 +156,14 @@ class PageReplayTool {
 
         TesseractOcrProperties ocrSettings = new TesseractOcrProperties();
         TesseractOcrAdapter tesseract = new TesseractOcrAdapter(ocrSettings);
+        // Task 0224: REPLAY_READING=python reads detection's pages through the reading service (REPLAY_READING_URL,
+        // default http://127.0.0.1:8765), as a python run does; the final check and the burn check stay standard.
+        boolean python = env("REPLAY_READING", "standard").equalsIgnoreCase("python");
+        if (python) {
+            ReadingServiceProperties reading = new ReadingServiceProperties();
+            reading.setUrl(env("REPLAY_READING_URL", "http://127.0.0.1:8765"));
+            tesseract = new TesseractOcrAdapter(ocrSettings, reading);
+        }
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
                 tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
@@ -201,8 +214,12 @@ class PageReplayTool {
             DebugTrace.record(DebugTrace.DOCUMENT, "replay", DebugTrace.data("file", source.toString(),
                     "pages", List.copyOf(pages), "ai", ai, "answers", answers == null ? null : answers.toString(),
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
-                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision));
-            detection.execute(DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate()));
+                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD"));
+            var command = DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate());
+            ReadingScope.using(python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD, () -> {
+                detection.execute(command);
+                return null;
+            });
             missed(env("REPLAY_MISS", ""));
 
             // The finished file: what is covered is burned in, as the redaction step does; the rest waits for a person.

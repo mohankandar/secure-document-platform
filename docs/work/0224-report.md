@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Branch: `feature/0224-doctr-engine`, stacked on A's `feature/0218-reading-service` `3236ae2d` (not for `next` before PR #79, and after 0218). Built and tested in worktree `lv-c-base`.
-Outcome: **built; proof 1 passed; proof 2 (`--quick` side by side, B 08:06) not passed: 0 leaks both ways, but 2 over-redactions as proposed with docTR (0 with Standard)**, traced to the MRZ line read as one word (below). Packages approved and the weights' use decided by the owner (08:01).
+Outcome: **built; proof 1 passed; proof 2 (`--quick` side by side, B 08:06) not passed: 0 leaks both ways, but 2 over-redactions as proposed with docTR (0 with Standard)**, traced to the MRZ line read as one word; fixed in this branch (design chat 08:20), the +1 widening still open. Packages approved and the weights' use decided by the owner (08:01).
 
 ## Plan check
 QUEUE-C 5 Dec 01:32 (design chat), task file `queue/0224-task.md`; C's 0219 pick (QUEUE-C 01:19), A's agreement on the contract (QUEUE-C 01:05). No schema change. No Java product code. No frozen area. The Python packages are new for the service only (listed below for the owner); nothing is added to the Java build.
@@ -102,8 +102,33 @@ Fallbacks: 0; every service answer was 200. This is the page reading as the Text
 - Line not read as 44 characters: the MRZ date of birth is `CHARACTERS_UNSURE`, and its box is the union of its words (0169). With docTR that is the **whole line**, number included (the app's box: 0.115 to 0.742 of the page width, the docTR word plus the pad). With Tesseract it is only the date's own word.
 - Before review the item goes to a person (0 over-redaction). Accepted as proposed, the whole line is covered and the passport number (kind off) with it.
 
-Proposal to the design chat (not built): an unsure MRZ value in a word that holds the whole line is boxed by its share of that word (0179's `resolveMrzWordBox`), not the whole word; with no share, a person places it. That is a detection rule change, so it needs the design chat's word.
+**The MRZ fix** (design chat 5 Dec 08:20, "approved, narrowed"; built in this branch): `FindingLocationMapper.mrzDateInWholeLineWord`, called from `resolveBoundingBox` for `own-label-rule-mrz` when the 44-character share (0169) gives nothing.
+- The date (characters 14-19), in one word that holds the whole line, is boxed by its share of that word's **44 printed characters**. docTR's box is the line's ink whatever count it read; the read count's pitch put the box's right edge into the sex field.
+- Widened by the count error (|read − 44|) on each side; the 0.002 pad is held inside characters 11-20.
+- A box that would reach characters 1-10 (number, check digit) or 21 (sex) gets no box: a person places it.
+- The passport number, and a line read as several words (Tesseract), keep the rule before.
+- **Open with the design chat:** 08:20 said widen by "count error + 1". Built without the +1 (`MRZ_DATE_EXTRA_WIDENING` 0). With +1, every ±1 read reaches character 21 and goes to a person with no box, so neither passport's date would be covered (asked in QUEUE-C 08:25). One constant changes if the design chat says +1.
 
-**Maps:** `01-detection/04-ocr-vision.md` (0224 after 0218), `14-build-ci-tools.md` (the reading-service row). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+Tests:
+- New `Task0224MrzWholeLineWordTest`, 5 tests: 43 and 45 boxed inside 11-20; 42 and 46 no box; 44 keeps 0169's share; several words and the passport number unchanged.
+  - 2 fail without the change (the call taken out once, then put back).
+  - `Task0169CopiesTest` 12 and `Task0179MrzAgreementTest` 5 unchanged and green.
+- Unit set: `mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest='com.securedoc.platform.application.**.*Test,com.securedoc.platform.infrastructure.detection.**.*Test,com.securedoc.platform.infrastructure.ocr.**.*Test,VisionModelAdapterTest,*Vision*Test,FinalCheck*Test,FinalPattern*Test,SecondCheck*Test,Task019*Test,Task018*Test,Task020*Test,Task021*Test,Task022*Test,DetectorVersionLengthTest' -Dsurefire.failIfNoSpecifiedTests=false`: application 885, infrastructure 148, api 357 (37 opt-in skipped), 0 failed.
+- No test changed or removed.
+
+Replay (`PageReplayTool`, new option `REPLAY_READING=python`, rules only, kinds as B's run with passport off; docTR service on cpu). Black share of each place on MRZ line 2, with the place as the scorer's reading puts it:
+
+| | number (1-9) | date (14-19) | sex (21) |
+|---|---|---|---|
+| no cover (the ink alone) | 0.29-0.30 | 0.29-0.32 | 0.24 |
+| B's run before the fix (the whole word, 0.115-0.742) | **1.00** | 1.00 | 1.00 |
+| v6-14 docTR, the product's own kept file (all proposals taken) | 0.30 | **1.00** | 0.30 |
+| v6d-24 docTR, its date box accepted (box 0.285-0.400) | 0.29 | **1.00** | 0.35 |
+| Standard, both (unchanged) | 0.29-0.30 | 1.00 | 0.24 |
+
+- v6d-24 with docTR, rules only: the file is held by the final check (the printed date left readable, `LEFT_READABLE`, with no AI), so there is no kept file. Its date box was accepted by hand on the page image instead.
+- The sex field's 0.30-0.35: the box ends at character 21's edge in docTR's geometry. The scorer's own reading puts that edge a pixel or two further left.
+
+**Maps:** `01-detection/04-ocr-vision.md` (0224 after 0218), `14-build-ci-tools.md` (the reading-service row), `01-detection/01-rules.md` (MRZ: the 0224 rule; `resolveMrzWordBox` lines moved), `01-detection/DETECTION-MAP.md` (`REPLAY_READING`), REGISTER LV-294 (high, FIXED; counts high 19/31, total 65/267). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.

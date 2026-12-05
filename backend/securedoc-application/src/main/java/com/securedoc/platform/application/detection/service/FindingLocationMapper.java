@@ -89,12 +89,82 @@ public final class FindingLocationMapper {
         if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_DETECTOR.equals(detectorName)) {
             Optional<FindingLocation.BoundingBox> share = resolveMrzBox(page, startOffset, endOffset);
             if (share.isPresent()) return share;
+            WholeLineDate date = mrzDateInWholeLineWord(page, startOffset, endOffset);
+            if (date != null) return date.box();
         }
         if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_WORD_DETECTOR.equals(detectorName)) {
             Optional<FindingLocation.BoundingBox> share = resolveMrzWordBox(page, startOffset, endOffset);
             if (share.isPresent()) return share;
         }
         return resolveBoundingBox(page, startOffset, endOffset);
+    }
+
+    /** Task 0224: the MRZ date of birth, printed characters 14-19 (counted from 1). */
+    static final int MRZ_DATE_FIRST = 13;
+    static final int MRZ_DATE_LAST = 18;
+    /** Task 0224: the box may hold characters 11-20 (nationality to the date's check digit), never the number or the sex. */
+    static final int MRZ_DATE_ROOM_FIRST = 10;
+    static final int MRZ_DATE_ROOM_LAST = 19;
+    /** Task 0224 (design chat): characters added on each side beyond the count error. */
+    static final int MRZ_DATE_EXTRA_WIDENING = 0;
+
+    /** Task 0224: the date's place in a whole-line word; an empty box means a person places it. */
+    record WholeLineDate(Optional<FindingLocation.BoundingBox> box) { }
+
+    /**
+     * Task 0224 (design chat 5 Dec 08:20): a reader that reads a passport's MRZ line as one word (docTR) gave the line's
+     * date of birth, when the line is not read as 44 characters, the box of that whole word, number included. Instead
+     * the date is boxed by its share of the word's 44 printed characters (the box is the line's ink whatever the count read),
+     * widened by the count error (|characters read - 44| on each side,
+     * plus {@link #MRZ_DATE_EXTRA_WIDENING}), so a shifted read still covers the whole date. A box that would reach the
+     * number and its check digit (characters 1-10) or the sex (21): no box, a person places it. Null when the value is
+     * not the date in one word that holds the whole line (the rule before applies).
+     */
+    static WholeLineDate mrzDateInWholeLineWord(PageText page, int startOffset, int endOffset) {
+        if (page == null || page.spans().isEmpty() || endOffset <= startOffset) return null;
+        String text = page.text();
+        if (startOffset < 0 || endOffset > text.length()) return null;
+        int lineStart = text.lastIndexOf('\n', startOffset - 1) + 1;
+        int newline = text.indexOf('\n', startOffset);
+        int lineEnd = newline < 0 ? text.length() : newline;
+        if (endOffset > lineEnd) return null;
+        TextSpan word = null;
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() >= lineEnd || span.endOffset() <= lineStart) continue;
+            if (word != null) return null;  // more than one word on the line
+            word = span;
+        }
+        if (word == null || word.width() <= 0 || word.startOffset() > startOffset || word.endOffset() < endOffset) {
+            return null;
+        }
+        int read = 0;
+        int first = -1;
+        int last = -1;
+        for (int i = lineStart; i < lineEnd; i++) {
+            if (Character.isWhitespace(text.charAt(i))) continue;
+            if (i < word.startOffset() || i >= word.endOffset()) return null;  // a character outside the word
+            if (i >= startOffset && i < endOffset) {
+                if (first < 0) first = read;
+                last = read;
+            }
+            read++;
+        }
+        if (first != MRZ_DATE_FIRST || last != MRZ_DATE_LAST) return null;
+        int lineCharacters = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
+        int error = Math.abs(read - lineCharacters);
+        int from = first - error - MRZ_DATE_EXTRA_WIDENING;
+        int to = last + error + MRZ_DATE_EXTRA_WIDENING;
+        if (from < MRZ_DATE_ROOM_FIRST || to > MRZ_DATE_ROOM_LAST) return new WholeLineDate(Optional.empty());
+        // The word's box is the printed line's ink, whatever the count read: 44 printed characters (as 0169).
+        double pitch = word.width() / lineCharacters;
+        double pad = 0.002;
+        // The pad never reaches past characters 11-20 (the number's check digit, the sex).
+        double left = clamp(Math.max(word.left() + MRZ_DATE_ROOM_FIRST * pitch, word.left() + from * pitch - pad));
+        double right = clamp(Math.min(word.left() + (MRZ_DATE_ROOM_LAST + 1) * pitch, word.left() + (to + 1) * pitch + pad));
+        double top = clamp(word.top() - pad);
+        double bottom = clamp(word.top() + word.height() + pad);
+        if (right <= left || bottom <= top) return new WholeLineDate(Optional.empty());
+        return new WholeLineDate(Optional.of(FindingLocation.BoundingBox.of(left, top, right - left, bottom - top)));
     }
 
     /**

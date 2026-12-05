@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 18 | 30 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 64 | **266** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 65 | **267** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -300,6 +300,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
 | [LV-292](#lv-292) | A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path) | high | FIXED (0217) | 01 detection | A's 0216 leak traps (card-auth `733367657253-02`, kept twice), task 0217 | `backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `SecondCheck.java` |
 | [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
+| [LV-294](#lv-294) | A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction) | high | FIXED (0224) | 01 detection | B's `--quick --reading python` 5 Dec 08:06 (v6d-24 `464715447455-03`, v6-14 `584130093536-05`), task 0224 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/FindingLocationMapper.java` |
 
 ## Entries
 
@@ -3093,3 +3094,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's vision (`second-check-vision-v3` and v2 alike: 3 of 3 live runs on v2) reads the handwritten "Contract #:" (12 digits) and "Owner no." (11 digits) as `CREDIT_CARD_NUMBER`; OCR reads no words in either box, so `VisionFindings.decideModelBox` sends both to a person as `CHARACTERS_UNSURE`. Not 0217's CVV line.
 - Fix: `SecondCheck.cardWithoutACardShape`: a card item whose own characters hold a digit, with no card shape (13 to 19 digits, Luhn) in those characters or in the page's words in its box, is no hit. Blank characters stay held (a card OCR can't read and the model couldn't spell out). `SecondCheck.idUnderAnotherNumbersLabel` (0221): an ID item under another number's own label (closed list), with no ID label word and no SSN, ITIN or card shape in either reading, is no hit.
 - Proof: report 0220 (`Task0220CardNoHitTest` 7, 1 red without the change; `Task0221IdUnderAnotherLabelTest` 7, 3 red without the change; the page live; A's 14 traps once after each).
+
+### LV-294
+
+**A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction)**
+
+- Severity: high (round 9 proof 2 for 0224: 2 over-redactions as proposed with the python reading, 0 with Standard). Status: FIXED (0224). Area: 01 detection.
+- Sources: B, QUEUE-B 5 Dec 08:06 (`--quick --reading python`, docTR on cpu): v6d-24 `464715447455-03-passport` and v6-14 `584130093536-05-passport` p1, the MRZ passport number (kind off) under the `DATE_OF_BIRTH` box from `own-label-rule-mrz`. Traced by C (QUEUE-C 08:15); rule by the design chat (QUEUE-C 08:20).
+- Cause: docTR reads the MRZ line as one word, and its character count moves with the image (43, 44 or 45). Not 44: the date is `CHARACTERS_UNSURE`, `resolveMrzBox` gives nothing, and the box was the union of the date's words, which is the whole line.
+- Fix: `FindingLocationMapper.mrzDateInWholeLineWord`: the date in one word holding the whole line is boxed by its share of 44 printed characters, widened by the count error, held inside characters 11-20; reaching the number or the sex, no box (a person places it). The passport number and lines read as several words keep the rule before.
+- Proof: report 0224 (`Task0224MrzWholeLineWordTest` 5, 2 red without the change; both passports replayed with docTR: date covered, number not).
