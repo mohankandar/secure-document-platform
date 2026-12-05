@@ -42,7 +42,7 @@ Held as before: blank characters (a card that OCR can't read and the model could
   - a card shape in the page's words in the box is held;
   - blank or digitless characters are held;
   - the page's words unknown and non-card kinds are left to the existing checks;
-  - an 11-digit ID item is still held;
+  - an 11-digit ID item is still held (changed by 0221 to: the card rule says no to an ID item; the ID reading is 0221's);
   - the shape itself.
 - With the rule switched off for one run, the no-hit test fails; the 6 "still held" tests pass both ways, as they should.
 - No test removed or changed.
