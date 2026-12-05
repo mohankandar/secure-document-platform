@@ -78,7 +78,7 @@ The fixture prints line 2 with 46 characters. `assertMrzKeepsItsOtherFields` mad
 
 **Proof:**
 - `Task0169PrintedCopiesTest` 6 pass on Windows (`mvn -B -o -Pdev-build -pl securedoc-api -am test -Dtest=Task0169PrintedCopiesTest`). In the Linux container (the same command without `-Pdev-build`): `Task0169PrintedCopiesTest` 6 pass, `SearchableRedactedPagesTest` 10 pass.
-- Pre-merge: PRE_MERGE_RESULT
+- Pre-merge on origin/next `93f2adc1` + this fix: `mvn -B -o -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-b-0179g-pg`, removed): BUILD SUCCESS. Domain 176, application 881, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped; 0 failed.
 
 `SearchableRedactedPagesTest` (PR #79's other failure) does not reproduce on Linux (alone or in the whole API module run, with the raw-byte match printed: none). Its re-runs on GitHub failed before any test (Maven Central HTTP 429). If it fails again for real, a never-merged draft PR prints the match (design chat 03:50).
 
