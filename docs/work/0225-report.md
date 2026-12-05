@@ -1,8 +1,8 @@
-# Report 0225: replacing the Chinese AI models (in progress)
+# Report 0225: replacing the Chinese AI models
 
 Date: 2026-12-05
 Branch: `feature/0225-model-swap` from `next` `3fa252a2`. Built and tested in worktree `lv-c-base`.
-Outcome so far: **no candidate passes yet.** Both vision candidates read the values but box them in the wrong place. Placing a vision item by its own characters (design chat 11:05, fail closed) is built; the leak traps with it run after the owner's test.
+Outcome: **no candidate replaces the current models on this machine yet.** The change built for them (a vision item placed by its own characters; its box trusted only where the value shows; a "not placed" page check does not finish its page) is kept: with it both gemma3:12b-it-qat and mistral-small3.2:24b hold the 14 leak traps (11 each before). But as text and vision model, Gemma sends 49 of 60 cases to Review with 23 over-redactions as proposed, and Mistral (16 GB) does not fit the 16 GB card and is too slow to finish a quick check. granite3.2-vision keeps a leak trap. Tonight's build stays on today's models (design chat 16:30); a mixed pair (a non-Chinese vision model with another non-Chinese text model) is a round 10 measure.
 
 ## Plan check
 Task file `queue/0225-task.md` (owner 5 Dec 08:22: no Chinese-made models). The candidates were narrowed to two (design chat 08:35); option (a) `granite3.2-vision`, (b) placing by characters and (c) a text-only model were added at 11:05. No schema change. No frozen area. No new dependency in the build; the models are pulled into Ollama by the owner.
@@ -66,10 +66,30 @@ Tests:
 
 Why the strict form still leaked: before review the final check held the right places plus the "not placed" page check; the trap's person dismisses that page check, the page then counted as finished by a person, and keeping did not read it again. With (ii) keeping reads it and holds the value (trap 2: held by vision 2). No trap was kept because of `letStand`.
 
-**Still to do:**
-- granite3.2-vision's traps (running).
-- `--quick --reading python` on this commit: B with Qwen (baseline), C with gemma3:12b-it-qat and with mistral-small3.2:24b as both vision and text model; numbers to the design chat by 17:15.
-- Before any merge: the full pre-merge.
+## The quick checks (`--quick --reading python`, v6d + v6, 60 cases; design chat 14:10)
+On `e211d7fd` (this branch), the scorer kept on today's vision model (`--scorer-vision-model`, added here: before, a round was scored by its own vision model), the traps with the candidate's settings (`--traps-ai-settings`). B ran the baseline with today's models.
+
+| | today's models (B) | gemma3:12b-it-qat as text and vision | mistral-small3.2:24b as text and vision |
+|---|---|---|---|
+| Leaks before / as proposed | 0 / 0 | 0 / 0 | not scored |
+| Over-redaction before / as proposed | 0 / 0 | 0 / **23** | not scored |
+| To Review (target 7) | 16 | **49** | not scored |
+| Stopped (FAILED) | 0 | 3 (v6d-26, v6-09, v6-16) | |
+| Leak traps | 14 of 14 | 14 of 14 | 14 of 14 (own run) |
+| Time | 45 min | 58 min | stopped after 31 min: 68 of 208 documents through detection |
+| GPU | 15.9 of 16.3 GB | 9.1 GB + the scorer's 6.6 GB | 16 GB, 15% of it on the CPU |
+
+- Gemma's over-redaction: 20 of 23 are bank statements' transaction references its **text** model calls account numbers; also a loan number as SSN, an HOA account number, and an MRZ passport number as a licence (vision). Its Review: the final check's CHARACTERS_UNSURE (63 items, 28 cases) and ITEMS_NOT_PLACED (41, 26), detection's ITEM_NOT_PLACED (19, 16), its text model's LABEL_NOT_RECOGNISED (16, 10). Report `test-tools/owner-run/results/benchmark-20261205-212436.md` (in the worktree, not committed).
+- Mistral: stopped at 16:56 to free the slot (no score was possible by 17:50; the round would have ended about 18:30). About 3 times slower than Gemma here.
+- granite3.2-vision (with Gemma as text model): kept leak trap 2 also with (c)+(ii); stopped at trap 5, about 5 min a trap.
+- Today's models with this change: Review 16 of 60 (5 on `next` that morning), 10 from ITEMS_NOT_PLACED. A found the main cause, a 0218 bug: under the python reading the covered values were cut from Tesseract's text at docTR's offsets, so the covers carried wrong characters. Fixed in 0228 (A, LV-297), which is built on this branch.
+
+**Proof run:**
+- Application tests on `b80e037c`: 915 run, 0 failed (above). Tool tests on `e211d7fd`: `node --test test-tools/owner-run/*.test.mjs test-tools/lib/ai-settings.test.mjs`: 55 pass.
+- The full pre-merge (`clean verify`) of this code was A's on 0228 `b3ceaac5` (this branch plus 0228): BUILD SUCCESS, 0 failed (domain 176, application 923, scan bridge 149, infrastructure 370 / 2 skipped, API 1267 / 10 skipped).
+- Merged into `next` with 0228 (B, round 9), not on its own.
+
+**Round 10:** a mixed pair (Gemma or Mistral for vision, another non-Chinese text model); a "not placed" item that can't be dismissed with one click in Review (design chat 13:40); both readings at once in the final check ((iii)); a smaller Mistral or a larger card for Mistral.
 
 **Maps:** `01-detection/04-ocr-vision.md` (0225), `01-detection/05-redaction.md` (0119 exception, covers carry characters), `REGISTER.md` LV-296. `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
