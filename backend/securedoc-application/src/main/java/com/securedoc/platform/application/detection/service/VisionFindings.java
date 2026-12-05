@@ -95,40 +95,20 @@ public final class VisionFindings {
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
+        boolean boxNotValid = false;
         for (VisionPageResult.Item item : result.items()) {
-            // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
-            BoundingBox box = placedOnOwnCharacters(widenedOffOtherRows(item.box(), page, item.text()), page, item);
-            // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
-            BoundingBox onValue = placedByOwnCharacters(item, box, page);
-            if (onValue != null) {
-                if (DebugTrace.on()) {
-                    DebugTrace.record(page.pageNumber(), "vision.placedByOwnCharacters", DebugTrace.data("kind",
-                            item.kind().name(), "from", List.of(box.left(), box.top(), box.width(), box.height()),
-                            "to", List.of(onValue.left(), onValue.top(), onValue.width(), onValue.height())));
-                }
-                box = onValue;
+            // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
+            // It is left out, and its page goes to a person (one page check, its cause named).
+            try {
+                Candidate c = fromItem(item, result, policy, page, today);
+                if (c != null) found.add(c);
+            } catch (com.securedoc.platform.domain.error.CodedArgumentException e) {
+                if (e.lvCode() != com.securedoc.platform.domain.error.LvErrorCode.REV_006) throw e;
+                log.warn("VISION_BOX_NOT_VALID page={} kind={}", result.page(), item.kind());
+                boxNotValid = true;
             }
-            EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
-            if (type == null) continue;
-            Decision decision = decide(type, box, page, item.checkLine(), today,
-                    OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
-            if (decision == null) continue;
-            // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
-            if (decision.reason() == null) box = coverWholeValue(box, page, item);
-            FindingPlacement placement = modelBox(box, item.checkLine());
-            // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
-            // Task 0188: an ITIN known by its value (9xx) is no stand-in.
-            if (stoodIn(item.kind(), type) && !(type == EntityType.ITIN && itinByValue(item, box, page))) {
-                placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
-                        FindingPlacement.KIND_UNSURE);
-            }
-            placement = placement.decided(decision.reason(), decision.labelWords());
-            found.add(new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
-                    decision.reason() == null ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE, item.checkLine() ? new DetectorSource("check-line", "1")
-                    : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
-                    FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
-                    placement));
         }
+        if (boxNotValid) found.add(boxNotValid(result.page(), List.of(result.model())));
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
         } else if (result.incomplete()) {
@@ -137,6 +117,54 @@ public final class VisionFindings {
                     List.of(result.model())));
         }
         return found;
+    }
+
+    /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */
+    private static Candidate fromItem(VisionPageResult.Item item, VisionPageResult result, TenantRedactionPolicy policy,
+                                      PageText page, LocalDate today) {
+        // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
+        BoundingBox box = placedOnOwnCharacters(widenedOffOtherRows(item.box(), page, item.text()), page, item);
+        // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
+        BoundingBox onValue = placedByOwnCharacters(item, box, page);
+        if (onValue != null) {
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.pageNumber(), "vision.placedByOwnCharacters", DebugTrace.data("kind",
+                        item.kind().name(), "from", List.of(box.left(), box.top(), box.width(), box.height()),
+                        "to", List.of(onValue.left(), onValue.top(), onValue.width(), onValue.height())));
+            }
+            box = onValue;
+        }
+        EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
+        if (type == null) return null;
+        Decision decision = decide(type, box, page, item.checkLine(), today,
+                OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
+        if (decision == null) return null;
+        // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
+        if (decision.reason() == null) box = coverWholeValue(box, page, item);
+        FindingPlacement placement = modelBox(box, item.checkLine());
+        // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
+        // Task 0188: an ITIN known by its value (9xx) is no stand-in.
+        if (stoodIn(item.kind(), type) && !(type == EntityType.ITIN && itinByValue(item, box, page))) {
+            placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
+                    FindingPlacement.KIND_UNSURE);
+        }
+        placement = placement.decided(decision.reason(), decision.labelWords());
+        return new Candidate(type, FindingLocation.withBounds(result.page(), 0, 0, box),
+                decision.reason() == null ? OcrLabelBinding.LABEL_BOUND_CONFIDENCE : VISION_CONFIDENCE, item.checkLine() ? new DetectorSource("check-line", "1")
+                : new DetectorSource("vision", DetectorSource.fitted(result.model().version())), // task 0150
+                FindingOrigin.of(DetectionPath.VISION, item.checkLine() ? List.of() : List.of(result.model())),
+                placement);
+    }
+
+    /** Task 0222: the cause of a page check for an item whose box was not valid (an LV code, shown as one). */
+    static final String BOX_NOT_VALID = com.securedoc.platform.domain.error.LvErrorCode.REV_006.code();
+
+    /**
+     * Task 0222 (design chat 5 Dec 00:19): a page with a vision item whose box could not be built goes to a person; the
+     * document is never stopped for it.
+     */
+    public static Candidate boxNotValid(int page, List<AiModel> models) {
+        return unread(page, BOX_NOT_VALID, models);
     }
 
     /**
@@ -705,15 +733,20 @@ public final class VisionFindings {
         for (int i = 0; i < words.size(); i++) {
             StringBuilder run = new StringBuilder();
             OcrLabelBinding.Word first = words.get(i);
-            OcrLabelBinding.Word last = first;
+            // Task 0222: the run's box is the union of its words. Words come in text order, and a row read twice (task
+            // 0099 adds the page's stored text after OCR's) can put a later word left of an earlier one: first.left to
+            // last.right was then below zero wide, and the box stopped the document (LV-REV-006).
+            double left = first.left(), top = first.top(), right = first.right(), bottom = first.top() + first.height();
             for (int j = i; j < Math.min(words.size(), i + MAX_RUN_WORDS); j++) {
                 OcrLabelBinding.Word w = words.get(j);
                 if (j > i && !OcrLabelBinding.sameRow(first, w)) break;
                 run.append(w.raw());
-                last = w;
+                left = Math.min(left, w.left());
+                top = Math.min(top, w.top());
+                right = Math.max(right, w.right());
+                bottom = Math.max(bottom, w.top() + w.height());
                 if (!characters(run.toString()).equals(characters(item.text()))) continue;
-                BoundingBox at = BoundingBox.of(first.left(), Math.min(first.top(), last.top()),
-                        last.right() - first.left(), Math.max(first.height(), last.height()));
+                BoundingBox at = BoundingBox.of(left, top, right - left, bottom - top);
                 if (!near(at, box)) continue;
                 if (found != null) return null;
                 found = at;
