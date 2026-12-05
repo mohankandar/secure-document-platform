@@ -51,7 +51,9 @@ The analysis used the round's log, its database (read only) and its stored page 
 - `mvn -o -B -Pdev-build -pl securedoc-application -am test`: **923 run, 0 failed** (C's 915 plus 8).
 - `mvn -o -q -B -Pdev-build -pl securedoc-api -am test -Dtest='PageReplayTool,PageReplayToolKeepingTest,PageReplayToolSettingsTest,Task0228CoveredValuesReadingTest' ...`: 1 skipped (no file set), 1 + 2 + 4 run, 0 failed.
 - `python -I docs/architecture/maps/check-refs.py .`: 7026 references, 0 broken.
-- Not yet run: the full `mvn -B -Pdev-build clean verify` with a throwaway database, and the replay of the 11 pages. Both go on the slot after C's runs; results are added below.
+- **Full verify** (5 Dec 16:51-17:08, beside C's run at below-normal priority, CPU only): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0228-pg`, removed after): **BUILD SUCCESS** in 16 min 15 s.
+  - Domain 176, application 923, scan bridge 149, infrastructure 370 (2 skipped), API 1267 (10 skipped); 0 failed.
+- Not run: the replay of the 11 pages. It stepped back for B's `--quick` on this head (QUEUE-A 16:20), and runs after the owner's test only if that `--quick` still shows ITEMS_NOT_PLACED.
 
 ## Checks
 - No schema change, no new dependency.
