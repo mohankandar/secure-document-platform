@@ -96,12 +96,23 @@ public final class VisionFindings {
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         boolean boxNotValid = false;
+        boolean notOnPage = false;
         for (VisionPageResult.Item item : result.items()) {
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {
                 Candidate c = fromItem(item, result, policy, page, today);
                 if (c != null) found.add(c);
+                // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
+                // stand nowhere on the page's words, holds its page (one page check, its cause named) unless its box is
+                // trusted: on the value shown another way (boxTrusted). A box on other readable words loses its rule-outs.
+                if (ownCharactersNowhere(item, page) && !boxTrusted(item, item.box(), page, false)
+                        && type(item.kind(), policy.enabledEntityTypes()) != null) {
+                    notOnPage = true;
+                } else if (c == null && noValueInBox(item, policy, page, today)) {
+                    // A trusted box whose words decide no value: never dropped either (design chat 12:20, (b)).
+                    notOnPage = true;
+                }
             } catch (com.securedoc.platform.domain.error.CodedArgumentException e) {
                 if (e.lvCode() != com.securedoc.platform.domain.error.LvErrorCode.REV_006) throw e;
                 log.warn("VISION_BOX_NOT_VALID page={} kind={}", result.page(), item.kind());
@@ -109,6 +120,9 @@ public final class VisionFindings {
             }
         }
         if (boxNotValid) found.add(boxNotValid(result.page(), List.of(result.model())));
+        if (notOnPage && result.read() && !result.incomplete()) {
+            found.add(unread(result.page(), "ITEM_NOT_PLACED", List.of(result.model())));
+        }
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
         } else if (result.incomplete()) {
@@ -117,6 +131,35 @@ public final class VisionFindings {
                     List.of(result.model())));
         }
         return found;
+    }
+
+    /**
+     * Task 0225 (C's proposal on the design chat's 11:40): the model's box can be trusted where its own characters stand
+     * nowhere on the page's words, because the value is shown there another way: the box's words share a run of
+     * {@link #MIN_COVER_CHARACTERS} characters with the model's (OCR read the same value differently), the box's words
+     * hold no digit (handwriting or a cell OCR misread as letters or signs, a label, a machine-readable line's fillers:
+     * no other value there; today's rules decide), or the box lies on a cover whose own finding's characters match the
+     * model's ({@code onACover}, the final check: that covered value). A box on another readable value is not trusted.
+     */
+    public static boolean boxTrusted(VisionPageResult.Item item, BoundingBox box, PageText page, boolean onACover) {
+        if (page == null || box == null || item == null || item.text() == null) return true;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
+        if (inBox.chars().noneMatch(Character::isDigit) || onACover) return true;
+        return sharesARun(characters(inBox), characters(item.text()), MIN_COVER_CHARACTERS);
+    }
+
+    /**
+     * Task 0225 (design chat 5 Dec 11:05, 12:20 (b)): an item of a kind that is on, whose own characters stand nowhere on
+     * the page's words, and whose (trusted) box holds no value (the page's words there decide nothing, no digit): it is
+     * never dropped, its page goes to a person. A rule-out on the box's own words still drops.
+     */
+    private static boolean noValueInBox(VisionPageResult.Item item, TenantRedactionPolicy policy, PageText page,
+                                        LocalDate today) {
+        if (!ownCharactersNowhere(item, page)) return false;
+        EntityType type = typeOf(item, item.box(), page, policy.enabledEntityTypes());
+        return type != null && decide(type, item.box(), page, item.checkLine(), today,
+                OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item) == null
+                && OcrLabelBinding.textIn(page, item.box()).text().chars().noneMatch(Character::isDigit);
     }
 
     /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */
@@ -134,6 +177,8 @@ public final class VisionFindings {
             }
             box = onValue;
         }
+        // Task 0225: the box only picks the row; the item is placed on its own characters wherever they stand.
+        box = placedAnywhereByOwnCharacters(item, box, page);
         EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
         if (type == null) return null;
         Decision decision = decide(type, box, page, item.checkLine(), today,
@@ -367,7 +412,82 @@ public final class VisionFindings {
         BoundingBox at = placedOnOwnCharacters(wide, page, item);
         BoundingBox onValue = placedByOwnCharacters(item, at, page);
         if (onValue != null) return onValue;
-        return at == wide ? box : at;
+        BoundingBox placed = at == wide ? box : at;
+        // Task 0225: the box only picks the row (as in detection).
+        return placedAnywhereByOwnCharacters(item, placed, page);
+    }
+
+    /**
+     * Task 0225 (design chat 5 Dec 11:05; models that read the value but box it rows away, trap 2): a box that does not
+     * hold the model's own characters (at least {@link #MIN_COVER_CHARACTERS}) is moved onto them wherever they stand on
+     * the page's words: one word, or a run of up to {@link #MAX_RUN_WORDS} words on one row. Of several places, the one
+     * whose row is nearest the box's (the box only picks the row). Without characters, a check line, a box already on
+     * them, or characters found nowhere: the box as given.
+     */
+    static BoundingBox placedAnywhereByOwnCharacters(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (page == null || item == null || box == null || item.text() == null || item.checkLine()) return box;
+        String own = characters(item.text());
+        if (own.length() < MIN_COVER_CHARACTERS
+                || sharesARun(characters(OcrLabelBinding.textIn(page, box).text()), own, MIN_COVER_CHARACTERS)) {
+            return box;  // the box holds the value, or part of it as OCR read it: it stays
+        }
+        BoundingBox found = ownCharactersOnPage(own, box, page);
+        if (found == null) return box;
+        if (DebugTrace.on()) {
+            DebugTrace.record(page.pageNumber(), "vision.placedAnywhere", DebugTrace.data("kind", item.kind().name(),
+                    "from", List.of(box.left(), box.top(), box.width(), box.height()),
+                    "to", List.of(found.left(), found.top(), found.width(), found.height())));
+        }
+        return widened(found);
+    }
+
+    /**
+     * Task 0225: the model gave characters (at least {@link #MIN_COVER_CHARACTERS}, not a check line) that stand nowhere
+     * on the page's words (no word or run of up to {@link #MAX_RUN_WORDS} words on one row holds them). Such an item is
+     * never dropped: its page goes to a person (fail closed). False without page words or characters.
+     */
+    public static boolean ownCharactersNowhere(VisionPageResult.Item item, PageText page) {
+        if (page == null || item == null || item.text() == null || item.checkLine()) return false;
+        String own = characters(item.text());
+        return own.length() >= MIN_COVER_CHARACTERS && own.chars().anyMatch(Character::isDigit)
+                && ownCharactersOnPage(own, null, page) == null;
+    }
+
+    /** Task 0225: {@code a} and {@code b} have a run of at least {@code n} characters in common. */
+    static boolean sharesARun(String a, String b, int n) {
+        if (a.length() < n || b.length() < n) return false;
+        for (int i = 0; i + n <= b.length(); i++) if (a.contains(b.substring(i, i + n))) return true;
+        return false;
+    }
+
+    /** Task 0225: the place of {@code own} on the page's words, the row nearest {@code box} first; null when none. */
+    private static BoundingBox ownCharactersOnPage(String own, BoundingBox box, PageText page) {
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        BoundingBox best = null;
+        double bestGap = Double.MAX_VALUE;
+        double row = box == null ? 0 : box.top() + box.height() / 2;
+        for (int i = 0; i < words.size(); i++) {
+            StringBuilder run = new StringBuilder();
+            OcrLabelBinding.Word first = words.get(i);
+            double left = first.left(), top = first.top(), right = first.right(), bottom = first.top() + first.height();
+            for (int j = i; j < Math.min(words.size(), i + MAX_RUN_WORDS); j++) {
+                OcrLabelBinding.Word w = words.get(j);
+                if (j > i && !OcrLabelBinding.sameRow(first, w)) break;
+                run.append(w.raw());
+                left = Math.min(left, w.left());
+                top = Math.min(top, w.top());
+                right = Math.max(right, w.right());
+                bottom = Math.max(bottom, w.top() + w.height());
+                if (!characters(run.toString()).equals(own)) continue;
+                double gap = Math.abs((top + bottom) / 2 - row);
+                if (gap < bestGap) {
+                    best = BoundingBox.of(left, top, right - left, bottom - top);
+                    bestGap = gap;
+                }
+                break;
+            }
+        }
+        return best;
     }
 
     /**
@@ -795,6 +915,15 @@ public final class VisionFindings {
         String row = item.labelWords() + " " + item.text();
         return OwnLabelRule.evaluateProposal(type, PageWords.fromText(row),
                 ValuePlace.ofText(row.length() - item.text().length(), row.length()), today, lastFour);
+    }
+
+    /**
+     * Task 0225 (c): what a vision model read and the characters of a covered value share a run of
+     * {@link #MIN_COVER_CHARACTERS} characters (separators and case aside): the model re-reported that covered value.
+     */
+    public static boolean sharesARunWith(String read, String covered) {
+        return read != null && covered != null
+                && sharesARun(characters(read), characters(covered), MIN_COVER_CHARACTERS);
     }
 
     /** Task 0184: the same characters, separators and case aside, O read as 0, I and l read as 1. */

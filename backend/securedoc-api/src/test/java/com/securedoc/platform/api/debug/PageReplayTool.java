@@ -107,7 +107,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * (default: the final check also runs as before the finished file is kept) or {@code off}, {@code REPLAY_MARKED}
  * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}; task 0224: {@code REPLAY_READING}
  * {@code standard} (default) or {@code python} (detection's pages read by the reading service at
- * {@code REPLAY_READING_URL}). Test-set documents only.</p>
+ * {@code REPLAY_READING_URL}); task 0228: {@code REPLAY_0228} {@code on} (default: the check before keeping gets the
+ * covered values read with detection's reading and, under python, places vision items on the python reading of the
+ * finished page too, as the app does now) or {@code off} (as a python round ran before 0228). Test-set documents
+ * only.</p>
  */
 class PageReplayTool {
 
@@ -259,6 +262,10 @@ class PageReplayTool {
                             .withReasoningEffort(reasoningEffort(settings))
                             .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
             if (checkVision != null) check = check.withVision(new Routes(), images, checkVision);
+            // Task 0228: as the app is wired (ApplicationServiceConfig); REPLAY_0228=off: as a python round ran before.
+            boolean with0228 = !env("REPLAY_0228", "on").equalsIgnoreCase("off");
+            ReadingEngine platformReading = python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD;
+            if (with0228) check = check.withPlatformReading(platformReading);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -266,7 +273,8 @@ class PageReplayTool {
                     "pagesChecked", result.pagesChecked(), "pagesToCheck", result.pagesToCheck().size(),
                     "audit", result.auditDetail()));
             if (!env("REPLAY_KEEPING", "on").equalsIgnoreCase("off")) {
-                keeping(check, onlyThesePages, tesseract, finishedFile.getParent());
+                keeping(check, onlyThesePages, tesseract, finishedFile.getParent(),
+                        with0228 ? platformReading : ReadingEngine.STANDARD);
             }
         } finally {
             DebugTrace.uninstall();
@@ -310,15 +318,15 @@ class PageReplayTool {
      * page counts as finished by a person, so every page is read again (the safe side). In recorded mode the check gets
      * the earlier bundle's final-check answers back, as at BEFORE_REVIEW. {@code REPLAY_KEEPING=off} skips it.
      */
-    private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle)
-            throws Exception {
+    private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle,
+                         ReadingEngine findReading) throws Exception {
         int waiting = (int) saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).count();
         int asProposed = acceptAsProposed(saved, ActorId.of(UUID.randomUUID()));
         int lookedAt = waiting - asProposed;
         if (document.status() == DocumentStatus.DETECTING) document.startRedaction();
         boolean marked = !env("REPLAY_MARKED", "true").equalsIgnoreCase("false");
         DebugTrace.record(DebugTrace.DOCUMENT, "keeping", DebugTrace.data("asProposed", asProposed,
-                "lookedAt", lookedAt, "marked", marked));
+                "lookedAt", lookedAt, "marked", marked, "coveredValuesReading", findReading.name()));
         com.securedoc.platform.application.redaction.result.RedactDocumentResult kept =
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
@@ -326,7 +334,7 @@ class PageReplayTool {
                         new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
-                        .withNonProductionMark(() -> marked).withFinalCheck(check)
+                        .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.

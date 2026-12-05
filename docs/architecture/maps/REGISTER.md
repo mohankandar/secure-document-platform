@@ -3116,3 +3116,25 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: docTR reads the MRZ line as one word, and its character count moves with the image (43, 44 or 45). Not 44: the date is `CHARACTERS_UNSURE`, `resolveMrzBox` gives nothing, and the box was the union of the date's words, which is the whole line.
 - Fix: `FindingLocationMapper.mrzDateInWholeLineWord`: the date in one word holding the whole line is boxed by its share of 44 printed characters, widened by the count error, held inside characters 11-20; reaching the number or the sex, no box (a person places it). The passport number and lines read as several words keep the rule before.
 - Proof: report 0224 (`Task0224MrzWholeLineWordTest` 5, 2 red without the change; both passports replayed with docTR: date covered, number not).
+
+
+### LV-296
+
+**A vision box on the wrong words could let a value go through a rule-out at the box, and a person's dismissal of a page check stopped the check before keeping from reading that page again**
+
+- Severity: high (leaks with vision models that box values rows away: gemma3:12b-it-qat 11/14 and mistral-small3.2:24b 11/14 leak traps before the fix). Status: FIXED (0225). Area: 01 detection, final check.
+- Sources: task 0225 (model swap), C's leak-trap runs of 5 Dec; rules by the design chat (QUEUE-C 11:05, 12:20, 13:08).
+- Cause: (1) the model's own characters were not used to place its item, so a box rows away was decided on the wrong words; (2) a box on a cover was taken as that covered value whatever the model read; (3) a dismissed page check counted as a page finished by a person (0119), so the check before keeping skipped it.
+- Fix: placement by own characters; where they stand nowhere, the box is trusted only on the same value (a shared run, no other digit, or a cover carrying that value's characters), else the page is held; a dismissed "not placed" page check no longer finishes its page (its own cause is let stand on the re-read). Round 10 (design chat 13:40, not built): such an item should not be dismissable with one click in Review.
+- Proof: report 0225 (14 leak traps 14/14 with both models; application tests 915 run, 0 failed).
+
+
+### LV-297
+
+**With the Python reading on, the covers carried another stretch of text as "their value's characters", so the final check held pages ITEMS_NOT_PLACED; and a value only the Python reading reads on the finished page was "not placed"**
+
+- Severity: medium (fail closed: no leak, 11 pages held without need in B's Qwen `--quick --reading python` of 5 Dec, Review 16 of 60). The same wrong characters also fed the redaction's own search for a covered value left in the output (the covers themselves are placed by box). Status: FIXED (0228). Area: 01 detection (redaction, final check), 0218 reading.
+- Sources: design chat QUEUE-A 15:22 and 15:45; A's analysis QUEUE-A 15:23 and 15:52 (round `20261205-192632`).
+- Cause: (0) 0218 runs the Redact step with the standard reading, and `readFoundValues` read the covered values again with it, while Find had taken each finding's offsets from the Python reading's text. (2) The final check reads the finished page with the standard reading only, so a vision item whose characters Tesseract misreads (handwriting) but docTR reads had nowhere to stand.
+- Fix: (0) the covered values are read with the reading Find used (`DocumentRedactionService.withFindReading`). (2) Under PYTHON the final check also reads its vision pages with it, and such an item is placed and decided on those words (a readable value is held as itself). The burn and the final check's own rules stay on the standard reading. (1') of the design chat (a cover's characters within one digit) is not built: wait for the replay.
+- Proof: report 0228 (`Task0228CoveredValuesReadingTest` 4, `Task0228FinalCheckOtherReadingTest` 8, each with its red side).

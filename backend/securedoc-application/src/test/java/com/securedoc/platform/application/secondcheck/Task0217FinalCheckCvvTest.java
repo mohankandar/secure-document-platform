@@ -68,7 +68,15 @@ class Task0217FinalCheckCvvTest {
 
     @Test
     void aCvvAlreadyUnderACoverIsNotHeldAgain() {
-        assertTrue(read(cardRow(), List.of(RedactionTarget.of(1, 0.235, 0.39, 0.05, 0.03)), answer(cvv("784"))).isEmpty());
+        // Task 0225 (c, design chat 13:08 option (1)): only a cover that carries the CVV's own characters lets the model's
+        // re-report go. A cover without characters (a CVV only the vision model read has no text to read again) is not
+        // trusted: the page is held (fail closed; was: not held).
+        RedactionTarget place = RedactionTarget.of(1, 0.235, 0.39, 0.05, 0.03);
+        assertTrue(read(cardRow(), List.of(place.covering(
+                new com.securedoc.platform.application.port.out.PdfRedactionPort.CoveredCharacters("784"))),
+                answer(cvv("784"))).isEmpty());
+        assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)),
+                read(cardRow(), List.of(place), answer(cvv("784"))));
     }
 
     @Test
