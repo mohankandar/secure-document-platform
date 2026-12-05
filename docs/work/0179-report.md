@@ -59,3 +59,27 @@ Maps: `01-detection/01-rules.md` (E7) and `01-detection/03-orchestration.md` (te
 - Pre-merge (on `821b9ae7` = the branch + origin/next `f0b594e7`): backend `mvn -Pdev-build clean verify` with my own throwaway PostgreSQL BUILD SUCCESS: domain 176, application 666, scan bridge 149, infrastructure 354 (2 skipped), API 1215 (8 skipped), 0 failed. Two earlier runs failed and led to fixes: a compile error (0178's test calls `mergeEvidence` with three arguments; that form is kept) and `Task0169PrintedCopiesTest` (the MRZ box, see above). check-refs 0 broken. No frontend or screen-API change, so the frontend was not run (owner 09:31).
 
 No other product's name or behaviour in code.
+
+## Follow-up: PR #79 CI (5 Dec, design chat 03:50)
+**What failed.** Round 8's PR #79 CI (Ubuntu 24.04, apt Tesseract 5.3.4): `Task0169PrintedCopiesTest.anMrzLineOfTheWrongLengthGoesToAPerson`, "MRZ character 21 is covered by a box (0.4696666366339306 of its cell)". It passes on Windows (Tesseract 5.4).
+
+**Culprit.** Reproduced in a throwaway Ubuntu 24.04 container with apt Tesseract 5.3.4 and the runner's kind of fonts (Liberation, DejaVu, Noto; without system fonts it passes). Bisected over round 8's 55 merges into `next`: round 7 (`25414d2d`) and 0182 (`f0b594e7`) pass, and the first bad merge is this task's (`49cd837c`).
+
+**Cause: the test's measuring grid, not the product's box.** The product's MRZ date box, printed from the code on both systems (a scratch print, never committed):
+
+| | OCR read the line as | product box (left, right, 0.002 pad included) | the test's grid |
+|---|---|---|---|
+| Windows | 46 characters, one word | 0.2773, 0.3527 | line width / 46 |
+| Linux | 47 characters, one word | 0.2771, 0.3526 | line width / **47** |
+
+The fixture prints line 2 with 46 characters. `assertMrzKeepsItsOtherFields` made each character's cell the line's width over the number of characters **OCR read**. With 47 the cells shrink and character 21 (sex) seems to start at 0.3473, under the box. On the 46 characters actually printed it starts at 0.3522, so the box reaches 0.034 of it on both systems, under the test's 1/5. The product does not reach another MRZ character.
+
+**Test change (named, design chat 03:50 (a)).** The grid is the line's width over the **printed** length: 44 for a passport (the method's own javadoc already said "its 1/44 share"), the fixture's own line length for the 46-character test. The 1/5 limit and the checked characters (11-13, 21-27) are unchanged. No product code changed.
+
+**Proof:**
+- `Task0169PrintedCopiesTest` 6 pass on Windows (`mvn -B -o -Pdev-build -pl securedoc-api -am test -Dtest=Task0169PrintedCopiesTest`). In the Linux container (the same command without `-Pdev-build`): `Task0169PrintedCopiesTest` 6 pass, `SearchableRedactedPagesTest` 10 pass.
+- Pre-merge: PRE_MERGE_RESULT
+
+`SearchableRedactedPagesTest` (PR #79's other failure) does not reproduce on Linux (alone or in the whole API module run, with the raw-byte match printed: none). Its re-runs on GitHub failed before any test (Maven Central HTTP 429). If it fails again for real, a never-merged draft PR prints the match (design chat 03:50).
+
+No other product's name or behaviour in code.
