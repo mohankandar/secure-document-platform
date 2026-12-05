@@ -4,11 +4,17 @@
  *
  *   node test-tools/owner-run/owner-run.mjs --quick [--backend <folder>] [other round options]
  *
- * This runs owner-run's normal round once per set, one after the other, with the same options. It then writes one
- * summary over both sets with benchmark-summary.mjs, measured against the round targets, and prints how long each set
- * took. A's 14 leak traps (design chat 5 Dec 00:36) start when the last round's scoring starts (owner 5 Dec 08:01): test-tools/leak-traps/run-leak-traps.mjs, with the AI settings
- * of this checkout (lexavault-ai.properties); its result line is added to the summary. A leak or a failed replay there
- * fails the quick check.
+ * The speed-ups (owner 5 Dec 08:01):
+ *   - 3: one owner-run round of both sets (--sets v6d,v6): one app start, both sets dropped together, each scored
+ *     against its own expected file;
+ *   - 2: the scorer reads the new way (--scorer-cache, task 0171). --prove-scorer-cache instead scores each pass both
+ *     ways and compares them field by field (the first run with it must show every field EQUAL);
+ *     --old-scorer reads the old way;
+ *   - 1: as proposed reuses a file's before-review score only for the same bytes and the same findings (owner-run);
+ *   - 4: A's 14 leak traps (design chat 5 Dec 00:36; test-tools/leak-traps/run-leak-traps.mjs, with the AI settings of
+ *     this checkout, lexavault-ai.properties) start when the round's scoring starts.
+ * It then writes one summary over both sets with benchmark-summary.mjs, measured against the round targets, adds the
+ * traps' result line, and prints the times. A leak or a failed replay in the traps fails the quick check.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync } from 'node:fs';
@@ -18,22 +24,33 @@ import { fileURLToPath } from 'node:url';
 export const QUICK_SETS = ['v6d', 'v6'];
 
 /** Options that do not belong to one plain round, so they are refused with --quick (fail closed). */
-const NOT_WITH_QUICK = ['--after', '--review', '--stop', '--only', '--set', '--rewrite'];
+const NOT_WITH_QUICK = ['--after', '--review', '--stop', '--only', '--set', '--sets', '--rewrite'];
 
 /** The option that --quick cannot be used with, or null. */
 export function refusedWithQuick(args) {
+  if (args.includes('--old-scorer') && (args.includes('--scorer-cache') || args.includes('--prove-scorer-cache'))) return '--old-scorer';
   return NOT_WITH_QUICK.find((o) => args.includes(o)) ?? null;
 }
 
-/** One set's round options: the same as the quick check's, without --quick, with --set. */
-export function setArgs(args, set) {
-  return [...args.filter((a) => a !== '--quick'), '--set', set];
+/**
+ * The round's options: the quick check's, without --quick, with --sets v6d,v6 (speed-up 3) and the scorer's new way
+ * (speed-up 2: --scorer-cache, unless --prove-scorer-cache is asked for, or --old-scorer for the old way).
+ */
+export function roundArgs(args) {
+  const rest = args.filter((a) => a !== '--quick' && a !== '--old-scorer');
+  const way = args.includes('--old-scorer') || rest.includes('--scorer-cache') || rest.includes('--prove-scorer-cache') ? [] : ['--scorer-cache'];
+  return [...rest, '--sets', QUICK_SETS.join(','), ...way];
 }
 
 /** The run folder that owner-run names at a round's start, or null. */
 export function runFolderOf(output) {
-  const m = /Run folder: (.+?)\s*$/m.exec(output);
+  const m = /^Round .*Run folder: (.+?)\s*$/m.exec(output);
   return m ? m[1] : null;
+}
+
+/** Each set's run folder in a round of several sets ("Set v6d run folder: <path>"), in the order printed. */
+export function setRunFoldersOf(output) {
+  return [...output.matchAll(/^Set (\S+) run folder: (.+?)\s*$/gm)].map((m) => ({ set: m[1], run: m[2] }));
 }
 
 /** The trap runner's result line ("LEAK_TRAPS held=14 of 14 kept=0 failed=0"), or null. */
@@ -95,7 +112,6 @@ export async function quickCheck(args) {
     return 1;
   }
   const started = Date.now();
-  const done = [];
   // Speed-up 4 (owner 5 Dec 08:01): the traps start when the last round's scoring starts. The traps' replays use their
   // own app; only the AI server is shared with the scorer's vision model. Their output is shown after the rounds.
   let traps = null;
@@ -107,21 +123,21 @@ export async function quickCheck(args) {
     traps = start(runner, ['--ai-settings', join(root, 'lexavault-ai.properties'),
       '--run', `quick-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}`], { echo: false });
   };
-  for (const [i, set] of QUICK_SETS.entries()) {
-    console.log(`Quick check: set ${set} (${i + 1} of ${QUICK_SETS.length})`);
-    const at = Date.now();
-    const last = i === QUICK_SETS.length - 1;
-    const round = start(join(here, 'owner-run.mjs'), setArgs(args, set),
-      { onOutput: last ? (out) => { if (SCORING_STARTS.test(out)) startTraps(); } : undefined });
-    const { code, output } = await round.result;
-    const run = runFolderOf(output);
-    if (code !== 0 || !run) {
-      console.error(`STOPPED: the ${set} round ended with code ${code}${run ? '' : ' and named no run folder'}; no summary`);
-      if (traps) { traps.child.kill(); await traps.result; }
-      return 1;
-    }
-    done.push({ set, run, ms: Date.now() - at });
+  console.log(`Quick check: one round of ${QUICK_SETS.join(' + ')}`);
+  const round = start(join(here, 'owner-run.mjs'), roundArgs(args),
+    { onOutput: (out) => { if (SCORING_STARTS.test(out)) startTraps(); } });
+  const { code, output } = await round.result;
+  const roundMs = Date.now() - started;
+  const done = setRunFoldersOf(output);
+  const named = QUICK_SETS.every((set) => done.some((d) => d.set === set));
+  if (code !== 0 || !named) {
+    console.error(`STOPPED: the round ended with code ${code}${named ? '' : ' and did not name a run folder for each set'}; no summary`);
+    if (traps) { traps.child.kill(); await traps.result; }
+    return 1;
   }
+  // Speed-up 2: the proof's verdict, when asked for. A pass whose two ways differ fails the quick check.
+  const proofs = proofLinesOf(output);
+  const proofDiffers = proofs.some((l) => /DIFFERENT/.test(l));
   startTraps();
   const trapsRun = await traps.result;
   const trapsMs = Date.now() - trapsAt;
@@ -138,12 +154,24 @@ export async function quickCheck(args) {
 
 ${trapsVerdict(traps.code)}: \`${trapsLine}\` (${minutes(trapsMs)})
 `;
-  if (report && existsSync(report)) appendFileSync(report, trapsMarkdown);
+  const proofMarkdown = proofs.length ? `
+## Scorer proof (speed-up 2)
+
+${proofs.map((l) => `- ${l}`).join('\n')}
+` : '';
+  if (report && existsSync(report)) appendFileSync(report, trapsMarkdown + proofMarkdown);
   console.log('');
   console.log(`Leak traps: ${trapsVerdict(traps.code)}: ${trapsLine}`);
+  for (const l of proofs) console.log(l);
+  if (proofDiffers) console.log('THE SCORER PROOF FOUND A DIFFERENCE: the new way must not be used (results\\*-scorer-proof.md)');
   console.log('Quick check time:');
-  for (const d of done) console.log(`  ${d.set}: ${minutes(d.ms)} (${d.run})`);
-  console.log(`  leak traps: ${minutes(trapsMs)}`);
+  console.log(`  round (${QUICK_SETS.join(' + ')}, one app): ${minutes(roundMs)} (${runFolderOf(output) ?? 'no run folder named'})`);
+  console.log(`  leak traps: ${minutes(trapsMs)}, alongside the scoring`);
   console.log(`  total: ${minutes(Date.now() - started)}`);
-  return summary.status === 0 && report && traps.code === 0 ? 0 : 1;
+  return summary.status === 0 && report && traps.code === 0 && !proofDiffers ? 0 : 1;
+}
+
+/** owner-run's "Scorer proof (...): EQUAL|DIFFERENT ..." lines, trimmed. */
+export function proofLinesOf(output) {
+  return [...output.matchAll(/^Scorer proof .*$/gm)].map((m) => m[0].trim());
 }

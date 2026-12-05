@@ -50,6 +50,7 @@ import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPd
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { linesOfCases, setsDisagree } from './combined-round.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
@@ -136,9 +137,17 @@ const SETS = {
   'v7x-off': { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected-last-four-off.json'),
     format: 'v6', kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
 };
-const setName = option('--set', 'run2');
-const SET = SETS[setName];
-if (!SET) { console.error(`STOPPED: unknown --set ${setName} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
+// Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
+// together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
+const setNames = option('--sets', '').split(',').filter(Boolean);
+if (setNames.length && args.includes('--set')) { console.error('STOPPED: --set and --sets together'); process.exit(1); }
+let setName = setNames[0] ?? option('--set', 'run2');
+let SET = SETS[setName];
+for (const n of setNames.length ? setNames : [setName]) {
+  if (!SETS[n]) { console.error(`STOPPED: unknown --set ${n} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
+}
+/** Speed-up 3: the set the helpers below (drops, expected answers, scoring) work on. */
+function useSet(name) { setName = name; SET = SETS[name]; }
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
@@ -714,6 +723,8 @@ function timing(run, cases) {
   const ids = cases.map((c) => `'${c.packageId}'`).join(',') || 'null';
   let log = '';
   try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { /* no log */ }
+  // Speed-up 3: in a round of several sets the app log holds every set's cases; each set counts the lines of its own.
+  if (setNames.length > 1) log = linesOfCases(log, cases.map((c) => c.packageId));
   const ms = (re) => [...log.matchAll(re)].map((m) => Number(m[1]));
   const stages = rows(`select stage, count(*), coalesce(extract(epoch from sum(updated_at - created_at)), 0),
     coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs
@@ -908,6 +919,7 @@ function markdown(s, before) {
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
     `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
+    ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
     ...(t.filesReused ? [`| Files scored before review and reused (same bytes, same findings) | ${t.filesReused} |`] : []),
@@ -1082,11 +1094,13 @@ async function scorePass(run, drops, label, previous) {
   const differences = diffScores(plain(old), plain(neu), MAY_DIFFER);
   const lines = proofMarkdown({ label, differences, reads: compareReads(oldRead, newRead),
     oldSeconds: Math.round((t1 - t0) / 1000), newSeconds: Math.round((t2 - t1) / 1000), cacheStats: { ...scorerCache().stats } });
-  writeFileSync(join(run, `score-${label}.new-way.json`), JSON.stringify(neu, null, 2));
-  writeFileSync(join(run, `scorer-proof-${label}.md`), lines.join('\n') + '\n');
+  // Speed-up 3: in a round of several sets each set's proof has its own name.
+  const tag = setNames.length > 1 ? `-${setName}` : '';
+  writeFileSync(join(run, `score-${label}${tag}.new-way.json`), JSON.stringify(neu, null, 2));
+  writeFileSync(join(run, `scorer-proof-${label}${tag}.md`), lines.join('\n') + '\n');
   mkdirSync(resultsDir, { recursive: true });
-  writeFileSync(join(resultsDir, `${old.round ?? basenameOf(run)}-${label}-scorer-proof.md`), lines.join('\n') + '\n');
-  say(`Scorer proof (${label}): ${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
+  writeFileSync(join(resultsDir, `${old.round ?? basenameOf(run)}${tag}-${label}-scorer-proof.md`), lines.join('\n') + '\n');
+  say(`Scorer proof (${label}${tag ? `, set ${setName}` : ''}):${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
     + `old way ${Math.round((t1 - t0) / 1000)} s, new way ${Math.round((t2 - t1) / 1000)} s`);
   return old;
 }
@@ -1308,6 +1322,100 @@ async function round() {
 }
 
 /**
+ * Speed-up 3 (owner 5 Dec 08:01): one round of several sets (--sets a,b) on one app. The sets must switch on the same
+ * kinds and need the same settings (one entity), and their folders must have their own names (setsDisagree). Every
+ * set's folders are dropped together; once all cases are done each set is scored against its own expected file, all
+ * proposals are accepted together, and each set is scored again. A set's scorecards are written as round
+ * <round>-<set>, its score files into <run>\sets\<set>, the folder benchmark-summary reads ("Set <set> run folder:").
+ */
+async function combinedRound() {
+  if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');
+  if (only.length) throw new Error('--sets runs whole sets (no --only)');
+  const plans = setNames.map((name) => {
+    useSet(name);
+    for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+    const source = join(testPdfs, SET.folder);
+    return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
+      folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
+  });
+  const disagree = setsDisagree(plans);
+  if (disagree) throw new Error(`the sets cannot share one round: ${disagree}`);
+  if (!existsSync(jar)) throw new Error(`not found: ${jar}`);
+  jarIsCurrent();
+  useAi();
+  const versions = await aiServer();
+  const roundId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const run = join(workRoot, roundId);
+  for (const d of ['storage', 'watched', 'prepared', 'logs', 'tmp', 'export', 'install']) mkdirSync(join(run, d), { recursive: true });
+  say(`Round ${roundId} (sets ${setNames.join(' + ')}, one app). Run folder: ${run}`);
+  for (const name of setNames) say(`Set ${name} run folder: ${join(run, 'sets', name)}`);
+  if (existsSync(keptFile)) throw new Error('a round is kept for review on the test database: end it first with --after or --stop');
+  if (existsSync(activeFile)) throw new Error('another round is running, or one was cut off: --stop ends it');
+  if (args.includes('--fresh-db')) removeDatabase();
+  const startedAt = new Date();
+  let app;
+  const { password, fresh } = ensureDatabase();
+  try {
+    await waitForDatabase();
+    requireNoUnfinishedWork();
+    say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
+    install(password, run);
+    say('Starting the app...');
+    app = startApp(password, run);
+    writeFileSync(activeFile, JSON.stringify({ round: roundId, run, pid: app.pid }));
+    const end = () => { stopProcess(app.pid); rmSync(activeFile, { force: true }); process.exit(130); };
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
+    await waitForApp(app);
+    await entityAsNew();
+    if (plans[0].kindsOn.length) await switchKindsOn(plans[0].kindsOn, plans[0].settings);
+    const bySet = setNames.map((name) => { useSet(name); return { name, drops: makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId) }; });
+    const drops = bySet.flatMap((b) => b.drops);
+    say(`Dropping ${drops.length} folders (${bySet.map((b) => `${b.name} ${b.drops.length}`).join(', ')}) into the watched folder...`);
+    for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.drop));
+    await intakeResults(run, drops);
+    onlyThisRoundsCases(drops, startedAt);
+    for (const b of bySet) {
+      useSet(b.name);
+      for (const d of b.drops) {
+        mkdirSync(join(run, 'prepared', d.name), { recursive: true });
+        for (const f of d.files) cpSync(originalOf(d.folder, f), join(run, 'prepared', d.name, f));
+      }
+    }
+    say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
+    await waitForCases(run, drops);
+    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames,
+      part: false, ...context(), ...versions, ...extra });
+    say('Scoring (text layer, OCR, and the vision model for image pages)...');
+    for (const b of bySet) {
+      useSet(b.name);
+      mkdirSync(join(run, 'sets', b.name), { recursive: true });
+      say(`Set ${b.name}:`);
+      b.before = card(b, await scorePass(run, b.drops, 'before-review'));
+      write(b.before);
+      writeFileSync(join(run, 'sets', b.name, 'drops.json'), JSON.stringify(b.drops, null, 2));
+    }
+    writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
+    if (!args.includes('--no-accept')) {
+      say('');
+      say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
+      const accepted = await acceptAsProposed(drops);
+      await waitForCases(run, drops);
+      for (const b of bySet) {
+        useSet(b.name);
+        say(`Set ${b.name}:`);
+        const mine = Object.fromEntries(b.drops.filter((d) => accepted[d.name]).map((d) => [d.name, accepted[d.name]]));
+        const s2 = card(b, { ...(await scorePass(run, b.drops, 'as-proposed', b.before)), accepted: mine });
+        say(`As proposed (${b.name}): ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
+        write(s2, b.before);
+      }
+    }
+  } finally {
+    stopProcess(app?.pid);
+    rmSync(activeFile, { force: true });
+  }
+}
+
+/**
  * Task 0223: the scoring counts only the cases this round's drops made, after its start. A drop that ended in an
  * earlier round's case (or in a case made before this round) stops the round: its score would mix rounds.
  */
@@ -1380,6 +1488,7 @@ try {
     removeDatabase();
     say('The test database and its folder are removed.');
   }
+  else if (setNames.length > 1) await combinedRound();
   else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
 } catch (e) {

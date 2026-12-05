@@ -137,7 +137,14 @@ A run folder after `--apart` is a set scored and shown on its own ("Reported apa
 node test-tools\owner-run\owner-run.mjs --quick --backend <worktree>\backend
 ```
 
-One round of v6d, then one of v6, with the same options, then one summary over both (`benchmark-summary.mjs`, title "Quick check (v6d + v6)"; the 12% target is 7 of 60), then A's 14 leak traps (`test-tools\leak-traps\run-leak-traps.mjs`, this checkout's `lexavault-ai.properties`; design chat 5 Dec 00:36), whose result line is added to the summary, and the time each step took and in total. A round that fails stops it, with no summary; a leak or a failed replay in the traps fails it; with no trap runner it stops before starting. `--quick` refuses `--set`, `--only`, `--review`, `--after`, `--stop` and `--rewrite` (`quick.mjs`).
+One round of both sets on one app (`--sets v6d,v6`, below), then one summary over both (`benchmark-summary.mjs`, title "Quick check (v6d + v6)"; the 12% target is 7 of 60), with A's 14 leak traps (`test-tools\leak-traps\run-leak-traps.mjs`, this checkout's `lexavault-ai.properties`; design chat 5 Dec 00:36), whose result line is added to the summary, and the round's time, the traps' time and the total. A round that fails stops it, with no summary; a leak or a failed replay in the traps fails it; with no trap runner it stops before starting. `--quick` refuses `--set`, `--sets`, `--only`, `--review`, `--after`, `--stop` and `--rewrite` (`quick.mjs`).
+
+The speed-ups (owner 5 Dec 08:01):
+
+1. **As proposed reuses a before-review score only for the same file.** A delivered file whose bytes (SHA-256) and whose case's findings are the same as before review keeps its before-review result (`reuse-score.mjs`); anything else is scored again. The scorecard counts the files reused. This holds for every round, not only `--quick`.
+2. **The scorer reads the new way** (`--scorer-cache`, task 0171, below). `--quick --prove-scorer-cache` scores each pass both ways instead and compares them field by field; a pass whose two ways differ fails the quick check, and the summary lists each pass's verdict. `--quick --old-scorer` reads the old way.
+3. **One app start, both sets in one round.** `owner-run.mjs --sets v6d,v6` drops both sets' folders together into one app and, once every case is done, scores each set against its own expected file. The sets must switch on the same kinds and need the same settings, and their folders must have their own names, or the round stops before starting (`combined-round.mjs`). Each set's scorecards are named `<round>-<set>-<pass>.md` and its score files are in `<run>\sets\<set>` (the folder the summary reads, printed as "Set v6d run folder: ..."). Its time per stage counts its own cases (the app's log lines by their case); the waits per stage are the whole app's.
+4. **The traps run alongside the scoring.** They start when the round's scoring starts, with their own app; only the AI server is shared.
 
 **Speed per round** (design chat 4 Dec 17:15, for round 9):
 
