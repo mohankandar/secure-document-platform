@@ -49,6 +49,7 @@ import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
+import { findingsKey, reusableResult } from './reuse-score.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -518,7 +519,7 @@ function enabledKinds() {
 }
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
-async function score(run, drops, label) {
+async function score(run, drops, label, previous) {
   const { list: expected, documents, mustNot, contracts, person, pageChecks } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
@@ -533,6 +534,7 @@ async function score(run, drops, label) {
     entry.status = pkg?.[0];
     entry.seconds = d.settledAt && pkg ? Math.max(0, Math.round(d.settledAt / 1000 - Number(pkg[1]))) : null;
     entry.findings = await findingsOf(d.packageId);
+    entry.findingsKey = findingsKey(entry.findings.list);
     entry.fieldCheck = await fieldCheckOf(d.packageId);
     entry.typo = d.typo || undefined;
     entry.unreadPages = entry.findings.list.filter((f) => f.kind === 'UNREAD_PAGE').length;
@@ -546,7 +548,14 @@ async function score(run, drops, label) {
       where d.package_id = '${d.packageId}' and f.entity_type = 'UNREAD_PAGE'`).map(([sum, page]) => `${fileOf.get(sum.toLowerCase())}#${page}`));
     for (const file of d.files) {
       const out = delivered.find((x) => x.file === file);
-      const result = { drop: d.name, file, delivered: Boolean(out), leaks: [], extra: [], pages: 0 };
+      // Speed-up 1: the delivered file's hash, so the as-proposed pass can tell a byte-identical file.
+      const outSha = out ? sha256(out.path) : null;
+      const reused = out ? reusableResult(previous, d.name, file, outSha, entry.findingsKey) : null;
+      if (reused) {
+        scored.files.push(reused);
+        continue;
+      }
+      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], extra: [], pages: 0 };
       scored.files.push(result);
       if (SET.format === 'v6') result.v6 = { values: [], mustNot: [] };
       if (!out) {
@@ -618,6 +627,7 @@ async function score(run, drops, label) {
     toPerson: all.filter((f) => f.toPerson).length,
     unreadPages: cases.reduce((n, c) => n + c.unreadPages, 0),
     filesNotDelivered: scored.files.filter((f) => !f.delivered).length,
+    filesReused: scored.files.filter((f) => f.reused).length,
   };
   scored.totals.automaticPercent = cases.length ? Math.round((100 * scored.totals.automatic) / cases.length) : 0;
   // A case still in Review counts whatever holds it (a finding, a page to check, the case field check, or nothing the
@@ -843,6 +853,7 @@ function markdown(s, before) {
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
+    ...(t.filesReused ? [`| Files scored before review and reused (same bytes, same findings) | ${t.filesReused} |`] : []),
     `| Extra redaction (words covered that are not sensitive) | ${t.extraWords} |`,
     `| Automatic (done before anyone touched it) | ${t.automatic} of ${t.accepted} cases (${t.automaticPercent}%) |`,
     `| Cases stuck (no change for ${STUCK_MINUTES} minutes) | ${t.stuck} |`,
@@ -1187,7 +1198,8 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed')), accepted };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await score(run, drops, 'as-proposed', s)), accepted };
+      say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
     }
     if (mode === 'review') {
