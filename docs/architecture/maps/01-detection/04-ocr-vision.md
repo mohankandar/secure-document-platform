@@ -196,7 +196,7 @@ Short names: `EXT` = `securedoc-infrastructure/src/main/java/com/securedoc/platf
 - `APP/detection/service/VisionFindings.java` 294
 - `APP/vision/VisionPageReader.java` 103
 - `securedoc-ai/.../analysis/OllamaVisionModelAdapter.java` 259 (task 0139: now `VisionModelAdapter.java`, 249, re-read 30 Nov 2026)
-- `securedoc-ai/src/main/resources/vision-prompt-v2.txt` 26; `second-check-vision-v1.txt` 15; `second-check-vision-v2.txt` 19 (0196)
+- `securedoc-ai/src/main/resources/vision-prompt-v2.txt` 26; `second-check-vision-v1.txt` 15; `second-check-vision-v2.txt` 19 (0196); `second-check-vision-v3.txt` 20 (0217: v2 plus the CVV type)
 - `securedoc-domain/.../vision/PageRoute.java` 48
 - `securedoc-domain/.../vision/VisionPageResult.java` 53
 - `securedoc-domain/.../business/VisionSettings.java` 20

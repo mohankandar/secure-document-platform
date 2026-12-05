@@ -324,8 +324,11 @@ class SecondCheckRedactionTest {
         visionAnswer = VisionPageResult.read(1, VISION, all, true);
         redact();
         String version = onlyPageToCheck().detectorSource().version();
-        assertEquals("SSN,DOB,CARD,ACCOUNT,ROUTING,ID,FACE,UNREAD", version);
-        assertTrue((version + ",SCORE").length() <= 50);
+        // Task 0217: the check also asks for CVV (second-check-vision-v3). The column is DetectorSource's width since
+        // task 0150 (was 50 when this test was written, task 0083).
+        assertEquals("SSN,DOB,CARD,ACCOUNT,ROUTING,ID,FACE,CVV,UNREAD", version);
+        assertTrue((version + ",SCORE").length()
+                <= com.securedoc.platform.domain.finding.DetectorSource.MAX_VERSION_LENGTH);
     }
 
     // ------------------------------------------------------------------------------------------------ helpers

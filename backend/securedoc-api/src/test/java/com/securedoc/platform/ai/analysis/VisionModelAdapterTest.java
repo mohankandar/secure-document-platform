@@ -327,12 +327,18 @@ class VisionModelAdapterTest {
         assertEquals("7a454303cc58", sha(SensitiveContentPromptBuilder.secondCheck())); // task 0140: v2 (untrusted page)
         assertEquals("4d5391968aba", sha(VisionModelAdapter.prompt("second-check-vision-v1")));
         // Task 0196: v2 asks each item's characters and label words, and lists each item once.
-        assertEquals("6c89a5162613", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+        assertEquals("6c89a5162613", sha(VisionModelAdapter.prompt("second-check-vision-v2")));
+        // Task 0217: v3 = v2 plus the CVV type, as detection's v5 words it; nothing else changes.
+        assertEquals("e1c41504766a", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+        String cvv = "- CVV: a card's security code, 3 or 4 digits, printed or written after CVV, CVC or Security Code";
+        String face = "- FACE_PHOTO: photo of a face, on a card or elsewhere";
+        assertEquals(VisionModelAdapter.prompt("second-check-vision-v2").replace(face + "\n", face + "\n" + cvv + "\n"),
+                VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION));
         assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("\"text\": \"<characters>\""));
         assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("List each item once"));
         VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", ENOUGH, false,
                 VisionModelAdapter.SECOND_CHECK_VERSION);
-        assertEquals(new AiModel(MODEL, "second-check-vision-v2", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
+        assertEquals(new AiModel(MODEL, "second-check-vision-v3", AiModel.NO_DIGEST), check.read(IMAGE, 1).model());
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
     }
 

@@ -59,7 +59,9 @@ public final class VisionModelAdapter implements VisionModelPort {
      */
     public static final String PROMPT_VERSION = "vision-prompt-v5";
     /** Task 0083: the second check's own prompt, asked of the same model. */
-    public static final String SECOND_CHECK_VERSION = "second-check-vision-v2"; // v2: task 0196, characters and label
+    // v2: task 0196, characters and label. Task 0217: v3 = v2 plus the CVV type, as v5 words it (A's 0216: a CVV left
+    // uncovered was held by no net; OCR misses the boxed cell).
+    public static final String SECOND_CHECK_VERSION = "second-check-vision-v3";
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
             + "width and height, with the origin at the top left.";
     private static final double SCALE = 1000;
