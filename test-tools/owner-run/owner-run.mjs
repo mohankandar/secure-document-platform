@@ -1107,7 +1107,7 @@ async function scorePass(run, drops, label, previous) {
   writeFileSync(join(run, `scorer-proof-${label}${tag}.md`), lines.join('\n') + '\n');
   mkdirSync(resultsDir, { recursive: true });
   writeFileSync(join(resultsDir, `${old.round ?? basenameOf(run)}${tag}-${label}-scorer-proof.md`), lines.join('\n') + '\n');
-  say(`Scorer proof (${label}${tag ? `, set ${setName}` : ''}):${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
+  say(`Scorer proof (${label}${tag ? `, set ${setName}` : ''}): ${differences.length ? `DIFFERENT in ${differences.length} field(s)` : 'EQUAL'}; `
     + `old way ${Math.round((t1 - t0) / 1000)} s, new way ${Math.round((t2 - t1) / 1000)} s`);
   return old;
 }
