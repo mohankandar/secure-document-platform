@@ -5,6 +5,7 @@
  *   node test-tools/owner-run/owner-run.mjs --review     the same, but the app stays up on port 8080 (or --port <n>) for a person's review
  *   node test-tools/owner-run/owner-run.mjs --after      after the review: score again, show what the person changed, stop
  *   node test-tools/owner-run/owner-run.mjs --stop       stop a round kept with --review, without scoring
+ *   node test-tools/owner-run/owner-run.mjs --quick      the quick check: a round of v6d, then of v6, and one summary (quick.mjs)
  *
  * Options: --test-pdfs <folder> (default C:\dev\lexavault\test-pdfs), --backend <folder>, --wait-minutes <n> (default 90),
  * --ai-link <url>, --text-model <name>, --vision-model <name> (task 0139: see "The AI server" below),
@@ -43,11 +44,14 @@ import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
+import { quickCheck } from './quick.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
 const args = process.argv.slice(2);
+// The quick check (owner 5 Dec 00:14): one round of each of its sets, then one summary. See quick.mjs.
+if (args.includes('--quick')) process.exit(await quickCheck(args));
 const option = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const mode = args.includes('--after') ? 'after' : args.includes('--stop') ? 'stop' : args.includes('--review') ? 'review' : 'round';
 const testPdfs = resolve(option('--test-pdfs', 'C:\\dev\\lexavault\\test-pdfs'));
