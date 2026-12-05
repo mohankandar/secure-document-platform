@@ -24,6 +24,7 @@ QUEUE-C 5 Dec 01:32 (design chat), task file `queue/0224-task.md`; C's 0219 pick
   - `--fetch-models` downloads the two files once at install and checks them before keeping them.
   - A missing or other file answers 503 `ENGINE_NOT_READY`, and LexaVault reads the standard way, logged `READING_FALLBACK`.
 - **One page at a time through docTR;** a page over `--timeout` answers 504 `ENGINE_TIMEOUT`.
+- **`--max-reads` 16 by default for docTR** (4 for the pass-through). In round 9's first python run the service had 4, the app read more pages at once, and 45 of the first 210 reads were answered 503 BUSY, so those pages were read the standard way. docTR still reads one page at a time; the others wait in line, inside the timeout.
 - **Logging:** a failure logs its type only, never page text.
 - **`Service.read`** tells an engine with `read_mode` the mode; the pass-through engine and A's tests are unchanged.
 
@@ -60,7 +61,7 @@ The design chat put this to the owner (QUEUE-C 02:17). Until the owner decides, 
 - a failing load is not ready and logs its type only;
 - a page over the timeout answers 504;
 - over HTTP, both modes and the engine's name;
-- the command line defaults to the pass-through, and doctr to cpu.
+- the command line defaults: the pass-through with 4 reads at once, doctr on cpu with 16, and a given `--max-reads` wins.
 
 **Real models** (`READING_DOCTR_MODELS=models`, the throwaway venv with python-doctr 1.2.0), 3 pass:
 - ready from the pinned files only;

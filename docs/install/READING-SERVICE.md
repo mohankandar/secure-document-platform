@@ -93,6 +93,7 @@ The docTR engine reads a page with docTR (better on handwriting, skewed and nois
 | `--engine` (`READING_ENGINE`) | `tesseract-passthrough` | `doctr` for the docTR engine |
 | `--models` (`READING_MODELS`) | `reading-service\models` | Folder of the pinned model files |
 | `--device` (`READING_DEVICE`) | `cpu` | `cuda` to run docTR on the GPU. Beside LexaVault's two AI models the 16 GB card has only about 370 MB to spare, so `cpu` is the default |
+| `--max-reads` (`READING_MAX_READS`) | `16` with `doctr` | Pages taken at once. docTR reads one page at a time and the others wait in line; LexaVault reads several pages in parallel, and with fewer slots some are answered "busy" and read the standard way |
 
 A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
 

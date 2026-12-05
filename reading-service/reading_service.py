@@ -133,6 +133,11 @@ DOCTR_MODELS = {
                     "url": "https://doctr-static.mindee.com/models?id=v0.12.0/crnn_vgg16_bn-0417f351.pt&src=0"},
 }
 DOCTR_VERSION = "1.2.0"
+# Pages taken at once. The pass-through runs a Tesseract per page; docTR reads one page at a time and the others wait
+# in line, so it takes more: LexaVault reads several pages in parallel, and a page answered BUSY is read the standard
+# way (seen in round 9's first python run with 4: 45 of 210 reads). 16 pages at about 1 s each stay inside the timeout.
+DEFAULT_MAX_READS = 4
+DOCTR_MAX_READS = 16
 
 
 def sha256_of(path: str) -> str:
@@ -390,8 +395,10 @@ def main(argv=None) -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("READING_PORT", "8765")))
     parser.add_argument("--tesseract", default=os.environ.get("READING_TESSERACT", "tesseract"))
     parser.add_argument("--timeout", type=float, default=float(os.environ.get("READING_TIMEOUT_SECONDS", "60")))
-    parser.add_argument("--max-reads", type=int, default=int(os.environ.get("READING_MAX_READS", "4")),
-                        help="pages read at once; more are answered 503 BUSY")
+    parser.add_argument("--max-reads", type=int,
+                        default=int(os.environ["READING_MAX_READS"]) if os.environ.get("READING_MAX_READS") else None,
+                        help="pages taken at once; more are answered 503 BUSY (default 4; engine doctr %d: it reads "
+                             "one page at a time and the others wait in line)" % DOCTR_MAX_READS)
     parser.add_argument("--engine", choices=("tesseract-passthrough", "doctr"),
                         default=os.environ.get("READING_ENGINE", "tesseract-passthrough"),
                         help="doctr: docTR for a page reading, Tesseract mode 11 for a sparse reading (task 0224)")
@@ -410,7 +417,9 @@ def main(argv=None) -> int:
     tesseract = TesseractPassThrough(args.tesseract, args.timeout)
     engine = (DoctrWithTesseractSparse(args.models, args.device, tesseract, args.timeout) if args.engine == "doctr"
               else tesseract)
-    service = Service(engine, max(1, args.max_reads))
+    max_reads = args.max_reads if args.max_reads is not None else (
+        DOCTR_MAX_READS if args.engine == "doctr" else DEFAULT_MAX_READS)
+    service = Service(engine, max(1, max_reads))
     server = ThreadingHTTPServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:

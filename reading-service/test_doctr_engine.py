@@ -151,7 +151,7 @@ class DoctrEngineWithoutDoctrTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    def test_the_command_line_defaults_to_the_pass_through_and_doctr_to_cpu(self):
+    def test_the_command_line_defaults_pass_through_4_reads_doctr_cpu_16_reads(self):
         engines = []
         original_service, original_doctr = rs.Service, rs.DoctrWithTesseractSparse
 
@@ -159,19 +159,22 @@ class DoctrEngineWithoutDoctrTest(unittest.TestCase):
             pass
 
         def capture(engine, max_reads):
-            engines.append(engine)
+            engines.append((engine, max_reads))
             raise Stop()
 
         rs.Service = capture
         rs.DoctrWithTesseractSparse = lambda models, device, sparse, timeout: ("doctr", device, sparse.name)
         try:
-            for argv in (["--port", "0"], ["--port", "0", "--engine", "doctr"]):
+            for argv in (["--port", "0"], ["--port", "0", "--engine", "doctr"],
+                         ["--port", "0", "--engine", "doctr", "--max-reads", "2"]):
                 with self.assertRaises(Stop):
                     rs.main(argv)
         finally:
             rs.Service, rs.DoctrWithTesseractSparse = original_service, original_doctr
-        self.assertEqual(engines[0].name, "tesseract-passthrough")
-        self.assertEqual(engines[1], ("doctr", "cpu", "tesseract-passthrough"))
+        self.assertEqual((engines[0][0].name, engines[0][1]), ("tesseract-passthrough", 4))
+        # docTR takes 16 pages at once by default (one read, the rest in line), so the app's parallel reads are not BUSY.
+        self.assertEqual(engines[1], (("doctr", "cpu", "tesseract-passthrough"), 16))
+        self.assertEqual(engines[2][1], 2, "a given --max-reads wins")
 
 
 def _real_models():
