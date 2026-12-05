@@ -58,4 +58,10 @@ Commands, from `backend`:
   - oidc-signin 242, tablet 110 (WebKit, iPad settings), a11y 456.
 - **Not yet:**
   - **Data dictionary:** the permission check refuses `scripts\Update-LexaVault-DataDictionary.ps1` for this session. It is on the owner's morning list (design chat 03:50). Then commit `docs/data` and run the API module again.
-  - **The two-runs proof** (owner-run twice on one database against once on a fresh one), on the slot after C.
+- **Two-runs proof** (5 Dec 04:40-05:10, under the slot, AI server; jar rebuilt from `377b34b9`): `node test-tools/owner-run/owner-run.mjs --fresh-db`, then `node test-tools/owner-run/owner-run.mjs` on the same database ("Test database used again", the entity's first policy put back).
+  - **The scores are the same** in both scorecards of both rounds:
+    - before review: leaks 0, extra redaction 6 words, automatic 3 of 6, findings 113, to a person 9, without a place 1, unread pages 1, intake 6 taken / 1 refused / 1 waiting;
+    - as proposed: leaks 0, extra redaction 21 words, automatic 3 of 6, to a person 0.
+  - Line by line, the scorecards differ only in times, the case ids (round 2's are new cases), and the order of two reason codes in one cell.
+  - The database then held **12 cases with 12 different fingerprints**. The same files, dropped again under new folder names, made new cases (setting on), and round 2 scored only its own 6.
+  - Scorecards: `test-tools/owner-run/results/20261205-094012-*` (fresh) and `20261205-095534-*` (same database).
