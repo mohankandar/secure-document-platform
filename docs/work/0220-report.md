@@ -48,6 +48,6 @@ Held as before: blank characters (a card that OCR can't read and the model could
 - No test removed or changed.
 
 **Maps:** `01-detection/05-redaction.md` (0220 in the final check's vision paragraph), REGISTER LV-293 and counts (high 30, total 266). `python docs/architecture/maps/check-refs.py .`: 0 broken.
-**Pre-merge:** see below.
+**Pre-merge (0220 + 0221 together):** origin/next `75043970` merged in (`22e5ba91`). `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0220m-pg`, removed): BUILD SUCCESS, domain 176, application 881, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. No frontend or schema change.
 
 No other product's name or behaviour in code.

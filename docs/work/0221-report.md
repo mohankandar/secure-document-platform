@@ -37,7 +37,7 @@ With the rule switched off for one run, the 3 no-hit tests fail; the 4 "held" te
 
 **Test changed (named):** `Task0220CardNoHitTest.anIdItemIsNotTouched` became `anIdItemIsNotTouchedByTheCardRule`. It asserted that an ID item under "Owner no." stays held, which 0221 now deliberately changes. It now checks that 0220's card rule says no to an ID item (`cardWithoutACardShape` false). The ID reading is 0221's test. No test removed.
 
-**Unit set and pre-merge:** see below.
+**Pre-merge (0220 + 0221 together):** origin/next `75043970` merged in (`22e5ba91`). `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0220m-pg`, removed): BUILD SUCCESS, domain 176, application 881, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. No frontend or schema change.
 
 **Maps:** `01-detection/05-redaction.md` (0221 after 0220 in the final check's vision paragraph), REGISTER LV-293 (FIXED 0220, 0221). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
