@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 18 | 30 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 36 | 88 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 64 | **266** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 65 | **267** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -300,6 +300,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
 | [LV-292](#lv-292) | A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path) | high | FIXED (0217) | 01 detection | A's 0216 leak traps (card-auth `733367657253-02`, kept twice), task 0217 | `backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `SecondCheck.java` |
 | [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
+| [LV-294](#lv-294) | A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person | medium | FIXED (0222) | 01 detection | B's v6 re-run 5 Dec (v6-16, QUEUE-B 00:15), task 0222 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 
 ## Entries
 
@@ -3093,3 +3094,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's vision (`second-check-vision-v3` and v2 alike: 3 of 3 live runs on v2) reads the handwritten "Contract #:" (12 digits) and "Owner no." (11 digits) as `CREDIT_CARD_NUMBER`; OCR reads no words in either box, so `VisionFindings.decideModelBox` sends both to a person as `CHARACTERS_UNSURE`. Not 0217's CVV line.
 - Fix: `SecondCheck.cardWithoutACardShape`: a card item whose own characters hold a digit, with no card shape (13 to 19 digits, Luhn) in those characters or in the page's words in its box, is no hit. Blank characters stay held (a card OCR can't read and the model couldn't spell out). `SecondCheck.idUnderAnotherNumbersLabel` (0221): an ID item under another number's own label (closed list), with no ID label word and no SSN, ITIN or card shape in either reading, is no hit.
 - Proof: report 0220 (`Task0220CardNoHitTest` 7, 1 red without the change; `Task0221IdUnderAnotherLabelTest` 7, 3 red without the change; the page live; A's 14 traps once after each).
+
+### LV-294
+
+**A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person**
+
+- Severity: medium (fail closed: nothing was delivered, but a case stopped and could not be worked). Status: FIXED (0222). Area: 01 detection.
+- Sources: B's v6 re-run of 5 Dec (`20261205-044118`, QUEUE-B 00:15): v6-16 failed at the vision step with `LV-REV-006` from `FindingLocation.BoundingBox`; the log has no stack trace. Task 0222 (design chat 5 Dec 00:19, option a).
+- Cause (likely): `VisionFindings.ownCharactersNear` (0198) joined a row's words in text order and took the first word's left to the last word's right. A row read twice (task 0099 adds the page's stored text after OCR's) can put a later word left of an earlier one, so the box was below zero wide.
+- Fix: (1) the run's box is the union of its words. (2) The net: in `VisionFindings.of`, an item whose box cannot be built is left out and its page gets one page check for a person (`UNREAD_PAGE`, cause `LV-REV-006`, `VisionFindings.BOX_NOT_VALID`), logged as `VISION_BOX_NOT_VALID` (page and kind, no value); the page's other items are kept.
+- Proof: report 0222 (`Task0222VisionBoxNeverStopsTest`).
