@@ -91,6 +91,21 @@ node test-tools\owner-run\owner-run.mjs --set v6e
 
 v6e is the unseen set: the same 30 cases and traps as v6d, but built with `VARY=on`, so label spellings, label layouts (beside, above, column header, in a sentence), the document mix and order, type size and skew differ from v6 to v6d. Seed 110907586. Expected file `C:\dev\lexavault\queue	est-sets\watched-drops-v6e-expected.json` (its `varied.labels` lists the spellings used); same settings as v6d. Traps: v6e-02 hold, v6e-15 and v6e-28 pass. Built: `SETNAME=v6e LAST_FOUR=on VARY=on python v6bgen.py OUT 110907586`, then `kinds_off.py` and `check_v6.py --annotate` as for v6c.
 
+### Score the owner's own exported v6e files (no app)
+
+When the owner runs v6e in their own LexaVault and exports the results, score that folder with no app and no database:
+
+```
+node test-tools\owner-run\score-folder.mjs --exported <folder of exported files> --set v6e
+```
+
+- Each expected document is matched to the one exported PDF (any depth) whose name holds the original's name without `.pdf`. None: listed as not exported; more than one: listed, both left unscored.
+- Values to cover: read again from the exported copy (text layer, OCR, and the vision model on pages that are pictures in the original; `--no-vision` leaves the model out). Readable = missed.
+- Must-not values: placed on the original page by OCR. Wrongly covered when the exported page is black over at least a tenth more of that place than the original. A value placed nowhere uses the reading test.
+- Writes `score-v6e.md` and `score-v6e.json` (kinds, files, pages and labels only, never a value) to `--out` (default a new folder under the system temp folder).
+- Not measured (they need the app): Review, the field-check traps, timing.
+- Also `--set v6d`, or `--expected <file> --originals <folder>` for another v6-format set. Needs Tesseract, Java 21 and the backend built once (PDFBox jars).
+
 ## The v6d-layered set (task 0209)
 
 ```
