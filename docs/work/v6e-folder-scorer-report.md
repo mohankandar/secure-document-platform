@@ -26,3 +26,6 @@ Asked by: the design chat, 4 Dec 19:32 (QUEUE-A). Test tool only; no product cod
 
 ## Not measured
 Review, the field-check traps and timing need the app.
+
+## Pre-merge
+On `c5ef121c` (contains `next` `9afdc301`): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-v6em-pg`, removed after): **BUILD SUCCESS**. Domain 176, application 867, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
