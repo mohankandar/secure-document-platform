@@ -1,5 +1,7 @@
 package com.securedoc.platform.application.processing.service;
 
+import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.error.LvErrorCodes;
@@ -431,6 +433,24 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
+    /** Task 0218: the platform's reading ({@code securedoc.reading.engine}, owner 4 Dec 20:40: ours, not a customer's). */
+    private ReadingEngine reading = ReadingEngine.STANDARD;
+
+    /** Task 0218: the platform's reading, read at start-up. */
+    public StagedProcessingService withReading(ReadingEngine engine) {
+        this.reading = Objects.requireNonNull(engine);
+        return this;
+    }
+
+    /**
+     * Task 0218: the reading for a step. The platform's reading for the steps that read pages to find values (Text,
+     * Find, Vision); standard for every other step, whose burn check and final check are the safety net.
+     */
+    static ReadingEngine readingFor(PipelineStage stage, ReadingEngine platform) {
+        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION
+                ? platform : ReadingEngine.STANDARD;
+    }
+
     /** Task 0142: whether the storage is out, and since when (every staged stage waits while it is). */
     private StorageOutage storageOutage = StorageOutage.never();
 
@@ -513,7 +533,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         java.time.Instant startedAt = java.time.Instant.now();
         PackageStatus before = caseStatus(job);
         try (var trace = openDebugTrace(job)) {
-            return runTimed(job, correlationId);
+            return ReadingScope.using(readingFor(job.stage(), reading), () -> runTimed(job, correlationId));
         } finally {
             timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
             PackageStatus after = caseStatus(job);

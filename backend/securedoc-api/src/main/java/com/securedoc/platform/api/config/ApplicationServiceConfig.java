@@ -1438,7 +1438,9 @@ public class ApplicationServiceConfig {
             AiRuntimeProperties ai,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1465,9 +1467,29 @@ public class ApplicationServiceConfig {
                 processingIncidentService, packageProcessingRecoveryService, auditService,
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
+                // Task 0218: the platform's reading, read and logged at start-up.
+                .withReading(readingEngine(readingEngine, readingServiceUrl))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
+    }
+
+    /**
+     * Task 0218 (owner 4 Dec 20:40): the platform's reading, {@code securedoc.reading.engine} (STANDARD by default), and
+     * the reading service's address. Logged once at start-up; a name other than the two stops the start (fail closed).
+     * PYTHON with no address still starts: every page is then read the standard way and logs READING_FALLBACK.
+     */
+    static com.securedoc.platform.application.reading.ReadingEngine readingEngine(String name, String serviceUrl) {
+        var engine = com.securedoc.platform.application.reading.ReadingEngine.of(name);
+        boolean service = serviceUrl != null && !serviceUrl.isBlank();
+        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        if (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON && !service) {
+            log.warn("READING_ENGINE engine=PYTHON service=NOT_CONFIGURED: every page is read the standard way "
+                    + "(securedoc.reading.python.url)");
+        } else {
+            log.info("READING_ENGINE engine={} service={}", engine, service ? serviceUrl.strip() : "none");
+        }
+        return engine;
     }
 
     /**

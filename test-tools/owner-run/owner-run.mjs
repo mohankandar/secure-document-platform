@@ -57,6 +57,11 @@ const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
 const debugTrace = args.includes('--debug-trace');
+// Task 0218: --reading python runs the round with the reading service (securedoc.reading.engine=PYTHON) at
+// --reading-url (default http://127.0.0.1:8765); the scorecard names the reading. Default: standard.
+const reading = option('--reading', 'standard').toUpperCase();
+if (!['STANDARD', 'PYTHON'].includes(reading)) throw new Error('--reading must be standard or python');
+const readingUrl = option('--reading-url', 'http://127.0.0.1:8765');
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -301,7 +306,8 @@ function startApp(password, run) {
       SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '2000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
       SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),
-      SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl') },
+      SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
+      SECUREDOC_READING_ENGINE: reading, SECUREDOC_READING_PYTHON_URL: reading === 'PYTHON' ? readingUrl : '' },
   });
   if (mode === 'review') app.unref();
   return app;
@@ -767,7 +773,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
@@ -910,7 +916,13 @@ async function aiServer() {
     try { offered = await listModels(AI.visionBaseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the vision AI server at ${AI.visionBaseUrl} is not reachable (${e.message})`); }
   }
   if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
-  return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort, aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
+  if (reading === 'PYTHON') {
+    // Task 0218: a round meant to measure the reading service stops when it is not there (the app would read standard).
+    const health = await fetch(`${readingUrl}/v1/health`).then((r) => r.json()).catch(() => null);
+    if (health?.status !== 'ok') throw new Error(`--reading python: the reading service at ${readingUrl} does not answer /v1/health`);
+  }
+  return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort,
+    reading: reading === 'PYTHON' ? `python (${readingUrl})` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
