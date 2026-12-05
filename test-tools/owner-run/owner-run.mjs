@@ -336,8 +336,10 @@ function readNewWay(on, share = null) {
  * tries another vision model in the app is still scored by the same reader as the rounds it is compared with.
  */
 const scorerVisionModel = () => option('--scorer-vision-model', '') || AI.visionModel;
+/** Task 0225: where the scorer's vision model is asked (--scorer-vision-url; default the round's vision server). */
+const scorerVisionUrl = () => option('--scorer-vision-url', '') || AI.visionBaseUrl;
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
-const pageVision = visionReader(() => ({ ...AI, visionModel: scorerVisionModel() }));
+const pageVision = visionReader(() => ({ ...AI, visionBaseUrl: scorerVisionUrl(), visionModel: scorerVisionModel() }));
 const vision = (png) => pageVision.read(png);
 
 /* ---------- matching ---------- */
@@ -1068,7 +1070,10 @@ async function aiServer() {
     try { offered = await listModels(AI.visionBaseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the vision AI server at ${AI.visionBaseUrl} is not reachable (${e.message})`); }
   }
   if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
-  if (!offered.includes(scorerVisionModel())) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the scorer's vision model ${scorerVisionModel()}`);
+  if (scorerVisionUrl() !== AI.visionBaseUrl) {
+    try { offered = await listModels(scorerVisionUrl(), { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the scorer's AI server at ${scorerVisionUrl()} is not reachable (${e.message})`); }
+  }
+  if (!offered.includes(scorerVisionModel())) throw new Error(`the AI server at ${scorerVisionUrl()} does not offer the scorer's vision model ${scorerVisionModel()}`);
   if (reading === 'PYTHON') {
     // Task 0218: a round meant to measure the reading service stops when it is not there (the app would read standard).
     const health = await fetch(`${readingUrl}/v1/health`).then((r) => r.json()).catch(() => null);
