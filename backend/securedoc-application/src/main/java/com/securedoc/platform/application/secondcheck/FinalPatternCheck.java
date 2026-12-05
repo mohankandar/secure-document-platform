@@ -105,20 +105,63 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    private com.securedoc.platform.application.reading.ReadingEngine platformReading =
+            com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
+
+    /**
+     * Task 0228 (2) (design chat 5 Dec 15:45): the platform's reading. When it is not the standard one, the vision pages
+     * of the finished file are read with it too, and a vision item whose characters the standard reading has nowhere
+     * is placed on its words. The standard reading stays the check's own: its rules and holds are unchanged.
+     */
+    public FinalPatternCheck withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine engine) {
+        this.platformReading = Objects.requireNonNull(engine);
+        return this;
+    }
+
+    /**
+     * Task 0228 (2): the vision pages of the finished file as the platform's other reading reads them; none with the
+     * standard reading or when that reading fails (then each item is decided on the standard words alone, as before:
+     * never "placed" for it). A page the reading service did not read is read the standard way (its own fallback,
+     * logged READING_FALLBACK): the same words again, so nothing more is placed.
+     */
+    private Map<Integer, TextExtractionPort.PageText> otherReading(SecondCheck.Finished finished,
+                                                                   List<TextExtractionPort.PageText> read,
+                                                                   Set<Integer> pictures) {
+        if (platformReading == com.securedoc.platform.application.reading.ReadingEngine.STANDARD) return Map.of();
+        Set<Integer> pages = new java.util.TreeSet<>();
+        for (TextExtractionPort.PageText page : read) {
+            if (pictures.contains(page.pageNumber())) pages.add(page.pageNumber());
+        }
+        if (pages.isEmpty()) return Map.of();
+        try (InputStream in = finished.open()) {
+            Map<Integer, TextExtractionPort.PageText> out = new java.util.HashMap<>();
+            for (TextExtractionPort.PageText page : com.securedoc.platform.application.reading.ReadingScope.using(
+                    platformReading, () -> extraction.extractByOcr(in, "application/pdf", pages)).pages()) {
+                out.put(page.pageNumber(), page);
+            }
+            return out;
+        } catch (IOException | RuntimeException notRead) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("The final check was interrupted");
+            log.warn("FINAL_CHECK_OTHER_READING_FAILED reason={}", notRead.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
     /**
      * What the vision model still sees on the finished page; UNREAD when its answer can't be used or it can't be asked.
      * Task 0119: with {@code readings}, a page the second check's vision reading already read is not asked again.
      * Task 0165: with the page's words, each box is decided by the own-label rule as in detection; no value there is
      * no hit.
      */
-    private List<SecondCheck.Seen> readFinishedPage(TextExtractionPort.PageText words, TenantRedactionPolicy policy,
+    private List<SecondCheck.Seen> readFinishedPage(TextExtractionPort.PageText words,
+                                                    TextExtractionPort.PageText otherWords, TenantRedactionPolicy policy,
                                                     SecondCheck.Finished finished, List<RedactionTarget> targets,
                                                     List<Finding> dismissed,
                                                     Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
                                                     Set<String> own) {
         try {
             return SecondCheck.readItems(images, SecondCheck.sharing(vision, readings), words.pageNumber(), words.text(),
-                    words, policy, finished, targets, dismissed, new LinkedHashSet<>(), own);
+                    words, otherWords, policy, finished, targets, dismissed, new LinkedHashSet<>(), own);
         } catch (RuntimeException notAsked) {
             if (Thread.currentThread().isInterrupted()) throw notAsked;
             // The model could not be asked: the page is not delivered on the text search alone.
@@ -271,12 +314,18 @@ public final class FinalPatternCheck {
             }
             found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
             boolean vision = this.vision != null && policy.vision().enabled();
+            Map<Integer, TextExtractionPort.PageText> other = vision ? otherReading(finished, read, pictures)
+                    : Map.of();
             for (TextExtractionPort.PageText page : read) {
                 if (!vision || !pictures.contains(page.pageNumber())) continue;
                 visionPages++;
-                List<SecondCheck.Seen> seen = readFinishedPage(page, policy, finished, targets, dismissed, readings, own);
+                TextExtractionPort.PageText otherWords = other.get(page.pageNumber());
+                List<SecondCheck.Seen> seen = readFinishedPage(page, otherWords, policy, finished, targets, dismissed,
+                        readings, own);
                 // The model now and then gives an answer that can't be used (seen on handwritten pages); asked once more.
-                if (onlyUnread(seen)) seen = readFinishedPage(page, policy, finished, targets, dismissed, null, own);
+                if (onlyUnread(seen)) {
+                    seen = readFinishedPage(page, otherWords, policy, finished, targets, dismissed, null, own);
+                }
                 for (SecondCheck.Seen item : seen) {
                     // Task 0210: a page check keeps its cause (READ_IN_PART, ITEMS_NOT_PLACED, ...) for the log and finding.
                     found.add(item.type() == null || item.box() == null
