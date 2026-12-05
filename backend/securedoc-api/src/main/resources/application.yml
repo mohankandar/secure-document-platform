@@ -229,9 +229,12 @@ securedoc:
       minimum-page-confidence: ${SECUREDOC_OCR_MIN_PAGE_CONFIDENCE:0.55}
       blank-page-dark-pixel-ratio: ${SECUREDOC_OCR_BLANK_DARK_PIXEL_RATIO:0.0015}
   reading:
-    # Task 0218: the reading service beside the app (docs/install/READING-SERVICE.md), used only for an entity whose
-    # Business Admin "Reading" is Python. Blank: there is none, and such an entity's pages are read the standard way
-    # (each logs READING_FALLBACK). Waiting for a page is limited by the OCR timeout above.
+    # Task 0218 (owner 4 Dec 20:40): how pages are read for finding values, for the whole platform; ours, not a customer
+    # setting. STANDARD (LexaVault's own reading) or PYTHON (the reading service beside the app,
+    # docs/install/READING-SERVICE.md). Logged at start-up (READING_ENGINE). The burn check and the final check always
+    # read standard. Under PYTHON a page the service does not read is read the standard way (READING_FALLBACK); with no
+    # url every page is. Waiting for a page is limited by the OCR timeout above.
+    engine: ${SECUREDOC_READING_ENGINE:STANDARD}
     python:
       url: ${SECUREDOC_READING_PYTHON_URL:}
       connect-timeout-ms: ${SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS:2000}

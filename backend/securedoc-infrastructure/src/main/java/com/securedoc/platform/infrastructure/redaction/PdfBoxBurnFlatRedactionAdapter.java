@@ -286,7 +286,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
         try (ByteArrayOutputStream png = new ByteArrayOutputStream()) {
             ImageIO.write(enlarged, "png", png);
             OcrPort.OcrPageInput input = new OcrPort.OcrPageInput(pageNumber, png.toByteArray(), "image/png", w, h);
-            // Task 0218: the burn's reading is always the standard one, whatever the entity's reading choice.
+            // Task 0218: the burn's reading is always the standard one, whatever the platform's reading.
             return com.securedoc.platform.application.reading.ReadingScope.standard(() -> ocr.recognize(input));
         } finally {
             enlarged.flush();

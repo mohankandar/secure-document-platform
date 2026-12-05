@@ -5,7 +5,7 @@ import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
 import com.securedoc.platform.application.reading.ReadingScope;
-import com.securedoc.platform.domain.business.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;

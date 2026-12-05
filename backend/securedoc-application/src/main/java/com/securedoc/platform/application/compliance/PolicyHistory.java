@@ -28,16 +28,7 @@ public final class PolicyHistory {
     public record SensitivePolicy(Set<String> types, Integer enabledCount, Double threshold, String reviewMode,
                                   Boolean maskSsnLastFour, String preset, Set<String> packs,
                                   Set<String> keepLastFour, VisionSettings vision, boolean secondCheck,
-                                  boolean documentContext, boolean finalCheckReread, String reading) {
-
-        /** Before task 0218: the standard reading. */
-        public SensitivePolicy(Set<String> types, Integer enabledCount, Double threshold, String reviewMode,
-                               Boolean maskSsnLastFour, String preset, Set<String> packs, Set<String> keepLastFour,
-                               VisionSettings vision, boolean secondCheck, boolean documentContext,
-                               boolean finalCheckReread) {
-            this(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs, keepLastFour, vision,
-                    secondCheck, documentContext, finalCheckReread, "STANDARD");
-        }
+                                  boolean documentContext, boolean finalCheckReread) {
 
         /** Before task 0119: the final check reads picture pages again (on). */
         public SensitivePolicy(Set<String> types, Integer enabledCount, Double threshold, String reviewMode,
@@ -57,38 +48,31 @@ public final class PolicyHistory {
         public SensitivePolicy with(Set<String> packNames, Set<String> lastFour) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset,
                     new TreeSet<>(packNames), new TreeSet<>(lastFour), vision, secondCheck, documentContext,
-                    finalCheckReread, reading);
+                    finalCheckReread);
         }
 
         /** Task 0064. */
         public SensitivePolicy withVision(VisionSettings settings) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, settings, secondCheck, documentContext, finalCheckReread, reading);
+                    keepLastFour, settings, secondCheck, documentContext, finalCheckReread);
         }
 
         /** Task 0083. */
         public SensitivePolicy withSecondCheck(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, on, documentContext, finalCheckReread, reading);
+                    keepLastFour, vision, on, documentContext, finalCheckReread);
         }
 
         /** Task 0065. */
         public SensitivePolicy withDocumentContext(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, secondCheck, on, finalCheckReread, reading);
+                    keepLastFour, vision, secondCheck, on, finalCheckReread);
         }
 
         /** Task 0119. */
         public SensitivePolicy withFinalCheckReread(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, secondCheck, documentContext, on, reading);
-        }
-
-        /** Task 0218: STANDARD or PYTHON (anything else is read as STANDARD). */
-        public SensitivePolicy withReading(String engine) {
-            return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, secondCheck, documentContext, finalCheckReread,
-                    "PYTHON".equals(engine) ? "PYTHON" : "STANDARD");
+                    keepLastFour, vision, secondCheck, documentContext, on);
         }
 
         public static SensitivePolicy of(Set<String> types, double threshold, ReviewMode mode, boolean mask) {
@@ -254,9 +238,6 @@ public final class PolicyHistory {
             lines.add("Final check reads picture pages again: " + yesNo(before.finalCheckReread()) + " → "
                     + yesNo(after.finalCheckReread()));
         }
-        if (!before.reading().equals(after.reading())) {
-            lines.add("Reading: " + readingWord(before.reading()) + " → " + readingWord(after.reading()));
-        }
         if (before.secondCheck() != after.secondCheck()) {
             lines.add("Second check of the finished file: " + yesNo(before.secondCheck()) + " → "
                     + yesNo(after.secondCheck()));
@@ -313,11 +294,6 @@ public final class PolicyHistory {
         return hours == 1 ? "1 hour" : hours + " hours";
     }
 
-    /** Task 0218: the Business Admin words for the reading. */
-    private static String readingWord(String engine) {
-        return "PYTHON".equals(engine) ? "Python" : "Standard";
-    }
-
     private static SensitivePolicy sensitive(Map<String, String> k) {
         if (!k.containsKey("threshold") && !k.containsKey("reviewMode")) return null;
         Set<String> types = null;
@@ -333,8 +309,7 @@ public final class PolicyHistory {
                 enumWord(k.get("preset"))).with(list(k.get("packs")), list(k.get("keepLastFour")))
                 .withVision(vision(k)).withSecondCheck("true".equals(k.get("secondCheck")))
                 .withDocumentContext("true".equals(k.get("documentContext")))
-                .withFinalCheckReread(!"false".equals(k.get("finalCheckReread")))
-                .withReading(k.get("readingEngine"));
+                .withFinalCheckReread(!"false".equals(k.get("finalCheckReread")));
     }
 
     private static Set<String> list(String value) {

@@ -11,7 +11,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.reading.ReadingScope;
 import com.securedoc.platform.application.secondcheck.FinalPatternCheck;
-import com.securedoc.platform.domain.business.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.domain.business.ReviewMode;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.EntityType;

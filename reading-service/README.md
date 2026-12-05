@@ -1,6 +1,6 @@
 # reading-service (task 0218)
 
-The Python reading service LexaVault uses for an entity whose Business Admin **Reading** is **Python**. It uses the standard library only.
+The Python reading service LexaVault uses when its platform setting `SECUREDOC_READING_ENGINE` is `PYTHON` (ours, not a customer setting). It uses the standard library only.
 
 - Contract: [docs/architecture/READING-SERVICE-CONTRACT.md](../docs/architecture/READING-SERVICE-CONTRACT.md)
 - Install on Windows: [docs/install/READING-SERVICE.md](../docs/install/READING-SERVICE.md)

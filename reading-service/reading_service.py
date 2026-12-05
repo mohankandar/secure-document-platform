@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """LexaVault reading service (task 0218): reads one page image and returns its words with places and confidence.
 
-It runs beside LexaVault on the same machine, as Ollama does. LexaVault uses it only for an entity whose Business Admin
-"Reading" setting is Python; if the service is down or answers badly, LexaVault reads that page the standard way and
-logs it. The contract is docs/architecture/READING-SERVICE-CONTRACT.md.
+It runs beside LexaVault on the same machine, as Ollama does. LexaVault uses it only when its platform setting
+securedoc.reading.engine is PYTHON (ours, not a customer setting); if the service is down or answers badly, LexaVault
+reads that page the standard way and logs it. The contract is docs/architecture/READING-SERVICE-CONTRACT.md.
 
 Standard library only. The engine here is a pass-through: it runs Tesseract exactly as LexaVault's standard reading
 does, so both paths can be compared word for word. Other engines come with task 0219's pick.

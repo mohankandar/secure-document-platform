@@ -5,7 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.reading.ReadingScope;
-import com.securedoc.platform.domain.business.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;

@@ -24,7 +24,5 @@ public record UpdateSensitiveDataPolicyRequest(
         /* Task 0065: null keeps the stored value. */
         Boolean documentContextEnabled,
         /* Task 0119: the final check reads picture pages again (on by default); null keeps the stored value. */
-        Boolean finalCheckRereadEnabled,
-        /* Task 0218: "STANDARD" or "PYTHON"; null keeps the stored value, anything else is refused. */
-        String readingEngine
+        Boolean finalCheckRereadEnabled
 ) {}

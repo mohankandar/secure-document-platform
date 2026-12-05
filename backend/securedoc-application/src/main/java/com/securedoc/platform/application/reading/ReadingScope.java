@@ -1,14 +1,14 @@
 package com.securedoc.platform.application.reading;
 
-import com.securedoc.platform.domain.business.ReadingEngine;
 
 import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Task 0218: which reading the OCR on this thread uses. The staged worker sets the entity's Business Admin choice for
- * the steps that read pages to find values (Text, Find, Vision); everywhere else, and in the burn check and the final
- * check whatever the step, it is {@link ReadingEngine#STANDARD}. The OCR adapter asks {@link #current()}.
+ * Task 0218: which reading the OCR on this thread uses. The staged worker sets the platform's reading
+ * ({@code securedoc.reading.engine}) for the steps that read pages to find values (Text, Find, Vision); everywhere else,
+ * and in the burn check and the final check whatever the step, it is {@link ReadingEngine#STANDARD}. The OCR adapter
+ * asks {@link #current()}.
  */
 public final class ReadingScope {
     private static final ThreadLocal<ReadingEngine> CURRENT = new ThreadLocal<>();

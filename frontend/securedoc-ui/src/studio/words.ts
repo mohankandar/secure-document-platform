@@ -602,14 +602,6 @@ export const VISION_WORDS = {
   threshold: 'A scanned page is hard when its text-reading confidence is below',
 } as const;
 
-/** Task 0218 (owner 4 Dec): how pages are read into words for finding values. */
-export const READING_WORDS = {
-  label: 'Reading',
-  standard: 'Standard',
-  python: 'Python',
-  hint: 'How pages are read into words before values are found. Python uses the reading service installed beside LexaVault; a page it cannot read is read the standard way. The final check always reads the standard way.',
-} as const;
-
 /* ---------- Columns on Cases (owner's U007 answer) ---------- */
 
 /** LexaVault's own Cases columns, by the stable key the server sends (DashboardColumnConfigurationService). */

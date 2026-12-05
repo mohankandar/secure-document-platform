@@ -1,7 +1,7 @@
 package com.securedoc.platform.application.processing.service;
 
 import com.securedoc.platform.application.reading.ReadingScope;
-import com.securedoc.platform.domain.business.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.error.LvErrorCodes;
@@ -433,34 +433,22 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
-    /** Task 0218: each entity's Business Admin "Reading" choice (standard when not told). */
-    private Function<TenantId, ReadingEngine> readingChoice = tenant -> ReadingEngine.STANDARD;
+    /** Task 0218: the platform's reading ({@code securedoc.reading.engine}, owner 4 Dec 20:40: ours, not a customer's). */
+    private ReadingEngine reading = ReadingEngine.STANDARD;
 
-    /** Task 0218: where each entity's reading choice comes from (its redaction policy). */
-    public StagedProcessingService withReadingChoice(Function<TenantId, ReadingEngine> choice) {
-        this.readingChoice = Objects.requireNonNull(choice);
+    /** Task 0218: the platform's reading, read at start-up. */
+    public StagedProcessingService withReading(ReadingEngine engine) {
+        this.reading = Objects.requireNonNull(engine);
         return this;
     }
 
     /**
-     * Task 0218: the reading for this step. The entity's choice for the steps that read pages to find values (Text,
-     * Find, Vision); standard for Redact, whose burn check and final check are the safety net. A choice that can't be
-     * read is standard.
+     * Task 0218: the reading for a step. The platform's reading for the steps that read pages to find values (Text,
+     * Find, Vision); standard for every other step, whose burn check and final check are the safety net.
      */
-    private ReadingEngine readingFor(PipelineJob job) {
-        return readingFor(job.stage(), () -> readingChoice.apply(job.tenantId()));
-    }
-
-    static ReadingEngine readingFor(PipelineStage stage, java.util.function.Supplier<ReadingEngine> choice) {
-        if (stage != PipelineStage.TEXT && stage != PipelineStage.FIND && stage != PipelineStage.VISION) {
-            return ReadingEngine.STANDARD;
-        }
-        try {
-            ReadingEngine chosen = choice.get();
-            return chosen == null ? ReadingEngine.STANDARD : chosen;
-        } catch (RuntimeException unread) {
-            return ReadingEngine.STANDARD;
-        }
+    static ReadingEngine readingFor(PipelineStage stage, ReadingEngine platform) {
+        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION
+                ? platform : ReadingEngine.STANDARD;
     }
 
     /** Task 0142: whether the storage is out, and since when (every staged stage waits while it is). */
@@ -545,7 +533,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         java.time.Instant startedAt = java.time.Instant.now();
         PackageStatus before = caseStatus(job);
         try (var trace = openDebugTrace(job)) {
-            return ReadingScope.using(readingFor(job), () -> runTimed(job, correlationId));
+            return ReadingScope.using(readingFor(job.stage(), reading), () -> runTimed(job, correlationId));
         } finally {
             timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
             PackageStatus after = caseStatus(job);

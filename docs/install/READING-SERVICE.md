@@ -1,8 +1,8 @@
 # The reading service: install on Windows (task 0218)
 
-The reading service reads page images into words for LexaVault. It runs on the same machine as LexaVault, as Ollama does, and only for an entity whose Business Admin **Reading** is set to **Python**. Every other entity, and LexaVault's burn check and final check always, read pages the standard way.
+The reading service reads page images into words for LexaVault. It runs on the same machine as LexaVault, as Ollama does. LexaVault uses it only when its platform setting `SECUREDOC_READING_ENGINE` is `PYTHON`. That setting is for us and IT, not a customer setting: it applies to every entity at once and no screen shows it. LexaVault's burn check and final check always read pages the standard way.
 
-**Optional.** Without the service, an entity set to Python reads every page the standard way, and the LexaVault log says so for each page (`READING_FALLBACK ... reason=NOT_CONFIGURED`).
+**Optional.** With `PYTHON` but no service address, LexaVault reads every page the standard way, and its log says so at start-up and for each page (`READING_FALLBACK ... reason=NOT_CONFIGURED`).
 
 What it does today: the skeleton runs Tesseract exactly as LexaVault does (engine `tesseract-passthrough`), so both paths give the same words. Better engines come later (task 0219); each library they need is named to the owner first. The contract between the two is [docs/architecture/READING-SERVICE-CONTRACT.md](../architecture/READING-SERVICE-CONTRACT.md).
 
@@ -54,26 +54,25 @@ Use Task Scheduler, as for Ollama:
 
 The service writes its log to the console. To keep it, run it through `cmd /c python reading_service.py >> reading-service.log 2>&1` instead. The log holds the method, the path and the status of each request, never page text.
 
-## 3. Tell LexaVault where it is
+## 3. Tell LexaVault to use it
 
-Set this for the LexaVault service, then restart LexaVault:
+Set these for the LexaVault service, then restart LexaVault:
 
 ```
+SECUREDOC_READING_ENGINE=PYTHON
 SECUREDOC_READING_PYTHON_URL=http://127.0.0.1:8765
 ```
 
 Optional: `SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS` (default 2000). Waiting for a page is limited by the OCR timeout, `SECUREDOC_OCR_TESSERACT_TIMEOUT_SECONDS` (default 60).
 
-## 4. Turn it on for an entity
+At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine=PYTHON service=http://127.0.0.1:8765`. With `PYTHON` and no address it warns `READING_ENGINE engine=PYTHON service=NOT_CONFIGURED`. Any value other than `STANDARD` or `PYTHON` stops the start.
 
-Admin → Business Admin → sensitive-data policy → **Reading: Python** → Save. The change is in the audit trail and the compliance report ("Reading: Standard → Python"). Set it back to **Standard** to stop using the service.
+## 4. Check it works
 
-## 5. Check it works
-
-- Process a case for that entity. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
-- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (raise `--max-reads`, or leave it: those pages are read the standard way), `NOT_CONFIGURED` (no URL set).
+- Process a case. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
+- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (raise `--max-reads`, or leave it: those pages are read the standard way), `NOT_CONFIGURED` (no address set).
 - To compare both paths on your own pages, see `ReadingServiceComparisonTest` (developers).
 
 ## Stop or remove it
 
-Stop the scheduled task, or close the window. LexaVault then reads every page the standard way and logs it. Set the entity back to Standard to stop the warnings.
+Set `SECUREDOC_READING_ENGINE=STANDARD` (or remove it) and restart LexaVault, then stop the scheduled task. If the service stops while LexaVault still uses `PYTHON`, every page is read the standard way and logged.

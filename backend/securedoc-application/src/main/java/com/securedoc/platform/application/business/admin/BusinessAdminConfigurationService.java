@@ -1,6 +1,5 @@
 package com.securedoc.platform.application.business.admin;
 
-import com.securedoc.platform.domain.business.ReadingEngine;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.documentplatform.fields.FieldDefinition;
 import com.documentplatform.fields.FieldType;
@@ -226,33 +225,9 @@ public final class BusinessAdminConfigurationService {
                 keepLastFour, visionEnabled, visionOcrThreshold, secondCheckEnabled, documentContextEnabled, null);
     }
 
-    /** Task 0119: as below, with the reading kept as stored. */
-    public TenantRedactionPolicy updateSensitiveDataPolicy(TenantId tenantId, ActorId actorId,
-                                                            CorrelationId correlationId,
-                                                            Set<EntityType> enabledTypes,
-                                                            double autoRedactThreshold,
-                                                            ReviewMode reviewMode,
-                                                            boolean maskSsnLastFour,
-                                                            boolean searchableRedactedPages,
-                                                            Integer pageBatchSize,
-                                                            Integer pageBatchOverlap,
-                                                            Set<RegulationPack> packs,
-                                                            Set<EntityType> keepLastFour,
-                                                            Boolean visionEnabled,
-                                                            Double visionOcrThreshold,
-                                                            Boolean secondCheckEnabled,
-                                                            Boolean documentContextEnabled,
-                                                            Boolean finalCheckRereadEnabled) {
-        return updateSensitiveDataPolicy(tenantId, actorId, correlationId, enabledTypes, autoRedactThreshold,
-                reviewMode, maskSsnLastFour, searchableRedactedPages, pageBatchSize, pageBatchOverlap, packs,
-                keepLastFour, visionEnabled, visionOcrThreshold, secondCheckEnabled, documentContextEnabled,
-                finalCheckRereadEnabled, null);
-    }
-
     /**
      * Task 0065: with the document context; null keeps the stored value (off). No pack turns it on. Task 0119: and the
-     * final check's re-read of picture pages; null keeps the stored value (on). Task 0218: and the reading; null keeps
-     * the stored value (standard).
+     * final check's re-read of picture pages; null keeps the stored value (on).
      */
     public TenantRedactionPolicy updateSensitiveDataPolicy(TenantId tenantId, ActorId actorId,
                                                             CorrelationId correlationId,
@@ -269,8 +244,7 @@ public final class BusinessAdminConfigurationService {
                                                             Double visionOcrThreshold,
                                                             Boolean secondCheckEnabled,
                                                             Boolean documentContextEnabled,
-                                                            Boolean finalCheckRereadEnabled,
-                                                            ReadingEngine readingEngine) {
+                                                            Boolean finalCheckRereadEnabled) {
         if (enabledTypes == null || enabledTypes.isEmpty()) {
             throw new ValidationException(LvErrorCode.CFG_001, "At least one sensitive-data category must be enabled");
         }
@@ -317,12 +291,10 @@ public final class BusinessAdminConfigurationService {
         boolean documentContext = documentContextEnabled != null ? documentContextEnabled : storedContext;
         boolean storedReread = previous.map(TenantRedactionPolicy::finalCheckReread).orElse(true);
         boolean finalCheckReread = finalCheckRereadEnabled != null ? finalCheckRereadEnabled : storedReread;
-        ReadingEngine storedReading = previous.map(TenantRedactionPolicy::readingEngine).orElse(ReadingEngine.STANDARD);
-        ReadingEngine reading = readingEngine != null ? readingEngine : storedReading;
         TenantRedactionPolicy policy = new TenantRedactionPolicy(
                 tenantId, enabledTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, Instant.now(),
                 searchableRedactedPages, batches, newPacks, lastFour, true, vision, secondCheck, documentContext,
-                finalCheckReread, reading);
+                finalCheckReread);
         if (previous.isPresent() && sameSensitiveDataPolicy(previous.get(), policy.enabledEntityTypes(),
                 autoRedactThreshold, reviewMode, maskSsnLastFour)
                 && previous.get().searchableRedactedPages() == searchableRedactedPages
@@ -331,7 +303,6 @@ public final class BusinessAdminConfigurationService {
                 && storedCheck == secondCheck
                 && storedContext == documentContext
                 && storedReread == finalCheckReread
-                && storedReading == reading
                 && previous.get().packs().equals(policy.packs())
                 && previous.get().keepLastFour().equals(policy.keepLastFour())
                 && previous.get().lockedItemsOn()) {
@@ -381,8 +352,6 @@ public final class BusinessAdminConfigurationService {
                 + (policy.documentContext() ? ", documentContext=true" : "")
                 // Task 0119: written only when off.
                 + (policy.finalCheckReread() ? "" : ", finalCheckReread=false")
-                // Task 0218: written only when not standard.
-                + (policy.readingEngine() == ReadingEngine.STANDARD ? "" : ", readingEngine=" + policy.readingEngine())
                 // Task 0062: packs and styles, written only when there are any (no key = none).
                 + (policy.packs().isEmpty() ? "" : ", packs=" + sortedNames(policy.packs()))
                 + (policy.keepLastFour().isEmpty() ? "" : ", keepLastFour=" + sortedNames(policy.keepLastFour()));

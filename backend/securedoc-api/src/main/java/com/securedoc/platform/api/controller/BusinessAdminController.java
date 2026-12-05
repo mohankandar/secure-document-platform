@@ -133,17 +133,8 @@ public class BusinessAdminController {
                 body.enabledPacks() == null ? null : parsePacks(body.enabledPacks()),
                 body.keepLastFourKinds() == null ? null : parseTypes(body.keepLastFourKinds()),
                 body.visionEnabled(), body.visionOcrThreshold(), body.secondCheckEnabled(),
-                body.documentContextEnabled(), body.finalCheckRereadEnabled(), readingEngine(body.readingEngine()));
+                body.documentContextEnabled(), body.finalCheckRereadEnabled());
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
-    }
-
-    /** Task 0218: the reading named in a request; null keeps the stored one, anything but the two is refused. */
-    private static com.securedoc.platform.domain.business.ReadingEngine readingEngine(String name) {
-        try {
-            return com.securedoc.platform.domain.business.ReadingEngine.of(name);
-        } catch (IllegalArgumentException unknown) {
-            throw new ValidationException(LvErrorCode.CFG_001, "Reading must be STANDARD or PYTHON");
-        }
     }
 
     @PutMapping("/lifecycle-policy")
@@ -207,7 +198,7 @@ public class BusinessAdminController {
                 // Task 0099: the locked items are on for every entity.
                 names(policy.packs()), names(policy.keepLastFour()), true,
                 policy.vision().enabled(), policy.vision().ocrThreshold(), policy.secondCheck(),
-                policy.documentContext(), policy.finalCheckReread(), policy.readingEngine().name());
+                policy.documentContext(), policy.finalCheckReread());
         var lifecycle = configuration.lifecyclePolicy();
         var lifecycleResponse = new BusinessAdminConfigurationResponse.LifecyclePolicyResponse(
                 lifecycle.originalRetentionHours(), lifecycle.redactedCacheHours(), lifecycle.neverExportedHoldHours(),

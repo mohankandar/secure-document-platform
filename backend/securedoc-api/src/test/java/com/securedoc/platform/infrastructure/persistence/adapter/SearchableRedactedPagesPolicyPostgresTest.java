@@ -129,26 +129,6 @@ class SearchableRedactedPagesPolicyPostgresTest {
         assertTrue(policies.findByTenantId(tenant).orElseThrow().secondCheck());
     }
 
-    /** Task 0218: the reading is saved and read back; a row from before it reads standard; the column takes only the two. */
-    @Test
-    void theReadingIsSavedAndReadBack_standardByDefault_andNothingElseIsStored() {
-        TenantId tenant = tenant();
-        save(policy(tenant, true, Instant.now()));
-        assertEquals(com.securedoc.platform.domain.business.ReadingEngine.STANDARD,
-                policies.findByTenantId(tenant).orElseThrow().readingEngine());
-        TenantRedactionPolicy p = policies.findByTenantId(tenant).orElseThrow();
-        save(new TenantRedactionPolicy(tenant, p.enabledEntityTypes(), 0.8, ReviewMode.UNCERTAIN_ONLY, true,
-                Instant.now(), true, p.pageBatches(), p.packs(), p.keepLastFour(), true, p.vision(), false, false, true,
-                com.securedoc.platform.domain.business.ReadingEngine.PYTHON));
-        assertEquals(com.securedoc.platform.domain.business.ReadingEngine.PYTHON,
-                policies.findByTenantId(tenant).orElseThrow().readingEngine());
-        assertEquals("PYTHON", jdbc.queryForObject(
-                "SELECT reading_engine FROM tenant_redaction_policies WHERE tenant_id = ?", String.class, tenant.value()));
-        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                () -> jdbc.update("UPDATE tenant_redaction_policies SET reading_engine = 'OTHER' WHERE tenant_id = ?",
-                        tenant.value()));
-    }
-
     @Test
     void aPolicySavedWithoutTheSettingIsSearchable() {
         TenantId tenant = tenant();

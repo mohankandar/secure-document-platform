@@ -53,10 +53,6 @@ public class TenantRedactionPolicyEntity {
     @Column(name = "final_check_reread_enabled", nullable = false)
     private boolean finalCheckRereadEnabled = true;
 
-    /** Migration 105 (task 0218): STANDARD or PYTHON. */
-    @Column(name = "reading_engine", nullable = false, length = 16)
-    private String readingEngine = "STANDARD";
-
     /** Migration 070 (task 0062): off only for an entity from before the catalog, until its policy is saved. */
     @Column(name = "locked_items_on", nullable = false)
     private boolean lockedItemsOn = true;
@@ -74,8 +70,6 @@ public class TenantRedactionPolicyEntity {
     public void setDocumentContextEnabled(boolean enabled) { this.documentContextEnabled = enabled; }
     public boolean isFinalCheckRereadEnabled() { return finalCheckRereadEnabled; }
     public void setFinalCheckRereadEnabled(boolean enabled) { this.finalCheckRereadEnabled = enabled; }
-    public String getReadingEngine() { return readingEngine; }
-    public void setReadingEngine(String readingEngine) { this.readingEngine = readingEngine; }
     public boolean isLockedItemsOn() { return lockedItemsOn; }
     public void setLockedItemsOn(boolean lockedItemsOn) { this.lockedItemsOn = lockedItemsOn; }
     public int getPageBatchSize() { return pageBatchSize; }
