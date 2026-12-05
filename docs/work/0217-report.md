@@ -41,6 +41,6 @@ QUEUE-C 4 Dec 18:21 (design chat 18:15). No schema change, no dependency change,
 - No test removed or weakened.
 
 **Maps:** `01-detection/05-redaction.md` (0217 in the final check's vision paragraph), `01-detection/04-ocr-vision.md` (prompt files), REGISTER LV-292 and counts. `python docs/architecture/maps/check-refs.py .`: 0 broken.
-**Pre-merge:** PREMERGE_PLACEHOLDER
+**Pre-merge:** origin/next `e7b9718d` merged in (`649b57d6`). `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-c-0217m-pg`, removed): BUILD SUCCESS, domain 176, application 867, scan bridge 149, infrastructure 365 / 2 skipped, API 1247 / 8 skipped, 0 failed. No frontend or schema change.
 
 No other product's name or behaviour in code.
