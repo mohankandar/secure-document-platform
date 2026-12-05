@@ -57,7 +57,7 @@ Every error body is `{"contract":"1","error":"<CODE>"}`. It holds a code only, n
 | 411 | `LENGTH_REQUIRED` | No `Content-Length` |
 | 413 | `IMAGE_TOO_LARGE` | Over 40 MB |
 | 500 | `ENGINE_FAILED` | The engine failed |
-| 503 | `ENGINE_NOT_READY` / `BUSY` | The engine is not installed or not ready, or it is reading as many pages as it may (`--max-reads`, default 4) |
+| 503 | `ENGINE_NOT_READY` / `BUSY` | The engine is not installed or not ready, or a page waited longer than `--wait-seconds` (default 30) for a free slot while the service read as many pages as it may (`--max-reads`, default 4). A page over the limit waits; it is not refused at once |
 | 504 | `ENGINE_TIMEOUT` | The engine took longer than its own timeout |
 
 ## Timeouts and fallback (LexaVault side)

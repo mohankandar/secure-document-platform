@@ -113,9 +113,12 @@ class TesseractPassThrough:
 
 
 class Service:
-    def __init__(self, engine, max_reads: int):
+    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0):
         self.engine = engine
         self.slots = threading.BoundedSemaphore(max_reads)
+        # A read over the limit waits for a free slot this long (design chat 5 Dec 07:46): the limit bounds the CPU
+        # and never changes what is read. BUSY only when the wait runs out.
+        self.wait_seconds = max(0.0, wait_seconds)
 
     def health(self) -> dict:
         return {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
@@ -138,7 +141,7 @@ class Service:
         if not 0 <= psm <= 13:
             raise ReadingError(400, "BAD_REQUEST")
         size = png_size(body)
-        if not self.slots.acquire(blocking=False):
+        if not self.slots.acquire(timeout=self.wait_seconds):
             raise ReadingError(503, "BUSY")
         try:
             version = self.engine.version()
@@ -215,10 +218,13 @@ def main(argv=None) -> int:
     parser.add_argument("--tesseract", default=os.environ.get("READING_TESSERACT", "tesseract"))
     parser.add_argument("--timeout", type=float, default=float(os.environ.get("READING_TIMEOUT_SECONDS", "60")))
     parser.add_argument("--max-reads", type=int, default=int(os.environ.get("READING_MAX_READS", "4")),
-                        help="pages read at once; more are answered 503 BUSY")
+                        help="pages read at once; more wait for a free slot")
+    parser.add_argument("--wait-seconds", type=float, default=float(os.environ.get("READING_WAIT_SECONDS", "30")),
+                        help="how long a page waits for a free slot before 503 BUSY; keep it and a page's reading "
+                             "under LexaVault's OCR timeout (60 s by default)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    service = Service(TesseractPassThrough(args.tesseract, args.timeout), max(1, args.max_reads))
+    service = Service(TesseractPassThrough(args.tesseract, args.timeout), max(1, args.max_reads), args.wait_seconds)
     server = ThreadingHTTPServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:

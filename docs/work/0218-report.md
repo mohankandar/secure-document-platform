@@ -68,6 +68,12 @@ No other product's name or behaviour in code. No schema change, no new dependenc
   - Counts: domain 176, application 885, scan bridge 149, infrastructure 365 / 2 skipped, API 1262 / 9 skipped, 0 failed.
   - `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## Follow-up (5 Dec, design chat 07:46): a page over the limit waits
+- **What went wrong:** in B's first `--quick --reading python` (`preview/round9`), 45 of the first 210 pages fell back to the standard reading (`READING_FALLBACK ... HTTP_503_BUSY`). The service answered BUSY at once above `--max-reads` (default 4), while the app reads many pages at once (one Text worker per core minus one, plus Find and Vision). Safe, since no page went unread, but the run mixed the two readings.
+- **Change:** a page over the limit now waits for a free slot for up to `--wait-seconds` (`READING_WAIT_SECONDS`, default 30, under the app's 60 s OCR timeout). It is answered BUSY only when that wait runs out. `--max-reads` now bounds the CPU, never what is read.
+- **Docs:** install doc, contract (the 503 row), map 14. Service only; no Java change.
+- **Tests:** `python -m unittest` in `reading-service`: 13 pass. The old busy test is split in two: a page over the limit waits and is read; a page whose wait runs out is 503 BUSY and never read. Red check: with the immediate refusal back, the waiting test fails.
+
 ## Not done here (by design)
 - No engine other than pass-through (task 0219 picks it).
 - The service is not in an install bundle yet. The install note says it comes from the repository.
