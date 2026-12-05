@@ -85,6 +85,7 @@ import type {
   NotificationBusinessOverview,
   NotificationEventChange,
   NotificationItOverview,
+  IntakeSettings,
 } from '../types';
 
 /** Task 0101: the longest a page preview may take before it is shown as failed. */
@@ -266,6 +267,14 @@ class ApiClient {
   async sensitiveDataPolicyEstimate(query: Record<string, string>, signal?: AbortSignal): Promise<PolicyEstimate> {
     const params = new URLSearchParams(query);
     return this.request(`/business-admin/sensitive-data-policy/estimate?${params.toString()}`, { cache: 'no-store', signal });
+  }
+
+  /** Task 0223: Accept duplicate documents (its own card; every other policy value stays as stored). */
+  async updateIntakeSettings(settings: IntakeSettings): Promise<BusinessAdminConfiguration> {
+    return this.request('/business-admin/intake-settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
   }
 
   async updateLifecyclePolicy(policy: Pick<LifecyclePolicyConfiguration, 'originalRetentionHours' | 'redactedCacheHours' | 'finalApprovalRequired'>): Promise<BusinessAdminConfiguration> {

@@ -160,6 +160,87 @@ class WatchedFolderBatchTest {
         assertEquals(PackageStatus.SUBMITTED, h.pkg.status());
     }
 
+    /**
+     * Task 0223 (owner 5 Dec): with "Accept duplicate documents" on, the same package resent is a new case of its own.
+     * It does not join the contract's open case, nothing is skipped as a copy, and it is not refused.
+     */
+    @Test
+    void withDuplicatesAcceptedTheSamePackageResentIsANewCase() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-resent", doc("first.pdf", "first")), true);
+
+        ScanWatchedFolderResult result = h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(1, result.accepted());
+        assertEquals(0, result.duplicates());
+        assertEquals(1, h.creates, "a new case");
+        assertEquals(List.of("first.pdf"), h.uploadedToNewCase, "the file received before is taken again");
+        assertTrue(h.uploaded.isEmpty(), "nothing joins the contract's case");
+        assertEquals(0, h.opened, "no batch opened in the contract's case");
+        assertTrue(h.recordedOutcomes.isEmpty(), "nothing skipped as a copy");
+        assertEquals(PackageStatus.COMPLETED, h.pkg.status(), "the contract's case is untouched");
+        assertEquals(1, h.dispatched);
+        assertEquals(IntakeDisposition.ACCEPTED, h.source.disposition);
+        assertEquals(IntakeObservationStatus.ACCEPTED, h.observations.latest.status());
+    }
+
+    /** Task 0223: on, a drop for a contract whose case is in Review is its own case at once; it does not wait. */
+    @Test
+    void withDuplicatesAcceptedADropForACaseInReviewIsANewCaseAndDoesNotWait() {
+        Harness h = new Harness(PackageStatus.IN_REVIEW, candidate("drop-2", doc("second.pdf", "second")), true);
+
+        ScanWatchedFolderResult result = h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(1, result.accepted());
+        assertEquals(0, result.waitingForTrigger());
+        assertEquals(0, h.source.released);
+        assertEquals(1, h.creates);
+        assertEquals(PackageStatus.IN_REVIEW, h.pkg.status());
+    }
+
+    /**
+     * Task 0223: on or off, the same drop seen again (the same folder with the same content, as when the folder leaves an
+     * accepted drop in place) makes no second case: it is recorded once as a duplicate.
+     */
+    @Test
+    void withDuplicatesAcceptedTheSameDropSeenAgainMakesNoSecondCase() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-left-in-place", doc("first.pdf", "first")), true);
+
+        assertEquals(1, h.service.scan(principal, CorrelationId.generate()).accepted());
+        ScanWatchedFolderResult again = h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(0, again.accepted());
+        assertEquals(1, again.duplicates());
+        assertEquals(1, h.creates, "still one case");
+        assertEquals(IntakeObservationStatus.DUPLICATE, h.observations.latest.status());
+    }
+
+    /**
+     * Task 0223: on, the same files in two drops make two cases. Each case's intake fingerprint holds its drop, so the
+     * fingerprint stays unique per entity, and neither is the bare content fingerprint the observations keep.
+     */
+    @Test
+    void withDuplicatesAcceptedTheSameFilesInTwoDropsMakeTwoCasesWithTheirOwnFingerprints() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-a", doc("first.pdf", "first")), true);
+
+        h.service.scan(principal, CorrelationId.generate());
+        String content = h.observations.latest.fingerprint();
+        h.source.candidate = candidate("drop-b", doc("first.pdf", "first"));
+        h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(2, h.creates);
+        assertEquals(2, new HashSet<>(h.caseFingerprints).size(), "one fingerprint per case");
+        assertFalse(h.caseFingerprints.contains(content));
+        assertEquals(content, h.observations.latest.fingerprint(), "the drop's record keeps the content fingerprint");
+    }
+
+    /** Task 0223: off, the same package resent is refused as already received, exactly as before 0223. */
+    @Test
+    void withDuplicatesRefusedTheSamePackageResentIsStillAlreadyReceived() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-resent", doc("first.pdf", "first")), false);
+
+        assertAlreadyReceived(h, h.service.scan(principal, CorrelationId.generate()));
+    }
+
     private void assertAlreadyReceived(Harness h, ScanWatchedFolderResult result) {
         assertEquals(0, result.accepted());
         assertEquals(1, result.duplicates(), "counted where duplicates are counted");
@@ -181,6 +262,10 @@ class WatchedFolderBatchTest {
         final SourceStub source;
         final ObservationStub observations = new ObservationStub();
         final List<String> uploaded = new ArrayList<>();
+        /** Task 0223: files uploaded into a new case, and each new case's intake fingerprint. */
+        final List<String> uploadedToNewCase = new ArrayList<>();
+        final List<String> caseFingerprints = new ArrayList<>();
+        final Map<PackageId, DocumentPackage> made = new HashMap<>();
         final List<DocumentVersionRecognition.Outcome> recordedOutcomes = new ArrayList<>();
         final WatchedFolderIntakeService service;
         final UUID arrivalRecord = UUID.randomUUID();
@@ -204,6 +289,11 @@ class WatchedFolderBatchTest {
         }
 
         Harness(PackageStatus status, WatchedFolderCandidate candidate) {
+            this(status, candidate, null);
+        }
+
+        /** Task 0223: {@code acceptDuplicates} null builds the service without the setting (as before 0223). */
+        Harness(PackageStatus status, WatchedFolderCandidate candidate, Boolean acceptDuplicates) {
             lifecycle.recordSuccessfulExport(1, Instant.now().minus(Duration.ofDays(31)),
                     com.securedoc.platform.domain.lifecycle.TenantLifecyclePolicy.defaults(tenantId));
             source = new SourceStub(candidate);
@@ -219,11 +309,11 @@ class WatchedFolderBatchTest {
             PackageRepository packages = new PackageRepository() {
                 @Override public void save(DocumentPackage p) { }
                 @Override public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId t) {
-                    return id.equals(pkg.id()) ? Optional.of(pkg) : Optional.empty();
+                    return id.equals(pkg.id()) ? Optional.of(pkg) : Optional.ofNullable(made.get(id));
                 }
                 @Override public List<DocumentPackage> findByTenantId(TenantId t, int offset, int limit) { return List.of(pkg); }
                 @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId t, String f) {
-                    return Optional.empty();
+                    return made.values().stream().filter(p -> p.intakeFingerprint().filter(f::equals).isPresent()).findFirst();
                 }
                 @Override public List<DocumentPackage> findByStatus(PackageStatus s, int limit) { return List.of(); }
             };
@@ -266,7 +356,19 @@ class WatchedFolderBatchTest {
                             com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING, true,
                             "LexaVault is starting; try again in a few seconds", null);
                 }
-                assertTrue(command.isForNextBatch());
+                if (!command.isForNextBatch()) {
+                    // Task 0223: a file of a new case.
+                    DocumentPackage target = made.get(command.packageId());
+                    byte[] bytes;
+                    try (InputStream in = command.content().openStream()) { bytes = in.readAllBytes(); }
+                    catch (java.io.IOException e) { throw new IllegalStateException(e); }
+                    Document d = Document.create(tenantId, target.id(), FileName.of(command.fileName()),
+                            MimeType.of(command.mimeType()), bytes.length, Checksum.sha256(CaseBatchService.sha256(bytes)),
+                            DocumentType.PDF);
+                    target.addDocument(d);
+                    uploadedToNewCase.add(command.fileName());
+                    return UploadDocumentResult.of(d.id(), ArtifactId.generate(), d.status());
+                }
                 uploaded.add(command.fileName());
                 Document d = Document.createWithId(command.nextBatchDocumentId(), tenantId, pkg.id(), FileName.of(command.fileName()),
                         MimeType.of("application/pdf"), command.contentLength(), Checksum.sha256(sha(command.fileName())),
@@ -275,12 +377,18 @@ class WatchedFolderBatchTest {
                 return UploadDocumentResult.of(d.id(), ArtifactId.generate(), d.status());
             };
             SubmitPackageUseCase submit = (command, p) -> {
-                assertTrue(command.nextBatch());
+                if (!command.nextBatch()) { made.get(command.packageId()).submit(); return; }
                 pkg.submitNextBatch();
             };
             CreatePackageUseCase create = (command, p) -> {
                 creates++;
-                throw new AssertionError("a drop for an open case makes no new case");
+                if (acceptDuplicates == null || !acceptDuplicates) throw new AssertionError("a drop for an open case makes no new case");
+                DocumentPackage created = DocumentPackage.reconstitute(PackageId.generate(), tenantId, PackageType.FOLDER_INTAKE,
+                        BusinessRecordId.of(record), command.intakeFingerprint(), command.sourceReference(), actorId,
+                        Instant.now(), PackageStatus.CREATED, PackageMetadata.empty(), new ArrayList<>(), Instant.now());
+                made.put(created.id(), created);
+                caseFingerprints.add(command.intakeFingerprint());
+                return new CreatePackageResult(created.id(), BusinessRecordId.of(record), PackageStatus.CREATED, Instant.now());
             };
             CaseBatchIntake batches = new CaseBatchIntake(store, packages, lifecycles, upload, submit,
                     in -> PdfFileIdentityPort.PdfIdentity.NONE, Clock.systemUTC()).withVisibility(new PackageDashboardVisibilityPort() {
@@ -292,6 +400,7 @@ class WatchedFolderBatchTest {
                     .withFileCheck(in -> new PdfIntakeValidationPort.PdfInfo(1))
                     .withBatches(batches, (t, fields) -> erased ? arrivalRecord : record,
                             (t, fields) -> List.of("K-current", "K-old"));
+            if (acceptDuplicates != null) service.withDuplicateSetting(t -> acceptDuplicates);
         }
     }
 
@@ -313,7 +422,7 @@ class WatchedFolderBatchTest {
     }
 
     private static final class SourceStub implements WatchedFolderSourcePort {
-        private final WatchedFolderCandidate candidate;
+        private WatchedFolderCandidate candidate;
         private IntakeDisposition disposition;
         private int released;
         private SourceStub(WatchedFolderCandidate candidate) { this.candidate = candidate; }

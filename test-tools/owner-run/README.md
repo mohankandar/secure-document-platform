@@ -17,11 +17,19 @@ It takes about **15 minutes** on this laptop (both scorecards; the three long fi
 
 What it does:
 
-- starts a **throwaway** database (container `lexavault-0106-pg`, port 55406) and LexaVault LOCAL against it, with the real models named in your AI settings (below);
+- starts the **test database** (container `lexavault-0106-pg`, port 55406; made the first time, used again after, see below) and LexaVault LOCAL against it, with the real models named in your AI settings (below);
 - drops the test set from `C:\dev\lexavault\test-pdfs` into the watched folder: the 8 folders of `watched-drops-run2` (the 13 files and `long\*.pdf`), each with **new contract numbers**;
 - waits until every case is finished or waits for a person, then **scores before anyone touches it** (scorecard 1, `before-review`);
 - then, with no person, **accepts every proposal as it stands**: each value finding with a place is redacted as proposed, each page to check is marked checked with nothing added, and the case is approved. A finding without a place can't be redacted without a mark (task 0100), so its case stays held. Then it scores the delivered files again (scorecard 2, `as-proposed`). This shows what LexaVault's own proposals would deliver, so rounds can be compared without a person. `--no-accept` skips it;
-- stops the app and removes the throwaway database.
+- stops the app. The test database stays for the next round.
+
+## One test database for every round (task 0223)
+
+Rounds (and B's `--quick`) use **one** test database: the first round makes it, later rounds use it again. Its password is kept in `%TEMP%\lexavault-0106\db\password` (made by the tool, never printed), with the stored files beside it. Each round names its drops `<folder>~<round>`, so each is a new arrival, and the scorecard counts **only the cases this round's drops made**. The entity's settings are put back as the first round found them at the start of every round, with "Accept duplicate documents" on.
+
+- `--fresh-db`: removes the test database and its files first, then makes a new one (for a clean comparison).
+- `--drop-db`: removes the test database and its files, and stops (not while a round is kept or running).
+- A round stops before it starts if the database still holds unfinished processing from an earlier round (`--fresh-db` then), or if any case was made before the round that its drops claim.
 
 It never touches your containers (`securedoc-postgres`, `sdv-postgres`, `sdv-vault`, `lexa-keycloak`, `lexa-keycloak-db`), your normal database or your folders.
 
@@ -37,7 +45,7 @@ A link given nowhere is `http://localhost:11434`, as for `Start-LexaVault-Local.
 
 ## The case-field check (task 0107)
 
-The manifests keep their own contract and member numbers, the ones printed in the documents (each round has a new database). Before export LexaVault looks for every case field in the documents; a case whose number is in none of its documents, or only as a look-alike, waits in Review. The scorecard's "Case field check" column shows the outcome per case (field names and outcomes, never a value). The unattended round keeps a held check as entered, like the other proposals.
+The manifests keep their own contract and member numbers, the ones printed in the documents (since task 0223 the database is used again; the entity accepts duplicate documents, so each round's drops make new cases). Before export LexaVault looks for every case field in the documents; a case whose number is in none of its documents, or only as a look-alike, waits in Review. The scorecard's "Case field check" column shows the outcome per case (field names and outcomes, never a value). The unattended round keeps a held check as entered, like the other proposals.
 
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
@@ -184,7 +192,7 @@ The same round, but the app runs on port 8080 and **stays up** after the first s
 node test-tools\owner-run\owner-run.mjs --after
 ```
 
-It waits for the exports your review released, scores again, shows what the review changed, and ends the round (app stopped, throwaway database removed). `--stop` ends a kept round without scoring.
+It waits for the exports your review released, scores again, shows what the review changed, and ends the round (app stopped; the test database stays). `--stop` ends a kept round without scoring.
 
 `--port <n>` (task 0186) keeps the review round's app on another port when 8080 is in use; give the same `--port` to `--after` and `--stop`. The screen on 5173 talks to 8080, so a review on another port is for a browser pointed at that port (as 0186's screen check did).
 
@@ -210,7 +218,9 @@ A file is scored only once it is delivered: LexaVault makes the redacted copy on
 
 ## If something fails
 
-- "the container lexavault-0106-pg exists already": another round is running, one was kept with `--review`, or one was cut off (the laptop slept, the process was killed). End it with `--after` or `--stop`. Ctrl+C or closing the window ends a round cleanly by itself.
+- "a round is kept for review" / "another round is running, or one was cut off": a round was kept with `--review`, is running, or was cut off (the laptop slept, the process was killed). End it with `--after` or `--stop`. Ctrl+C or closing the window ends a round cleanly by itself.
+- "the container lexavault-0106-pg exists, but its password is not in ...": a container from before task 0223 (or one whose folder was removed). `--drop-db` removes it.
+- "the test database holds ... unfinished processing step(s)": an earlier round was cut off mid-way. Run again with `--fresh-db`.
 - "the backend jar was built ..., before the last backend commit": the round runs the jar in `backend\securedoc-api\target`, so build it first (`cd backend; mvn -Pdev-build -DskipTests package`). Otherwise the scorecard would name the new commit while scoring older code.
 - "port 8080 is in use": stop LexaVault first (`.\Stop-LexaVault-Local.ps1`); only `--review` needs 8080.
 - The run folder (printed at the start, under `%TEMP%\lexavault-0106\`) holds the logs, the delivered files and what each reading found. It holds made-up test values only.

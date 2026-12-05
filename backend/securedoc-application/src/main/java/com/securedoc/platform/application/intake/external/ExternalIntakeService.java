@@ -796,10 +796,26 @@ public final class ExternalIntakeService {
         return this;
     }
 
-    /** The contract's open case for a new request, or empty (batches off, or no open case: a new case as before). */
+    /** Task 0223: without the setting, duplicates are refused as before 0223. */
+    private java.util.function.Predicate<TenantId> acceptsDuplicates = tenant -> false;
+
+    /**
+     * Task 0223 (owner 5 Dec): the entity's "Accept duplicate documents". On: every new request is its own new case. It
+     * never joins the contract's open case and is never refused as "already received". Off: as before 0223. In both,
+     * the same request again (the same source package and revision) is answered from the first, as before.
+     */
+    public ExternalIntakeService withDuplicateSetting(java.util.function.Predicate<TenantId> acceptsDuplicates) {
+        this.acceptsDuplicates = Objects.requireNonNull(acceptsDuplicates);
+        return this;
+    }
+
+    /**
+     * The contract's open case for a new request, or empty (batches off, no open case, or the entity accepts duplicates:
+     * a new case).
+     */
     private Optional<com.securedoc.platform.domain.document.DocumentPackage> openCaseOf(TenantId tenant,
                                                                                        Map<String, String> fields) {
-        if (batches == null) return Optional.empty();
+        if (batches == null || acceptsDuplicates.test(tenant)) return Optional.empty();
         var contract = new com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract(
                 recordFor.apply(tenant, fields), contractKeys.apply(tenant, fields));
         return batches.openCase(tenant, contract);

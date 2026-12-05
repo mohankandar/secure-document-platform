@@ -336,6 +336,7 @@ public class ApplicationServiceConfig {
 
     @Bean
     public ExternalIntakeService externalIntakeService(
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepositoryForDuplicates,
             com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
             com.securedoc.platform.application.port.out.IntakeRefusalPort intakeRefusals,
             IntegrationConnectionService integrationConnectionService,
@@ -362,7 +363,18 @@ public class ApplicationServiceConfig {
                 .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
                 .withBatches(caseBatchIntake, heldBatchJoiner,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
-                        caseFields::contractKeys);
+                        caseFields::contractKeys)
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates));
+    }
+
+    /**
+     * Task 0223: the entity's "Accept duplicate documents", read at each arrival (a Business Admin change applies to the
+     * next drop or request). No stored policy: the default, on.
+     */
+    static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates(
+            TenantRedactionPolicyRepository policies) {
+        return tenant -> policies.findByTenantId(tenant)
+                .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::acceptDuplicateDocuments).orElse(true);
     }
 
     @Bean
@@ -477,6 +489,7 @@ public class ApplicationServiceConfig {
 
     @Bean
     public WatchedFolderIntakeService watchedFolderIntakeService(
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepositoryForDuplicates,
             WatchedFolderSourcePort sourcePort,
             WatchedFolderLeasePort watchedFolderLeasePort,
             IntakeObservationRepository observationRepository,
@@ -507,7 +520,8 @@ public class ApplicationServiceConfig {
                 .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
-                        caseFields::contractKeys);
+                        caseFields::contractKeys)
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates));
     }
 
     /** Task 0104: an arrival for a contract with an open case joins it as the next batch. */
