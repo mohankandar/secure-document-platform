@@ -420,93 +420,106 @@ public final class SecondCheck {
                     : Seen.unread(ITEMS_NOT_PLACED));
         }
         BufferedImage pixels = null;
+        boolean notPlacedHeld = false;
         for (VisionPageResult.Item given : items) {
-            // Task 0196: a box beside the model's own characters on the finished page is moved onto them, as in
-            // detection; a covered value has no words, so a box only moves onto characters still readable.
-            VisionPageResult.Item item = words == null ? given
-                    : given.withBox(VisionFindings.placedOnValue(given, given.box(), words));
-            EntityType type = CODES.containsKey(item.kind())
-                    ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
-            if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
-            if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
-            // Task 0197 (v6d passports): an item of another kind whose own characters are a passport's machine-readable
-            // line is the MRZ reader's, as in detection (0193), also where the line's number is covered and OCR reads
-            // the rest unsurely.
-            // B's review and the design chat (03:22): only where the finished page's words in the box hold no digit
-            // either; the page's words unknown or a readable number there: still held (the final check is the last net).
-            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
-                    && VisionFindings.mrzLine(item.text()) && words != null && !digitIn(words, item.box())) {
-                continue;
-            }
-            // Task 0199 (design chat 04:24, LV-280 (2)): with passport numbers off, digits in the box that are only the
-            // machine-readable line's passport-number field are a passport number (off), not another kind: no hold.
-            // Any other readable digit in the box is still held.
-            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
-                    && !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER)
-                    && VisionFindings.onlyAPassportNumberField(words, item.box())) {
-                continue;
-            }
-            // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
-            // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
-            if (words != null && onACoveredValue(type, item.box(), words, targets, number)) continue;
-            // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
-            // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
-            // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
-            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
-                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
-                    && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
-                continue;
-            }
-            // Task 0212 (R7, design chat 14:57): an item without characters whose box (no digit in it) sits one row off
-            // its own label, the label the model named, left-aligned, passing R2, with no readable digit on the box's row
-            // from the label's left edge to the cover's right edge: that covered value's label too. Anything else: held.
-            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
-                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
-                    && OcrLabelBinding.labelOneRowOff(words, type, VisionFindings.widened(item.box()), item.labelWords(),
-                    covers)) {
-                continue;
-            }
-            if (DebugTrace.on() && words != null && (item.text() == null || item.text().isBlank())) {
-                DebugTrace.record(number, "vision.notBesideCover", DebugTrace.data("kind", type.name(), "why",
-                        OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
-            }
-            if (maskedAccountLastFour(type, item, words)) continue;
-            if (cardWithoutACardShape(type, item, words)) {
-                if (DebugTrace.on()) {
-                    DebugTrace.record(number, "vision.cardNoHit", DebugTrace.data("box", List.of(item.box().left(),
-                            item.box().top(), item.box().width(), item.box().height())));
+            boolean nowhere = false;
+            int before = found.size();
+            placed: {
+                // Task 0196: a box beside the model's own characters on the finished page is moved onto them, as in
+                // detection; a covered value has no words, so a box only moves onto characters still readable.
+                VisionPageResult.Item item = words == null ? given
+                        : given.withBox(VisionFindings.placedOnValue(given, given.box(), words));
+                EntityType type = CODES.containsKey(item.kind())
+                        ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
+                if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) break placed;
+                if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) break placed;
+                // Task 0197 (v6d passports): an item of another kind whose own characters are a passport's machine-readable
+                // line is the MRZ reader's, as in detection (0193), also where the line's number is covered and OCR reads
+                // the rest unsurely.
+                // B's review and the design chat (03:22): only where the finished page's words in the box hold no digit
+                // either; the page's words unknown or a readable number there: still held (the final check is the last net).
+                if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                        && VisionFindings.mrzLine(item.text()) && words != null && !digitIn(words, item.box())) {
+                    break placed;
                 }
-                continue;
-            }
-            if (idUnderAnotherNumbersLabel(item, words)) {
-                if (DebugTrace.on()) {
-                    DebugTrace.record(number, "vision.idNoHit", DebugTrace.data("box", List.of(item.box().left(),
-                            item.box().top(), item.box().width(), item.box().height())));
+                // Task 0199 (design chat 04:24, LV-280 (2)): with passport numbers off, digits in the box that are only the
+                // machine-readable line's passport-number field are a passport number (off), not another kind: no hold.
+                // Any other readable digit in the box is still held.
+                if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                        && !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER)
+                        && VisionFindings.onlyAPassportNumberField(words, item.box())) {
+                    break placed;
                 }
-                continue;
+                // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
+                // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
+                if (words != null && onACoveredValue(type, item.box(), words, targets, number)) break placed;
+                // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
+                // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
+                // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
+                if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                        && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                        && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
+                    break placed;
+                }
+                // Task 0212 (R7, design chat 14:57): an item without characters whose box (no digit in it) sits one row off
+                // its own label, the label the model named, left-aligned, passing R2, with no readable digit on the box's row
+                // from the label's left edge to the cover's right edge: that covered value's label too. Anything else: held.
+                if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                        && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                        && OcrLabelBinding.labelOneRowOff(words, type, VisionFindings.widened(item.box()), item.labelWords(),
+                        covers)) {
+                    break placed;
+                }
+                if (DebugTrace.on() && words != null && (item.text() == null || item.text().isBlank())) {
+                    DebugTrace.record(number, "vision.notBesideCover", DebugTrace.data("kind", type.name(), "why",
+                            OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
+                }
+                if (maskedAccountLastFour(type, item, words)) break placed;
+                if (cardWithoutACardShape(type, item, words)) {
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(number, "vision.cardNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                                item.box().top(), item.box().width(), item.box().height())));
+                    }
+                    break placed;
+                }
+                if (idUnderAnotherNumbersLabel(item, words)) {
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(number, "vision.idNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                                item.box().top(), item.box().width(), item.box().height())));
+                    }
+                    break placed;
+                }
+                VisionFindings.Decision decision = null;
+                if (words != null) {
+                    decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
+                            policy.maskSsnLastFour(), item);
+                    // Task 0225 (design chat 5 Dec 11:05, fail closed): no value in the box, and the model's own
+                    // characters stand nowhere on the finished page's words: never let go, the page is held.
+                    nowhere = decision == null && VisionFindings.ownCharactersNowhere(given, words)
+                            && OcrLabelBinding.textIn(words, item.box()).text().chars().noneMatch(Character::isDigit);
+                    if (decision == null) break placed;
+                }
+                if (onlyTheLoop(looped, item, decision)) break placed;
+                if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) break placed;
+                if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
+                        OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) break placed;
+                if (pixels == null) pixels = decode(image);
+                if (pixels == null) return List.of(Seen.unread(IMAGE_NOT_DECODED));
+                if (black(pixels, item.box()) >= COVERED) break placed;
+                String reason = null;
+                if (decision != null) {
+                    // A kind the entity turned off is never covered as the kind it can't be told from (task 0163, bug 3).
+                    reason = VisionFindings.stoodIn(item.kind(), type) ? com.securedoc.platform.domain.finding
+                            .FindingPlacement.KIND_UNSURE : decision.reason() == null ? com.securedoc.platform.domain
+                            .finding.FindingPlacement.LEFT_READABLE : decision.reason();
+                }
+                found.add(new Seen(CODES.get(item.kind()), type, item.box(), reason,
+                        decision == null ? null : decision.labelWords()));
             }
-            VisionFindings.Decision decision = null;
-            if (words != null) {
-                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
-                        policy.maskSsnLastFour(), item);
-                if (decision == null) continue;
+            if (nowhere && found.size() == before && !notPlacedHeld) {
+                found.add(Seen.unread(ITEMS_NOT_PLACED));
+                notPlacedHeld = true;
             }
-            if (onlyTheLoop(looped, item, decision)) continue;
-            if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
-            if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
-                    OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
-            if (pixels == null) pixels = decode(image);
-            if (pixels == null) return List.of(Seen.unread(IMAGE_NOT_DECODED));
-            if (black(pixels, item.box()) >= COVERED) continue;
-            String reason = null;
-            if (decision != null) {
-                // A kind the entity turned off is never covered as the kind it can't be told from (task 0163, bug 3).
-                reason = VisionFindings.stoodIn(item.kind(), type) ? com.securedoc.platform.domain.finding
-                        .FindingPlacement.KIND_UNSURE : decision.reason() == null ? com.securedoc.platform.domain
-                        .finding.FindingPlacement.LEFT_READABLE : decision.reason();
-            }
-            found.add(new Seen(CODES.get(item.kind()), type, item.box(), reason,
-                    decision == null ? null : decision.labelWords()));
         }
         return found;
     }
