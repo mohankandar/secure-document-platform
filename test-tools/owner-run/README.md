@@ -122,6 +122,14 @@ node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run 
 
 A run folder after `--apart` is a set scored and shown on its own ("Reported apart" table and its own section), left out of the totals, the targets and the summed Review cost.
 
+**The quick check per fix** (owner 5 Dec 00:14, from round 9 on): a fixed set of 60 cases, v6d (30) and v6 (30). It does not grow; the full benchmark runs only overnight, once a day.
+
+```
+node test-tools\owner-run\owner-run.mjs --quick --backend <worktree>\backend
+```
+
+One round of v6d, then one of v6, with the same options, then one summary over both (`benchmark-summary.mjs`, title "Quick check (v6d + v6)"; the 12% target is 7 of 60), and the time each set took and in total. A round that fails stops it, with no summary. `--quick` refuses `--set`, `--only`, `--review`, `--after`, `--stop` and `--rewrite`. A's 14 leak traps are not part of it: they run with A's replay tool (`quick.mjs`).
+
 **Speed per round** (design chat 4 Dec 17:15, for round 9):
 
 ```
