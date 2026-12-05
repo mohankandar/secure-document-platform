@@ -158,7 +158,7 @@ class DoctrEngineWithoutDoctrTest(unittest.TestCase):
         class Stop(Exception):
             pass
 
-        def capture(engine, max_reads):
+        def capture(engine, max_reads, wait_seconds=30.0):
             engines.append((engine, max_reads))
             raise Stop()
 

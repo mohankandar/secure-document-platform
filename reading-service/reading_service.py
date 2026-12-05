@@ -292,9 +292,12 @@ def load_doctr(paths: dict, device: str):
 
 
 class Service:
-    def __init__(self, engine, max_reads: int):
+    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0):
         self.engine = engine
         self.slots = threading.BoundedSemaphore(max_reads)
+        # A read over the limit waits for a free slot this long (design chat 5 Dec 07:46): the limit bounds the CPU
+        # and never changes what is read. BUSY only when the wait runs out.
+        self.wait_seconds = max(0.0, wait_seconds)
 
     def health(self) -> dict:
         return {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
@@ -317,7 +320,7 @@ class Service:
         if not 0 <= psm <= 13:
             raise ReadingError(400, "BAD_REQUEST")
         size = png_size(body)
-        if not self.slots.acquire(blocking=False):
+        if not self.slots.acquire(timeout=self.wait_seconds):
             raise ReadingError(503, "BUSY")
         try:
             version = self.engine.version()
@@ -397,8 +400,12 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=float, default=float(os.environ.get("READING_TIMEOUT_SECONDS", "60")))
     parser.add_argument("--max-reads", type=int,
                         default=int(os.environ["READING_MAX_READS"]) if os.environ.get("READING_MAX_READS") else None,
-                        help="pages taken at once; more are answered 503 BUSY (default 4; engine doctr %d: it reads "
-                             "one page at a time and the others wait in line)" % DOCTR_MAX_READS)
+                        help="pages read at once; more wait for a free slot up to --wait-seconds, then 503 BUSY "
+                             "(default 4; engine doctr %d: it reads one page at a time and the others wait in line)"
+                             % DOCTR_MAX_READS)
+    parser.add_argument("--wait-seconds", type=float, default=float(os.environ.get("READING_WAIT_SECONDS", "30")),
+                        help="how long a page waits for a free slot before 503 BUSY; keep it and a page's reading "
+                             "under LexaVault's OCR timeout (60 s by default)")
     parser.add_argument("--engine", choices=("tesseract-passthrough", "doctr"),
                         default=os.environ.get("READING_ENGINE", "tesseract-passthrough"),
                         help="doctr: docTR for a page reading, Tesseract mode 11 for a sparse reading (task 0224)")
@@ -419,7 +426,7 @@ def main(argv=None) -> int:
               else tesseract)
     max_reads = args.max_reads if args.max_reads is not None else (
         DOCTR_MAX_READS if args.engine == "doctr" else DEFAULT_MAX_READS)
-    service = Service(engine, max(1, max_reads))
+    service = Service(engine, max(1, max_reads), args.wait_seconds)
     server = ThreadingHTTPServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:

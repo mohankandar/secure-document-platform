@@ -37,7 +37,8 @@ Options (or the environment variable in brackets):
 | `--port` (`READING_PORT`) | `8765` | |
 | `--tesseract` (`READING_TESSERACT`) | `tesseract` | Tesseract's path |
 | `--timeout` (`READING_TIMEOUT_SECONDS`) | `60` | Longest a page may take |
-| `--max-reads` (`READING_MAX_READS`) | `4` | Pages read at once; more are answered "busy" and LexaVault reads those the standard way |
+| `--max-reads` (`READING_MAX_READS`) | `4` | Pages read at once. More wait for a free slot (below); this limits the CPU, never what is read |
+| `--wait-seconds` (`READING_WAIT_SECONDS`) | `30` | How long a page waits for a free slot. Only a page whose wait runs out is answered "busy", and LexaVault reads it the standard way. Keep this plus a page's reading under LexaVault's OCR timeout (`SECUREDOC_OCR_TESSERACT_TIMEOUT_SECONDS`, 60 s by default) |
 
 ## 2. Start it with Windows
 
@@ -70,7 +71,7 @@ At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine
 ## 4. Check it works
 
 - Process a case. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
-- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (raise `--max-reads`, or leave it: those pages are read the standard way), `NOT_CONFIGURED` (no address set).
+- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (a page waited longer than `--wait-seconds` for a free slot: raise `--max-reads` if the machine has the cores, or `--wait-seconds`), `NOT_CONFIGURED` (no address set).
 - To compare both paths on your own pages, see `ReadingServiceComparisonTest` (developers).
 
 ## 5. The docTR engine (optional)
@@ -93,7 +94,7 @@ The docTR engine reads a page with docTR (better on handwriting, skewed and nois
 | `--engine` (`READING_ENGINE`) | `tesseract-passthrough` | `doctr` for the docTR engine |
 | `--models` (`READING_MODELS`) | `reading-service\models` | Folder of the pinned model files |
 | `--device` (`READING_DEVICE`) | `cpu` | `cuda` to run docTR on the GPU. Beside LexaVault's two AI models the 16 GB card has only about 370 MB to spare, so `cpu` is the default |
-| `--max-reads` (`READING_MAX_READS`) | `16` with `doctr` | Pages taken at once. docTR reads one page at a time and the others wait in line; LexaVault reads several pages in parallel, and with fewer slots some are answered "busy" and read the standard way |
+| `--max-reads` (`READING_MAX_READS`) | `16` with `doctr` | Pages taken at once. docTR reads one page at a time and the others wait in line; LexaVault reads several pages in parallel; a page over the limit waits up to `--wait-seconds` |
 
 A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
 

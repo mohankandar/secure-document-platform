@@ -48,8 +48,8 @@ class FakeEngine:
 
 
 class Running:
-    def __init__(self, engine, max_reads=4):
-        self.service = rs.Service(engine, max_reads)
+    def __init__(self, engine, max_reads=4, wait_seconds=30.0):
+        self.service = rs.Service(engine, max_reads, wait_seconds)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), rs.handler_for(self.service))
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -133,18 +133,40 @@ class ContractTest(unittest.TestCase):
 
 
 class BusyTest(unittest.TestCase):
-    def test_more_reads_than_slots_is_503_busy(self):
+    """Over the limit a read waits for a free slot (design chat 5 Dec 07:46); BUSY only when the wait runs out."""
+
+    def _first_read_holds_the_only_slot(self, running):
+        first = threading.Thread(target=running.call, args=("/v1/read", tiny_png()))
+        first.start()
+        for _ in range(100):
+            if running.service.engine.calls:
+                break
+            threading.Event().wait(0.02)
+        return first
+
+    def test_a_read_over_the_limit_waits_and_is_read(self):
         gate = threading.Event()
-        running = Running(FakeEngine(gate=gate), max_reads=1)
+        running = Running(FakeEngine(gate=gate), max_reads=1, wait_seconds=10)
         try:
-            first = threading.Thread(target=running.call, args=("/v1/read", tiny_png()))
-            first.start()
-            for _ in range(100):
-                if running.service.engine.calls:
-                    break
-                threading.Event().wait(0.02)
+            first = self._first_read_holds_the_only_slot(running)
+            threading.Timer(0.3, gate.set).start()
+            status, body = running.call("/v1/read", tiny_png())
+            self.assertEqual(200, status)
+            self.assertEqual("word", body["words"][0]["text"])
+            self.assertEqual(2, len(running.service.engine.calls), "both pages read by the engine, none refused")
+        finally:
+            gate.set()
+            first.join(5)
+            running.close()
+
+    def test_a_read_whose_wait_runs_out_is_503_busy(self):
+        gate = threading.Event()
+        running = Running(FakeEngine(gate=gate), max_reads=1, wait_seconds=0.2)
+        try:
+            first = self._first_read_holds_the_only_slot(running)
             status, body = running.call("/v1/read", tiny_png())
             self.assertEqual((503, "BUSY"), (status, body["error"]))
+            self.assertEqual(1, len(running.service.engine.calls), "the waiting page was never read")
         finally:
             gate.set()
             first.join(5)

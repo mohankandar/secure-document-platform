@@ -24,7 +24,7 @@ QUEUE-C 5 Dec 01:32 (design chat), task file `queue/0224-task.md`; C's 0219 pick
   - `--fetch-models` downloads the two files once at install and checks them before keeping them.
   - A missing or other file answers 503 `ENGINE_NOT_READY`, and LexaVault reads the standard way, logged `READING_FALLBACK`.
 - **One page at a time through docTR;** a page over `--timeout` answers 504 `ENGINE_TIMEOUT`.
-- **`--max-reads` 16 by default for docTR** (4 for the pass-through). In round 9's first python run the service had 4, the app read more pages at once, and 45 of the first 210 reads were answered 503 BUSY, so those pages were read the standard way. docTR still reads one page at a time; the others wait in line, inside the timeout.
+- **`--max-reads` 16 by default for docTR** (with 0218's `--wait-seconds`, merged in, a page over the limit waits for a slot rather than being refused) (4 for the pass-through). In round 9's first python run the service had 4, the app read more pages at once, and 45 of the first 210 reads were answered 503 BUSY, so those pages were read the standard way. docTR still reads one page at a time; the others wait in line, inside the timeout.
 - **Logging:** a failure logs its type only, never page text.
 - **`Service.read`** tells an engine with `read_mode` the mode; the pass-through engine and A's tests are unchanged.
 
@@ -51,7 +51,7 @@ docTR's **code** is Apache-2.0 (README "Distributed under the Apache 2.0 License
 The design chat put this to the owner (QUEUE-C 02:17). Until the owner decides, the engine stays off by default and nothing ships.
 
 ## Proof
-**Python tests:** `python -m unittest -v` in `reading-service`, with the standard library only: 25 run, 0 failed, 3 skipped (the real-model tests). That is A's 15, unchanged, plus 10 new in `test_doctr_engine.py`:
+**Python tests:** `python -m unittest -v` in `reading-service`, with the standard library only: 26 run, 0 failed, 3 skipped (the real-model tests). That is A's 13 (after 0218's waiting slots, `24a06824`, merged in), plus 10 new in `test_doctr_engine.py` and 3 real-model ones:
 - pixels and confidence;
 - numbering;
 - boxes clamped, a blank word left out, no tab or line break;
