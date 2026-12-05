@@ -4,7 +4,7 @@ The reading service reads page images into words for LexaVault. It runs on the s
 
 **Optional.** With `PYTHON` but no service address, LexaVault reads every page the standard way, and its log says so at start-up and for each page (`READING_FALLBACK ... reason=NOT_CONFIGURED`).
 
-What it does today: the skeleton runs Tesseract exactly as LexaVault does (engine `tesseract-passthrough`), so both paths give the same words. Better engines come later (task 0219); each library they need is named to the owner first. The contract between the two is [docs/architecture/READING-SERVICE-CONTRACT.md](../architecture/READING-SERVICE-CONTRACT.md).
+Two engines. By default it runs Tesseract exactly as LexaVault does (engine `tesseract-passthrough`), so both paths give the same words. The docTR engine (`--engine doctr`, task 0224) reads pages with docTR and is set up in section 5; it needs Python packages that the default does not. The contract between the two is [docs/architecture/READING-SERVICE-CONTRACT.md](../architecture/READING-SERVICE-CONTRACT.md).
 
 ## What you need
 
@@ -72,6 +72,29 @@ At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine
 - Process a case. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
 - **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (raise `--max-reads`, or leave it: those pages are read the standard way), `NOT_CONFIGURED` (no address set).
 - To compare both paths on your own pages, see `ReadingServiceComparisonTest` (developers).
+
+## 5. The docTR engine (optional)
+
+The docTR engine reads a page with docTR (better on handwriting, skewed and noisy scans) and a sparse page with Tesseract, as before. LexaVault's side does not change: same contract, same settings, same fallback.
+
+1. **Packages** (once, about 0.6 GB for the CPU build), in a Command Prompt in `C:\LexaVault\reading-service`:
+
+   ```
+   python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+   python -m pip install -r requirements-doctr.txt
+   ```
+
+   For a GPU instead (NVIDIA, driver with CUDA 13.2; about 2.9 GB), see the line in `requirements-doctr.txt`.
+2. **Models** (once, about 124 MB): `python reading_service.py --fetch-models`. It downloads the two pinned model files into `reading-service\models` and checks each against its SHA-256; a file that does not match is not kept. The service never downloads anything while it runs. To install without internet, copy the `models` folder from a machine that fetched them.
+3. **Start** with `python reading_service.py --engine doctr` (or set `READING_ENGINE=doctr`). The health answer names `"engine": "doctr+tesseract-sparse"`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--engine` (`READING_ENGINE`) | `tesseract-passthrough` | `doctr` for the docTR engine |
+| `--models` (`READING_MODELS`) | `reading-service\models` | Folder of the pinned model files |
+| `--device` (`READING_DEVICE`) | `cpu` | `cuda` to run docTR on the GPU. Beside LexaVault's two AI models the 16 GB card has only about 370 MB to spare, so `cpu` is the default |
+
+A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
 
 ## Stop or remove it
 

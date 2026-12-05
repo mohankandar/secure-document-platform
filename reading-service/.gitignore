@@ -1,1 +1,3 @@
 __pycache__/
+# Task 0224: the pinned docTR model files (fetched with --fetch-models; never committed)
+models/
