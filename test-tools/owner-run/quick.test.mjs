@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_SETS, minutes, refusedWithQuick, reportPathOf, runFolderOf, setArgs, trapsLineOf, trapsVerdict } from './quick.mjs';
+import { QUICK_SETS, SCORING_STARTS, minutes, refusedWithQuick, reportPathOf, runFolderOf, setArgs, trapsLineOf, trapsVerdict } from './quick.mjs';
 
 test('the quick check is the fixed set: v6d, then v6', () => {
   assert.deepEqual(QUICK_SETS, ['v6d', 'v6']);
@@ -42,4 +42,9 @@ test("the summary's report path is read from benchmark-summary's line, spaces an
   assert.equal(reportPathOf('Benchmark report: C:\\My Dev\\results\\benchmark-20261205-010203.md\r\n'),
     'C:\\My Dev\\results\\benchmark-20261205-010203.md');
   assert.equal(reportPathOf('STOPPED: no score'), null);
+});
+
+test("the traps start on the line owner-run prints when a round's scoring starts", () => {
+  assert.ok(SCORING_STARTS.test('cases still processing: 0\nScoring (text layer, OCR, and the vision model for image pages)...\n'));
+  assert.ok(!SCORING_STARTS.test('Dropping 30 folders into the watched folder...\n'));
 });
