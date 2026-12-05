@@ -1082,6 +1082,7 @@ public class ApplicationServiceConfig {
             AiRuntimeProperties ai,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
@@ -1117,14 +1118,19 @@ public class ApplicationServiceConfig {
                         textExtractionPort, detectionPort).withVision(pageRouteRepository, pageImagePort,
                         finishedFileVision)
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
-                        .withOwnCaseValues(caseOwnValues))
+                        .withOwnCaseValues(caseOwnValues)
+                        // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
+                        // other reading of the finished page; its holds and rules stay the standard reading's.
+                        .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
                 // Task 0083: the same models, each with the second check's own prompt.
                 .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
                         semanticAnalysisPort, pageImagePort, finishedFileVision)
                         // Task 0165 (0160 F46): on its text path too.
                         .withOwnCaseValues(caseOwnValues))
                 // Task 0119: the pages a person finished in Review are read from the audit trail.
-                .withPersonDecisions(auditQueryPort);
+                .withPersonDecisions(auditQueryPort)
+                // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).
+                .withFindReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine));
     }
 
     @Bean

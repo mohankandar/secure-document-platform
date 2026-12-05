@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_SETS, SCORING_STARTS, minutes, proofLinesOf, refusedWithQuick, reportPathOf, roundArgs, runFolderOf, setRunFoldersOf, trapsLineOf, trapsVerdict } from './quick.mjs';
+import { QUICK_SETS, SCORING_STARTS, minutes, proofLinesOf, refusedWithQuick, reportPathOf, roundArgs, runFolderOf, setRunFoldersOf, trapsAiSettings, trapsLineOf, trapsVerdict } from './quick.mjs';
+import { join } from 'node:path';
 
 test('the quick check is the fixed set: v6d, then v6', () => {
   assert.deepEqual(QUICK_SETS, ['v6d', 'v6']);
@@ -66,4 +67,11 @@ test("the summary's report path is read from benchmark-summary's line, spaces an
 test("the traps start on the line owner-run prints when a round's scoring starts", () => {
   assert.ok(SCORING_STARTS.test('cases still processing: 0\nScoring (text layer, OCR, and the vision model for image pages)...\n'));
   assert.ok(!SCORING_STARTS.test('Dropping 30 folders into the watched folder...\n'));
+});
+
+test('task 0225: --traps-ai-settings goes to the traps only, never to the round', () => {
+  const args = ['--quick', '--vision-model', 'v', '--traps-ai-settings', 'C:\s\ai.properties', '--reading', 'python'];
+  assert.deepEqual(roundArgs(args), ['--vision-model', 'v', '--reading', 'python', '--sets', 'v6d,v6', '--scorer-cache']);
+  assert.equal(trapsAiSettings(args, 'C:\repo'), 'C:\s\ai.properties');
+  assert.equal(trapsAiSettings(['--quick'], 'C:\repo'), join('C:\repo', 'lexavault-ai.properties'), 'as before');
 });

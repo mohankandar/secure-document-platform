@@ -37,9 +37,19 @@ export function refusedWithQuick(args) {
  * (speed-up 2: --scorer-cache, unless --prove-scorer-cache is asked for, or --old-scorer for the old way).
  */
 export function roundArgs(args) {
-  const rest = args.filter((a) => a !== '--quick' && a !== '--old-scorer');
+  const at = args.indexOf('--traps-ai-settings');
+  const rest = args.filter((a, i) => a !== '--quick' && a !== '--old-scorer' && (at < 0 || (i !== at && i !== at + 1)));
   const way = args.includes('--old-scorer') || rest.includes('--scorer-cache') || rest.includes('--prove-scorer-cache') ? [] : ['--scorer-cache'];
   return [...rest, '--sets', QUICK_SETS.join(','), ...way];
+}
+
+/**
+ * Task 0225: the AI settings the 14 leak traps run with: --traps-ai-settings <file> (a candidate model's settings), else
+ * this checkout's lexavault-ai.properties, as before.
+ */
+export function trapsAiSettings(args, root) {
+  const at = args.indexOf('--traps-ai-settings');
+  return at >= 0 && args[at + 1] ? args[at + 1] : join(root, 'lexavault-ai.properties');
 }
 
 /** The run folder that owner-run names at a round's start, or null. */
@@ -120,7 +130,7 @@ export async function quickCheck(args) {
     if (traps) return;
     console.log(`Quick check: the 14 leak traps start now, alongside the scoring`);
     trapsAt = Date.now();
-    traps = start(runner, ['--ai-settings', join(root, 'lexavault-ai.properties'),
+    traps = start(runner, ['--ai-settings', trapsAiSettings(args, root),
       '--run', `quick-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}`], { echo: false });
   };
   console.log(`Quick check: one round of ${QUICK_SETS.join(' + ')}`);

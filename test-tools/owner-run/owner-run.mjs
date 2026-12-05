@@ -331,8 +331,13 @@ function readNewWay(on, share = null) {
   readingWay.shareVision = share;
 }
 
+/**
+ * Task 0225: the scorer's own vision model (--scorer-vision-model; default the round's vision model), so a round that
+ * tries another vision model in the app is still scored by the same reader as the rounds it is compared with.
+ */
+const scorerVisionModel = () => option('--scorer-vision-model', '') || AI.visionModel;
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
-const pageVision = visionReader(() => AI);
+const pageVision = visionReader(() => ({ ...AI, visionModel: scorerVisionModel() }));
 const vision = (png) => pageVision.read(png);
 
 /* ---------- matching ---------- */
@@ -918,7 +923,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
@@ -1063,12 +1068,13 @@ async function aiServer() {
     try { offered = await listModels(AI.visionBaseUrl, { apiKey: AI.apiKey }); } catch (e) { throw new Error(`the vision AI server at ${AI.visionBaseUrl} is not reachable (${e.message})`); }
   }
   if (!offered.includes(AI.visionModel)) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the vision model ${AI.visionModel}`);
+  if (!offered.includes(scorerVisionModel())) throw new Error(`the AI server at ${AI.visionBaseUrl} does not offer the scorer's vision model ${scorerVisionModel()}`);
   if (reading === 'PYTHON') {
     // Task 0218: a round meant to measure the reading service stops when it is not there (the app would read standard).
     const health = await fetch(`${readingUrl}/v1/health`).then((r) => r.json()).catch(() => null);
     if (health?.status !== 'ok') throw new Error(`--reading python: the reading service at ${readingUrl} does not answer /v1/health`);
   }
-  return { textModel: AI.model, visionModel: AI.visionModel, reasoningEffort: AI.reasoningEffort,
+  return { textModel: AI.model, visionModel: AI.visionModel, scorerVisionModel: scorerVisionModel(), reasoningEffort: AI.reasoningEffort,
     reading: reading === 'PYTHON' ? `python (${readingUrl})` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 /**
