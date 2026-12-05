@@ -471,6 +471,13 @@ public final class SecondCheck {
                         OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
             }
             if (maskedAccountLastFour(type, item, words)) continue;
+            if (cardWithoutACardShape(type, item, words)) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.cardNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                            item.box().top(), item.box().width(), item.box().height())));
+                }
+                continue;
+            }
             VisionFindings.Decision decision = null;
             if (words != null) {
                 decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
@@ -585,6 +592,44 @@ public final class SecondCheck {
         return (type == EntityType.BANK_ACCOUNT_NUMBER || type == EntityType.CREDIT_CARD_NUMBER)
                 && item.text() != null && MASKED_LAST_FOUR.matcher(item.text().strip()).matches()
                 && words != null && OcrLabelBinding.digitsIn(words, VisionFindings.widened(item.box())) <= 4;
+    }
+
+    /** Task 0220: a run of digits with only spaces or dashes between them. */
+    private static final java.util.regex.Pattern DIGIT_RUN = java.util.regex.Pattern.compile("\\d(?:[ -]?\\d)*");
+
+    /**
+     * Task 0220 (design chat 22:11, v6-05): a card item from the final check's vision is no hit where the model gave
+     * characters with a digit, and neither those characters nor the finished page's words in its box hold a card number
+     * shape. Blank characters, the page's words unknown, or any card shape in either reading: held as before.
+     */
+    static boolean cardWithoutACardShape(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words) {
+        if (type != EntityType.CREDIT_CARD_NUMBER || item.kind() != Kind.CREDIT_CARD_NUMBER || item.checkLine()
+                || words == null || item.text() == null || item.text().chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        return !cardShape(item.text())
+                && !cardShape(OcrLabelBinding.textIn(words, VisionFindings.widened(item.box())).text());
+    }
+
+    /**
+     * Task 0220: 13 to 19 digits in one run (spaces or dashes allowed) passing the Luhn check. A longer run counts when
+     * any 13 to 19 digits in a row inside it pass, so a card glued to another number still has its shape.
+     */
+    static boolean cardShape(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher run = DIGIT_RUN.matcher(text);
+        while (run.find()) {
+            String digits = run.group().replaceAll("[ -]", "");
+            for (int length = 13; length <= Math.min(19, digits.length()); length++) {
+                for (int from = 0; from + length <= digits.length(); from++) {
+                    if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule
+                            .luhn(digits.substring(from, from + length))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
