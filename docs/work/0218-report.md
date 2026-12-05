@@ -9,7 +9,7 @@ Task: `queue/0218-task.md` (round 9, owner 4 Dec 20:03-20:11).
   - The branch no longer changes the database, the frontend, the admin API or the compliance report.
 - (c) and (d) stand: the burn check and the final check always read standard; a standard-library skeleton.
 
-Outcome: **DONE** on the branch. Still to run before any merge: the full `clean verify` (after B's benchmark; no heavy CPU now).
+Outcome: **DONE** on the branch (full `clean verify` passed, below). Not merged: it waits for the round 8 PR.
 
 ## What was built
 1. **Contract** (`docs/architecture/READING-SERVICE-CONTRACT.md`, contract 1).
@@ -61,6 +61,9 @@ No other product's name or behaviour in code. No schema change, no new dependenc
   - Time: about the same both ways.
 - **owner-run:** `node --check test-tools/owner-run/owner-run.mjs`: OK.
 - **Maps:** `python -I docs/architecture/maps/check-refs.py .` gives 0 broken.
+- **Full build** (on `eb261f23`, contains `next` `9afdc301`): `cd backend; mvn -o -B -Pdev-build clean verify` with my own throwaway PostgreSQL (`lv-a-0218v-pg`, removed after) gives **BUILD SUCCESS**.
+  - Counts: domain 176, application 871, scan bridge 149, infrastructure 365 / 2 skipped, API 1262 / 9 skipped, 0 failed.
+  - The ninth API skip is the opt-in `ReadingServiceComparisonTest`.
 
 ## Not done here (by design)
 - No engine other than pass-through (task 0219 picks it).
