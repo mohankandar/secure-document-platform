@@ -138,6 +138,40 @@ class Task0228FinalCheckOtherReadingTest {
         assertEquals(List.of("UNREAD"), FinalPatternCheck.kindsOf(result.pagesToCheck().get(0)));
     }
 
+    // ------------------------------------------------- the debug trace of a page not placed (design chat 18:00)
+
+    @Test
+    void theDebugTraceSaysWhyAnItemWasNotPlacedWithoutItsValue() {
+        List<com.securedoc.platform.application.debug.DebugTrace.Entry> recorded = new ArrayList<>();
+        com.securedoc.platform.application.debug.DebugTrace.install((target, entries, images, boxes) ->
+                recorded.addAll(entries), false);
+        try (var ignored = com.securedoc.platform.application.debug.DebugTrace.open(
+                new com.securedoc.platform.application.debug.DebugTrace.Target("v6d-01", "a.pdf"), true)) {
+            assertEquals(List.of(SecondCheck.Seen.unread(SecondCheck.ITEMS_NOT_PLACED)),
+                    read(standard(), python(), ssn("903-11-2468")));
+        } finally {
+            com.securedoc.platform.application.debug.DebugTrace.uninstall();
+        }
+        var notPlaced = recorded.stream().filter(e -> e.step().endsWith("vision.notPlaced")).toList();
+        assertEquals(1, notPlaced.size(), recorded.toString());
+        var data = notPlaced.get(0).data();
+        assertEquals("SSN", data.get("kind"));
+        assertEquals(9, data.get("ownDigits"));
+        assertEquals(false, data.get("onStandardWords"));
+        assertEquals(false, data.get("onOtherWords"));
+        assertTrue(List.of("ON_ANOTHER_COVER", "BOX_NOT_TRUSTED", "NO_VALUE_IN_BOX").contains(data.get("why")), data.toString());
+        assertTrue(!notPlaced.toString().contains("903") && !notPlaced.toString().contains("2468"),
+                "the record holds no value: " + notPlaced);
+    }
+
+    @Test
+    void theDigitDistanceCountsOneMissingOrChangedDigitAsOne() {
+        assertEquals(0, SecondCheck.editDistance("412567788", "412567788"));
+        assertEquals(1, SecondCheck.editDistance("41256778", "412567788"));
+        assertEquals(1, SecondCheck.editDistance("412567789", "412567788"));
+        assertEquals(9, SecondCheck.editDistance("", "412567788"));
+    }
+
     // ------------------------------------------------------------------------------------------------- wiring
 
     private static List<SecondCheck.Seen> read(PageText words, PageText other, VisionPageResult.Item item) {

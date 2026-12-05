@@ -472,6 +472,8 @@ public final class SecondCheck {
                 if (onWords != null && VisionFindings.ownCharactersNowhere(given, onWords) && (onCover == OnCover.OTHER
                         || (onCover == OnCover.NONE && !VisionFindings.boxTrusted(given, item.box(), onWords, false)))) {
                     nowhere = true;
+                    if (DebugTrace.on()) traceNotPlaced(number, given, item.box(), onCover == OnCover.OTHER
+                            ? "ON_ANOTHER_COVER" : "BOX_NOT_TRUSTED", words, otherWords, targets);
                     break placed;
                 }
                 if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) break placed;
@@ -539,6 +541,9 @@ public final class SecondCheck {
                     // characters nowhere on the finished page's words: never let go, the page is held.
                     nowhere = decision == null && VisionFindings.ownCharactersNowhere(given, onWords)
                             && OcrLabelBinding.textIn(onWords, item.box()).text().chars().noneMatch(Character::isDigit);
+                    if (nowhere && DebugTrace.on()) {
+                        traceNotPlaced(number, given, item.box(), "NO_VALUE_IN_BOX", words, otherWords, targets);
+                    }
                     if (decision == null) break placed;
                 }
                 if (onlyTheLoop(looped, item, decision)) break placed;
@@ -564,6 +569,56 @@ public final class SecondCheck {
             }
         }
         return found;
+    }
+
+    /**
+     * Task 0228 follow-up (design chat 5 Dec 18:00, the replay of the pages still not placed): why an item was held
+     * "not placed", for the development debug trace only. Kinds, flags and numbers; never a value: whether its own
+     * characters stand on the standard reading's words and on the other reading's, and, for each full cover the box
+     * overlaps, how many digits its characters are from the model's (an edit distance; -1 for a cover without
+     * characters) and the digit counts.
+     */
+    private static void traceNotPlaced(int number, VisionPageResult.Item given, BoundingBox box, String why,
+                                       com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
+                                       com.securedoc.platform.application.port.out.TextExtractionPort.PageText otherWords,
+                                       List<RedactionTarget> targets) {
+        String own = digitsOf(given.text());
+        List<Object> covers = new ArrayList<>();
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != number || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            if (!(box.left() < t.left() + t.width() && t.left() < box.left() + box.width()
+                    && box.top() < t.top() + t.height() && t.top() < box.top() + box.height())) continue;
+            String covered = t.covered() == null ? null : digitsOf(t.covered().toCompare());
+            covers.add(DebugTrace.data("digits", covered == null ? -1 : covered.length(),
+                    "digitDistance", covered == null ? -1 : editDistance(own, covered),
+                    "sharesARun", covered != null && VisionFindings.sharesARunWith(given.text(), t.covered().toCompare())));
+        }
+        DebugTrace.record(number, "vision.notPlaced", DebugTrace.data("kind", given.kind().name(), "why", why,
+                "ownDigits", own.length(),
+                "onStandardWords", words != null && !VisionFindings.ownCharactersNowhere(given, words),
+                "onOtherWords", otherWords == null ? null : !VisionFindings.ownCharactersNowhere(given, otherWords),
+                "box", List.of(box.left(), box.top(), box.width(), box.height()), "covers", covers));
+    }
+
+    private static String digitsOf(String s) {
+        return s == null ? "" : s.replaceAll("[^0-9]", "");
+    }
+
+    /** Insertions, deletions and substitutions between two digit strings. */
+    static int editDistance(String a, String b) {
+        int[] row = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) row[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int previous = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int here = row[j];
+                row[j] = Math.min(Math.min(row[j] + 1, row[j - 1] + 1),
+                        previous + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+                previous = here;
+            }
+        }
+        return row[b.length()];
     }
 
     /** Task 0225 (c): where a vision item's box stands against the page's full covers. */
