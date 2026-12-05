@@ -372,6 +372,24 @@ public final class OcrLabelBinding {
         return false;
     }
 
+    /** Task 0221: how far left of a box its row's label words may start, as a share of the page width. */
+    static final double ROW_LABEL_REACH = 0.30;
+
+    /**
+     * Task 0221: the words on {@code box}'s row ending left of it and starting at most {@link #ROW_LABEL_REACH} left of
+     * it, after the last word with a digit (a value ends the label), in reading order; "" when there are none.
+     */
+    public static String rowLabelLeftOf(PageText page, BoundingBox box) {
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> left = words(page).stream().filter(w -> sameRow(w, probe) && w.right() <= box.left() + 0.002
+                && box.left() - w.left() <= ROW_LABEL_REACH).sorted(Comparator.comparingDouble(Word::left)).toList();
+        int from = 0;
+        for (int i = 0; i < left.size(); i++) if (left.get(i).hasDigit()) from = i + 1;
+        StringBuilder label = new StringBuilder();
+        for (Word w : left.subList(from, left.size())) label.append(label.isEmpty() ? "" : " ").append(w.raw());
+        return label.toString();
+    }
+
     /**
      * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
      * box's value is in its own labelled field.
