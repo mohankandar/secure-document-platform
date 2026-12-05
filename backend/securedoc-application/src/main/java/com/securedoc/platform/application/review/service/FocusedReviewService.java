@@ -122,7 +122,9 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
     public ReviewQueueResult execute(TenantId tenantId, Optional<PackageId> packageId, int limit) {
         Objects.requireNonNull(tenantId);
         Objects.requireNonNull(packageId);
-        int safeLimit = Math.max(1, Math.min(100, limit));
+        // Task 0186 (with 0158, LV-025): one case's open findings are all returned (Review opens one case at a time and
+        // must reach every one of them); the list over every case keeps its cap of 100.
+        int safeLimit = packageId.isPresent() ? Integer.MAX_VALUE : Math.max(1, Math.min(100, limit));
         List<ReviewItemSummary> result = new ArrayList<>();
         Map<FindingId, Finding> findingsById = new HashMap<>();
         Map<DocumentId, Document> documentsById = new HashMap<>();
@@ -140,23 +142,30 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 : priorities.find(tenantId, packages.stream().map(DocumentPackage::id).toList());
         Map<PackageId, java.time.Instant> createdAt = new HashMap<>();
         packages.forEach(pkg -> createdAt.put(pkg.id(), pkg.createdAt()));
+        Map<DocumentId, PackageId> caseOf = new HashMap<>();
         for (DocumentPackage pkg : packages) {
             if (pkg.status() != PackageStatus.PENDING_REVIEW && pkg.status() != PackageStatus.IN_REVIEW) {
                 continue;
             }
             // Task 0135: the case comes with its documents (both paths above), so they are not read a second time.
             for (Document document : pkg.documents()) {
-                for (Finding finding : findingRepository.findByDocumentIdAndTenantId(document.id(), tenantId)) {
-                    // Actionable queue means a finding that is still pending on a package that is still in review.
-                    // Historical confirmed/dismissed/redacted findings never contribute to the active count.
-                    if (finding.status() != FindingStatus.DETECTED || finding.location().pageNumber() < 1) {
-                        continue;
-                    }
-                    result.add(toSummary(pkg.id(), document, finding));
-                    findingsById.put(finding.id(), finding);
-                    documentsById.put(document.id(), document);
-                }
+                caseOf.put(document.id(), pkg.id());
+                documentsById.put(document.id(), document);
             }
+        }
+        // Task 0186 (with 0158): every waiting finding of those documents in one query, not one query per document.
+        TenantRedactionPolicy policy = tenantRedactionPolicyRepository.findByTenantId(tenantId)
+                .orElseGet(() -> TenantRedactionPolicy.defaults(tenantId));
+        for (Finding finding : findingRepository.findDetectedByDocumentIds(caseOf.keySet(), tenantId)) {
+            // Actionable queue means a finding that is still pending on a package that is still in review.
+            // Historical confirmed/dismissed/redacted findings never contribute to the active count.
+            if (finding.status() != FindingStatus.DETECTED || finding.location().pageNumber() < 1
+                    || !caseOf.containsKey(finding.documentId())) {
+                continue;
+            }
+            result.add(toSummary(caseOf.get(finding.documentId()), documentsById.get(finding.documentId()), finding,
+                    policy));
+            findingsById.put(finding.id(), finding);
         }
 
         List<ReviewItemSummary> sorted = result.stream()
@@ -171,9 +180,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                         .thenComparing(item -> item.findingId().toString()))
                 .toList();
         List<ReviewItemSummary> page = sorted.stream().limit(safeLimit).toList();
-        double threshold = tenantRedactionPolicyRepository.findByTenantId(tenantId)
-                .orElseGet(() -> TenantRedactionPolicy.defaults(tenantId))
-                .autoRedactThreshold();
+        double threshold = policy.autoRedactThreshold();
         return new ReviewQueueResult(withFoundText(page, findingsById, documentsById), sorted.size(), threshold);
     }
 
@@ -318,6 +325,104 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 resumeWhenDecided(pkg, tenantId, actorId, correlationId));
     }
 
+    /** Task 0186: what "Finish this page" did; {@code pagesChecked}: page checks closed as "nothing readable". */
+    public record FinishPageResult(PackageId packageId, int covered, int alreadyDecided, int pagesChecked,
+                                   boolean processingResumed) {
+    }
+
+    /** The values one "Finish this page" may cover. */
+    private static final int MAX_FINISH = 500;
+
+    /**
+     * Task 0186 (owner design 1 Dec): "Finish this page" covers what the person was shown as still open on one page, and
+     * records the look-over. Run it in one transaction. Every named value must be on that page and placed, and none may
+     * be a page to check (those are finished with "Nothing readable" or "Mark a value"); otherwise nothing is done (fail
+     * closed). A value someone else decided meanwhile is left as they decided it and counted. Each covered value has its
+     * own FINDING_CONFIRMED audit row, as a single Redact has; the page gets one REVIEW_PAGE_FINISHED row with its number
+     * and the count. Never a value.
+     */
+    public FinishPageResult finishPage(DocumentId documentId, int pageNumber, List<FindingId> findingIds, TenantId tenantId,
+                                       ActorId actorId, CorrelationId correlationId) {
+        return finishPage(documentId, pageNumber, findingIds, false, tenantId, actorId, correlationId);
+    }
+
+    /**
+     * As above; with {@code nothingElseReadable} (the person ticked "I looked over the whole page; nothing else is
+     * readable", owner mock-up 1 Dec) a page check of that page among the ids is closed as "Nothing readable" is: no box,
+     * DISMISSED, one REVIEW_PAGE_CHECKED row. Without the tick a page check is refused (fail closed).
+     */
+    public FinishPageResult finishPage(DocumentId documentId, int pageNumber, List<FindingId> findingIds,
+                                       boolean nothingElseReadable, TenantId tenantId, ActorId actorId,
+                                       CorrelationId correlationId) {
+        Objects.requireNonNull(documentId);
+        Objects.requireNonNull(findingIds);
+        if (findingIds.isEmpty() || findingIds.size() > MAX_FINISH) {
+            throw new ValidationException(LvErrorCode.REV_006, "Name between 1 and " + MAX_FINISH + " values to finish a page");
+        }
+        Document document = documentRepository.findByIdAndTenantId(documentId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Document", documentId.toString()));
+        DocumentPackage pkg = packageRepository.findByIdAndTenantId(document.packageId(), tenantId)
+                .orElseThrow(() -> new NotFoundException("DocumentPackage", document.packageId().toString()));
+        if (pkg.status() != PackageStatus.PENDING_REVIEW && pkg.status() != PackageStatus.IN_REVIEW) {
+            throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
+        }
+        List<Finding> open = new ArrayList<>();
+        List<Finding> pageChecks = new ArrayList<>();
+        int alreadyDecided = 0;
+        for (FindingId id : new java.util.LinkedHashSet<>(findingIds)) {
+            Finding finding = findingRepository.findByIdAndTenantId(id, tenantId)
+                    .orElseThrow(() -> new NotFoundException("Finding", id.toString()));
+            if (!finding.documentId().equals(documentId) || finding.location().pageNumber() != pageNumber) {
+                throw new ValidationException(LvErrorCode.REV_006, "Every value must be on the page being finished");
+            }
+            if (finding.status() != FindingStatus.DETECTED) {
+                alreadyDecided++;
+                continue;
+            }
+            if (finding.entityType() == EntityType.UNREAD_PAGE) {
+                if (!nothingElseReadable) {
+                    throw new ValidationException(LvErrorCode.REV_004, "Confirm that nothing else on the page is readable");
+                }
+                pageChecks.add(finding);
+                continue;
+            }
+            if (!finding.location().hasBoundingBox()) {
+                throw new ValidationException(LvErrorCode.REV_006, "A value without a place can't be covered by finishing the page");
+            }
+            open.add(finding);
+        }
+        int covered = 0;
+        for (Finding finding : open) {
+            finding.confirm(actorId, "Covered by finishing the page");
+            if (!findingRepository.saveDecisionIfPending(finding)) {
+                alreadyDecided++; // decided by someone else between the read and the save (task 0023)
+                continue;
+            }
+            covered++;
+            countLabelSpelling(finding, tenantId);
+            auditService.recordSuccess(tenantId, actorId, AuditAction.FINDING_CONFIRMED, "Finding",
+                    finding.id().toString(), pkg.id(), correlationId,
+                    "Focused review confirmed finding by finishing the page: type=" + finding.entityType());
+        }
+        int pagesChecked = 0;
+        for (Finding page : pageChecks) {
+            page.dismiss(actorId, "Page reviewed by hand");
+            if (!findingRepository.saveDecisionIfPending(page)) {
+                alreadyDecided++;
+                continue;
+            }
+            pagesChecked++;
+            auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_CHECKED, "Finding", page.id().toString(),
+                    pkg.id(), correlationId, "Unreadable page checked by hand: document=" + document.id()
+                            + ", page=" + pageNumber + ", boxes=0");
+        }
+        auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_FINISHED, "Document", document.id().toString(),
+                pkg.id(), correlationId, "Page finished in review: document=" + document.id() + ", page=" + pageNumber
+                        + ", covered=" + covered + ", pagesChecked=" + pagesChecked + ", alreadyDecided=" + alreadyDecided);
+        return new FinishPageResult(pkg.id(), covered, alreadyDecided, pagesChecked,
+                resumeWhenDecided(pkg, tenantId, actorId, correlationId));
+    }
+
     /** After the last open finding the case goes on; true when it did. */
     private boolean resumeWhenDecided(DocumentPackage pkg, TenantId tenantId, ActorId actorId,
                                       CorrelationId correlationId) {
@@ -343,13 +448,13 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         return processingResumed;
     }
 
-    private ReviewItemSummary toSummary(PackageId packageId, Document document, Finding finding) {
+    /** Task 0186: the entity's policy is read once per list, not once per finding. */
+    private ReviewItemSummary toSummary(PackageId packageId, Document document, Finding finding,
+                                        TenantRedactionPolicy policy) {
         ReviewReason reason;
         if (!finding.location().hasBoundingBox()) {
             reason = ReviewReason.LOCATION_UNCERTAIN;
         } else {
-            TenantRedactionPolicy policy = tenantRedactionPolicyRepository.findByTenantId(document.tenantId())
-                    .orElseGet(() -> TenantRedactionPolicy.defaults(document.tenantId()));
             // Task 0163 (D1): a finding a rule or a placement step sent to a person, not a score under the threshold.
             if (policy.reviewMode() == ReviewMode.REVIEW_ALL) {
                 reason = ReviewReason.POLICY_REVIEW;
@@ -369,7 +474,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 finding.origin().paths().stream().map(Enum::name).toList(),
                 checkKinds(finding), pageCheckReason(finding),
                 finding.placement() == null ? null : finding.placement().reason(),
-                finding.placement() == null ? null : finding.placement().labelWords());
+                finding.placement() == null ? null : finding.placement().labelWords(),
+                finding.placement() == null ? null : finding.placement().reader().name());
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */

@@ -6,7 +6,7 @@ import type { CurrentUser, TenantSwitchActions } from '../types';
 import AccountMenu from './AccountMenu';
 import EntityMenu from './EntityMenu';
 import { EntityZoneContext } from './EntityZoneContext';
-import { ADMIN_CAPS, CAP, needsYou, useExportAlert, useExportNeedsIt, usePackages, useReviewQueue, useWaitingForYou } from './data';
+import { ADMIN_CAPS, CAP, needsYou, useExportAlert, useExportNeedsIt, usePackages, useReviewCases, useWaitingForYou } from './data';
 import { showWaitingNav, supportBadgeCount } from './exportRules';
 import WaitingForYou from './WaitingForYou';
 import SupportExport from './support/SupportExport';
@@ -78,9 +78,10 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
   const canSupport = caps.includes(CAP.technicalView);
 
   const { data: packages } = usePackages(canDesk);
-  const { data: queue } = useReviewQueue(canReview);
+  // Task 0186 (0158): the count is the server's total (findings and case field checks), not a list loaded in full.
+  const { data: reviewCases } = useReviewCases(canReview);
   const needsYouCount = (packages ?? []).filter((p) => needsYou(p, caps)).length;
-  const openFindings = queue?.totalItems ?? 0;
+  const openFindings = (reviewCases?.totalFindings ?? 0) + (reviewCases?.totalFieldChecks ?? 0);
   // Task 0029: "Waiting for you" (EXPORT_RESEND) shows only while a destination refused something; Support's badge
   // counts the export groups waiting for IT.
   const canResend = canDesk && caps.includes(CAP.exportResend);
@@ -135,7 +136,7 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
           {canReview && (
             <NavLink to="/review" className={({ isActive }) => `cf-nav-link${isActive ? ' is-active' : ''}`}>
               {NAV.review}
-              {openFindings > 0 && <span className="cf-nav-count" aria-label={`${openFindings} open findings`}>{openFindings}</span>}
+              {openFindings > 0 && <span className="cf-nav-count" aria-label={`${openFindings} waiting in Review`}>{openFindings}</span>}
             </NavLink>
           )}
           {canResend && showWaiting && (

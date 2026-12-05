@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 13 | 25 |
-| medium | 48 | 2 | 0 | 0 | 0 | 3 | 28 | 81 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 7 | 145 |
-| **total** | 163 | 10 | 10 | 3 | 2 | 15 | 49 | **252** |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 18 | 30 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
+| low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 64 | **266** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -49,7 +49,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `ExportJobService.java:794-813` |
 | [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | FIXED (0137) | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
 | [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | FIXED (0137) | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:101` |
-| [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | OPEN | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:125` |
+| [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | FIXED | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:125` |
 | [LV-026](#lv-026) | The old review-task API is live and bypasses the V1 review rules (confirm without a box, confirm an unread page, no decide-once, no resume) | medium | OPEN | 05 review / 01 detection | 05 #5, 01 orchestration S2, 01 DETECTION-MAP #6 | `FindingReviewService.java:66` |
 | [LV-027](#lv-027) | "Manual fallback active" is read from the audit trail; a later normal review counts as fallback, and a failed audit write leaves the case stuck | medium | OPEN | 05 review | 05 #8, CODE-019 | `ManualFallbackPagePreviewService.java:111-115` |
 | [LV-028](#lv-028) | No size limit on watched-folder files, and each file is read five or more times | medium | OPEN | 02 intake | 02 S7, CODE-013 | `LocalWatchedFolderSourceAdapter.java:229-240` |
@@ -89,16 +89,16 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-062](#lv-062) | Unlabelled SSN-shaped values are covered automatically at 0.90; a business label in the header row above does not count | medium | OPEN | 01 detection | 01 rules S4 | `LocalRuleBasedDetectionAdapter.java:559-577` |
 | [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:139-153` |
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
-| [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:27` |
+| [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:29` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:189-192` |
-| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131; score no longer decides, 0163) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:763-768` |
-| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:1032-1039` |
+| [LV-067](#lv-067) | AI-only and vision-only values are fixed at 0.75 whatever the evidence, so a correct, labelled value can never be redacted automatically | medium | FIXED (0130, 0131; score no longer decides, 0163) | 01 detection | 01 AI reader S5, 01 orchestration S8, 01 OCR (VISION_CONFIDENCE out of date), 01 DETECTION-MAP #1 | `SensitiveDataDetectionService.java:786-791` |
+| [LV-068](#lv-068) | Labelled last-4 SSNs can be dropped silently: the service needs SSN words in the model's quote, the prompt does not ask for them | medium | OPEN | 01 detection | 01 AI reader S6 | `SensitiveDataDetectionService.java:1142-1149` |
 | [LV-069](#lv-069) | OCR "unsure field" signals (0.50), AI-alone and vision-only values (0.75) are auto-redacted if an admin lowers the threshold, although they are meant always to go to a person | medium | OPEN | 01 detection | 01 orchestration S1, 01 DETECTION-MAP #5 | `OcrSensitiveFieldSafetyPolicy.java:42` |
 | [LV-070](#lv-070) | GROUP_INCOMPLETE sends every ID card, licence, DOB-only form, SSN card or W-9 page to Review | medium | FIXED (0131; removed 0163) | 01 detection | 01 orchestration S3, 01 OCR S2, 01 OCR (GROUP_INCOMPLETE out of date), 01 DETECTION-MAP #2 | `VisionFindings.groupIncomplete` (removed in 0163) |
-| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:58` |
+| [LV-071](#lv-071) | One value, one finding is not met: a tight vision box and a row-wide text box of the same value stay two findings (D8); unboxed text findings never merge with vision | medium | FIXED (0131) | 01 detection | 01 orchestration S6, 01 OCR S6 | `VisionFindings.java:59` |
 | [LV-072](#lv-072) | The OCR guard is narrow: label must start the line with a delimiter; no "Birth Date", "D.O.B.", table headers or geometry | medium | PARTLY FIXED (0131) | 01 detection | 01 OCR S5 | `OcrSensitiveFieldSafetyPolicy.java:46-49` |
-| [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:140-147` |
-| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | FIXED (0165) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:393-416` |
+| [LV-073](#lv-073) | A scanned page with a scanner text layer over 400 characters is never OCR'd for its text; the text readers search the scanner's layer | medium | OPEN | 01 detection | 01 OCR S7, 01 DETECTION-MAP #10 | `HybridPdfTextExtractionAdapter.java:142-150` |
+| [LV-074](#lv-074) | The final pattern check has no confidence floor and no label rule, so 0.60-0.70 unlabelled or damaged candidates become page checks | medium | FIXED (0165) | 01 detection | 01 redaction S1, 01 DETECTION-MAP #3 | `FinalPatternCheck.java:432-455` |
 | [LV-075](#lv-075) | The final check reads different OCR than detection did (redacted 150-DPI image upscaled), so a new misreading becomes a page check or a failed document | medium | OPEN | 01 detection | 01 redaction S2 | `PdfBoxBurnFlatRedactionAdapter.java:274-292` |
 | [LV-076](#lv-076) | After review, a new final-check hit on a page a person finished fails the whole document (LV-RED-002) instead of asking again | medium | FIXED (0131) | 01 detection | 01 redaction S3, 01 DETECTION-MAP #3 | `DocumentRedactionService.java:603-613` |
 | [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | OPEN | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:478-485` |
@@ -124,7 +124,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-097](#lv-097) | Stage jobs that hit LV-PRC-008 show in the export IT queue with destination "none" and can be retried from it | low | OPEN | 03 pipeline | 03 S1 | `ExportJobService.java:285-287` |
 | [LV-098](#lv-098) | AI outage state is per-server memory; with several servers the banner depends on which answers | low | OPEN | 03 pipeline | 03 S8 | `AiServerOutage.java:30` |
 | [LV-099](#lv-099) | The document processing lock uses the server clock, unlike every other lease | low | OPEN | 03 pipeline | 03 S9 | `DatabaseProcessingLockAdapter.java:31` |
-| [LV-100](#lv-100) | Vision fallback re-reads a page inside the step transaction, holding a DB connection during a model call | low | OPEN | 03 pipeline | 03 S11 | `StagedProcessingService.java:759-760` |
+| [LV-100](#lv-100) | Vision fallback re-reads a page inside the step transaction, holding a DB connection during a model call | low | OPEN | 03 pipeline | 03 S11 | `StagedProcessingService.java:787-788` |
 | [LV-101](#lv-101) | SUBMITTED recovery reads 100 unordered rows and filters live leases in memory | low | OPEN | 03 pipeline | X-7 | `PackageProcessingRecoveryScheduler.java:95-109` |
 | [LV-102](#lv-102) | The per-node `dispatchFailures` map keeps entries whose retry succeeded on another node; attempts are counted per node | low | OPEN | 03 pipeline | X-16 | `InProcessPackageProcessingDispatcher.java:49` |
 | [LV-103](#lv-103) | `outbox_events` is written on every domain event and never read or deleted | low | OPEN | 03 / 12 / 01 | 03 S6, 12 (outbox), 01 DETECTION-MAP #12 | `OutboxDomainEventPublisher.java:54-68` |
@@ -215,13 +215,13 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:264-274` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
-| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:398-401` |
+| [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:508-511` |
 | [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:362` |
-| [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:345-359` |
+| [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:363-380` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
-| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:316-319` |
+| [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:451-455` |
 | [LV-196](#lv-196) | `PageRouter.MIN_NATIVE_CHARS` ignores the `min-native-characters` setting | low | FIXED (0164) | 01 detection | 01 OCR S10 | `PageRouter.java:130-132` |
-| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:119-123` |
+| [LV-197](#lv-197) | Final check stops on any "model can't be asked"; the second check stops after review but is skipped before review | low | OPEN | 01 detection | 01 redaction S5 | `FinalPatternCheck.java:121-125` |
 | [LV-198](#lv-198) | A value found once but present twice fails the document instead of going to Review | low | OPEN | 01 detection | 01 redaction S6, 01 DETECTION-MAP #4 | `PdfBoxRedactionVerificationAdapter.java:98-118` |
 | [LV-199](#lv-199) | Covered values of 4-7 characters are compared as whole words anywhere in the file | low | OPEN | 01 detection | 01 redaction S7, 01 DETECTION-MAP #9 | `RedactionVerificationPort.java:125-164` |
 | [LV-200](#lv-200) | Covered values from vision, manual and review boxes are never checked in the output text | low | OPEN | 01 detection | 01 redaction S8 | `DocumentRedactionService.java:677-682` |
@@ -256,7 +256,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-229](#lv-229) | Migration 097 set stopped holds to now + 7 days, not first failure + 7 days | low | MOOT (owner Q2 19:18) | 12 database | 12 (097 hold times) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/097-keep-at-most-7-days.xml:47-55` |
 | [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:814` |
 | [LV-231](#lv-231) | Tablet test "Waiting for you (Supervisor)" fails at random under load (tap on the sidebar link, page still loading after 15 s) | low | OPEN | 13a / 14 | 0132 report (proof) | `tablet.spec.ts:650` |
-| [LV-232](#lv-232) | 9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path | high | FIXED (0138) | 01 detection | 01 rules S5, QUEUE-A proposal 30 Nov | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917` |
+| [LV-232](#lv-232) | 9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path | high | MOOT (0188: owner 3 Dec 15:25, an ITIN is never an SSN; 0138 reversed) | 01 detection | 01 rules S5, QUEUE-A proposal 30 Nov | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917` |
 | [LV-233](#lv-233) | No short accuracy check on the customer's own test documents before an installation goes live with its chosen AI | medium | TO BUILD (owner, task 0139 follow-up) | 09 platform-setup / 01 detection | owner decision for 0139 (LV-083 note) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60` |
 | [LV-234](#lv-234) | IT changes the AI link and model names only in an install file and a restart; there is no screen for it in the app | low | IDEA | 09 platform-setup / 13b | task 0139 (owner Q15, Q18) | `backend/securedoc-api/src/main/resources/application.yml:13-16` |
 | [LV-235](#lv-235) | Second check with vision on but no vision model set up stops the document instead of sending the page to a person | medium | FIXED (0139) | 01 detection (redaction) | 0139 map update (01 redaction S13) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:345-353` |
@@ -277,6 +277,29 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-267](#lv-267) | A second printed copy of a value (a passport's MRZ line, a repeated last four) was never found, so never boxed, and LV-RED-005 stopped the document | medium | FIXED (0169) | 01 detection | v7x (B, QUEUE-B 05:40), task 0169 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:214-255` |
 | [LV-268](#lv-268) | A label whose OCR box runs over its neighbours (Tesseract 5.3.4: "Passport" boxed over "No." and the number) was not seen, so the labelled value was not found | medium | FIXED (0164 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 23:19), Linux container run | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java:497-511,575-588` |
 | [LV-269](#lv-269) | An MRZ line OCR read longer than 46 characters was no MRZ at all: its passport number and date of birth were neither covered nor held | medium | FIXED (0169 CI follow-up) | 01 detection | PR #78 CI (B, QUEUE-C 02:35; design chat 02:40), container run with the runner's fonts | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104` |
+| [LV-270](#lv-270) | The development debug trace writes page text and values to disk (risk, guarded) | low | GUARDED (0181) | 01 detection, 14 tools | task 0181 (owner 09:40) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/debug/DebugTraceSetup.java:51` |
+| [LV-271](#lv-271) | On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person | medium | FIXED (0177) | 01 detection | v6d (owner 3 Dec; B, QUEUE-B 08:30), task 0177 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330` |
+| [LV-272](#lv-272) | Vision items carried no characters or label words, so a value only the vision model read (a handwritten date, an ID card value OCR missed) went to a person even beside its own label | medium | FIXED (0184) | 01 detection | task 0184 (design chat 11:35) | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247` |
+| [LV-273](#lv-273) | A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not (v6d-09: CVV readable on a page read in part) | high | FIXED (0190) | 01 detection | task 0190 (design chat 15:10, 17:22) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:180` |
+| [LV-274](#lv-274) | Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job | low | FIXED (0192) | 03 pipeline | 0156 pre-merge (1 Dec), 0191 pre-merge (3 Dec), task 0192 | `backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137` |
+| [LV-275](#lv-275) | A card's issue date, a report reference and a loan number were offered to a person as a licence, an account and an SSN, and covered when accepted | medium | FIXED (0194 and its follow-up) | 01 detection | final benchmark 3 Dec (v6-12, v6-19, v6-22, v6d-16), task 0194 |
+| [LV-276](#lv-276) | Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes beside their value, ID-card name and address rows as licences; the CVV had no vision kind and stayed unplaced (v6-09 as-proposed leak) | high | FIXED (0195) | 01 detection | final benchmark 3 Dec (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26, v6-09, v6d-09, v6d-18, real-10), task 0195 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228` |
+| [LV-278](#lv-278) | The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times (v6d-18) | medium | FIXED (0196) | 01 detection | 0195 replay of v6d-18 (4 Dec), task 0196 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405` |
+| [LV-279](#lv-279) | The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide (v6d 11 of 30 to Review) | medium | FIXED (0197) | 01 detection | B's v6d and real-v3 benchmark (4 Dec), task 0197 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
+| [LV-280](#lv-280) | Final-check holds left after 0197: types listed with an empty box make a page check; MRZ line 2's start typed a licence; a card's expiry typed a card number | medium | FIXED (0197, 0199, 0200) | 01 detection | C's 0197 live replays (4 Dec) | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java` |
+| [LV-281](#lv-281) | A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off | high | FIXED (0199) | 01 detection | B's benchmark 4 Dec (v6b-29; v6d-14, v6d-24), task 0199 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-282](#lv-282) | A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score | high | FIXED (0198) | 01 detection | benchmark 4 Dec (v6-16), task 0198 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-283](#lv-283) | A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score | low | FIXED (0202) | 01 detection | benchmark 4 Dec (v6d-23), task 0202 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-284](#lv-284) | A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered | medium | FIXED (0204) | 01 detection | benchmark 4 Dec (v6d-12), C's 0201 replays, task 0204 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-285](#lv-285) | Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person | low | FIXED (0204) | 01 detection | benchmark 4 Dec (v6b-26), C's 0201 replays, task 0204 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java` |
+| [LV-286](#lv-286) | The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone | medium | FIXED (0205) | 01 detection | 0201 replays at BEFORE_KEEPING, B's benchmark `benchmark-20261204-131301` | `SecondCheck.java` |
+| [LV-287](#lv-287) | Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number | medium | FIXED (0206) | 01 detection | benchmark 4 Dec on `next` `93de3ec7` (v6d-08), B's offline trace, task 0206 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:789` |
+| [LV-288](#lv-288) | The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less) | high | FIXED (0208) | 01 detection | A's 0207 audit (B 12:31), task 0208 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java` |
+| [LV-289](#lv-289) | A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more) | low | FIXED (0210) | 01 detection | B's benchmark 4 Dec (`benchmark-20261204-181818`), C's offline trace (QUEUE-C 13:28), task 0210 | `SecondCheck.java`, `FinalPatternCheck.java`, `OcrLabelBinding.java` |
+| [LV-290](#lv-290) | A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row | low | FIXED (0211) | 01 detection | benchmark 4 Dec (v6-13), A's live trace (QUEUE-A 14:08), task 0211 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
+| [LV-292](#lv-292) | A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path) | high | FIXED (0217) | 01 detection | A's 0216 leak traps (card-auth `733367657253-02`, kept twice), task 0217 | `backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `SecondCheck.java` |
+| [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 
 ## Entries
 
@@ -521,10 +544,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button**
 
-- Severity: medium. Status: OPEN. Area: 05 review / 13a.
+- Severity: medium. Status: FIXED (task 0186, with 0158). Area: 05 review / 13a.
 - Sources: 05 #2, 13a S4.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/review/service/FocusedReviewService.java:125`, `frontend/securedoc-ui/src/studio/data.ts:234`, `frontend/securedoc-ui/src/studio/Desk.tsx:126`.
 - `/review?case=` filters the returned items in the browser, so a case whose items sort later shows an empty list; "Redact all N like this" counts only loaded items. Fix: use the existing `packageId` scope from the screen and page properly.
+- **Fixed in 0186:** Review lists cases from `GET /review-cases` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/ReviewCasesController.java`), 50 a page in SQL with true counts and totals (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JdbcReviewCaseQueue.java`), and loads only the open case's findings with `packageId` (no limit for one case). The Cases list's count per case comes from SQL (`openFindings` on `/packages?dashboard=true`), and the case panel loads its own case's findings (`frontend/securedoc-ui/src/studio/CaseDrawer.tsx`). "Redact all like this" is gone. Test: `backend/securedoc-api/src/test/java/com/securedoc/platform/infrastructure/persistence/adapter/Task0186ReviewByCasePostgresTest.java` (10,000 findings over 500 cases; the old list reached 5 of 500).
 
 ### LV-026
 
@@ -2387,9 +2411,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path**
 
-- Severity: high. Status: FIXED (0138). Area: 01 detection.
+- Severity: high. Status: MOOT (0188, owner 3 Dec 15:25; FIXED in 0138, reversed in 0188). Area: 01 detection.
 - Sources: 01 rules S5 (never-issued and ITIN-shaped lines), queue A proposal (30 Nov), owner answer 3 (30 Nov): an ITIN is treated as an SSN; labelled 9xx is redacted automatically, unlabelled 9xx is recognised by its shape.
 - Evidence (before 0138): `LocalRuleBasedDetectionAdapter.isIssuable` counted area 9xx as never issued (labelled 0.75, unlabelled nothing) and an `itinShaped` skip dropped unlabelled ITIN-group values; an "ITIN:" label was an owner label, so a 9xx value under it went to a person; `ValueShapes.validSsn` made 9xx DAMAGED, so the OCR label binding skipped it and the final check did not count it; "Individual Taxpayer Identification Number" counted as another tax ID's label on the AI path.
+- **0188 (owner 3 Dec 15:25, replaces owner answer 3 of 30 Nov):** an ITIN has its own switch and is never an SSN. A 9xx value is an ITIN on every path (rules, AI, vision, the detection service's merge, the final check's wide net), whatever its label; with ITIN off it stays visible. The 0138 change below is reversed (v6d-28: an ITIN with ITIN off was covered as an SSN, an over-redaction).
 - **0138:** 9xx follows the normal SSN rules on the rules, AI and vision paths and in the final check (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:917`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:556`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/ValueShapes.java:81`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:50`). Kind name: the ITIN kind stays where it was found (ITIN on, ITIN label, ITIN groups); every other 9xx value is an SSN finding; "ITIN beats SSN" keeps the higher confidence (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:1262`). Never-issued values unchanged (000, 666, group 00, serial 0000, 123-45-6789, 078-05-1120). Tests: `Task0138ItinAsSsnRulesTest`, `ScannedPages0131Test.a9xxValueIsAnSsnOnTheVisionPath`, `SensitiveCandidatePlausibilityPolicyTest.a9xxValueTheAiReportsAsAnSsnIsAcceptedLikeAnyOther`, `OptInPatternKindsDetectionTest.a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff`. Benchmark: real-v3 run by queue B after it is in `next`.
 
 ### LV-233
@@ -2523,7 +2548,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0153). Area: 01 detection.
 - Sources: v6 run (1 Dec 2026): `AI_ANSWER_CUT_SHORT provider=vision ... maxOutputTokens=2048`, then `VISION_PAGE_NOT_READ code=LV-AI-005`; task 0153.
 - Evidence (the fix): `securedoc.ai.vision.max-output-tokens`, default 4096 (`backend/securedoc-api/src/main/resources/application.yml:164`; `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:63`, `withMaxOutputTokens`); a page still cut short is read in two halves with 10 % of the height shared, items joined and boxes put back on the page; a half still cut short leaves the page not read (fail closed): `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:116-122`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:152-246`.
-- Tests: `VisionModelAdapterTest.theAnswerLimitIsTheSettingAnd4096WhenNotSet`, `aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage` (a stub server that cuts at the limit), `aHalfStillCutShortLeavesThePageNotRead`.
+- Tests: `VisionModelAdapterTest.theAnswerLimitIsTheSettingAnd4096WhenNotSet`, `aPageStillCutShortIsReadInTwoHalvesAndTheBoxesArePutBackOnThePage` (a stub server that cuts at the limit), `cutShortEverywhereWithNothingCompleteLeavesThePageNotRead` (was `aHalfStillCutShortLeavesThePageNotRead`; 0190: the other half is still asked).
 ### LV-246
 
 **An SSN only the AI found, valid, with its own label, stopped the case in FIND: its detector version (53 characters) did not fit `findings.detector_version` (50) (D21)**
@@ -2542,7 +2567,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0150). Area: 11 operations / 03 pipeline.
 - Sources: the same three v6 cases (LV-246); the database was up. Owner: "we need proper logging". Task 0150.
 - Cause: `LvErrorCodes.infrastructure` mapped every database failure type to LV-SYS-003. The failure line held only the code and cause; the real error was a WARN on `org.hibernate.orm.jdbc.error` with nothing linking them (the staged workers set no correlation id in the log context). The step's own failure handling wrote the incident inside the aborted transaction (`PROCESSING_INCIDENT_SAVE_FAILED`), then the new-transaction path recorded it with the later 25P02 (LV-SYS-003). `TechnicalFailureClassifier` made it `UNKNOWN`/`UNKNOWN_TECHNICAL_FAILURE`, "Retry allowed: no".
-- Evidence (the fix): SQLSTATE class 22 or 23 → new **LV-SYS-017 "Saving the work failed"** (Stopped, IT Admin); class 08 and the rest stay LV-SYS-003 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177`, `DatabaseFailure.java`). The failure line carries `type= sqlState= table= correlation=` after the cause, never a message or value (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:78`, `LvPlatformCode`); every staged run puts its correlation id in the log context, so the driver's line has the same id (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:501`). A database failure in a step is recorded once, in a new transaction (`StagedProcessingService.java:651`, `:661`, `:553`). Classified as dependency DATABASE, `DATABASE_WRITE_REFUSED`, stage named, not retried automatically; Support shows "Automatic retry: no" and says IT can retry once the cause is fixed (`frontend/securedoc-ui/src/studio/support/supportRules.ts:380`).
+- Evidence (the fix): SQLSTATE class 22 or 23 → new **LV-SYS-017 "Saving the work failed"** (Stopped, IT Admin); class 08 and the rest stay LV-SYS-003 (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/error/LvErrorCodes.java:166-177`, `DatabaseFailure.java`). The failure line carries `type= sqlState= table= correlation=` after the cause, never a message or value (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/ProcessingIncidentService.java:78`, `LvPlatformCode`); every staged run puts its correlation id in the log context, so the driver's line has the same id (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:501`). A database failure in a step is recorded once, in a new transaction (`StagedProcessingService.java:679`, `:689`, `:581`). Classified as dependency DATABASE, `DATABASE_WRITE_REFUSED`, stage named, not retried automatically; Support shows "Automatic retry: no" and says IT can retry once the cause is fixed (`frontend/securedoc-ui/src/studio/support/supportRules.ts:380`).
 - Tests: `OperationalContinuityPostgresTest.aWriteTheDatabaseRefusesIsOneIncidentInSupportWithItsCodeAndNoFailedIncidentSave` (on the old code: `PROCESSING_INCIDENT_SAVE_FAILED` logged and the job ends LV-SYS-003), `LvErrorCodesTest` (`task0150…`, 4), `ProcessingIncidentServiceTest` (2), `supportRules.test.ts` (task 0150).
 - Not in this item: the API's own failure line (`FailureReferences`, from an API answer) still carries the code only; it has no exception to read.
 
@@ -2827,3 +2852,244 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the MRZ pattern took 14 to 18 characters after the fixed 28 (`\S{14,18}`), so a line OCR read with an added character or two past 46 did not match at all. Tesseract 5.3.4 read the test's 46-character line "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02" as 47 ("...<<<<<cc<cC<Cc<c<<02"): no MRZ, nothing found in it.
 - Evidence (the fix): the part after the fixed 28 characters may have any length (`MRZ_LINE`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java:93-104`); the fixed 28 (number, check digit, nationality, date of birth, check digit, sex, expiry, check digit) still decide, and a line not read as 44 characters still goes to a person (`CHARACTERS_UNSURE`, unchanged), longer or shorter.
 - Test: `Task0169CopiesTest.anMrzLineReadTooLongGoesToAPerson` (the page's words and places as Tesseract 5.3.4 gave them with the runner's fonts, plus lines of 54, 32 and 28 characters; fails on the old pattern). `Task0169PrintedCopiesTest` passes in the container with the runner's fonts. See `docs/work/0169-report.md` (CI follow-up).
+
+### LV-270
+
+**The development debug trace writes page text and values to disk (risk, guarded)**
+
+- Severity: low (development only). Status: GUARDED (0181). Area: 01 detection, 14 tools.
+- Sources: task 0181 (owner 09:40: full freedom to see what happened, in development; test sets only; production unchanged; normal logs codes only).
+- Risk: with `lexavault.debug.trace` on, every page of a traced case is written with its text, values, pictures and AI answers to `.run/debug`. A real customer document traced there would be a copy outside the product's storage and retention.
+- Guards: off by default; any profile but `local` refuses to start with it on (LV-CFG-001, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/debug/DebugTraceSetup.java:51`); only cases whose drop names `metadata.test_source` are traced unless `lexavault.debug.trace-other-cases`; the start prints a warning; normal logs unchanged (codes only); a trace that can't be written never stops a job.
+- Tests: `DebugTraceSetupTest` (refused outside local, nothing written when off, bundle written in local), `DebugTraceTest` (test sets only, pool threads, phases), `DebugTraceDetection0181Test` (values in the bundle, none in the logs).
+
+### LV-271
+
+**On ID cards the page-layout OCR left out the field codes ("3 DOB", "4d DLN"), so dates of birth and licence numbers had no label and went to a person**
+
+- Severity: medium (Review, not a leak). Status: FIXED (0177). Area: 01 detection.
+- Sources: owner's v6d test (3 Dec): 15 items `LABEL_NOT_RECOGNISED`, 13 on photo-ID cards, all with empty label words, the only reason 6 cases went to Review (B, QUEUE-B 08:30); task 0177; design chat 10:00 (answer A).
+- Cause: Tesseract at `--psm 3` (automatic layout) skips the column of small field codes beside a card's photo; only the values reached the words, so the own-label rule found no label. Some codes are read glued to their label ("5DD", "4aISs").
+- Fix: on pages with a picture a second, sparse reading (`--psm 11`) adds only the words the first reading missed (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:330`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java:217-224`); a field code glued to its label counts as code + label (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java:56`).
+- Proof: page replay of all 60 OCR picture pages in v3, v4, v6, v6b, v6d: no covered value became visible, no must-not value newly covered; 21 card dates of birth from a person to covered by "DOB"; ISS dates and DD numbers stay visible. Tests: `SparseRead0177Test`, `Task0177IdCardLabelsTest`, `Task0177IdCardReadingTest`.
+
+### LV-272
+
+**Vision items carried no characters or label words, so a value only the vision model read (a handwritten date, an ID card value OCR missed) went to a person even beside its own label**
+
+- Severity: medium (Review, not a leak). Status: FIXED (0184). Area: 01 detection.
+- Sources: task 0184 (design chat 11:35): v6d's six vision-only items, the photo-ID cards, handwritten profiles.
+- Cause: the vision prompt (v2) forbade writing out any value, so an item was kind + box only; the decision used only the OCR words in the box, and with none (or no label OCR read) the own-label rule could not cover it.
+- Fix: prompt v3 asks per item for the characters as printed and the label words (`backend/securedoc-ai/src/main/resources/vision-prompt-v3.txt`); an item the page's words leave to a person for want of a label or for unsure characters is covered when its own label words and characters give its own label and a valid shape, the same own-label rule as text, never dropped on the model's word (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:247`). The values are kept in memory, in the vision job file and in the development trace; never logged, never in the database.
+- Proof: live page replay of 14 pages (v6d's vision-only items, the 8 v6d photo-ID pages, a handwritten profile from v6 and v6b), item by item before and after: 0 leaks, no must-not value covered; 4 values from a person to covered (v6b-01 licence, v6d-01 date of birth, v6d-06 labelled last four, v6d-19 licence), all on the expected lists; final-check holds 6 → 2; no answer cut short (at most 336 answer tokens). Report 0184. Tests: `Task0184VisionOwnWordsTest`, `VisionModelAdapterTest`.
+
+### LV-273
+
+**A vision answer that repeated one item until the answer limit lost the whole page, and asking again could mark a page as fully read when it was not**
+
+- Severity: high (a value could stay readable on a page marked checked). Status: FIXED (0190). Area: 01 detection.
+- Sources: task 0190: v6d-09 `733367657253-02` page 1 (the CVV readable; the model listed the card number 65 times until the 4096-token limit); v6d-09 `-03` (a handwritten owner number read as a card); v6d-06 (a date of birth OCR misread).
+- Cause: an answer cut short was thrown away whole, and the halves were asked the same way; the model looped there too. Nothing kept the complete items, and nothing said the page was read only in part.
+- Fix: the complete items of a cut-short answer are kept and exact repeats dropped; the page is asked once more with the items already listed (kind, label, box; never characters) and "list each item once" (prompt v4, `backend/securedoc-ai/src/main/resources/vision-prompt-v4.txt`); a page whose answer looped is always `READ_IN_PART` (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/vision/VisionPageResult.java`): its items count and the page goes to a person with its own page check. Also: "Owner No." / "Member No." label something else (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/KindLabels.java:208`); a vision item under its own label whose OCR differs by one non-digit where the model read a digit is covered (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:276`).
+- Proof: report 0190 (live replays before and after, unit tests `VisionModelAdapterTest`, `VisionFindingsTest`, `Task0184VisionOwnWordsTest`, `OwnLabelRuleEvaluateTest`).
+
+### LV-274
+
+**Backend test `WorkersThatGrowTest` failed at random: it read a worker above the new number as idle before it had claimed its last job**
+
+- Severity: low (a test, not the product). Status: FIXED (0192). Area: 03 pipeline.
+- Sources: A's 0156 pre-merge (1 Dec 16:32) and B's 0191 pre-merge (3 Dec 17:45), both `WorkersThatGrowTest:137` "no more than two after the number came down: 3", both passed on a re-run; task 0192 (design chat 18:25).
+- Cause: `ElasticWorkers.busy()` counts a worker only once it has claimed a job. When the number came down from 5 to 2, a worker above it could already be past its look (`mayLook`) without a job yet; the test read `busy() <= 2`, reset its highest count and then saw that worker's last job (3). The product kept its promise: a worker above the number finishes the turn it began and waits before its next look.
+- Fix: `ElasticWorkers.parked()` counts the workers waiting before their next look (package-private, no behaviour change; `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ElasticWorkers.java:64`); the test waits until the three above the number are parked, then resets its highest count (`backend/securedoc-api/src/test/java/com/securedoc/platform/api/processing/WorkersThatGrowTest.java:137`). No sleep timing; what it proves is unchanged.
+- Proof: the class 50 times in a row and the API module once (report 0192).
+
+### LV-275
+
+**A card's issue date, a report reference and a loan number were offered to a person as a licence, an account and an SSN, and covered when accepted**
+
+- Severity: medium (over-redaction as proposed; nothing covered before review). Status: FIXED (0194 and its follow-up `fix/0194-model-label-ruleout`). Area: 01 detection.
+- Sources: final benchmark `benchmark-20261204-033228` (B, 3 Dec 22:32): v6-19 `589262241288-03` (issue date, DD as licence, vision) and `-04` (loan number as SSN, vision), v6-22 `469266340407-04` (issue date, vision), v6-12 `587162608935-04` (issue, expiry, DD as one final-check licence item), v6d-16 `582446342674-02` (report reference as account, final check); task 0194.
+- Cause: (1) the final check read a finished picture page from its searchable layer, the burn step's own OCR of the redacted image, which on v6d-16 had lost the whole "Report Ref." row: the check's vision box on the reference found no words and went to a person; (2) a date with an ID card's field code glued to it ("11/20/20244a") was not read as a date, so a vision licence item on it went to a person for want of a label; (3) the model boxed the SSN last four one row low, on the loan number, where no word lay: a person (unsure characters) covered the loan number.
+- Fix: the final check reads those pages by OCR (`extractByOcr`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/FinalPatternCheck.java`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java`); a date with field codes beside it is no number of another kind without its own label (`VisionFindings.dateWithFieldCode`); a box that holds no word is moved onto the model's own characters when they stand once next to it (`VisionFindings.placedOnOwnCharacters`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Leak guards unchanged (option B, D3; 0184 "lift only").
+- Follow-up (design chat 4 Dec 00:35, "(b), narrowly"): a card field code OCR missed altogether (v6-19's "5DD") left the DD to a person; now the model's own rule-out label drops a weak value when the page shows no label and its characters are the model's (`VisionFindings.ruledOutByOwnWords`); strong shapes still go to a person. Open: v6-12's single final-check item was not reproduced by live replays; a test keeps a tall box over the card's dates and DD from being held.
+- Proof: report 0194 (live replays before, recorded replays after, `Task0194OverRedactionTest`, `Task0194FinalCheckReadsByOcrTest`, `Task0194ModelLabelRuleOutTest`).
+### LV-276
+
+**Vision Review causes of the final benchmark: the lift compared scrambled box words, boxes stood beside their value, ID-card name and address rows were taken for licences, and the CVV had no vision kind**
+
+- Severity: high (the CVV left readable as proposed on v6-09). Status: FIXED (0195). Area: 01 detection.
+- Sources: final benchmark 3 Dec (B, `benchmark-20261204-033228.md`): vision `CHARACTERS_UNSURE` and `BOX_WORDS_NOT_KIND` items (v6b-19, v6b-26, real-05, real-13, real-21, v6d-23, v6d-26); the unplaced CVV (v6-09, v6d-09); B's 0193 page checks (v6d-18, real-10); task 0195 (design chat 3 Dec 23:48).
+- Cause: `OcrLabelBinding.textIn` orders a box's words by height first, so the lift saw a sloping row scrambled and a box holding its label never matched the model's characters; a box beside its value held no value; an ID card's NAME and ADDR rows came as licence numbers; the prompt had no CVV type; an answer listing one item one row lower each time was no exact repeat; an ID card's other fields named as types were counted as unplaced.
+- Fix: the lift compares the value words in reading order (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/OcrLabelBinding.java`); a box is moved onto the one same-row run of the model's own characters (`placedByOwnCharacters`); a number kind is dropped only when both readers agree it is no number or both name the same label of something else (`noNumberEither`, `otherLabelEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:228`); prompt v5 with CVV (`backend/securedoc-ai/src/main/resources/vision-prompt-v5.txt`); three or more alike items are one and the page is read in part; NAME/ADDR/EXP/CLASS-type items are skipped (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`). No leak guard loosened.
+- Proof: report 0195 (live replays before and after, `Task0195VisionPlacesTest`, `VisionModelAdapterTest`).
+
+### LV-277
+
+**Passport MRZ lines offered to a person as a licence; labelled SSNs, dates of birth and a masked last four held for Review or left readable for an OCR misread**
+
+- Severity: medium (over-redaction as proposed on passports; Review load; one must-not account and one labelled last four). Status: FIXED (0193). Area: 01 detection.
+- Sources: final benchmark `benchmark-20261204-033228` (B, 3 Dec): v6d-08, v6d-14 (MRZ as licence, vision `CHARACTERS_UNSURE`); v6-26 (masked SSN "XXX-XX-LOL7" left readable; "Checking ****5205" read without stars, covered); v6b-12, v6-26, v6d-06, real-24 (labelled SSN read one digit off, `SHAPE_NOT_VALID`; v6d-06 also `CHARACTERS_UNSURE`); v6-06 (date of birth whose label OCR missed, `LABEL_NOT_RECOGNISED`); task 0193, design chat 3 Dec 22:45 and 23:48.
+- Cause: the vision model boxed whole MRZ lines as a licence; OCR misread mask characters and digits (a star as a quote mark, "1917" as "LOL7", a digit added or lost in an SSN group); a word under 0.50 confidence sent a labelled, valid value to a person; a vision item with the right characters and label was decided at its box one row off and dropped, while the AI's reading of the same value had no label.
+- Fix: `VisionFindings.mrzLine` drops a vision item of another kind on an MRZ line (`MRZ_LINE`); a masked SSN last four with misread digits stays the labelled last four (`OwnLabelRule.maskedLastFourPlace`); a mask with an OCR mark before the digits stays a mask (`OwnLabelRuleReader` `MASK_BEFORE`); four digits alone are no account (`OwnLabelRule.shapeOf`); A1 one digit off under the SSN label is covered as read (`OwnLabelRule.oneDigitOff`, 0187's `heldForAPerson`); A2 the page's words under their own label with a valid shape are covered when unsure (`READ_WORDS_UNSURE`); B1 an unlabelled text proposal the vision model read under its own label is covered at its own place (`VisionFindings.agreedWithVision`) (all in `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OwnLabelRule.java`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Leak guards unchanged: nothing is dropped on a model's word; the final check is the net. v6 and v6b expected files follow the owner's settings (EIN, ITIN, passport off).
+- Proof: report 0193 (unit tests; live page replays before and after).
+
+### LV-278
+
+**The final check's own vision reading had no characters and no loop handling: one item marching down blank space was held 83 times**
+
+- Severity: medium (the case went to a person: fail closed, but 83 items for one page). Status: FIXED (0196). Area: 01 detection.
+- Sources: C's 0195 live replay of v6d-18 `585925192779-02` (4 Dec: the check's answer listed one credit score 93 times, 83 held); task 0196 (design chat 4 Dec 00:36).
+- Cause: the check's own prompt (`second-check-vision-v1`) asked for no characters, so 0195's rule for alike items could not join them, and each box on blank space held no word: `CHARACTERS_UNSURE`, held. A page read in part was also asked again, and a clean second answer cleared its page check.
+- Fix: prompt `second-check-vision-v2` asks characters and label words (`backend/securedoc-ai/src/main/resources/second-check-vision-v2.txt`); six or more boxes of one kind without characters at the same left edge and size are one item and the page is read in part (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java`); a page read in part is one page check, never asked again; each box moves onto the model's own characters in the finished page's words (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java:405`). A box on blank space is still held.
+- Proof: report 0196 (live replays of v6d-18 and v6b-16, `Task0196FinalCheckVisionTest`, `FinalPatternCheckVisionTest`, `VisionModelAdapterTest`).
+
+
+### LV-279
+
+**The final check held covered values, passport MRZ lines and ID-card rows its own vision boxed wide**
+
+- Severity: medium (cases went to a person: fail closed, but v6d had 11 of 30 to Review). Status: FIXED (0197). Area: 01 detection.
+- Sources: B's benchmark on `next` `d4b8b509` (4 Dec: v6d round `20261204-064105`, 13 final-check holds; real-v3 round `20261204-070759`, 4); task 0197 (design chat 4 Dec 02:21); B's review and the design chat's answer (03:10, 03:22).
+- Cause: `second-check-vision-v2` (0196) asks for label words, so the model boxes the label or row with a covered value: the black share stays under 0.35 and the box holds no words. A passport's MRZ line was typed a licence (the 0193 drop needs the whole line, which the finished copy no longer has). 0195's drops where both readers agree were on detection's path only.
+- Fix: `SecondCheck.onACoveredValue` (half a full cover inside, no readable digit); the MRZ skip by the model's characters only where the finished page's words in the box hold no digit; `VisionFindings.decideModelBox` with the item (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
+- Proof: report 0197 (live replays: v6d 13 holds to 4, real-v3 4 to 1; `Task0197FinalCheckHoldsTest`).
+
+### LV-280
+
+**Final-check holds left after 0197**
+
+- Severity: medium (fail closed: each sends a case to a person). Status: FIXED (0197, 0199, 0200). Area: 01 detection.
+- Sources: C's 0197 live replays (4 Dec).
+- (1) v6d-06 and real-24: the model lists each type it did not find with an empty box and no characters (`VISION_ITEMS_NOT_USED ... (empty)`); the answer counts as incomplete and the page is held. (2) v6d-14, v6d-24 with passport off: the start of MRZ line 2 (number, check digit, country) typed a licence, with readable digits. (3) v6d-09: a card form's "Exp." date typed a card number (`BOX_WORDS_NOT_KIND`).
+- (1) for empty boxes FIXED in 0197 (design chat 04:24; `VisionModelAdapter.nothingFound`); the same list with all-zero boxes (real-24) FIXED in the 0197 follow-up (design chat 05:10). (2) FIXED in 0199 (LV-281), (3) FIXED in 0200: a date is never a card number, and a date under its own rule-out label is no number of another kind (`VisionFindings.dateNotOfThisKind`, report 0200).
+
+### LV-281
+
+**A vision cover's widening reached a number on the next row; the final check held a passport's MRZ number as a licence with passport off**
+
+- Severity: high for (1) (over-redaction before review: a must-not value covered automatically); medium for (2) (fail closed, a case to a person; accepted as proposed it covered the passport number, off). Status: FIXED (0199). Area: 01 detection.
+- Sources: B's benchmark on `next` `d4b8b509` (4 Dec, `benchmark-20261204-084411`): (1) v6b-29 W-2 `466573005526-03`, the only over-redaction before review; (2) LV-280 (2), v6d-14, v6d-24, v6b-08, v6b-14, v6b-24 as proposed. Task 0199 (design chat 4 Dec 04:24).
+- Cause: (1) 0184's lift covered a vision SSN at its widened box; the 0.4% margin took the bottom edge into the EIN (off) on the next row. (2) The final check's vision model typed the start of the MRZ second row (number, check digit, country) a licence; its readable digits kept 0197's MRZ skip from applying.
+- Fix: (1) `VisionFindings.widenedOffOtherRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): the widening stops at a word on another row that holds a digit and is not the model's own characters. (2) `VisionFindings.onlyAPassportNumberField`, used in `SecondCheck.readItems` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java`) with passport numbers off. Scorer: MRZ-line must-not values judged by their place (`test-tools/owner-run/review-cost.mjs`).
+- Proof: report 0199 (`Task0199CoverRowsTest`, `Task0199PassportFieldTest`, `review-cost.test.mjs`; live replays of v6b-29 and v6d-14, v6d-24).
+
+### LV-282
+
+**A vision credit score covered with the model's box half a row high: the cover took the top of the characters, the delivered copy still read the score**
+
+- Severity: high (a leak once delivered). Status: FIXED (0198). Area: 01 detection.
+- Sources: benchmark of 4 Dec (B 03:44, `benchmark-20261204-084411.md`), v6 round `20261204-075340`, v6-16 `588811154786-02` (leak as proposed); task 0198 (design chat 4 Dec 04:24).
+- Cause: a covered vision item was burnt with the model's (widened) box; v6-16's stood half a row high (bottom 0.336, the score to 0.339).
+- Fix: a covered vision item grows its box over its whole value: the page's words with a digit whose centre lies in it, and the model's own characters where they stand once within one box height (`VisionFindings.coverWholeValue`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Never shrinks or moves.
+- Proof: report 0198 (`Task0198CoverWholeValueTest`, replay of v6-16 `-02`).
+
+### LV-283
+
+**A vision credit-score item on a scoring model's name ("FICO 8" under "Model") sent to a person though neither reader held a score**
+
+- Severity: low (a needless Review item; nothing leaked, the real score was covered). Status: FIXED (0202). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13, `benchmark-20261204-131301.md`), v6d round `20261204-111120`, v6d-23 `463972612519-03` (vision `CHARACTERS_UNSURE`); traced by A (QUEUE-A 4 Dec 08:38); task 0202.
+- Cause: besides the real score the model listed the scoring model's name as a credit score (characters "FICO 8", label "Model"); OCR read those words unsurely, so the own-label rule asked a person.
+- Fix: a CREDIT_SCORE vision item is no finding when neither the model's own characters nor the page's words in its box hold a three-digit number from 300 to 850, in detection and the final check (`VisionFindings.noScoreEither`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`).
+- Proof: report 0202 (`Task0202NoScoreEitherReaderTest`, replays of v6d-23 `-03`).
+
+### LV-284
+
+**A W-2's box 15 (the employer's state ID number) proposed as a driver's licence; held by the final check and, accepted as proposed, covered**
+
+- Severity: medium (over-redaction of the employer's number, and a needless hold). Status: FIXED (0204). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13), 3x across the rounds (box about `[0.087,0.36,0.31,0.02]`); C's BEFORE_KEEPING replays (0201) of v6d-12 `588153371585-02`; task 0204 (design chat 4 Dec 09:36, C's R3).
+- Cause: the model listed box 15 ("CO" plus eight digits) as a GOVERNMENT_ID under "State ID"; the page's words in its box did not start with that label, so 0195's both-readers rule did not drop it and the final check held it (`CHARACTERS_UNSURE`).
+- Fix: on a page that names itself Form W-2, "State ID" / "Employer's state ID number" (the model's label words, or the page's words just left of the box) rules out a driver's licence, in detection and the final check (`VisionFindings.stateIdOnFormW2`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`). Only the licence kind.
+- Proof: report 0204 (`Task0204StateIdOnFormW2Test`, BEFORE_KEEPING replays of v6d-12 `-02`).
+
+### LV-285
+
+**Two money amounts in a bank statement row ("380.93 7,480.66") read as an SSN shape and held for a person**
+
+- Severity: low (a needless hold; nothing leaked). Status: FIXED (0204). Area: 01 detection.
+- Sources: B's benchmark of 4 Dec (08:13), v6b round `20261204-124856`, v6b-26 `465109821653-05` (`STRONG_SHAPE_NO_LABEL`, BEFORE_KEEPING); C's 0201 replays; task 0204 (design chat 4 Dec 09:36, C's R5).
+- Cause: the OCR rules' 3-2-4 shape takes a dot, a space or a dash between groups, so "380.93" and the "7480" of "7480.66" (OCR dropping the comma) were joined into an SSN shape.
+- Fix: a 3-2-4 match that joins a money amount (a two-digit decimal part, or a thousands comma) is no SSN shape (`OwnLabelRuleReader.joinsAMoneyAmount`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OwnLabelRuleReader.java`). Dashed, spaced, dotted-throughout and nine-digit SSNs are unchanged.
+- Proof: report 0204 (`Task0204MoneyNotSsnTest`, BEFORE_KEEPING replays of v6b-26 `-05`).
+
+### LV-286
+
+**The final check held covered values beside their labels, a cover read as digits, a sender-masked account and a looped answer's empty boxes at BEFORE_KEEPING; accepted as proposed two of them covered the visible last four and a phone**
+
+- Severity: medium (fail closed: each sends a case to a person; accepted as proposed, the paystub's and v6-06's covered a must-not value). Status: FIXED (0205). Area: 01 detection.
+- Sources: B's benchmark on `next` `643c210a` (4 Dec, `benchmark-20261204-131301.md`); report 0201 (replays at BEFORE_KEEPING reproduce the holds); task 0205 (design chat 4 Dec 09:36, R1, R2, R4, R6; R3 and R5 are A's 0204).
+- Cause: the final check's own vision reading at BEFORE_KEEPING: (R2) photo IDs, items without characters boxed on the labels "3DOB" and "4dDLN" beside one cover, the field numbers counted as digits; (R1) a W-2 SSN fully covered, but OCR read the black bar as a garbled word with digits and a 1-pixel speck; (R4) a paystub account masked by its sender, OCR read the mask as letters, `SHAPE_NOT_VALID`; (R6) a looped answer's card boxes without characters on a phone row and on blank space, held besides the page check.
+- Fix: `SecondCheck.readItems` with `OcrLabelBinding.readableDigitIn`, `onlyOwnLabelBesideACover` and `digitsIn`; `SecondCheck.maskedAccountLastFour` and the looped-answer step. A readable value of the kind is still held.
+- Proof: report 0205 (`Task0205FinalCheckTest` 15: the 6 rule tests fail without the change, the 8 controls are held as today; live replays at BEFORE_KEEPING of the five pages, twice each).
+- 0212 (R7, design chat 14:57): B's benchmark of 4 Dec (`benchmark-20261204-181818`) still held three photo IDs (v6b-04, v6b-27, v6b-30): the model's date-of-birth item without characters boxed one row below its label "3 DOB", on the next row's unread field number. An item without characters one row off its own label, where the label passes R2 and the box's row has no readable digit up to the cover's end, is no hold (`OcrLabelBinding.labelOneRowOff`). Proof: report 0212 (`Task0212LabelOneRowOffTest`).
+
+### LV-287
+
+**Before keeping, the final check read a passport's MRZ rows twice (OCR and the hidden text layer) and held the number field as a licence with passport off; accepted as proposed, it covered the passport number**
+
+- Severity: medium (fail closed: a case to a person; accepted as proposed, a must-not value covered). Status: FIXED (0206). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, v6d `20261204-155620`, v6d-08 as proposed); B's offline trace (QUEUE-B 12:31, recorded replays `o12-v6d08-{a,b,c}`: BEFORE_REVIEW held 0, BEFORE_KEEPING held 1); task 0206 (design chat 4 Dec 12:50).
+- Cause: LV-281 (2)'s rule (0199) joined a row's words left to right across every reading. Before the finished file is kept, the page's words also hold its hidden text layer (`HiddenNativeText.with`, one word per character, added as lines of their own); the two readings interleaved, the second row no longer started as one, and the layer's digits had no field place. 0199's replays ran BEFORE_REVIEW only.
+- Fix: `VisionFindings.onlyAPassportNumberField` with `readingRows` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): rows per reading (one line of the page's text), overlapping words left out; the field is the row's first ten places (one place = the widest machine-readable row / 44); any other digit in the box, of any reading, is held.
+- Proof: report 0206 (`Task0206MrzFieldPositionalTest` 4: the double reading and the layer alone fail on the 0199 rule and pass now; the readable date of birth, a number on a line of its own and a row without a check digit are held on both).
+
+### LV-288
+
+**The final check's OCR reading laid the finished file's searchable layer on top of the OCR words: labels of several words not found, readable values of a weak shape dropped (held less)**
+
+- Severity: high (the last net held less: a readable date of birth, 9-digit SSN, licence or credit score under a label of several words was not held). Status: FIXED (0208). Area: 01 detection.
+- Sources: B's v6d-08 trace (QUEUE-B 4 Dec 12:31, the double reading at BEFORE_KEEPING); A's audit, task 0207 (QUEUE-A 12:54, L1 and L2); task 0208 (design chat 13:24).
+- Cause: `extractByOcr` (0194) still ran task 0099's `HiddenNativeText`: every line of the finished file's own text (the burn's searchable layer) with a word OCR had not read at its place was appended with its own places, on top of the OCR words (156 of 158 final-check OCR readings in the replay bundles). The rules read a row's label by left edges, so "Date of Birth" read "Date Date of of Birth Birth" and was no label; 0202's score test read the box's words joined, so "742" with "7", "4", "2" over it held no score.
+- Fix: the final check's second reading by OCR has the OCR words only (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HybridPdfTextExtractionAdapter.java`); the file's own text stays searched on its own (step (a), `extractTextLayer`). 0202's page side also tests each word alone (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`, `noScoreEither`).
+- Proof: report 0208 (`Task0208FinalCheckReadsOnceTest`, `Task0208ScoreWordByWordTest`, red on `next`; recorded and live BEFORE_KEEPING replays).
+- Open: detection meets the same doubling on a customer's own scan with a searchable layer (0209, B).
+
+### LV-289
+
+**A page check from the final check's vision reading reached the log, the finding and Review without its cause; R2 (0205) misread a label whose field number sat a hair lower, or whose name OCR read with a digit (held more)**
+
+- Severity: low (fail closed: no value is left; a person could not see why a page came to them, and two label shapes were held). Status: FIXED (0210). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, `benchmark-20261204-181818`: five page checks with no reason); C's offline trace (QUEUE-C 4 Dec 13:28); task 0210 (design chat 13:24, causes approved 14:10); live BEFORE_KEEPING replays (report 0210).
+- Cause: `SecondCheck.Seen.unread()` carried no cause and `FinalPatternCheck` built the hold with reason null, so a looped answer's `READ_IN_PART` was dropped; a page not rendered, check lines not searched, an image not decoded, items not placed and the model not set gave a page check with no log line. R2 ordered the box's words by their centres, so "DLN" a hair above "4d" came first and "4d" was another word; a glued "3D0B" was not matched against the table's reading "d0b".
+- Fix: every page check names its cause (`READ_IN_PART`, `ITEMS_NOT_PLACED`, `NOT_RENDERED`, `CHECK_LINES_NOT_SEARCHED`, `IMAGE_NOT_DECODED`, `MODEL_NOT_SET`, `ANSWER_NOT_USABLE`, `MODEL_NOT_ASKED`) in the hold, the log and the page check's placement; the pages held are exactly as before. R2 reads the box in reading order and cuts a field number off a glued label before matching the table (`OcrLabelBinding.whyNotBesideACover`).
+- Proof: report 0210 (`Task0210PageCheckCauseTest` 6; `Task0205FinalCheckTest.task0210*` 2, red on the old lines).
+
+### LV-290
+
+**A printed credit score that OCR read with one digit wrong (under 300) went to a person although the model read a valid score under its own label on the row**
+
+- Severity: low (fail closed: covered as proposed; a Review case a person did not need). Status: FIXED (0211). Area: 01 detection.
+- Sources: B's benchmark on `next` `93de3ec7` (4 Dec, v6-13 `580038649820-02`, `SHAPE_NOT_VALID:CREDIT_SCORE`); A's live replay and trace (QUEUE-A 4 Dec 14:08); task 0211 (design chat 14:10).
+- Cause: 0190's misread lift takes one place where OCR read a letter or a mark, never a digit that disagrees, and needs four characters; a score has three, and here OCR read a digit wrong.
+- Fix: `VisionFindings.scoreOneDigitApart` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`), in `lifted`'s misread path: credit score only, the model's value 300-850, the page's three digits at most one apart, the kind's own label left of the box on its row.
+- Proof: report 0211 (`Task0211ScoreOneDigitApartTest` 5, the lift fails without the change; live replays of v6-13).
+### LV-291
+
+**A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them**
+
+- Severity: high (a date of birth, SSN or credit score under a misread label was not found; the final check was the only net). Status: FIXED (0209). Area: 01 detection.
+- Sources: B's layered v6d (`test-tools/layered-scans/LayerScans.java`, `watched-drops-v6d-layered`, QUEUE-B 4 Dec 14:11: 8 findings lost rules-only, e.g. v6d-18 "seciat seclicity number"); A's audit 0207 F3 (one reading per place); task 0209 (design chat 4 Dec 13:24 and 14:57).
+- Cause: a page with 32 or more stored characters was read from its stored text, whatever drew it; a scanner's or OCR tool's invisible layer is the sender's reading, often worse than ours.
+- Fix: such a page (every glyph invisible, a picture over at least half the page: `ScanTextLayer.onlyInvisibleOverPicture`) is read by our OCR, and the layer is added word by word only where OCR read nothing (`HiddenNativeText.onlyWhereOcrReadNothing`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/HiddenNativeText.java`); our own finished file is still read from its layer (`extractFinished`), and the final check still searches the stored layer on its own. A word lying on an earlier word with the same characters is left out (`OneReading.fold`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/ownlabel/OneReading.java`).
+- Proof: report 0209 (`Task0209ScanWithLayerTest` 5, `Task0209OneReadingTest` 4, red on `next`; rules-only replays of 104 v6d PDFs, original and layered).
+
+### LV-292
+
+**A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path)**
+
+- Severity: high (a locked value delivered uncovered whenever detection misses it). Status: FIXED (0217). Area: 01 detection.
+- Sources: A's 0216 (QUEUE-A 4 Dec 18:02 and 18:14): 14 leak traps through the whole final check at BEFORE_KEEPING with the trap's finding taken away (`REPLAY_MISS`); 13 held, the card-auth CVV (`733367657253-02`) kept both times. Task 0217 (design chat 18:15).
+- Cause: 0195 gave detection's vision (prompt v5) the CVV type but left the final check's own prompt (`second-check-vision-v2`) without it, to keep that task small; `SecondCheck` skipped a CVV item (`plausible`: CVV false, no code). OCR reads the boxed "Security Code" cell as nothing, so neither the rules nor the OCR re-read can hold it.
+- Fix: `second-check-vision-v3` = v2 plus v5's CVV line (`backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `VisionModelAdapter.SECOND_CHECK_VERSION`); `SecondCheck` has a CVV code and a 3 or 4 digit shape; the item is judged by `VisionFindings.decideModelBox` as every kind.
+- Proof: report 0217 (`Task0217FinalCheckCvvTest` 5, 4 red without the change; A's 14 traps twice live at BEFORE_KEEPING).
+
+### LV-293
+
+**A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction)**
+
+- Severity: high (it blocked the round's target: 2 over-redactions as proposed, a must-not value covered). Status: FIXED (0220 for the card reading, 0221 for the ID reading). Area: 01 detection.
+- Sources: B's shared benchmark (QUEUE-B 4 Dec 21:26 and 22:02): v6-05 `732253320587-02` p1 held 2 CARD boxes (`CHARACTERS_UNSURE`) at BEFORE_KEEPING on the member and contract numbers. Task 0220 (design chat 22:11); task 0221 (design chat 22:52: in 2 of 6 v3 runs the model calls the owner number an ID).
+- Cause: the final check's vision (`second-check-vision-v3` and v2 alike: 3 of 3 live runs on v2) reads the handwritten "Contract #:" (12 digits) and "Owner no." (11 digits) as `CREDIT_CARD_NUMBER`; OCR reads no words in either box, so `VisionFindings.decideModelBox` sends both to a person as `CHARACTERS_UNSURE`. Not 0217's CVV line.
+- Fix: `SecondCheck.cardWithoutACardShape`: a card item whose own characters hold a digit, with no card shape (13 to 19 digits, Luhn) in those characters or in the page's words in its box, is no hit. Blank characters stay held (a card OCR can't read and the model couldn't spell out). `SecondCheck.idUnderAnotherNumbersLabel` (0221): an ID item under another number's own label (closed list), with no ID label word and no SSN, ITIN or card shape in either reading, is no hit.
+- Proof: report 0220 (`Task0220CardNoHitTest` 7, 1 red without the change; `Task0221IdUnderAnotherLabelTest` 7, 3 red without the change; the page live; A's 14 traps once after each).

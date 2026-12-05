@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { apiClient } from '../api/client';
 import { scanBridgeClient } from '../api/scanBridgeClient';
-import type { BusinessIdentifier, FocusedReviewItem, FocusedReviewQueue, IdentifierDefinition, PackageDetail, PackageLifecycleSummary as PackageLifecycle, PackageSummary } from '../types';
+import type { BusinessIdentifier, FocusedReviewQueue, ReviewCasesPage, IdentifierDefinition, PackageDetail, PackageLifecycleSummary as PackageLifecycle, PackageSummary } from '../types';
 import { checked, isArrayOf, isRecord } from './failure';
 import { canContinueManually } from './support/supportRules';
 import { ACTION_WORDS, STAGE_NAMES } from './words';
@@ -229,11 +229,24 @@ export function useTechnicalException(packageId: string | undefined, enabled: bo
     { revalidateOnFocus: false, shouldRetryOnError: false });
 }
 
-export function useReviewQueue(enabled: boolean) {
-  return useSWR(enabled ? 'review-queue' : null,
-    () => checked<FocusedReviewQueue>('GET /review-items', apiClient.listReviewItems(500), (v) => isRecord(v) && Array.isArray(v.items)),
+/** Task 0186 (0158): the cases in Review, 50 a page, with their counts and the totals; `after` is a page's place. */
+export function useReviewCases(enabled: boolean, after: string | null = null) {
+  return useSWR(enabled ? ['review-cases', after ?? ''] : null,
+    () => checked<ReviewCasesPage>('GET /review-cases', apiClient.listReviewCases(after),
+      (v) => isRecord(v) && Array.isArray(v.cases) && typeof v.totalFindings === 'number'),
     { refreshInterval: 5000 });
 }
+
+/** Task 0186 (0158): one case's open review items, all of them (the open case in Review, the case panel). */
+export function useCaseReviewItems(packageId: string | null | undefined) {
+  return useSWR(packageId ? ['review-items', packageId] : null,
+    () => checked<FocusedReviewQueue>(`GET /review-items?packageId=${packageId}`, apiClient.listReviewItems(500, packageId as string),
+      (v) => isRecord(v) && Array.isArray(v.items)),
+    { refreshInterval: 5000 });
+}
+
+/** Task 0186: every Review list and case's items read again (after a decision elsewhere: priority, reject, actions). */
+export const REVIEW_KEYS = (key: unknown): boolean => Array.isArray(key) && (key[0] === 'review-cases' || key[0] === 'review-items');
 
 /** The field definitions need DOCUMENT_INTAKE; pass enabled=false for people without it. */
 export function useIdentifierDefinitions(enabled = true) {
@@ -342,16 +355,6 @@ export function useCaseBrief(packageId: string | undefined) {
   return useSWR(packageId ? ['case-brief', packageId] : null,
     () => checked<PackageDetail>(`GET /packages/${packageId}`, apiClient.getPackage(packageId as string), (v) => isRecord(v) && typeof v.packageId === 'string'),
     { revalidateOnFocus: false, shouldRetryOnError: false });
-}
-
-export function openFindingsByPackage(items: FocusedReviewItem[] | undefined): Map<string, FocusedReviewItem[]> {
-  const map = new Map<string, FocusedReviewItem[]>();
-  for (const item of items ?? []) {
-    const list = map.get(item.packageId) ?? [];
-    list.push(item);
-    map.set(item.packageId, list);
-  }
-  return map;
 }
 
 /** Task 0104: the case's batches (its history), while its panel is open. */

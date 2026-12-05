@@ -302,10 +302,11 @@ test.describe('0074 Page to check', () => {
     await page.route('**/api/v1/review-items/*/page-checked', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: 'p1', status: 'CONFIRMED', processingResumed: false }) }); });
     await expectWalk(page);
     await top(page);
-    await tabTo(page, /Page to check.*p\.2/, 40);
+    await tabTo(page, /^Page check/, 40);
     await tabTo(page, /I.*(checked|looked|page)/, 20);
     await page.keyboard.press('Space');
-    await tabTo(page, /R$/, 10);
+    // Task 0186: the decision buttons sit above the tick (at the same spot for every item): one step back.
+    await tabTo(page, /^Nothing readable.*R$/, 10, 'Shift+Tab');
     await page.keyboard.press('Enter');
     await expect.poll(() => sent).toEqual([{ reviewed: true, boxes: [] }]);
   });

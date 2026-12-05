@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.port.out.PageImagePort;
 import com.securedoc.platform.application.port.out.PageRouteRepository;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -91,6 +92,61 @@ class FinalPatternCheckVisionTest {
         };
         assertTrue(check(policy(true)).pagesToCheck().isEmpty(), "the second answer is used");
         assertEquals(List.of(1, 1), asked);
+    }
+
+    @Test
+    void task0196AnAnswerThatLoopedIsOnePageCheckAndIsNotAskedAgain() {
+        // v6d-18: the check's answer marched down the page; asked again, a clean answer had cleared the page check.
+        dobCovered = true;
+        VisionPageResult clean = VisionPageResult.read(1, MODEL, List.of(), false);
+        answer = VisionPageResult.readInPart(1, MODEL, List.of(new VisionPageResult.Item(
+                VisionPageResult.Kind.DATE_OF_BIRTH, DOB_PLACE)));
+        model = (image, page) -> {
+            asked.add(page);
+            return asked.size() == 1 ? answer : clean;
+        };
+        FinalPatternCheck.Result result = check(policy(true));
+        assertEquals(List.of(1), asked, "not asked again");
+        assertEquals(1, result.pagesToCheck().size());
+        assertEquals(List.of("UNREAD"), FinalPatternCheck.kindsOf(result.pagesToCheck().get(0)), "one page check");
+    }
+
+    @Test
+    void theDebugTraceKeepsTheFinalChecksOwnVisionItems() {
+        // Task 0181 (A, QUEUE-C 11:34): a page replay gives the final check its own recorded answer back, so the check's
+        // items are recorded under its own name, not mixed with detection's vision.decided.
+        List<DebugTrace.Entry> recorded = new ArrayList<>();
+        DebugTrace.install((target, entries, images, boxes) -> recorded.addAll(entries), false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-26", "a.pdf"), true)) {
+            check(policy(true));
+        } finally {
+            DebugTrace.uninstall();
+        }
+        DebugTrace.Entry items = recorded.stream().filter(e -> e.step().equals("finalCheck.vision.decided"))
+                .findFirst().orElseThrow();
+        assertEquals(1, items.page());
+        assertEquals(List.of(java.util.Map.of("kind", "DATE_OF_BIRTH", "checkLine", false,
+                "box", List.of(0.1, 0.5, 0.3, 0.05))), items.data().get("items"));
+        assertTrue(recorded.stream().noneMatch(e -> e.step().equals("vision.decided")));
+    }
+
+    @Test
+    void task0190TheDebugTraceKeepsTheModelsOwnCharactersAndLabelWords() {
+        // A recorded replay rebuilds the items from the trace; without these 0184's lift could never run there.
+        answer = VisionPageResult.read(1, MODEL, List.of(new VisionPageResult.Item(VisionPageResult.Kind.DATE_OF_BIRTH,
+                DOB_PLACE, false, "08/07/1970", "Date of Birth")), false);
+        List<DebugTrace.Entry> recorded = new ArrayList<>();
+        DebugTrace.install((target, entries, images, boxes) -> recorded.addAll(entries), false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-06", "a.pdf"), true)) {
+            check(policy(true));
+        } finally {
+            DebugTrace.uninstall();
+        }
+        DebugTrace.Entry items = recorded.stream().filter(e -> e.step().equals("finalCheck.vision.decided"))
+                .findFirst().orElseThrow();
+        assertEquals(List.of(java.util.Map.of("kind", "DATE_OF_BIRTH", "checkLine", false,
+                "box", List.of(0.1, 0.5, 0.3, 0.05), "text", "08/07/1970", "labelWords", "Date of Birth")),
+                items.data().get("items"));
     }
 
     @Test

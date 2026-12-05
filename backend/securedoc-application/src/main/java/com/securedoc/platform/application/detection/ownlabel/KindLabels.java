@@ -18,6 +18,15 @@ final class KindLabels {
 
     /** A label phrase and the kinds it names (empty: the label of something else). */
     record Phrase(List<String> words, Set<EntityType> kinds) {
+        /**
+         * Task 0178 (v6d-03): OCR's readings of a card's small bold "DL" ({@link #MISREAD_ONLY}). They are ordinary words
+         * too (a street's "Pl", Place), so they label a value only before it on its row or after an ID card's field code,
+         * never from the row above, a column header, after the value or the page before.
+         */
+        boolean misreadOnly() {
+            return MISREAD_ONLY.contains(words);
+        }
+
         /** The kind to report: {@code wanted} when the phrase names it, else its first kind, else null. */
         EntityType kindFor(EntityType wanted) {
             if (kinds.contains(wanted)) return wanted;
@@ -48,6 +57,49 @@ final class KindLabels {
         return norm.matches("\\d{1,2}[a-z]?");
     }
 
+    /** Task 0178: label words that are only OCR's misreading of a real label ("pl", "d1" for "DL"). */
+    static final Set<List<String>> MISREAD_ONLY = Set.of(List.of("pl"), List.of("d1"));
+
+    /**
+     * Task 0177: the word read as an ID card's field code glued to a label ("5DD", "4aISS", "3D0B"): the possible label
+     * words after the code (each way the code may end: "4aiss" is "4a" + "iss" or "4" + "aiss"), as {@link #matches}
+     * compares them. Empty when the word does not start with a field code followed by letters.
+     */
+    static List<String> afterFieldCode(String k) {
+        List<String> rests = new ArrayList<>(2);
+        for (int p = 1; p <= 3 && p < k.length() - 1; p++) {
+            String rest = k.substring(p);
+            if (fieldCode(k.substring(0, p)) && Character.isLetter(rest.charAt(0))) rests.add(rest);
+        }
+        // Task 0188 (v6d-19): OCR reads a card's field code 5 as "S" ("SDD" for "5DD"). Only before a card's own field
+        // labels, so an everyday word that starts with "s" is never taken for a label.
+        if (k.length() > 2 && k.charAt(0) == 's' && S_FOR_FIVE.contains(k.substring(1))) rests.add(k.substring(1));
+        return rests;
+    }
+
+    /** Task 0188: the card field labels a code read as "S" may stand before. */
+    private static final Set<String> S_FOR_FIVE = Set.of("dd", "dob", "d0b", "dln", "iss", "exp");
+
+    /** Task 0177: {@code w} is a field code glued to {@code labelWord} ("5DD" for "dd", "3D0B" for "dob"). */
+    static boolean matchesAfterFieldCode(String labelWord, PageWord w) {
+        for (String rest : afterFieldCode(key(w))) {
+            if (labelWord.equals(rest) || labelWord.equals(lettersFor(rest, 'i')) || labelWord.equals(lettersFor(rest, 'l'))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A phrase's first word: the word itself, or (task 0177) a field code glued to it. */
+    static boolean matchesFirst(String labelWord, PageWord w) {
+        return matches(labelWord, w) || matchesAfterFieldCode(labelWord, w);
+    }
+
+    /** Task 0177: the label word starts with a glued field code ("5DD"), so the label stands at its field code. */
+    static boolean gluedFieldCode(PageWord w, String labelWord) {
+        return !matches(labelWord, w) && matchesAfterFieldCode(labelWord, w);
+    }
+
     static final Map<EntityType, List<List<String>>> OWN = own();
 
     static final List<List<String>> OTHER = other();
@@ -75,14 +127,12 @@ final class KindLabels {
         // Task 0168 (D4, a wider list): "S.S.#", "Social Sec. No.", "SSN/TIN", the military "SSAN".
         ssn.addAll(List.of(p("s.s"), p("social", "sec"), p("social", "security", "account", "number"),
                 p("social", "security", "account"), p("ssn/tin"), p("tin/ssn"), p("ssan")));
-        ssn.addAll(itin); // task 0138: an ITIN is treated as an SSN; its label is an SSN label.
         m.put(EntityType.SSN, List.copyOf(ssn));
+        // Task 0188 (owner 3 Dec 15:25, replaces 0138): an ITIN is never an SSN; its label is not an SSN label. A 9xx
+        // value is an ITIN whatever its label, so an SSN label over it is its own label too (the ITIN shape takes only
+        // 9xx values, so an SSN under an SSN label is never an ITIN).
         List<List<String>> itinOwn = new ArrayList<>(itin);
-        itinOwn.add(p("itin", "or", "ssn"));
-        itinOwn.add(p("ssn", "or", "itin"));
-        itinOwn.add(p("ssn/itin"));
-        itinOwn.add(p("social", "security", "number", "or", "itin"));
-        itinOwn.add(p("itin/ssn"));
+        itinOwn.addAll(ssn);
         m.put(EntityType.ITIN, List.copyOf(itinOwn));
         // "pop", "d0b", "do8": how OCR reads a small bold "DOB" on a card.
         m.put(EntityType.DATE_OF_BIRTH, List.of(p("dob"), p("d.o.b"), p("pop"), p("d0b"), p("do8"),
@@ -157,12 +207,14 @@ final class KindLabels {
                 p("trace"), p("trace", "number"), p("dd"), p("iss"), p("issued"), p("issue"), p("issue", "date"),
                 p("date", "issued"), p("exp"), p("expires"), p("expiry"), p("expiration"), p("expiration", "date"),
                 p("exp", "date"), p("valid"), p("valid", "thru"), p("valid", "through"), p("rev"), p("parcel"), p("vin"),
-                p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("policy"),
+                p("loan"), p("loan", "number"), p("member"), p("member", "number"), p("member", "id"), p("member", "no"),
+                // Task 0190 (v6d-09): a timeshare's owner number is a member number; "Owner" alone labels a name.
+                p("owner", "no"), p("owner", "number"), p("owner", "id"), p("policy"),
                 p("claim"), p("case"), p("invoice"), p("order"), p("contract"), p("customer"), p("customer", "id"),
                 p("tracking"), p("serial"), p("batch"), p("lot"), p("part"), p("receipt"), p("ticket"),
                 p("employee"), p("employee", "id"), p("student"), p("patient"), p("file", "number"), p("file", "no"), p("application"),
                 p("document"), p("form"), p("check"), p("cheque"), p("phone"), p("telephone"), p("tel"), p("fax"),
-                p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("street"),
+                p("mobile"), p("cell"), p("zip"), p("zip", "code"), p("postal", "code"), p("address"), p("addr"), p("street"), // "addr": an ID card's field (0195)
                 p("apt"), p("suite"), p("unit"), p("page"), p("account", "owner"), p("account", "holder"),
                 p("account", "name"), p("account", "type"), p("account", "information"), p("account", "info"),
                 p("name", "on", "account"), p("business", "license"), p("business", "license", "number"),

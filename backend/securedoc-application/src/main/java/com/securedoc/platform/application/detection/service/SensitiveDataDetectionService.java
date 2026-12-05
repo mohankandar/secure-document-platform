@@ -1,9 +1,11 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
 import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.detection.result.DetectSensitiveDataResult;
@@ -444,9 +446,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
+            // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
+            text = VisionFindings.agreedWithVision(text, result, page, policy, today);
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
                     page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
             others.addAll(read);
+            if (DebugTrace.on()) traceVision(route, result, read);
         }
         List<Finding> findings = new ArrayList<>();
         for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others)) {
@@ -564,22 +569,38 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 ? deterministicDetectionPort.detect(deterministicInputs)
                 : new DetectionOutput(List.of());
 
+        if (DebugTrace.on()) {
+            traceProposals(semanticOutput.findings());
+            traceEntities("rules.found", deterministicOutput.entities(), pagesByNumber);
+        }
         SemanticResolution semanticResolution = resolveSemanticDiscoveries(semanticOutput.findings(), pagesByNumber, enabledTypes, tenantPolicy.maskSsnLastFour());
         // Task 0162 (E4): a labelled last four of an SSN is a finding only with "Treat labeled last-four SSNs as sensitive".
         List<DetectedEntity> deterministicEntities = deterministicOutput.entities().stream()
                 .filter(e -> tenantPolicy.maskSsnLastFour()
                         || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
                 .toList();
-        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes);
+        List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes,
+                pagesByNumber);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
         // unresolved non-empty sensitive fields become review-only signals that block export.
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
-        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes);
+        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
+        mergedEntities = mergeEvidence(ninesAreItins(mergedEntities, pagesByNumber, enabledTypes), List.of(), enabledTypes,
+                pagesByNumber);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
+        mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
+        List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        if (DebugTrace.on()) {
+            traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
+            traceEntities("merged", mergedEntities, pagesByNumber);
+            List<DetectedEntity> ownValues = new ArrayList<>(beforeOwnValues);
+            ownValues.removeAll(mergedEntities);
+            traceEntities("dropped.caseOwnValue", ownValues, pagesByNumber);
+        }
 
         Set<String> aiNames = semanticOutput.findings().stream().map(DiscoveredSensitiveContent::analyzerName)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
@@ -595,6 +616,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 enabledTypes, aiNames, models, semanticResolution.matched());
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
+        if (DebugTrace.on()) {
+            for (UnlocatedSemanticFinding u : semanticResolution.unlocated()) {
+                DebugTrace.record(u.pageNumber(), "ai.notPlaced", DebugTrace.data("kind", u.entityType().name(),
+                        "confidence", u.confidence(), "detector", u.detectorName(), "decision", "PERSON"));
+            }
+            if (aiNotRead != null) {
+                DebugTrace.record(DebugTrace.DOCUMENT, "ai.notRead", DebugTrace.data("reason", aiNotRead));
+            }
+        }
         if (aiNotRead != null) {
             for (SensitiveContentAnalysisPort.PageContent page : semanticInputs) {
                 if (!page.text().isBlank()) findings.add(pageForAPerson(document, page.pageNumber(), aiNotRead));
@@ -911,6 +941,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
         for (DiscoveredSensitiveContent discovery : discoveries) {
             EntityType type = parseEntityType(discovery.entityType());
+            // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN whatever the AI named it; the ITIN switch decides.
+            EntityType byValue = OwnLabelRule.kindOfValue(type, discovery.matchedText());
+            if (byValue != type) {
+                discovery = new DiscoveredSensitiveContent(byValue.name(), discovery.pageNumber(),
+                        discovery.matchedText(), discovery.contextText(), discovery.confidence(),
+                        discovery.analyzerName(), discovery.analyzerVersion());
+                type = byValue;
+            }
             if (!enabledTypes.contains(type)) {
                 continue;
             }
@@ -942,6 +980,26 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 // clutter. Log only type/page/reason; never the candidate value or surrounding text.
                 log.info("AI_FINDING_REJECTED type={} page={} reason={} validation={}",
                         type, discovery.pageNumber(), plausibility.reasonCode(), validation.outcome());
+                DebugTrace.record(discovery.pageNumber(), "ai.rejected", DebugTrace.data("kind", type.name(),
+                        "value", matchedText, "reason", plausibility.reasonCode(), "validation",
+                        String.valueOf(validation.outcome())));
+                if (!passedOnForAPerson(type, plausibility.reasonCode())) continue;
+                // Task 0187 (design chat 14:12, the v6d-06 leak): an SSN read with a digit too few or too many is not
+                // dropped here; the own-label rule decides it at its place. Under its own label, or read unsurely, it
+                // goes to a person; read clearly with no label of its own, it is dropped there (D1). Never covered.
+                List<int[]> places = offsets != null ? List.<int[]>of(offsets) : ValuePlaces.of(page.text(), matchedText);
+                String heldVersion = aiFindingVersion(discovery.analyzerVersion(), validation.outcome(), true, false);
+                for (int[] place : places) {
+                    DetectedEntity e = heldForAPerson(type, page, words, today, maskSsnLastFour, new DetectedEntity(
+                            discovery.entityType(), discovery.pageNumber(), place[0], place[1],
+                            Math.min(discovery.confidence(), AI_ALONE_CONFIDENCE), discovery.analyzerName(), heldVersion));
+                    if (e == null) {
+                        dropped[0]++;
+                        continue;
+                    }
+                    if (offsets == null) matched.add(placeKey(discovery.pageNumber(), place[0], place[1]));
+                    located.add(e);
+                }
                 continue;
             }
 
@@ -985,7 +1043,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                             discovery.analyzerName(), analyzerVersion));
                 }
                 for (int[] place : places) {
-                    DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(discovery.entityType(),
+                    DetectedEntity e = byRule(type, page, words, today, maskSsnLastFour, new DetectedEntity(discovery.entityType(),
                             discovery.pageNumber(), place[0], place[1], effectiveConfidence, discovery.analyzerName(),
                             analyzerVersion));
                     if (e == null) {
@@ -998,13 +1056,45 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 continue;
             }
 
-            DetectedEntity e = byRule(type, page, words, today, new DetectedEntity(
+            DetectedEntity e = byRule(type, page, words, today, maskSsnLastFour, new DetectedEntity(
                     discovery.entityType(), discovery.pageNumber(), offsets[0], offsets[1],
                     effectiveConfidence, discovery.analyzerName(), analyzerVersion));
             if (e == null) dropped[0]++;
             else located.add(e);
         }
         return new SemanticResolution(located, unlocated, matched, dropped[0]);
+    }
+
+    /**
+     * Task 0187: a plausibility reject that says only that the characters read have the wrong number of digits for the
+     * kind. OCR or the AI dropping or adding a digit is no evidence that it isn't one, so the own-label rule decides it,
+     * and at most a person. Every other reject (another kind's shape, a contradicting check, a policy) still drops it.
+     */
+    static boolean passedOnForAPerson(EntityType type, String rejectReason) {
+        return type == EntityType.SSN && "SSN_VALUE_NOT_NINE_DIGITS".equals(rejectReason);
+    }
+
+    /**
+     * Task 0187: such a proposal through the own-label rule ({@link #byRule}): null when the rule drops it, otherwise kept
+     * for a person with the rule's reason. The rule can't cover a value of the wrong number of digits; if it ever did,
+     * a person decides it anyway ({@code SHAPE_NOT_VALID}). Task 0193 A1 (design chat 3 Dec 23:48): except an SSN under
+     * its own label that OCR read with one digit added or missing ({@link OwnLabelRule#ssnOneDigitOff}): covered as read.
+     */
+    static DetectedEntity heldForAPerson(EntityType type, PageText page, Map<Integer, PageWords> words,
+                                         java.time.LocalDate today, boolean maskSsnLastFour, DetectedEntity e) {
+        DetectedEntity ruled = byRule(type, page, words, today, maskSsnLastFour, e);
+        if (ruled == null) return null;
+        int end = Math.min(ruled.endOffset(), page.text().length());
+        boolean oneDigitOff = ruled.reasonCode() == null && type == EntityType.SSN
+                && OwnLabelRule.ssnOneDigitOff(page.text().substring(Math.min(ruled.startOffset(), end), end));
+        if (oneDigitOff) {
+            log.info("AI_FINDING_COVERED type={} page={} reason=SSN_ONE_DIGIT_OFF", type, e.pageNumber());
+            return ruled;
+        }
+        String reason = ruled.reasonCode() != null ? ruled.reasonCode() : ReasonCode.SHAPE_NOT_VALID.name();
+        log.info("AI_FINDING_FOR_A_PERSON type={} page={} reason={}", type, e.pageNumber(), reason);
+        return new DetectedEntity(ruled.entityType(), ruled.pageNumber(), ruled.startOffset(), ruled.endOffset(),
+                ruled.confidence(), ruled.detectorName(), ruled.detectorVersion(), reason, ruled.labelWords());
     }
 
     /**
@@ -1015,11 +1105,34 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
                                  DetectedEntity e) {
+        return byRule(type, page, words, today, false, e);
+    }
+
+    /**
+     * Task 0176: as {@link #byRule(EntityType, PageText, Map, java.time.LocalDate, DetectedEntity)}, with "Treat labeled
+     * last-four SSNs as sensitive": on, the four digits of an SSN masked to its last four are the labelled last four,
+     * never dropped for the mask ({@link OwnLabelRule#evaluateProposal(EntityType, PageWords, ValuePlace,
+     * java.time.LocalDate, OwnLabelRule.LastFour)}).
+     */
+    static DetectedEntity byRule(EntityType type, PageText page, Map<Integer, PageWords> words, java.time.LocalDate today,
+                                 boolean maskSsnLastFour, DetectedEntity e) {
         PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
         // Task 0168 part 3, task 0172: an AI value is a proposal; with a valid shape it is never dropped for want of a
         // label the rules know (LABEL_NOT_RECOGNISED); with neither its own label nor a valid shape it is dropped (D1).
         ValuePlace place = ValuePlace.ofText(e.startOffset(), e.endOffset());
-        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today);
+        Outcome outcome = OwnLabelRule.evaluateProposal(type, pageWords, place, today,
+                OwnLabelRule.LastFour.detect(maskSsnLastFour));
+        if (DebugTrace.on()) {
+            int end = Math.min(e.endOffset(), page.text().length());
+            DebugTrace.record(e.pageNumber(), "ownLabel.proposal", DebugTrace.data("kind", type.name(),
+                    "value", page.text().substring(Math.min(e.startOffset(), end), end),
+                    "at", List.of(e.startOffset(), e.endOffset()), "detector", e.detectorName(),
+                    "confidence", e.confidence(), "outcome", String.valueOf(outcome),
+                    "shape", String.valueOf(OwnLabelRule.shapeOf(type,
+                            page.text().substring(Math.min(e.startOffset(), end), end), today)),
+                    "dropReason", outcome.dropped()
+                            ? String.valueOf(OwnLabelRule.proposalDropReason(type, pageWords, place, today)) : null));
+        }
         if (outcome.dropped()) {
             log.info("PROPOSAL_DROPPED path=AI kind={} page={} reason={}", type, e.pageNumber(),
                     OwnLabelRule.proposalDropReason(type, pageWords, place, today));
@@ -1030,24 +1143,106 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 outcome.labelWords());
     }
 
+    /** Task 0181: a vision page's items as the model gave them and as decided, with their boxes, in the debug trace. */
+    private static void traceVision(PageRoute route, VisionPageResult result, List<PageBatchFindings.Candidate> kept) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (VisionPageResult.Item item : result.items()) {
+            var b = item.box();
+            // Task 0190: the model's own characters and label words too, so a recorded replay can run 0184's lift.
+            items.add(DebugTrace.data("kind", item.kind().name(), "checkLine", item.checkLine(),
+                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height()),
+                    "text", item.text(), "labelWords", item.labelWords()));
+            if (b != null) {
+                DebugTrace.box(route.page(), "vision", item.kind().name(), b.left(), b.top(), b.width(), b.height());
+            }
+        }
+        List<Map<String, Object>> decided = new ArrayList<>();
+        for (PageBatchFindings.Candidate c : kept) {
+            var b = c.location().boundingBox();
+            decided.add(DebugTrace.data("kind", c.type().name(), "confidence", c.confidence(),
+                    "detector", c.source() == null ? null : c.source().toString(),
+                    "reason", c.placement() == null ? null : c.placement().reason(),
+                    "labelWords", c.placement() == null ? null : c.placement().labelWords(),
+                    "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+        }
+        DebugTrace.record(route.page(), "vision.decided", DebugTrace.data("read", result.read(), "code", result.code(),
+                "reason", result.reason(), "incomplete", result.incomplete(), "items", items, "kept", decided));
+    }
+
+    /** Task 0181: the AI's proposals as it answered them, in the debug trace (values included). */
+    private static void traceProposals(List<DiscoveredSensitiveContent> discoveries) {
+        Map<Integer, List<Map<String, Object>>> byPage = new java.util.TreeMap<>();
+        for (DiscoveredSensitiveContent d : discoveries) {
+            byPage.computeIfAbsent(d.pageNumber(), p -> new ArrayList<>()).add(DebugTrace.data(
+                    "kind", d.entityType(), "value", d.matchedText(), "context", d.contextText(),
+                    "confidence", d.confidence(), "detector", d.analyzerName(), "version", d.analyzerVersion()));
+        }
+        byPage.forEach((page, list) -> DebugTrace.record(page, "ai.proposals", DebugTrace.data("proposals", list)));
+    }
+
+    /** Task 0181: readings of values, per page, in the debug trace (values included). */
+    private static void traceEntities(String step, List<DetectedEntity> entities, Map<Integer, PageText> pages) {
+        Map<Integer, List<Map<String, Object>>> byPage = new java.util.TreeMap<>();
+        for (DetectedEntity e : entities) {
+            PageText page = pages.get(e.pageNumber());
+            String value = null;
+            if (page != null) {
+                int end = Math.min(e.endOffset(), page.text().length());
+                value = page.text().substring(Math.min(e.startOffset(), end), end);
+            }
+            byPage.computeIfAbsent(e.pageNumber(), p -> new ArrayList<>()).add(DebugTrace.data(
+                    "kind", e.entityType(), "value", value, "at", List.of(e.startOffset(), e.endOffset()),
+                    "confidence", e.confidence(), "detector", e.detectorName(), "version", e.detectorVersion(),
+                    "reason", e.reasonCode(), "labelWords", e.labelWords()));
+        }
+        byPage.forEach((page, list) -> DebugTrace.record(page, step, DebugTrace.data("values", list)));
+    }
+
+    /** Task 0181: one finding as decided (covered, or a person), with its box, in the debug trace. */
+    private static void traceFinding(DetectedEntity e, PageText page, FindingLocation location, double confidence) {
+        String value = null;
+        if (page != null) {
+            int end = Math.min(e.endOffset(), page.text().length());
+            value = page.text().substring(Math.min(e.startOffset(), end), end);
+        }
+        String decision = e.reasonCode() == null ? "COVER" : "PERSON";
+        var box = location.boundingBox();
+        DebugTrace.record(e.pageNumber(), "finding", DebugTrace.data("kind", e.entityType(), "value", value,
+                "decision", decision, "reason", e.reasonCode(), "labelWords", e.labelWords(),
+                "detector", e.detectorName(), "version", e.detectorVersion(), "confidence", confidence,
+                "box", box == null ? null : List.of(box.left(), box.top(), box.width(), box.height())));
+        if (box != null) {
+            DebugTrace.box(e.pageNumber(), e.reasonCode() == null ? "covered" : "person",
+                    e.entityType() + (e.reasonCode() == null ? "" : " " + e.reasonCode()),
+                    box.left(), box.top(), box.width(), box.height());
+        }
+    }
+
     /** Task 0105: a place on a page, to tell which findings were placed by matching (step 2b). */
     private static String placeKey(int page, int start, int end) {
         return page + ":" + start + ":" + end;
     }
 
-    private boolean isExposedSsnValue(DiscoveredSensitiveContent discovery) {
+    static boolean isExposedSsnValue(DiscoveredSensitiveContent discovery) {
         String digits = discovery.matchedText().replaceAll("[^0-9]", "");
-        if (digits.length() == 9) {
+        // Task 0187 (v6d-06): 8 or 10 digits is a value read with a digit missing or added, not a mention; the
+        // plausibility check rejects it for its digits and the own-label rule decides it (passedOnForAPerson).
+        if (digits.length() >= 8 && digits.length() <= 10) {
             return true;
         }
         return digits.length() == 4 && isSsnLastFourDiscovery(discovery);
     }
 
     /** Tenant policy can disable last-four-only SSN masking without disabling full SSN masking. */
-    private boolean isSsnLastFourDiscovery(DiscoveredSensitiveContent discovery) {
+    static boolean isSsnLastFourDiscovery(DiscoveredSensitiveContent discovery) {
         String digits = discovery.matchedText().replaceAll("[^0-9]", "");
         if (digits.length() != 4) {
             return false;
+        }
+        // Task 0176: "XXX-XX-1234" is an SSN's last four by its mask, whatever context the model gave; the own-label
+        // rule then decides it at its place on the page (never dropped for the mask).
+        if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.ssnMaskedLastFour(discovery.matchedText())) {
+            return true;
         }
         String context = discovery.contextText() == null
                 ? ""
@@ -1197,9 +1392,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * Merges semantic and deterministic evidence for the same page/type/span. AI-only and
      * deterministic-only findings remain valid. Agreement provides a small confidence boost.
      */
-    private List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+    /** Without the pages: no two readers' characters can be compared, so no unsure value is settled (task 0179). */
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes) {
+        return mergeEvidence(semantic, deterministic, enabledTypes, Map.of());
+    }
+
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+                                               List<DetectedEntity> deterministic,
+                                               Set<EntityType> enabledTypes,
+                                               Map<Integer, PageText> pages) {
         List<DetectedEntity> all = new ArrayList<>();
         all.addAll(semantic);
         deterministic.stream()
@@ -1240,15 +1443,101 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // says nothing against the last four: the rules' cover decides. Any other reason still sends it to a person.
             DetectedEntity lastFour = coveringLastFour(existing, candidate);
             if (lastFour != null) decides = lastFour;
+            // Task 0178 (E2): the check's MICR line is the value's label; an AI reading of the same value finds no label
+            // on that line (LABEL_NOT_RECOGNISED, STRONG_SHAPE_NO_LABEL), which says nothing against the line's fields.
+            if (MicrLine.placed(existing)) decides = existing;
+            else if (MicrLine.placed(candidate)) decides = candidate;
+            // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
+            // value under its own label, with a valid shape: covered.
+            String reason = decides.reasonCode();
+            if (READERS_AGREE && independentAgreement
+                    && readersAgree(existing, candidate, pages.get(existing.pageNumber()), java.time.LocalDate.now(java.time.ZoneOffset.UTC))) {
+                reason = null;
+                log.info("READERS_AGREE kind={} page={}", existing.entityType(), existing.pageNumber());
+            }
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
             merged.set(existingIndex, new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, version, decides.reasonCode(), labelWords));
+                    confidence, sourceName, version, reason, labelWords));
         }
-        return merged;
+        return intoMicrValues(merged);
+    }
+
+    /**
+     * Task 0178 (item 2): a reading of another kind that lies within a value the MICR line placed is that value (a routing
+     * number the AI called an account): it joins the MICR finding, which keeps its kind and place. A reading that reaches
+     * past the MICR value stays a finding of its own (fail closed).
+     */
+    static List<DetectedEntity> intoMicrValues(List<DetectedEntity> merged) {
+        List<DetectedEntity> micr = merged.stream().filter(MicrLine::placed).toList();
+        if (micr.isEmpty()) return merged;
+        List<DetectedEntity> kept = new ArrayList<>(merged.size());
+        for (DetectedEntity e : merged) {
+            boolean joins = !MicrLine.placed(e) && micr.stream().anyMatch(m -> m.pageNumber() == e.pageNumber()
+                    && !m.entityType().equals(e.entityType())
+                    && m.startOffset() <= e.startOffset() && e.endOffset() <= m.endOffset());
+            if (joins) {
+                log.info("PROPOSAL_MERGED path=TEXT kind={} page={} into=MICR", e.entityType(), e.pageNumber());
+                continue;
+            }
+            kept.add(e);
+        }
+        return kept;
+    }
+
+    /**
+     * Task 0179: option A as written (design chat 10:30: A1; the shared benchmark proves it). The text AI and the OCR
+     * rule reader read the same OCR words: their agreement confirms the label and the shape; the final check re-reads the
+     * finished copy and holds anything left readable.
+     */
+    static final boolean READERS_AGREE = true;
+
+    /**
+     * Task 0179: two readings by different readers settle {@code CHARACTERS_UNSURE}: one of them is unsure and the other
+     * covers or is unsure too, both name the same kind, each has its own label (label words), and the characters at the
+     * two places are the same (separators out, OCR's O, I, l and | read as digits) with a valid shape for the kind. A
+     * reading of another reason (a label of something else, two labels, a shape that fails) is never settled.
+     */
+    static boolean readersAgree(DetectedEntity a, DetectedEntity b, PageText page, java.time.LocalDate today) {
+        String unsure = com.securedoc.platform.application.detection.ownlabel.ReasonCode.CHARACTERS_UNSURE.name();
+        boolean oneUnsure = unsure.equals(a.reasonCode()) || unsure.equals(b.reasonCode());
+        boolean noOther = (a.reasonCode() == null || unsure.equals(a.reasonCode()))
+                && (b.reasonCode() == null || unsure.equals(b.reasonCode()));
+        if (!oneUnsure || !noOther || page == null || !a.entityType().equals(b.entityType())) return false;
+        if (a.labelWords() == null || a.labelWords().isBlank() || b.labelWords() == null || b.labelWords().isBlank()) {
+            return false;
+        }
+        if (!java.util.Collections.disjoint(java.util.Arrays.asList(String.valueOf(a.detectorName()).split("\\+")),
+                java.util.Arrays.asList(String.valueOf(b.detectorName()).split("\\+")))) return false;
+        String x = agreedCharacters(page.text(), a.startOffset(), a.endOffset());
+        String y = agreedCharacters(page.text(), b.startOffset(), b.endOffset());
+        if (x == null || y == null || letters(x).isEmpty() || !letters(x).equals(letters(y))) return false;
+        EntityType kind;
+        try {
+            kind = EntityType.valueOf(a.entityType());
+        } catch (IllegalArgumentException unknown) {
+            return false;
+        }
+        com.securedoc.platform.application.detection.ownlabel.ValueShape shape =
+                com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.shapeOf(kind, x, today);
+        return shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.VALID
+                || shape == com.securedoc.platform.application.detection.ownlabel.ValueShape.STRONG;
+    }
+
+    /** Task 0179: the characters at a place, OCR's O/I/l/| read as digits; two readings agree on its letters and digits. */
+    static String agreedCharacters(String text, int start, int end) {
+        if (text == null || start < 0 || end > text.length() || start >= end) return null;
+        String raw = text.substring(start, end);
+        String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+        // Separators stay for the shape check (a date, a 3-2-4 SSN); the comparison takes letters and digits only.
+        return mapped.strip().replaceAll("\\s+", " ");
+    }
+
+    private static String letters(String characters) {
+        return characters.replaceAll("[^A-Za-z0-9]", "");
     }
 
     /**
@@ -1285,6 +1574,57 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * as an SSN, so a 9NN value is an SSN too): the ITIN keeps the higher of the two confidences, so folding never
      * sends to a person a value the SSN rules cover.
      */
+    /**
+     * Task 0188 (owner 3 Dec 15:25, replaces 0138): every finding, whichever reader made it, whose value is a 9xx number
+     * ({@link OwnLabelRule#kindOfValue}) is an ITIN: with ITIN on it becomes one, with ITIN off it is no finding (never
+     * covered, never offered to a person as an SSN or another kind).
+     */
+    static List<DetectedEntity> ninesAreItins(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+                                              Set<EntityType> enabledTypes) {
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            EntityType type = parseEntityType(e.entityType());
+            PageText page = pages.get(e.pageNumber());
+            String text = page == null || page.text() == null || e.startOffset() < 0
+                    || e.endOffset() > page.text().length() || e.startOffset() >= e.endOffset()
+                    ? null : page.text().substring(e.startOffset(), e.endOffset());
+            if (type == null || type == EntityType.ITIN || OwnLabelRule.kindOfValue(type, text) != EntityType.ITIN) {
+                out.add(e);
+                continue;
+            }
+            log.info("NINE_HUNDREDS_ARE_ITINS kind={} page={} itinOn={}", type, e.pageNumber(),
+                    enabledTypes.contains(EntityType.ITIN));
+            if (!enabledTypes.contains(EntityType.ITIN)) continue;
+            out.add(new DetectedEntity(EntityType.ITIN.name(), e.pageNumber(), e.startOffset(), e.endOffset(),
+                    e.confidence(), e.detectorName(), e.detectorVersion(), e.reasonCode(), e.labelWords()));
+        }
+        return out;
+    }
+
+    /**
+     * Task 0188 (item 5, real-10): a value held for a person because the label of something else claims it ({@code
+     * OTHER_LABEL_CLAIMS}: a driver's licence number with a routing number's check digit, under "Driver License") is not
+     * offered when a finding of another kind covers the same place without a person: that kind's own label already
+     * decided it, and the value stays covered. Covered: no reason and at least the entity's threshold. Codes only in the
+     * log.
+     */
+    static List<DetectedEntity> notAnotherKindWhereCovered(List<DetectedEntity> entities, double threshold) {
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            boolean redundant = ReasonCode.OTHER_LABEL_CLAIMS.name().equals(e.reasonCode())
+                    && entities.stream().anyMatch(c -> c != e && c.reasonCode() == null && c.confidence() >= threshold
+                    && !c.entityType().equals(e.entityType()) && c.pageNumber() == e.pageNumber()
+                    && c.startOffset() <= e.startOffset() && e.endOffset() <= c.endOffset());
+            if (redundant) {
+                log.info("OTHER_KIND_HOLD_DROPPED kind={} page={} reason=COVERED_AS_ITS_LABELS_KIND", e.entityType(),
+                        e.pageNumber());
+                continue;
+            }
+            out.add(e);
+        }
+        return out;
+    }
+
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {
         List<DetectedEntity> itins = new ArrayList<>();
         for (DetectedEntity e : entities) {
@@ -1318,7 +1658,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return result;
     }
 
-    private int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
+    private static int findOverlappingSameType(List<DetectedEntity> entities, DetectedEntity candidate) {
         EntityType candidateType = parseEntityType(candidate.entityType());
         for (int i = 0; i < entities.size(); i++) {
             DetectedEntity existing = entities.get(i);
@@ -1392,6 +1732,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
                             entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
             findings.add(finding);
+            if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
         }
         return findings;
     }
@@ -1428,7 +1769,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         document.id().toString()));
     }
 
-    private EntityType parseEntityType(String type) {
+    private static EntityType parseEntityType(String type) {
         if (type == null) {
             return EntityType.CUSTOM;
         }

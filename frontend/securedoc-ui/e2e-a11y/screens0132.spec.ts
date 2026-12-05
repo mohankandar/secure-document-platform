@@ -5,6 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { REVIEW_CASE } from './harness';
 import { adminFields, answer, openAt } from './states0089';
 import { scan } from './scan';
+import { reviewCasesOf } from '../e2eReview';
 
 /**
  * Task 0132: the owner's test defects D1, D2, D4, D5, D6 (queue\DEFECTS-2026-11-29.md), in light and dark (the two
@@ -33,6 +34,8 @@ const CHECK = {
 };
 const heldCheck = (p: Page) => Promise.all([
   answer(p, '/review-items', { totalItems: 0, items: [], autoRedactThreshold: 0.8 }),
+  answer(p, '/review-items?*', { totalItems: 0, items: [], autoRedactThreshold: 0.8 }),
+  answer(p, '/review-cases', reviewCasesOf([], [REVIEW_CASE.packageId])),
   answer(p, '/case-field-checks/held', [REVIEW_CASE.packageId]),
   answer(p, `/packages/${REVIEW_CASE.packageId}/case-field-check`, CHECK),
 ]);

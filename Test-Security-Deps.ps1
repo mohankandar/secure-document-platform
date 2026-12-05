@@ -4,7 +4,7 @@ $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Write-Host '=== Frontend dependency/security verification ===' -ForegroundColor Cyan
 Push-Location (Join-Path $RepoRoot 'frontend\securedoc-ui')
 try {
-    npm ls react-router-dom react-router @remix-run/router
+    npm ls react-router-dom react-router
     if ($LASTEXITCODE -ne 0) { throw 'npm ls failed' }
     npm audit --omit=dev
     # npm audit returns non-zero while accepted moderate findings remain; do not stop here.

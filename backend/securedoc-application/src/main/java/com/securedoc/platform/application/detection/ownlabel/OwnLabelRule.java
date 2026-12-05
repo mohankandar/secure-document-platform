@@ -86,12 +86,56 @@ public final class OwnLabelRule {
         return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop();
     }
 
+    /**
+     * Task 0188: {@link #decide(Evidence)} for a value of {@code kind}. An ITIN under the label of something else only
+     * ("Reference 912-78-1234") is no finding: never covered and never offered to a person (before task 0138 it was
+     * not read at all). An SSN there still goes to a person (owner 2026-11-30, option B).
+     */
+    public static Outcome decide(EntityType kind, Evidence evidence) {
+        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) return Outcome.drop();
+        return decide(evidence);
+    }
+
     /** {@link #evidence} with the shape read from the text at {@code place}, then {@link #decide}. */
     public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
-        return decide(evidence(kind, shapeOf(kind, text, today), page, place, unsure));
+        if (notThisKind(kind, text)) return Outcome.drop();
+        return oneDigitOff(kind, text, page, decide(kind, evidence(kind, shapeOf(kind, text, today), page, place,
+                READ_WORDS_UNSURE)));
+    }
+
+    /**
+     * Task 0193 A2 (design chat 3 Dec 23:48): a value read from the page's words under its own label with a valid or
+     * strong shape is covered even when OCR was unsure of its characters (word confidence below {@link
+     * #UNSURE_WORD_CONFIDENCE}): the place is right and the label says what it is; the final check is the net. Without
+     * its own label, or with no valid shape, it goes to a person as before. Readers that mark characters unsure for other
+     * causes (an MRZ line read at the wrong length, a corrected letter) still decide by {@link #decide(Evidence)}.
+     */
+    private static final boolean READ_WORDS_UNSURE = false;
+
+    /** Task 0193 A1: an SSN of 3-2-4 groups with one group one digit long or short ("123-456-7890", "12-34-5678"). */
+    private static final Pattern SSN_ONE_DIGIT_OFF = Pattern.compile("^(\\d{2,4})[-–. ](\\d{1,3})[-–. ](\\d{3,5})$");
+
+    /**
+     * Task 0193 A1 (design chat 3 Dec 23:48): under its own SSN label, a 3-2-4 SSN as OCR read it with one digit added
+     * or missing in one group is covered at its place as read, not sent to a person for its shape. Not one starting with
+     * 9 (an ITIN); a rule-out or another kind's label never reaches here (no own label). Only on a page read with word
+     * places (the box as read): a vision model's own words alone never settle it (0184: a person).
+     */
+    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+        if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
+        return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    public static boolean ssnOneDigitOff(String valueText) {
+        if (valueText == null) return false;
+        String t = clean(valueText);
+        Matcher m = SSN_ONE_DIGIT_OFF.matcher(t);
+        // A date written 2-2-4 ("12-25-2026") is no SSN with a digit missing.
+        if (!m.matches() || m.group(1).charAt(0) == '9' || date(t) != null) return false;
+        int off = Math.abs(m.group(1).length() - 3) + Math.abs(m.group(2).length() - 2) + Math.abs(m.group(3).length() - 4);
+        return off == 1;
     }
 
     /**
@@ -109,15 +153,106 @@ public final class OwnLabelRule {
     public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        boolean unsure = page.boxesKnown() && value.stream().anyMatch(w -> w.confidence() < UNSURE_WORD_CONFIDENCE);
-        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, unsure);
-        Outcome outcome = decide(evidence);
+        if (notThisKind(kind, text)) return Outcome.drop();
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
+        Outcome outcome = oneDigitOff(kind, text, page, decide(kind, evidence));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
         }
         if (proposalReadUnsurely(page, place, value)) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, null);
         return outcome;
+    }
+
+    /**
+     * Task 0176 (owner 3 Dec 09:10, the v6d-26 leak): how a masked SSN proposal ("XXX-XX-1234") is read. {@code OFF}:
+     * "Treat labeled last-four SSNs as sensitive" is off, a masked value is dropped as before. {@code DETECT}: it is the
+     * labelled last four, never dropped. {@code FINAL_CHECK}: only one under its own SSN label is a value left readable.
+     */
+    public enum LastFour {
+        OFF, DETECT, FINAL_CHECK;
+
+        public static LastFour detect(boolean maskSsnLastFour) {
+            return maskSsnLastFour ? DETECT : OFF;
+        }
+
+        public static LastFour finalCheck(boolean maskSsnLastFour) {
+            return maskSsnLastFour ? FINAL_CHECK : OFF;
+        }
+    }
+
+    /** Task 0176: an SSN masked by its sender with its last four shown, "XXX-XX-1234", "***-**-1234". */
+    private static final Pattern SSN_MASKED_LAST_FOUR = Pattern.compile(
+            "(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?\\d{4}(?![\\w-])");
+    /** Task 0176: the text is an SSN masked to its last four, nothing else ("XXX-XX-1234"). */
+    public static boolean ssnMaskedLastFour(String text) {
+        return text != null && SSN_MASKED_LAST_FOUR.matcher(text.strip()).matches();
+    }
+
+    /**
+     * Task 0193: such an SSN with its last four read partly as letters OCR reads for digits (O, o, D, Q for 0; I, l, L, |,
+     * i, ! for 1; Z for 2; S, s for 5; G, b for 6; T for 7; B for 8; g, q for 9). Exactly four characters after the mask.
+     */
+    private static final Pattern SSN_MASK_MISREAD_LAST_FOUR = Pattern.compile(
+            "(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?[0-9OoDQIlL|i!ZSsGbTBgq]{4}(?![\\w-])");
+
+    /** Task 0176: the mask of such an SSN right before a place that holds only its four digits. */
+    private static final Pattern SSN_MASK_BEFORE = Pattern.compile("(?<![\\w*•#-])[Xx*•#]{3}[-–. ]?[Xx*•#]{2}[-–. ]?$");
+
+    /**
+     * Task 0176: as {@link #evaluateProposal(EntityType, PageWords, ValuePlace, LocalDate)}, with the last-four setting.
+     * With it on, an SSN proposal that is an SSN masked to its last four ({@link #maskedLastFourPlace}) is never dropped
+     * for being masked: under its own SSN label it is the labelled last four and covered, as {@code
+     * own-label-rule-last-four} covers it; under the label of something else ({@code OTHER_LABEL_CLAIMS}), under both
+     * ({@code TWO_LABELS_CLAIM}) or under none ({@code LABEL_NOT_RECOGNISED}) a person decides. In the final check
+     * ({@link LastFour#FINAL_CHECK}) only the own-labelled one is a value left readable; the rest is no hit. Masked cards
+     * and accounts ("****1234") are no SSN mask and are dropped as before.
+     */
+    public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today,
+                                           LastFour lastFour) {
+        if (lastFour != null && lastFour != LastFour.OFF && kind == EntityType.SSN) {
+            ValuePlace masked = maskedLastFourPlace(page, place);
+            if (masked != null) return maskedLastFour(page, masked, lastFour);
+        }
+        return evaluateProposal(kind, page, place, today);
+    }
+
+    private static Outcome maskedLastFour(PageWords page, ValuePlace place, LastFour lastFour) {
+        Evidence evidence = evidence(EntityType.SSN, ValueShape.VALID, page, place, false);
+        if (evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
+            return Outcome.person(ReasonCode.TWO_LABELS_CLAIM,
+                    evidence.ownLabel().words() + " / " + evidence.otherLabel().words());
+        }
+        if (evidence.hasOwnLabel()) return Outcome.cover(evidence.ownLabel().words());
+        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop();
+        if (evidence.hasOtherLabel()) {
+            return Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words());
+        }
+        return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, page.wordsAt(place)));
+    }
+
+    /**
+     * Task 0176: the place of an SSN masked to its last four, or null. A box: its words hold one such mask and no other
+     * digit. A text place: it is such a mask, or only its four digits with the mask right before them (the AI path cuts a
+     * last four to its digits); the place then takes the mask in, so its label is read where the mask starts.
+     */
+    static ValuePlace maskedLastFourPlace(PageWords page, ValuePlace place) {
+        if (place.isBox()) {
+            String text = joined(page.wordsAt(place));
+            Matcher m = SSN_MASKED_LAST_FOUR.matcher(text);
+            if (m.find() && text.replaceAll("\\D", "").length() == 4) return place;
+            // Task 0193 (v6-26): OCR read the four digits after an intact mask partly as letters ("XXX-XX-LOL7"). Each is a
+            // letter OCR reads for a digit, so it is still the masked last four; its digits don't decide its cover.
+            Matcher misread = SSN_MASK_MISREAD_LAST_FOUR.matcher(text);
+            return misread.find() && text.replaceAll("\\D", "").length() <= 4 ? place : null;
+        }
+        String all = page.text();
+        if (place.start() < 0 || place.end() > all.length() || place.start() >= place.end()) return null;
+        String text = all.substring(place.start(), place.end()).strip();
+        if (SSN_MASKED_LAST_FOUR.matcher(text).matches()) return place;
+        if (!text.matches("\\d{4}")) return null;
+        Matcher before = SSN_MASK_BEFORE.matcher(all.substring(Math.max(0, place.start() - 12), place.start()));
+        return before.find() ? ValuePlace.ofText(place.start() - (before.end() - before.start()), place.end()) : null;
     }
 
     /**
@@ -128,10 +263,48 @@ public final class OwnLabelRule {
     public static String proposalDropReason(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        if (notThisKind(kind, text)) return "ITIN_VALUE";
         ValueShape shape = shapeOf(kind, text, today);
         if (shape == ValueShape.MASKED) return "MASKED";
         return evidence(kind, shape, page, place, false).hasOtherLabel() ? "OTHER_LABEL"
                 : ReasonCode.SHAPE_NOT_VALID.name();
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): a 9xx value ({@link #itinValue}) is never an SSN, whatever its label: as an SSN it is
+     * no finding and never goes to a person. The caller proposes it as an ITIN, which the ITIN switch decides. Nine digits
+     * of another area are never an ITIN.
+     */
+    static boolean notThisKind(EntityType kind, String text) {
+        if (kind == EntityType.SSN) return kindOfValue(kind, text) == EntityType.ITIN;
+        if (kind != EntityType.ITIN || text == null) return false;
+        // Nine digits of another area are an SSN's, never an ITIN's (an SSN label is an ITIN's own only over a 9xx value).
+        String digits = text.replaceAll("\\D", "");
+        return digits.length() == 9 && digits.charAt(0) != '9';
+    }
+
+    /** A 9xx value, together or 3-2-4, standing alone among the words. */
+    private static final Pattern ITIN_TOKEN = Pattern.compile("(?<![\\d-])9\\d{2}([-–. ]?)\\d{2}\\1\\d{4}(?![\\d-])");
+    /** A 9xx value written as an SSN is (3-2-4, separated). */
+    private static final Pattern ITIN_LAYOUT = Pattern.compile("(?<![\\d-])9\\d{2}([-–. ])\\d{2}\\1\\d{4}(?![\\d-])");
+    /** Kinds a 9xx value written 3-2-4 is never taken for: not numbers of an ID's kind. */
+    private static final Set<EntityType> NEVER_ITIN = java.util.EnumSet.of(EntityType.DATE_OF_BIRTH,
+            EntityType.CREDIT_SCORE, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV, EntityType.PIN, EntityType.SIGNATURE,
+            EntityType.FACE_PHOTO);
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): the kind a value proposed as {@code kind} is. {@link EntityType#ITIN} for a 9xx
+     * value (the only number among {@code text}'s words) proposed as an SSN, written together or 3-2-4, or proposed as
+     * another ID-like kind and written 3-2-4 (an SSN's layout; the v6d-16 ITIN taken for a licence); otherwise {@code
+     * kind}. The caller then applies the entity's switches: with ITIN off the value is no finding of any kind.
+     */
+    public static EntityType kindOfValue(EntityType kind, String text) {
+        if (kind == null || text == null || kind == EntityType.ITIN || NEVER_ITIN.contains(kind)) return kind;
+        Pattern pattern = kind == EntityType.SSN ? ITIN_TOKEN : ITIN_LAYOUT;
+        Matcher m = pattern.matcher(text);
+        if (!m.find()) return kind;
+        String rest = text.substring(0, m.start()) + " " + text.substring(m.end());
+        return rest.chars().anyMatch(Character::isDigit) ? kind : EntityType.ITIN;
     }
 
     /** Task 0172: below this mean word confidence the characters in a proposed box can't say there is no value. */
@@ -196,8 +369,11 @@ public final class OwnLabelRule {
         }
         return switch (kind) {
             case SSN -> ssn(t, digits);
-            case ITIN -> digits.length() == 9 && digits.charAt(0) == '9' && itinGroup(digits.substring(3, 5))
-                    ? ValueShape.VALID : ValueShape.NONE;
+            // Task 0188 (owner 3 Dec 15:25): every 9xx value of nine digits is an ITIN, whatever its group; written 3-2-4
+            // in the issued ranges it is a strong shape, as an SSN is (with no label: a person).
+            case ITIN -> !itinValue(t) ? ValueShape.NONE
+                    : SSN_324.matcher(t).matches() && !digits.startsWith("00", 3) && !digits.endsWith("0000")
+                    ? ValueShape.STRONG : ValueShape.VALID;
             case DATE_OF_BIRTH -> {
                 LocalDate date = date(t);
                 yield date != null && !date.isAfter(today) && !date.isBefore(today.minusYears(120))
@@ -207,7 +383,10 @@ public final class OwnLabelRule {
             // D3 as decided: a valid ABA check digit is a strong shape (no range check: the decision names none).
             case BANK_ROUTING_NUMBER -> digits.length() == 9 && t.matches("[0-9 -]+") && aba(digits)
                     ? ValueShape.STRONG : ValueShape.NONE;
-            case BANK_ACCOUNT_NUMBER -> digits.length() >= 4 && digits.length() <= 17 && t.matches("[0-9 -]+")
+            // Task 0193 (design chat 3 Dec 23:48, answer A): an account has at least 5 digits; four digits alone are a
+            // last four (a must-not value, as a masked one: v6-26's "Checking ****5205" with its stars lost).
+            case BANK_ACCOUNT_NUMBER -> t.matches("\\d{4}") ? ValueShape.MASKED
+                    : digits.length() >= 5 && digits.length() <= 17 && t.matches("[0-9 -]+")
                     ? ValueShape.VALID : ValueShape.NONE;
             case CREDIT_SCORE -> {
                 if (!t.matches("\\d{3}")) yield ValueShape.NONE;
@@ -229,34 +408,48 @@ public final class OwnLabelRule {
         };
     }
 
-    /** OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value. */
+    /**
+     * OCR marks at the edges ("| _535-") and a stray space beside a dash ("535- 78") are not part of the value; nor is a
+     * full stop after it (task 0177: a card's "03/09/1953.", a sentence's "born 01/02/1980.").
+     */
     private static String clean(String valueText) {
         return valueText.strip().replaceAll("\\s+", " ")
-                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s]+$", "")
+                .replaceAll("^[|_:;,'\"\\s]+|[|_:;,'\"\\s.]+$", "")
                 .replaceAll(" ?([-–]) ?", "$1");
     }
 
     private static ValueShape ssn(String t, String digits) {
-        if (digits.length() != 9 || !t.matches("[0-9 .–-]+")) return ValueShape.NONE;
+        if (digits.length() != 9 || !t.matches("[0-9 .–-]+") || digits.charAt(0) == '9') return ValueShape.NONE;
         Matcher m = SSN_324.matcher(t);
         boolean separated = m.matches();
         return separated && issuable(digits) && !neverValid(digits) ? ValueShape.STRONG : ValueShape.VALID;
     }
 
-    /** SSA ranges: area not 000 or 666, group not 00, serial not 0000. Task 0138: 9xx is issuable (an ITIN). */
+    /**
+     * SSA ranges: area not 000, 666 or 9xx, group not 00, serial not 0000. Task 0188 (owner 3 Dec 15:25, replaces
+     * 0138): a 9xx value is an ITIN, never an SSN.
+     */
     public static boolean issuable(String digits) {
         String area = digits.substring(0, 3);
-        return !area.equals("000") && !area.equals("666") && !digits.startsWith("00", 3) && !digits.endsWith("0000");
+        return !area.equals("000") && !area.equals("666") && area.charAt(0) != '9' && !digits.startsWith("00", 3)
+                && !digits.endsWith("0000");
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): nine digits that start with 9, written together or 3-2-4: an ITIN, never an SSN,
+     * whatever its label ("SSN", "SSN or ITIN", none). It follows the ITIN switch only.
+     */
+    public static boolean itinValue(String valueText) {
+        if (valueText == null) return false;
+        String t = clean(valueText);
+        String digits = t.replaceAll("\\D", "");
+        return digits.length() == 9 && digits.charAt(0) == '9' && t.matches("[0-9 .–-]+")
+                && (digits.equals(t) || SSN_324.matcher(t).matches());
     }
 
     /** The two best-known numbers no person holds: the card sample and the 1938 wallet insert. */
     public static boolean neverValid(String digits) {
         return digits.equals("123456789") || digits.equals("078051120");
-    }
-
-    private static boolean itinGroup(String group) {
-        int g = Integer.parseInt(group);
-        return (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
     }
 
     private static ValueShape card(String t, String digits) {
@@ -360,7 +553,8 @@ public final class OwnLabelRule {
      * label, and a weak shape is dropped without looking further (a fast path for the rule readers).
      */
     public static boolean mayBeLabelled(EntityType kind, PageWords page) {
-        java.util.Set<String> keys = page.keys();
+        java.util.Set<String> keys = new HashSet<>(page.keys());
+        for (String key : page.keys()) keys.addAll(KindLabels.afterFieldCode(key)); // task 0177: "3DOB", "4dDLN"
         for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
             if (keys.contains(phrase.get(0))) return true;
         }
@@ -405,8 +599,12 @@ public final class OwnLabelRule {
                         : new Found(List.of(bracket), false);
             }
         }
-        if (found.labels.isEmpty() && found.cellStart) {
-            found = above(page, value);
+        boolean startsCell = found.labels.isEmpty() && found.cellStart;
+        if (startsCell) {
+            found = above(kind, page, value);
+        }
+        if (found.labels.isEmpty() && startsCell) {
+            found = below(page, value);
         }
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
@@ -498,14 +696,7 @@ public final class OwnLabelRule {
         List<PageWord> candidates = page.words().stream()
                 .filter(w -> !inValue.contains(w) && w.left() < first.left())
                 .sorted(Comparator.comparingDouble(PageWord::left).reversed()).toList();
-        List<PageWord> row = new ArrayList<>();
-        PageWord current = first;
-        for (PageWord w : candidates) {
-            if (w.left() < current.left() && PageRows.sameRow(w, current)) {
-                row.add(w);
-                current = w;
-            }
-        }
+        List<PageWord> row = walkRow(candidates, first, true);
         Collections.reverse(row);
         return row;
     }
@@ -519,9 +710,12 @@ public final class OwnLabelRule {
         boolean border = false;
         while (i >= 0) {
             Phrase phrase = phraseEndingAt(left, i);
+            int span = phrase == null ? 0 : phrase.words().size();
+            if (phrase == null && (phrase = gluedPhrase(left.get(i))) != null) span = 1;
             if (phrase != null) {
-                int startIndex = i - phrase.words().size() + 1;
+                int startIndex = i - span + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
+                        || KindLabels.gluedFieldCode(left.get(startIndex), phrase.words().get(0))
                         ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
@@ -559,7 +753,7 @@ public final class OwnLabelRule {
             j++;
         }
         Phrase phrase = phraseStartingAt(right, j);
-        if (phrase == null) return new Found(List.of(), false);
+        if (phrase == null || phrase.misreadOnly()) return new Found(List.of(), false);
         int end = j + phrase.words().size() - 1;
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
@@ -576,15 +770,53 @@ public final class OwnLabelRule {
         List<PageWord> candidates = page.words().stream()
                 .filter(w -> !inValue.contains(w) && w.left() > last.left())
                 .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        return walkRow(candidates, last, false);
+    }
+
+    /**
+     * The row followed word by word from {@code from}, through {@code candidates} in walk order (leftward: by left edge,
+     * right to left). Task 0176 (the v6d-26 leak): words stacked in the same columns, overlapping across but not on one
+     * row with each other, can't both be on this row: of a stack, the word whose centre is nearest the row joins and the
+     * others are left out. On v6d-26's skewed paystub OCR boxed the row above's "Employee" two lines tall; it just met
+     * the centre rule and came before the value's own label "SSN" (its left edge 0.002 further right), and the walk then
+     * followed the wrong row. Words on one row that overlap (a stretched OCR box, LV-268) are no stack.
+     */
+    private static List<PageWord> walkRow(List<PageWord> candidates, PageWord from, boolean leftward) {
         List<PageWord> row = new ArrayList<>();
-        PageWord current = last;
-        for (PageWord w : candidates) {
-            if (w.left() > current.left() && PageRows.sameRow(w, current)) {
-                row.add(w);
-                current = w;
+        Set<PageWord> passed = new HashSet<>();
+        PageWord current = from;
+        for (int i = 0; i < candidates.size(); i++) {
+            PageWord w = candidates.get(i);
+            boolean beyond = leftward ? w.left() < current.left() : w.left() > current.left();
+            if (passed.contains(w) || !beyond || !PageRows.sameRow(w, current)) continue;
+            PageWord best = w;
+            for (int j = i + 1; j < candidates.size(); j++) {
+                PageWord other = candidates.get(j);
+                if (passed.contains(other) || !across(other, w) || PageRows.sameRow(other, w)) continue;
+                passed.add(other);
+                boolean otherBeyond = leftward ? other.left() < current.left() : other.left() > current.left();
+                if (otherBeyond && PageRows.sameRow(other, current) && centreGap(other, current) < centreGap(best, current)) {
+                    best = other;
+                }
             }
+            passed.add(w);
+            row.add(best);
+            // Task 0189 (v6d-25, real-16): a mark with no letter or digit (a table border "|", a slash) joins the row but
+            // is never the word the next one is held against: OCR boxes a border thin and off the row's centre, and the
+            // label beyond it ("ABA / Routing |", "Social Security No. |", "Date of Birth" past a border of the row below)
+            // was then no longer on its row.
+            if (best.text().chars().anyMatch(Character::isLetterOrDigit)) current = best;
         }
         return row;
+    }
+
+    /** Task 0176: the two boxes share some width. */
+    private static boolean across(PageWord a, PageWord b) {
+        return a.left() < b.left() + b.width() && b.left() < a.left() + a.width();
+    }
+
+    private static double centreGap(PageWord a, PageWord b) {
+        return Math.abs((a.top() + a.height() / 2) - (b.top() + b.height() / 2));
     }
 
     /**
@@ -610,7 +842,7 @@ public final class OwnLabelRule {
         List<PageWord> words = previousPage.words();
         for (int i = words.size() - 1; i >= 0; i--) {
             Phrase phrase = phraseEndingAt(words, i);
-            if (phrase == null) continue;
+            if (phrase == null || phrase.misreadOnly()) continue;
             if (!phrase.kinds().contains(kind)) return new Found(List.of(), false);
             for (int k = i + 1; k < words.size(); k++) {
                 if (sameKindValue(kind, words.get(k))) return new Found(List.of(), false);
@@ -626,7 +858,7 @@ public final class OwnLabelRule {
     }
 
     /** The caption on the row directly above, or the column header further up (E10), the cells between holding values. */
-    private static Found above(PageWords page, List<PageWord> value) {
+    private static Found above(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord first = value.get(0);
         double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
         double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
@@ -638,6 +870,7 @@ public final class OwnLabelRule {
         Set<PageWord> seen = new HashSet<>();
         int rowIndex = 0;
         int emptyCells = 0;
+        boolean crossedLabelledRow = false;
         for (PageWord anchor : aboveWords) {
             if (seen.contains(anchor)) continue;
             List<PageWord> row = aboveWords.stream().filter(w -> !seen.contains(w) && PageRows.sameRow(w, anchor))
@@ -645,6 +878,10 @@ public final class OwnLabelRule {
             seen.addAll(row);
             List<Match> labels = choose(page, hitsIn(page, row, rowIndex == 0 ? LabelPlace.LINE_ABOVE
                     : LabelPlace.COLUMN_HEADER), first, x0 - skew, x1 + skew);
+            // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
+            // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
+            // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
+            if (crossedLabelledRow) labels = labels.stream().filter(m -> m.kinds().contains(kind)).toList();
             if (!labels.isEmpty()) return new Found(labels, false);
             List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
             if (cell.isEmpty()) {
@@ -656,9 +893,88 @@ public final class OwnLabelRule {
             emptyCells = 0;
             boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.filler(w));
             if (!values) return new Found(List.of(), false);
+            if (labelledOnItsRow(row, cell.get(0))) crossedLabelledRow = true;
             rowIndex++;
         }
         return new Found(List.of(), false);
+    }
+
+    /**
+     * Task 0191: the captions a signature block prints under its lines. They label only from below (a separate list, so a
+     * row's label before a value is read as before); none names a sensitive kind.
+     */
+    private static final List<List<String>> CAPTIONS_BELOW = List.of(List.of("date"), List.of("date", "signed"),
+            List.of("signature"), List.of("signature", "date"), List.of("print", "name"), List.of("printed", "name"),
+            List.of("name"), List.of("title"));
+
+    /** Task 0191: the label phrase made of exactly these words, or null. */
+    private static Phrase phraseSpanning(List<PageWord> words) {
+        for (Phrase phrase : KindLabels.ALL) {
+            if (phrase.words().size() != words.size() || phrase.misreadOnly()) continue;
+            boolean same = true;
+            for (int k = 0; k < words.size() && same; k++) same = matchesAt(k, phrase.words().get(k), words.get(k));
+            if (same) return phrase;
+        }
+        return null;
+    }
+
+    /** Task 0191: a caption may stand at most this many value heights below the value's bottom. */
+    static final double CAPTION_BELOW_GAP = 1.5;
+
+    /**
+     * Task 0191 (v6d-16): a value that starts its own cell, nothing labelling it on its row or above, written on a line
+     * whose caption is printed directly below it: the nearest row under the value, no more than {@link
+     * #CAPTION_BELOW_GAP} value heights down, whose cell over the value holds a label and nothing else. A label of a kind
+     * ("Date of Birth") is the value's own or another kind's; a signature block's caption ({@link #CAPTIONS_BELOW}: "Date",
+     * "Date signed") is a label of something else, so a date on that line is a signing date. A cell with anything more (a
+     * value, the next field's label with its value) is no caption.
+     */
+    private static Found below(PageWords page, List<PageWord> value) {
+        if (!page.boxesKnown()) return new Found(List.of(), false);
+        PageWord first = value.get(0);
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double bottom = value.stream().mapToDouble(PageWord::bottom).max().orElse(first.bottom());
+        double height = value.stream().mapToDouble(PageWord::height).max().orElse(first.height());
+        double skew = first.height() * 0.5;
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord anchor = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() > bottom)
+                .filter(w -> Math.min(w.right(), x1 + skew) > Math.max(w.left(), x0 - skew))
+                .min(Comparator.comparingDouble(PageWord::top)).orElse(null);
+        if (anchor == null || anchor.top() - bottom > CAPTION_BELOW_GAP * height) return new Found(List.of(), false);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew).stream()
+                .filter(w -> !w.text().equals("|")).toList();
+        if (cell.isEmpty() || cell.stream().anyMatch(PageWord::hasDigit)) return new Found(List.of(), false);
+        Phrase phrase = phraseSpanning(cell);
+        if (phrase != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        if (cell.size() == 1 && (phrase = gluedPhrase(cell.get(0))) != null) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, phrase.kinds())), false);
+        }
+        List<String> keys = cell.stream().map(KindLabels::key).toList();
+        if (CAPTIONS_BELOW.contains(keys)) {
+            return new Found(List.of(new Match(cell, LabelPlace.CAPTION_BELOW, java.util.EnumSet.noneOf(EntityType.class))),
+                    false);
+        }
+        return new Found(List.of(), false);
+    }
+
+    /**
+     * Task 0189: a label ends right before {@code first} on its row, with only filler or a table border between (as
+     * {@link #sameRowBefore} reads a row).
+     */
+    private static boolean labelledOnItsRow(List<PageWord> row, PageWord first) {
+        List<PageWord> left = row.subList(0, row.indexOf(first));
+        for (int i = left.size() - 1; i >= 0; i--) {
+            if (phraseEndingAt(left, i) != null || gluedPhrase(left.get(i)) != null) return true;
+            PageWord w = left.get(i);
+            if (!w.text().equals("|") && !KindLabels.filler(w)) return false;
+        }
+        return false;
     }
 
     /** The words of {@code row} over the span {@code x0}-{@code x1}, grown by the words standing close beside them. */
@@ -695,7 +1011,7 @@ public final class OwnLabelRule {
                 int n = phrase.words().size();
                 if (i + n > row.size()) continue;
                 boolean same = true;
-                for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(i + k));
+                for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), row.get(i + k));
                 if (same) {
                     match = phrase;
                     break;
@@ -706,7 +1022,12 @@ public final class OwnLabelRule {
                 continue;
             }
             int n = match.words().size();
-            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1))) ? LabelPlace.ID_FIELD_CODE : place;
+            LabelPlace at = i > 0 && KindLabels.fieldCode(KindLabels.key(row.get(i - 1)))
+                    || KindLabels.gluedFieldCode(row.get(i), match.words().get(0)) ? LabelPlace.ID_FIELD_CODE : place;
+            if (match.misreadOnly() && at != LabelPlace.ID_FIELD_CODE) {
+                i++;
+                continue;
+            }
             List<PageWord> words = row.subList(i, i + n);
             if (endsItsCell(page, row, i + n)) {
                 hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
@@ -737,7 +1058,7 @@ public final class OwnLabelRule {
             int n = phrase.words().size();
             if (j + n > row.size()) continue;
             boolean same = true;
-            for (int k = 0; k < n && same; k++) same = KindLabels.matches(phrase.words().get(k), row.get(j + k));
+            for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), row.get(j + k));
             if (same) return true;
         }
         return false;
@@ -770,11 +1091,16 @@ public final class OwnLabelRule {
             if (j + n > words.size()) continue;
             boolean same = true;
             for (int k = 0; k < n && same; k++) {
-                same = KindLabels.matches(phrase.words().get(k), words.get(j + k));
+                same = matchesAt(k, phrase.words().get(k), words.get(j + k));
             }
             if (same) return phrase;
         }
         return null;
+    }
+
+    /** Word {@code k} of a phrase: the first may carry an ID card's field code glued to it (task 0177, "5DD"). */
+    private static boolean matchesAt(int k, String labelWord, PageWord w) {
+        return k == 0 ? KindLabels.matchesFirst(labelWord, w) : KindLabels.matches(labelWord, w);
     }
 
     private static Phrase phraseEndingAt(List<PageWord> words, int i) {
@@ -783,9 +1109,25 @@ public final class OwnLabelRule {
             if (i - n + 1 < 0) continue;
             boolean same = true;
             for (int k = 0; k < n && same; k++) {
-                same = KindLabels.matches(phrase.words().get(k), words.get(i - n + 1 + k));
+                same = matchesAt(k, phrase.words().get(k), words.get(i - n + 1 + k));
             }
             if (same) return phrase;
+        }
+        return null;
+    }
+
+    /**
+     * Task 0189 (v6d-23): a label of several words that OCR read as one word, its spaces lost ("SSN(orITIN)" for "SSN (or
+     * ITIN)"): the word's letters and digits, marks taken out, spell the whole phrase and nothing else. The phrase keeps
+     * its own kinds. Null when no phrase of two or more words is spelt so.
+     */
+    static Phrase gluedPhrase(PageWord w) {
+        String k = w.text().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        if (k.isEmpty()) return null;
+        for (Phrase phrase : KindLabels.ALL) {
+            if (phrase.words().size() < 2 || phrase.misreadOnly()) continue;
+            String spelt = String.join("", phrase.words()).replaceAll("[^\\p{L}\\p{N}]", "");
+            if (spelt.equals(k)) return phrase;
         }
         return null;
     }

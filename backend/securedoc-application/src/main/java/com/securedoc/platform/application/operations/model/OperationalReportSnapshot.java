@@ -56,14 +56,24 @@ public record OperationalReportSnapshot(
      * Task 0154 (owner 30 Nov 2026): "Waiting for IT": cases not delivered that wait for IT (a failure with an open
      * problem, or an export stopped for IT) and scans that never became a case; each with its oldest wait in hours.
      * {@code waitingScans} is null when the scanner's count is not known (never shown as 0).
+     * Task 0203: {@code scanBridge} is false when the entity has no scanner source at all (the scans are left out).
      */
     public record Processing(long processing, long needsReview, long needsApproval,
                              long completed, long technicalAttention, long rejected,
                              long waitingForIt, double waitingForItOldestHours,
-                             Long waitingScans, double waitingScansOldestHours) {
+                             Long waitingScans, double waitingScansOldestHours, boolean scanBridge) {
         public Processing(long processing, long needsReview, long needsApproval,
                           long completed, long technicalAttention, long rejected) {
             this(processing, needsReview, needsApproval, completed, technicalAttention, rejected, 0, 0, null, 0);
+        }
+
+        /** Task 0203: as before 0203, the entity having a scanner source (the scan part shown, "not known" if null). */
+        public Processing(long processing, long needsReview, long needsApproval,
+                          long completed, long technicalAttention, long rejected,
+                          long waitingForIt, double waitingForItOldestHours,
+                          Long waitingScans, double waitingScansOldestHours) {
+            this(processing, needsReview, needsApproval, completed, technicalAttention, rejected, waitingForIt,
+                    waitingForItOldestHours, waitingScans, waitingScansOldestHours, true);
         }
     }
 

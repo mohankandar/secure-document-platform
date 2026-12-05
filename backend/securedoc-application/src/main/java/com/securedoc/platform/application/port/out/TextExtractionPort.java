@@ -53,6 +53,24 @@ public interface TextExtractionPort {
     }
 
     /**
+     * Task 0209: as {@link #extractReadable}, for our own finished file. A page drawn as a picture with invisible text
+     * over it is read from that text, which is our own reading of the redacted page; a sender's file with such pages is
+     * read by OCR instead ({@link #extractReadable}). This default reads as {@link #extractReadable} does.
+     */
+    default TextExtractionOutput extractFinished(InputStream content, String mimeType,
+                                                 java.util.Set<Integer> pageNumbers) {
+        return extractReadable(content, mimeType, pageNumbers);
+    }
+
+    /**
+     * Task 0194: as {@link #extractReadable}, every page read by OCR even when it carries a text layer (the final check's
+     * second reading of a picture page). This default reads as {@link #extractReadable} does.
+     */
+    default TextExtractionOutput extractByOcr(InputStream content, String mimeType, java.util.Set<Integer> pageNumbers) {
+        return extractReadable(content, mimeType, pageNumbers);
+    }
+
+    /**
      * Task 0119: every page's own text (and its form fields) as stored in the file, without OCR: the final check's quick
      * search. This default reads as {@link #extract} does (more, never less); an adapter that can skip OCR overrides it.
      */

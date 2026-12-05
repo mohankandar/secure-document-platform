@@ -1,66 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alreadyDecidedText, bulkButtonText, bulkConfirmBody, bulkUnplacedNote, bulkConfirmTitle, bulkPlan, bulkResultText, bulkWaitingText, heldCheckNotice, heldChecksInView, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, OWN_FIELD_CHECK_LINE } from './reviewRules.ts';
-import { whyAsked } from './words.ts';
+import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageCount, pageGroups, pageHeading, reviewHeadline } from './reviewRules.ts';
+import { foundSource, reviewReason } from './words.ts';
 
-const item = (findingId: string, packageId: string, entityType: string, hasBoundingBox = true) =>
-  ({ findingId, packageId, entityType, hasBoundingBox });
-
-test('bulk: counts only the same type in the same case', () => {
-  const selected = item('a', 'case-1', 'SSN');
-  const items = [
-    selected,
-    item('b', 'case-1', 'SSN'),
-    item('c', 'case-1', 'US_SSN'), // alias of the same type
-    item('d', 'case-1', 'DATE_OF_BIRTH'), // other type
-    item('e', 'case-2', 'SSN'), // other case
-  ];
-  const plan = bulkPlan(items, selected)!;
-  assert.deepEqual(plan.all.map((i) => i.findingId), ['a', 'b', 'c']);
-  assert.equal(bulkWaitingText(plan), '2 more Social Security Numbers are waiting in this case.');
-  assert.equal(bulkButtonText(plan), 'Redact all 3 like this');
-});
-
-test('bulk: not offered when no other finding of the type waits in the case', () => {
-  const selected = item('a', 'case-1', 'SSN');
-  assert.equal(bulkPlan([selected, item('d', 'case-1', 'CREDIT_SCORE'), item('e', 'case-2', 'SSN')], selected), null);
-  assert.equal(bulkPlan([], null), null);
-});
-
-test('bulk: skips findings whose place is not found; a drawn mark places the selected one', () => {
-  const selected = item('a', 'case-1', 'DATE_OF_BIRTH', false);
-  const items = [selected, item('b', 'case-1', 'DATE_OF_BIRTH'), item('c', 'case-1', 'DATE_OF_BIRTH', false)];
-
-  const plan = bulkPlan(items, selected)!;
-  assert.deepEqual(plan.toRedact.map((i) => i.findingId), ['b']);
-  assert.deepEqual(plan.skipped.map((i) => i.findingId), ['a', 'c']);
-  assert.equal(bulkWaitingText(plan), '2 more Dates of birth are waiting in this case.');
-
-  const marked = bulkPlan(items, selected, true)!;
-  assert.deepEqual(marked.toRedact.map((i) => i.findingId), ['a', 'b']);
-  assert.deepEqual(marked.skipped.map((i) => i.findingId), ['c']);
-});
-
-test('bulk: one more uses the singular', () => {
-  const selected = item('a', 'case-1', 'SSN');
-  assert.equal(bulkWaitingText(bulkPlan([selected, item('b', 'case-1', 'SSN')], selected)!),
-    '1 more Social Security Number is waiting in this case.');
-});
-
-test('bulk: the confirmation names how many will be redacted and the type', () => {
-  const selected = item('a', 'case-1', 'SSN');
-  const plan = bulkPlan([selected, item('b', 'case-1', 'SSN'), item('c', 'case-1', 'SSN', false)], selected)!;
-  assert.equal(bulkConfirmTitle(plan), 'Redact 2 Social Security Number findings?');
-  assert.equal(bulkConfirmBody(plan), 'Each one is redacted and recorded as its own decision. 1 has no place on the page and is not part of this: the case is not delivered until someone marks its place or keeps it visible.');
-  const one = bulkPlan([item('x', 'case-1', 'CREDIT_SCORE', false), item('y', 'case-1', 'CREDIT_SCORE')], item('x', 'case-1', 'CREDIT_SCORE', false))!;
-  assert.equal(bulkConfirmTitle(one), 'Redact 1 Credit score finding?');
-});
-
-test('bulk: the result says what was skipped and what failed', () => {
-  assert.equal(bulkResultText(3, 0, 0), 'Redacted 3 findings.');
-  assert.equal(bulkResultText(1, 1, 0), 'Redacted 1 finding. 1 has no place on the page and is still waiting: the case is not delivered until someone marks its place or keeps it visible.');
-  assert.equal(bulkResultText(2, 2, 1), 'Redacted 2 findings. 2 have no place on the page and are still waiting: the case is not delivered until someone marks their place or keeps them visible. 1 could not be saved and stays in the queue.');
-});
+const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBox = true, documentId = 'd1') =>
+  ({ findingId, packageId: 'c1', entityType, hasBoundingBox, documentId, fileName: documentId === 'd1' ? 'loan.pdf' : 'paystub.pdf', pageNumber: page });
 
 test('queue text: last 4 only from 8 characters; shorter values masked in full', () => {
   assert.equal(maskFoundText('412-55-0193'), '••••0193');
@@ -72,15 +16,6 @@ test('queue text: last 4 only from 8 characters; shorter values masked in full',
   assert.equal(maskFoundText(''), null);
   assert.equal(maskFoundText(undefined), null);
   assert.ok(!maskFoundText('412-55-0193')!.includes('412'));
-});
-
-test('why a person is asked names the policy level', () => {
-  assert.equal(whyAsked('LOW_CONFIDENCE', 0.62, 0.85),
-    'LexaVault is 62% sure this is sensitive. Your policy redacts automatically from 85%, so a person decides.');
-  assert.equal(whyAsked('LOW_CONFIDENCE', 0.62, null),
-    'LexaVault is 62% sure this is sensitive. That is below your policy’s level for automatic redaction, so a person decides.');
-  assert.match(whyAsked('LOCATION_UNCERTAIN', 0.9, 0.85), /not its exact place/);
-  assert.match(whyAsked('POLICY_REVIEW', 0.97, 0.85), /^LexaVault is 97% sure/);
 });
 
 test('zoom steps up and down and stops at the ends', () => {
@@ -120,28 +55,115 @@ test('0023 D5: the message is fixed wording (never the server text)', () => {
   assert.equal(alreadyDecidedText(false), 'Someone else already decided this finding.');
 });
 
-test('0023 D5: Redact all like this counts findings someone else already decided on their own', () => {
-  assert.equal(bulkResultText(2, 0, 0, 1), 'Redacted 2 findings. 1 was already decided by someone else.');
-  assert.equal(bulkResultText(1, 1, 1, 2), 'Redacted 1 finding. 1 has no place on the page and is still waiting: the case is not delivered until someone marks its place or keeps it visible. 1 could not be saved and stays in the queue. 2 were already decided by someone else.');
-  assert.equal(bulkResultText(3, 0, 0, 0), 'Redacted 3 findings.');
+
+/* ---------- Task 0186: Review grouped by page ---------- */
+
+test('0186: the open case\'s items under a heading per page, in the server\'s order', () => {
+  const items = [item('a', 1), item('b', 1, 'DATE_OF_BIRTH'), item('c', 3), item('d', 1, 'SSN', true, 'd2')];
+  const groups = pageGroups(items);
+  assert.deepEqual(groups.map((g) => [g.documentId, g.pageNumber, g.items.map((i) => i.findingId)]),
+    [['d1', 1, ['a', 'b']], ['d1', 3, ['c']], ['d2', 1, ['d']]]);
+  assert.equal(pageHeading(groups[0]), 'loan.pdf · page 1', 'owner mock-up: the document and the page, always');
+  assert.equal(pageHeading(groups[2]), 'paystub.pdf · page 1');
+  assert.equal(pageCount(groups[0].items), '2 findings');
+  assert.equal(pageCount([item('a', 1), item('p', 1, 'UNREAD_PAGE', false)]), '1 finding · 1 page check');
+  assert.equal(pageCount([item('p', 1, 'UNREAD_PAGE', false)]), '1 page check');
+  assert.deepEqual(pageGroups([]), []);
 });
 
-test('task 0100 (R8): a finding without a place is never skipped: the note says the case waits for it', () => {
-  assert.equal(bulkUnplacedNote(1), '1 of them has no place on the page. The case is not delivered until someone marks its place or keeps it visible.');
-  assert.equal(bulkUnplacedNote(2), '2 of them have no place on the page. The case is not delivered until someone marks their place or keeps them visible.');
-  assert.equal(bulkUnplacedNote(0), null);
+test('0186: Finish this page covers the placed values of the selected page only; a page check and an unplaced value stay', () => {
+  const items = [item('a', 2), item('b', 2, 'DATE_OF_BIRTH'), item('p', 2, 'UNREAD_PAGE', false), item('u', 2, 'SSN', false), item('x', 3), item('y', 2, 'SSN', true, 'd2')];
+  const plan = finishPlan(items, items[0]);
+  assert.ok(plan);
+  assert.deepEqual(plan.toCover.map((i) => i.findingId), ['a', 'b']);
+  assert.deepEqual(plan.pageChecks.map((i) => i.findingId), ['p'], 'the page check is closed with the page, after the tick');
+  assert.deepEqual(plan.staying.map((i) => i.findingId), ['u'], 'a value without a place stays');
+  assert.equal(finishTitle(plan), 'Finish loan.pdf page 2: redact 2?');
+  assert.equal(finishLabel(plan), 'Redact 2 and finish');
+  assert.equal(finishConsequence(plan), 'Each value is covered and recorded in the audit as its own decision, by you. This page has a page check: confirm below that nothing else is readable. Still yours on this page: Social Security Number (no place yet).');
+  assert.equal(finishNote(plan), 'Covers the 2 open findings on this page and records that you looked over the whole page. Shows its list first.');
+  assert.equal(finishPlan(items, items[2])?.toCover.length, 2, 'from the page check too');
+  const onlyCheck = finishPlan([item('p', 2, 'UNREAD_PAGE', false)], item('p', 2, 'UNREAD_PAGE', false));
+  assert.ok(onlyCheck, 'a page with only its page check can be finished: F records the look-over');
+  assert.equal(finishTitle(onlyCheck), 'Finish loan.pdf page 2?');
+  assert.equal(finishLabel(onlyCheck), 'Finish page');
+  assert.equal(finishNote(onlyCheck), 'Records that you looked over the whole page. Shows its list first.');
+  assert.equal(finishPlan([item('u', 2, 'SSN', false)], item('u', 2, 'SSN', false)), null, 'nothing it can finish: no Finish');
+  assert.equal(finishPlan(items, null), null);
+  assert.equal(NOTHING_ELSE_READABLE, 'I looked over the whole page; nothing else is readable');
+  assert.equal(finishResultText(2, 0, 2), 'Page 2 finished: 2 values covered.');
+  assert.equal(finishResultText(0, 0, 3), 'Page 3 finished.');
+  assert.equal(finishResultText(1, 1, 5), 'Page 5 finished: 1 value covered. 1 was already decided by someone else.');
 });
 
-test('task 0148 (D17): opened for one case, Review names only that case\'s own field check', () => {
-  assert.equal(heldCheckNotice(['other-case'], 'this-case'), null, 'never another case');
-  assert.deepEqual(heldCheckNotice(['other-case', 'this-case'], 'this-case'), { kind: 'own' });
-  assert.equal(OWN_FIELD_CHECK_LINE, 'This case also has a case field check, after its findings.');
-  assert.deepEqual(heldChecksInView(['a', 'this-case', 'b'], 'this-case'), ['this-case'], 'counted: its own only');
-  assert.deepEqual(heldChecksInView(['a', 'b'], 'this-case'), []);
+test('0186: the header counts findings and case field checks together', () => {
+  assert.equal(reviewHeadline(100, 3), '100 findings and 3 case field checks need a decision');
+  assert.equal(reviewHeadline(1, 0), '1 finding needs a decision');
+  assert.equal(reviewHeadline(0, 1), '1 case field check needs a decision');
+  assert.equal(reviewHeadline(0, 0), null);
 });
 
-test('task 0148: the whole queue keeps the list of waiting checks', () => {
-  assert.deepEqual(heldCheckNotice(['a', 'b'], null), { kind: 'list', ids: ['a', 'b'] });
-  assert.equal(heldCheckNotice([], null), null);
-  assert.deepEqual(heldChecksInView(['a', 'b'], null), ['a', 'b']);
+test('0186: a closed case is one line with its counts; the next case opens at the finished one\'s place', () => {
+  assert.equal(caseCounts(12, true), '12 items · 1 field check');
+  assert.equal(caseCounts(1, false), '1 item');
+  assert.equal(caseCounts(0, true), '1 field check');
+  const cases = [{ packageId: 'a' }, { packageId: 'b' }, { packageId: 'c' }];
+  assert.equal(caseAfter(cases, 'b', 1)?.packageId, 'c');
+  assert.equal(caseAfter(cases, 'c', 2)?.packageId, 'b', 'the last case finished: the one before');
+  assert.equal(caseAfter([{ packageId: 'a' }], 'a', 0), null);
+  assert.equal(caseAfter(cases, '', 0)?.packageId, 'a', 'nothing chosen: the first');
+});
+
+test('0186: every reason pinpoints the issue from its code and the label words; never a percentage', () => {
+  const ssn = (reasonCode: string, labelWords: string | null = null) => reviewReason({ entityType: 'SSN', reasonCode, labelWords });
+  assert.equal(ssn('NO_OWN_LABEL', 'Buyer'), 'Has the Social Security Number form, but the label beside it, “Buyer”, is not a Social Security Number label.');
+  assert.equal(ssn('STRONG_SHAPE_NO_LABEL'), 'Has the Social Security Number format, but no label is beside it.');
+  assert.equal(ssn('TWO_LABELS_CLAIM', 'Employee ID'), 'Two labels claim this value: “Employee ID” and a Social Security Number label.');
+  assert.equal(ssn('OTHER_LABEL_CLAIMS', 'Reference No.'), 'Has the Social Security Number format, but its label “Reference No.” is for something else.');
+  assert.equal(ssn('CHARACTERS_UNSURE', 'Soc. Sec. #'), 'Printed under “Soc. Sec. #”, but some of its characters were hard to read.');
+  assert.equal(reviewReason({ entityType: 'DATE_OF_BIRTH', reasonCode: 'SHAPE_NOT_VALID', labelWords: 'DOB' }), 'Printed under “DOB”, but the value is not a real date of birth: check the characters.');
+  assert.equal(reviewReason({ entityType: 'ITIN', reasonCode: 'STRONG_SHAPE_NO_LABEL' }), 'Has the ITIN format, but no label is beside it.');
+  assert.equal(ssn('KINDS_DISAGREE'), 'One reading says Social Security Number; another reads the same spot as something else.');
+  assert.equal(ssn('LEFT_READABLE', 'SSN'), 'Still readable in the finished file, under “SSN”: a Social Security Number.');
+  assert.equal(ssn('SHAPE_NEAR_KIND_WORD'), 'Still readable in the finished file: the Social Security Number format next to the word Social Security Number.');
+  assert.equal(ssn('LABEL_NOT_RECOGNISED', 'Soc Sec Nmbr'), 'The label “Soc Sec Nmbr” is not one LexaVault knows for a Social Security Number.');
+  const codes = ['NO_OWN_LABEL', 'SHAPE_NOT_VALID', 'OTHER_LABEL_CLAIMS', 'TWO_LABELS_CLAIM', 'CHARACTERS_UNSURE', 'STRONG_SHAPE_NO_LABEL',
+    'UNREADABLE_AFTER_LABEL', 'KINDS_DISAGREE', 'BOX_WORDS_NOT_KIND', 'KIND_UNSURE', 'LEFT_READABLE', 'SHAPE_NEAR_KIND_WORD',
+    'LABEL_NOT_RECOGNISED', 'LABELS_NOT_RECOGNISED_ON_PAGE', 'NO_PLACE_FOUND', 'LABEL_WITHOUT_VALUE', 'MODEL_BOX_IMPLAUSIBLE'];
+  const sentences = new Set<string>();
+  for (const code of codes) {
+    for (const label of [null, 'Acct']) {
+      const text = ssn(code, label);
+      assert.doesNotMatch(text, /%|undefined|null|A person needs to look/, `${code} ${label}`);
+      sentences.add(text);
+    }
+  }
+  assert.equal(sentences.size, codes.length * 2 - 5, 'each code says its own thing (5 have no use for a label)');
+});
+
+test('0186: an unknown code shows a plain sentence and logs the code once, never a value', () => {
+  const logged: string[] = [];
+  const warn = console.warn;
+  console.warn = (line: string) => { logged.push(line); };
+  try {
+    assert.equal(reviewReason({ entityType: 'SSN', reasonCode: 'SOMETHING_NEW', labelWords: '123-45-6789' }), 'A person needs to look at this Social Security Number.');
+    reviewReason({ entityType: 'SSN', reasonCode: 'SOMETHING_NEW' });
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(logged, ['REVIEW_REASON_UNKNOWN code=SOMETHING_NEW']);
+});
+
+test('0186: findings saved before the codes and page checks get short reasons; how a value was read', () => {
+  assert.equal(reviewReason({ entityType: 'SSN', reason: 'LOCATION_UNCERTAIN' }), 'A Social Security Number was found in the text, but not where it is on the page.');
+  assert.equal(reviewReason({ entityType: 'SSN', reason: 'LOW_CONFIDENCE' }), 'LexaVault is not sure this is a Social Security Number.');
+  assert.equal(reviewReason({ entityType: 'SSN', reason: 'POLICY_REVIEW' }), 'Your policy asks a person to confirm each Social Security Number.');
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'TEXT_NOT_READABLE' }), 'The text on this page could not be read; the photo reading alone is not enough.');
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'LV-AI-005' }), 'The photo reading could not read this page.');
+  // Task 0190: a page the vision model read only in part says so, not "could not read".
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'READ_IN_PART' }), 'The photo reading stopped part-way through this page; look over all of it.');
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['FINAL', 'CARD'] }), 'The final check can still read card number on this page.');
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['FINAL', 'UNREAD'] }), 'The final check could not read this page: confirm it is clean.');
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['SSN'] }), 'The second check found SSN on this page.');
+  assert.deepEqual(['PDF_TEXT', 'FORM_FIELD', 'OCR', 'VISION', 'PERSON', null].map(foundSource), ['typed', 'typed', 'scan', 'photo', null, null]);
 });

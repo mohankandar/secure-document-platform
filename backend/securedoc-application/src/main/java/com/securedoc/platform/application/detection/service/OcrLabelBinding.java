@@ -91,7 +91,9 @@ public final class OcrLabelBinding {
             words.add(new Word(raw, norm(raw), span.startOffset(), span.endOffset(), span.left(), span.top(),
                     span.width(), span.height(), span.confidence()));
         }
-        return words;
+        // Task 0209: one reading per place (a page's own text added after OCR's reads its words again).
+        return com.securedoc.platform.application.detection.ownlabel.OneReading.fold(words, Word::raw, Word::left,
+                Word::top, Word::width, Word::height);
     }
 
     static String norm(String raw) {
@@ -173,7 +175,7 @@ public final class OcrLabelBinding {
     // ------------------------------------------------------------------------------------------- values with a label
 
     /**
-     * The SSN and date-of-birth values bound to their own label on this page, in a valid format, as located entities at
+     * The SSN, ITIN and date-of-birth values bound to their own label on this page, in a valid format, as located entities at
      * the label evidence; the date of birth of an ID card by its layout too. One entity per run of words that stand
      * together in the page text (OCR may put other words between the pieces of one value).
      */
@@ -181,7 +183,8 @@ public final class OcrLabelBinding {
         List<DetectedEntity> found = new ArrayList<>();
         List<Word> words = words(page);
         if (words.isEmpty()) return found;
-        for (EntityType type : List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH)) {
+        // Task 0188: an ITIN too (a 9xx value under an SSN or ITIN label; never an SSN), by the ITIN switch.
+        for (EntityType type : List.of(EntityType.SSN, EntityType.ITIN, EntityType.DATE_OF_BIRTH)) {
             if (!enabled.contains(type)) continue;
             for (Word first : words) {
                 Word labelEnd = labelAt(words, first, type);
@@ -264,11 +267,127 @@ public final class OcrLabelBinding {
         return new BoxText(text.toString(), inside.size(), inside.isEmpty() ? 0 : confidence / inside.size());
     }
 
+    /**
+     * Task 0195: the words inside {@code box} in reading order: row by row from the top, left to right in a row. (On a
+     * sloping row {@link #textIn} orders by each word's centre and can put a row's words out of order.)
+     */
+    static List<Word> inReadingOrder(PageText page, BoundingBox box) {
+        List<Word> inside = new ArrayList<>();
+        for (Word w : words(page)) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.centre();
+            if (cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top() && cy <= box.top() + box.height()) {
+                inside.add(w);
+            }
+        }
+        inside.sort(Comparator.comparingDouble(Word::centre));
+        List<List<Word>> rows = new ArrayList<>();
+        for (Word w : inside) {
+            List<Word> row = rows.stream().filter(r -> sameRow(r.get(0), w)).findFirst().orElse(null);
+            if (row == null) {
+                row = new ArrayList<>();
+                rows.add(row);
+            }
+            row.add(w);
+        }
+        List<Word> ordered = new ArrayList<>();
+        for (List<Word> row : rows) {
+            row.sort(Comparator.comparingDouble(Word::left));
+            ordered.addAll(row);
+        }
+        return ordered;
+    }
+
+    /**
+     * Task 0195: the value read inside {@code box}: its words that hold a digit, in reading order, joined. A label in the
+     * box ("DL", "Employee's social security number") is left out. Empty: no such word.
+     */
+    static String valueIn(PageText page, BoundingBox box) {
+        StringBuilder value = new StringBuilder();
+        for (Word w : inReadingOrder(page, box)) {
+            if (w.hasDigit()) value.append(value.isEmpty() ? "" : " ").append(w.raw());
+        }
+        return value.toString();
+    }
+
+    /**
+     * A covered box takes in the whole of each value word it was decided on: the words with a digit whose centre lies in
+     * {@code box} (as {@link #textIn} counts them). The box only grows: a model's box half a row off its value (v6-16's
+     * credit score, benchmark 4 Dec) otherwise covers part of the characters and leaves the value readable. No such word:
+     * the box as given.
+     */
+    static BoundingBox withValueWords(PageText page, BoundingBox box) {
+        if (page == null || box == null) return box;
+        double left = box.left(), top = box.top();
+        double right = box.left() + box.width(), bottom = box.top() + box.height();
+        for (Word w : inReadingOrder(page, box)) {
+            if (!w.hasDigit()) continue;
+            left = Math.min(left, w.left());
+            top = Math.min(top, w.top());
+            right = Math.max(right, w.right());
+            bottom = Math.max(bottom, w.top() + w.height());
+        }
+        if (left == box.left() && top == box.top() && right == box.left() + box.width()
+                && bottom == box.top() + box.height()) {
+            return box;
+        }
+        return BoundingBox.of(left, top, right - left, bottom - top);
+    }
+
+    /**
+     * Task 0200: label words that name a date of another kind than birth (a card's or an ID card's "Exp.", "ISS", "DD",
+     * "Valid"): any of their words, normalised, is one of {@link #NOT_BIRTH}. Null or blank: false.
+     */
+    static boolean namesAnotherDate(String labelWords) {
+        if (labelWords == null || labelWords.isBlank()) return false;
+        for (String raw : labelWords.trim().split("\\s+")) {
+            if (NOT_BIRTH.contains(norm(raw))) return true;
+            // An ID card's field code glued to its name ("4aISS", "5DD"): the letters after the code.
+            String letters = raw.replaceFirst("^\\d{1,2}[a-z]?", "");
+            if (!letters.equals(raw) && NOT_BIRTH.contains(norm(letters))) return true;
+        }
+        return false;
+    }
+
     /** Task 0147 (D13): an expiry or issue word ("EXP", "Expires", "Issued", "Valid") just left of the box on its row. */
     static boolean otherDateLabelLeftOf(PageText page, BoundingBox box) {
         Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
         return words(page).stream().anyMatch(w -> sameRow(w, probe) && w.right() <= box.left() + 0.002
                 && box.left() - w.right() <= 0.15 && NOT_BIRTH.contains(w.norm()));
+    }
+
+    /**
+     * Task 0204 (R3, v6d-12 W-2 box 15): the words "State ID" stand on the box's row, ending left of the box's middle and
+     * at most 0.15 of the page left of it: the employer's state ID number's own label (box 15 of a W-2).
+     */
+    static boolean stateIdLabelLeftOf(PageText page, BoundingBox box) {
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> row = words(page).stream().filter(w -> sameRow(w, probe))
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
+        for (int i = 1; i < row.size(); i++) {
+            Word id = row.get(i);
+            if (!"state".equals(row.get(i - 1).norm()) || !"id".equals(id.norm())) continue;
+            if (id.right() <= box.left() + box.width() / 2 && box.left() - id.right() <= 0.15) return true;
+        }
+        return false;
+    }
+
+    /** Task 0221: how far left of a box its row's label words may start, as a share of the page width. */
+    static final double ROW_LABEL_REACH = 0.30;
+
+    /**
+     * Task 0221: the words on {@code box}'s row ending left of it and starting at most {@link #ROW_LABEL_REACH} left of
+     * it, after the last word with a digit (a value ends the label), in reading order; "" when there are none.
+     */
+    public static String rowLabelLeftOf(PageText page, BoundingBox box) {
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> left = words(page).stream().filter(w -> sameRow(w, probe) && w.right() <= box.left() + 0.002
+                && box.left() - w.left() <= ROW_LABEL_REACH).sorted(Comparator.comparingDouble(Word::left)).toList();
+        int from = 0;
+        for (int i = 0; i < left.size(); i++) if (left.get(i).hasDigit()) from = i + 1;
+        StringBuilder label = new StringBuilder();
+        for (Word w : left.subList(from, left.size())) label.append(label.isEmpty() ? "" : " ").append(w.raw());
+        return label.toString();
     }
 
     /**
@@ -291,6 +410,213 @@ public final class OcrLabelBinding {
         return false;
     }
 
+    // ------------------------------------------------------------------- task 0205: a label beside its covered value
+
+    /** Task 0205 (R1): a word narrower or lower than this share of the page is a speck, not a read character. */
+    static final double SPECK = 0.002;
+    /** Task 0205 (R2): the most space between a label's box and the cover of its value on the same row. */
+    static final double COVER_BESIDE = 0.05;
+    /** An ID card's field number ("3", "4d", "15"). */
+    private static final Pattern FIELD_CODE = Pattern.compile("\\d{1,2}[a-z]?");
+    /** A field number glued to the name of the next field ("9class", "4ddln"). */
+    private static final Pattern FIELD_CODE_GLUED = Pattern.compile("\\d{1,2}([a-z]?)([a-z]+)");
+    private static final Pattern FIELD_CODE_AND_NAME = Pattern.compile("\\d{1,2}[a-z]?[a-z]{2,}");
+
+    private static List<Word> inBox(List<Word> words, BoundingBox box) {
+        List<Word> inside = new ArrayList<>();
+        for (Word w : words) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.centre();
+            if (cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top() && cy <= box.top() + box.height()) {
+                inside.add(w);
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Task 0205 (R1): what OCR reads on a cover (a black bar read as a garbled word, confidence 0) or a speck of a few
+     * pixels is no readable character: most of the word's area inside one of {@code covers}, or the word narrower or
+     * lower than {@link #SPECK}.
+     */
+    static boolean coveredOrSpeck(Word w, List<BoundingBox> covers) {
+        if (w.width() < SPECK || w.height() < SPECK) return true;
+        double area = w.width() * w.height();
+        for (BoundingBox c : covers) {
+            double x = Math.min(c.left() + c.width(), w.right()) - Math.max(c.left(), w.left());
+            double y = Math.min(c.top() + c.height(), w.top() + w.height()) - Math.max(c.top(), w.top());
+            if (x > 0 && y > 0 && x * y > area / 2) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0205 (R1): a word with a digit inside {@code box} (its centre inside) that is a readable character: not
+     * lying mostly on one of {@code covers} and not a speck. Any other word with a digit counts.
+     */
+    public static boolean readableDigitIn(PageText page, BoundingBox box, List<BoundingBox> covers) {
+        return inBox(words(page), box).stream().anyMatch(w -> w.hasDigit() && !coveredOrSpeck(w, covers));
+    }
+
+    /** Task 0205 (R4): the digits in the words inside {@code box}. */
+    public static int digitsIn(PageText page, BoundingBox box) {
+        return (int) textIn(page, box).text().chars().filter(Character::isDigit).count();
+    }
+
+    /**
+     * Task 0205 (R2, design chat 09:36): the box holds only a label of {@code type} (its words, and a field number such
+     * as "3" or "4d"), a cover from {@code covers} starts right beside it on its row, and the row to the right up to the
+     * next label holds no readable digit outside a cover: the box is the label of that covered value. A box with no
+     * label of the kind, with any other word, without a cover beside it, or with a readable digit on the row: false.
+     */
+    public static boolean onlyOwnLabelBesideACover(PageText page, EntityType type, BoundingBox box,
+                                                   List<BoundingBox> covers) {
+        return whyNotBesideACover(page, type, box, covers) == null;
+    }
+
+    /**
+     * Task 0210: why {@link #onlyOwnLabelBesideACover} says no, as a code for the debug trace ({@code NO_LABEL},
+     * {@code OTHER_WORD}, {@code NO_COVER_BESIDE}, {@code DIGIT_ON_ROW}); null when it says yes. Never a value.
+     */
+    public static String whyNotBesideACover(PageText page, EntityType type, BoundingBox box, List<BoundingBox> covers) {
+        List<Word> words = words(page);
+        List<Word> inside = inBox(words, box);
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        // Task 0210: in reading order (row by row, left to right in a row), so a field number stands before its name
+        // even where the name's centre sits a hair higher (v6b-06: "4d DLN" read as "DLN 4d").
+        List<Word> read = inReadingOrder(page, box).stream().filter(w -> !coveredOrSpeck(w, covers)).toList();
+        boolean label = false;
+        for (int i = 0; i < read.size(); i++) {
+            Word w = read.get(i);
+            if (labelAt(words, w, type) != null || gluedToItsLabel(w.norm(), tokens)) {
+                label = true;
+            } else if (tokens.contains(w.norm())) {
+                continue;
+            } else if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < read.size()
+                    && (tokens.contains(read.get(i + 1).norm()) || labelAt(words, read.get(i + 1), type) != null)) {
+                continue; // the field's number, right before its name
+            } else {
+                return "OTHER_WORD";
+            }
+        }
+        if (!label) return "NO_LABEL";
+        double right = box.left() + box.width();
+        BoundingBox cover = coverBeside(box, covers);
+        if (cover == null) return "NO_COVER_BESIDE";
+        double coverEnd = cover.left() + cover.width();
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        List<Word> row = words.stream().filter(w -> !inside.contains(w) && sameRow(w, probe)
+                && w.left() >= right - 0.002).sorted(Comparator.comparingDouble(Word::left)).toList();
+        for (int i = 0; i < row.size(); i++) {
+            Word w = row.get(i);
+            if (coveredOrSpeck(w, covers)) continue;
+            boolean letters = w.norm().chars().anyMatch(Character::isLetter);
+            if (!w.hasDigit()) {
+                if (letters && w.left() >= coverEnd - 0.002) return null; // the next label
+                continue;
+            }
+            // The next field's number with its name ("9 CLASS", "9CLASS") is the next label too.
+            if (FIELD_CODE_AND_NAME.matcher(w.norm()).matches()) return null;
+            if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < row.size() && !row.get(i + 1).hasDigit()
+                    && row.get(i + 1).norm().chars().anyMatch(Character::isLetter)) {
+                return null;
+            }
+            return "DIGIT_ON_ROW";
+        }
+        return null;
+    }
+
+    /**
+     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
+     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
+     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
+     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
+     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
+     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
+     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     */
+    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
+                                         List<BoundingBox> covers) {
+        if (modelLabel == null || modelLabel.isBlank()) return false;
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        boolean named = false;
+        for (String raw : modelLabel.trim().split("\\s+")) {
+            String n = norm(raw);
+            if (n.isEmpty()) continue;
+            if (tokens.contains(n) || gluedToItsLabel(n, tokens)) named = true;
+            else if (!FIELD_CODE.matcher(n).matches()) return false;
+        }
+        if (!named) return false;
+        List<Word> words = words(page);
+        double right = box.left() + box.width();
+        double bottom = box.top() + box.height();
+        for (Word w : words) {
+            boolean touches = w.left() < right && w.right() > box.left() && w.top() < bottom
+                    && w.top() + w.height() > box.top();
+            if (touches && w.hasDigit()) return false;
+        }
+        for (Word first : words) {
+            Word last = labelAt(words, first, type);
+            if (last == null && gluedToItsLabel(first.norm(), tokens)) last = first;
+            if (last == null) continue;
+            // The field's number right before its name, on its row, belongs to the label.
+            Word start = first;
+            for (Word w : words) {
+                if (w != first && FIELD_CODE.matcher(w.norm()).matches() && sameRow(w, first) && w.right() <= first.left()
+                        && first.left() - w.right() <= 0.02) {
+                    start = w;
+                }
+            }
+            double top = Math.min(start.top(), last.top());
+            double labelBottom = Math.max(start.top() + start.height(), last.top() + last.height());
+            double gap = labelBottom <= box.top() ? box.top() - labelBottom
+                    : top >= bottom ? top - bottom : -1;
+            if (gap < 0 || gap > box.height()) continue;
+            if (start.left() < box.left() || start.left() > box.left() + box.width() / 2) continue;
+            BoundingBox label = BoundingBox.of(start.left(), top, last.right() - start.left(), labelBottom - top);
+            label = VisionFindings.widened(label);
+            if (whyNotBesideACover(page, type, label, covers) != null) continue;
+            BoundingBox cover = coverBeside(label, covers);
+            if (cover == null) continue;
+            double coverEnd = cover.left() + cover.width();
+            Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+            double from = start.left();
+            boolean digit = words.stream().anyMatch(w -> sameRow(w, probe) && w.right() > from - 0.002
+                    && w.left() < coverEnd && w.hasDigit() && !coveredOrSpeck(w, covers));
+            if (!digit) return true;
+        }
+        return false;
+    }
+
+    /** The first cover from {@code covers} starting beside {@code box} on its row (R2's test), or null. */
+    private static BoundingBox coverBeside(BoundingBox box, List<BoundingBox> covers) {
+        double right = box.left() + box.width();
+        return covers.stream()
+                .filter(c -> c.left() >= box.left() + box.width() / 2 && c.left() - right <= COVER_BESIDE
+                        && Math.min(c.top() + c.height(), box.top() + box.height()) - Math.max(c.top(), box.top())
+                        >= box.height() / 2)
+                .min(Comparator.comparingDouble(BoundingBox::left)).orElse(null);
+    }
+
+    /**
+     * A field number glued to one of the kind's label words ("4ddln", "3dob"); task 0210: also where the label word is
+     * one of its OCR readings with a digit ("3d0b": "d0b" is a reading of "DOB" the label table already knows).
+     */
+    private static boolean gluedToItsLabel(String norm, Set<String> tokens) {
+        java.util.regex.Matcher m = FIELD_CODE_GLUED.matcher(norm);
+        if (m.matches() && (tokens.contains(m.group(2)) || tokens.contains(m.group(1) + m.group(2)))) return true;
+        // The field number (one or two digits, with or without its letter) cut off, the rest one of the label words.
+        for (int digits = 1; digits <= 2 && digits < norm.length() && Character.isDigit(norm.charAt(digits - 1));
+             digits++) {
+            String rest = norm.substring(digits);
+            if (tokens.contains(rest)) return true;
+            if (rest.length() > 1 && Character.isLetter(rest.charAt(0)) && tokens.contains(rest.substring(1))) return true;
+        }
+        return false;
+    }
+
     private static Map<EntityType, List<List<String>>> labels() {
         Map<EntityType, List<List<String>>> labels = new EnumMap<>(EntityType.class);
         labels.put(EntityType.SSN, List.of(List.of("ssn"), List.of("s.s.n"), List.of("social", "security"),
@@ -309,7 +635,10 @@ public final class OcrLabelBinding {
         labels.put(EntityType.DRIVERS_LICENSE_NUMBER, List.of(List.of("dl"), List.of("pl"), List.of("d1"),
                 List.of("dln"), List.of("lic"), List.of("license"), List.of("licence"), List.of("lic#")));
         labels.put(EntityType.PASSPORT_NUMBER, List.of(List.of("passport")));
-        labels.put(EntityType.ITIN, labels.get(EntityType.SSN));
+        // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN whatever its label, an SSN label included.
+        List<List<String>> itin = new java.util.ArrayList<>(labels.get(EntityType.SSN));
+        itin.addAll(List.of(List.of("itin"), List.of("individual", "taxpayer")));
+        labels.put(EntityType.ITIN, List.copyOf(itin));
         return labels;
     }
 }

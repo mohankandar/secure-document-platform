@@ -133,6 +133,34 @@ class VisionFindingsTest {
         assertTrue(VisionFindings.of(VisionPageResult.read(2, VISION, List.of(), false), policy).isEmpty());
     }
 
+    /**
+     * Task 0190: a page whose answer stopped before the end keeps the items it gave and goes to a person with its own
+     * reason (READ_IN_PART, not "an item could not be placed"); the vision job's file keeps it; and a page read in part is
+     * always incomplete.
+     */
+    @Test
+    void aPageReadInPartKeepsItsItemsAndItsPageCheckSaysSo() throws Exception {
+        VisionPageResult result = VisionPageResult.readInPart(3, VISION,
+                List.of(new VisionPageResult.Item(Kind.SSN, box(0.1, 0.2, 0.3, 0.04))));
+        assertTrue(result.read() && result.incomplete());
+        List<Candidate> found = VisionFindings.of(result, policy(EntityType.SSN));
+        assertEquals(List.of(EntityType.SSN, EntityType.UNREAD_PAGE), found.stream().map(Candidate::type).toList());
+        assertEquals(VisionPageResult.READ_IN_PART, found.get(1).source().version());
+        assertEquals(VisionPageResult.READ_IN_PART, found.get(1).placement().reason());
+        assertEquals("ITEM_NOT_PLACED", VisionFindings.of(VisionPageResult.read(3, VISION, List.of(), true),
+                policy(EntityType.SSN)).get(0).source().version(), "an item not placed keeps its own reason");
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        VisionFindings.write(new DataOutputStream(out), result);
+        assertEquals(result, VisionFindings.read(new DataInputStream(new ByteArrayInputStream(out.toByteArray()))));
+        assertEquals(result, result.withItems(result.items()), "moving boxes keeps a page read in part");
+
+        assertThrows(IllegalArgumentException.class, () -> new VisionPageResult(3, true, null,
+                VisionPageResult.READ_IN_PART, VISION, List.of(), false), "never read in part and complete");
+        assertThrows(IllegalArgumentException.class, () -> new VisionPageResult(3, true, null, "OTHER", VISION,
+                List.of(), true), "a read page carries no other reason");
+    }
+
     @Test
     void aBoxAtTheEdgeOfThePageStaysOnIt() {
         VisionPageResult result = VisionPageResult.read(1, VISION,

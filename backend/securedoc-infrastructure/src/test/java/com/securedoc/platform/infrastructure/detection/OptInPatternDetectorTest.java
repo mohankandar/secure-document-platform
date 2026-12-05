@@ -148,7 +148,6 @@ class OptInPatternDetectorTest {
             assertSpans("Account number: " + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
             assertSpans("Acct # 99120034", OptInPatternDetector.ACCOUNT, "99120034");
             assertSpans("A/C No. 5521-0098-77", OptInPatternDetector.ACCOUNT, "5521-0098-77");
-            assertSpans("Account no 8812", OptInPatternDetector.ACCOUNT, "8812");
             assertSpans("Bank account number:\n" + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
             assertSpans("Acc0unt number: " + ACCOUNT, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
@@ -158,6 +157,8 @@ class OptInPatternDetectorTest {
             assertNone("Account phone: 555-201-0142", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: 555-201-0142", OptInPatternDetector.ACCOUNT);
             assertNone("Account balance: $4,410.98", OptInPatternDetector.ACCOUNT);
+            // Task 0193 (design chat 3 Dec 23:48, answer A): four digits alone are a last four, no account.
+            assertNone("Account no 8812", OptInPatternDetector.ACCOUNT);
             assertNone("Account number: $ 4410", OptInPatternDetector.ACCOUNT);
             assertNone("Account opened 10/31/2026", OptInPatternDetector.ACCOUNT);
             assertNone("Account opened 2026", OptInPatternDetector.ACCOUNT);
@@ -191,12 +192,13 @@ class OptInPatternDetectorTest {
 
         @Test
         void itinNearMisses() {
-            assertNone("SSN: 912-78-1234", OptInPatternDetector.ITIN); // an SSN label owns it
-            assertNone("ITIN: 912-65-1234", OptInPatternDetector.ITIN); // group outside the ITIN ranges
-            assertNone("ITIN: 912-89-1234", OptInPatternDetector.ITIN);
-            assertNone("ITIN: 912-93-1234", OptInPatternDetector.ITIN);
+            // Task 0188 (owner 3 Dec 15:25): every 9xx value is an ITIN, never an SSN, whatever its group or label (was:
+            // none under an SSN label or outside the ITIN groups).
+            assertSpans("SSN: 912-78-1234", OptInPatternDetector.ITIN, "912-78-1234");
+            assertSpans("ITIN: 912-65-1234", OptInPatternDetector.ITIN, "912-65-1234");
+            assertSpans("ITIN: 912-89-1234", OptInPatternDetector.ITIN, "912-89-1234");
             assertNone("ITIN: 812-78-1234", OptInPatternDetector.ITIN); // does not start with 9
-            assertNone("Reference 912-78-1234", OptInPatternDetector.ITIN); // no label
+            assertNone("Reference 912-78-1234", OptInPatternDetector.ITIN); // another label owns it
         }
 
         @Test
@@ -221,13 +223,11 @@ class OptInPatternDetectorTest {
 
         @Test
         void taxIdsAreNotSsnFindings() {
-            // Task 0138 (owner 2026-11-30): an ITIN is treated as an SSN, so the rule readers also find the ITIN value
-            // as an SSN (the detection service folds the two into one ITIN finding). The EIN is still never an SSN.
+            // Task 0188 (owner 3 Dec 15:25, replaces 0138): an ITIN is never an SSN; the EIN neither.
             List<DetectedEntity> all = adapter.detect(List.of(new PageInput(1, "ITIN: 912-78-1234 EIN: 12-3456789")))
                     .entities();
-            assertEquals(List.of(0.95), all.stream().filter(e -> e.entityType().equals("SSN"))
-                    .map(DetectedEntity::confidence).toList());
-            assertTrue(all.stream().filter(e -> e.entityType().equals("SSN")).allMatch(e -> e.startOffset() == 6));
+            assertTrue(all.stream().noneMatch(e -> e.entityType().equals("SSN")));
+            assertTrue(all.stream().anyMatch(e -> e.entityType().equals("ITIN") && e.startOffset() == 6));
         }
     }
 
@@ -292,7 +292,8 @@ class OptInPatternDetectorTest {
             assertSpans("DL# K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
             assertSpans("Passport No. X12345678", OptInPatternDetector.PASSPORT, "X12345678");
             assertNone("EIN 00-1234567", OptInPatternDetector.EIN);
-            assertNone("ITIN 912-00-1234", OptInPatternDetector.ITIN);
+            // Task 0188: a 9xx value is an ITIN whatever its group; labelled, covered as a labelled SSN is (task 0162, D10).
+            assertSpans("ITIN 912-00-1234", OptInPatternDetector.ITIN, "912-00-1234");
         }
 
         /**
@@ -307,10 +308,9 @@ class OptInPatternDetectorTest {
                 assertEquals(List.of(), ssnConfidences(adapter, "Batch " + value), value);
             }
             assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 412-55-7531"));
-            // Task 0138 (owner 2026-11-30): area 9NN is an ITIN's and an ITIN is treated as an SSN, so it follows the
-            // normal SSN rules (was 0.75 labelled and nothing under "Batch").
-            assertEquals(List.of(0.95), ssnConfidences(adapter, "Borrower SSN: 987-65-4320"));
-            assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 987-65-4320"));
+            // Task 0188 (owner 3 Dec 15:25, replaces 0138): area 9NN is an ITIN's, never an SSN's.
+            assertEquals(List.of(), ssnConfidences(adapter, "Borrower SSN: 987-65-4320"));
+            assertEquals(List.of(), ssnConfidences(adapter, "Batch 987-65-4320"));
             // Task 0103, kept by the owner on 2026-11-30 (0130 follow-up, option B): a value in the issued ranges the
             // document calls something else ("Batch") still goes to a person; only never-issued values are dropped.
             assertEquals(List.of(0.70), ssnConfidences(adapter, "Batch 412-55-7531"));
@@ -378,7 +378,8 @@ class OptInPatternDetectorTest {
             assertSpans("ITIN or SSN: 912-78-1234", OptInPatternDetector.ITIN, "912-78-1234");
             assertSpans("Social Security Number or ITIN 912-78-1234", OptInPatternDetector.ITIN, "912-78-1234");
             assertSpans("SSN/ITIN\n912-78-1234", OptInPatternDetector.ITIN, "912-78-1234");
-            assertNone("SSN: 912-78-1234", OptInPatternDetector.ITIN); // an SSN label alone still never makes an ITIN
+            // Task 0188 (owner 3 Dec 15:25): under an SSN label alone a 9xx value is an ITIN too (was: none).
+            assertSpans("SSN: 912-78-1234", OptInPatternDetector.ITIN, "912-78-1234");
             assertNone("ITIN or SSN: 412-55-7531", OptInPatternDetector.ITIN); // not ITIN-shaped: the SSN detector's
         }
 

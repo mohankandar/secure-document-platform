@@ -34,7 +34,7 @@ class TesseractOcrAdapterSpatialReadingOrderTest {
         // ...and all right-column values in a later block even though they share visual rows.
         addWords(tsv, 2, 1, 100, 430, "Casey", "Rowan");
         addWords(tsv, 2, 2, 130, 430, "00042-2601234");
-        addWords(tsv, 2, 3, 160, 430, "987-65-4323");
+        addWords(tsv, 2, 3, 160, 430, "487-65-4323"); // task 0188: a 9xx value would be an ITIN
         addWords(tsv, 2, 4, 190, 430, "02/21/1974");
         addWords(tsv, 2, 5, 220, 430, "6011", "111111111117");
         addWords(tsv, 2, 6, 250, 430, "768");
@@ -43,7 +43,7 @@ class TesseractOcrAdapterSpatialReadingOrderTest {
 
         var output = adapter.parseTsv(tsv, 1000, 1400);
 
-        assertTrue(output.text().contains("Social Security Number: 987-65-4323"));
+        assertTrue(output.text().contains("Social Security Number: 487-65-4323"));
         assertTrue(output.text().contains("Date of Birth: 02/21/1974"));
         assertTrue(output.text().contains("Credit Card Number: 6011 111111111117"));
         assertTrue(output.text().contains("Credit Score: 768"));

@@ -142,10 +142,14 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Queue A 19:42 (1): an ITIN label is own for both SSN and ITIN, as text and as a box")
+    @DisplayName("Task 0188: a 9xx value is an ITIN under an ITIN or SSN label, never an SSN; as text and as a box")
     void itinLabelOwnForBoth() {
         assertEquals(Decision.COVER, eval(EntityType.ITIN, "ITIN 912-78-1234", "912-78-1234").decision());
-        assertEquals(Decision.COVER, eval(EntityType.SSN, "ITIN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.SSN, "ITIN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.COVER, eval(EntityType.ITIN, "SSN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.SSN, "SSN 912-78-1234", "912-78-1234").decision());
+        assertEquals(Decision.DROP, eval(EntityType.ITIN, "SSN 512-78-1234", "512-78-1234").decision(),
+                "an SSN under an SSN label is never an ITIN");
         PageWords page = ocrRow(new String[] {"ITIN", "912-78-1234"}, new double[] {0.10, 0.20});
         assertEquals(Decision.COVER,
                 OwnLabelRule.evaluate(EntityType.ITIN, page, ValuePlace.ofBox(0.199, 0.099, 0.14, 0.017), TODAY)
@@ -278,6 +282,21 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
+    @DisplayName("0190: an owner or member number (\"Owner no.\", v6d-09) is the label of something else, never a card")
+    void ownerAndMemberNumbersAreLabelsOfSomethingElse() {
+        Outcome owner = eval(EntityType.CREDIT_CARD_NUMBER, "Owner no. (if known): 41135945650", "41135945650");
+        assertEquals(Decision.DROP, owner.decision(), owner.toString());
+        // A value that does fit a card (Luhn, issuer) under it is never dropped: a person decides (the leak guard).
+        assertEquals(ReasonCode.OTHER_LABEL_CLAIMS, eval(EntityType.CREDIT_CARD_NUMBER, "Owner Number 4111111111111111",
+                "4111111111111111").reason());
+        assertEquals(Decision.DROP, eval(EntityType.BANK_ACCOUNT_NUMBER, "Member No. 34393009454", "34393009454").decision());
+        // A name row's "Owner" alone is no label of something else: an SSN under its own label stays covered.
+        assertEquals(Decision.COVER, eval(EntityType.SSN, "Owner SSN 412-55-7531", "412-55-7531").decision());
+        assertEquals(Decision.COVER, eval(EntityType.CREDIT_CARD_NUMBER, "Owner Card Number 4111111111111111",
+                "4111111111111111").decision());
+    }
+
+    @Test
     @DisplayName("DET-12: Ref, Trans, DD, Loan #, Member beside SSN- and account-shaped numbers")
     void labelsOfSomethingElse() {
         assertEquals(Decision.DROP, eval(EntityType.BANK_ACCOUNT_NUMBER, "Trans 0044177331", "0044177331").decision());
@@ -314,13 +333,13 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Low word confidence on a read page: a person, CHARACTERS_UNSURE")
+    @DisplayName("Low word confidence on a read page, own label and strong shape: covered (task 0193 A2; was a person)")
     void unsureCharacters() {
         String text = "SSN 412-55-7531";
         List<TextSpan> spans = List.of(new TextSpan(0, 3, 0.1, 0.1, 0.04, 0.015, 0.96),
                 new TextSpan(4, 15, 0.15, 0.1, 0.11, 0.015, 0.31));
         PageWords page = PageWords.fromPageText(new PageText(1, 1000, 1400, text, spans));
-        assertEquals(Outcome.person(ReasonCode.CHARACTERS_UNSURE, "SSN"),
+        assertEquals(Outcome.cover("SSN"),
                 OwnLabelRule.evaluate(EntityType.SSN, page, ValuePlace.ofText(4, 15), TODAY));
     }
 

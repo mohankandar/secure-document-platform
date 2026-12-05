@@ -1,7 +1,9 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.service.BankContext;
 import com.securedoc.platform.application.detection.service.CaseValuePlaces;
+import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
 import com.securedoc.platform.application.detection.service.OcrLabelBinding;
 import com.securedoc.platform.application.detection.service.VisionFindings;
 import com.securedoc.platform.application.exception.TechnicalDependency;
@@ -171,7 +173,8 @@ public final class SecondCheck {
         int finishedByAPerson = 0;
         try (InputStream in = finished.open()) {
             if (checkedByAPerson.isEmpty()) {
-                pages = extraction.extractReadable(in, "application/pdf", null).pages();
+                // Task 0209: our own finished file: its layer over a redacted picture is our own reading.
+                pages = extraction.extractFinished(in, "application/pdf", null).pages();
             } else {
                 // Task 0119: no OCR of the pages a person finished.
                 Set<Integer> notChecked = new java.util.TreeSet<>();
@@ -183,7 +186,7 @@ public final class SecondCheck {
                     pages = List.of();
                 } else {
                     try (InputStream again = finished.open()) {
-                        pages = extraction.extractReadable(again, "application/pdf", notChecked).pages();
+                        pages = extraction.extractFinished(again, "application/pdf", notChecked).pages();
                     }
                 }
             }
@@ -318,9 +321,30 @@ public final class SecondCheck {
      * ({@link com.securedoc.platform.domain.finding.FindingPlacement#LEFT_READABLE} for a value the rule covers); null
      * without them.
      */
+    /** Task 0210: why a page is checked by a person (codes only, never a value). See {@link Seen#unread(String)}. */
+    static final String NOT_RENDERED = "NOT_RENDERED";
+    static final String ANSWER_NOT_USABLE = "ANSWER_NOT_USABLE";
+    static final String MODEL_NOT_SET = "MODEL_NOT_SET";
+    static final String MODEL_NOT_ASKED = "MODEL_NOT_ASKED";
+    static final String CHECK_LINES_NOT_SEARCHED = "CHECK_LINES_NOT_SEARCHED";
+    static final String ITEMS_NOT_PLACED = "ITEMS_NOT_PLACED";
+    static final String IMAGE_NOT_DECODED = "IMAGE_NOT_DECODED";
+
     record Seen(String code, EntityType type, BoundingBox box, String reason, String labelWords) {
-        static Seen unread() {
-            return new Seen(UNREAD, null, null, null, null);
+        /**
+         * Task 0210 (design chat 14:10): a page the model's reading can't vouch for, with its cause (one of the
+         * {@code PAGE_*} codes): every page check names why it holds. It holds exactly as before.
+         */
+        static Seen unread(String cause) {
+            return new Seen(UNREAD, null, null, java.util.Objects.requireNonNull(cause), null);
+        }
+
+        /**
+         * Task 0196: the model's answer looped or stopped part-way (READ_IN_PART): one page check for a person, never
+         * cleared by asking the page again.
+         */
+        static Seen readInPart() {
+            return new Seen(UNREAD, null, null, VisionPageResult.READ_IN_PART, null);
         }
     }
 
@@ -328,6 +352,23 @@ public final class SecondCheck {
      * Task 0165 (E5, D9): with the finished page's words, each item is decided by the own-label rule as in detection
      * ({@link VisionFindings#decideModelBox}): no value there is no hit (replaces task 0131's {@code holdsNoValue}).
      */
+    /**
+     * Task 0181 (A, QUEUE-C 11:34): the final check's own vision items, as the debug trace's
+     * {@code finalCheck.vision.decided} (the phase names it), so a page replay can give the check its own answer back.
+     */
+    private static void traceItems(int number, VisionPageResult result) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (VisionPageResult.Item item : result.items()) {
+            var b = item.box();
+            items.add(DebugTrace.data("kind", item.kind().name(),
+                    "checkLine", item.checkLine(), "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height()),
+                    "text", item.text(), "labelWords", item.labelWords()));
+        }
+        DebugTrace.record(number, "vision.decided",
+                DebugTrace.data("read", result.read(), "code", result.code(),
+                        "reason", result.reason(), "incomplete", result.incomplete(), "items", items));
+    }
+
     static List<Seen> readItems(PageImagePort images, VisionModelPort visionModel, int number, String text,
                                 com.securedoc.platform.application.port.out.TextExtractionPort.PageText words,
                                 TenantRedactionPolicy policy, Finished finished, List<RedactionTarget> targets,
@@ -340,15 +381,15 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return List.of(Seen.unread());
+            return List.of(Seen.unread(NOT_RENDERED));
         }
         VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
                 visionModel.read(image, number), image);
+        if (DebugTrace.on()) traceItems(number, result);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.
-            if (LvErrorCode.AI_005.code().equals(result.code()) || "AI_NOT_CONFIGURED".equals(result.reason())) {
-                return List.of(Seen.unread());
-            }
+            if (LvErrorCode.AI_005.code().equals(result.code())) return List.of(Seen.unread(ANSWER_NOT_USABLE));
+            if ("AI_NOT_CONFIGURED".equals(result.reason())) return List.of(Seen.unread(MODEL_NOT_SET));
             throw new TechnicalDependencyException(TechnicalDependency.AI, failure(result.code()), false,
                     "The second check's vision model could not be asked");
         }
@@ -364,26 +405,98 @@ public final class SecondCheck {
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("The second check was interrupted");
             }
-            return List.of(Seen.unread());
+            return List.of(Seen.unread(CHECK_LINES_NOT_SEARCHED));
         }
         List<Seen> found = new ArrayList<>();
-        if (result.incomplete()) found.add(Seen.unread());
+        boolean looped = result.incomplete() && VisionPageResult.READ_IN_PART.equals(result.reason());
+        List<BoundingBox> covers = covers(targets, number);
+        if (DebugTrace.on()) {
+            // Task 0210: the full covers of the checked page (places only), so a replay shows what a box stood beside.
+            DebugTrace.record(number, "vision.covers", DebugTrace.data("boxes", covers.stream()
+                    .map(c -> List.of(c.left(), c.top(), c.width(), c.height())).toList()));
+        }
+        if (result.incomplete()) {
+            found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart()
+                    : Seen.unread(ITEMS_NOT_PLACED));
+        }
         BufferedImage pixels = null;
-        for (VisionPageResult.Item item : items) {
+        for (VisionPageResult.Item given : items) {
+            // Task 0196: a box beside the model's own characters on the finished page is moved onto them, as in
+            // detection; a covered value has no words, so a box only moves onto characters still readable.
+            VisionPageResult.Item item = words == null ? given
+                    : given.withBox(VisionFindings.placedOnValue(given, given.box(), words));
             EntityType type = CODES.containsKey(item.kind())
                     ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
             if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(text))) continue;
             if (keptDigits(targets, number, item.box()) || keptByAPerson(dismissed, number, type, item.box())) continue;
+            // Task 0197 (v6d passports): an item of another kind whose own characters are a passport's machine-readable
+            // line is the MRZ reader's, as in detection (0193), also where the line's number is covered and OCR reads
+            // the rest unsurely.
+            // B's review and the design chat (03:22): only where the finished page's words in the box hold no digit
+            // either; the page's words unknown or a readable number there: still held (the final check is the last net).
+            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                    && VisionFindings.mrzLine(item.text()) && words != null && !digitIn(words, item.box())) {
+                continue;
+            }
+            // Task 0199 (design chat 04:24, LV-280 (2)): with passport numbers off, digits in the box that are only the
+            // machine-readable line's passport-number field are a passport number (off), not another kind: no hold.
+            // Any other readable digit in the box is still held.
+            if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                    && !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER)
+                    && VisionFindings.onlyAPassportNumberField(words, item.box())) {
+                continue;
+            }
+            // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
+            // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
+            if (words != null && onACoveredValue(type, item.box(), words, targets, number)) continue;
+            // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
+            // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
+            // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
+            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                    && OcrLabelBinding.onlyOwnLabelBesideACover(words, type, VisionFindings.widened(item.box()), covers)) {
+                continue;
+            }
+            // Task 0212 (R7, design chat 14:57): an item without characters whose box (no digit in it) sits one row off
+            // its own label, the label the model named, left-aligned, passing R2, with no readable digit on the box's row
+            // from the label's left edge to the cover's right edge: that covered value's label too. Anything else: held.
+            if (words != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                    && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
+                    && OcrLabelBinding.labelOneRowOff(words, type, VisionFindings.widened(item.box()), item.labelWords(),
+                    covers)) {
+                continue;
+            }
+            if (DebugTrace.on() && words != null && (item.text() == null || item.text().isBlank())) {
+                DebugTrace.record(number, "vision.notBesideCover", DebugTrace.data("kind", type.name(), "why",
+                        OcrLabelBinding.whyNotBesideACover(words, type, VisionFindings.widened(item.box()), covers)));
+            }
+            if (maskedAccountLastFour(type, item, words)) continue;
+            if (cardWithoutACardShape(type, item, words)) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.cardNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                            item.box().top(), item.box().width(), item.box().height())));
+                }
+                continue;
+            }
+            if (idUnderAnotherNumbersLabel(item, words)) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.idNoHit", DebugTrace.data("box", List.of(item.box().left(),
+                            item.box().top(), item.box().width(), item.box().height())));
+                }
+                continue;
+            }
             VisionFindings.Decision decision = null;
             if (words != null) {
-                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today);
+                decision = VisionFindings.decideModelBox(type, item.box(), words, item.checkLine(), today,
+                        policy.maskSsnLastFour(), item);
                 if (decision == null) continue;
             }
+            if (onlyTheLoop(looped, item, decision)) continue;
             if (BankContext.bankKind(type) && !item.checkLine() && text != null && !BankContext.present(text)) continue;
             if (words != null && !ownValues.isEmpty() && OWN_KINDS.contains(type) && !CaseValuePlaces.in(
                     OcrLabelBinding.textIn(words, item.box()).text(), ownValues).isEmpty()) continue;
             if (pixels == null) pixels = decode(image);
-            if (pixels == null) return List.of(Seen.unread());
+            if (pixels == null) return List.of(Seen.unread(IMAGE_NOT_DECODED));
             if (black(pixels, item.box()) >= COVERED) continue;
             String reason = null;
             if (decision != null) {
@@ -415,6 +528,7 @@ public final class SecondCheck {
             case CREDIT_SCORE -> ONE_SCORE.matcher(value).matches();
             case BANK_ACCOUNT -> digits >= 4 && digits <= 17;
             case GOVERNMENT_ID -> digits >= 5;
+            case CVV -> digits == 3 || digits == 4; // task 0217: asked since second-check-vision-v3
             case SIGNATURE, FACE_PHOTO -> false;
         };
     }
@@ -437,6 +551,166 @@ public final class SecondCheck {
     private static boolean keptDigits(List<RedactionTarget> targets, int page, BoundingBox box) {
         RedactionTarget hit = RedactionTarget.of(page, box.left(), box.top(), box.width(), box.height());
         return targets.stream().anyMatch(t -> t.kept() != null && t.intersects(hit));
+    }
+
+    /** Task 0197: this share of a full cover inside a box makes the cover that box's value. */
+    static final double COVER_INSIDE = 0.5;
+
+    /** Task 0197: a digit in the finished page's words inside the box. */
+    private static boolean digitIn(TextExtractionPort.PageText words, BoundingBox box) {
+        return OcrLabelBinding.textIn(words, box).text().chars().anyMatch(Character::isDigit);
+    }
+
+    /**
+     * Task 0197: the box holds at least {@link #COVER_INSIDE} of a cover that removes a value in full, and the finished
+     * page's words in the box hold no digit: what the model sees there is the covered value. Never for a picture kind.
+     */
+    static boolean onACoveredValue(EntityType type, BoundingBox box, TextExtractionPort.PageText words,
+                                   List<RedactionTarget> targets, int page) {
+        if (type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
+        // Task 0205 (R1): what OCR reads on a cover, or a speck, is no readable digit; any other digit still counts.
+        if (OcrLabelBinding.readableDigitIn(words, box, covers(targets, page))) return false;
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
+            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
+            if (w > 0 && h > 0 && w * h >= COVER_INSIDE * t.width() * t.height()) return true;
+        }
+        return false;
+    }
+
+    /** Task 0205: the covers applied in full on {@code page} of the checked file (a cover keeping digits is not one). */
+    static List<BoundingBox> covers(List<RedactionTarget> targets, int page) {
+        return targets.stream().filter(t -> t.pageNumber() == page && t.kept() == null && t.width() > 0 && t.height() > 0)
+                .map(t -> BoundingBox.of(t.left(), t.top(), t.width(), t.height())).toList();
+    }
+
+    /** Task 0205 (R4): three or more mask signs, then at most four digits ("*****1234", "XXXX 1234"). */
+    private static final java.util.regex.Pattern MASKED_LAST_FOUR =
+            java.util.regex.Pattern.compile("[*Xx•#]{3,}[ -]?\\d{1,4}");
+
+    /**
+     * Task 0205 (R4, design chat 09:36): an account item whose own characters are a number masked by its sender to its
+     * last four, where the page's words in the box hold four digits or fewer: the visible last four, not a hold and
+     * not a cover. Account kinds only; a masked SSN or ITIN keeps its own rules (0176).
+     */
+    static boolean maskedAccountLastFour(EntityType type, VisionPageResult.Item item,
+                                         TextExtractionPort.PageText words) {
+        return (type == EntityType.BANK_ACCOUNT_NUMBER || type == EntityType.CREDIT_CARD_NUMBER)
+                && item.text() != null && MASKED_LAST_FOUR.matcher(item.text().strip()).matches()
+                && words != null && OcrLabelBinding.digitsIn(words, VisionFindings.widened(item.box())) <= 4;
+    }
+
+    /** Task 0220: a run of digits with only spaces or dashes between them. */
+    private static final java.util.regex.Pattern DIGIT_RUN = java.util.regex.Pattern.compile("\\d(?:[ -]?\\d)*");
+
+    /**
+     * Task 0220 (design chat 22:11, v6-05): a card item from the final check's vision is no hit where the model gave
+     * characters with a digit, and neither those characters nor the finished page's words in its box hold a card number
+     * shape. Blank characters, the page's words unknown, or any card shape in either reading: held as before.
+     */
+    static boolean cardWithoutACardShape(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words) {
+        if (type != EntityType.CREDIT_CARD_NUMBER || item.kind() != Kind.CREDIT_CARD_NUMBER || item.checkLine()
+                || words == null || item.text() == null || item.text().chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        return !cardShape(item.text())
+                && !cardShape(OcrLabelBinding.textIn(words, VisionFindings.widened(item.box())).text());
+    }
+
+    /**
+     * Task 0220: 13 to 19 digits in one run (spaces or dashes allowed) passing the Luhn check. A longer run counts when
+     * any 13 to 19 digits in a row inside it pass, so a card glued to another number still has its shape.
+     */
+    static boolean cardShape(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher run = DIGIT_RUN.matcher(text);
+        while (run.find()) {
+            String digits = run.group().replaceAll("[ -]", "");
+            for (int length = 13; length <= Math.min(19, digits.length()); length++) {
+                for (int from = 0; from + length <= digits.length(); from++) {
+                    if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule
+                            .luhn(digits.substring(from, from + length))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Task 0221: the closed list of another number's label words, each followed by a number word. */
+    private static final Set<String> OTHER_NUMBER_LABELS = Set.of("contract", "member", "owner", "account", "acct",
+            "policy", "loan", "reference", "ref", "order", "invoice", "confirmation");
+    private static final Set<String> NUMBER_WORDS = Set.of("number", "no", "num", "nbr", "nr", "#");
+    /** Task 0221: a word that makes a label an ID's (or an SSN's or ITIN's): such a label is never another number's. */
+    private static final Set<String> ID_LABEL_WORDS = Set.of("driver", "drivers", "licence", "license", "lic", "dl",
+            "dln", "id", "identification", "ident", "passport", "permit", "ssn", "itin", "social", "tin", "taxpayer");
+
+    /**
+     * Task 0221 (design chat 22:52, v6-05): an ID item from the final check's vision is no hit where all hold: the
+     * model gave characters with a digit; its label (the model's label words, or the page's words left of it on its row
+     * when the model gave none) is another number's (contract, member, owner, account, policy, loan, reference, order,
+     * invoice or confirmation, then number, no. or #); no ID label word in the model's label, the page's row label or
+     * the page's words in the box; and neither the characters nor the page's words in the box hold an SSN or ITIN
+     * shape (9 digits in one run) or a card shape. Anything else: held as before.
+     */
+    static boolean idUnderAnotherNumbersLabel(VisionPageResult.Item item, TextExtractionPort.PageText words) {
+        if (item.kind() != Kind.GOVERNMENT_ID || item.checkLine() || words == null || item.text() == null
+                || item.text().chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        String model = item.labelWords() == null ? "" : item.labelWords();
+        String row = OcrLabelBinding.rowLabelLeftOf(words, item.box());
+        if (!anotherNumbersLabel(model.isBlank() ? row : model) || idLabelWord(model) || idLabelWord(row)) return false;
+        String inBox = OcrLabelBinding.textIn(words, VisionFindings.widened(item.box())).text();
+        if (idLabelWord(inBox)) return false;
+        for (String reading : List.of(item.text(), inBox)) {
+            if (nineDigitRun(reading) || cardShape(reading)) return false;
+        }
+        return true;
+    }
+
+    private static List<String> labelTokens(String label) {
+        if (label == null) return List.of();
+        return java.util.Arrays.stream(label.toLowerCase(Locale.ROOT).replace("#", " # ").split("[^a-z0-9#]+"))
+                .filter(t -> !t.isEmpty()).toList();
+    }
+
+    static boolean anotherNumbersLabel(String label) {
+        List<String> tokens = labelTokens(label);
+        for (int i = 0; i + 1 < tokens.size(); i++) {
+            if (OTHER_NUMBER_LABELS.contains(tokens.get(i)) && NUMBER_WORDS.contains(tokens.get(i + 1))) return true;
+        }
+        return false;
+    }
+
+    static boolean idLabelWord(String text) {
+        return labelTokens(text).stream().anyMatch(ID_LABEL_WORDS::contains);
+    }
+
+    /** Task 0221: an SSN's or ITIN's shape, 9 digits in one run (spaces or dashes allowed). */
+    static boolean nineDigitRun(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher run = DIGIT_RUN.matcher(text);
+        while (run.find()) {
+            if (run.group().replaceAll("[ -]", "").length() == 9) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0205 (R6): with a looped answer a person already checks the whole page, so an item without its own
+     * characters whose box holds no readable value of its kind is not also held as a box (it would only propose a
+     * cover in the wrong place). A valid value of the kind read in the box, or the page's words unknown: held.
+     */
+    private static boolean onlyTheLoop(boolean looped, VisionPageResult.Item item, VisionFindings.Decision decision) {
+        if (!looped || item.checkLine() || (item.text() != null && !item.text().isBlank()) || decision == null) {
+            return false;
+        }
+        String reason = decision.reason();
+        return ReasonCode.CHARACTERS_UNSURE.name().equals(reason) || ReasonCode.SHAPE_NOT_VALID.name().equals(reason)
+                || ReasonCode.BOX_WORDS_NOT_KIND.name().equals(reason);
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {
@@ -522,6 +796,7 @@ public final class SecondCheck {
         codes.put(Kind.ROUTING_NUMBER, "ROUTING");
         codes.put(Kind.GOVERNMENT_ID, "ID");
         codes.put(Kind.FACE_PHOTO, "FACE");
+        codes.put(Kind.CVV, "CVV"); // task 0217
         return codes;
     }
 }

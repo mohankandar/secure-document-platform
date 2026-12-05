@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
@@ -95,14 +96,29 @@ public final class VisionFindings {
                               LocalDate today) {
         List<Candidate> found = new ArrayList<>();
         for (VisionPageResult.Item item : result.items()) {
-            EntityType type = type(item.kind(), policy.enabledEntityTypes());
+            // Task 0194: a box with no word, a row away from the model's own characters, is moved onto them.
+            BoundingBox box = placedOnOwnCharacters(widenedOffOtherRows(item.box(), page, item.text()), page, item);
+            // Task 0195: a box beside the value the model read, on its row, is moved onto it (the page's words decide).
+            BoundingBox onValue = placedByOwnCharacters(item, box, page);
+            if (onValue != null) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(page.pageNumber(), "vision.placedByOwnCharacters", DebugTrace.data("kind",
+                            item.kind().name(), "from", List.of(box.left(), box.top(), box.width(), box.height()),
+                            "to", List.of(onValue.left(), onValue.top(), onValue.width(), onValue.height())));
+                }
+                box = onValue;
+            }
+            EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
             if (type == null) continue;
-            BoundingBox box = widened(item.box());
-            Decision decision = decide(type, box, page, item.checkLine(), today);
+            Decision decision = decide(type, box, page, item.checkLine(), today,
+                    OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
             if (decision == null) continue;
+            // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
+            if (decision.reason() == null) box = coverWholeValue(box, page, item);
             FindingPlacement placement = modelBox(box, item.checkLine());
             // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
-            if (stoodIn(item.kind(), type)) {
+            // Task 0188: an ITIN known by its value (9xx) is no stand-in.
+            if (stoodIn(item.kind(), type) && !(type == EntityType.ITIN && itinByValue(item, box, page))) {
                 placement = FindingPlacement.forPerson(Reader.VISION, placement.method(), How.MODEL_BOX,
                         FindingPlacement.KIND_UNSURE);
             }
@@ -116,9 +132,63 @@ public final class VisionFindings {
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
         } else if (result.incomplete()) {
-            found.add(unread(result.page(), "ITEM_NOT_PLACED", List.of(result.model())));
+            // Task 0190: a page read in part says so (READ_IN_PART); otherwise an item the model could not place.
+            found.add(unread(result.page(), result.reason() != null ? result.reason() : "ITEM_NOT_PLACED",
+                    List.of(result.model())));
         }
         return found;
+    }
+
+    /**
+     * Task 0193 B1 (design chat 3 Dec 23:48; v6-06): a text proposal (the AI's) that waits for a person only for want of
+     * a label the page shows ({@code LABEL_NOT_RECOGNISED}) is covered at its own place when the vision model read the
+     * same value: an item of the same kind whose characters are exactly the page's characters at the proposal's place,
+     * whose own label words give the kind's own label and a valid shape by the own-label rule ({@link #ownWords}), and
+     * whose box lies across the proposal's and on its row or at most one box height away (the model's box one row off).
+     * Two readers agree on the characters and one read the label. Any other reason, kind or reading stays as it was.
+     */
+    static List<Candidate> agreedWithVision(List<Candidate> text, VisionPageResult result, PageText page,
+                                            TenantRedactionPolicy policy, LocalDate today) {
+        if (page == null || result == null || !result.read() || text.isEmpty()) return text;
+        List<Candidate> out = new ArrayList<>(text.size());
+        for (Candidate c : text) {
+            String label = visionAgrees(c, result, page, policy, today);
+            out.add(label != null ? covered(c, label) : c);
+        }
+        return out;
+    }
+
+    /** The vision item's own label words when one agrees ({@link #agreedWithVision}); null when none does. */
+    private static String visionAgrees(Candidate c, VisionPageResult result, PageText page,
+                                        TenantRedactionPolicy policy, LocalDate today) {
+        FindingPlacement p = c.placement();
+        FindingLocation at = c.location();
+        if (p == null || !ReasonCode.LABEL_NOT_RECOGNISED.name().equals(p.reason())
+                || at.pageNumber() != result.page() || !at.hasBoundingBox()
+                || at.startOffset() < 0 || at.endOffset() > page.text().length() || at.startOffset() >= at.endOffset()) {
+            return null;
+        }
+        String onPage = page.text().substring(at.startOffset(), at.endOffset());
+        OwnLabelRule.LastFour lastFour = OwnLabelRule.LastFour.detect(policy.maskSsnLastFour());
+        for (VisionPageResult.Item item : result.items()) {
+            if (item.text() == null || item.labelWords() == null || item.checkLine() || item.box() == null) continue;
+            if (type(item.kind(), policy.enabledEntityTypes()) != c.type()) continue;
+            if (!characters(onPage).equals(characters(item.text())) || characters(onPage).isEmpty()) continue;
+            if (!near(at.boundingBox(), item.box()) && !near(item.box(), at.boundingBox())) continue;
+            Outcome own = ownWords(c.type(), item, today, lastFour);
+            if (own.covers()) {
+                log.info("VISION_AGREES kind={} page={}", c.type(), at.pageNumber());
+                return own.labelWords();
+            }
+        }
+        return null;
+    }
+
+    private static Candidate covered(Candidate c, String label) {
+        FindingPlacement p = c.placement();
+        return new Candidate(c.type(), c.location(), Math.max(c.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE),
+                c.source(), c.origin(), new FindingPlacement(p.reader(), p.method(), p.how(), null, p.placedBy(),
+                p.placedAt(), label));
     }
 
     /**
@@ -128,7 +198,35 @@ public final class VisionFindings {
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
-        Decision decision = decide(type, widened(box), page, checkLine, today);
+        return decideModelBox(type, box, page, checkLine, today, false);
+    }
+
+    /**
+     * Task 0176: as {@link #decideModelBox(EntityType, BoundingBox, PageText, boolean, LocalDate)}, with "Treat labeled
+     * last-four SSNs as sensitive": on, an SSN masked to its last four that is still readable under its own SSN label is
+     * a value left readable (a covered one has no digits left in the finished page's words: no hit).
+     */
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today, boolean maskSsnLastFour, VisionPageResult.Item item) {
+        // Task 0197 (real-v3 ID cards: the NAME row held as a licence): 0195's drops where both readers agree hold for
+        // the final check's own reading too: no number in the page's words nor in the model's characters, or both
+        // naming the same label of something else.
+        BoundingBox wide = widened(box);
+        if (dateNotOfThisKind(type, wide, page, checkLine, item)) return null;
+        if (stateIdOnFormW2(type, wide, page, checkLine, item)) return null;
+        if (noNumberEither(type, wide, page, checkLine, item) || noScoreEither(type, wide, page, checkLine, item)
+                || otherLabelEither(type, wide, page, checkLine, today,
+                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
+            return null;
+        }
+        return decideModelBox(type, box, page, checkLine, today, maskSsnLastFour);
+    }
+
+    /** As above, without the model's own reading of the item. */
+    public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                          LocalDate today, boolean maskSsnLastFour) {
+        Decision decision = decide(type, widened(box), page, checkLine, today,
+                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
         return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
     }
 
@@ -183,10 +281,649 @@ public final class VisionFindings {
      * </ul>
      */
     public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today) {
+        return decide(type, box, page, checkLine, today, OwnLabelRule.LastFour.OFF);
+    }
+
+    /** Task 0176: as {@link #decide(EntityType, BoundingBox, PageText, boolean, LocalDate)}; {@code lastFour} reads a masked SSN. */
+    public static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                  OwnLabelRule.LastFour lastFour) {
+        return decide(type, box, page, checkLine, today, lastFour, null);
+    }
+
+    /**
+     * Task 0184: as {@link #decide(EntityType, BoundingBox, PageText, boolean, LocalDate, OwnLabelRule.LastFour)}, and the
+     * model's own reading of the item ({@code item}: its characters and label words) may settle an item the page's words
+     * leave to a person ({@link #lifted}).
+     */
+    static Decision decide(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                           OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (dateNotOfThisKind(type, box, page, checkLine, item)) {
+            dropped(type, page, "DATE_NOT_OF_THIS_KIND");
+            return null;
+        }
+        if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
+        Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
+                || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
+                : decided(type, box, page, checkLine, today, lastFour);
+        Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
+        Decision decision = lifted != null ? lifted : onPage;
+        if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
+            dropped(type, page, "OTHER_LABEL_OWN_WORDS");
+            decision = null;
+        }
+        if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
+            DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
+                    "text", item.text(), "label", item.labelWords(), "lifted", lifted != null,
+                    "onPageReason", onPage == null ? "DROP" : onPage.reason()));
+        }
+        if (DebugTrace.on() && page != null) {
+            // Task 0181: the proposal, the words inside its box and the decision, in the development debug trace.
+            DebugTrace.record(page.pageNumber(), "vision.proposal", DebugTrace.data("kind", type.name(),
+                    "box", List.of(box.left(), box.top(), box.width(), box.height()), "checkLine", checkLine,
+                    "wordsInBox", OcrLabelBinding.textIn(page, box).text(),
+                    "decision", decision == null ? "DROP" : decision.reason() == null ? "COVER" : "PERSON",
+                    "reason", decision == null ? null : decision.reason(),
+                    "labelWords", decision == null ? null : decision.labelWords()));
+        }
+        return decision;
+    }
+
+    /**
+     * Task 0196: for the final check's reading of a finished page, the model's box moved onto its own characters in the
+     * page's words, as in detection (0194's {@link #placedOnOwnCharacters}, then 0195's {@link #placedByOwnCharacters});
+     * else the box as given. A value that is covered has no words, so a box is only ever moved onto readable characters.
+     */
+    public static BoundingBox placedOnValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || page == null || item.checkLine() || item.text() == null) return box;
+        BoundingBox wide = widened(box);
+        BoundingBox at = placedOnOwnCharacters(wide, page, item);
+        BoundingBox onValue = placedByOwnCharacters(item, at, page);
+        if (onValue != null) return onValue;
+        return at == wide ? box : at;
+    }
+
+    /**
+     * Task 0200 (design chat 4 Dec 04:24; LV-280 (3), v6d-09's card "Exp." date): the page's words in the box are only a
+     * date ({@link #onlyADate}, or one with an ID card's field codes, {@link #dateWithFieldCode}), and either the item is
+     * a card number (a date is never a card: 13 to 19 digits) or the date stands under its own rule-out label: an expiry
+     * or issue word left of it on the page ({@link OcrLabelBinding#otherDateLabelLeftOf}) or in the model's own label
+     * words ("Exp.", "4a ISS", "5 DD"; {@link OcrLabelBinding#namesAnotherDate}). Then the item is no finding, whatever
+     * the reason code. Never for a date of birth (its own rules), a check line or a picture.
+     */
+    static boolean dateNotOfThisKind(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                     VisionPageResult.Item item) {
+        if (page == null || box == null || checkLine || type == EntityType.DATE_OF_BIRTH || PICTURES.contains(type)) {
+            return false;
+        }
+        String words = OcrLabelBinding.textIn(page, box).text();
+        // (b), v6d-09's finished card form (the date's characters read as "~Toaer"): the model's own characters are a
+        // date under its own rule-out label ("Exp."), and the page's words in the box hold no digit (B's MRZ guard,
+        // design chat 03:22: a readable number there is still held).
+        if (item != null && onlyADate(item.text()) && OcrLabelBinding.namesAnotherDate(item.labelWords())
+                && words.chars().noneMatch(Character::isDigit)) {
+            return true;
+        }
+        if (!onlyADate(words) && !dateWithFieldCode(words)) return false;
+        return type == EntityType.CREDIT_CARD_NUMBER || OcrLabelBinding.otherDateLabelLeftOf(page, box)
+                || (item != null && OcrLabelBinding.namesAnotherDate(item.labelWords()));
+    }
+
+    /** Task 0200: a month and year ("08/29", "8/2029"). */
+    private static final java.util.regex.Pattern MONTH_YEAR =
+            java.util.regex.Pattern.compile("(0?[1-9]|1[0-2])[/.\\-](\\d{2}|\\d{4})");
+    /** Task 0200: three groups of digits with date separators, read as a date by {@link ValueShapes#date}. */
+    private static final java.util.regex.Pattern FULL_DATE =
+            java.util.regex.Pattern.compile("\\d{1,4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,4}");
+
+    /** Task 0200: the text is one date and nothing else: a full date, or a month and year. */
+    static boolean onlyADate(String text) {
+        if (text == null) return false;
+        String t = text.trim().replaceAll("[,;:]+$", "");
+        if (t.isEmpty() || t.contains(" ")) return false;
+        if (MONTH_YEAR.matcher(t).matches()) return true;
+        return FULL_DATE.matcher(t).matches() && ValueShapes.date(t) != null;
+    }
+
+    /**
+     * Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): the page's words show no label beside the item
+     * ({@code LABEL_NOT_RECOGNISED}: OCR missed an ID card's "5DD", "ISS", "EXP" or a "Loan #" altogether), and the model's
+     * own label words are the label of something else under which the own-label rule drops the value (a weak shape:
+     * {@code OTHER_LABEL}). The item is then no finding, as it would be had OCR read the label. Only where the page's
+     * characters inside the box are exactly the model's. A strong shape under a rule-out label (option B, an issued-range
+     * SSN; D3, an ABA-valid routing number) is sent to a person by the rule and never dropped here; nor is an item with
+     * unsure characters, on a check line, or a picture. 0184's "lift only" stands for every other case.
+     */
+    static boolean ruledOutByOwnWords(EntityType type, Decision onPage, BoundingBox box, PageText page,
+                                      boolean checkLine, LocalDate today, OwnLabelRule.LastFour lastFour,
+                                      VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || page == null || onPage == null
+                || !ReasonCode.LABEL_NOT_RECOGNISED.name().equals(onPage.reason()) || checkLine
+                || PICTURES.contains(type)) {
+            return false;
+        }
+        if (!sameCharacters(OcrLabelBinding.textIn(page, box).text(), item.text())) return false;
+        String row = item.labelWords() + " " + item.text();
+        ValuePlace place = ValuePlace.ofText(row.length() - item.text().length(), row.length());
+        Outcome own = OwnLabelRule.evaluateProposal(type, PageWords.fromText(row), place, today, lastFour);
+        return own.dropped()
+                && "OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, PageWords.fromText(row), place, today));
+    }
+
+    /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */
+    private static final Set<EntityType> NOT_NUMBERS = java.util.EnumSet.of(EntityType.DATE_OF_BIRTH,
+            EntityType.SIGNATURE, EntityType.FACE_PHOTO);
+
+    /**
+     * Task 0195 (real-21, real-05: an ID card's NAME row proposed as a licence number): both readers say the box holds no
+     * number. The page's words in it have no digit, and the model's own characters for it have none. Then the item is
+     * no value of a number kind and is dropped. Never on one reader alone: no words read, or no characters given, keep
+     * the usual decision.
+     */
+    static boolean noNumberEither(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                  VisionPageResult.Item item) {
+        if (item == null || item.text() == null || checkLine || page == null || NOT_NUMBERS.contains(type)) return false;
+        if (item.text().chars().anyMatch(Character::isDigit)) return false;
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0 || inside.text().chars().anyMatch(Character::isDigit)) return false;
+        dropped(type, page, "NO_NUMBER_EITHER_READER");
+        return true;
+    }
+
+    /** Task 0204: a page that names itself Form W-2 (a wage and tax statement). */
+    private static final java.util.regex.Pattern FORM_W2 = java.util.regex.Pattern.compile(
+            "(?i)\\bform\\s*w-?2\\b|\\bwage\\s+and\\s+tax\\s+statement\\b");
+    /** Task 0204: the model's label words for box 15 of a W-2, a box number before them allowed ("15 State ID"). */
+    private static final java.util.regex.Pattern STATE_ID_LABEL = java.util.regex.Pattern.compile(
+            "(?i)^\\s*(?:\\d{1,2}[a-z]?\\s+)?(?:employer[’']?s?\\s+)?state\\s+id"
+                    + "(?:\\s*(?:number|no\\.?|#))?\\s*[:#.]?\\s*$");
+
+    /**
+     * Task 0204 (C's R3 from 0201; v6d-12 W-2 box 15): on a page that names itself Form W-2, "State ID" or "Employer's
+     * state ID number" is the employer's state ID, never a driver's licence. A licence item is no finding when the
+     * model's own label words are that label (a box number before them allowed), or the page's words "State ID" stand
+     * just left of the box on its row. Only the licence kind: an SSN, an account or any other kind goes its usual way;
+     * not on a check line.
+     */
+    static boolean stateIdOnFormW2(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                   VisionPageResult.Item item) {
+        if (type != EntityType.DRIVERS_LICENSE_NUMBER || checkLine || page == null || page.text() == null) return false;
+        if (!FORM_W2.matcher(page.text()).find()) return false;
+        boolean modelLabel = item != null && item.labelWords() != null
+                && STATE_ID_LABEL.matcher(item.labelWords()).matches();
+        if (!modelLabel && !OcrLabelBinding.stateIdLabelLeftOf(page, box)) return false;
+        dropped(type, page, "STATE_ID_ON_FORM_W2");
+        return true;
+    }
+
+    /** Task 0202: a credit score's value, a run of exactly three digits. */
+    private static final java.util.regex.Pattern THREE_DIGITS = java.util.regex.Pattern.compile("(?<!\\d)\\d{3}(?!\\d)");
+
+    /**
+     * Task 0202 (v6d-23 credit authorisation: "FICO 8" under "Model" proposed as a credit score): both readers say the
+     * box holds no score. Neither the model's own characters nor the page's words in the box hold a three-digit number
+     * from 300 to 850; then the item is no credit score and is dropped. Any such number in either reading keeps the usual
+     * decision, and so do no words read or no characters given (never on one reader alone).
+     */
+    static boolean noScoreEither(EntityType type, BoundingBox box, PageText page, boolean checkLine,
+                                 VisionPageResult.Item item) {
+        if (type != EntityType.CREDIT_SCORE || item == null || item.text() == null || checkLine || page == null) {
+            return false;
+        }
+        if (holdsAScore(item.text())) return false;
+        OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        if (inside.words() == 0 || holdsAScore(inside.text())) return false;
+        // Task 0208 (F2, A's 0207 audit): each word alone too. Words lying on top of each other (a row read twice) are
+        // joined without a space ("742" with "7", "4", "2" over it), so the joined text can lose a score a word holds.
+        if (OcrLabelBinding.inReadingOrder(page, box).stream().anyMatch(w -> holdsAScore(w.raw()))) return false;
+        dropped(type, page, "NO_SCORE_EITHER_READER");
+        return true;
+    }
+
+    /** Task 0202: the text holds a three-digit number from 300 to 850. */
+    static boolean holdsAScore(String text) {
+        java.util.regex.Matcher m = THREE_DIGITS.matcher(text);
+        while (m.find()) {
+            int value = Integer.parseInt(m.group());
+            if (value >= 300 && value <= 850) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0195 (real-13, real-05: an ID card's ADDR row proposed as a licence number): both readers name the same label
+     * of something else. The model's own label words are the first words of the page's text in the box, and the
+     * own-label rule, run on the model's own label and characters, drops the item (a weak shape under the label of
+     * something else). A strong shape under another label goes to a person there ({@code OTHER_LABEL_CLAIMS}) and is never
+     * dropped here; neither is an item without the model's words or with no words read in the box.
+     */
+    static boolean otherLabelEither(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                    OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || checkLine || page == null
+                || PICTURES.contains(type)) {
+            return false;
+        }
+        String label = characters(item.labelWords());
+        if (label.isEmpty()) return false;
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.inReadingOrder(page, box);
+        StringBuilder start = new StringBuilder();
+        int after = 0;
+        while (after < words.size() && start.length() < label.length()) start.append(characters(words.get(after++).raw()));
+        if (!start.toString().equals(label) || after == words.size()) return false;
+        String rest = String.join(" ", words.subList(after, words.size()).stream().map(OcrLabelBinding.Word::raw).toList());
+        // Both readers: the model's characters and the page's own words after the label, each under that label.
+        if (ownWords(type, item, today, lastFour).decision() != Outcome.Decision.DROP) return false;
+        VisionPageResult.Item onPage = new VisionPageResult.Item(item.kind(), item.box(), item.checkLine(), rest,
+                item.labelWords());
+        if (ownWords(type, onPage, today, lastFour).decision() != Outcome.Decision.DROP) return false;
+        dropped(type, page, "OTHER_LABEL_BOTH_READERS");
+        return true;
+    }
+
+    /**
+     * Task 0195 (v6d-23, v6d-26, v6b-26, v6b-16): the model's box beside the value it read. The box holds none of the
+     * model's own characters, while on the box's row, within one box width of it, exactly one run of the page's words
+     * holds exactly those characters. Null: no such run, or more than one. The item is then decided at that run, by the
+     * page's own words as any box. The model's characters only find the place, they decide nothing.
+     */
+    static BoundingBox placedByOwnCharacters(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || item.text() == null || item.checkLine() || page == null || box == null) return null;
+        String inBox = characters(OcrLabelBinding.textIn(page, box).text());
+        List<String> tries = new ArrayList<>();
+        tries.add(item.text());
+        // "ending in 5130": the value from its first word with a digit; first, when the words before it are the ones
+        // the box is on ("number ending in"), else after the whole reading ("November 25, 1953").
+        String[] tokens = item.text().strip().split("\\s+");
+        for (int i = 0; i < tokens.length; i++) {
+            if (tokens[i].chars().anyMatch(Character::isDigit)) {
+                if (i > 0) {
+                    String value = String.join(" ", java.util.Arrays.copyOfRange(tokens, i, tokens.length));
+                    String before = characters(String.join(" ", java.util.Arrays.copyOfRange(tokens, 0, i)));
+                    tries.add(!before.isEmpty() && inBox.contains(before) ? 0 : 1, value);
+                }
+                break;
+            }
+        }
+        List<OcrLabelBinding.Word> all = OcrLabelBinding.words(page);
+        OcrLabelBinding.Word probe = new OcrLabelBinding.Word("", "", -1, -1, box.left(), box.top(), box.width(),
+                box.height(), 0);
+        List<OcrLabelBinding.Word> row = all.stream().filter(w -> OcrLabelBinding.sameRow(probe, w)
+                        && w.left() >= box.left() - box.width() && w.right() <= box.left() + 2 * box.width())
+                .sorted(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left)).toList();
+        for (String wanted : tries) {
+            String target = characters(wanted);
+            if (target.length() < 3 || target.chars().noneMatch(Character::isDigit)) continue;
+            if (inBox.contains(target)) return null; // the box is on the value already
+            List<BoundingBox> runs = new ArrayList<>();
+            for (int i = 0; i < row.size(); i++) {
+                StringBuilder run = new StringBuilder();
+                for (int j = i; j < row.size() && j < i + 6; j++) {
+                    run.append(row.get(j).raw());
+                    String got = characters(run.toString());
+                    if (got.equals(target)) {
+                        runs.add(box(row.get(i).left(), row.subList(i, j + 1).stream()
+                                        .mapToDouble(OcrLabelBinding.Word::top).min().orElseThrow(),
+                                row.get(j).right(), row.subList(i, j + 1).stream()
+                                        .mapToDouble(w -> w.top() + w.height()).max().orElseThrow()));
+                        break;
+                    }
+                    if (!target.startsWith(got)) break;
+                }
+            }
+            if (runs.size() == 1) return widened(runs.get(0));
+            if (runs.size() > 1) return null;
+        }
+        return null;
+    }
+
+    /**
+     * Task 0184: the reasons the model's own reading of an item may settle: no label the page shows, unsure characters.
+     * Task 0190: and SHAPE_NOT_VALID under the kind's own label when OCR misread one character ({@link #misreadOf}).
+     */
+    private static final Set<String> LIFTABLE = Set.of(ReasonCode.LABEL_NOT_RECOGNISED.name(),
+            ReasonCode.CHARACTERS_UNSURE.name());
+
+    /**
+     * Task 0184 (E1 on the model's own words; design chat to confirm "lift only"): an item the page's words leave to a
+     * person for want of a label or for unsure characters is covered when the model's own label words and characters,
+     * read by the same own-label rule as any text (label lists, rule-outs, 0174's fit, the shape), give its own label and
+     * a valid shape, and the page's characters inside the box, where there are any, are the same characters. Never
+     * anything else: a covered or dropped item, another label's claim, a check line and a picture stay as they are, and
+     * the model's own words never drop an item. Null: not lifted.
+     */
+    static Decision lifted(EntityType type, Decision onPage, BoundingBox box, PageText page, boolean checkLine,
+                           LocalDate today, OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        // Task 0190 (v6d-06): the page shows the kind's own label beside the box, but OCR misread the value (a letter
+        // where a digit is), so its words hold no valid shape. Lifted only on that misread, never on another reading.
+        boolean misread = onPage != null && ReasonCode.SHAPE_NOT_VALID.name().equals(onPage.reason())
+                && onPage.labelWords() != null;
+        if (item == null || item.text() == null || item.labelWords() == null || onPage == null
+                || onPage.reason() == null || !(LIFTABLE.contains(onPage.reason()) || misread) || checkLine
+                || PICTURES.contains(type)) {
+            return null;
+        }
+        Outcome own = ownWords(type, item, today, lastFour);
+        if (!own.covers()) return null;
+        // Task 0195: the page's value inside the box (its words with a digit, row by row, left to right), without a label
+        // the box also holds ("DL 7084-55-0283") and in reading order on a sloping row (a W-2's SSN).
+        String value = page == null ? "" : OcrLabelBinding.valueIn(page, box);
+        if (misread) {
+            // Task 0195 (real-05): the same characters with a stray mark beside them is a misread too.
+            // Task 0211 (v6-13): a credit score one digit apart under its own label on the row.
+            return misreadOf(value, item.text()) || sameCharacters(value, item.text())
+                    || scoreOneDigitApart(type, page, box, value, item.text())
+                    ? new Decision(null, own.labelWords()) : null;
+        }
+        if (!value.isEmpty() && !sameCharacters(value, item.text())) return null;
+        return new Decision(null, own.labelWords());
+    }
+
+    /**
+     * Task 0190: the page's characters are the model's but for one place where OCR read a letter or a mark and the model
+     * a digit (same length, separators and case aside, O read as 0, I and l as 1). A digit that disagrees is never a
+     * misread.
+     */
+    static boolean misreadOf(String onPage, String model) {
+        String a = characters(onPage);
+        String b = characters(model);
+        if (a.length() != b.length() || a.length() < 4) return false;
+        int differ = 0;
+        for (int i = 0; i < a.length(); i++) {
+            if (a.charAt(i) == b.charAt(i)) continue;
+            if (Character.isDigit(a.charAt(i)) || !Character.isDigit(b.charAt(i)) || ++differ > 1) return false;
+        }
+        return differ == 1;
+    }
+
+    /**
+     * Task 0211 (v6-13, design chat 4 Dec 14:10): a credit score the model reads as three digits in 300-850 where OCR read
+     * the same three places with at most one digit different (so no score), under the kind's own label on the box's row.
+     * Credit score only; it decides who looks, never the cover.
+     */
+    static boolean scoreOneDigitApart(EntityType type, PageText page, BoundingBox box, String onPage, String model) {
+        if (type != EntityType.CREDIT_SCORE || page == null || onPage == null || model == null) return false;
+        String m = model.strip();
+        String p = onPage.strip();
+        if (!m.matches("\\d{3}") || !p.matches("\\d{3}")) return false;
+        int score = Integer.parseInt(m);
+        if (score < 300 || score > 850) return false;
+        int differ = 0;
+        for (int i = 0; i < 3; i++) {
+            if (m.charAt(i) != p.charAt(i)) differ++;
+        }
+        return differ <= 1 && OcrLabelBinding.labelLeftOf(page, EntityType.CREDIT_SCORE, box);
+    }
+
+    /** Task 0194: a month/day/year date whose year may have an ID card's field code glued after it ("11/20/20244a"). */
+    private static final java.util.regex.Pattern CARD_DATE = java.util.regex.Pattern.compile(
+            "(?<!\\d)\\d{1,2}[/.\\-]\\d{1,2}[/.\\-](?:\\d{4}|\\d{2})(?=\\d{1,2}[A-Za-z]|[^\\d]|$)");
+    /** Task 0194: an ID card's field code, alone or with its label glued ("4a", "4b", "5DD", "4aISS", "3"). */
+    private static final java.util.regex.Pattern FIELD_CODE = java.util.regex.Pattern.compile("\\d{1,2}[A-Za-z]{0,4}");
+
+    /**
+     * Task 0194: the words are one date and, at most, ID card field codes and words with no digit; nothing else holds a
+     * digit. "11/20/20244a", "4a 11/20/2024", "EXP 08/10/2032" are; "11/20/2024 123456" is not.
+     */
+    static boolean dateWithFieldCode(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher m = CARD_DATE.matcher(text);
+        if (!m.find() || ValueShapes.date(m.group()) == null) return false;
+        String rest = (text.substring(0, m.start()) + " " + text.substring(m.end())).strip();
+        if (rest.isEmpty()) return true;
+        for (String token : rest.split("\\s+")) {
+            if (token.chars().anyMatch(Character::isDigit) && !FIELD_CODE.matcher(token).matches()) return false;
+        }
+        return true;
+    }
+
+    /** Task 0194: at most this many words of one row read as one value when the model's characters are looked for. */
+    private static final int MAX_RUN_WORDS = 4;
+
+    /**
+     * Task 0194 (item 3, v6-19): the model boxed its own characters a row away from them (its box holds no word; the
+     * "ending in 6571" last four boxed on the loan number below it). When the box holds no word and the model's own
+     * characters are those of exactly one word, or run of words on one row, whose row overlaps the box's height or lies
+     * next to it (at most one box height away) and whose place overlaps the box across, the box is moved onto those
+     * words: the item is decided where its value is. Otherwise, and without the model's characters, the box stays.
+     */
+    static BoundingBox placedOnOwnCharacters(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        if (page == null || item == null || item.text() == null || item.checkLine()
+                || characters(item.text()).length() < 4 || OcrLabelBinding.textIn(page, box).words() > 0) {
+            return box;
+        }
+        BoundingBox found = ownCharactersNear(box, page, item);
+        return found == null ? box : widened(found);
+    }
+
+    /**
+     * Task 0198: the place of the model's own characters on the page: exactly one word, or run of up to {@link
+     * #MAX_RUN_WORDS} words on one row, whose characters are the model's, lying across {@code box} and at most one box
+     * height above or below it. Null when there is none or more than one.
+     */
+    static BoundingBox ownCharactersNear(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        BoundingBox found = null;
+        for (int i = 0; i < words.size(); i++) {
+            StringBuilder run = new StringBuilder();
+            OcrLabelBinding.Word first = words.get(i);
+            OcrLabelBinding.Word last = first;
+            for (int j = i; j < Math.min(words.size(), i + MAX_RUN_WORDS); j++) {
+                OcrLabelBinding.Word w = words.get(j);
+                if (j > i && !OcrLabelBinding.sameRow(first, w)) break;
+                run.append(w.raw());
+                last = w;
+                if (!characters(run.toString()).equals(characters(item.text()))) continue;
+                BoundingBox at = BoundingBox.of(first.left(), Math.min(first.top(), last.top()),
+                        last.right() - first.left(), Math.max(first.height(), last.height()));
+                if (!near(at, box)) continue;
+                if (found != null) return null;
+                found = at;
+            }
+        }
+        return found;
+    }
+
+    /** Task 0198: the fewest characters of the model's own that a covered box is grown over (a credit score's 3). */
+    static final int MIN_COVER_CHARACTERS = 3;
+
+    /**
+     * Task 0198 (design chat 4 Dec 04:24; the v6 leak, v6-16's credit score boxed half a row high): a covered item's box
+     * takes in the whole of each value word it was decided on ({@link OcrLabelBinding#withValueWords}) and the model's own
+     * characters (at least {@link #MIN_COVER_CHARACTERS}) where they stand once within one box height of it ({@link
+     * #ownCharactersNear}). The box only grows: it never shrinks or moves. A check-line item keeps its box.
+     */
+    static BoundingBox coverWholeValue(BoundingBox box, PageText page, VisionPageResult.Item item) {
+        if (page == null || box == null) return box;
+        BoundingBox cover = OcrLabelBinding.withValueWords(page, box);
+        if (item == null || item.text() == null || item.checkLine()
+                || characters(item.text()).length() < MIN_COVER_CHARACTERS) {
+            return cover;
+        }
+        BoundingBox own = ownCharactersNear(box, page, item);
+        return own == null ? cover : union(cover, own);
+    }
+
+    private static BoundingBox union(BoundingBox a, BoundingBox b) {
+        double left = Math.min(a.left(), b.left()), top = Math.min(a.top(), b.top());
+        double right = Math.max(a.left() + a.width(), b.left() + b.width());
+        double bottom = Math.max(a.top() + a.height(), b.top() + b.height());
+        if (left == a.left() && top == a.top() && right == a.left() + a.width() && bottom == a.top() + a.height()) return a;
+        return BoundingBox.of(left, top, right - left, bottom - top);
+    }
+
+    /** Task 0194: {@code at} overlaps {@code box} across and lies on its rows or at most one box height above or below. */
+    private static boolean near(BoundingBox at, BoundingBox box) {
+        boolean across = at.left() < box.left() + box.width() && box.left() < at.left() + at.width();
+        double gap = Math.max(box.top() - (at.top() + at.height()), at.top() - (box.top() + box.height()));
+        return across && gap <= box.height();
+    }
+
+    /** Task 0184: the model's label words and characters as one row of text, judged by the own-label rule. */
+    static Outcome ownWords(EntityType type, VisionPageResult.Item item, LocalDate today, OwnLabelRule.LastFour lastFour) {
+        String row = item.labelWords() + " " + item.text();
+        return OwnLabelRule.evaluateProposal(type, PageWords.fromText(row),
+                ValuePlace.ofText(row.length() - item.text().length(), row.length()), today, lastFour);
+    }
+
+    /** Task 0184: the same characters, separators and case aside, O read as 0, I and l read as 1. */
+    static boolean sameCharacters(String a, String b) {
+        return !characters(a).isEmpty() && characters(a).equals(characters(b));
+    }
+
+    private static String characters(String s) {
+        return s.toUpperCase(java.util.Locale.ROOT).replace('O', '0').replace('I', '1').replace('L', '1')
+                .replaceAll("[^0-9A-Z*]", "");
+    }
+
+    /**
+     * Task 0193: the words are a machine-readable (MRZ) line or lines. An MRZ line is printed without spaces, so OCR reads
+     * it as one long word: at least one word of 25 characters or more, and all the words together hold at least three
+     * fillers ("<", or "«" as OCR reads it) and at most two marks other than letters, digits and fillers. OCR reads many
+     * fillers as letters ("c", "e", "K"; v6d-08 kept 4 of its line's fillers), so the letters' case is not asked.
+     */
+    public static boolean mrzLine(String words) {
+        if (words == null) return false;
+        String joined = words.replaceAll("\\s", "");
+        boolean longWord = java.util.Arrays.stream(words.split("\\s+")).anyMatch(w -> w.length() >= 25);
+        return longWord && joined.replaceAll("[^<«]", "").length() >= 3
+                && joined.replaceAll("[A-Za-z0-9<«]", "").length() <= 2;
+    }
+
+    /** Task 0199: the start of a passport's second machine-readable line: 9 number places, a check digit, a country. */
+    private static final java.util.regex.Pattern MRZ_SECOND_LINE_START =
+            java.util.regex.Pattern.compile("^[A-Z0-9<«]{9}\\d([A-Z<«]{1,3}|$)");
+
+    /** Task 0199: the start of a passport's first machine-readable row: "P", a filler or a type letter, a country. */
+    private static final java.util.regex.Pattern MRZ_FIRST_LINE_START =
+            java.util.regex.Pattern.compile("^P[<«A-Z][A-Z]{3}");
+
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, LV-280 (2)), made positional by task 0206 (design chat 4 Dec 12:50): with
+     * passport numbers off, the only readable digits the finished page shows in {@code box} are a passport's number
+     * field, the first ten places (number and check digit) of the machine-readable line's second row, under a first row
+     * ("P", a filler or type letter, a country) that starts at the same left edge.
+     * <p>The page's words may hold more than one reading of a row: before the finished file is kept, its hidden text
+     * layer (one word per character) stands over the OCR words (benchmark 4 Dec, v6d-08). A reading is one line of the
+     * page's text, so readings are never mixed; within one, a row's words are joined left to right, a word over one
+     * already taken left out (OCR may split a row: v6-24, "508286797" "0USAMMEE" ...). The type is fixed-width: one place
+     * is the widest machine-readable row read / 44, and a character of a row's word stands at its word's left edge plus
+     * its places. A digit is the number field only as a word of a second row that starts as one (nine places, a check
+     * digit, a country or its end) and within that row's first ten places. Any other digit of any reading whose centre
+     * is in the box, the page's words unknown or no such rows: false (still held).
+     */
+    public static boolean onlyAPassportNumberField(PageText page, BoundingBox box) {
+        if (page == null || box == null) return false;
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
+        List<MrzRow> rows = readingRows(page.text(), words);
+        List<MrzRow> firstRows = rows.stream().filter(r -> MRZ_FIRST_LINE_START.matcher(r.joined()).find()).toList();
+        List<MrzRow> secondRows = new ArrayList<>();
+        double place = 0;
+        for (MrzRow first : firstRows) {
+            for (MrzRow second : rows) {
+                if (second == first || !MRZ_SECOND_LINE_START.matcher(second.joined()).find()) continue;
+                double rowPlace = Math.max(first.width(), second.width()) / MRZ_PLACES;
+                // Rows stand about two places apart; a text layer's characters are lower than OCR's words.
+                double height = Math.max(Math.max(first.height(), second.height()), rowPlace);
+                if (second.top() <= first.top() || second.top() - first.top() > 3 * height
+                        || Math.abs(second.left() - first.left()) > 2 * rowPlace) continue;
+                if (!secondRows.contains(second)) secondRows.add(second);
+                place = Math.max(place, rowPlace);
+            }
+        }
+        if (secondRows.isEmpty() || place <= 0) return false;
+        double boxRight = box.left() + box.width();
+        boolean field = false;
+        for (OcrLabelBinding.Word w : words) {
+            String raw = w.raw();
+            if (raw.isEmpty() || w.width() <= 0) continue;
+            double centre = w.top() + w.height() / 2;
+            if (centre < box.top() || centre > box.top() + box.height()) continue;
+            if (w.left() > boxRight || w.left() + w.width() < box.left()) continue;
+            MrzRow row = secondRows.stream().filter(r -> r.words().contains(w)).findFirst().orElse(null);
+            double share = row == null ? w.width() / raw.length() : place;
+            for (int i = 0; i < raw.length(); i++) {
+                if (!Character.isDigit(raw.charAt(i))) continue;
+                double c = w.left() + share * (i + 0.5);
+                if (c < box.left() || c > boxRight) continue;
+                if (row == null || c > row.left() + MRZ_NUMBER_FIELD * place) return false;
+                field = true;
+            }
+        }
+        return field;
+    }
+
+    /** Task 0206: places of a passport's machine-readable row (TD3), and of its number field with the check digit. */
+    private static final int MRZ_PLACES = 44;
+    private static final int MRZ_NUMBER_FIELD = 10;
+
+    /** Task 0206: one reading's row: its words left to right (none over another), and what they read joined. */
+    private record MrzRow(List<OcrLabelBinding.Word> words, String joined) {
+        double left() {
+            return words.get(0).left();
+        }
+
+        double width() {
+            return words.stream().mapToDouble(w -> w.left() + w.width()).max().orElse(left()) - left();
+        }
+
+        double top() {
+            return words.get(0).top();
+        }
+
+        double height() {
+            return words.stream().mapToDouble(OcrLabelBinding.Word::height).max().orElse(0);
+        }
+    }
+
+    /**
+     * Task 0206: the rows of each reading. A reading is one line of the page's text (the OCR's lines, and each line of a
+     * hidden text layer added after them); its words are put in rows on the page, each row left to right, and a word
+     * that stands over more than half of one already taken (the same characters read again) is left out.
+     */
+    private static List<MrzRow> readingRows(String text, List<OcrLabelBinding.Word> words) {
+        java.util.Map<Integer, List<OcrLabelBinding.Word>> byLine = new java.util.TreeMap<>();
+        for (OcrLabelBinding.Word w : words) {
+            if (w.raw().isEmpty() || w.width() <= 0) continue;
+            int line = 0;
+            for (int i = text.indexOf('\n'); i >= 0 && i < w.start(); i = text.indexOf('\n', i + 1)) line++;
+            byLine.computeIfAbsent(line, k -> new ArrayList<>()).add(w);
+        }
+        List<MrzRow> rows = new ArrayList<>();
+        for (List<OcrLabelBinding.Word> line : byLine.values()) {
+            List<List<OcrLabelBinding.Word>> lineRows = new ArrayList<>();
+            for (OcrLabelBinding.Word w : line.stream()
+                    .sorted(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left)).toList()) {
+                List<OcrLabelBinding.Word> row = lineRows.stream()
+                        .filter(r -> OcrLabelBinding.sameRow(r.get(0), w)).findFirst().orElse(null);
+                if (row == null) {
+                    lineRows.add(new ArrayList<>(List.of(w)));
+                } else if (row.stream().noneMatch(t -> overlap(t, w) > 0.5 * Math.min(t.width(), w.width()))) {
+                    row.add(w);
+                }
+            }
+            for (List<OcrLabelBinding.Word> row : lineRows) {
+                rows.add(new MrzRow(List.copyOf(row), row.stream().map(OcrLabelBinding.Word::raw)
+                        .collect(java.util.stream.Collectors.joining())));
+            }
+        }
+        return rows;
+    }
+
+    private static double overlap(OcrLabelBinding.Word a, OcrLabelBinding.Word b) {
+        return Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
+    }
+
+    private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                    OwnLabelRule.LastFour lastFour) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
         if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+        // Task 0193 item 1: a passport's machine-readable line is the MRZ reader's (its date of birth and number with their
+        // own characters' boxes). An item of any other kind there, boxed over the whole line, is not that kind.
+        if (type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER && mrzLine(inside.text())) {
+            dropped(type, page, "MRZ_LINE");
+            return null;
+        }
         if (type == EntityType.DATE_OF_BIRTH) {
             // Task 0147 (D13): a future date, or one an expiry or issue word stands beside, is never a date of birth.
             LocalDate date = ValueShapes.date(inside.text());
@@ -195,7 +932,15 @@ public final class VisionFindings {
         // Task 0168 part 3 (owner 2 Dec 07:51): the model's box is a proposal, never dropped for want of a label the rules
         // know (an ID card's "DOB", a table's "Score" that OCR did not read): a person, LABEL_NOT_RECOGNISED.
         Outcome outcome = OwnLabelRule.evaluateProposal(type, PageWords.fromPageText(page),
-                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today, lastFour);
+        // Task 0178 (E2): on the check line (MICR) the field's place is the label: a box whose words, read clearly, hold
+        // its kind's value (an ABA-valid routing number, an account-length number) is covered, whatever a caption above
+        // the line says. Unsure characters, a masked value or a date still go their usual way.
+        if (checkLine && outcome.reason() != ReasonCode.CHARACTERS_UNSURE && ValueShapes.date(inside.text()) == null
+                && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED
+                && MicrLine.holds(type, inside.text())) {
+            return new Decision(null, MicrLine.LABEL_WORDS);
+        }
         if (outcome.covers()) return new Decision(null, outcome.labelWords());
         if (outcome.forAPerson()) {
             // Task 0172: kept for want of a label (a valid shape) or for unsure characters, with no label of its own.
@@ -207,9 +952,17 @@ public final class VisionFindings {
                     dropped(type, page, "DATE_OF_OTHER_KIND");
                     return null;
                 }
-                // The check line (MICR) has no label by nature.
-                if (checkLine) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
             }
+            // Task 0194 (item 2): an ID card's issue or expiry date with its field code beside it ("4a 11/20/2024", read
+            // glued as "11/20/20244a") is a date, not a number of another kind, with no label of the kind or under the
+            // label of something else.
+            boolean noOwnLabel = unlabelled || outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS;
+            if (noOwnLabel && type != EntityType.DATE_OF_BIRTH && dateWithFieldCode(inside.text())) {
+                dropped(type, page, "DATE_OF_OTHER_KIND");
+                return null;
+            }
+            // The check line (MICR) has no label by nature: a box that holds no value of its kind goes to a person.
+            if (checkLine && unlabelled) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
             // Words with no digit at all are not a misread value: the box is on something else.
             ReasonCode reason = outcome.reason() == ReasonCode.SHAPE_NOT_VALID && !inside.text().matches("(?s).*\\d.*")
                     ? ReasonCode.BOX_WORDS_NOT_KIND : outcome.reason();
@@ -230,6 +983,8 @@ public final class VisionFindings {
     /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
+        DebugTrace.record(page.pageNumber(), "vision.dropped",
+                DebugTrace.data("kind", type.name(), "dropReason", reason));
     }
 
     /**
@@ -264,7 +1019,39 @@ public final class VisionFindings {
             case GOVERNMENT_ID -> first(enabled, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER);
             case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
             case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
+            case CVV -> first(enabled, EntityType.CVV);
         };
+    }
+
+    /**
+     * Task 0188 (owner 3 Dec 15:25): the entity's kind for an item, by the value its box holds (the page's words in the
+     * box, else the model's own characters): a 9xx value is an ITIN, never an SSN or another ID's kind ({@link
+     * OwnLabelRule#kindOfValue}), and follows only the ITIN switch (off: no finding); nine digits of another area in an
+     * SSN item are an SSN, never an ITIN stand-in (SSN off: no finding). Otherwise {@link #type}.
+     */
+    static EntityType typeOf(VisionPageResult.Item item, BoundingBox box, PageText page, Set<EntityType> enabled) {
+        String value = boxValue(item, box, page);
+        EntityType named = type(item.kind(), java.util.EnumSet.allOf(EntityType.class));
+        if (value == null || named == null) return type(item.kind(), enabled);
+        if (itinByValue(item, box, page)) return enabled.contains(EntityType.ITIN) ? EntityType.ITIN : null;
+        String digits = value.replaceAll("\\D", "");
+        if (named == EntityType.SSN && digits.length() == 9 && digits.charAt(0) != '9') {
+            return enabled.contains(EntityType.SSN) ? EntityType.SSN : null;
+        }
+        return type(item.kind(), enabled);
+    }
+
+    /** Task 0188: the item's value is a 9xx number ({@link OwnLabelRule#kindOfValue}): an ITIN. */
+    static boolean itinByValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        String value = boxValue(item, box, page);
+        EntityType named = type(item.kind(), java.util.EnumSet.allOf(EntityType.class));
+        return value != null && named != null && OwnLabelRule.kindOfValue(named, value) == EntityType.ITIN;
+    }
+
+    /** The page's words in the box when they hold a digit, else the model's own characters (null: none). */
+    private static String boxValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        String inside = page == null ? null : OcrLabelBinding.textIn(page, box).text();
+        return inside != null && inside.chars().anyMatch(Character::isDigit) ? inside : item.text();
     }
 
     /**
@@ -297,7 +1084,35 @@ public final class VisionFindings {
                 : FindingPlacement.forPerson(Reader.VISION, method, How.MODEL_BOX, IMPLAUSIBLE_BOX);
     }
 
-    private static BoundingBox widened(BoundingBox b) {
+    /**
+     * Task 0199 (design chat 4 Dec 04:24, v6b-29): {@link #widened}, except that the margin above and below never reaches
+     * into a word on another row that holds a digit and is not the model's own characters (the employer's EIN under a
+     * skewed SSN row). A word whose centre lies in the model's own box is on its rows and is never cut: the model's own box
+     * is always kept, only the margin stops short. Without the page's words: {@link #widened} as before.
+     */
+    static BoundingBox widenedOffOtherRows(BoundingBox model, PageText page, String ownText) {
+        BoundingBox wide = widened(model);
+        if (page == null) return wide;
+        double top = wide.top();
+        double bottom = wide.top() + wide.height();
+        double modelTop = model.top();
+        double modelBottom = model.top() + model.height();
+        String own = ownText == null ? "" : characters(ownText);
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (w.raw().chars().noneMatch(Character::isDigit)) continue;
+            boolean across = w.left() < wide.left() + wide.width() && wide.left() < w.right();
+            double centre = w.top() + w.height() / 2;
+            if (!across || (centre >= modelTop && centre <= modelBottom)) continue;
+            String chars = characters(w.raw());
+            if (!own.isEmpty() && !chars.isEmpty() && own.contains(chars)) continue;
+            if (centre > modelBottom) bottom = Math.min(bottom, Math.max(modelBottom, w.top()));
+            else top = Math.max(top, Math.min(modelTop, w.top() + w.height()));
+        }
+        return box(wide.left(), top, wide.left() + wide.width(), bottom);
+    }
+
+    /** The model's box as {@link #decideModelBox} reads it: grown by {@link #MARGIN} on every side (task 0205: R2, R4). */
+    public static BoundingBox widened(BoundingBox b) {
         return box(b.left() - MARGIN, b.top() - MARGIN, b.left() + b.width() + MARGIN, b.top() + b.height() + MARGIN);
     }
 
@@ -345,6 +1160,8 @@ public final class VisionFindings {
         double larger = Math.max(areaX, areaY);
         double shared = shared(x, y);
         double iou = shared / (areaX + areaY - shared);
+        // Task 0178 (item 2): another kind's box that lies on a value the MICR line placed is that value.
+        if (a.type() != b.type() && micrJoins(a, b)) return 1 + iou;
         if (a.type() == b.type() || sameFamily(a.type(), b.type())) {
             if (shared / smaller >= SAME_KIND_OVERLAP && larger <= MAX_AREA_RATIO * smaller) return 1 + iou;
             // Task 0131 (D8, owner decision 3): the same value on the same row, one box around the other however
@@ -352,6 +1169,28 @@ public final class VisionFindings {
             return sameValueOnRow(x, y, shared, smaller) ? 1 + iou : 0;
         }
         return iou >= OTHER_KIND_IOU ? iou : 0;
+    }
+
+    /** Task 0178: the share of another reading's box that must lie on the MICR value for it to be that value. */
+    private static final double ON_MICR_VALUE = 0.6;
+
+    /**
+     * Task 0178: one of the two is a value the MICR line placed and the other's box lies on it: its centre on the MICR
+     * value and at least {@value #ON_MICR_VALUE} of it there (the model's box often starts on the line's symbols). A box
+     * reaching well past the MICR value (over the routing and the account number together) is not this value and stays
+     * apart.
+     */
+    private static boolean micrJoins(Candidate a, Candidate b) {
+        if (MicrLine.placed(a) == MicrLine.placed(b)) return false;
+        Candidate other = MicrLine.placed(a) ? b : a;
+        BoundingBox micrBox = (other == a ? b : a).location().boundingBox();
+        BoundingBox box = other.location().boundingBox();
+        double area = box.width() * box.height();
+        double cx = box.left() + box.width() / 2;
+        double cy = box.top() + box.height() / 2;
+        boolean centreOn = cx >= micrBox.left() && cx <= micrBox.left() + micrBox.width()
+                && cy >= micrBox.top() && cy <= micrBox.top() + micrBox.height();
+        return area > 0 && centreOn && shared(micrBox, box) / area >= ON_MICR_VALUE;
     }
 
     /** Most of the smaller box lies in the larger, and the larger is one row high (at most a few times the smaller). */
@@ -386,6 +1225,15 @@ public final class VisionFindings {
      * one box is far larger than the other (a row-wide box around a value's own), the tighter box is kept.
      */
     private static Candidate union(Candidate a, Candidate b) {
+        if (a.type() != b.type() && (MicrLine.placed(a) || MicrLine.placed(b))) {
+            // Task 0178 (item 2): the MICR value keeps its kind, its place and its box; the other reading joins it.
+            Candidate micr = MicrLine.placed(a) ? a : b;
+            Candidate other = micr == a ? b : a;
+            log.info("PROPOSAL_MERGED path=VISION kind={} page={} into=MICR", other.type(),
+                    micr.location().pageNumber());
+            return new Candidate(micr.type(), micr.location(), micr.confidence(), micr.source(),
+                    micr.origin().with(other.origin()), micr.placement());
+        }
         BoundingBox x = a.location().boundingBox();
         BoundingBox y = b.location().boundingBox();
         double areaX = x.width() * x.height();
@@ -443,7 +1291,16 @@ public final class VisionFindings {
             out.writeDouble(item.box().width());
             out.writeDouble(item.box().height());
         }
+        // Task 0184: each item's characters and label words, after the items, so a file written before has none.
+        out.writeInt(WORDS);
+        for (VisionPageResult.Item item : result.items()) {
+            PageBatchFiles.writeText(out, item.text() == null ? "" : item.text());
+            PageBatchFiles.writeText(out, item.labelWords() == null ? "" : item.labelWords());
+        }
     }
+
+    /** Task 0184: marks the items' words section of a vision job's file. */
+    private static final int WORDS = 0x4C565731;
 
     static VisionPageResult read(DataInputStream in) throws IOException {
         int page = in.readInt();
@@ -460,6 +1317,14 @@ public final class VisionFindings {
             items.add(new VisionPageResult.Item(VisionPageResult.Kind.valueOf(checkLine
                     ? kind.substring(0, kind.length() - CHECK_LINE.length()) : kind), BoundingBox.of(in.readDouble(),
                     in.readDouble(), in.readDouble(), in.readDouble()), checkLine));
+        }
+        if (in.available() > 0) {
+            if (in.readInt() != WORDS) throw new IOException("Unknown section in a vision job's file");
+            for (int i = 0; i < items.size(); i++) {
+                VisionPageResult.Item item = items.get(i);
+                items.set(i, new VisionPageResult.Item(item.kind(), item.box(), item.checkLine(),
+                        PageBatchFiles.readText(in), PageBatchFiles.readText(in)));
+            }
         }
         return new VisionPageResult(page, read, code, reason, model == null ? null : AiModel.decode(model), items,
                 incomplete);

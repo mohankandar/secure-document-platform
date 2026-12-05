@@ -198,7 +198,10 @@ class ReviewFoundTextReaderTest {
         assertEquals(1, storage.reads, "one read per document, not per finding");
         assertEquals(TenantRedactionPolicy.defaults(tenantId).autoRedactThreshold(), all.autoRedactThreshold());
 
-        ReviewQueueResult limited = service.execute(tenantId, Optional.of(pkg.id()), 1);
+        // Task 0186 (with 0158): a named case returns every open item whatever the limit; the cap applies to the list
+        // over every case, so the limit is tested there.
+        assertEquals(2, service.execute(tenantId, Optional.of(pkg.id()), 1).items().size());
+        ReviewQueueResult limited = service.execute(tenantId, Optional.empty(), 1);
         assertEquals(1, limited.items().size());
         assertEquals(2, limited.totalItems());
         ReviewItemSummary only = limited.items().get(0);

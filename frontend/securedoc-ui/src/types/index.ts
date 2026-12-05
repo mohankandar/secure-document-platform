@@ -233,6 +233,8 @@ export interface PackageSummary {
   uploadedAt?: string | null;
   /** Task 0124: the latest batch brought a new version of a document (the row's "New version" tag). */
   newVersion?: boolean;
+  /** Task 0186 (0158): the case's findings waiting in Review, counted on the server; 0 outside Review. */
+  openFindings?: number;
 }
 
 export interface PackageDetail extends PackageSummary {
@@ -352,8 +354,41 @@ export interface FocusedReviewItem {
   foundBy?: string[] | null;
   /** Task 0083: the kinds the second check of the finished file found on this page; absent for every other item. */
   secondCheck?: string[] | null;
-  /** Task 0131: why a vision page check holds this page (GROUP_INCOMPLETE, TEXT_NOT_READABLE, ITEM_NOT_PLACED, an LV code, VISION_OFF); absent for every other item. */
+  /** Task 0131: why a vision page check holds this page (GROUP_INCOMPLETE, TEXT_NOT_READABLE, ITEM_NOT_PLACED, READ_IN_PART (task 0190), an LV code, VISION_OFF); absent for every other item. */
   pageCheck?: string | null;
+  /** Task 0163/0186: why a person decides (NO_OWN_LABEL, CHARACTERS_UNSURE, LEFT_READABLE, ...); a code, never a value. */
+  reasonCode?: string | null;
+  /** Task 0163/0186: the label phrase printed beside the value, as the detection saw it; never a value. */
+  labelWords?: string | null;
+  /** Task 0186: the reader that placed it (PDF_TEXT, OCR, VISION, FORM_FIELD, SIGNATURE, PAGE_CHECK, PERSON). */
+  reader?: string | null;
+}
+
+/** Task 0186: one case in Review, as the case list shows it (ids and counts only). */
+export interface ReviewCaseSummary {
+  packageId: string;
+  priority: string;
+  openFindings: number;
+  fieldCheckHeld: boolean;
+}
+
+/** Task 0186: a page of 50 cases in Review, the totals and the place of the next page (null on the last). */
+export interface ReviewCasesPage {
+  cases: ReviewCaseSummary[];
+  totalCases: number;
+  totalFindings: number;
+  totalFieldChecks: number;
+  next: string | null;
+}
+
+/** Task 0186: what "Finish this page" did. */
+export interface FinishPageResult {
+  packageId: string;
+  covered: number;
+  alreadyDecided: number;
+  /** Page checks closed as "nothing else readable". */
+  pagesChecked: number;
+  processingResumed: boolean;
 }
 
 
@@ -548,6 +583,8 @@ export interface OperationalReports {
     waitingForItOldestHours?: number;
     waitingScans?: number | null;
     waitingScansOldestHours?: number;
+    /** Task 0203: false when the entity has no scanner source at all (the report leaves the scans out). */
+    scanBridge?: boolean;
   };
   export: {
     exportedPackages: number;

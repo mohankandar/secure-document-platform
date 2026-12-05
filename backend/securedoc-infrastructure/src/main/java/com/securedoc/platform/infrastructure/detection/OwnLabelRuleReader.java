@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
@@ -13,6 +14,8 @@ import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.detection.service.FindingLocationMapper;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.Clock;
@@ -68,9 +71,10 @@ final class OwnLabelRuleReader {
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
     /**
      * Task 0174 (design chat 19:03): a run of mask characters ("****", "xxxx", "•••", "###") right before the digits,
-     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding.
+     * a space or a dash between allowed: the digits are a masked account's last four, never an account finding. Task
+     * 0193 (v6-26): also one quotation mark or apostrophe OCR read for a mask character ("***\"5205").
      */
-    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[ -]?$");
+    private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[\"'’”`]?[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
@@ -126,7 +130,7 @@ final class OwnLabelRuleReader {
         PageWords before = previous == null || previous.text().isBlank()
                 || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
         LocalDate today = LocalDate.now(clock);
-        Page p = new Page(input.pageNumber(), text, page, before, today, results);
+        Page p = new Page(input.pageNumber(), text, page, before, today, results, input.spans());
         // First: a split value's first piece alone may have the shape of a shorter value of its kind ("48201").
         splitAfterLabel(p);
         ssns(p);
@@ -152,7 +156,7 @@ final class OwnLabelRuleReader {
     }
 
     private record Page(int number, String text, PageWords words, PageWords previous, LocalDate today,
-                        List<DetectedEntity> results) {
+                        List<DetectedEntity> results, List<TextSpan> spans) {
         /** The kind's label words are on this page, or on the page before (task 0167, a label at its foot). */
         boolean mayBeLabelled(EntityType kind) {
             return OwnLabelRule.mayBeLabelled(kind, words)
@@ -172,6 +176,8 @@ final class OwnLabelRuleReader {
             String raw = m.group();
             String digits = digitsOf(m.group(1) + m.group(3) + m.group(5));
             if (digits.length() != 9 || realDigits(raw) < 7) continue;
+            if (digits.charAt(0) == '9') continue; // task 0188: an ITIN, never an SSN; the ITIN reader decides it
+            if (joinsAMoneyAmount(p.text(), m)) continue; // task 0204 (R5): "380.93 7,480.66" is two amounts
             String clean = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
             // "412 55 7531" with spaces only is a strong shape too (D3): without a label it goes to a person.
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.SSN, clean, p.today());
@@ -181,9 +187,25 @@ final class OwnLabelRuleReader {
         while (bare.find()) {
             String digits = digitsOf(bare.group(1));
             if (digits.length() != 9 || realDigits(bare.group(1)) < 7) continue;
+            if (digits.charAt(0) == '9') continue; // task 0188: an ITIN, never an SSN
             // Nine digits together are many things: a weak shape, an SSN only with its own label.
             decide(p, EntityType.SSN, bare.start(1), bare.end(1), ValueShape.VALID, misread(bare.group(1)), DETECTOR_NAME);
         }
+    }
+
+    /**
+     * Task 0204 (C's R5 from 0201; v6b-26 bank statement, "ACH DEBIT UTILITY 380.93 7,480.66" read as an SSN shape): the
+     * 3-2-4 match joins a money amount. Its first two groups are a number with a two-digit decimal part ("380.93", the
+     * dot only there), or the digits around it continue as money: a two-digit decimal part or a thousands group right
+     * after the last group ("7480.66", "7480,000"), or a thousands comma right before the first ("1,380"). A dashed or
+     * spaced SSN, nine digits together, or one with dots throughout ("412.55.7531") is unchanged.
+     */
+    static boolean joinsAMoneyAmount(String text, Matcher m) {
+        if (".".equals(m.group(2)) && !".".equals(m.group(4))) return true;
+        String after = text.substring(m.end(), Math.min(text.length(), m.end() + 6));
+        if (after.matches("(?s)(\\.\\d{2}|,\\d{3})(?!\\d).*")) return true;
+        int start = m.start();
+        return start >= 2 && text.charAt(start - 1) == ',' && Character.isDigit(text.charAt(start - 2));
     }
 
     private void lastFours(Page p) {
@@ -249,14 +271,34 @@ final class OwnLabelRuleReader {
         boolean dobChecks = checkDigit(m.group(4)) == digitOrFiller(m.group(5));
         LocalDate dob = mrzDate(m.group(4), p.today());
         ValueShape dobShape = dobChecks && dob != null ? ValueShape.VALID : ValueShape.NONE;
-        add(p, EntityType.DATE_OF_BIRTH, at[m.start(4)], at[m.end(4) - 1] + 1,
-                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure)), detector);
+        int dobStart = at[m.start(4)];
+        int dobEnd = at[m.end(4) - 1] + 1;
+        // Task 0179 (owner option A, M1): two printed places agreeing settle the line's length. The printed date of birth,
+        // covered under its own label, is the same date, and the MRZ date lies in one OCR word: the date is covered with
+        // its share of that word (FindingLocationMapper.resolveMrzWordBox), never the whole word, which holds the
+        // passport number too. Anything else: a person, as before.
+        boolean agreed = unsure && dobShape == ValueShape.VALID && printedDateOfBirth(p, dob)
+                && FindingLocationMapper.resolveMrzWordBox(
+                        new PageText(p.number(), 0, 0, p.text(), p.spans()), dobStart, dobEnd).isPresent();
+        add(p, EntityType.DATE_OF_BIRTH, dobStart, dobEnd,
+                OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure && !agreed)),
+                agreed ? SensitiveDataDetectionPort.MRZ_WORD_DETECTOR : detector);
         String number = m.group(1).replace("<", "");
         if (number.isEmpty()) return;
         FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
         ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
         add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
                 OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
+    }
+
+    /** Task 0179: the page's printed date of birth, covered under its own label (not an MRZ reading), is {@code dob}. */
+    private static boolean printedDateOfBirth(Page p, LocalDate dob) {
+        if (dob == null) return false;
+        return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
+                && x.pageNumber() == p.number() && DETECTOR_NAME.equals(x.detectorName()) && x.reasonCode() == null
+                && x.labelWords() != null && !x.labelWords().isBlank()
+                && dob.equals(OwnLabelRule.date(p.text().substring(x.startOffset(), x.endOffset())
+                        .replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1'))));
     }
 
     private void cards(Page p) {
@@ -298,7 +340,7 @@ final class OwnLabelRuleReader {
             }
             Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
                     ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
-            Outcome outcome = OwnLabelRule.decide(evidence);
+            Outcome outcome = OwnLabelRule.decide(EntityType.BANK_ROUTING_NUMBER, evidence);
             // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
             if (outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS
                     && evidence.otherLabel().kind() == EntityType.BANK_ACCOUNT_NUMBER) {
@@ -328,12 +370,16 @@ final class OwnLabelRuleReader {
         }
     }
 
+    /**
+     * Task 0188 (owner 3 Dec 15:25, replaces 0138): every 9xx value is an ITIN, never an SSN, under an ITIN or SSN label
+     * or none: read here as an SSN is read (a strong 3-2-4 shape with no label goes to a person). The ITIN switch decides
+     * whether it is a finding at all.
+     */
     private void itins(Page p) {
-        if (!p.mayBeLabelled(EntityType.ITIN)) return;
         Matcher m = ITIN.matcher(p.text());
         while (m.find()) {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
-            if (shape != ValueShape.VALID) continue; // outside the ITIN groups: an SSN, which the SSN reader decides
+            if (shape == ValueShape.NONE) continue;
             decide(p, EntityType.ITIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
         }
     }
@@ -396,7 +442,7 @@ final class OwnLabelRuleReader {
                 Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                         m.start(1) + first.length()), true);
                 if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
-                Outcome outcome = OwnLabelRule.decide(evidence);
+                Outcome outcome = OwnLabelRule.decide(kind, evidence);
                 add(p, kind, m.start(1), m.start(1) + first.length(), outcome, DETECTOR_NAME);
                 add(p, kind, m.start(2), m.start(2) + second.length(), outcome, DETECTOR_NAME);
                 break;
@@ -426,7 +472,7 @@ final class OwnLabelRuleReader {
                     Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
                             m.end(1)), true);
                     if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
-                    add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(evidence), DETECTOR_NAME);
+                    add(p, kind, m.start(1), m.end(1), OwnLabelRule.decide(kind, evidence), DETECTOR_NAME);
                     break;
                 }
             }
@@ -465,12 +511,29 @@ final class OwnLabelRuleReader {
     // --------------------------------------------------------------------------------------------------- decisions
 
     private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
-        Outcome outcome = OwnLabelRule.decide(p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure));
+        var evidence = p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure);
+        Outcome outcome = OwnLabelRule.decide(kind, evidence);
+        if (DebugTrace.on()) {
+            // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
+            DebugTrace.record(p.number(), "rules.evidence",
+                    DebugTrace.data("kind", kind.name(),
+                            "at", java.util.List.of(start, end), "shape", String.valueOf(shape), "unsure", unsure,
+                            "evidence", String.valueOf(evidence)));
+        }
         add(p, kind, start, end, outcome, detector);
     }
 
     /** One finding per line of the value, so a value split over two lines gets two small boxes, not one big one. */
     private void add(Page p, EntityType kind, int start, int end, Outcome outcome, String detector) {
+        if (DebugTrace.on()) {
+            // Task 0181: every decision of the rules, dropped ones too, in the development debug trace (values included).
+            int to = Math.min(end, p.text().length());
+            DebugTrace.record(p.number(), "rules.decision",
+                    DebugTrace.data("kind", kind.name(),
+                            "value", p.text().substring(Math.min(start, to), to), "at", java.util.List.of(start, end),
+                            "detector", detector, "outcome", String.valueOf(outcome),
+                            "decision", outcome.dropped() ? "DROP" : outcome.covers() ? "COVER" : "PERSON"));
+        }
         if (outcome.dropped()) return;
         double confidence = outcome.covers() ? COVER : PERSON;
         String reason = outcome.reason() == null ? null : outcome.reason().name();

@@ -33,9 +33,14 @@ class DeterministicContextPrecisionTest {
     @Test
     void clearlyLabeledSyntheticSsnIsProtectedEvenWhenNumberIsNonAssignable() {
         var output = detector.detect(List.of(new PageInput(1,
-                "Applicant: Jordan Avery  Social Security Number: 987-65-4321")));
+                "Applicant: Jordan Avery  Social Security Number: 666-65-4321")));
 
         assertThat(output.entities()).anyMatch(entity -> entity.entityType().equals("SSN"));
+        // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN, never an SSN, even under an SSN label.
+        var itin = detector.detect(List.of(new PageInput(1,
+                "Applicant: Jordan Avery  Social Security Number: 987-65-4321")));
+        assertThat(itin.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
+        assertThat(itin.entities()).anyMatch(entity -> entity.entityType().equals("ITIN"));
     }
 
     @Test

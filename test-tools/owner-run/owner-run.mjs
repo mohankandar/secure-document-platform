@@ -2,7 +2,7 @@
  * Task 0106: the owner's test round in one command, with a scorecard. Read README.md first.
  *
  *   node test-tools/owner-run/owner-run.mjs              a round: start, drop the test set, wait, score, stop
- *   node test-tools/owner-run/owner-run.mjs --review     the same, but the app stays up on port 8080 for a person's review
+ *   node test-tools/owner-run/owner-run.mjs --review     the same, but the app stays up on port 8080 (or --port <n>) for a person's review
  *   node test-tools/owner-run/owner-run.mjs --after      after the review: score again, show what the person changed, stop
  *   node test-tools/owner-run/owner-run.mjs --stop       stop a round kept with --review, without scoring
  *
@@ -37,10 +37,13 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, ren
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiSettings, chat, listModels, requireSetting, retrying } from '../lib/ai-settings.mjs';
+import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
+import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
+import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
+import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
+import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
-const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -53,6 +56,7 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
+const debugTrace = args.includes('--debug-trace');
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -68,18 +72,36 @@ const SETS = {
   // Each value has its page; each document also lists values that must NOT be covered (must_not). Scored as covered or
   // missed (by kind, hard_for_ocr apart), must-not values wrongly covered, and the field-check traps.
   v6: { folder: 'watched-drops-v6', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6-expected.json'), format: 'v6',
-    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    // Task 0193: the owner's settings, as v6c and v6d: EIN, ITIN and passport off (the expected file's settings.kinds_off).
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6-02', 'v6-15', 'v6-28'] },
   // Task 0164: v6b, the same kinds and layout as v6 (photo, skew and image copies). Task 0166: its corrected expected file
   // (227 / 418, the labelled last fours covered) is kept beside this tool (sets\), with the last-four setting it was made for.
   v6b: { folder: 'watched-drops-v6b', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6b-expected.json'), format: 'v6',
-    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'],
+    // Task 0193: the owner's settings, as v6c and v6d: EIN, ITIN and passport off (the expected file's settings.kinds_off).
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6b-02', 'v6b-15', 'v6b-28'] },
   // Task 0170: v6c, the owner's validation set (v6b's generator, a new seed), run first by the owner. Its expected file
   // follows the owner's settings: EIN, ITIN and passport are off (settings.kinds_off; their values are must-not).
   v6c: { folder: 'watched-drops-v6c', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v6c-expected.json'), format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
     traps: ['v6c-02', 'v6c-15', 'v6c-28'] },
+  // Task 0183: v6d, the owner's round-8 set (task 0175: v6b's generator, a new seed), its expected file in the queue
+  // folder beside test-pdfs (queue\test-sets). Its settings: last four on; EIN, ITIN and passport off (their values are
+  // must-not). Part of the shared benchmark (v6d + real-v3 + real-v4).
+  v6d: { folder: 'watched-drops-v6d', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
+  // Task 0209: v6d with a searchable layer on its scanned pages (test-tools\layered-scans\LayerScans.java: Tesseract's
+  // invisible text over each page without text, as scanners and OCR tools write it). Same files, expected file and settings.
+  'v6d-layered': { folder: 'watched-drops-v6d-layered', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6d-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6d-02', 'v6d-15', 'v6d-28'] },
+  // Task 0182: v6e, the round-8 unseen set (v6bgen.py with VARY=on: label spellings, label layouts, document mix and
+  // order, size and skew vary; trap cases keep their v6b plans). Same settings as v6d.
+  v6e: { folder: 'watched-drops-v6e', prefix: /^$/, expected: '../queue/test-sets/watched-drops-v6e-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'],
+    traps: ['v6e-02', 'v6e-15', 'v6e-28'] },
   // Task 0156: v7, the field-check part (test-tools\v7-field-check\v7gen.mjs builds it). Every case is a field-check case:
   // each is scored pass or hold against its expected outcome. Its documents hold no value to cover; each lists its own
   // contract and member numbers as must-not (business identifiers are never redacted).
@@ -99,7 +121,14 @@ if (!SET) { console.error(`STOPPED: unknown --set ${setName} (known: ${Object.ke
 const jar = join(backend, 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
 const container = 'lexavault-0106-pg';
 const dbPort = 55406;
-const appPort = mode === 'round' ? 18106 : 8080;
+// Task 0186: --port <n> keeps a review round on another port (with --review, --after and --stop alike); default 8080.
+const appPort = mode === 'round' ? 18106 : reviewPort(option('--port', ''));
+function reviewPort(text) {
+  if (!text) return 8080;
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < 1024 || n > 65535) throw new Error(`--port must be a port number from 1024 to 65535, not "${text}"`);
+  return n;
+}
 const base = `http://localhost:${appPort}`;
 /** The AI server and its two models (useAi); set before a round starts or is scored. */
 let AI = null;
@@ -165,9 +194,6 @@ function expectedValues() {
  * [label, value] pairs; a label starting with "(control)" is a control (a value, or a whole document, that must NOT give
  * a finding). The values carry no page, so they count on any page of their file.
  */
-const REAL_KINDS = { SSN: 'SSN', 'Date of birth': 'DATE_OF_BIRTH', 'Bank routing number': 'BANK_ROUTING_NUMBER',
-  'Bank account number': 'BANK_ACCOUNT_NUMBER', 'Credit card number': 'CREDIT_CARD_NUMBER',
-  "Driver's license number": 'DRIVERS_LICENSE_NUMBER', 'Credit score': 'CREDIT_SCORE' };
 function realExpected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
@@ -195,10 +221,6 @@ function realExpected() {
  * and the values OCR can't read on the made file (hard_for_ocr). A CVV or score counts only next to its label; a value of
  * the passport's machine-readable lines (MRZ) runs into other characters there, so it counts anywhere on its page.
  */
-const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
-  'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
-  // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
-  'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 function v6Expected() {
   const set = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const list = [];
@@ -210,12 +232,9 @@ function v6Expected() {
     const kinds = new Set();
     const hard = new Set(d.hard_for_ocr ?? []);
     for (const [label, value, page, box] of d.expected) {
-      const kind = V6_KINDS[label];
-      if (!kind) throw new Error(`${SET.expected}: unknown label "${label}" (add it to V6_KINDS)`);
-      kinds.add(kind);
-      list.push({ file: d.file, page, kind, value, hard: hard.has(value), ...(box ? { box } : {}),
-        ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
-        ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) });
+      const entry = v6Value(SET.expected, d.file, label, value, page, box, hard.has(value));
+      kinds.add(entry.kind);
+      list.push(entry);
     }
     for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
     // Task 0166 (v7x): kinds and places only, never values, for the measures.
@@ -233,80 +252,18 @@ const NUMBER_KINDS = ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'BANK_ROUTING_NUMBE
 const MASKED_CARD = /^[X*•\s-]{4,}\d{4}$/i;
 
 /* ---------- reading a PDF: text layer, OCR, vision ---------- */
-let classPath;
-function pdfboxClassPath() {
-  if (classPath) return classPath;
-  const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
-  const logging = join(m2, 'commons-logging', 'commons-logging');
-  const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
-  classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
-    join(logging, version, `commons-logging-${version}.jar`)].join(';');
-  return classPath;
-}
-/** The pages of one PDF: { pages: [{ page, hasText, text, image }], error }. Cached in `folder`. */
-function readPdf(pdf, folder) {
-  if (!existsSync(join(folder, 'pages.json'))) {
-    execFileSync('java', ['-cp', pdfboxClassPath(), join(here, 'PdfPages.java'), pdf, folder], { stdio: 'ignore' });
-  }
-  const read = JSON.parse(readFileSync(join(folder, 'pages.json'), 'utf8'));
-  for (const p of read.pages) p.image = join(folder, `page-${p.page}.png`);
-  return read;
-}
-function ocr(png) {
-  const cache = `${png}.ocr.txt`;
-  if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-    writeFileSync(cache, out.status === 0 ? out.stdout : '');
-  }
-  return readFileSync(cache, 'utf8');
-}
-/** Task 0166: the scorer's vision reads retried after a server error, this round. */
-let visionRetries = 0;
-/** The vision model reads the page as a person would, also handwriting (OCR can't). Same settings every time. */
-async function vision(png) {
-  const cache = `${png}.vision.txt`;
-  if (!existsSync(cache)) {
-    // Task 0139: the OpenAI-compatible chat format. How long the model stays loaded is the AI server's own setting now
-    // (it was keep_alive in the request).
-    // Task 0166: a server error mid-answer (HTTP 500) is read again, twice at most. Seen in the v7x round on a redacted
-    // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
-    // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
-    // so every other page reads as before. The scorecard counts these retries.
-    const answer = await retrying((n) => chat(AI.visionBaseUrl, { model: AI.visionModel, temperature: 0, seed: 106, max_tokens: 1500,
-      ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
-        { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
-    { apiKey: AI.apiKey, reasoningEffort: AI.reasoningEffort }), { onRetry: (n, e) => {
-      visionRetries++;
-      console.log(`  the vision model: ${e.message}; reading the page again (${n} of 2)`);
-    } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
-    writeFileSync(cache, answer.content);
-  }
-  const text = readFileSync(cache, 'utf8');
-  // On an empty page the model says so ("There is no text on this page."): that is no text, not words of the page.
-  return /^\W*(there is |there are )?no (visible |readable )?(text|words)\b[^\n]{0,40}$/i.test(text.trim()) ? '' : text;
+/** Task 0183: a value's place on the original page (null: OCR did not read it) and the finding there. */
+function placed(findings, file, page, kind, value, image) {
+  const box = placeOfValue(ocrWords(image), value);
+  return { placed: box != null, finding: attribute(findings, { file, page, kind, box }) };
 }
 
+/** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
+const pageVision = visionReader(() => AI);
+const vision = (png) => pageVision.read(png);
+
 /* ---------- matching ---------- */
-const condense = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** Is this value readable in this text? Spaces, dashes and case don't matter; a number must not run into other digits. */
-function occurrences(expected, text) {
-  const v = condense(expected.value);
-  if (!v) return 0;
-  // A short number (a CVV, a score) counts only next to its label.
-  if (expected.label) return (text.match(new RegExp(`${expected.label}\\W{0,4}${v}(?!\\d)`, 'gi')) ?? []).length;
-  if (expected.inside) return condense(text).split(v).length - 1;
-  let n = 0;
-  for (const line of text.split(/\r?\n/)) {
-    const c = condense(line);
-    for (let at = c.indexOf(v); at >= 0; at = c.indexOf(v, at + 1)) {
-      if (!/^\d/.test(v) || (!/\d/.test(c[at - 1] ?? '') && !/\d/.test(c[at + v.length] ?? ''))) n++;
-    }
-  }
-  return n;
-}
-const readable = (expected, text) => occurrences(expected, text) > 0;
+// Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const words = (text) => (text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []);
 function bag(list) { const m = new Map(); for (const w of list) m.set(w, (m.get(w) ?? 0) + 1); return m; }
@@ -333,7 +290,9 @@ function install(password, run) {
 function startApp(password, run) {
   const app = spawn('java', [`-Djava.io.tmpdir=${join(run, 'tmp')}`, '-jar', jar, '--spring.profiles.active=local',
     `--securedoc.storage.local.root-path=${join(run, 'storage')}`, `--platform.erase-log.location=${join(run, 'erase-log')}`,
-    `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false'], {
+    `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
+    // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
+    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : [])], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
@@ -390,6 +349,8 @@ function makeDrops(run, roundNumber) {
           typoed = true;
         }
       }
+      // Task 0181: the case is marked as a test-set case, so the development debug trace (local only) may trace it.
+      manifest.metadata = { ...(manifest.metadata ?? {}), test_source: `${setName}/${folder}` };
       writeFileSync(join(prepared, 'manifest.json'), JSON.stringify(manifest, null, 2));
     }
     drops.push({ name, folder, files, hasManifest, contract, typo: typoed });
@@ -536,14 +497,15 @@ async function score(run, drops, label) {
         for (const v of values.filter((x) => kinds.includes(x.kind))) {
           const by = [];
           for (const [name, read] of methods) if (readable(v, await read())) by.push(name);
-          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by });
+          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by,
+            ...placed(entry.findings.list, file, page.page, v.kind, v.value, before?.image) });
         }
         // Extra redaction: visible words of the original page that the redacted page lost, apart from where the
         // expected values stand (each of their words, as often as the value is on the original page). Both pages are
         // read the same way from their renderings, so removed hidden text does not count: by OCR, or by the vision model
         // where the original page is an image (OCR can't read handwriting). A page LexaVault itself holds as
         // unreadable is left out: any reading of it is mostly noise.
-        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage);
+        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list);
         if (!before || unread.has(`${file}#${page.page}`)) continue;
         const look = imagePage ? vision : async (png) => ocr(png);
         const originalText = await look(before.image);
@@ -597,7 +559,7 @@ async function score(run, drops, label) {
   }
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
   scored.timing = timing(run, cases);
-  scored.scoringVisionRetries = visionRetries;
+  scored.scoringVisionRetries = pageVision.retries();
   return scored;
 }
 
@@ -627,15 +589,29 @@ function timing(run, cases) {
   const [round] = rows(`select coalesce(extract(epoch from max(updated_at) - min(created_at)), 0) from pipeline_jobs where package_id in (${ids})`);
   return { stages, visionPages: pages.length, visionAverage: pages.length ? pages.reduce((a, b) => a + b, 0) / pages.length / 1000 : 0,
     visionMedian: at(0.5), visionP90: at(0.9), visionMax: pages.length ? pages.at(-1) / 1000 : 0,
-    roundSeconds: Math.round(Number(round?.[0] ?? 0)) };
+    roundSeconds: Math.round(Number(round?.[0] ?? 0)),
+    // Task 0183: how many jobs waited at once, per stage (the app's PIPELINE_STATUS lines).
+    waits: pipelineWaits(log) };
 }
 
 /**
  * Task 0153: one delivered page of the v6 set. A value to cover is covered when no reader (text layer, OCR, vision for an
  * image page) reads it on the delivered page, else missed. A must-not value is wrongly covered when a reader reads it on
  * the original page and none reads it on the delivered one; read on neither, it is unknown.
+ * Task 0199, 0203: a must-not value OCR places on the original page (placeNear) is judged by that place instead: wrongly
+ * covered when a delivered cover lies over at least COVER_SHARE of it, else kept.
+ * Task 0183 follow-up (B, 3 Dec): on a page read without the vision model (typed), a must-not value about to be scored
+ * wrongly covered is also looked for by the vision model on the delivered page. OCR of the delivered copy misreads a
+ * character (a VIN's 0 as O, "15" as "1b" under the watermark) where a person still reads the value. Must-not only: a
+ * value to cover is never looked for again, so no leak is hidden.
  */
-async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage) {
+/**
+ * Task 0203: the share of a must-not value's place a delivered cover must lie over to count as covering it. Lower would
+ * count a cover's edge grazing the next row (0199's v6b-29: 4% of the EIN's height) as covering a value a person still
+ * reads in full; a tenth of the place hides at least part of a character.
+ */
+const COVER_SHARE = 0.1;
+async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
     v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
@@ -646,8 +622,20 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
   if (imagePage) originalMethods.push(['vision model', () => vision(before.image)]);
   for (const m of mustNot.filter((x) => x.file === file && x.page === page.page)) {
     const there = await readBy(m, originalMethods);
-    const still = await readBy(m, methods);
-    v6.mustNot.push({ what: m.what, page: page.page, state: still ? 'kept' : there ? 'wrongly covered' : 'unknown' });
+    const still = await readBy(m, methods) || (there && !imagePage && await readBy(m, [['vision model', () => vision(page.image)]]));
+    let state = still ? 'kept' : there ? 'wrongly covered' : 'unknown';
+    // Task 0203 (design chat 4 Dec 08:47; 0199 for a passport's machine-readable line): a must-not value with a place on
+    // the original page is judged by that place: wrongly covered when a delivered cover (a redacted finding's box) lies
+    // over at least COVER_SHARE of it, whatever a reader makes of the delivered copy; else kept. A stamp across a phone
+    // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
+    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test.
+    const place = placeNear(ocrWords(before.image), m.value);
+    if (place) state = coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE) ? 'wrongly covered' : 'kept';
+    // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
+    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
+      ...(state === 'wrongly covered' ? (place
+        ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
+        : placed(findings, file, page.page, null, m.value, before.image)) : {}) });
   }
 }
 
@@ -714,7 +702,8 @@ function controlsAndConsistency(cases, documents) {
       const whole = doc.controls.some((x) => x.whole);
       const flagged = found.filter((f) => whole || f.maskedCard || (NUMBER_KINDS.includes(f.kind) && !doc.kinds.has(f.kind)));
       controls.push({ drop: c.name, file, type: doc.type, control: doc.controls.map((x) => x.label).join('; '),
-        flagged: flagged.map((f) => ({ kind: f.kind, page: f.page, toPerson: f.toPerson, maskedCard: f.maskedCard })) });
+        flagged: flagged.map((f) => ({ kind: f.kind, page: f.page, toPerson: f.toPerson, maskedCard: f.maskedCard,
+          detector: f.detector, status: f.status, reason: f.reason })) });
     }
   }
   const consistency = [...byType.values()].sort((a, b) => a.type.localeCompare(b.type) || a.kind.localeCompare(b.kind))
@@ -745,9 +734,11 @@ async function findingsOf(packageId) {
   hasPersonReason ??= sql("select count(*) from information_schema.columns where table_name = 'findings' and column_name = 'person_reason'") === '1';
   const list = rows(`select f.id::text, f.entity_type, coalesce(f.page_number::text, ''), f.status, (f.bbox_left is not null)::text,
     ${hasPersonReason ? "coalesce(f.person_reason, '')" : "''"}, lower(coalesce(d.checksum_value, '')),
-    coalesce(f.bbox_left::text || ' ' || f.bbox_top::text || ' ' || f.bbox_width::text || ' ' || f.bbox_height::text, '')
+    coalesce(f.bbox_left::text || ' ' || f.bbox_top::text || ' ' || f.bbox_width::text || ' ' || f.bbox_height::text, ''),
+    coalesce(f.detector_name, '')
     from findings f join documents d on d.id = f.document_id where d.package_id = '${packageId}' order by 3, 2, 1`)
-    .map(([id, kind, page, status, place, personReason, checksum, box]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+    .map(([id, kind, page, status, place, personReason, checksum, box, detector]) => ({ id, kind, page: Number(page) || null, status, place: place === 'true',
+      detector, // Task 0183: the Review cost per detector
       ...(box ? { box: box.split(' ').map(Number) } : {}),
       toPerson: waiting.has(id), reason: waiting.has(id) ? (personReason || waiting.get(id)) : '',
       ...(waiting.has(id) ? { reasonFrom: personReason ? 'finding' : 'review' } : {}), checksum,
@@ -807,6 +798,10 @@ function markdown(s, before) {
       '', `Field-check cases as expected: **${v.traps.filter((x) => x.ok).length} of ${v.traps.length}**.`);
   }
   if (s.expected) lines.push('', ...measuresMarkdown(measuresOf(s, before), s.set ?? setName));
+  // Task 0183: leaks and over-redaction with the finding at each value's place, and the Review cost per cause.
+  const first = s.label === 'before-review' ? s : before;
+  if (first?.drops) lines.push('', ...setMarkdown(setFigures(first, s === first ? null : s, holdTrapsOf(first)),
+    'Leaks, over-redaction and Review cost (task 0183)'));
   if (s.timing) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
@@ -870,6 +865,10 @@ function markdown(s, before) {
   }
   lines.push('', 'How to read this: README.md next to the tool. Values are never shown here, only kinds and pages.', '');
   return lines.join('\n');
+}
+/** Task 0183: the field-check cases built to be held (their hold is no Review cost). */
+function holdTrapsOf(card) {
+  return (card.v6?.traps ?? []).filter((t) => t.expected === 'hold').map((t) => t.drop);
 }
 function consoleSummary(s, file) {
   const t = s.totals;
@@ -1058,7 +1057,7 @@ async function round() {
   jarIsCurrent();
   if (mode === 'review') {
     if (existsSync(keptFile)) throw new Error('a round is kept for review already: end it first with --after or --stop');
-    try { await fetch(`${base}/actuator/health`); throw new Error('port 8080 is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1)'); } catch (e) { if (e.message.startsWith('port')) throw e; }
+    try { await fetch(`${base}/actuator/health`); throw new Error(`port ${appPort} is in use: stop LexaVault first (.\\Stop-LexaVault-Local.ps1) or choose another with --port`); } catch (e) { if (e.message.startsWith('port')) throw e; }
   }
   useAi();
   const versions = await aiServer();

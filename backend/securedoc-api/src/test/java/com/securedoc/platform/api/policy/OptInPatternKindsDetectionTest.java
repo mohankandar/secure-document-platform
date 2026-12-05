@@ -245,9 +245,9 @@ class OptInPatternKindsDetectionTest {
             assertEquals(start + ITIN.length(), itin.location().endOffset());
             assertTrue(itin.location().hasBoundingBox());
 
+            // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN, never an SSN: with SSN alone it stays visible.
             Map<EntityType, List<Finding>> ssnOnly = runWith(EnumSet.of(EntityType.SSN));
-            assertEquals(Set.of(EntityType.SSN), ssnOnly.keySet(), label + "SSN alone: still found, as an SSN");
-            assertEquals(1, ssnOnly.get(EntityType.SSN).size());
+            assertEquals(Set.of(), ssnOnly.keySet(), label + "SSN alone: no finding");
 
             Map<EntityType, List<Finding>> itinOnly = runWith(EnumSet.of(EntityType.ITIN));
             assertEquals(Set.of(EntityType.ITIN), itinOnly.keySet(), label + "ITIN alone: found as an ITIN");
@@ -256,26 +256,24 @@ class OptInPatternKindsDetectionTest {
     }
 
     /**
-     * Task 0138 (owner 2026-11-30: an ITIN is treated as an SSN): a 9xx value, labelled or not, is redacted
-     * automatically like any SSN, with ITIN on or off. With both on it stays one finding.
+     * Task 0188 (owner 3 Dec 15:25, replaces task 0138): a 9xx value is an ITIN, never an SSN, labelled or not. With
+     * ITIN off it stays visible; with ITIN on it is one ITIN finding, covered under its label (an SSN label too) and for
+     * a person without one.
      */
     @Test
-    void a9xxValueIsCoveredLikeAnSsnWithItinOnOrOff() {
-        for (String label : List.of("ITIN: ", "Notes ")) {
+    void a9xxValueFollowsTheItinSwitchOnly() {
+        for (String label : List.of("ITIN: ", "SSN: ", "Notes ")) {
             pageText = "Tax form for a test borrower\n" + label + ITIN + "\nEnd of page";
 
             Map<EntityType, List<Finding>> ssnOnly = runWith(EnumSet.of(EntityType.SSN));
-            assertEquals(Set.of(EntityType.SSN), ssnOnly.keySet(), label + "ITIN off: an SSN");
-            assertEquals(1, ssnOnly.get(EntityType.SSN).size());
-            // Task 0162 (owner D3): labelled, covered; with no label a person decides (was covered too).
-            assertEquals(label.startsWith("ITIN") ? FindingStatus.CONFIRMED : FindingStatus.DETECTED,
-                    ssnOnly.get(EntityType.SSN).get(0).status(), label + "covered or for a person");
+            assertEquals(Set.of(), ssnOnly.keySet(), label + "ITIN off: visible, never an SSN");
 
             Map<EntityType, List<Finding>> both = runWith(EnumSet.of(EntityType.SSN, EntityType.ITIN));
             List<Finding> all = both.values().stream().flatMap(List::stream).toList();
             assertEquals(1, all.size(), label + "both on: one finding");
-            assertEquals(label.startsWith("ITIN") ? FindingStatus.CONFIRMED : FindingStatus.DETECTED, all.get(0).status(),
-                    label + "both on: as with ITIN off, never lowered");
+            assertEquals(EntityType.ITIN, all.get(0).entityType(), label + "an ITIN");
+            assertEquals(label.startsWith("Notes") ? FindingStatus.DETECTED : FindingStatus.CONFIRMED, all.get(0).status(),
+                    label + "labelled: covered; no label: a person");
         }
     }
 

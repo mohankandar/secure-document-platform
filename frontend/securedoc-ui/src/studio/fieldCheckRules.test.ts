@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_WORDS, agreementLine, changesPrimary, contractChangeQuestion, correctedReason, keptReason, matchCounter,
+  FIELD_CHECK_WORDS, agreementLine, fieldCheckItem, changesPrimary, contractChangeQuestion, correctedReason, keptReason, matchCounter,
   needsPerson, notOfferedWhy, offeredValues, resultLabel, changedValues, fieldCheckHeading, fieldCheckWaitingHeading, fieldHint, firstPlace, foundLine, matchPlaces, nextStepLine, outcomeLabel, pageCaption,
   type FieldCheckField, type FieldCheckValue,
 } from './fieldCheckRules.ts';
@@ -174,4 +174,21 @@ test('task 0156: the words name no value', () => {
   for (const words of [FIELD_CHECK_WORDS.scanOnlyNotOffered, FIELD_CHECK_WORDS.notOfferedFormat, FIELD_CHECK_WORDS.confirmChangeConsequence]) {
     assert.ok(!/\d{4}/.test(words), words);
   }
+});
+
+test('task 0186: the field check in the Review panel: its name, what a document prints, and why, decided once for the case', () => {
+  const differs = field({ outcome: 'DIFFERENT', entered: '57307001256',
+    values: [value({ entered: true, value: '57307001256' }), value({ value: '57307001257', cleaned: '57307001257', firstDocumentId: 'b' })] });
+  const item = fieldCheckItem({ fields: [field({ key: 'member', label: 'Member number' }), differs], documents: DOCS });
+  assert.equal(item.kind, 'Case field check: contract number');
+  assert.equal(item.found, 'purchase-agreement.pdf prints 57307001257');
+  assert.equal(item.why, 'purchase-agreement.pdf prints 57307001257; the case has 57307001256. Decide once for the case.');
+  assert.equal(item.canUsePrinted, true);
+  const hidden = fieldCheckItem({ fields: [field({ label: 'SSN on file', hidden: true, outcome: 'DIFFERENT', values: [value({})] })], documents: DOCS });
+  assert.equal(hidden.found, 'Sensitive · hidden', 'a hidden field never shows its value');
+  assert.equal(hidden.canUsePrinted, false);
+  const missing = fieldCheckItem({ fields: [field({ outcome: 'NOT_FOUND', values: [] })], documents: DOCS });
+  assert.equal(missing.found, 'not printed in the documents');
+  assert.equal(missing.canUsePrinted, false, 'nothing printed to take: only Keep case number');
+  assert.equal(FIELD_CHECK_WORDS.documentsStay, 'The documents stay in this case whatever you choose.');
 });

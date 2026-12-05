@@ -25,13 +25,15 @@ public record PackageSummaryResponse(
         /** Task 0108: when the newest document was uploaded (View > Columns > Uploaded); null before any. */
         Instant uploadedAt,
         /** Task 0124: the case's latest batch brought a new version of a document (the row's "New version" mark). */
-        boolean newVersion
+        boolean newVersion,
+        /** Task 0186 (0158): the case's findings waiting for a decision, counted in SQL; 0 outside Review. */
+        int openFindings
 ) {
     public PackageSummaryResponse(String packageId, String packageType, String status,
                                   List<BusinessIdentifierResponse> businessIdentifiers, int documentCount, Instant createdAt,
                                   Instant updatedAt, String exportState, String stopReasonCode, String destinationName,
                                   String priority, Instant uploadedAt) {
         this(packageId, packageType, status, businessIdentifiers, documentCount, createdAt, updatedAt, exportState,
-                stopReasonCode, destinationName, priority, uploadedAt, false);
+                stopReasonCode, destinationName, priority, uploadedAt, false, 0);
     }
 }

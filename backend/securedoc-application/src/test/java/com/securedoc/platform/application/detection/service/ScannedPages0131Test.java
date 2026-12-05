@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,17 +106,20 @@ class ScannedPages0131Test {
     }
 
     @Test
-    void a9xxValueIsAnSsnOnTheVisionPath() {
-        // Task 0138 (owner 2026-11-30): an ITIN (area 9xx) is treated as an SSN; it was not a valid SSN shape before.
-        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.SSN, "912-78-1234", TODAY));
-        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.SSN, "987654320", TODAY));
+    void a9xxValueIsAnItinNeverAnSsnOnTheVisionPath() {
+        // Task 0188 (owner 3 Dec 15:25, replaces 0138): an ITIN (area 9xx) is never an SSN, not even a damaged one.
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.SSN, "912-78-1234", TODAY));
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.SSN, "987654320", TODAY));
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.SSN, "912-00-1234", TODAY));
         assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.ITIN, "912-78-1234", TODAY));
-        assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.SSN, "912-00-1234", TODAY), "group 00");
+        assertEquals(ValueShapes.Shape.VALID, ValueShapes.of(EntityType.ITIN, "987654320", TODAY));
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.ITIN, "512-78-1234", TODAY));
         assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.SSN, "666-12-3456", TODAY));
         PageText page = new Page(1).row(0.2, "SSN", 0.1, "912-78-1234", 0.15).build();
-        assertEquals(List.of("912-78-1234"), OcrLabelBinding.find(page, BOTH, TODAY).stream()
-                .map(e -> valueOf(page, e)).toList());
-        assertTrue(ValueShapes.validOrUnchecked(EntityType.SSN, "987-65-4320", TODAY), "the final check counts it");
+        assertTrue(OcrLabelBinding.find(page, BOTH, TODAY).isEmpty(), "never an SSN, ITIN off");
+        assertEquals(List.of("ITIN"), OcrLabelBinding.find(page, Set.of(EntityType.SSN, EntityType.ITIN), TODAY)
+                .stream().map(e -> e.entityType()).toList(), "an SSN label over a 9xx value: its ITIN label");
+        assertFalse(ValueShapes.validOrUnchecked(EntityType.SSN, "987-65-4320", TODAY), "not an SSN in the final check");
     }
 
     /** Task 0147 (D13): a vision "date of birth" over an expiry date is never one; the real one beside it still is. */
@@ -213,15 +217,24 @@ class ScannedPages0131Test {
     @Test
     void aKindTheEntityTurnedOffIsNeverCoveredAsTheKindItCantBeToldFrom() {
         PageText page = new Page(1).row(0.30, "ITIN", 0.10, "912-78-1234", 0.20).build();
-        PageText ssnPage = new Page(1).row(0.30, "SSN", 0.10, "912-78-1234", 0.20).build();
+        PageText ssnPage = new Page(1).row(0.30, "SSN", 0.10, "512-78-1234", 0.20).build();
         Candidate itin = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
                 0.012)), false), policyOf(EntityType.ITIN), page, false, TODAY).get(0);
         assertEquals(EntityType.ITIN, itin.type());
-        assertEquals(FindingPlacement.KIND_UNSURE, itin.placement().reason());
+        // Task 0188: the box holds a 9xx value, so it is an ITIN by its value, not a stand-in for the model's SSN.
+        assertNull(itin.placement().reason());
         Candidate ssn = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
                 0.012)), false), policyOf(EntityType.SSN, EntityType.ITIN), ssnPage, false, TODAY).get(0);
         assertEquals(EntityType.SSN, ssn.type());
         assertNull(ssn.placement().reason(), "the model's own kind is on: nothing to doubt");
+        // Task 0188: a 9xx value is an ITIN by its value, whatever the model named it: no stand-in, nothing to doubt.
+        PageText ssnLabelItin = new Page(1).row(0.30, "SSN", 0.10, "912-78-1234", 0.20).build();
+        Candidate byValue = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
+                0.012)), false), policyOf(EntityType.SSN, EntityType.ITIN), ssnLabelItin, false, TODAY).get(0);
+        assertEquals(EntityType.ITIN, byValue.type());
+        assertNull(byValue.placement().reason());
+        assertTrue(VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.SSN, 0.20, 0.30, 0.083,
+                0.012)), false), policyOf(EntityType.SSN), ssnLabelItin, false, TODAY).isEmpty(), "ITIN off: nothing");
 
         Candidate passport = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(item(Kind.GOVERNMENT_ID, 0.25,
                 0.30, 0.083, 0.012)), false), policyOf(EntityType.PASSPORT_NUMBER), null, false, TODAY).get(0);

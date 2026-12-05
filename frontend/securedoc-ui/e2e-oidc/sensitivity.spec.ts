@@ -94,6 +94,7 @@ async function mockApi(page: Page, sent: Sent[], currentSession?: Record<string,
     if (url.pathname === '/api/v1/packages') return json([CASE]);
     if (url.pathname === `/api/v1/packages/${CASE.packageId}`) return json(CASE);
     if (url.pathname.includes('/lifecycle')) return json({ packageId: CASE.packageId, successfulExportCycles: 0, maximumExportCycles: 3, canReprocess: false, finalApprovalRequired: true, finalApprovalGranted: false });
+    if (url.pathname === '/api/v1/review-cases') return json({ cases: [], totalCases: 0, totalFindings: 0, totalFieldChecks: 0, next: null });
     if (url.pathname.startsWith('/api/v1/review-items')) return json({ totalItems: 0, items: [] });
     return json({});
   });

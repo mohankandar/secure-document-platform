@@ -39,7 +39,8 @@ class DetectorVersionLengthTest {
     /** The page checks' reasons (SensitiveDataDetectionService.aiPagesForAPerson, EmptyAnswerCheck, VisionFindings). */
     private static final List<String> PAGE_CHECK_REASONS = List.of(
             "AI_ANSWER_NOT_USABLE", "AI_NOT_CONFIGURED", EmptyAnswerCheck.LONG_PAGE, EmptyAnswerCheck.INSTRUCTIONS,
-            "TEXT_NOT_READABLE", "GROUP_INCOMPLETE", "PAGE_CHECK");
+            "TEXT_NOT_READABLE", "GROUP_INCOMPLETE", "PAGE_CHECK", "ITEM_NOT_PLACED",
+            com.securedoc.platform.domain.vision.VisionPageResult.READ_IN_PART);
 
     @Test
     void theDomainLimitIsTheColumnWidth() throws Exception {

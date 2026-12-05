@@ -106,6 +106,16 @@ class Task0169PrintedCopiesTest {
      * character's own place on a typed page, else its 1/44 share of the line (OCR gives one place per word).
      */
     private static void assertMrzKeepsItsOtherFields(Run run) {
+        assertMrzKeepsItsOtherFields(run, 44);
+    }
+
+    /**
+     * As above, for a line printed with {@code printed} characters. A cell is the line's width over the characters
+     * printed, never over the number OCR read (PR #79 CI, design chat 5 Dec 03:50: Linux Tesseract read the 46-character
+     * line as 47, which shrank the grid and put character 21 under the date of birth's box; on the 46 printed it is 0.03
+     * of the cell, on Windows and Linux alike).
+     */
+    private static void assertMrzKeepsItsOtherFields(Run run, int printed) {
         PageText page = run.page();
         String text = page.text();
         int lineStart = -1;
@@ -128,7 +138,7 @@ class Task0169PrintedCopiesTest {
             lineLeft = Math.min(lineLeft, span.left());
             lineRight = Math.max(lineRight, span.left() + span.width());
         }
-        double pitch = (lineRight - lineLeft) / at.size();
+        double pitch = (lineRight - lineLeft) / printed;
         for (int index : List.of(10, 11, 12, 20, 21, 22, 23, 24, 25, 26)) {
             int offset = at.get(index);
             TextSpan own = page.spans().stream().filter(sp -> sp.startOffset() <= offset && offset < sp.endOffset())
@@ -169,14 +179,17 @@ class Task0169PrintedCopiesTest {
     }
 
     @Test
-    @DisplayName("DET-10: an MRZ line OCR read with the wrong number of characters goes to a person, not covered whole")
+    @DisplayName("DET-10: an MRZ line OCR read with the wrong number of characters: its number goes to a person, not covered whole")
     void anMrzLineOfTheWrongLengthGoesToAPerson() throws Exception {
         String[] lines = PASSPORT.clone();
         lines[6] = "A725561213USA6907020F3101012<<<<<cc<cc<c<c<<02";
         Run run = run(typed(lines), ALL_ON);
-        assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "PASSPORT_NUMBER:A72556121"), run.sortedCovered(), run::read);
-        assertEquals(List.of("DATE_OF_BIRTH:690702/CHARACTERS_UNSURE", "PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE"),
-                run.held().stream().sorted().toList());
+        // Task 0179 (design chat M1): the printed date of birth (07/02/1969) confirms the MRZ date, which lies in one
+        // word: covered on its own characters. The MRZ number is not settled by it and still goes to a person.
+        assertEquals(List.of("DATE_OF_BIRTH:07/02/1969", "DATE_OF_BIRTH:690702", "PASSPORT_NUMBER:A72556121"),
+                run.sortedCovered(), run::read);
+        assertEquals(List.of("PASSPORT_NUMBER:A72556121/CHARACTERS_UNSURE"), run.held().stream().sorted().toList());
+        assertMrzKeepsItsOtherFields(run, lines[6].length());
     }
 
     // ------------------------------------------------------------------------------------------------------ DET-27

@@ -1965,7 +1965,7 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `auto_redact_threshold` | double precision | yes | `0.800` | Confidence from which a finding is redacted without manual review, 0 to 1. |
 | `review_mode` | character varying(40) | yes | `'UNCERTAIN_ONLY'::character varying` | Which findings go to manual review: UNCERTAIN_ONLY or REVIEW_ALL. |
 | `updated_at` | timestamp with time zone | yes |  | When the policy was last changed. |
-| `mask_ssn_last_four` | boolean | yes | `true` | Whether the last four digits of a social security number stay visible, an older setting next to the catalog style. |
+| `mask_ssn_last_four` | boolean | yes | `true` | Whether a social security number's last four digits, shown on their own and labelled as an SSN, are found and redacted (true, the default) or left visible and not found (false); a full nine-digit SSN is found either way while SSN is on. The admin screen calls it 'Treat labeled last-four SSNs as sensitive'. |
 | `searchable_redacted_pages` | boolean | yes | `true` | Whether redacted pages get an invisible text layer so they can be searched, on by default. |
 | `page_batch_size` | integer | yes | `20` | Pages per batch when large documents are split for text and find, 1 to 500, default 20. |
 | `page_batch_overlap` | integer | yes | `2` | Pages each batch shares with the next one, 0 to 20, default 2. |
