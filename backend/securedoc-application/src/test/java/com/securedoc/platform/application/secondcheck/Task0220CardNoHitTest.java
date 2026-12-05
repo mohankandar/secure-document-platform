@@ -99,11 +99,11 @@ class Task0220CardNoHitTest {
     }
 
     @Test
-    void anIdItemIsNotTouched() {
-        // The other reading of the same page (2 of 6 runs): an 11-digit ID is an ID's shape, still a person's call.
+    void anIdItemIsNotTouchedByTheCardRule() {
+        // The other reading of the same page (2 of 6 runs) is task 0221's (Task0221IdUnderAnotherLabelTest).
         VisionPageResult.Item id = new VisionPageResult.Item(Kind.GOVERNMENT_ID, VALUE, false, "52034417902",
                 "Owner no. (if known):");
-        assertEquals(1, read(contractRow(), answer(id)).size());
+        assertFalse(SecondCheck.cardWithoutACardShape(EntityType.DRIVERS_LICENSE_NUMBER, id, contractRow()));
     }
 
     @Test
