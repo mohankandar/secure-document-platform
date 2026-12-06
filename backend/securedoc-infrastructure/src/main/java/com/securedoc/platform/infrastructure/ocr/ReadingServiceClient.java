@@ -39,7 +39,7 @@ public class ReadingServiceClient {
             this(reason, null);
         }
 
-        /** Task 0235 (5): {@code cause}, the class of the exception behind it (never its message), or null. */
+        /** Task 0235 (5): {@code cause}, the class of the exception behind it (0236: and its safe message), or null. */
         public Unavailable(String reason, String cause) {
             super(reason, null, false, false);
             this.reason = reason;
@@ -50,10 +50,25 @@ public class ReadingServiceClient {
             return reason;
         }
 
-        /** The simple class name of the exception behind it, or "-" when there was none. */
+        /** The simple class name of the exception behind it (0236: with its safe message), or "-" when there was none. */
         public String causeName() {
             return cause == null ? "-" : cause;
         }
+    }
+
+    /** Task 0236: the longest message kept in the log line. */
+    static final int MESSAGE_CHARACTERS = 80;
+
+    /**
+     * Task 0236: an exception's message as the log may hold it: every digit as "#" (no number of a page, a port or a
+     * value), anything but letters, "#" and ". / : -" as "_", at most {@link #MESSAGE_CHARACTERS} characters; empty when
+     * there is none. "HTTP/1.1 header parser received no bytes" → "HTTP/#.#_header_parser_received_no_bytes".
+     */
+    static String safeMessage(Throwable t) {
+        String m = t == null ? null : t.getMessage();
+        if (m == null || m.isBlank()) return "";
+        String safe = m.strip().replaceAll("[0-9]", "#").replaceAll("[^A-Za-z#./:-]", "_");
+        return safe.length() > MESSAGE_CHARACTERS ? safe.substring(0, MESSAGE_CHARACTERS) : safe;
     }
 
     /** One reading: the TSV word rows and the engine that read them. */
@@ -97,10 +112,13 @@ public class ReadingServiceClient {
             throw new Unavailable("TIMEOUT");
         } catch (IOException e) {
             // Task 0235 (5) (B 5 Dec 23:11: 3 pages CONNECT_FAILED with the service up): the exception's class, and that
-            // of its cause, show why (a refused connect, a reset); never its message.
+            // of its cause, show why (a refused connect, a reset). Task 0236 (B 6 Dec 01:04: a plain IOException in both
+            // places tells nothing): its message too, made safe ({@link #safeMessage}).
             Throwable inner = e.getCause();
+            String message = safeMessage(inner != null && inner.getMessage() != null ? inner : e);
             throw new Unavailable("CONNECT_FAILED", e.getClass().getSimpleName()
-                    + (inner == null ? "" : "/" + inner.getClass().getSimpleName()));
+                    + (inner == null ? "" : "/" + inner.getClass().getSimpleName())
+                    + (message.isEmpty() ? "" : ":" + message));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Unavailable("INTERRUPTED");
