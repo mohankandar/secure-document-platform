@@ -495,6 +495,14 @@ public final class SecondCheck {
                 // Task 0197 (v6d W-2s, URLA, passports): a box that holds a value already covered, and no readable digit
                 // besides, is that covered value (the model boxed the row or the label with it). A readable value is held.
                 if (onWords != null && onACoveredValue(type, item.box(), onWords, targets, number)) break placed;
+                // Task 0238 (design chat 6 Dec 01:35; v6d-19, v6-16): the model's box for a value already covered, shifted
+                // or taller than its cover: that covered value, not a hold (onItsOwnCover, five guards).
+                if (onWords != null && onItsOwnCover(type, item, onWords, targets, number)) {
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(number, "vision.onItsOwnCover", DebugTrace.data("kind", type.name()));
+                    }
+                    break placed;
+                }
                 // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
                 // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
                 // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
@@ -567,6 +575,45 @@ public final class SecondCheck {
     }
 
     /** Task 0225 (c): where a vision item's box stands against the page's full covers. */
+    /** Task 0238: this share of a cover's area inside the box (or of its height, in the box's row band) is "on it". */
+    static final double OWN_COVER_SHARE = 0.25;
+    static final double OWN_COVER_ROW_SHARE = 0.5;
+
+    /**
+     * Task 0238 (design chat 6 Dec 01:35, A's cause 6; v6d-19, v6-16): a vision item that re-reports a value the final
+     * check's own file already covers, its box shifted or taller than the cover, so 0197's {@link #onACoveredValue}
+     * (half the cover inside, no readable digit) did not take it and it was held CHARACTERS_UNSURE. True only when all
+     * five hold:
+     * <ol>
+     *   <li>a full cover of a finding of the item's kind overlaps the box: at least {@link #OWN_COVER_SHARE} of its area
+     *       inside, or the box's row band over at least {@link #OWN_COVER_ROW_SHARE} of its height (and across it);</li>
+     *   <li>the model's label words are that kind's own label ({@link OcrLabelBinding#namesOwnLabel});</li>
+     *   <li>the finished page's words in the box hold no digit but ID card field codes ("1 RADCLIFFE");</li>
+     *   <li>the model's characters are that cover's value ({@link VisionFindings#sameValueAs}: a real digit, look-alikes
+     *       folded);</li>
+     *   <li>those characters stand nowhere readable on the finished page ({@link VisionFindings#ownCharactersNowhere}).</li>
+     * </ol>
+     * Anything else: false, and the item goes on as before (held where it was held).
+     */
+    static boolean onItsOwnCover(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words,
+                                 List<RedactionTarget> targets, int page) {
+        BoundingBox box = item.box();
+        if (box == null || type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
+        if (!OcrLabelBinding.namesOwnLabel(type, item.labelWords())) return false;
+        if (OcrLabelBinding.digitBesideFieldCodesIn(words, box)) return false;
+        if (!VisionFindings.ownCharactersNowhere(item, words)) return false;
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            if (t.covered() == null || t.covered().kind() != type) continue;
+            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
+            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
+            if (w <= 0 || h <= 0) continue;
+            boolean on = w * h >= OWN_COVER_SHARE * t.width() * t.height() || h >= OWN_COVER_ROW_SHARE * t.height();
+            if (on && VisionFindings.sameValueAs(item.text(), t.covered().toCompare())) return true;
+        }
+        return false;
+    }
+
     private enum OnCover { NONE, SAME_VALUE, OTHER }
 
     /**

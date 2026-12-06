@@ -985,6 +985,18 @@ public final class VisionFindings {
                 && sharesARun(characters(read), characters(covered), MIN_COVER_CHARACTERS);
     }
 
+    /**
+     * Task 0238 (design chat 6 Dec 01:35, guard 4): what the model read is the covered value: its text holds a real digit
+     * (0225b: a word for a black bar is no value) and, look-alikes folded, has the same digits, at least {@link
+     * #MIN_COVER_CHARACTERS}, as the covered characters ("08/12/1965" and "08-12-1965" alike).
+     */
+    public static boolean sameValueAs(String read, String covered) {
+        if (read == null || covered == null || read.chars().noneMatch(c -> c >= '0' && c <= '9')) return false;
+        String a = characters(read).replaceAll("\\D", "");
+        String b = characters(covered).replaceAll("\\D", "");
+        return a.length() >= MIN_COVER_CHARACTERS && a.equals(b);
+    }
+
     /** Task 0184: the same characters, separators and case aside, O read as 0, I and l read as 1. */
     static boolean sameCharacters(String a, String b) {
         return !characters(a).isEmpty() && characters(a).equals(characters(b));

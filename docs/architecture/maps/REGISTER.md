@@ -3170,3 +3170,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's Review list (QUEUE-B 23:25); A's Review causes (QUEUE-A 00:05), from replays with the AI off.
 - Cause and fix: (1) v6d-08, v6d-14, v6d-24: OCR read the caption "Date of birth" as "Date ofl birth", the printed date was dropped and the final check held it `LEFT_READABLE` (v6d-24's MRZ date also held, its line read as 43 characters): a printed date exactly equal to the MRZ's checked date of birth is covered, and settles the MRZ date as 0179's printed date does. (2) v6e-10: "(SS.N.)" after the SSN was no label (`STRONG_SHAPE_NO_LABEL`): a label word's full stops do not change it. (3) v6e-21 (design chat 6 Dec 00:17): a strong SSN under a caption OCR read "Employee'ssocials security number": covered when a strong shape and a one-letter near miss of "social security number" agree.
 - Proof: report 0236 (`Task0236MrzDateAgreesTest` 4, 2 red without the change; `Task0236LabelFullStopsTest` 3, 1 red; `Task0236SsnCaptionNearMissTest` 6, 2 red).
+
+
+### LV-302
+
+**The final check held a value Find had already covered when its own vision box sat a row off the cover or two rows tall**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0238). Area: 01 detection (final check).
+- Sources: B's round on 0235 + 0236 (QUEUE-B 6 Dec 01:04: final-check `CHARACTERS_UNSURE` holds); A's cause 6 (QUEUE-A 01:50, live replays); design chat 6 Dec 01:35 (approved with guards 4 and 5).
+- Cause and fix: 0197's `onACoveredValue` needs half the cover inside the box. v6-16's box was a row higher (a third inside); v6d-19's was two rows tall, over the next row's field code "1". `SecondCheck.onItsOwnCover` takes such a box as the covered value only under five guards: same-kind cover, the kind's own label, no digit but field codes in the box, the model's characters equal to the covered value, and those characters nowhere readable on the page. It holds less, so it counts only after B's full round (0 leaks, 14 of 14 traps).
+- Proof: report 0238 (`Task0238OwnCoverTest` 8, `Task0238OwnCoverReadTest` 3; the v6-16 case red without the change).

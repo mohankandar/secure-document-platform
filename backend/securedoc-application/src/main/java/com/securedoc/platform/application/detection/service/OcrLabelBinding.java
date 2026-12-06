@@ -557,16 +557,10 @@ public final class OcrLabelBinding {
     }
 
     /**
-     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
-     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
-     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
-     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
-     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
-     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
-     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     * Task 0212, shared by 0238: the model's label words name {@code type}'s own label: each word is one of its label
+     * words (or glued to one) or an ID card's field code, and at least one is a label word ("3 DOB", "D.O.B.").
      */
-    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
-                                         List<BoundingBox> covers) {
+    public static boolean namesOwnLabel(EntityType type, String modelLabel) {
         if (modelLabel == null || modelLabel.isBlank()) return false;
         Set<String> tokens = new java.util.HashSet<>();
         LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
@@ -577,7 +571,38 @@ public final class OcrLabelBinding {
             if (tokens.contains(n) || gluedToItsLabel(n, tokens)) named = true;
             else if (!FIELD_CODE.matcher(n).matches()) return false;
         }
-        if (!named) return false;
+        return named;
+    }
+
+    /**
+     * Task 0238: a word whose centre lies in {@code box} holds a digit and is no ID card's field code ("1", "4d"): what
+     * may be a value there.
+     */
+    public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box) {
+        for (Word w : words(page)) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.top() + w.height() / 2;
+            boolean inside = cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top()
+                    && cy <= box.top() + box.height();
+            if (inside && w.hasDigit() && !FIELD_CODE.matcher(w.norm()).matches()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
+     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
+     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
+     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
+     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
+     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
+     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     */
+    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
+                                         List<BoundingBox> covers) {
+        if (!namesOwnLabel(type, modelLabel)) return false;
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
         List<Word> words = words(page);
         double right = box.left() + box.width();
         double bottom = box.top() + box.height();
