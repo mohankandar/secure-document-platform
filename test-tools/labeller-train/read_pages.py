@@ -142,7 +142,8 @@ def main():
     with gzip.open(path, "wt", encoding="utf-8", newline="\n") as f:
         for n in range(1, a.count + 1):
             seed = a.seed_base + n
-            code = lp.page_code(301 + (n - 1) // 999, (n - 1) % 999 + 1)
+            k = seed - OCR_SEED_BASE  # page codes follow the seed, so a later part (--seed-base) never repeats one
+            code = lp.page_code(301 + (k - 1) // 999, (k - 1) % 999 + 1)
             record = vp.varied_page(code, seed, "v2")
             page = lp.Page(code, "varied", seed)
             page.words = _page_words(code, seed)

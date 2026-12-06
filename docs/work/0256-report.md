@@ -76,6 +76,7 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
 - **Pages read with real OCR** (`read_pages.py`, §6.1 step 4): made-up pages drawn in Courier at 200 dpi with light mess (a turn up to 2.5°, blur, noise), read by A's CPU docTR service (8785, B's go 12:54), each word as read tagged from the made-up word it covers most.
   - 3-page try: every value span was read (96 of 96); 142 of 150 spans came back word for word. The others are the real mistakes we want it to learn: a full stop read onto a card number at the end of a sentence, a label read wrongly or glued to its neighbour.
   - About 1.2 s a page on the CPU.
+  - **The run (B's go 12:57, normal priority while B ran nothing):** 2,000 pages in two parts (600, then 1,400 from the next seeds; page codes follow the seed, so none repeats), about 1.1 s a page, 12:57-13:32. Joined into `ocr.jsonl.gz`; the guard passes against the held-out and the checking pages. On the first 600: 97,343 words drawn, 96,856 read; value spans 22,816, 97.5 % word for word, 16 not found at all; label spans 11,176, 96.1 % word for word, 35 not found.
 - **Not yet built:** the column-header layout feature (a model change; waits for the design chat's yes).
 
 ## Waiting
