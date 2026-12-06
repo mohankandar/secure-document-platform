@@ -447,6 +447,16 @@ public final class OcrLabelBinding {
     static final double COVER_BESIDE = 0.05;
     /** An ID card's field number ("3", "4d", "15"). */
     private static final Pattern FIELD_CODE = Pattern.compile("\\d{1,2}[a-z]?");
+
+    /**
+     * Task 0260 (P3 (b), design chat 6 Dec 04:42; v6e-05's upgrade page, "Social Security No. on file, last 4 digits:"):
+     * words of a label's phrase that hold no value, for R2 ({@link #whyNotBesideACover}): the number word after its name,
+     * "on file", and the last-four phrase, its count included ("last 4 digits", read glued as "last4").
+     */
+    private static final Set<String> LABEL_PHRASE_WORDS = Set.of("no", "number", "num", "nbr", "#", "on", "file",
+            "last", "digits", "digit", "four");
+    private static final Pattern LAST_COUNT = Pattern.compile("last[1-9]");
+    private static final Pattern COUNT = Pattern.compile("[1-9]");
     /** A field number glued to the name of the next field ("9class", "4ddln"). */
     private static final Pattern FIELD_CODE_GLUED = Pattern.compile("\\d{1,2}([a-z]?)([a-z]+)");
     private static final Pattern FIELD_CODE_AND_NAME = Pattern.compile("\\d{1,2}[a-z]?[a-z]{2,}");
@@ -522,6 +532,9 @@ public final class OcrLabelBinding {
                 label = true;
             } else if (tokens.contains(w.norm())) {
                 continue;
+            } else if (LABEL_PHRASE_WORDS.contains(w.norm()) || LAST_COUNT.matcher(w.norm()).matches()
+                    || (COUNT.matcher(w.norm()).matches() && i > 0 && "last".equals(read.get(i - 1).norm()))) {
+                continue; // Task 0260 (P3 (b)): "No.", "on file", "last 4 digits": the label's phrase, no value
             } else if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < read.size()
                     && (tokens.contains(read.get(i + 1).norm()) || labelAt(words, read.get(i + 1), type) != null)) {
                 continue; // the field's number, right before its name

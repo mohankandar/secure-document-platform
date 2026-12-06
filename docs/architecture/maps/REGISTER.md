@@ -3317,6 +3317,16 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Also (owner 11:33 step 2; design chat 12:27): a value of the same length 1 or 2 characters off anywhere is Close when no own place decides; how a Close is treated is a fixed rule (owner 13:45, Q1 = A; the setting of 12:47 is removed): a Close of any field passes only when another field matches on the same document or a typed document of the case matches it (design chat 14:38; before, a Close of a field other than the Primary passed unconfirmed).
 - Proof: report 0257 (`Task0257FieldCheckValueFirstTest` 16; 3 red on the old code, 2 more red without Close anywhere; `CaseFieldDocumentCheckTest.aMemberNumberCloseWithNothingToConfirmItHolds` replaces the test that expected an unconfirmed Close to pass).
 
+
+### LV-318
+
+**A covered SSN last four reported by the final check's model as "XXXX" over its label was held (v6e-05's upgrade page)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0260). Area: 01 detection (final check).
+- Sources: B's evening round on `test/r10-evening` (v6e-05 final-check CHARACTERS_UNSURE, 2 items); A's replay on `57056166` (6 Dec 17:07); A 03:10 (P3), design chat 04:42 (P3 yes).
+- Cause and fix: the last four were covered in Find. The final check's model reported them as "XXXX", its box over the label "Social Security No. on file, last 4 digits:" and the cover; OCR read the cover as an unsure word, so CHARACTERS_UNSURE. R2 (a label beside a cover is that covered value's label) was not tried, because "XXXX" counted as characters, and would have said no to "No.", "on file" and the "4" of "last 4 digits". Now characters with no digit are none for R2 and R7 (as 0246 reads a placeholder), and R2 takes a label's phrase words (number word, "on file", "last N digits") as no value. It holds less, so it counts only after a full round.
+- Proof: report 0260 (`Task0260PlaceholderOwnLabelTest` 7, 2 red on the old code); replayed twice on the page: no hold, the last four covered.
+
 ### LV-319
 
 **The owner's test ran with the reading service not running, every page read the standard way, and nothing said so (owner's test 6 Dec 17:12)**
