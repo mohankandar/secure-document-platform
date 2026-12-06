@@ -987,7 +987,7 @@ public final class VisionFindings {
     }
 
     /**
-     * Task 0238 (design chat 6 Dec 01:35, guard 4): what the model read is the covered value: its text holds a real digit
+     * Task 0242 (design chat 6 Dec 01:35, guard 4): what the model read is the covered value: its text holds a real digit
      * (0225b: a word for a black bar is no value) and, look-alikes folded, has the same digits, at least {@link
      * #MIN_COVER_CHARACTERS}, as the covered characters ("08/12/1965" and "08-12-1965" alike).
      */

@@ -557,7 +557,7 @@ public final class OcrLabelBinding {
     }
 
     /**
-     * Task 0212, shared by 0238: the model's label words name {@code type}'s own label: each word is one of its label
+     * Task 0212, shared by 0242: the model's label words name {@code type}'s own label: each word is one of its label
      * words (or glued to one) or an ID card's field code, and at least one is a label word ("3 DOB", "D.O.B.").
      */
     public static boolean namesOwnLabel(EntityType type, String modelLabel) {
@@ -575,7 +575,7 @@ public final class OcrLabelBinding {
     }
 
     /**
-     * Task 0238: a word whose centre lies in {@code box} holds a digit and is no ID card's field code ("1", "4d"): what
+     * Task 0242: a word whose centre lies in {@code box} holds a digit and is no ID card's field code ("1", "4d"): what
      * may be a value there.
      */
     public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box) {

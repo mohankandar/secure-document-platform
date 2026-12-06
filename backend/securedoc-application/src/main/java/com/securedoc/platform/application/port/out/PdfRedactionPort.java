@@ -194,13 +194,13 @@ public interface PdfRedactionPort {
             this(characters, null);
         }
 
-        /** Task 0238: with the kind of the finding the cover removes (null: not known). */
+        /** Task 0242: with the kind of the finding the cover removes (null: not known). */
         public CoveredCharacters(String characters, com.securedoc.platform.domain.finding.EntityType kind) {
             this.characters = characters == null ? "" : characters;
             this.kind = kind;
         }
 
-        /** Task 0238: the kind of the value the cover removes, or null. */
+        /** Task 0242: the kind of the value the cover removes, or null. */
         public com.securedoc.platform.domain.finding.EntityType kind() {
             return kind;
         }

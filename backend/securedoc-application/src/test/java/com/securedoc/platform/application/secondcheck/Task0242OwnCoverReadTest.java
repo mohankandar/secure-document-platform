@@ -37,11 +37,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0238 through the final check's own reading ({@link SecondCheck#readItems}), both ways: v6-16's date of birth,
+ * Task 0242 through the final check's own reading ({@link SecondCheck#readItems}), both ways: v6-16's date of birth,
  * covered by Find, re-reported by the vision model with its box a row higher than the cover, was held
  * CHARACTERS_UNSURE; it is that covered value now. A readable date in the same box is still held. Synthetic values.
  */
-class Task0238OwnCoverReadTest {
+class Task0242OwnCoverReadTest {
 
     private static final AiModel MODEL = new AiModel("vl:1", "second-check-vision-v3", "d".repeat(64));
     private static final String DOB = "08/12/1965";
@@ -57,7 +57,7 @@ class Task0238OwnCoverReadTest {
 
     @Test
     void aReadableDateInTheBoxIsStillHeld() {
-        // A second date of birth, readable on its own label's row inside the model's box: held, as before 0238.
+        // A second date of birth, readable on its own label's row inside the model's box: held, as before 0242.
         PageText page = new Page().word("D.O.B.", 0.15, 0.370).word("03/04/1970", 0.22, 0.370).build();
         List<SecondCheck.Seen> seen = read(page, dob("03/04/1970"));
         assertEquals(1, seen.size(), seen.toString());
