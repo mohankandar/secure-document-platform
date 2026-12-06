@@ -3180,3 +3180,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's round on 0235 + 0236 (QUEUE-B 6 Dec 01:04: final-check `CHARACTERS_UNSURE` holds); A's cause 6 (QUEUE-A 01:50, live replays); design chat 6 Dec 01:35 (approved with guards 4 and 5).
 - Cause and fix: 0197's `onACoveredValue` needs half the cover inside the box. v6-16's box was a row higher (a third inside); v6d-19's was two rows tall, over the next row's field code "1". `SecondCheck.onItsOwnCover` takes such a box as the covered value only under five guards: same-kind cover, the kind's own label, no digit but field codes in the box, the model's characters equal to the covered value, and those characters nowhere readable on the page. It holds less, so it counts only after B's full round (0 leaks, 14 of 14 traps).
 - Proof: report 0238 (`Task0238OwnCoverTest` 8, `Task0238OwnCoverReadTest` 3; the v6-16 case red without the change).
+
+
+### LV-303
+
+**A passport's printed date of birth in words with an O or an l in the month ("OCT", "Jul") never agreed with the MRZ, so a short MRZ line's date went to Review**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0241). Area: 01 detection (own-label rule, MRZ).
+- Sources: B's Review list (v6-14 passport, MRZ date of birth `CHARACTERS_UNSURE`); A's open cause in report 0236 ("a test with the same layout agrees and covers").
+- Cause and fix: the MRZ line was read as 43 characters, so its date of birth needs the printed date to agree (0179, 0236). Reading look-alikes as digits turned the month word "OCT" into "0CT", so the printed date was no date. Now only a date part made of digits and look-alikes alone is read that way (`OwnLabelRuleReader.lookAlikeDigits`). It covers more: the agreement only settles a date that two printed places give alike.
+- Proof: report 0241 (`Task0241MrzMonthWordsTest` 3, 2 red without the change).

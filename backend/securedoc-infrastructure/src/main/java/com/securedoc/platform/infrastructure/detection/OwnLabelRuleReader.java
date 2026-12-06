@@ -308,9 +308,7 @@ final class OwnLabelRuleReader {
         for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
-                String mapped = d.group().replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1')
-                        .replace('|', '1');
-                if (dob.equals(OwnLabelRule.date(mapped))) out.add(new int[] {d.start(), d.end()});
+                if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
             }
         }
         return out;
@@ -328,9 +326,29 @@ final class OwnLabelRuleReader {
         return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
                 && x.pageNumber() == p.number() && DETECTOR_NAME.equals(x.detectorName()) && x.reasonCode() == null
                 && x.labelWords() != null && !x.labelWords().isBlank()
-                && dob.equals(OwnLabelRule.date(p.text().substring(x.startOffset(), x.endOffset())
-                        .replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1'))));
+                && dob.equals(OwnLabelRule.date(lookAlikeDigits(p.text().substring(x.startOffset(), x.endOffset())))));
     }
+
+    /**
+     * Task 0241 (v6-14): a printed date with look-alikes read as digits (O and o as 0; I, l and | as 1), but only in a
+     * part made of digits and look-alikes alone ("1O", "lI"): a month word has other letters and stays a word ("OCT",
+     * "Jul"), so it still reads as a date.
+     */
+    static String lookAlikeDigits(String date) {
+        Matcher part = DATE_PART.matcher(date);
+        StringBuilder out = new StringBuilder(date.length());
+        while (part.find()) {
+            String text = part.group();
+            boolean number = text.matches("[0-9OoIl|]+");
+            part.appendReplacement(out, Matcher.quoteReplacement(!number ? text : text.replace('O', '0').replace('o', '0')
+                    .replace('I', '1').replace('l', '1').replace('|', '1')));
+        }
+        part.appendTail(out);
+        return out.toString();
+    }
+
+    /** Task 0241: a run of letters, digits and look-alike bars, between a date's separators. */
+    private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
         Matcher m = CARD_RUN.matcher(p.text());
