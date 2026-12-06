@@ -32,7 +32,23 @@ Both changes cover more; neither holds or covers less.
 - `mvn -o -B -Pdev-build -pl securedoc-infrastructure -am test -Dtest=Task0236*,Task0179*,Task0169*,Task0189*,OwnLabelRule*,KindLabels*,Task0229*,Task0168* -Dsurefire.failIfNoSpecifiedTests=false`: application 83 run, infrastructure 21 run, 0 failed.
   - Before that, 2 failures in my own test: the expected label words lacked the trailing full stop, and "(S.N.)" was dropped (another label above), not held. The test now asserts only "not covered" there.
 - The same with `-Dtest=Task0236*` and the main files as on 0235: the red side above.
-- Wider runs: see the end of this report.
+- Wider runs, `-Dtest=*`, no test database (the Postgres tests skip):
+  - `-pl securedoc-infrastructure -am`: domain 176, application 958, infrastructure 376 (109 skipped), 0 failed;
+  - `-pl securedoc-api -am`: API 1266 (171 skipped), 0 failed.
+  - No `clean verify` with Postgres on this branch yet. 0235 below it had one (BUILD SUCCESS); 0236 changes only the rule reader and the label words.
+
+## Replays (AI off, python reading, all kinds on; `PageReplayTool`)
+| Page | On `next` | On 0236 |
+|---|---|---|
+| v6d-08 p1 passport | final check held the date of birth (LEFT_READABLE) | held 0; printed and MRZ dates covered |
+| v6d-14 p1 passport | the same | held 0 |
+| v6d-24 p1 passport | LEFT_READABLE + MRZ date CHARACTERS_UNSURE | held 0; MRZ date covered (agreement) |
+| v6e-10 p1 | SSN STRONG_SHAPE_NO_LABEL | SSN covered, "SS.N." |
+| v6e-19 p1 | SSN OTHER_LABEL_CLAIMS ("Phone" below) | SSN covered, "SS.N." on the row above |
+
+- v6e-19 has the same "SS.N." caption, so it is settled by (2) too.
+- The passports' MRZ **passport number** is still CHARACTERS_UNSURE on a line not read as 44 characters, as 0179 left it. The replay has every kind on; in B's run passports were off on these entities, so it is no Review row there.
+- First attempts at v6e-19 and v6d-24 fell back to standard reading. The docTR service was being restarted (`HTTP_503_ENGINE_NOT_READY`, then `CONNECT_FAILED cause=ConnectException`), so I reran both once it was up.
 
 ## Checks
 - No schema change, no new dependency.
