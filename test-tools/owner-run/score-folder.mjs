@@ -16,30 +16,27 @@
  * Values to cover: read again from the exported copy as owner-run does (its text layer, OCR, and on a page that is a
  * picture in the original the vision model, unless --no-vision): readable = missed (a leak), else covered.
  * Must-not values: placed on the original page by OCR (review-cost.mjs placeNear, as task 0203); wrongly covered when
- * the exported page is black over at least COVER_SHARE more of that place than the original page is (a cover; the
- * exported file has no finding boxes, so the page picture is the evidence). A value placed nowhere keeps the reading
+ * a solid black area on the exported page hides at least INK_SHARE more of the value's ink than on the original
+ * (ink-cover.mjs; the exported file has no finding boxes, so the page picture is the evidence); no ink in its place:
+ * unknown. A value placed nowhere keeps the reading
  * test: read on the original and not on the copy = wrongly covered; read on both = kept; else unknown.
  *
  * Not measured here (they need the app): Review (cases held for a person), the field-check traps, timing.
  * The report names kinds, files, pages and labels only, never a value. Readings are cached in --out.
  */
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, join, resolve } from 'node:path';
 import { aiSettings, requireSetting } from '../lib/ai-settings.mjs';
 import { readable } from './matching.mjs';
 import { v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { placeNear } from './review-cost.mjs';
 import { originalFile } from './originals.mjs';
+import { coverState, inkHidden } from './ink-cover.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
-/** As owner-run.mjs (task 0203): a cover over a tenth of a must-not value's place covers it. */
-const COVER_SHARE = 0.1;
 const SETS = {
   v6e: { folder: 'watched-drops-v6e', expected: 'C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-v6e-expected.json' },
   v6d: { folder: 'watched-drops-v6d', expected: 'C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-v6d-expected.json' },
@@ -74,13 +71,6 @@ function pdfsUnder(folder) {
     else if (/\.pdf$/i.test(name)) found.push(path);
   }
   return found;
-}
-
-/** For each box, the share of its pixels that are black on the page picture (CoverShare.java). */
-function blackShares(png, boxes) {
-  if (!boxes.length) return [];
-  const text = execFileSync('java', [join(here, 'CoverShare.java'), png, ...boxes.map((b) => b.join(','))], { encoding: 'utf8' });
-  return text.trim().split(/\r?\n/).map(Number);
 }
 
 const set = JSON.parse(readFileSync(expectedFile, 'utf8'));
@@ -128,14 +118,12 @@ for (const d of set.documents) {
     const words = ocrWords(before.image);
     const onPage = d.must_not.filter((m) => m[2] === page.page).map((m) => ({ m, place: placeNear(words, m[1]) }));
     const placed = onPage.filter((x) => x.place);
-    // One picture read per page and side (a JVM per value made a 100-file folder take most of an hour).
-    const then = blackShares(before.image, placed.map((x) => x.place));
-    const now = blackShares(page.image, placed.map((x) => x.place));
+    // One JVM per page (a JVM per value made a 100-file folder take most of an hour).
+    const hidden = inkHidden(before.image, page.image, placed.map((x) => x.place));
     for (const { m: [what, value, p], place } of onPage) {
       let state;
       if (place) {
-        const i = placed.findIndex((x) => x.place === place);
-        state = now[i] - then[i] >= COVER_SHARE ? 'wrongly covered' : 'kept';
+        state = coverState(hidden[placed.findIndex((x) => x.place === place)]);
       } else {
         const m = { value };
         const there = (await readBy(m, [['text layer', () => before.text], ['OCR', () => ocr(before.image)]])).length > 0;
