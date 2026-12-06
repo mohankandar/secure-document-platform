@@ -1,0 +1,114 @@
+# Report 0258: round 10 Review UI (U1–U8) and the Review safety rule
+
+Date: 2026-12-06
+Task: design chat 11:37 (QUEUE-C), frozen `studio` area approved for exactly U1–U8 and the safety rule. Plan posted 11:39, approved 11:53 (help lines left out; tests named; "Redact the remaining N" with no confirmation).
+Designs: canvas `2cc7c6ea` artboards `ReviewR10Findings`, `ReviewR10FieldCheck`; canvas `0ac6c1d0` artboard `Main` (owner 11:24: build the field check as drawn).
+Three parts, one PR each. Part 1: branch `feature/0258-review-r10` from `next` `7d788ffa`. Part 2: `feature/0258b-review-r10-page`, from part 1.
+
+## Part 1: lists and words (U1, U3, U4, U8)
+
+**U1, Needs you** (`Desk.tsx`, `words.ts`): open by default; folds from its heading line and keeps its count; empty, one line "Needs you: 0, all clear" (no empty card). In progress and Exported today start folded, as before.
+
+**U3, Review list** (`Review.tsx`, `reviewRules.ts`): the open case's own row is the header (number in bold, Urgent, counts), with no grey line repeating its fields; page rows indented, named without the case number ("04-card-auth.pdf · page 1", the count at the row's end, the full name on hover) (`shortFileName`). The member number and the other case fields now head the page view (`CaseHeader`). The finding rows under each page stay until part 2 (U2 moves them to the right panel).
+
+**U4, field check, as drawn on `0ac6c1d0` Main** (`FieldCheck.tsx`, `fieldCheckRules.ts`, `Review.tsx`, `RejectCase.tsx`, `studio.css`):
+- 1: list row is the case header, one row "Contract number doesn't match"; no grey repeat, no "Case field check / before export" card.
+- 2: the same words everywhere: "1 finding", "1 field check", "11 findings · 7 field checks need a decision" (`caseCounts`, `reviewHeadline`).
+- 3, 13: no table and no repeated explanation; the place is said once.
+- 4, 8: actions only in the right panel: field cards, Reason, then Use printed number (R) / Keep case number (V), locked until a reason is typed. "Use this value" is gone.
+- 5: one line per place, "note.pdf · page 1 · typed", normal colour (`foundWhere`).
+- 6: "Entered by the user"; each label beside its value.
+- 7, 9: every value boxed alike, wide enough for its whole length; a note on its own line.
+- 11: page title "01-note.pdf · page 1 of 1", full name on hover (`pageCaption`).
+- 12: the Reject row above the columns is gone, so list, page and panel start level (checked in the browser test).
+- 14: titles in sentence case ("Contract number doesn't match").
+- 15: "Reject case…" is a small red link at the panel's foot with its confirmation, on both Review pages.
+- 10 (opens zoomed to the value) is part 3 (U5), with the rest of the viewer.
+
+**U8** (`printedBlockedByScan`): when Use printed number is off because the only printed value was read from a scan, the button carries one line under it and the same hover tip: "Read from a scan, so it can't replace the case number. Check the page, or keep the case number." The rule is unchanged: a scan-read value is never offered (`offeredValues`).
+
+**Changed on purpose:**
+- Typing a different value into a case field from Review is gone (as drawn: no inputs). Use printed number takes the offered printed values and asks first, as before.
+- The reason is no longer filled in for the person: both buttons stay locked until they type one.
+- Removed as unused: `resultLabel`, `agreementLine`, `notOfferedWhy`, `correctedReason`, `keptReason`, `fieldHint`, `nextStepLine`, `fieldCheckItem`, `pageCount` and their tests.
+- Hardening: a marks answer that is not a list draws nothing (it crashed the page before); a review item with no file name no longer crashes the list (found by `caseRows.spec.ts` during this task); the Reject link has a 44 px tap area.
+
+**Tests changed (named):**
+- `reviewRules.test.ts`: header and count words; `pageCount` lines removed.
+- `fieldCheckRules.test.ts`: tests of the removed functions removed; the caption no longer says "Redacted copy".
+- `e2e-oidc/review.spec.ts` (0186 list test): the case header replaces the grey title line; the count stands at the row's end, on the same line (it was on its own line); "2 findings" for "2 items".
+- `e2e-a11y/screens0148.spec.ts`: "4 findings · 1 field check need a decision".
+- `e2e-a11y/screens0132.spec.ts`: the panel heading "Loan number doesn't match".
+
+**Tests added:**
+- `reviewRules.test.ts`: the same words everywhere; short file names, including no file name.
+- `fieldCheckRules.test.ts`: the panel title, the one-line place, U8's rule and words.
+- `e2e-a11y/screens0258.spec.ts` (light and dark):
+  - Needs you folds and keeps its count, and its empty line;
+  - the field check as drawn, with an axe scan;
+  - the columns start level;
+  - U8 on the button.
+
+## Proof (part 1)
+All commands run from `frontend/securedoc-ui`. Worktree `lv-c-base`, after `npm ci` (lock file unchanged).
+- `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`):
+  - test:auth 10 pass, test:ui-framework 8 pass;
+  - test:oidc-signin: 241 passed, 1 failed (`caseRows.spec.ts` "Review has Reject case": the crash on an item without a file name). Fixed, then `caseRows.spec.ts` + `review.spec.ts`: 34 passed.
+- `npm run test:tablet`: 105 passed, 5 failed: the new Reject link was under the 44 px tap size (`smallControls`). Given a 44 px tap area, then 110 passed.
+- `npm run test:a11y`: 464 passed, 2 failed: keyboard0089 "Reject from Review" (the Tab helper reads the text, and the link's "…" made it "Reject case…"). The dots are now drawn in CSS and never read out. Then `keyboard0089`, `screens0258`, `states0089`: 200 passed.
+- Reruns after the last change: tablet "Review": 15 passed; `caseRows.spec.ts` + `review.spec.ts`: 34 passed; test:auth 10, test:vocabulary 290, test:ui-framework 8 (with `tsc --noEmit`): 0 failed.
+
+**Map:** `13a-frontend-cases.md` (F2 groups, F6 1–4 and 8, F6b, Features, Tests). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+No schema change, no migration, no dependency. No other product's name or behaviour in code.
+
+## Part 2: the page step-through, box tools and the safety rule (U2, U6, U7, owner 09:06)
+
+**U2** (`Review.tsx`, `reviewRules.ts`):
+- The left list has one row per page (no finding rows); the current page's row holds the focus.
+- The page's findings are numbered top to bottom, then left to right, a finding with no place last (`numberMarks`; a tie keeps its order by id). On the page: the current one bright with its number, the other open ones dashed with theirs (a click opens one), the decided ones dark with ✓ or grey "kept".
+- The right panel steps through the page: "Page 1 · finding 2 of 4"; Redact (R) / Keep visible (V); each decision moves to the next open finding by number, then to the next page.
+- Under the buttons, "On this page": every finding of the page with its number, kind, masked value and state (now, open, ✓ redacted, kept); a click opens an open one.
+- "Redact the remaining N on this page" (2 or more placed values open): one call, no question (approved 11:53); each value audited on its own, as before. Only a page with a page check still asks for its tick first.
+- No Finish button and no F key: nothing defaults to Keep. A page whose last finding is decided closes by itself, as before.
+
+**U6:** the yellow box has 8 handles (edges and corners resize it; the middle moves it). Redact sends exactly the adjusted box; no extra click or popup. The audit row for a moved box gives its position only, never the value ("Box adjusted during focused review: page=1, left=…, top=…, width=…, height=…").
+
+**U7:** the page shows a dark crosshair with a thin white outline; no hint text.
+
+**Safety rule (owner 6 Dec 09:06):** a finding the AI couldn't place has no one-click Keep visible. The button and V wait for the tick "I checked, there is no <kind> here" (or the reviewer draws a box and redacts). The backend refuses the dismiss without the tick (LV-REV-004, fail closed), on both review routes; with it, the `FINDING_DISMISSED` audit row says "checked, no value of this type on the page" with the kind, under the reviewer's name. No schema change (the audit action already exists).
+
+**Hardening found by the tests:** a page row read "page 14" (name and count ran together; a space added); two findings at the same place could swap numbers after a decision (ties now by id); another value's tap area and the edited box's handles are layered above the box.
+
+**Changed on purpose:** `finishNote` removed (no Finish button; its two unit lines removed).
+
+**Tests changed (named):**
+- `e2e-oidc/review.spec.ts`: the open items are read from "On this page" instead of the left finding rows; "Item 1 of 4" → "Page 1 · finding 1 of 4"; the 0186 Finish test is now "0258: Redact the remaining 3 … F does nothing"; the page-check finish test has two findings and uses the link; the D5 "Finish this page" test uses the link; the page-check tests click the page row.
+- `e2e-a11y/shortcuts.spec.ts`: focus is on the current page's row; the F test is now "F and Shift R do nothing".
+- `e2e-a11y/keyboard.spec.ts`: Tab goes straight to Redact (the finding rows are gone); V waits until Keep visible is enabled again after the Redact saves.
+- `e2e-a11y/keyboard0089.spec.ts` (0074 Page to check): Tab goes to the page row instead of the old "Page check" finding row.
+- `e2e-a11y/guides0095.spec.ts`: the Review picture shows "On this page" instead of Finish this page.
+- `e2e-a11y/screens0148.spec.ts`: the open case has page rows and one field-check row, last.
+- `e2e-tablet/tablet.spec.ts`: "Redact the remaining 3" by tap (no dialog); the page row and a finding in "On this page" are tappable.
+- Backend `UnplacedFindingHoldsTheCaseTest.keepVisibleIsAPersonsDecisionToo`: Keep visible on an unplaced finding is refused first, then accepted with the tick.
+
+**Tests added:**
+- `reviewRules.test.ts`: numbering (and ties), the step line, the tick's words, resizing and moving a box.
+- `e2e-oidc/review.spec.ts`: "0258 U2" (each decision moves on; boxes and list show the state), "0258 U6" (resize and move send the adjusted box), "0258 safety" (Keep waits for the tick; the tick is sent), "0258 U7" (the cursor; no hint line).
+- Backend `Task0258ReviewSafetyTest` (6): refused without the tick on both routes, accepted and audited with it, a placed finding needs no tick, the moved box audited by position only.
+
+## Proof (part 2)
+All frontend commands from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15475` (queue C's own base 15375 was held by a test server left from a run I stopped; I was not allowed to end that process, so I used a base no queue uses).
+- test:auth 10 pass; test:vocabulary 293 pass (with `tsc --noEmit` clean).
+- test:ui-framework: 7 pass, 1 failed: the new styles used raw colours. Now `--cf-redact` / `--cf-paper`; then 8 pass.
+- test:oidc-signin: first `review.spec.ts` runs found 7, then 2 failures (named above as hardening, and the step order: after a decision the next finding is the next by number on the page). Then `review.spec.ts` + `caseRows.spec.ts` 38 pass; full suite 246 pass.
+- test:tablet: 100 pass, 10 failed (2 tests on 5 iPad sizes): the page row and "Redact the remaining" were 18 px high. Given 44 px, then the tablet "Review" tests 15 pass.
+- test:a11y: 464 pass, 2 failed (keyboard0089 "0074 Page to check", light and dark: it tabbed to the old "Page check" finding row; now to the page row). Then the touched a11y specs (keyboard0089, shortcuts, keyboard, screens0148, screens0258, guides0095, screens): 234 pass, 2 failed (keyboard "decide findings": V was pressed while the Redact still saved, when both buttons are disabled; the test now waits for Keep visible to be enabled, the product is unchanged). Then `keyboard.spec.ts` + `keyboard0089.spec.ts`: 76 pass.
+- Last reruns after the final change: test:auth 10, test:vocabulary 293, test:ui-framework 8, `tsc --noEmit` clean: 0 failed.
+- Backend, from `backend`: `mvn -o -B -Pdev-build test -pl securedoc-api -am -Dtest=Task0258ReviewSafetyTest,UnplacedFindingHoldsTheCaseTest,ReviewAlreadyDecidedTest,ReviewPageCheckTest,LabelSpellingCountOnRedactTest,Task0186FinishPageTest,FocusedReview*,FindingReview* -Dsurefire.failIfNoSpecifiedTests=false` (below-normal priority): 31 run, 0 failures (Task0258ReviewSafetyTest 7, Task0186FinishPageTest 8, ReviewPageCheckTest 5, UnplacedFindingHoldsTheCaseTest 3, ReviewAlreadyDecidedTest 3, LabelSpellingCountOnRedactTest 3), BUILD SUCCESS.
+
+**Maps:** `13a-frontend-cases.md` (Review 1, 3, 4, 5; Features; Tests), `05-review.md` (Flow C: the tick, the position-only audit). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+No schema change, no migration, no dependency. CPU only. No other product's name or behaviour in code.
+
+Next: part 3 (U5 viewer: pan, wheel and Ctrl+wheel zoom, double-click zoom, opens zoomed to the item, Expand; also U4 item 10).

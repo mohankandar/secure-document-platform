@@ -59,13 +59,14 @@ test('decide findings in Review: R redacts, V keeps visible, and Tab reaches Red
   });
   const panel = page.getByRole('complementary', { name: 'Decision' });
   await expect(panel).toContainText('••••0193');
-  // The queue is a list of buttons; the decision panel names the finding, the text found and why it was asked.
+  // Task 0258 (U2): the queue is a list of page rows; the decision panel names the finding, the text found and why it was asked.
   await page.locator('body').focus();
-  await tabTo(page, /Social Security Number.*0193/);
   await tabTo(page, /^Redact/);
   await page.keyboard.press('Enter');
   await expect.poll(() => decisions).toEqual(['f1:confirm']);
   await expect(panel).toContainText('••••7741');
+  // Task 0258: the buttons stay disabled while the decision saves; V counts once they are back.
+  await expect(panel.getByRole('button', { name: /^Keep visible/ })).toBeEnabled();
   // U027: no mouse and no refocusing: focus stays in the Review zone after a decision, so V works straight away.
   await page.keyboard.press('v');
   await expect.poll(() => decisions).toEqual(['f1:confirm', 'f2:dismiss']);

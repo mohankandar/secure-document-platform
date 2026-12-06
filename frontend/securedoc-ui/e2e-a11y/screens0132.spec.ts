@@ -54,7 +54,8 @@ test('0132 D1: the case panel says which case field waits, and opens Review on t
   await expect(button).toHaveAttribute('href', `/review?case=${REVIEW_CASE.packageId}`);
   await button.click();
   await expect(page).toHaveURL(new RegExp(`/review\\?case=${REVIEW_CASE.packageId}`));
-  await expect(page.getByText("1 case field doesn't match the documents").first()).toBeVisible();
+  // Task 0258 (U4): the right panel names the field that doesn't match.
+  await expect(page.getByRole('heading', { name: "Loan number doesn't match" })).toBeVisible();
   // A processor can't change case fields: the line names the place, without a link.
   await expect(page.getByTestId('field-check-how-to-stop')).toHaveText("To stop checking a field, turn off 'Printed in documents' for it in Business Admin.");
   await expect(page.getByTestId('field-check-how-to-stop').getByRole('link')).toHaveCount(0);

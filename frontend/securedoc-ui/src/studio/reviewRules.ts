@@ -65,16 +65,6 @@ export function pageHeading(group: Pick<PageGroup<ReviewItemLike>, 'fileName' | 
   return `${group.fileName} · page ${group.pageNumber}`;
 }
 
-/** A page heading's count (owner mock-up): "3 findings · 1 page check". */
-export function pageCount(items: readonly Pick<ReviewItemLike, 'entityType'>[]): string {
-  const checks = items.filter((i) => i.entityType === UNREAD_PAGE).length;
-  const findings = items.length - checks;
-  const parts: string[] = [];
-  if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
-  if (checks > 0) parts.push(`${checks} page check`);
-  return parts.join(' · ');
-}
-
 /**
  * "Finish this page" (owner design 1 Dec, mock-up ReviewByPage): every open value of the page that has its place is
  * covered; a page check is closed too once the person confirms nothing else is readable; a value without a place stays
@@ -99,12 +89,6 @@ export function finishPlan<T extends ReviewItemLike>(items: readonly T[], select
     documentId: selected.documentId, pageNumber: selected.pageNumber, fileName: selected.fileName,
     toCover, pageChecks, staying: onPage.filter((i) => i.entityType !== UNREAD_PAGE && !i.hasBoundingBox),
   };
-}
-
-/** The line under the button (owner mock-up). */
-export function finishNote(plan: FinishPlan<ReviewItemLike>): string {
-  const n = plan.toCover.length;
-  return `${n > 0 ? `Covers the ${n} open ${n === 1 ? 'finding' : 'findings'} on this page and records` : 'Records'} that you looked over the whole page. Shows its list first.`;
 }
 
 export function finishTitle(plan: FinishPlan<ReviewItemLike>): string {
@@ -138,17 +122,31 @@ export function finishResultText(covered: number, alreadyDecided: number, pageNu
 export function reviewHeadline(findings: number, fieldChecks: number): string | null {
   const parts: string[] = [];
   if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
-  if (fieldChecks > 0) parts.push(`${fieldChecks} case field ${fieldChecks === 1 ? 'check' : 'checks'}`);
+  if (fieldChecks > 0) parts.push(`${fieldChecks} field ${fieldChecks === 1 ? 'check' : 'checks'}`);
   if (parts.length === 0) return null;
-  return `${parts.join(' and ')} ${findings + fieldChecks === 1 ? 'needs' : 'need'} a decision`;
+  return `${parts.join(' · ')} ${findings + fieldChecks === 1 ? 'needs' : 'need'} a decision`;
 }
 
-/** A case's counts in the list (owner mock-up): "3 items · 1 field check". */
+/** A case's counts in the list (task 0258, U4 2: the same words everywhere): "3 findings · 1 field check". */
 export function caseCounts(openItems: number, fieldCheckHeld: boolean): string {
   const parts: string[] = [];
-  if (openItems > 0) parts.push(`${openItems} ${openItems === 1 ? 'item' : 'items'}`);
+  if (openItems > 0) parts.push(`${openItems} ${openItems === 1 ? 'finding' : 'findings'}`);
   if (fieldCheckHeld) parts.push('1 field check');
   return parts.length > 0 ? parts.join(' · ') : 'finishing';
+}
+
+/**
+ * Task 0258 (U3): a file's name under its case, without the case number in front: "733420581099-04-card-auth.pdf"
+ * under case 733420581099 is "04-card-auth.pdf". Any other name is shown as it is.
+ */
+export function shortFileName(fileName: string, caseNumber: string | null | undefined): string {
+  const number = (caseNumber ?? '').trim();
+  if (!number || typeof fileName !== 'string') return fileName; // an item with no file name is shown as it is
+  for (const sep of ['-', '_', ' ']) {
+    const prefix = `${number}${sep}`;
+    if (fileName.startsWith(prefix) && fileName.length > prefix.length) return fileName.slice(prefix.length);
+  }
+  return fileName;
 }
 
 /** The case to open after `finished` leaves the list: the one now at its place, else the one before. */
@@ -195,4 +193,86 @@ export const FIT_MAX_PERCENT = 150;
 export function fitWidth(actualWidth: number): string | null {
   if (!Number.isFinite(actualWidth) || actualWidth <= 0) return null;
   return `min(100%, ${Math.round((actualWidth * FIT_MAX_PERCENT) / 100)}px)`;
+}
+
+/* ---------- Task 0258 (U2, U6, safety rule): one page at a time, numbered boxes, the box tools ---------- */
+
+/** A box on the page, as fractions of it. */
+export interface Box { left: number; top: number; width: number; height: number }
+
+/** Where a finding of the page stands: the one shown now, still open, or decided here. */
+export type MarkState = 'now' | 'open' | 'redacted' | 'kept';
+
+/** One finding of the page as the step-through shows it; {@code box} is null for a finding with no place. */
+export interface PageMark { findingId: string; entityType: string; box: Box | null; state: MarkState }
+
+/**
+ * U2: the page's findings top to bottom (then left to right), numbered from 1; a finding with no place comes last. The
+ * numbers stay while the page is open: a decided finding keeps its number and shows its state.
+ */
+export function numberMarks<T extends Pick<PageMark, 'findingId' | 'box'>>(marks: readonly T[]): (T & { number: number })[] {
+  return [...marks]
+    .sort((a, b) => {
+      if (!a.box || !b.box) return a.box ? -1 : b.box ? 1 : a.findingId.localeCompare(b.findingId);
+      const row = a.box.top - b.box.top;
+      return Math.abs(row) > 0.005 ? row : (a.box.left - b.box.left) || a.findingId.localeCompare(b.findingId);
+    })
+    .map((mark, i) => ({ ...mark, number: i + 1 }));
+}
+
+/** U2: the right panel's eyebrow, "Page 1 · finding 1 of 3" (shown in capitals). */
+export function pageStepEyebrow(pageNumber: number, at: number, count: number): string {
+  return `Page ${pageNumber} · finding ${at} of ${count}`;
+}
+
+/** U2: the link under the page's list. */
+export function remainingLabel(count: number): string {
+  return `Redact the remaining ${count} on this page`;
+}
+
+/** U2: a finding's state in the page's list. */
+export function markStateText(state: MarkState): string {
+  return state === 'now' ? 'now' : state === 'redacted' ? '✓ redacted' : state === 'kept' ? 'kept' : 'open';
+}
+
+/** The round 10 safety rule (owner 6 Dec 09:06): the tick for a finding the AI couldn't place. */
+export function noValueHere(entityType: string): string {
+  const name = sensitiveTypeName(entityType);
+  // A name whose every word is capitalised ("Social Security Number") or an acronym keeps its capitals.
+  const proper = name.split(/\s+/).every((w) => /^[A-Z0-9]/.test(w));
+  const inSentence = proper ? name : name.charAt(0).toLowerCase() + name.slice(1);
+  return `I checked, there is no ${inSentence} here`;
+}
+
+/** Which part of the box a drag holds: an edge, a corner, or the whole box. */
+export type BoxHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
+
+/** The smallest box the tools leave (fractions of the page). */
+export const MIN_BOX = { width: 0.01, height: 0.005 } as const;
+
+/**
+ * U6: the box after dragging {@code handle} by (dx, dy), fractions of the page. An edge or corner resizes, never past
+ * the opposite side (a minimum size stays); "move" keeps the size. The box always stays on the page.
+ */
+export function adjustBox(box: Box, handle: BoxHandle, dx: number, dy: number): Box {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+  if (handle === 'move') {
+    return { ...box, left: clamp(box.left + dx, 0, 1 - box.width), top: clamp(box.top + dy, 0, 1 - box.height) };
+  }
+  let left = box.left;
+  let top = box.top;
+  let right = box.left + box.width;
+  let bottom = box.top + box.height;
+  if (handle.includes('w')) left = clamp(left + dx, 0, right - MIN_BOX.width);
+  if (handle.includes('e')) right = clamp(right + dx, left + MIN_BOX.width, 1);
+  if (handle.includes('n')) top = clamp(top + dy, 0, bottom - MIN_BOX.height);
+  if (handle.includes('s')) bottom = clamp(bottom + dy, top + MIN_BOX.height, 1);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+/** U6: a box the person changed differs from the one proposed (a nudge below a pixel at any zoom is no change). */
+export function boxChanged(a: Box | null | undefined, b: Box | null | undefined): boolean {
+  if (!a || !b) return !!a !== !!b;
+  const off = (x: number, y: number) => Math.abs(x - y) > 0.0005;
+  return off(a.left, b.left) || off(a.top, b.top) || off(a.width, b.width) || off(a.height, b.height);
 }
