@@ -35,7 +35,7 @@ class Task0218ReadingSettingTest {
         assertThrows(IllegalArgumentException.class, () -> ApplicationServiceConfig.readingEngine("TESSERACT", ""));
     }
 
-    private static List<String> logged(Runnable work) {
+    static List<String> logged(Runnable work) {
         Logger logger = (Logger) LoggerFactory.getLogger(ApplicationServiceConfig.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
