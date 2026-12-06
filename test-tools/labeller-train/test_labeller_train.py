@@ -169,6 +169,49 @@ class Encoding(unittest.TestCase):
             self.assertLessEqual(place[6], 10)
 
 
+class ColumnHeaders(unittest.TestCase):
+    """Training 3 (design chat 14:38): each word carries its column label's line and place."""
+
+    TABLE = [
+        word("Account", "B-ACCOUNT-LABEL", 0.10, 0.10, 0.07), word("Number", "I-ACCOUNT-LABEL", 0.18, 0.10, 0.06),
+        word("Member", "O", 0.50, 0.10, 0.06), word("ID", "O", 0.57, 0.10, 0.02),
+        word("4471902355", "B-ACCOUNT-VALUE", 0.10, 0.13, 0.10), word("610050223", "B-OTHER_ID-VALUE", 0.50, 0.13, 0.09),
+        word("4471902366", "B-ACCOUNT-VALUE", 0.10, 0.16, 0.10), word("610050224", "B-OTHER_ID-VALUE", 0.50, 0.16, 0.09),
+    ]
+
+    def headers(self, words):
+        return tl.column_headers(words, tl.reading_lines(words))
+
+    def test_a_value_under_a_header_points_at_it_past_the_values_between(self):
+        h = self.headers(self.TABLE)
+        self.assertIn(h[4], (0, 1), "first row, account column")
+        self.assertIn(h[6], (0, 1), "second row: past the value above it")
+        self.assertIn(h[5], (2, 3), "the column beside it has its own header")
+        self.assertIn(h[7], (2, 3))
+
+    def test_a_header_word_and_a_row_with_nothing_above_have_none(self):
+        h = self.headers(self.TABLE)
+        for i in range(4):
+            self.assertNotIn(i, h, "nothing above the header row")
+        lone = [word("SSN:", "B-SSN-LABEL", 0.1, 0.5), word("123-45-6789", "B-SSN-VALUE", 0.16, 0.5, 0.1)]
+        self.assertEqual({}, self.headers(lone))
+
+    def test_a_label_far_above_is_not_the_column_label(self):
+        far = [word("Account", "O", 0.10, 0.10, 0.07), word("4471902355", "B-ACCOUNT-VALUE", 0.10, 0.10 + tl.HEADER_REACH + 0.05, 0.10)]
+        self.assertEqual({}, self.headers(far))
+
+    def test_the_encoding_carries_the_labels_line_and_place(self):
+        record = {"words": self.TABLE}
+        e = tl.encode(record, Encoding.tok, 1, 2)
+        self.assertTrue(all(len(x) == tl.LAYOUT for x in e["layout"]))
+        lines = tl.reading_lines(self.TABLE)
+        where = {i: (n, pos) for n, line in enumerate(lines) for pos, i in enumerate(line)}
+        value = e["layout"][e["first"][6]]
+        header = self.headers(self.TABLE)[6]
+        self.assertEqual([*where[header], 1], value[7:10])
+        self.assertEqual([0, 0, 0], e["layout"][e["first"][0]][7:10], "the header word itself has none")
+
+
 class Scoring(unittest.TestCase):
 
     def test_exact_spans_only(self):
@@ -259,6 +302,22 @@ class TinyModel(unittest.TestCase):
                                   global_attn_every_n_layers=1)
         torch.manual_seed(0)
         return tl.build_model(None, torch, nn, AutoModel, config_only=config)
+
+    def test_the_column_header_model_runs_and_old_models_keep_their_parameters(self):
+        config = ModernBertConfig(vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                                  num_attention_heads=2, max_position_embeddings=2048, pad_token_id=0,
+                                  bos_token_id=1, cls_token_id=1, eos_token_id=2, sep_token_id=2,
+                                  global_attn_every_n_layers=1)
+        torch.manual_seed(0)
+        with_header = tl.build_model(None, torch, nn, AutoModel, config_only=config, column_header=True)
+        old = self.model()
+        self.assertFalse(any(n.startswith("header_") for n, _ in old.named_parameters()), "trainings 1 and 2 load as before")
+        self.assertTrue(any(n.startswith("header_") for n, _ in with_header.named_parameters()))
+        record = vp.varied_page("LVP101-007", 13, "v2")
+        enc = [tl.encode(record, Encoding.tok, 1, 2)]
+        ids, layout, _, mask = tl.collate(torch, enc, [0], 0, torch.device("cpu"))
+        self.assertEqual(tuple(ids.shape) + (len(tl.TAGS),), tuple(with_header(ids, layout, mask).shape))
+        self.assertGreater(int(layout[..., 9].sum()), 0, "a v2 page has words under a column label")
 
     def test_it_learns_one_page_and_predicts_per_word(self):
         record = vp.mess(vp.varied_page("LVP101-005", 11), 11)

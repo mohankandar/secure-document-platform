@@ -46,6 +46,7 @@ MAX_TOKENS = 2048
 COORD = 1000
 MAX_LINES = 255
 MAX_POS = 127
+LAYOUT = 10  # numbers per token (see encode)
 
 
 # ---------------------------------------------------------------------------------------------------- reading order
@@ -93,22 +94,54 @@ def _overlaps_across(a, b):
         a[2], b[2])
 
 
+HEADER_REACH = 0.3  # of the page's height: how far up a word looks for its column's label
+
+
+def column_headers(words, lines):
+    """For each word, the nearest word above it in its own column (overlapping across) that holds no digit and stands
+    on another line: the column's label, values stacked in between skipped (queue A 12:38, design chat 14:38: the
+    model ties a value in a table or under a header row to its header). ``{word: label word}``; a word with none is
+    left out."""
+    line_of = {i: n for n, line in enumerate(lines) for i in line}
+    labels = [j for j, w in enumerate(words) if not any(ch.isdigit() for ch in w["text"])]
+    out = {}
+    for i, w in enumerate(words):
+        top = w["box"][1]
+        best, best_dy = None, None
+        for j in labels:
+            if j == i or line_of[j] == line_of[i]:
+                continue
+            b = words[j]["box"]
+            dy = top - (b[1] + b[3])
+            if dy < -0.5 * b[3] or dy > HEADER_REACH or not _overlaps_across(b, w["box"]):
+                continue
+            if best_dy is None or dy < best_dy:
+                best, best_dy = j, dy
+        if best is not None:
+            out[i] = best
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- encoding
 
 def encode(record, tokenize, cls_id, sep_id, max_tokens=MAX_TOKENS):
-    """One page as model input: ``ids``, ``layout`` (7 numbers per token), ``labels`` (the tag id at each word's first
+    """One page as model input: ``ids``, ``layout`` (10 numbers per token: the box, line, place on the line,
+    confidence, then the column label's line, place and 1, or three 0 when the word has none), ``labels`` (the tag id at each word's first
     token, IGNORE elsewhere) and ``first`` (each word's first token index, -1 when cut off). ``tokenize(text)`` gives a
     word's token ids."""
     words = record["words"]
-    ids, layout, labels = [cls_id], [[0] * 7], [IGNORE]
+    ids, layout, labels = [cls_id], [[0] * LAYOUT], [IGNORE]
     first = [-1] * len(words)
     full = False
-    for line_no, line in enumerate(reading_lines(words)):
+    lines = reading_lines(words)
+    where = {i: (min(n, MAX_LINES), min(pos, MAX_POS)) for n, line in enumerate(lines) for pos, i in enumerate(line)}
+    headers = column_headers(words, lines)
+    for line_no, line in enumerate(lines):
         if full:
             break
         if line_no:
             ids.append(sep_id)
-            layout.append([0, 0, 0, 0, min(line_no, MAX_LINES), 0, 10])
+            layout.append([0, 0, 0, 0, min(line_no, MAX_LINES), 0, 10, 0, 0, 0])
             labels.append(IGNORE)
         for pos, i in enumerate(line):
             w = words[i]
@@ -119,13 +152,14 @@ def encode(record, tokenize, cls_id, sep_id, max_tokens=MAX_TOKENS):
             left, top, width, height = w["box"]
             box = [_c(left), _c(top), _c(left + width), _c(top + height)]
             place = box + [min(line_no, MAX_LINES), min(pos, MAX_POS), min(int(w.get("conf", 1.0) * 10), 10)]
+            place += [*where[headers[i]], 1] if i in headers else [0, 0, 0]
             first[i] = len(ids)
             for k, t in enumerate(toks):
                 ids.append(t)
                 layout.append(place)
                 labels.append(TAG_ID[w["tag"]] if k == 0 and "tag" in w else IGNORE)
     ids.append(sep_id)
-    layout.append([0] * 7)
+    layout.append([0] * LAYOUT)
     labels.append(IGNORE)
     return {"ids": ids, "layout": layout, "labels": labels, "first": first}
 
@@ -262,9 +296,11 @@ def verify_base(base_dir, pin_path=BASE_PIN):
 
 # ---------------------------------------------------------------------------------------------------- the model
 
-def build_model(base_dir, torch, nn, AutoModel, config_only=None):
+def build_model(base_dir, torch, nn, AutoModel, config_only=None, column_header=False):
     """The base model with our layout embeddings (section 5) and a tag head. ``config_only``: a config to build an
-    untrained base from (tests), instead of reading ``base_dir``."""
+    untrained base from (tests), instead of reading ``base_dir``. ``column_header`` (training 3): each token also
+    carries its column label's line and place, through the same line and place embeddings the label word has (so
+    attention can find it), a learned map and a present flag. Off for the models of trainings 1 and 2."""
 
     class Labeller(nn.Module):
         def __init__(self):
@@ -281,11 +317,21 @@ def build_model(base_dir, torch, nn, AutoModel, config_only=None):
                 nn.init.normal_(e.weight, std=0.02)
             self.drop = nn.Dropout(0.1)
             self.head = nn.Linear(h, len(TAGS))
+            if column_header:
+                self.header_map = nn.Linear(h, h)
+                self.header_flag = nn.Embedding(2, h)
+                nn.init.normal_(self.header_flag.weight, std=0.02)
+                nn.init.normal_(self.header_map.weight, std=0.02)
+                nn.init.zeros_(self.header_map.bias)
 
         def forward(self, ids, layout, mask):
             emb = self.base.get_input_embeddings()(ids)
             emb = emb + self.x(layout[..., 0]) + self.y(layout[..., 1]) + self.x(layout[..., 2]) + self.y(layout[..., 3])
             emb = emb + self.line(layout[..., 4]) + self.pos(layout[..., 5]) + self.conf(layout[..., 6])
+            if column_header:
+                present = layout[..., 9]
+                header = self.header_map(self.line(layout[..., 7]) + self.pos(layout[..., 8]))
+                emb = emb + header * present.unsqueeze(-1) + self.header_flag(present)
             out = self.base(inputs_embeds=emb, attention_mask=mask).last_hidden_state
             return self.head(self.drop(out))
 
@@ -309,7 +355,7 @@ def batches(encoded, order, token_budget):
 def collate(torch, encoded, idx, pad_id, device):
     n = max(len(encoded[i]["ids"]) for i in idx)
     ids = torch.full((len(idx), n), pad_id, dtype=torch.long)
-    layout = torch.zeros((len(idx), n, 7), dtype=torch.long)
+    layout = torch.zeros((len(idx), n, LAYOUT), dtype=torch.long)
     labels = torch.full((len(idx), n), IGNORE, dtype=torch.long)
     mask = torch.zeros((len(idx), n), dtype=torch.long)
     for row, i in enumerate(idx):
@@ -349,7 +395,7 @@ def predict(torch, model, records, encoded, pad_id, device, budget):
 
 # ---------------------------------------------------------------------------------------------------- train
 
-def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path=BASE_PIN):
+def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path=BASE_PIN, column_header=False):
     import torch
     from torch import nn
     from transformers import AutoModel, AutoTokenizer
@@ -368,7 +414,7 @@ def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path
         print(f"training pages: {len(train_enc) - len(ocr_enc)} made-up, {len(ocr_enc)} read with real OCR")
     check_rec, check_enc = load_encoded(work, "check", tokenizer)
     torch.manual_seed(seed)
-    model = build_model(base_dir, torch, nn, AutoModel).to(device)
+    model = build_model(base_dir, torch, nn, AutoModel, column_header=column_header).to(device)
     new = [p for n, p in model.named_parameters() if not n.startswith("base.")]
     opt = torch.optim.AdamW([{"params": model.base.parameters(), "lr": lr},
                              {"params": new, "lr": lr * 10}], weight_decay=0.01)
@@ -438,7 +484,8 @@ def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path
     tokenizer.save_pretrained(os.path.join(out, "tokenizer"))
     write_json(os.path.join(out, "labeller.json"), {"tags": TAGS, "coord": COORD, "max_lines": MAX_LINES,
                                                     "max_pos": MAX_POS, "max_tokens": MAX_TOKENS, "steps": step,
-                                                    "epochs": epochs, "lr": lr, "seed": seed})
+                                                    "epochs": epochs, "lr": lr, "seed": seed,
+                                                    "column_header": column_header})
     print(f"model written to {out} after {step} steps, {time.time() - t0:.0f}s")
     return 0
 
@@ -454,7 +501,9 @@ def score_set(work, name, budget):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer = AutoTokenizer.from_pretrained(os.path.join(out, "tokenizer"), local_files_only=True)
     config = AutoConfig.from_pretrained(os.path.join(out, "base-config"), local_files_only=True)
-    model = build_model(None, torch, nn, AutoModel, config_only=config)
+    with open(os.path.join(out, "labeller.json"), encoding="utf-8") as f:
+        column_header = bool(json.load(f).get("column_header", False))
+    model = build_model(None, torch, nn, AutoModel, config_only=config, column_header=column_header)
     load_model(model, os.path.join(out, "labeller.safetensors"))
     model.to(device)
     records, enc = load_encoded(work, name, tokenizer)
@@ -498,6 +547,7 @@ def main():
     t.add_argument("--tokens", type=int, default=16384, help="padded tokens per batch")
     t.add_argument("--save-every", type=int, default=200)
     t.add_argument("--seed", type=int, default=20261206)
+    t.add_argument("--column-header", action="store_true", help="training 3: the column label feature")
     t.add_argument("--pin", default=BASE_PIN, help="the base's pinned files (default: base-model.json)")
     s = sub.add_parser("score")
     s.add_argument("work")
@@ -509,7 +559,7 @@ def main():
         return 0
     if args.cmd == "train":
         return train(args.work, args.base, args.epochs, args.resume, args.lr, args.tokens, args.save_every, args.seed,
-                     args.pin)
+                     args.pin, args.column_header)
     return score_set(args.work, args.set, args.tokens)
 
 
