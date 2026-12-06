@@ -14,7 +14,11 @@ Asked by: the overnight mandate (design chat 23:20, owner 23:17: Review ≤5%) a
    - Cause: the rule knew "S.S.N." and "SSN", not "SS.N.", so the SSN went to a person (`STRONG_SHAPE_NO_LABEL`).
    - Fix, `KindLabels.matches`: a label word's full stops, wherever they stand, do not change it. Other letters with full stops ("S.N.") are still no label.
 
-All three cover more; none holds or covers less.
+4. **The reading fallback's cause** (B 6 Dec 01:04: one fallback logged `cause=IOException/IOException`, which tells nothing).
+   - `ReadingServiceClient` adds the message (of the inner exception when it has one) after a `:`, made safe (`safeMessage`): every digit `#`, any mark but `. / : -` as `_`, at most 80 characters. No number (a value, a port) can reach the log.
+   - Test: `Task0236SafeMessageTest` (3); `Task0218ReadingServiceTest` 11 still pass.
+
+(1) to (3) cover more; none holds or covers less. (4) only changes a log line.
 
 3. **A strong SSN under a caption OCR misread** (v6e-21's W-2; design chat 6 Dec 00:17: OK, narrowly).
    - Cause: OCR read box a's caption "a Employee's social security number" as "a Employee'ssocials security number", so the strong SSN went to a person (`STRONG_SHAPE_NO_LABEL`).
