@@ -832,6 +832,7 @@ public final class VisionFindings {
     static boolean misreadOf(String onPage, String model) {
         String a = characters(onPage);
         String b = characters(model);
+        if (a.length() + 1 == b.length() && a.length() >= 4) return twoDigitsReadAsOneLetter(a, b);
         if (a.length() != b.length() || a.length() < 4) return false;
         int differ = 0;
         for (int i = 0; i < a.length(); i++) {
@@ -839,6 +840,17 @@ public final class VisionFindings {
             if (Character.isDigit(a.charAt(i)) || !Character.isDigit(b.charAt(i)) || ++differ > 1) return false;
         }
         return differ == 1;
+    }
+
+    /**
+     * Task 0243 (v6e-16): OCR read the model's "11" as one "H" (two strokes joined), and every other character is the
+     * same: that one place is the misread. Any other letter, or "H" for other digits, is not.
+     */
+    private static boolean twoDigitsReadAsOneLetter(String onPage, String model) {
+        int i = 0;
+        while (i < onPage.length() && onPage.charAt(i) == model.charAt(i)) i++;
+        return i < onPage.length() && onPage.charAt(i) == 'H' && model.startsWith("11", i)
+                && onPage.substring(i + 1).equals(model.substring(i + 2));
     }
 
     /**
