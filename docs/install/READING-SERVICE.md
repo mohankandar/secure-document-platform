@@ -57,11 +57,11 @@ The service writes its log to the console. To keep it, run it through `cmd /c py
 
 ## 3. Tell LexaVault to use it
 
-Set these for the LexaVault service, then restart LexaVault:
+LexaVault uses it by default (task 0230): the reading is `PYTHON`, at `http://127.0.0.1:8765`. A page the service does not read (not running, busy) is read the standard way, so LexaVault works without the service, only with the standard reading. Set these for the LexaVault service only to change that, then restart LexaVault:
 
 ```
-SECUREDOC_READING_ENGINE=PYTHON
-SECUREDOC_READING_PYTHON_URL=http://127.0.0.1:8765
+SECUREDOC_READING_ENGINE=PYTHON                      (the default; STANDARD turns the service off)
+SECUREDOC_READING_PYTHON_URL=http://127.0.0.1:8765   (the default; another address if the service runs elsewhere)
 ```
 
 Optional: `SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS` (default 2000). Waiting for a page is limited by the OCR timeout, `SECUREDOC_OCR_TESSERACT_TIMEOUT_SECONDS` (default 60).
