@@ -1,5 +1,7 @@
 # Production AI Inference Tier R3 — Focused Local Test
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 **Status:** R3 saturation-classification hardening candidate  
 **Purpose:** prove inference-pool behavior without rerunning the full frozen LexaVault regression suite.
 
@@ -40,7 +42,7 @@ $env:SECUREDOC_AI_POOL_MAX_NODE_ATTEMPTS="2"
 For the controlled endpoint, open a second PowerShell window and run, for example:
 
 ```powershell
-.\Start-Mock-Ollama-Node.ps1 -Port 11435 -Model qwen3.5:4b -Mode SUCCESS
+.\Start-Mock-AiServer.ps1 -Port 11435 -Model <text model> -Mode SUCCESS
 ```
 
 Other deterministic modes are `HTTP503`, `DELAY`, and `WRONG_MODEL`. This helper is only for routing/failure evidence; it is not evidence for model quality, which is already frozen by Requirement 5.
@@ -55,7 +57,7 @@ R2 already passed distinct-endpoint distribution, dead+good failover, and all-no
 Start the concurrent delayed mock:
 
 ```powershell
-.\Start-Mock-Ollama-Node.ps1 -Port 11435 -Model qwen3.5:4b -Mode DELAY -DelaySeconds 20
+.\Start-Mock-AiServer.ps1 -Port 11435 -Model <text model> -Mode DELAY -DelaySeconds 20
 ```
 
 Start LexaVault with one permit and a 5-second queue wait, then submit two small PDFs close together. The first request should hold `ai-slow`; the second should remain bounded and end with `reason=QUEUE_TIMEOUT` rather than `ALL_NODES_UNHEALTHY`. A busy healthy node is capacity-constrained, not automatically unhealthy.

@@ -1,5 +1,7 @@
 # Requirement 5 — Kiro Verification Contract
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 Kiro is reviewer/tester. ChatGPT owns implementation and architecture.
 
 Historical Requirement 5 R2 verification contract. Qwen3.5:4b subsequently passed and is now the accepted V1 LOCAL/demo reference model. Preserve this file as benchmark evidence; future model changes require an equivalent controlled speed + quality gate.

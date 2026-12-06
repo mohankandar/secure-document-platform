@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 36 | 88 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 66 | **268** |
+| low | 110 | 7 | 10 | 0 | 1 | 10 | 10 | 148 |
+| **total** | 161 | 10 | 10 | 3 | 2 | 16 | 66 | **268** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -199,7 +199,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-172](#lv-172) | `Start-LexaVault-OIDC.ps1` would not start a working app (model digest mismatch, IPv4-only port test) | low | OPEN | 14 build-ci-tools | 14 #2 | `Start-LexaVault-OIDC.ps1:101-113` |
 | [LV-173](#lv-173) | Packaged customer bundle carries development material (demo licence, trusted dev keys, internal CI notes) | low | OPEN | 14 build-ci-tools | 14 #4 | `make-package.sh:27-28` |
 | [LV-174](#lv-174) | Data-dictionary update script carries on after the container never became ready | low | OPEN | 14 build-ci-tools | 14 #10 | `Update-LexaVault-DataDictionary.sh:25-29` |
-| [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | OPEN | 14 build-ci-tools | 14 #11 | `Initialize-LexaVault-LocalDatabase.sh:1` |
+| [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | MOOT (script deleted in 0234) | 14 build-ci-tools | 14 #11 | Initialize-LexaVault-LocalDatabase.sh (deleted in 0234) |
 | [LV-176](#lv-176) | ROUND-PROCESS names queue files that are not in the repository | low | OPEN | 14 build-ci-tools | 14 #13 | `docs/process/ROUND-PROCESS.md:11` |
 | [LV-177](#lv-177) | Vision benchmark default prompt is v1; the product uses vision-prompt-v2 | low | OPEN | 15 leftovers | 15 #2 | `VisionClient.java:39` |
 | [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | FIXED (0133) | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:316-321` |
@@ -1900,9 +1900,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **`Initialize-LexaVault-LocalDatabase.sh` has no development-build check**
 
-- Severity: low. Status: OPEN. Area: 14 build-ci-tools.
+- Severity: low. Status: MOOT (script deleted in 0234; owner yes 30 Nov 12:14). Area: 14 build-ci-tools.
 - Sources: 14 #11.
-- Evidence: `scripts/Initialize-LexaVault-LocalDatabase.sh:1`.
+- Evidence: scripts/Initialize-LexaVault-LocalDatabase.sh (deleted in 0234).
 - Relies on setup refusing a production jar.
 
 ### LV-176
