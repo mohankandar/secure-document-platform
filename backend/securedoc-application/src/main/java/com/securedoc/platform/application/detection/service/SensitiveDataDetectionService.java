@@ -454,7 +454,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (DebugTrace.on()) traceVision(route, result, read);
         }
         List<Finding> findings = new ArrayList<>();
-        for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others)) {
+        for (PageBatchFindings.Candidate candidate : VisionFindings.merge(text, others, words)) {
             Finding finding = Finding.create(document.tenantId(), document.id(), candidate.type(), candidate.location(),
                     Confidence.of(candidate.confidence()), candidate.source(), candidate.origin());
             finding.applyPlacement(candidate.placement());
