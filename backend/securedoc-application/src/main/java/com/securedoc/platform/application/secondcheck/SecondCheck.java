@@ -633,15 +633,23 @@ public final class SecondCheck {
     static boolean nowhereOn(VisionPageResult.Item given, TextExtractionPort.PageText words, boolean passportOff) {
         if (withoutScorelessCharacters(given) != given) return false;
         if (!VisionFindings.ownCharactersNowhere(given, words)) return false;
-        return !(passportOff && VisionFindings.mrzSecondLineStartOn(given, words));
+        if (passportOff && VisionFindings.mrzSecondLineStartOn(given, words)) return false;
+        // Task 0255 (P8, design chat 6 Dec 07:40; v6e-05's passport): an ID item whose characters start one word of the
+        // passport's second machine-readable row is found there too.
+        return !(passportOff && given.kind() == Kind.GOVERNMENT_ID
+                && VisionFindings.mrzSecondRowWordStartOn(given, words));
     }
 
     static boolean onItsOwnCover(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words,
                                  List<RedactionTarget> targets, int page) {
-        BoundingBox box = item.box();
-        if (box == null || type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
+        if (item.box() == null || type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
+        // Task 0254 (P6, design chat 6 Dec 07:40; v6-16's second applicant, 23 % of the cover in the model's box, 46 %
+        // with the margin): guards 1 and 3 read the box as the final check's box reads do, with its margin
+        // (VisionFindings.widened); guard 3 can only hold more there.
+        BoundingBox box = VisionFindings.widened(item.box());
         if (!OcrLabelBinding.namesOwnLabel(type, item.labelWords())) return false;
-        if (OcrLabelBinding.digitBesideFieldCodesIn(words, box)) return false;
+        // Task 0254 (P7; v6d-19): the kind's own label glued to a field code ("3D0B") is a label, not a value's digit.
+        if (OcrLabelBinding.digitBesideFieldCodesIn(words, box, type)) return false;
         // Task 0246 (P2, design chat 6 Dec 03:38): the model mostly writes a placeholder for a value it sees covered
         // ("XXXX-XX-XX", "redacted", nothing). Characters without a digit are no value: guard 4 passes, and guard 5 is run
         // with the covered finding's own value (below); guards 1-3 still hold.

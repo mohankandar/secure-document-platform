@@ -3276,3 +3276,23 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's final run on `462977a5` (v6d-23 `03-credit-auth` p1 held); C's live replay 6 Dec 07:16.
 - Cause and fix: the final check's model gave a CREDIT_SCORE item labelled "Model" with characters "FICO 8". 0252 erased characters without a three-digit run before every decision, so `VisionFindings.noScoreEither` could not drop it and the box, empty of OCR words, was held `CHARACTERS_UNSURE`. 0252 now applies only to the "nowhere" test (`SecondCheck.nowhereOn`).
 - Proof: report 0253 (`Task0253ScorelessOnlyNowhereTest` 3, 1 red on 0252's code).
+
+
+### LV-315
+
+**0246 left two covered dates of birth held: a box measured without its margin, and a card label OCR glued to its field code**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0254). Area: 01 detection (final check).
+- Sources: B's rounds (v6-16 and v6d-19 final-check CHARACTERS_UNSURE with 0246 in); A's replays on `6570e43f` (6 Dec 05:51); design chat 07:40 (P6, P7 approved).
+- Cause and fix: v6-16's second applicant: the model's box over the cover held 23 % of it, under guard 1's 25 %; the final check reads boxes with a margin (`VisionFindings.widened`), with which it holds 46 %. Guards 1 and 3 now read the widened box (guard 3 can only hold more there). v6d-19: the model's two-row box takes in the label OCR read as one word "3D0B" (field code "3" glued to "DOB" read "d0b"); guard 3 took its digits for a value. A field code glued to the kind's own label is now a label (`OcrLabelBinding.digitBesideFieldCodesIn(page, box, type)`); another kind's label or any other digit: held. It holds less, so it counts only after a full round.
+- Proof: report 0254 (`Task0254OwnCoverWidenedTest` 4, 2 red without the change).
+
+
+### LV-316
+
+**A later part of a passport's MRZ row 2, read by the model as an ID, stood "nowhere" (v6e-05)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0255). Area: 01 detection (final check).
+- Sources: B's final run (`105713`: v6e-05's passport ITEMS_NOT_PLACED); A's replay (6 Dec 03:0x); design chat 07:40 (P8 approved).
+- Cause and fix: the model reported the row's later part (check digit, sex, expiry: 9 characters) as an ID; OCR reads that part as one word with fillers, so the model's characters were only its start and stood "nowhere", the box partly on the row's covered date of birth (another value's cover): `ITEMS_NOT_PLACED`. With passport numbers off, an ID item's characters (at least six) that start one word of a passport's MRZ row 2, under its first row, are found (`VisionFindings.mrzSecondRowWordStartOn`, in `SecondCheck.nowhereOn`), as 0240 does for the row's start; the rules after decide as before. It holds less, so it counts only after a full round.
+- Proof: report 0255 (`Task0255MrzRowWordFoundTest` 2, 1 red without the change).
