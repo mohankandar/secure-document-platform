@@ -101,8 +101,143 @@ public final class OwnLabelRule {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop();
-        return oneDigitOff(kind, text, page, decide(kind, evidence(kind, shapeOf(kind, text, today), page, place,
-                READ_WORDS_UNSURE)));
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
+        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+    }
+
+    /**
+     * Task 0229 (a) (design chat 5 Dec 19:04, the owner's v6e-16 leak): a valid or strong value with no own label that the
+     * rule would drop (for want of a label, or under the label of something else) goes to a person, {@code
+     * LABEL_NOT_RECOGNISED} with the words as read, when the words at its own label's place (before it on its row, or the
+     * caption directly above it) are a near miss of its kind's own label ({@link #nearMissOwnLabel}): a fax read "Date of
+     * Birth" as "Dare of Hirth" and the value was dropped under "VIN" below it. Never covered on a near miss alone.
+     */
+    public static Outcome nearMiss(EntityType kind, PageWords page, ValuePlace place, Evidence evidence, Outcome outcome) {
+        if (!outcome.dropped() || evidence.hasOwnLabel()
+                || (evidence.shape() != ValueShape.VALID && evidence.shape() != ValueShape.STRONG)) {
+            return outcome;
+        }
+        String words = nearMissOwnLabel(kind, page, place);
+        return words == null ? outcome : Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, words);
+    }
+
+    /** Task 0229 (a): a caption above may stand at most this many value heights above the value's top. */
+    private static final double NEAR_MISS_ROWS_ABOVE = 3.0;
+
+    /**
+     * Task 0229 (a): the words at the own label's place of the value at {@code place} that are a near miss of one of
+     * {@code kind}'s own label phrases, or null. The places: the words right before it on its row (filler and brackets
+     * after them skipped), and, where the value starts its own cell, the cell of the row directly above it. A near miss: the same number of words, each word
+     * the label word with at most one edit (four to seven letters) or two (eight or more); words of three letters or
+     * fewer must match exactly, and a phrase of one word needs six letters or more ("dob" and "ssn" are never guessed).
+     */
+    public static String nearMissOwnLabel(EntityType kind, PageWords page, ValuePlace place) {
+        List<List<String>> phrases = kind == null ? null : KindLabels.OWN.get(kind);
+        List<PageWord> value = page.wordsAt(place);
+        if (phrases == null || value.isEmpty()) return null;
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<PageWord> row0 = rowLeftOf(page, first, inValue);
+        List<PageWord> left = new ArrayList<>(row0);
+        while (!left.isEmpty() && KindLabels.filler(left.getLast())) left.removeLast();
+        String found = nearMissIn(phrases, left, true);
+        if (found != null) return found;
+        // The caption above is the value's label place only where the value starts its own cell, as in the rule: a row
+        // that reads "Loan number 7700123456" is labelled on its row, whatever the row above says.
+        if (!row0.isEmpty() && !cellGap(page, row0.getLast(), first)) return null;
+        List<PageWord> aboveWords = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top())
+                .sorted(Comparator.comparingDouble(PageWord::centre).reversed()).toList();
+        if (aboveWords.isEmpty()) return null;
+        PageWord anchor = aboveWords.get(0);
+        if (page.boxesKnown() && first.top() - anchor.centre() > first.height() * NEAR_MISS_ROWS_ABOVE) return null;
+        List<PageWord> row = aboveWords.stream().filter(w -> PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
+        return nearMissIn(phrases, cellOver(page, row, x0 - skew, x1 + skew), false);
+    }
+
+    /** Task 0229 (a): a phrase near-missed by consecutive words of {@code words} (only its last words when {@code atEnd}). */
+    private static String nearMissIn(List<List<String>> phrases, List<PageWord> words, boolean atEnd) {
+        for (List<String> phrase : phrases) {
+            int n = phrase.size();
+            if (n > words.size() || (n == 1 && phrase.get(0).length() < 6)) continue;
+            for (int s = atEnd ? words.size() - n : 0; s + n <= words.size(); s++) {
+                boolean near = true;
+                boolean misread = false;
+                for (int k = 0; k < n && near; k++) {
+                    String word = KindLabels.key(words.get(s + k));
+                    near = nearWord(phrase.get(k), word);
+                    misread |= !phrase.get(k).equals(word);
+                }
+                // The label as printed is the rule's own business (it stood where the rule did not take it, or inside a
+                // longer label of something else: "Account Owner"); only a misreading is a near miss.
+                if (near && misread && !inOtherLabel(words, s, n)) {
+                    return String.join(" ", words.subList(s, s + n).stream().map(PageWord::text).toList());
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Task 0229 (a): words {@code s} to {@code s + n} overlap a longer label of something else, as printed or misread
+     * ("Account Owner", "Accoumt Owner"): the longer phrase wins, as in the rule. A shorter one ("Date" in "Date of
+     * Hirth") does not.
+     */
+    private static boolean inOtherLabel(List<PageWord> words, int s, int n) {
+        for (List<String> other : KindLabels.OTHER) {
+            if (other.size() <= n) continue;
+            for (int t = 0; t + other.size() <= words.size(); t++) {
+                if (t >= s + n || t + other.size() <= s) continue;
+                boolean same = true;
+                for (int k = 0; k < other.size() && same; k++) {
+                    same = nearWord(other.get(k), KindLabels.key(words.get(t + k)));
+                }
+                if (same) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Task 0229 (a): {@code word} is {@code labelWord}, or a misreading of it within the edits its length allows. */
+    static boolean nearWord(String labelWord, String word) {
+        if (labelWord.equals(word)) return true;
+        int length = labelWord.length();
+        int allowed = length <= 3 ? 0 : length < 8 ? 1 : 2;
+        return allowed > 0 && Math.abs(length - word.length()) <= allowed && editDistance(labelWord, word) <= allowed;
+    }
+
+    /** Task 0229 (a): the edit (Levenshtein) distance between two words. */
+    static int editDistance(String a, String b) {
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) previous[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int change = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + change);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous[b.length()];
+    }
+
+    /**
+     * Task 0229 (b): the words of the label of something else that claims the value at {@code place} on {@code page}
+     * (its own label absent), or null.
+     */
+    public static String otherLabelWords(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        List<PageWord> value = page.wordsAt(place);
+        if (value.isEmpty()) return null;
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, false);
+        return evidence.hasOwnLabel() || !evidence.hasOtherLabel() ? null : evidence.otherLabel().words();
     }
 
     /**
@@ -155,7 +290,7 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop();
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        Outcome outcome = oneDigitOff(kind, text, page, decide(kind, evidence));
+        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));

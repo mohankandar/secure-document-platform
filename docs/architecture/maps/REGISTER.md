@@ -3127,6 +3127,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (1) the model's own characters were not used to place its item, so a box rows away was decided on the wrong words; (2) a box on a cover was taken as that covered value whatever the model read; (3) a dismissed page check counted as a page finished by a person (0119), so the check before keeping skipped it.
 - Fix: placement by own characters; where they stand nowhere, the box is trusted only on the same value (a shared run, no other digit, or a cover carrying that value's characters), else the page is held; a dismissed "not placed" page check no longer finishes its page (its own cause is let stand on the re-read). Round 10 (design chat 13:40, not built): such an item should not be dismissable with one click in Review.
 - Proof: report 0225 (14 leak traps 14/14 with both models; application tests 915 run, 0 failed).
+- Follow-up 0225b (A's replay 5 Dec 18:49): the model's word for a black bar ("BLOCKED OUT") counted as a value through the O/I/L lookalike mapping and held 6 pages with today's models; only a text with a real digit counts now (report 0225b).
 
 
 ### LV-297
@@ -3138,3 +3139,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (0) 0218 runs the Redact step with the standard reading, and `readFoundValues` read the covered values again with it, while Find had taken each finding's offsets from the Python reading's text. (2) The final check reads the finished page with the standard reading only, so a vision item whose characters Tesseract misreads (handwriting) but docTR reads had nowhere to stand.
 - Fix: (0) the covered values are read with the reading Find used (`DocumentRedactionService.withFindReading`). (2) Under PYTHON the final check also reads its vision pages with it, and such an item is placed and decided on those words (a readable value is held as itself). The burn and the final check's own rules stay on the standard reading. (1') of the design chat (a cover's characters within one digit) is not built: wait for the replay.
 - Proof: report 0228 (`Task0228CoveredValuesReadingTest` 4, `Task0228FinalCheckOtherReadingTest` 8, each with its red side).
+
+
+### LV-298
+
+**A date of birth under a misread caption ("Dare of Hirth") was dropped under the label of something else on every path and delivered readable**
+
+- Severity: critical (a leak in the owner's v6e run on `next` `fbc50f62`, 5 Dec 18:00, no Review). Status: FIXED (0229). Area: 01 detection (own-label rule, vision, final check).
+- Sources: A's scoring of the owner's run and the replay (QUEUE-A 18:41, 18:44): v6e-16 `580889611070-01-auto-ric.pdf` p1, DATE_OF_BIRTH; fix (a)+(b) by the design chat (QUEUE-A 19:04).
+- Cause: the fax OCR (Tesseract and docTR alike) read the caption "Date of Birth (mm/dd/yyyy)" as "Dare of Hirth", so the value had no own label, and "VIN", the caption below it, claimed it: `OTHER_LABEL`, dropped. The AI's proposal and the vision item (the model's own label "Date of Birth") were dropped the same way, since the model's own words only lift a `LABEL_NOT_RECOGNISED` decision (0184), and the final check's rules dropped it too.
+- Fix: (a) `OwnLabelRule.nearMiss`: a near miss of the kind's own label at the value's own label place sends a valid value to a person (`LABEL_NOT_RECOGNISED`) instead of a drop, in the rules, the proposals and the final check. (b) `VisionFindings.ownLabelOverAnother`: the vision model's own label over the page's `OTHER_LABEL` drop sends the item to a person (`TWO_LABELS_CLAIM`), in detection and the final check.
+- Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).
