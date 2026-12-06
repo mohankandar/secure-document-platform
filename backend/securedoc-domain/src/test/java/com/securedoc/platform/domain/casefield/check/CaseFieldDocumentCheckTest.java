@@ -207,8 +207,17 @@ class CaseFieldDocumentCheckTest {
     }
 
     @Test
-    void aMemberNumberCloseOnItsOwnPassesTheSafeguardIsForTheContractNumber() {
+    void aMemberNumberCloseWithNothingToConfirmItHolds() {
+        // Task 0257 (owner 13:45, design chat 14:38, (b) dropped): until then a Close of a field other than the Primary
+        // passed with no confirmation ("aMemberNumberCloseOnItsOwnPassesTheSafeguardIsForTheContractNumber").
         Checked checked = check(BOTH, doc(scan("Member Number: 148936221 30")));
+        assertTrue(checked.held());
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(checked, "member_number"));
+    }
+
+    @Test
+    void aMemberNumberCloseConfirmedByTheContractNumberOnTheSameScanPasses() {
+        Checked checked = check(BOTH, doc(scan("Contract Number: 610050223890\nMember Number: 148936221 30")));
         assertFalse(checked.held());
         assertEquals(Outcome.MATCHES, outcome(checked, "member_number"));
     }
