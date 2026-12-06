@@ -294,8 +294,12 @@ def train(work, base_dir, epochs, resume, lr, budget, save_every, seed):
     new = [p for n, p in model.named_parameters() if not n.startswith("base.")]
     opt = torch.optim.AdamW([{"params": model.base.parameters(), "lr": lr},
                              {"params": new, "lr": lr * 10}], weight_decay=0.01)
-    per_epoch = sum(1 for _ in batches(train_enc, range(len(train_enc)), budget))
-    total = per_epoch * epochs
+    def epoch_order(epoch):
+        order = list(range(len(train_enc)))
+        random.Random(seed * 100 + epoch).shuffle(order)
+        return order
+
+    total = sum(sum(1 for _ in batches(train_enc, epoch_order(e), budget)) for e in range(epochs))
     warm = max(1, total // 20)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm) * max(0.0, (total - s) / total))
     ckpt_dir = os.path.join(work, "checkpoint")
@@ -322,9 +326,7 @@ def train(work, base_dir, epochs, resume, lr, budget, save_every, seed):
     model.train()
     t0 = time.time()
     for epoch in range(start_epoch, epochs):
-        order = list(range(len(train_enc)))
-        random.Random(seed * 100 + epoch).shuffle(order)
-        for b, idx in enumerate(batches(train_enc, order, budget)):
+        for b, idx in enumerate(batches(train_enc, epoch_order(epoch), budget)):
             if epoch == start_epoch and b < skip:
                 continue
             if stop["now"] or os.path.exists(os.path.join(work, "STOP")):

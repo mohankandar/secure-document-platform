@@ -35,6 +35,9 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - `python -I test_labeller_train.py` (labeller venv, below-normal priority): 16 run, 0 failed. The first run had 1 failure: the cut-off of a long page stopped only the current line. Fixed in the encoder.
 - `python -I ../labeller-data/test_labeller_pages.py`: 13 run, 0 failed.
 - `python -I train_labeller.py prepare C:\dev\lexavault\labeller-work`: 6,000 / 1,000 / 1,000 pages, guard passed.
+- **CPU dry run** of the whole path, with a tiny untrained model and tokenizer built offline in the scratchpad (nothing downloaded):
+  - `prepare` (120 / 30 / 30), then `train`, a stop through `WORK/STOP` at the end of epoch 1 and again mid-epoch, then `--resume`, the model written, and `score --set held-out`. All ran;
+  - it found one flaw, now fixed: the learning-rate schedule's step total counted batches in unshuffled order (87 steps run against 88 counted). It now counts each epoch's real order.
 
 **Maps:** `14-build-ci-tools.md` (the `labeller-train` row).
 
