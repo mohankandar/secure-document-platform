@@ -87,6 +87,14 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
 - Model: `C:\dev\lexavault\labeller-work2\model` (outside the repo).
 - **What a redaction would do with the tags** (`cover_score`, new in `score`; `score-held-out-cover.json`): the span score counts a value missed when its edges or kind differ, but most such values are still covered (a card split in two, its tail called PIN). Held-out, a whole value tagged as some sensitive kind: ITIN 99.84 % (3 of 1,906), card 99.90 % (2 of 1,914), the other 12 sensitive classes 99.94-100 %. Over-redaction side: look-alike words tagged sensitive 5 of 13,868 (ids 3, dates 2). The remaining gap is the same-shaped 9- to 12-digit mix-up with look-alike ids.
 
+## Training 3: the column label feature (6 Dec, 14:59-15:21, GPU, B's slot 14:35; design chat 14:38 yes)
+- Each word also carries its column label (`column_headers`: the nearest word above in its column that holds no digit, values in between skipped) as that label's line and place, through the line and place embeddings the label word itself has, a learned map and a present flag (`build_model(column_header=True)`, `train --column-header`; `labeller.json` records it, so the models of trainings 1 and 2 load as before).
+- Same pages and passes as training 2. Checking pages, lowest value recall per pass: 99.22 %, 99.52 %, 99.61 %, 99.62 %, 99.56 %.
+- **Held-out span recall** (training 2 in brackets): SSN 100 % (99.84), DL 100 % (99.94), routing 100 % (99.94), EIN 99.94 % (99.89), PIN 99.89 % (99.78), account 99.89 % (99.84), ITIN 99.79 % (99.84), card 99.32 % (99.43). At or above 99.9 %: 6 value classes (training 2: 4).
+- **Covered:** SSN, CVV, DL, passport, routing, score 100 %; account, EIN, PIN 99.94-99.95 %; DOB 99.90 %; card 99.84 %; ITIN 99.79 %. Look-alike words tagged sensitive 8 of 13,868 (training 2: 5).
+- Every difference from training 2 is 1-3 values in about 1,900: on the held-out set the feature is about neutral. Neither model meets §8.1's bar on every class yet.
+- Model: `C:\dev\lexavault\labeller-work3\model` (outside the repo).
+
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
 - **Step (4):** not wired into the product.
@@ -111,6 +119,8 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
   - `python -I train_labeller.py train <work2> --base <ModernBERT-base> --epochs 5` (GPU, B's slot 13:33): 2,383 steps, model written.
   - `python -I train_labeller.py score <work2> --set held-out` (GPU), then again on the CPU (`CUDA_VISIBLE_DEVICES=` empty) after `cover_score` was added: the same span scores, plus the cover scores above.
   - `python -I test_labeller_train.py`: 29 run, 0 failed in both venvs (new: 3 `cover_score` tests: a split card or a tail called PIN is covered while the span score counts it missed; a word left out or called a look-alike is not covered; a look-alike tagged sensitive counts as over-redaction).
+
+- **Training 3:** `python -I test_labeller_train.py`: 34 run, 0 failed (new `ColumnHeaders` 4: a value points at its header past the values between, the column beside it has its own; a header row and a lone label row have none; a label beyond the reach is none; the encoding carries the label's line and place; and a TinyModel test: the feature's model runs and old models keep their parameters). `train <work3> --epochs 5 --column-header` (GPU), `score <work3> --set held-out` (CPU).
 
 **Maps:** `14-build-ci-tools.md` (the `labeller-train` row).
 
