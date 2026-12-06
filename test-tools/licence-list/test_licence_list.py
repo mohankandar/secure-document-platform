@@ -171,6 +171,32 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual((got[0].version, got[0].licences), ("v0.8.1", ["Apache-2.0"]))
         self.assertEqual(got[1].licences, [], "an unknown model: no licence, flagged")
 
+    def test_a_pinned_model_record_is_one_row_and_an_incomplete_one_refuses(self):
+        record = self.dir / "base-model.json"
+        self.assertEqual(ll.pinned_models(record), [], "no record: no row")
+        full = {"name": "ExampleBERT-base", "maker": "Example Lab (US)", "licence": "Apache-2.0",
+                "revision": "0123abcd", "source": "https://example.org/model", "files": {}}
+        record.write_text(json.dumps(full), encoding="utf-8")
+        got = ll.pinned_models(record)
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0].ecosystem, got[0].name, got[0].version, got[0].licences, got[0].source),
+                         ("model", "ExampleBERT-base (Example Lab (US))", "0123abcd", ["Apache-2.0"],
+                          "https://example.org/model"))
+        self.assertEqual(kinds(got[0]), [])
+        for field in ll.PINNED_MODEL_FIELDS:
+            record.write_text(json.dumps({k: v for k, v in full.items() if k != field}), encoding="utf-8")
+            with self.assertRaises(ValueError, msg=field):
+                ll.pinned_models(record)
+        record.write_text("{not json", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            ll.pinned_models(record)
+
+    def test_a_pinned_model_made_in_china_is_flagged(self):
+        record = self.dir / "base-model.json"
+        record.write_text(json.dumps({"name": "qwen-tiny", "maker": "Example", "licence": "Apache-2.0",
+                                      "revision": "1", "source": "https://example.org"}), encoding="utf-8")
+        self.assertEqual(kinds(ll.pinned_models(record)[0]), ["CHINA_ORIGIN"])
+
     def test_the_list_is_written_with_the_flagged_ones_first_and_a_missing_source_refuses(self):
         out = self.dir / "out"
         ll.write([pkg(["MIT"], "npm", "react"), pkg(["GPL-3.0"], "npm", "copyleft-thing")], out, {"lock": "x"})

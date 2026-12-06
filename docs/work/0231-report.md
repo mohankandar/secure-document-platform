@@ -27,4 +27,10 @@ Source: design chat 22:25 (Business-Readiness-Checklist 6.4). Test tools and doc
 
 **Maps:** `14-build-ci-tools.md` (the tool's row). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## Addition, 6 Dec (A's request 09:52, task 0256)
+- `pinned_models`: the word labeller's base model, pinned by A in `test-tools/labeller-train/base-model.json` (0256), is one `model` row (name and maker, revision, licence, source) when that file is there; none when it is not (so this branch's list is unchanged until 0256 and 0231 meet). A record without name, maker, licence, revision or source, or not valid JSON, refuses (exit 2, no partial list). `--base-model` names another record.
+- A's record read through it (from `feature/0256-labeller-train` `32aa0a3b`): one row, ModernBERT-base (Answer.AI (US) and LightOn (France)), revision `8949b909ec90…`, Apache-2.0, no flag.
+- Tests: `python -m unittest -v` in `test-tools/licence-list`: **16 run, 0 failed** (+2: the record's row and each missing field refusing; a model named like a China-made one is flagged). The two new tests against the branch's previous `licence_list.py`: 2 errors (no `pinned_models`).
+- `docs/release/THIRD-PARTY-LICENCES.*` not regenerated here (the record is not on this branch); regenerate on the release build once both are merged.
+
 No other product's name or behaviour in code.

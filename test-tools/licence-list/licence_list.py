@@ -12,6 +12,7 @@ Offline only: it reads what is already on this machine and never downloads.
   - Frontend: package-lock.json (production packages only; npm records each package's licence there).
   - Reading service: the installed packages of its virtual environment, followed from requirements-doctr.txt.
   - docTR model files: the pinned list in reading_service.py.
+  - The word labeller's base model: test-tools/labeller-train/base-model.json, when present (task 0256).
 Our own code (com.securedoc.*) and platform-core (com.documentplatform.*) are first-party and left out.
 
     python test-tools/licence-list/licence_list.py --jar backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar
@@ -377,6 +378,24 @@ def model_packages(reading_service: Path) -> list[Package]:
     return out
 
 
+# ---- Pinned model files described by a JSON record (the word labeller's base model, task 0256) ----
+
+PINNED_MODEL_FIELDS = ("name", "maker", "licence", "revision", "source")
+
+
+def pinned_models(record: Path) -> list[Package]:
+    """Task 0231 (A's request 6 Dec 09:52): a model pinned in a JSON record (`test-tools/labeller-train/base-model.json`)
+    is a `model` row: name (maker), revision, licence, source. No record: no row. A record without one of
+    PINNED_MODEL_FIELDS refuses (a model is never listed without its licence)."""
+    if not record.is_file():
+        return []
+    data = json.loads(record.read_text(encoding="utf-8"))
+    missing = [f for f in PINNED_MODEL_FIELDS if not str(data.get(f) or "").strip()]
+    if missing:
+        raise ValueError(f"{record.name}: missing {', '.join(missing)}")
+    return [Package("model", f"{data['name']} ({data['maker']})", data["revision"], [data["licence"]], data["source"])]
+
+
 # ---- Output ----
 
 def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
@@ -423,6 +442,8 @@ def main(argv=None) -> int:
     ap.add_argument("--venv", required=True, help="the reading service's virtual environment (python-doctr installed)")
     ap.add_argument("--requirements", default=str(here / "reading-service/requirements-doctr.txt"))
     ap.add_argument("--reading-service", default=str(here / "reading-service/reading_service.py"))
+    ap.add_argument("--base-model", default=str(here / "test-tools/labeller-train/base-model.json"),
+                    help="the word labeller's pinned base model record (skipped when absent)")
     ap.add_argument("--out", default=str(here / "docs/release"))
     a = ap.parse_args(argv)
     venv = Path(a.venv)
@@ -431,13 +452,16 @@ def main(argv=None) -> int:
         site = next(iter(sorted(venv.glob("lib/python*/site-packages"))), site)
     try:
         packages = (maven_packages(Path(a.jar), Path(a.m2)) + npm_packages(Path(a.lock))
-                    + pip_packages(site, Path(a.requirements)) + model_packages(Path(a.reading_service)))
+                    + pip_packages(site, Path(a.requirements)) + model_packages(Path(a.reading_service))
+                    + pinned_models(Path(a.base_model)))
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as e:
         print(f"LICENCE_LIST_REFUSED {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     write(packages, Path(a.out), {"jar": Path(a.jar).name, "lock": "frontend/securedoc-ui/package-lock.json",
                                   "requirements": "reading-service/requirements-doctr.txt",
-                                  "models": "reading-service/reading_service.py DOCTR_MODELS"})
+                                  "models": "reading-service/reading_service.py DOCTR_MODELS"
+                                            + (", test-tools/labeller-train/base-model.json"
+                                               if Path(a.base_model).is_file() else "")})
     flagged = sum(1 for p in packages if p.flags)
     print(f"LICENCE_LIST_WRITTEN packages={len(packages)} flagged={flagged} out={a.out}")
     return 0
