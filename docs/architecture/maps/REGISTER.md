@@ -3209,5 +3209,5 @@ Every suspect id from the maps and every review id is either in an entry above o
 
 - Severity: low (Review, no leak, no over-redaction). Status: FIXED (0246). Area: 01 detection (final check).
 - Sources: B's round on `d262a151` (QUEUE-B 6 Dec 03:16: v6d-19 and v6-16 still held with 0242 in); A's live replays (03:20-03:24).
-- Cause and fix: the final check's model gave no characters, or "XXXX-XX-XX", for the covered date of birth, so 0242's guard 4 (its characters are the covered value) refused it. Characters without a digit are a placeholder, no value: guards 4 and 5 pass, and guards 1-3 (same-kind cover, own label, no digit in the box but field codes) still decide. It holds less, so it counts only after a full round (0 leaks, 14 of 14 traps).
-- Proof: report 0246 (`Task0246PlaceholderOwnCoverTest` 5, 2 red without the change; two cases of `Task0242OwnCoverTest` changed on purpose).
+- Cause and fix: the final check's model gave no characters, or "XXXX-XX-XX", for the covered date of birth, so 0242's guard 4 (its characters are the covered value) refused it. Characters without a digit are a placeholder, no value: guard 4 passes, guard 5 is run on the covered finding's own value (design chat 03:38), and guards 1-3 (same-kind cover, own label, no digit in the box but field codes) still decide. It holds less, so it counts only after a full round (0 leaks, 14 of 14 traps).
+- Proof: report 0246 (`Task0246PlaceholderOwnCoverTest` 6, 2 red without the change; two cases of `Task0242OwnCoverTest` changed on purpose).
