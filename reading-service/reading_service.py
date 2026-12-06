@@ -13,6 +13,7 @@ with docTR and a sparse page with Tesseract's mode 11; it needs torch, torchvisi
     python reading_service.py [--host 127.0.0.1] [--port 8765] [--tesseract tesseract] [--timeout 60]
                               [--engine tesseract-passthrough|doctr] [--models DIR] [--device cpu|cuda]
     python reading_service.py --fetch-models [--models DIR]
+    python reading_service.py ... --labeller MODEL_DIR   # task 0259: also POST /v1/label (shadow mode)
 
 Nothing about a page is logged or kept: no text, no image on disk (the image goes to Tesseract on its standard input).
 """
@@ -31,6 +32,8 @@ from urllib.parse import parse_qs, urlparse
 
 CONTRACT = "1"
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
+# Task 0259: a page's words for the labeller, as JSON.
+MAX_LABEL_BYTES = 2 * 1024 * 1024
 LANGUAGE_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_+")
 # Tesseract's own page modes for a page reading and a sparse-text reading (LexaVault's psm and 11).
 DEFAULT_PAGE_PSM = 3
@@ -293,16 +296,42 @@ def load_doctr(paths: dict, device: str):
 
 
 class Service:
-    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0):
+    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0, labeller=None):
         self.engine = engine
+        # Task 0259 (TRAINED-LABELLER.md section 7, shadow mode): the trained word labeller, or None (off). One page at
+        # a time: it is a model on the CPU, and LexaVault only compares its answer (it changes nothing).
+        self.labeller = labeller
+        self.label_lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(max_reads)
         # A read over the limit waits for a free slot this long (design chat 5 Dec 07:46): the limit bounds the CPU
         # and never changes what is read. BUSY only when the wait runs out.
         self.wait_seconds = max(0.0, wait_seconds)
 
     def health(self) -> dict:
-        return {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
-                "engineVersion": self.engine.version()}
+        health = {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
+                  "engineVersion": self.engine.version()}
+        if self.labeller is not None:  # task 0259: only when it is on, so the answer is unchanged when it is off
+            health["labeller"] = self.labeller.version
+        return health
+
+    def label(self, content_type: str, body: bytes) -> dict:
+        """Task 0259: a tag and its probability per word, in the words' order. Fail closed: the labeller off is 404
+        LABELLER_OFF, a request that isn't a list of words on the page is 400 BAD_REQUEST."""
+        if self.labeller is None:
+            raise ReadingError(404, "LABELLER_OFF")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise ReadingError(400, "BAD_REQUEST")
+        try:
+            words = json.loads(body.decode("utf-8")).get("words")
+        except (UnicodeDecodeError, ValueError, AttributeError) as e:
+            raise ReadingError(400, "BAD_REQUEST") from e
+        with self.label_lock:
+            try:
+                labels = self.labeller.label(words)
+            except ValueError as e:
+                raise ReadingError(400, "BAD_REQUEST") from e
+        return {"contract": CONTRACT, "labeller": self.labeller.version,
+                "labels": [{"tag": tag, "p": p} for tag, p in labels]}
 
     def read(self, query: dict, content_type: str, body: bytes) -> dict:
         kind = image_kind(body)
@@ -408,18 +437,22 @@ def handler_for(service: Service):
         def do_POST(self):
             url = urlparse(self.path)
             try:
-                if url.path != "/v1/read":
+                if url.path not in ("/v1/read", "/v1/label"):
                     raise ReadingError(404, "NOT_FOUND")
                 try:
                     length = int(self.headers.get("Content-Length", ""))
                 except ValueError as e:
                     raise ReadingError(411, "LENGTH_REQUIRED") from e
+                labelling = url.path == "/v1/label"
                 if length <= 0:
-                    raise ReadingError(400, "UNREADABLE_IMAGE")
-                if length > MAX_IMAGE_BYTES:
-                    raise ReadingError(413, "IMAGE_TOO_LARGE")
+                    raise ReadingError(400, "BAD_REQUEST" if labelling else "UNREADABLE_IMAGE")
+                if length > (MAX_LABEL_BYTES if labelling else MAX_IMAGE_BYTES):
+                    raise ReadingError(413, "TOO_LARGE" if labelling else "IMAGE_TOO_LARGE")
                 body = self.rfile.read(length)
-                self._send(200, service.read(parse_qs(url.query), self.headers.get("Content-Type", ""), body))
+                if labelling:
+                    self._send(200, service.label(self.headers.get("Content-Type", ""), body))
+                else:
+                    self._send(200, service.read(parse_qs(url.query), self.headers.get("Content-Type", ""), body))
             except ReadingError as e:
                 if e.status == 413:
                     self.close_connection = True
@@ -459,6 +492,11 @@ def main(argv=None) -> int:
                         help="folder of the pinned docTR model files (engine doctr)")
     parser.add_argument("--device", choices=("cpu", "cuda"), default=os.environ.get("READING_DEVICE", "cpu"),
                         help="where docTR runs (engine doctr); cpu by default")
+    parser.add_argument("--labeller", default=os.environ.get("READING_LABELLER") or None,
+                        help="task 0259: a trained labeller's model folder; turns on POST /v1/label (needs "
+                             "requirements-labeller.txt); off by default")
+    parser.add_argument("--labeller-device", choices=("cpu", "cuda"),
+                        default=os.environ.get("READING_LABELLER_DEVICE", "cpu"), help="where the labeller runs")
     parser.add_argument("--fetch-models", action="store_true",
                         help="install step: download the pinned docTR model files into --models, then stop")
     args = parser.parse_args(argv)
@@ -470,7 +508,20 @@ def main(argv=None) -> int:
               else tesseract)
     max_reads = args.max_reads if args.max_reads is not None else (
         DOCTR_MAX_READS if args.engine == "doctr" else DEFAULT_MAX_READS)
-    service = Service(engine, max(1, max_reads), args.wait_seconds)
+    labeller = None
+    if args.labeller:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # its neighbour, also under python -I
+        import labeller_model
+        try:
+            labeller = labeller_model.WordLabeller(args.labeller, args.labeller_device)
+        except (labeller_model.LabellerNotReady, ImportError, OSError) as e:
+            # Fail closed and loud: the operator asked for the labeller; starting without it would hide that.
+            log.error("labeller not started reason=%s", type(e).__name__)
+            return 2
+        log.info("labeller %s on %s, column label feature %s", labeller.version, args.labeller_device,
+                 labeller.column_header)
+    service = (Service(engine, max(1, max_reads), args.wait_seconds) if labeller is None
+               else Service(engine, max(1, max_reads), args.wait_seconds, labeller))
     server = ReadingServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:

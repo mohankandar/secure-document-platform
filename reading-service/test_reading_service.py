@@ -48,8 +48,8 @@ class FakeEngine:
 
 
 class Running:
-    def __init__(self, engine, max_reads=4, wait_seconds=30.0):
-        self.service = rs.Service(engine, max_reads, wait_seconds)
+    def __init__(self, engine, max_reads=4, wait_seconds=30.0, labeller=None):
+        self.service = rs.Service(engine, max_reads, wait_seconds, labeller)
         self.server = rs.ReadingServer(("127.0.0.1", 0), rs.handler_for(self.service))
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -130,6 +130,68 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(code, status)
             self.assertEqual({"contract", "error"}, set(body))
             self.assertNotIn("123", json.dumps(body))
+
+
+class FakeLabeller:
+    """Task 0259: answers O for every word, after the real word check (labeller_model.check_words)."""
+    version = "fake-labeller"
+
+    def label(self, words):
+        import labeller_model
+        return [("O", 0.9) for _ in labeller_model.check_words(words)]
+
+
+def label_body(words):
+    return json.dumps({"words": words}).encode("utf-8")
+
+
+WORD = {"text": "SSN:", "left": 0.1, "top": 0.2, "width": 0.05, "height": 0.01, "confidence": 0.97}
+
+
+class LabelTest(unittest.TestCase):
+    """Task 0259: POST /v1/label, shadow mode."""
+
+    def test_off_is_404_labeller_off_and_health_is_unchanged(self):
+        running = Running(FakeEngine())
+        try:
+            status, body = running.call("/v1/label", label_body([WORD]), "application/json")
+            self.assertEqual((404, {"contract": "1", "error": "LABELLER_OFF"}), (status, body))
+            self.assertNotIn("labeller", running.call("/v1/health")[1])
+        finally:
+            running.close()
+
+    def test_on_answers_a_tag_and_probability_per_word_and_health_names_it(self):
+        running = Running(FakeEngine(), labeller=FakeLabeller())
+        try:
+            status, body = running.call("/v1/label", label_body([WORD, dict(WORD, text="123-45-6789")]),
+                                        "application/json")
+            self.assertEqual(200, status)
+            self.assertEqual({"contract": "1", "labeller": "fake-labeller",
+                              "labels": [{"tag": "O", "p": 0.9}, {"tag": "O", "p": 0.9}]}, body)
+            self.assertEqual("fake-labeller", running.call("/v1/health")[1]["labeller"])
+        finally:
+            running.close()
+
+    def test_a_bad_request_is_400_and_nothing_is_guessed(self):
+        running = Running(FakeEngine(), labeller=FakeLabeller())
+        try:
+            for body, kind in ((b"not json", "application/json"), (label_body([WORD]), "text/plain"),
+                               (label_body([dict(WORD, left=1.5)]), "application/json"),
+                               (label_body([dict(WORD, text=None)]), "application/json"),
+                               (json.dumps({"words": "x"}).encode(), "application/json"),
+                               (json.dumps([WORD]).encode(), "application/json")):
+                status, answer = running.call("/v1/label", body, kind)
+                self.assertEqual((400, {"contract": "1", "error": "BAD_REQUEST"}), (status, answer), body[:30])
+        finally:
+            running.close()
+
+    def test_too_many_bytes_is_413(self):
+        running = Running(FakeEngine(), labeller=FakeLabeller())
+        try:
+            status, body = running.call("/v1/label", b"x" * (rs.MAX_LABEL_BYTES + 1), "application/json")
+            self.assertEqual((413, {"contract": "1", "error": "TOO_LARGE"}), (status, body))
+        finally:
+            running.close()
 
 
 class BusyTest(unittest.TestCase):

@@ -1,0 +1,5 @@
+# Task 0259: only for `--labeller MODEL_DIR` (POST /v1/label, shadow mode). Approved by the owner 6 Dec 08:57 (round 10):
+# transformers, safetensors, accelerate, onnxruntime. torch as in requirements-doctr.txt (CPU build by default).
+#   python -m pip install -r requirements-labeller.txt
+transformers==5.26.0
+safetensors==0.8.0
