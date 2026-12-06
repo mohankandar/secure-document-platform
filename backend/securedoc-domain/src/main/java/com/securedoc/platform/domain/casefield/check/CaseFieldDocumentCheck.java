@@ -31,10 +31,10 @@ import java.util.regex.Pattern;
  * The field's own place is the value after its label (the field's display name, matched loosely: "Contract No.",
  * "Contract #", "CONTRACT NUMBER", "No.6100…"), on the same line or directly under it. Only numbers and ids have an own
  * place; names, dates and amounts give Matches or Not printed (design chat, Q1).
- * <p>The case holds when a document is Different, or when a Close needs confirming and nothing confirms it (the
- * safeguard: contract numbers are issued in sequence, so one digit off may be a neighbouring contract). A Close of the
- * Primary field, or of the only checked field, is confirmed by a typed document of the case that Matches it, or by
- * another checked field that Matches exactly on the same document. Plain matching only, never AI, never a correction;
+ * <p>The case holds when a document is Different, or when a Close is not confirmed (the safeguard: contract numbers
+ * are issued in sequence, so one digit off may be a neighbouring contract). A Close of any field is confirmed by a typed
+ * document of the case that Matches it, or by another checked field that Matches exactly on the same document (task 0257,
+ * owner 13:45, design chat 14:38; before, a Close of a field other than the Primary or the only checked one passed). Plain matching only, never AI, never a correction;
  * values stay in memory and no {@code toString} carries one.
  */
 public final class CaseFieldDocumentCheck {
@@ -146,7 +146,6 @@ public final class CaseFieldDocumentCheck {
             for (DocumentPages document : documents) results.add(read(field, fields, document));
             perField.put(field.key(), results);
         }
-        long checkedFields = fields.stream().filter(Field::checked).count();
         List<FieldOutcome> outcomes = new ArrayList<>();
         for (Field field : fields) {
             if (!field.checked()) {
@@ -154,19 +153,20 @@ public final class CaseFieldDocumentCheck {
                 continue;
             }
             List<DocumentResult> results = perField.get(field.key());
-            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields), results));
+            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField), results));
         }
         return new Checked(outcomes);
     }
 
     /** The case's outcome for one field, from its documents' results. */
-    private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
-                                  long checkedFields) {
+    private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
-        boolean needsConfirming = field.primary() || checkedFields == 1;
+        // Task 0257 (owner 13:45, design chat 14:38): every Close needs a confirmation, whichever field it is: a typed
+        // document of the case that Matches the field, or another checked field that Matches on the same document.
+        // Otherwise a person decides.
         boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
         for (DocumentResult close : results) {
-            if (close.result() != Result.CLOSE || !needsConfirming || typedMatch) continue;
+            if (close.result() != Result.CLOSE || typedMatch) continue;
             boolean confirmed = perField.entrySet().stream()
                     .filter(e -> !e.getKey().equals(field.key()))
                     .flatMap(e -> e.getValue().stream())
