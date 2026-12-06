@@ -48,6 +48,6 @@ Safety unchanged: a page that falls back is still read, checked and redacted the
 - Frontend: not changed, not run.
 
 ## Maps
-`01-detection/04-ocr-vision.md` (0263), `11-operations.md` (0263, dependency checks), `14-build-ci-tools.md` (Flow 2, 0263), `REGISTER.md` LV-319, install doc `docs/install/READING-SERVICE.md` (sections 3, 4 and 6). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+`01-detection/04-ocr-vision.md` (0263), `11-operations.md` (0263, dependency checks), `14-build-ci-tools.md` (Flow 2, 0263), `REGISTER.md` LV-320, install doc `docs/install/READING-SERVICE.md` (sections 3, 4 and 6). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.

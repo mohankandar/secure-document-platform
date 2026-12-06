@@ -487,6 +487,13 @@ public final class SecondCheck {
                     }
                 }
                 if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(onText))) break placed;
+                // Task 0261 (P11; v6e-05's passport): with passport numbers off, the second MRZ row's part after the date
+                // of birth (check digit, sex, expiry, check digit), reported as an ID, is no value: no hold.
+                if (passportOff && item.kind() == Kind.GOVERNMENT_ID && onWords != null
+                        && VisionFindings.mrzSecondRowTail(item, onWords)) {
+                    if (DebugTrace.on()) DebugTrace.record(number, "vision.mrzRowTail", DebugTrace.data("kind", type.name()));
+                    break placed;
+                }
                 // Task 0225 (design chat 11:05, 11:40; C's trusted-box proposal): the model's own characters (a value)
                 // stand nowhere on the finished page's words and its box is on other readable words: the box is not
                 // trusted, no rule-out at it may let the item go; the page is held.

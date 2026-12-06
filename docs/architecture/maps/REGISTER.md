@@ -3327,7 +3327,17 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the last four were covered in Find. The final check's model reported them as "XXXX", its box over the label "Social Security No. on file, last 4 digits:" and the cover; OCR read the cover as an unsure word, so CHARACTERS_UNSURE. R2 (a label beside a cover is that covered value's label) was not tried, because "XXXX" counted as characters, and would have said no to "No.", "on file" and the "4" of "last 4 digits". Now characters with no digit are none for R2 and R7 (as 0246 reads a placeholder), and R2 takes a label's phrase words (number word, "on file", "last N digits") as no value. It holds less, so it counts only after a full round.
 - Proof: report 0260 (`Task0260PlaceholderOwnLabelTest` 7, 2 red on the old code); replayed twice on the page: no hold, the last four covered.
 
+
 ### LV-319
+
+**The tail of a passport's second MRZ row, reported as an ID, was held with passport numbers off (v6e-05's passport)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0261). Area: 01 detection (final check).
+- Sources: B's evening round on `test/r10-evening` (v6e-05 final-check CHARACTERS_UNSURE); A's replay on `57056166` (6 Dec 17:07); A 17:20 (P11).
+- Cause and fix: the final check's model reported the row's part after the date of birth (check digit, sex, expiry, check digit) as an ID. 0255 finds it on the platform reading, where it is one long word, but that word's centre lies outside the model's box, so the box held no words and the licence standing in for the ID (passport numbers off) was held CHARACTERS_UNSURE. With passport numbers off that exact part is no value (`VisionFindings.mrzSecondRowTail`). It holds less, so it counts only after a full round.
+- Proof: report 0261 (`Task0261MrzRowTailTest` 2, 1 red on the old code).
+
+### LV-320
 
 **The owner's test ran with the reading service not running, every page read the standard way, and nothing said so (owner's test 6 Dec 17:12)**
 
