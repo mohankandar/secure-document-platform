@@ -1162,6 +1162,23 @@ public final class VisionFindings {
         return false;
     }
 
+    /** Task 0261: a passport's second MRZ row after the date of birth: its check digit, sex, expiry date, check digit. */
+    private static final java.util.regex.Pattern MRZ_SECOND_ROW_TAIL =
+            java.util.regex.Pattern.compile("[0-9][MFX<][0-9]{6}[0-9<]?");
+
+    /**
+     * Task 0261 (P11; v6e-05's passport, B's evening round): the model's characters are exactly the part of a passport's
+     * second machine-readable row after the date of birth (the date's check digit, the sex, the expiry date and its check
+     * digit) and start one word of that row ({@link #mrzSecondRowWordStartOn}). That part holds no number of a person:
+     * with passport numbers off it is no value. The date of birth itself is not in it and is checked as a date of birth.
+     * False for anything else.
+     */
+    public static boolean mrzSecondRowTail(VisionPageResult.Item item, PageText page) {
+        if (item == null || item.text() == null || item.checkLine()) return false;
+        String raw = item.text().toUpperCase(java.util.Locale.ROOT).replace('«', '<').replace(" ", "");
+        return MRZ_SECOND_ROW_TAIL.matcher(raw).matches() && mrzSecondRowWordStartOn(item, page);
+    }
+
     /** Task 0240: a passport-number shape: up to 9 characters, letters only in front (a licence may have them later). */
     private static final java.util.regex.Pattern PASSPORT_SHAPE =
             java.util.regex.Pattern.compile("[A-Z]{0,2}[0-9]{6,9}");

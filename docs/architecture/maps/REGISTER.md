@@ -3316,3 +3316,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: OCR read every digit of the new contract number, printed in groups of four, but put a colon after the second group. The value-first match joined pieces only across spaces, dashes, dots and slashes, so it failed; the own place under "Contract No." was then the traded-in contract's number (the first own place read decided at once), so DIFFERENT. Now any separator joins a value in the field check (`LooseValues.placesAcrossAnySeparator`), every own place is read before deciding with a DIFFERENT one winning, and a qualified label (Traded-In, Previous, ...) counts only when the document has no plain one: `dom/casefield/check/CaseFieldDocumentCheck.java`, `dom/casefield/check/LooseValues.java`.
 - Also (owner 11:33 step 2; design chat 12:27): a value of the same length 1 or 2 characters off anywhere is Close when no own place decides; how a Close is treated is a fixed rule (owner 13:45, Q1 = A; the setting of 12:47 is removed): a Close of any field passes only when another field matches on the same document or a typed document of the case matches it (design chat 14:38; before, a Close of a field other than the Primary passed unconfirmed).
 - Proof: report 0257 (`Task0257FieldCheckValueFirstTest` 16; 3 red on the old code, 2 more red without Close anywhere; `CaseFieldDocumentCheckTest.aMemberNumberCloseWithNothingToConfirmItHolds` replaces the test that expected an unconfirmed Close to pass).
+
+
+### LV-319
+
+**The tail of a passport's second MRZ row, reported as an ID, was held with passport numbers off (v6e-05's passport)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0261). Area: 01 detection (final check).
+- Sources: B's evening round on `test/r10-evening` (v6e-05 final-check CHARACTERS_UNSURE); A's replay on `57056166` (6 Dec 17:07); A 17:20 (P11).
+- Cause and fix: the final check's model reported the row's part after the date of birth (check digit, sex, expiry, check digit) as an ID. 0255 finds it on the platform reading, where it is one long word, but that word's centre lies outside the model's box, so the box held no words and the licence standing in for the ID (passport numbers off) was held CHARACTERS_UNSURE. With passport numbers off that exact part is no value (`VisionFindings.mrzSecondRowTail`). It holds less, so it counts only after a full round.
+- Proof: report 0261 (`Task0261MrzRowTailTest` 2, 1 red on the old code).
+
