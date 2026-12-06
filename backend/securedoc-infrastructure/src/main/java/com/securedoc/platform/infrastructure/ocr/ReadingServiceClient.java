@@ -17,6 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Task 0218: asks the reading service (docs/architecture/READING-SERVICE-CONTRACT.md, contract 1) for one page's words
  * and gives them as Tesseract's TSV word rows, so {@link TesseractOcrAdapter} builds the page from them exactly as from
@@ -29,6 +32,7 @@ public class ReadingServiceClient {
     static final String TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
     private static final Pattern ERROR_CODE = Pattern.compile("[A-Z_]{1,40}");
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Logger log = LoggerFactory.getLogger(ReadingServiceClient.class);
 
     /** The page was not read by the service; {@code reason} is a code, never page text. */
     public static final class Unavailable extends Exception {
@@ -105,7 +109,7 @@ public class ReadingServiceClient {
                 .build();
         HttpResponse<byte[]> response;
         try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            response = sendWithOneRetry(request);
         } catch (HttpConnectTimeoutException e) {
             throw new Unavailable("CONNECT_TIMEOUT");
         } catch (HttpTimeoutException e) {
@@ -148,6 +152,26 @@ public class ReadingServiceClient {
         }
         return new Reading(List.copyOf(tsv), safe(body.path("engine").asString("")),
                 safe(body.path("engineVersion").asString("")), words.size());
+    }
+
+    /**
+     * Task 0245 (design chat 6 Dec 03:38; B 03:16: the fallbacks are answers that end early, "fixed content-length: N,
+     * bytes received: M"): a read that fails with an IOException (an answer cut short, a reset) is sent once more before
+     * the page falls back; a read is idempotent. The retry is logged with the safe cause. A timeout is not retried: the
+     * page already waited its time.
+     */
+    private HttpResponse<byte[]> sendWithOneRetry(HttpRequest request) throws IOException, InterruptedException {
+        try {
+            return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (HttpTimeoutException e) {
+            throw e;
+        } catch (IOException e) {
+            Throwable inner = e.getCause();
+            String message = safeMessage(inner != null && inner.getMessage() != null ? inner : e);
+            log.info("READING_SERVICE_RETRY cause={}{}{}", e.getClass().getSimpleName(),
+                    inner == null ? "" : "/" + inner.getClass().getSimpleName(), message.isEmpty() ? "" : ":" + message);
+            return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        }
     }
 
     /** One word as a Tesseract TSV word row (level 5). */
