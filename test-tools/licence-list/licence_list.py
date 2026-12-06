@@ -384,7 +384,7 @@ def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
         p.flags = flags_for(p)
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "THIRD-PARTY-LICENCES.csv", "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["ecosystem", "name", "version", "licence", "source", "flags"])
         for p in packages:
             w.writerow([p.ecosystem, p.name, p.version, p.licence, p.source, "; ".join(p.flags)])
