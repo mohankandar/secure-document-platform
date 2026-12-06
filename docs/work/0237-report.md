@@ -31,6 +31,14 @@ Round `20261206-022230` (`next` `27dd2e7d`, docTR reading): on three cases a voi
 
 - Not run yet: the sets with the AI on (needs the slot; B's round). The vision items on these cheques should now meet the MICR findings, which win their place (task 0178), but that is **not shown** until a round runs with the vision model.
 
-**Maps:** `01-detection/04-ocr-vision.md` (rows: 0237), `01-detection/01-rules.md` (check line: 0237). No REGISTER row (A's 0236 is adding LV numbers tonight; one can be added at merge). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+## Part 2: A's Review cause 7, label data (no values)
+- **v6e-20 (photo ID):** the licence number's caption is "4d LIC NO". "LIC" was no licence label: task 0047 keeps "Lic. No." / "License #" alone out (a real-estate licence must not be covered). Now "4d LIC" (and glued "4dLIC") names the licence: "4d" is the card's own field code for the licence number. "Lic. No." alone and "4a LIC NO" stay no licence label.
+- **v6e-09 (card authorisation):** the CVV's caption, in the row above it, is "Card Verification Value"; the CVV labels had "card verification code" but not "value". Added. "Verification Value" with no card word stays no label.
+- `KindLabels` only (label data). Both cover more.
+- Tests: `LicNoFieldCode0237Test` (6): 3 red without the change (two for "4d LIC", one for the CVV), 3 guards green both ways.
+- Full module run with part 2: domain 176, application 964, infrastructure 384 (107 skipped), API 1263 (168 skipped), 0 failed.
+- Not done: v6e-09's card number (`UNREADABLE_AFTER_LABEL` + `OTHER_LABEL_CLAIMS`, a sloped table scan) is a different cause and is not touched. Neither case is replayed yet: Find read them with docTR, and C sends no replays to the docTR service until B's round is done.
+
+**Maps:** `01-detection/04-ocr-vision.md` (rows: 0237), `01-detection/01-rules.md` (check line and label phrases: 0237). No REGISTER row (A's 0236 is adding LV numbers tonight; one can be added at merge). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
