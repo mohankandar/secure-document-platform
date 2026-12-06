@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import type { DailyReport, OperationalReports, ReportSource } from '../../types';
 import { CAP, errorMessage, type StageKey } from '../data';
-import { Notice, Spinner } from '../atoms';
+import { Notice, PageLoader, Spinner } from '../atoms';
 import { useToast } from '../toast';
 import { onArrowKeys } from '../arrowKeys';
 import { ErrorBoundary, LoadErrorCard, checked, isRecord } from '../failure';
@@ -168,7 +168,7 @@ export default function Reports({ caps, entityName }: { caps: string[]; entityNa
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`}>
         {!period && <Notice>The end date must be on or after the start date.</Notice>}
         {error && !shown && <LoadErrorCard title="Reports couldn't be loaded" error={error} request={request} onRetry={() => void mutate()} />}
-        {isLoading && !shown && <div className="cf-center"><Spinner label="Loading reports" /></div>}
+        {isLoading && !shown && <PageLoader label="Loading reports" />}
 
         {tab === 'overview' && data && (
           <div className="cf-rp-body" aria-busy={isValidating}>

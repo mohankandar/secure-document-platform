@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_WORDS, canUsePrinted, changesPrimary, contractChangeQuestion, matchCounter, needsPerson, offeredValues, changedValues,
+  FIELD_CHECK_WORDS, belongsElsewhereLine, canUsePrinted, changesPrimary, contractChangeQuestion, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan,
   type FieldCheckField, type FieldCheckValue,
@@ -170,4 +170,10 @@ test('0258 U8: Use printed number is off for a scan-read value, and the button s
   assert.equal(printedBlockedByScan({ fields: [{ ...scanOnly, hidden: true }] }), false, 'a hidden field says nothing');
   assert.equal(FIELD_CHECK_WORDS.scanBlocked, "Read from a scan, so it can't replace the case number. Check the page, or keep the case number.");
   assert.equal(FIELD_CHECK_WORDS.enteredByUser, 'Entered by the user');
+});
+
+test("0258 V6: a number that belongs to another open case is named in the refusal, never silent", () => {
+  assert.equal(belongsElsewhereLine('729904100075'),
+    '729904100075 already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.');
+  assert.equal(belongsElsewhereLine(null), FIELD_CHECK_WORDS.belongsElsewhere);
 });

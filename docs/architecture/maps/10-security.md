@@ -42,7 +42,7 @@ This area decides **who is calling** and **what they may do**.
 3. Refresh before expiry (`auth.ts:159-180`, single-flight; 400/401 ends the session `:200-206`). Sign-out: clears storage, calls the IdP end-session endpoint (`:286-306`).
 4. Every API call sends `Authorization: Bearer` and, once chosen, `X-Selected-Tenant-Id` (`src/api/config.ts:27-40`).
 5. `GET /api/v1/me/tenants` → `OidcTenantDiscoveryController.list` (`api/controller/OidcTenantDiscoveryController.java:78-102`): refuses outside OIDC (`:81-83`); `RequestContextResolver.resolveAvailableOidcTenants` (`RequestContextResolver.java:149-157`); keeps only ACTIVE entity rows, logs/audits left-out ones (`TENANT_NOT_ACTIVE`/`TENANT_MISSING`, `:89-98,112-117`); marks the last-used entity from `person_last_entity` (`:87`); tells notifications which roles the person holds where (`:105-110`, task 0059). `no-store` cache header.
-6. The screen picks: one choice → enter; several → last used, else chooser (`frontend/securedoc-ui/src/App.tsx` lines ~95-110 of the effect; see `enterTenant` ~188-200).
+6. The screen picks: one choice → enter; several → last used, else chooser (`frontend/securedoc-ui/src/App.tsx` lines ~96-111 of the effect; see `enterTenant` ~189-201).
 7. `GET /api/v1/me` with the chosen header (`api/controller/CurrentUserController.java:31-41`): username, roles, entity name/slug, mode, capability names (`ProductAuthorizationPolicy.capabilityNamesFor`), time zone. The UI shows/hides surfaces from these names only (`src/security/uiAuthorization.ts:16-28`); the server is the boundary.
 8. `POST /api/v1/me/entity` (`api/identity/EnteredEntityController.java:37-50`): remembers the entity in `person_last_entity` (`infrastructure/identity/LastEntityStore.java:33-42`, row locked) and writes `ENTITY_SWITCHED` into the entered and the left entity's logs (direction only, no other entity named, `EnteredEntityController.java:44-56`).
 
@@ -86,7 +86,7 @@ This area decides **who is calling** and **what they may do**.
 ### Flow H: LOCAL development mode and the test-role switch
 1. `securedoc.security.mode=LOCAL` selects `localSecurityFilterChain` (`SecurityConfig.java:72-80`): everything permitted at filter level; interceptors still run.
 2. `resolveLocalPrincipal` (`RequestContextResolver.java:184-194`): `X-Tenant-Id`, `X-Actor-Id` (UUIDs, else 403), `X-Actor-Roles` (each must be a known role name or alias, `:351-366`); defaults: demo entity/actor from `securedoc.demo.*` (`application.yml:109-111`), role `DOCUMENT_PROCESSOR`.
-3. The screens send these headers in LOCAL (`src/api/config.ts:27-34`); the account menu shows "Test role · local only" with the six roles (`src/studio/AccountMenu.tsx:138-150`, `ROLE_OPTIONS` `src/security/uiAuthorization.ts:3-10`); choosing one calls `handleRoleChange` (`src/App.tsx:171-173`) which resets capabilities and refetches `/me`.
+3. The screens send these headers in LOCAL (`src/api/config.ts:27-34`); the account menu shows "Test role · local only" with the six roles (`src/studio/AccountMenu.tsx:138-150`, `ROLE_OPTIONS` `src/security/uiAuthorization.ts:3-10`); choosing one calls `handleRoleChange` (`src/App.tsx:172-174`) which resets capabilities and refetches `/me`.
 4. Guard: `DevelopmentBuildOnly.refuseLocalModeOutsideDevelopment` runs after all beans and refuses a production build asking for LOCAL in any spelling (`DevelopmentBuildOnly.java:33-49`, bean `SecurityConfig.java:65-70`, LV-SYS-005).
 
 ### Flow I: CI security self-test (task 0051) and public-repository guard

@@ -678,7 +678,10 @@
 .cf-decision-hint svg { flex: none; margin-top: 2px; }
 .cf-decision-actions { display: flex; flex-direction: column; gap: 10px; }
 .cf-btn.cf-decide { height: 44px; font-size: 15px; font-weight: 500; }
-.cf-decide[data-variant='ghost'] { border-color: var(--cf-line-strong); }
+/* Owner's test 17:51 (V3): Keep visible and Keep case number are real outlined buttons, not faint text; a disabled one
+   stays readable as a button. */
+.cf-decide[data-variant='ghost'] { background: var(--cf-surface); border-color: var(--cf-control-line); color: var(--cf-ink); }
+.cf-btn.cf-decide:disabled { opacity: 0.6; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1200px) {
@@ -1083,6 +1086,16 @@
 .cf-fc-alike { background: var(--cf-mark-soft); border-color: var(--cf-mark); }
 .cf-fc-note { margin: 0; font-size: 13px; color: var(--cf-muted); }
 .cf-fc-reason { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+/* Owner's test 17:51 (V2): the reason and both buttons stay pinned at the bottom of the right panel; the field cards
+   scroll above them. Stacked layouts (phone, tablet upright) keep one long panel. */
+.cf-fc-panel { height: calc(100vh - 96px); }
+.cf-fc-panel > * { flex: none; }
+.cf-fc-panel > .cf-fc-cards { flex: 1 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain; }
+.cf-fc-panel > .cf-fc-reason { margin-top: auto; }
+@media (max-width: 768px), (max-width: 1024px) and (orientation: portrait) {
+  .cf-fc-panel { height: auto; }
+  .cf-fc-panel > .cf-fc-cards { overflow-y: visible; }
+}
 .cf-fc-reason .cf-muted { font-weight: 400; }
 .cf-fc-reason textarea { font: inherit; font-weight: 400; font-size: 14px; padding: 8px 10px; border: 1px solid var(--cf-line-strong, var(--cf-line)); border-radius: 6px; resize: vertical; background: var(--cf-surface); color: var(--cf-ink); }
 .cf-fc-caption { font-size: 13px; }

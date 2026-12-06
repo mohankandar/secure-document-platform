@@ -3,7 +3,7 @@ import useSWR from 'swr';
 import { apiClient } from '../../api/client';
 import type { BusinessAdminConfiguration } from '../../types';
 import { errorMessage } from '../data';
-import { Notice, Spinner } from '../atoms';
+import { Notice, PageLoader, Spinner } from '../atoms';
 import { LoadErrorCard, checked, isRecord } from '../failure';
 import { useToast } from '../toast';
 import { useUnsavedWork } from '../unsavedWork';
@@ -27,7 +27,7 @@ function isBusinessAdminConfiguration(v: unknown): boolean {
 
 export function Loading({ error, retry, label, request }: { error?: unknown; retry: () => void; label: string; request?: string }) {
   if (error) return <LoadErrorCard title={`${label} couldn't be loaded`} error={error} request={request} onRetry={retry} />;
-  return <div className="cf-center"><Spinner label={`Loading ${label.toLowerCase()}`} /></div>;
+  return <PageLoader label={`Loading ${label.toLowerCase()}`} />;
 }
 
 /**

@@ -720,8 +720,8 @@ test('0258 safety: an unplaced finding is kept visible only after the tick, and 
 /** Task 0258 (U7): a dark crosshair with a white outline, and no hint text. */
 test('0258 U7: the page shows the dark crosshair, with no hint line for a placed finding', async ({ page }) => {
   await openReview(page);
-  // At Fit the page draws (crosshair); zoomed in, a drag pans (U5, its own test).
-  await page.getByRole('button', { name: 'Fit' }).click();
+  // The findings page draws at any zoom (owner's test 17:51, V1; Space+drag pans, its own test).
+  await expect(canvasOf(page)).toHaveAttribute('data-mode', 'draw');
   await expect(canvasOf(page)).not.toHaveAttribute('data-pan', 'true');
   const cursor = await page.locator('.cf-page').evaluate((el) => getComputedStyle(el).cursor);
   expect(cursor).toContain('data:image/svg+xml');
@@ -751,7 +751,7 @@ const wheel = (page: Page, at: { x: number; y: number }, init: WheelEventInit) =
 test('0258 U5: a placed finding opens zoomed to it; one with no place opens at Fit', async ({ page }) => {
   await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193'), finding('u1', CASE_A.packageId, 'SSN', null, false)]);
   await expect(zoomValue(page)).toHaveText('150%');
-  await expect(canvasOf(page)).toHaveAttribute('data-pan', 'true');
+  await expect(canvasOf(page)).not.toHaveAttribute('data-pan', 'true');
   // The finding is in view: its box sits inside the viewer.
   const view = (await canvasOf(page).boundingBox())!;
   const box = (await page.getByTestId('box-edit').boundingBox())!;
@@ -761,31 +761,76 @@ test('0258 U5: a placed finding opens zoomed to it; one with no place opens at F
   await expect(page.locator('.cf-viewer').getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('0258 U5: zoomed, a drag pans (hand) and draws nothing; Shift+drag draws a box', async ({ page }) => {
+/** Owner's test 17:51 (V1, replaces the 14:36 rule "zoomed, a drag pans; Shift+drag draws"). */
+test('0258 V1: zoomed, a drag still draws (crosshair); Space+drag pans (hand) and draws nothing', async ({ page }) => {
   await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193')]);
   await expect(zoomValue(page)).toHaveText('150%');
-  expect(await page.locator('.cf-viewer .cf-page').evaluate((el) => getComputedStyle(el).cursor)).toBe('grab');
-  const before = await scrollOf(page);
-  const from = await pagePoint(page, 0.9, 0.25); // away from the yellow box, which opens in the middle
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x - 40, from.y - 30);
-  await page.mouse.move(from.x - 80, from.y - 60);
-  await page.mouse.up();
-  const after = await scrollOf(page);
-  expect(after.left - before.left).toBeGreaterThan(60);
-  expect(after.top - before.top).toBeGreaterThan(40);
-  await expect(page.getByRole('button', { name: 'Clear mark' })).toHaveCount(0);
-
-  const start = await pagePoint(page, 0.6, 0.75);
-  await page.keyboard.down('Shift');
+  const pageEl = page.locator('.cf-viewer .cf-page');
+  expect(await pageEl.evaluate((el) => getComputedStyle(el).cursor)).toContain('crosshair');
+  const start = await pagePoint(page, 0.6, 0.75); // away from the yellow box, which opens in the middle
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 40, start.y + 15);
   await page.mouse.move(start.x + 80, start.y + 30);
   await page.mouse.up();
-  await page.keyboard.up('Shift');
   await expect(page.getByRole('button', { name: 'Clear mark' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear mark' }).click();
+  await expect(page.getByRole('button', { name: 'Clear mark' })).toHaveCount(0);
+
+  const before = await scrollOf(page);
+  const from = await pagePoint(page, 0.9, 0.25);
+  await page.mouse.move(from.x, from.y);
+  await page.keyboard.down('Space');
+  await expect(canvasOf(page)).toHaveAttribute('data-pan', 'true');
+  expect(await pageEl.evaluate((el) => getComputedStyle(el).cursor)).toBe('grab');
+  await page.mouse.down();
+  await page.mouse.move(from.x - 40, from.y - 30);
+  await page.mouse.move(from.x - 80, from.y - 60);
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  const after = await scrollOf(page);
+  expect(after.left - before.left).toBeGreaterThan(60);
+  expect(after.top - before.top).toBeGreaterThan(40);
+  await expect(page.getByRole('button', { name: 'Clear mark' })).toHaveCount(0);
+  await expect(canvasOf(page)).not.toHaveAttribute('data-pan', 'true');
+});
+
+test('0258 V1: Space on a focused button still presses it; it never pans', async ({ page }) => {
+  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193')]);
+  await expect(zoomValue(page)).toHaveText('150%');
+  const at = await pagePoint(page, 0.5, 0.5);
+  await page.mouse.move(at.x, at.y); // the pointer rests on the page
+  const fit = page.locator('.cf-viewer').getByRole('button', { name: 'Fit', exact: true });
+  await fit.focus();
+  await page.keyboard.press('Space');
+  await expect(fit).toHaveAttribute('aria-pressed', 'true');
+  await expect(canvasOf(page)).not.toHaveAttribute('data-pan', 'true');
+});
+
+/** Owner's test 17:51 (V4, V5): switching cases keeps the list on screen; only the page area shows the loader. */
+test('0258 V4/V5: opening another case keeps the list; the page area shows the loader until its items come', async ({ page }) => {
+  await openReview(page);
+  await expect(onThisPage(page)).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === '/api/v1/review-items' && url.searchParams.get('packageId') === CASE_B.packageId,
+    async (route) => { await held; await route.fallback(); });
+  await page.evaluate(() => {
+    const w = window as unknown as { __listGone?: boolean };
+    w.__listGone = false;
+    new MutationObserver(() => {
+      if (!document.querySelector('nav[aria-label="Cases in Review"]')) w.__listGone = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await queue(page).locator('.cf-queue-case-line', { hasText: 'LN204885' }).click();
+  await expect(page.locator('.cf-viewer').getByRole('status', { name: 'Loading the case' })).toBeVisible();
+  await expect(queue(page)).toContainText('LN204881');
+  await expect(queue(page)).toContainText('LN204885');
+  await expect(queue(page).getByRole('status')).toHaveCount(0);
+  release();
+  await expect(openItems(page).filter({ hasText: 'Credit score' })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Loading the case' })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __listGone?: boolean }).__listGone)).toBe(false);
 });
 
 test('0258 U5: Ctrl+wheel zooms around the cursor; Shift+wheel scrolls sideways', async ({ page }) => {

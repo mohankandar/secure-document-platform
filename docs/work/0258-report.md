@@ -147,3 +147,34 @@ All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`.
 **Map:** `13a-frontend-cases.md` (Review 3: U5; field check page; Zoom feature; moved line references corrected). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 Frontend only; no schema change, no migration, no dependency. CPU only. No other product's name or behaviour in code.
+
+## Part 4: the owner's test 17:51 and 17:59 (V1–V6)
+Design chat 17:58 and 18:03 (QUEUE-C). On branch `feature/0262-brand-loader` (it carries U9, task 0262, which V5 uses), from part 3 `65a88a4b`.
+
+- **V1 (replaces the 14:36 rule):** the findings page keeps the crosshair and a drag draws a box at any zoom; Space held over the page pans (hand), as do the wheel, Shift+wheel and the scrollbars; a focused button or field keeps its Space. The field check page shows the hand, a drag pans, and nothing is ever drawn there (`usePageViewer` `mode`).
+- **V2:** in the field check panel, Reason, a refusal and both buttons are pinned at the bottom; the field cards scroll above them. Stacked layouts (phone, tablet upright) keep one long panel.
+- **V3:** Keep case number and Keep visible are outlined buttons (surface, control-line border); a disabled one stays readable as a button.
+- **V4:** switching cases no longer removes the list: while the next case's items load, nothing was selected and the whole grid was taken away. The grid now stays; only the page area shows the loader.
+- **V5:** that page area, and a page still rendering, show U9's loader instead of a blank grey page.
+- **V6 ('Change it' did nothing):** the request was sent. The server answered MOVE_NEEDED (the printed number belongs to another open case) and logged nothing for it; the screen put the message under the buttons, below the fold. Now the message sits above the buttons, in the pinned part, and names the number; any other answer or failure is said there too. The server logs `CASE_FIELD_CHECK_MOVE_NEEDED package= batch= otherCase=` (ids only; the change is line-neutral).
+
+**Tests changed (named):**
+- `e2e-oidc/review.spec.ts` "0258 U5: zoomed, a drag pans (hand) and draws nothing; Shift+drag draws a box" → "0258 V1: zoomed, a drag still draws (crosshair); Space+drag pans (hand) and draws nothing".
+- `e2e-oidc/review.spec.ts` "0258 U5: a placed finding opens zoomed…": zoomed, the viewer no longer pans by itself (`data-pan` absent).
+- `e2e-oidc/review.spec.ts` "0258 U7": checks the draw mode instead of pressing Fit first.
+
+**Tests added:**
+- `e2e-oidc/review.spec.ts` "0258 V1: Space on a focused button still presses it; it never pans"; "0258 V4/V5: opening another case keeps the list; the page area shows the loader until its items come".
+- `e2e-a11y/screens0258.spec.ts` "0258 V1" (field check pans, draws nothing), "0258 V2" (11 fields: Reason and buttons in view, cards scroll), "0258 V3" (outlined, 44 px), "0258 V6" (3: 'Change it' sends the change and the success is said; MOVE_NEEDED said in view above the buttons with the number; a refusal said in view).
+- `fieldCheckRules.test.ts` "0258 V6": the refusal names the number.
+
+## Proof (part 4)
+All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`, below-normal priority (`cmd /c "start /belownormal /wait /b npm run test:<suite>"`), on the branch with U9 and 0258 V1–V6 together:
+- test:auth 10 pass; test:vocabulary 300 pass; test:ui-framework 8 pass (`tsc --noEmit` clean); test:oidc-signin 257 pass; test:tablet 110 pass; test:a11y 480 pass: 0 failed.
+- Backend (V6 log line): `mvn -o -B -Pdev-build test -pl securedoc-application -am -Dtest=CaseFieldCheck* -Dsurefire.failIfNoSpecifiedTests=false`: 20 tests, 0 failed, BUILD SUCCESS.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- On the way (targeted runs): axe found the field cards' list scrollable but not reachable by keyboard (V2): the list now takes focus (`tabIndex={0}`); the V1 field check pan test needed a full-size page (the harness answered the field check page with a 1-pixel image), so `harness.ts` exports its blank Letter page and the test serves it.
+
+**Maps:** 13a (U5/V1 viewer, field check V2, V3, V6; moved line references, remapped from the diff and checked by hand where a line itself changed); 05, 08 and REGISTER line references moved.
+
+No schema change, no dependency. No other product's name or behaviour in code.

@@ -5,7 +5,7 @@ import type { IdentifierDefinition } from '../types';
 import { useIdentifierDefinitions } from './data';
 import CaseFieldInput from '../components/CaseFieldInput';
 import { canonicalIdentity, identityErrors, sensitiveKeys, sortDefinitions } from './identity';
-import { Notice, Spinner } from './atoms';
+import { Notice, PageLoader } from './atoms';
 import UploadCapture from './UploadCapture';
 import ScanCapture from './ScanCapture';
 import { onArrowKeys } from './arrowKeys';
@@ -121,7 +121,7 @@ export default function Intake({ entityName }: { entityName: string }) {
           </header>
 
           {error && <Notice tone="danger">Identity fields couldn&apos;t be loaded.</Notice>}
-          {isLoading && <div className="cf-center"><Spinner label="Loading fields" /></div>}
+          {isLoading && <PageLoader label="Loading fields" />}
 
           {lockedBy && (
             <p className="cf-locked"><Lock size={14} aria-hidden="true" /> Locked to {lockedBy}</p>

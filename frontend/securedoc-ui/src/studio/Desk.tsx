@@ -9,7 +9,7 @@ import {
 import { caseGridTemplates, extraColumnKeys, fontMeasure, measureColumns } from './caseColumns';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName, processingPauseBanner } from './words';
-import { ExportChip, Kbd, Notice, Spinner, StageChip } from './atoms';
+import { ExportChip, Kbd, Notice, PageLoader, StageChip } from './atoms';
 import { isLvCode, lvLabel } from './lvCodes';
 import { clockTime, exportStateOf, exportStatusLabel, isExporting } from './exportRules';
 import CaseDrawer from './CaseDrawer';
@@ -346,7 +346,7 @@ export default function Desk({ caps }: { caps: string[] }) {
 
         {error && !packages && <LoadErrorCard title="Your cases couldn't be loaded" error={error} request="GET /packages" onRetry={() => void mutate()} />}
         {error && packages && <Notice tone="danger">Cases couldn&apos;t be refreshed. They&apos;ll refresh automatically.</Notice>}
-        {isLoading && <div className="cf-center"><Spinner label="Loading cases" /></div>}
+        {isLoading && <PageLoader label="Loading cases" />}
 
         {waitingNew.length > 0 && (
           <div className="cf-pill-row">
