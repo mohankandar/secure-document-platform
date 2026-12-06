@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
 final class SensitiveCandidatePlausibilityPolicy {
 
     private static final Pattern BIRTH_CONTEXT = Pattern.compile(
-            "(?i)\\b(?:date\\s+of\\s+birth|birth\\s*date|dob|born(?:\\s+on)?|birthday)\\b");
+            // Task 0244: "date off birth", how the reading service read "Date of Birth" (v6e-12's bank application).
+            "(?i)\\b(?:date\\s+off?\\s+birth|birth\\s*date|dob|born(?:\\s+on)?|birthday)\\b");
 
     private static final Pattern NON_BIRTH_DATE_CONTEXT = Pattern.compile(
             "(?i)\\b(?:(?:contract|sale|closing|effective|first\\s+payment|loan\\s+payment|"
