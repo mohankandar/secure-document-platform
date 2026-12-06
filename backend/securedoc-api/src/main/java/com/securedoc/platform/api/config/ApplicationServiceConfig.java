@@ -1516,6 +1516,25 @@ public class ApplicationServiceConfig {
                     + "(securedoc.reading.python.url)");
         } else {
             log.info("READING_ENGINE engine={} service={}", engine, service ? serviceUrl.strip() : "none");
+            // Task 0263 (owner 6 Dec 18:13): whether the service answers now, UP or DOWN; DOWN is a loud warning. The
+            // app starts either way: every page is then read the standard way until the service answers.
+            if (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON && service) {
+                boolean up = new com.securedoc.platform.api.monitoring.ReadingServiceCheck(serviceUrl).check().code()
+                        == com.documentplatform.monitoring.MonitoringCode.MON_WORKING;
+                if (up) {
+                    log.info("READING_SERVICE state=UP service={}", serviceUrl.strip());
+                } else {
+                    log.warn("""
+
+                            ************************************************************************
+                            READING_SERVICE state=DOWN service={}
+                            The Python reading service does not answer. Every page is read the
+                            standard way until it does; the app uses it again by itself.
+                            Start it (Start-LexaVault-Local.ps1 does) or see docs/install/READING-SERVICE.md.
+                            ************************************************************************""",
+                            serviceUrl.strip());
+                }
+            }
         }
         return engine;
     }

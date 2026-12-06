@@ -35,6 +35,13 @@ Stop-Tree "Scanner Bridge" (Join-Path $RunDir "scanner-bridge-shell.pid")
 Stop-Tree "Frontend" (Join-Path $RunDir "frontend-shell.pid")
 Stop-Tree "Backend" (Join-Path $RunDir "backend-shell.pid")
 
+# Task 0263: the reading service, only when Start-LexaVault-Local.ps1 started it (one started another way keeps running).
+$readingMarker = Join-Path $RunDir "reading-service-started-by-script"
+if (Test-Path $readingMarker) {
+    Stop-Tree "Reading service" (Join-Path $RunDir "reading-service.pid")
+    Remove-Item $readingMarker -Force -ErrorAction SilentlyContinue
+}
+
 if ($IncludeInfrastructure) {
     $postgresMarker = Join-Path $RunDir "postgres-started-by-script"
     if (Test-Path $postgresMarker) {

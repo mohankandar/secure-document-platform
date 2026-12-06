@@ -193,6 +193,10 @@ public class StoredNotices {
             if (r.name().equals(com.securedoc.platform.api.monitoring.ModelServerCheck.NAME) && r.state() == CheckState.DOWN) {
                 out.add(event(entity, LexaVaultEvents.AI_MODEL_DOWN, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
+            // Task 0263: the reading service, checked only when it is the platform's reading.
+            if (r.name().equals(com.securedoc.platform.api.monitoring.ReadingServiceCheck.NAME) && r.state() == CheckState.DOWN) {
+                out.add(event(entity, LexaVaultEvents.READING_SERVICE_DOWN, "/support/status").identifier(RecordIdentifier.of(node)).build());
+            }
             if (r.name().equals("key-service") && r.state() != CheckState.WORKING) {
                 out.add(event(entity, LexaVaultEvents.KEY_SERVICE_DOWN, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
@@ -208,7 +212,8 @@ public class StoredNotices {
 
     /** Whether a condition of this server's checks is this server's to clear. */
     boolean mine(EventTypeId type, RecordIdentifier identifier) {
-        return type != null && !(type.equals(LexaVaultEvents.AI_MODEL_DOWN) || type.equals(LexaVaultEvents.DISK_ALMOST_FULL)
+        return type != null && !(type.equals(LexaVaultEvents.AI_MODEL_DOWN) || type.equals(LexaVaultEvents.READING_SERVICE_DOWN)
+                || type.equals(LexaVaultEvents.DISK_ALMOST_FULL)
                 || type.equals(LexaVaultEvents.INTAKE_STOPPED) || type.equals(LexaVaultEvents.KEY_SERVICE_DOWN)
                 || type.equals(LexaVaultEvents.ERASE_LOG_STOP))
                 || identifier != null && identifier.value().equals(node);
