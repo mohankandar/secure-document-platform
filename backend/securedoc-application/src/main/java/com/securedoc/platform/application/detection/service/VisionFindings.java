@@ -772,6 +772,16 @@ public final class VisionFindings {
         // the page: the model took the next row's label (mixed two rows). The page's label stands: dropped, as before
         // 0229 (b). A caption the page misread (v6e-16) is not read exactly, and stays a person's.
         List<com.securedoc.platform.application.detection.ownlabel.PageWord> valueWords = words.wordsAt(place);
+        // Task 0250 (design chat 6 Dec 04:42; v6e-09's sale date, B 04:21): another date's label read exactly, directly
+        // before the value on its own row ("Sales Date"), and no date-of-birth label word on that row: a date of birth's
+        // claim (the model's label from another row) is no claim. Dropped, as before 0229 (b).
+        if (type == EntityType.DATE_OF_BIRTH && OwnLabelRule.namedOtherDateBefore(words, valueWords)) {
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.pageNumber(), "vision.twoLabels.otherDate", DebugTrace.data("kind", type.name(),
+                        "other", other, "own", item.labelWords()));
+            }
+            return null;
+        }
         if (OwnLabelRule.labelBeforeOnRow(words, other, valueWords)
                 && OwnLabelRule.labelOnAnotherRow(words, item.labelWords(), valueWords)) {
             if (DebugTrace.on()) {

@@ -438,6 +438,42 @@ public final class OwnLabelRule {
     }
 
     /**
+     * Task 0250 (design chat 6 Dec 04:42; v6e-09's timeshare purchase, B 04:21: its sale date held TWO_LABELS_CLAIM,
+     * accepted, covered): the words directly before {@code value} on its own row are read exactly as another date's label
+     * ("Sales Date", "Date of Sale", "Purchase Date", "Contract Date", ...), and no date-of-birth label word stands
+     * anywhere on that row. Then a date of birth's claim on the value (the vision model's own label words, taken from
+     * another row) is no claim.
+     */
+    public static boolean namedOtherDateBefore(PageWords page, List<PageWord> value) {
+        if (page == null || value == null || value.isEmpty()) return false;
+        PageWord first = value.stream().min(Comparator.comparingDouble(PageWord::left)).orElseThrow();
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, first))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        for (PageWord w : row) {
+            String n = w.norm();
+            if (BIRTH_WORDS.contains(n) || n.contains("birth")) return false;
+        }
+        List<String> before = row.stream().filter(w -> w.left() < first.left()).map(PageWord::norm)
+                .filter(n -> !n.isEmpty()).toList();
+        for (List<String> phrase : OTHER_DATE_LABELS) {
+            if (before.size() >= phrase.size() && before.subList(before.size() - phrase.size(), before.size())
+                    .equals(phrase)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Task 0250: another date's label, as words read exactly. */
+    private static final List<List<String>> OTHER_DATE_LABELS = List.of(List.of("sale", "date"),
+            List.of("sales", "date"), List.of("date", "of", "sale"), List.of("purchase", "date"),
+            List.of("date", "of", "purchase"), List.of("contract", "date"), List.of("closing", "date"),
+            List.of("settlement", "date"));
+    /** Task 0250: the words of a date of birth's labels (a row with one is never only another date's). */
+    private static final Set<String> BIRTH_WORDS = Set.of("dob", "d.o.b", "d0b", "do8", "pop", "born", "birthdate");
+
+    /**
      * Task 0235 (2): {@code label} (a label the rule found, as the page reads it) stands on {@code value}'s own row,
      * directly before it (the row's words before the value end with it; an ID card's field code glued to it, "5DD", is
      * part of the row), and is a label read as itself, not one of OCR's misreadings of a card's "DL" ({@code
