@@ -14,10 +14,10 @@ How to read it:
 | severity | OPEN | TO BUILD | UNVERIFIED | RELEASE GATE | IDEA | MOOT | FIXED | total |
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| high | 4 | 1 | 0 | 3 | 1 | 3 | 18 | 30 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 35 | 87 |
+| high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 36 | 88 |
 | low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 64 | **266** |
+| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 66 | **268** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -300,6 +300,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-291](#lv-291) | A sender's scan with its own searchable layer (invisible text over the page's picture) was read from that layer alone; a poor layer lost its labels and the values under them | high | FIXED (0209) | 01 detection | B's layered v6d (QUEUE-B 4 Dec 14:11), task 0209 | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/extraction/ScanTextLayer.java` |
 | [LV-292](#lv-292) | A card's security code left uncovered (detection missed it) was held by no net in the final check: OCR reads nothing in its boxed cell, and the check's own vision prompt had no CVV type (leak path) | high | FIXED (0217) | 01 detection | A's 0216 leak traps (card-auth `733367657253-02`, kept twice), task 0217 | `backend/securedoc-ai/src/main/resources/second-check-vision-v3.txt`, `SecondCheck.java` |
 | [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
+| [LV-294](#lv-294) | A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person | medium | FIXED (0222) | 01 detection | B's v6 re-run 5 Dec (v6-16, QUEUE-B 00:15), task 0222 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
+| [LV-295](#lv-295) | A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction) | high | FIXED (0224) | 01 detection | B's `--quick --reading python` 5 Dec 08:06 (v6d-24 `464715447455-03`, v6-14 `584130093536-05`), task 0224 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/FindingLocationMapper.java` |
 
 ## Entries
 
@@ -3093,3 +3095,204 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the final check's vision (`second-check-vision-v3` and v2 alike: 3 of 3 live runs on v2) reads the handwritten "Contract #:" (12 digits) and "Owner no." (11 digits) as `CREDIT_CARD_NUMBER`; OCR reads no words in either box, so `VisionFindings.decideModelBox` sends both to a person as `CHARACTERS_UNSURE`. Not 0217's CVV line.
 - Fix: `SecondCheck.cardWithoutACardShape`: a card item whose own characters hold a digit, with no card shape (13 to 19 digits, Luhn) in those characters or in the page's words in its box, is no hit. Blank characters stay held (a card OCR can't read and the model couldn't spell out). `SecondCheck.idUnderAnotherNumbersLabel` (0221): an ID item under another number's own label (closed list), with no ID label word and no SSN, ITIN or card shape in either reading, is no hit.
 - Proof: report 0220 (`Task0220CardNoHitTest` 7, 1 red without the change; `Task0221IdUnderAnotherLabelTest` 7, 3 red without the change; the page live; A's 14 traps once after each).
+
+### LV-294
+
+**A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person**
+
+- Severity: medium (fail closed: nothing was delivered, but a case stopped and could not be worked). Status: FIXED (0222). Area: 01 detection.
+- Sources: B's v6 re-run of 5 Dec (`20261205-044118`, QUEUE-B 00:15): v6-16 failed at the vision step with `LV-REV-006` from `FindingLocation.BoundingBox`; the log has no stack trace. Task 0222 (design chat 5 Dec 00:19, option a).
+- Cause (likely): `VisionFindings.ownCharactersNear` (0198) joined a row's words in text order and took the first word's left to the last word's right. A row read twice (task 0099 adds the page's stored text after OCR's) can put a later word left of an earlier one, so the box was below zero wide.
+- Fix: (1) the run's box is the union of its words. (2) The net: in `VisionFindings.of`, an item whose box cannot be built is left out and its page gets one page check for a person (`UNREAD_PAGE`, cause `LV-REV-006`, `VisionFindings.BOX_NOT_VALID`), logged as `VISION_BOX_NOT_VALID` (page and kind, no value); the page's other items are kept.
+- Proof: report 0222 (`Task0222VisionBoxNeverStopsTest`).
+
+
+### LV-295
+
+**A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction)**
+
+- Severity: high (round 9 proof 2 for 0224: 2 over-redactions as proposed with the python reading, 0 with Standard). Status: FIXED (0224). Area: 01 detection.
+- Sources: B, QUEUE-B 5 Dec 08:06 (`--quick --reading python`, docTR on cpu): v6d-24 `464715447455-03-passport` and v6-14 `584130093536-05-passport` p1, the MRZ passport number (kind off) under the `DATE_OF_BIRTH` box from `own-label-rule-mrz`. Traced by C (QUEUE-C 08:15); rule by the design chat (QUEUE-C 08:20).
+- Cause: docTR reads the MRZ line as one word, and its character count moves with the image (43, 44 or 45). Not 44: the date is `CHARACTERS_UNSURE`, `resolveMrzBox` gives nothing, and the box was the union of the date's words, which is the whole line.
+- Fix: `FindingLocationMapper.mrzDateInWholeLineWord`: the date in one word holding the whole line is boxed by its share of 44 printed characters, widened by the count error, held inside characters 11-20; reaching the number or the sex, no box (a person places it). The passport number and lines read as several words keep the rule before.
+- Proof: report 0224 (`Task0224MrzWholeLineWordTest` 5, 2 red without the change; both passports replayed with docTR: date covered, number not).
+
+
+### LV-296
+
+**A vision box on the wrong words could let a value go through a rule-out at the box, and a person's dismissal of a page check stopped the check before keeping from reading that page again**
+
+- Severity: high (leaks with vision models that box values rows away: gemma3:12b-it-qat 11/14 and mistral-small3.2:24b 11/14 leak traps before the fix). Status: FIXED (0225). Area: 01 detection, final check.
+- Sources: task 0225 (model swap), C's leak-trap runs of 5 Dec; rules by the design chat (QUEUE-C 11:05, 12:20, 13:08).
+- Cause: (1) the model's own characters were not used to place its item, so a box rows away was decided on the wrong words; (2) a box on a cover was taken as that covered value whatever the model read; (3) a dismissed page check counted as a page finished by a person (0119), so the check before keeping skipped it.
+- Fix: placement by own characters; where they stand nowhere, the box is trusted only on the same value (a shared run, no other digit, or a cover carrying that value's characters), else the page is held; a dismissed "not placed" page check no longer finishes its page (its own cause is let stand on the re-read). Round 10 (design chat 13:40, not built): such an item should not be dismissable with one click in Review.
+- Proof: report 0225 (14 leak traps 14/14 with both models; application tests 915 run, 0 failed).
+- Follow-up 0225b (A's replay 5 Dec 18:49): the model's word for a black bar ("BLOCKED OUT") counted as a value through the O/I/L lookalike mapping and held 6 pages with today's models; only a text with a real digit counts now (report 0225b).
+
+
+### LV-297
+
+**With the Python reading on, the covers carried another stretch of text as "their value's characters", so the final check held pages ITEMS_NOT_PLACED; and a value only the Python reading reads on the finished page was "not placed"**
+
+- Severity: medium (fail closed: no leak, 11 pages held without need in B's Qwen `--quick --reading python` of 5 Dec, Review 16 of 60). The same wrong characters also fed the redaction's own search for a covered value left in the output (the covers themselves are placed by box). Status: FIXED (0228). Area: 01 detection (redaction, final check), 0218 reading.
+- Sources: design chat QUEUE-A 15:22 and 15:45; A's analysis QUEUE-A 15:23 and 15:52 (round `20261205-192632`).
+- Cause: (0) 0218 runs the Redact step with the standard reading, and `readFoundValues` read the covered values again with it, while Find had taken each finding's offsets from the Python reading's text. (2) The final check reads the finished page with the standard reading only, so a vision item whose characters Tesseract misreads (handwriting) but docTR reads had nowhere to stand.
+- Fix: (0) the covered values are read with the reading Find used (`DocumentRedactionService.withFindReading`). (2) Under PYTHON the final check also reads its vision pages with it, and such an item is placed and decided on those words (a readable value is held as itself). The burn and the final check's own rules stay on the standard reading. (1') of the design chat (a cover's characters within one digit) is not built: wait for the replay.
+- Proof: report 0228 (`Task0228CoveredValuesReadingTest` 4, `Task0228FinalCheckOtherReadingTest` 8, each with its red side).
+
+
+### LV-298
+
+**A date of birth under a misread caption ("Dare of Hirth") was dropped under the label of something else on every path and delivered readable**
+
+- Severity: critical (a leak in the owner's v6e run on `next` `fbc50f62`, 5 Dec 18:00, no Review). Status: FIXED (0229). Area: 01 detection (own-label rule, vision, final check).
+- Sources: A's scoring of the owner's run and the replay (QUEUE-A 18:41, 18:44): v6e-16 `580889611070-01-auto-ric.pdf` p1, DATE_OF_BIRTH; fix (a)+(b) by the design chat (QUEUE-A 19:04).
+- Cause: the fax OCR (Tesseract and docTR alike) read the caption "Date of Birth (mm/dd/yyyy)" as "Dare of Hirth", so the value had no own label, and "VIN", the caption below it, claimed it: `OTHER_LABEL`, dropped. The AI's proposal and the vision item (the model's own label "Date of Birth") were dropped the same way, since the model's own words only lift a `LABEL_NOT_RECOGNISED` decision (0184), and the final check's rules dropped it too.
+- Fix: (a) `OwnLabelRule.nearMiss`: a near miss of the kind's own label at the value's own label place sends a valid value to a person (`LABEL_NOT_RECOGNISED`) instead of a drop, in the rules, the proposals and the final check. (b) `VisionFindings.ownLabelOverAnother`: the vision model's own label over the page's `OTHER_LABEL` drop sends the item to a person (`TWO_LABELS_CLAIM`), in detection and the final check.
+- Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).
+
+
+### LV-300
+
+**v6e over-redaction (B's overnight benchmark, 5 Dec): a cover cut the row above, an ID card's discriminator held under the model's label of another row, a passport number taken for a routing number and its MRZ line for a cheque line; and the scorer counted readings, not covers**
+
+- Severity: medium (over-redaction, no leak: v6e 1 before review / 7 as proposed, v6d 0 / 1, v6d-layered 0 / 1). Status: FIXED (0235). Area: 01 detection (vision, own-label rule, final check), 0218 reading, scorer.
+- Sources: B's overnight benchmark (QUEUE-B 22:21, 23:10, 23:11); A's analysis (QUEUE-A 22:52); owner's OK and the design chat's spec (QUEUE-A 23:18).
+- Cause and fix: (1) a text finding merged with the vision model's cell box took the union, a row tall on a tilted scan: the cover stays in the reader's words' row band. (2) 0229 (b) held a value whose page label stands exactly before it while the model gave the next row's label: dropped as before. (3) a strong shape under another sensitive kind's caption on the line above went to a person: that kind's. (4) a check-line item on part of a passport's MRZ line: dropped. (5) the reading service refused connections past Python's default backlog of 5 (not proven): queue 64, and the fallback line names the exception's class. Scorer: look-alike folding for must-not values, one place per occurrence, `reading differs` in its own row.
+- Proof: report 0235 (application tests `Task0235*` 16, 6 red without the change; scorer tests 50; reading service tests 15).
+
+
+### LV-301
+
+**Review holds the rules could settle: a passport's printed date of birth under a misread caption, and an SSN labelled "SS.N."**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0236). Area: 01 detection (own-label rule).
+- Sources: B's Review list (QUEUE-B 23:25); A's Review causes (QUEUE-A 00:05), from replays with the AI off.
+- Cause and fix: (1) v6d-08, v6d-14, v6d-24: OCR read the caption "Date of birth" as "Date ofl birth", the printed date was dropped and the final check held it `LEFT_READABLE` (v6d-24's MRZ date also held, its line read as 43 characters): a printed date exactly equal to the MRZ's checked date of birth is covered, and settles the MRZ date as 0179's printed date does. (2) v6e-10: "(SS.N.)" after the SSN was no label (`STRONG_SHAPE_NO_LABEL`): a label word's full stops do not change it. (3) v6e-21 (design chat 6 Dec 00:17): a strong SSN under a caption OCR read "Employee'ssocials security number": covered when a strong shape and a one-letter near miss of "social security number" agree.
+- Proof: report 0236 (`Task0236MrzDateAgreesTest` 4, 2 red without the change; `Task0236LabelFullStopsTest` 3, 1 red; `Task0236SsnCaptionNearMissTest` 6, 2 red).
+
+
+### LV-302
+
+**The final check held a value Find had already covered when its own vision box sat a row off the cover or two rows tall**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0242). Area: 01 detection (final check).
+- Sources: B's round on 0235 + 0236 (QUEUE-B 6 Dec 01:04: final-check `CHARACTERS_UNSURE` holds); A's cause 6 (QUEUE-A 01:50, live replays); design chat 6 Dec 01:35 (approved with guards 4 and 5).
+- Cause and fix: 0197's `onACoveredValue` needs half the cover inside the box. v6-16's box was a row higher (a third inside); v6d-19's was two rows tall, over the next row's field code "1". `SecondCheck.onItsOwnCover` takes such a box as the covered value only under five guards: same-kind cover, the kind's own label, no digit but field codes in the box, the model's characters equal to the covered value, and those characters nowhere readable on the page. It holds less, so it counts only after B's full round (0 leaks, 14 of 14 traps).
+- Proof: report 0242 (`Task0242OwnCoverTest` 8, `Task0242OwnCoverReadTest` 3; the v6-16 case red without the change).
+
+
+### LV-303
+
+**A passport's printed date of birth in words with an O or an l in the month ("OCT", "Jul") never agreed with the MRZ, so a short MRZ line's date went to Review**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0241). Area: 01 detection (own-label rule, MRZ).
+- Sources: B's Review list (v6-14 passport, MRZ date of birth `CHARACTERS_UNSURE`); A's open cause in report 0236 ("a test with the same layout agrees and covers").
+- Cause and fix: the MRZ line was read as 43 characters, so its date of birth needs the printed date to agree (0179, 0236). Reading look-alikes as digits turned the month word "OCT" into "0CT", so the printed date was no date. Now only a date part made of digits and look-alikes alone is read that way (`OwnLabelRuleReader.lookAlikeDigits`). It covers more: the agreement only settles a date that two printed places give alike.
+- Proof: report 0241 (`Task0241MrzMonthWordsTest` 3, 2 red without the change).
+
+
+### LV-304
+
+**A card number OCR read with "11" as "H" was no card on the page, so Find dropped the vision model's reading and the final check held it**
+
+- Severity: low (Review, no leak: the final check held it). Status: PARTLY FIXED (0243). Area: 01 detection (vision).
+- Sources: B's round `20261206-061450` (v6e-16 card authorisation p1, final check `SHAPE_NOT_VALID`); A's live replay (6 Dec 02:37).
+- Cause: OCR read the card number's "11" as "H". The model read all sixteen digits (checksum passes), but the page's words were no card, so the item was dropped `SHAPE_NOT_VALID`. 0190's misread lift needs the kind's own label on the page and the same length.
+- Fix (0243): an "H" where the model read "11", everything else the same, is the one misread (`VisionFindings.twoDigitsReadAsOneLetter`). The page's label stands **after** the value and is misread ("(Credit Carch #)"), so the lift still finds no own label: that half is C's generic label work (0244, design chat 02:36). Both are needed for v6e-16.
+- Proof: report 0243 (`Task0243TwoDigitsReadAsOneLetterTest` 3, 2 red without the change).
+
+
+### LV-305
+
+**0242 cleared a shifted box on its own cover only when the model re-read the covered value; it mostly writes a placeholder**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0246). Area: 01 detection (final check).
+- Sources: B's round on `d262a151` (QUEUE-B 6 Dec 03:16: v6d-19 and v6-16 still held with 0242 in); A's live replays (03:20-03:24).
+- Cause and fix: the final check's model gave no characters, or "XXXX-XX-XX", for the covered date of birth, so 0242's guard 4 (its characters are the covered value) refused it. Characters without a digit are a placeholder, no value: guard 4 passes, guard 5 is run on the covered finding's own value (design chat 03:38), and guards 1-3 (same-kind cover, own label, no digit in the box but field codes) still decide. It holds less, so it counts only after a full round (0 leaks, 14 of 14 traps).
+- Proof: report 0246 (`Task0246PlaceholderOwnCoverTest` 6, 2 red without the change; two cases of `Task0242OwnCoverTest` changed on purpose).
+
+
+### LV-306
+
+**A letterhead's "City, FL 12345" read as "City, PL 12345" made the ZIP code a licence number (misread-only label "PL")**
+
+- Severity: medium (over-redaction where licence numbers are on; not seen in B's rounds, where that case had them off). Status: FIXED (0247). Area: 01 detection (own-label rule).
+- Sources: A's live replay of v6e-05's timeshare purchase p1 with licence numbers on (6 Dec 03:11): the final check held the ZIP code `LEFT_READABLE`; design chat 03:38 (P5 approved).
+- Cause and fix: "pl" is a misread-only licence label (0178), allowed before a value on its row. After a word ending in a comma, before a ZIP-shaped value (5 digits or 5-4), it is an address's state: no licence label (`OwnLabelRule.addressState`). A card's "PL 123456789", and a real "DL", still label a licence. It covers less, so it counts only after a full round.
+- Proof: report 0247 (`Task0247AddressStateNoLicenceLabelTest` 2, 1 red without the change).
+
+### LV-308
+
+**The final check held a page whose answer looped on its own covered value, written "XXXX" (v6-18, READ_IN_PART every round)**
+
+- Severity: medium (Review rate: one case held in every round since 5 Dec 14:18; no leak). Status: FIXED (0249), pending the full proof. Area: 05 redaction (final check), 04 vision.
+- Sources: C's look at B's round logs and a live replay of v6-18's credit authorisation p1 (6 Dec 04:00): before keeping, the model listed the covered credit score as "XXXX", one box on its cover, 77 times to the 4096 limit; asked again, nothing more. Design chat: proposal P-C1 (QUEUE-C 04:00).
+- Cause and fix: 0190 holds every page whose answer looped (v6d-09: a handwritten code stayed readable). The adapter now names the looped items when each is a placeholder and the second asking was read in full; the final check reads such a page in full only where each looped item lies over half or more of its own kind's cover and is on its own cover by 0242's guards with 0246's placeholder rule, and every other item of the answer touches a cover (design chat 04:42). Any other loop: as before.
+- Proof: report 0249 (`Task0249PlaceholderLoopTest` 12, red without each condition; 3 `VisionModelAdapterTest` cases).
+
+### LV-309
+
+**A passport number the model reported as an ID was typed a licence with passport numbers off; the MRZ row's start read inside one word was "nowhere"**
+
+- Severity: medium (over-redaction: the held passport number was covered when accepted; Review holds). Status: FIXED (0240). Area: 01 detection (final check).
+- Sources: B's rounds (v6e-30's passport number covered as a licence; `ITEMS_NOT_PLACED` on v6e-30); A's replays (6 Dec 01:44, 03:06, 04:50); design chat 04:42 (P1 approved).
+- Cause and fix: the model does not tell a licence from a passport (one kind, GOVERNMENT_ID), so with passport numbers off the final check typed the item a licence and held it. It is a passport number when the model's label and the page's label for the box (left on its row, else the row directly above) both name only a passport, the value has a passport's shape (6 to 9 characters, at most two letters, in front) and no licence word stands on those rows (`VisionFindings.passportByLabel`): off, no hold. And the model's "number + country" of the second machine-readable row stands inside the row OCR reads as one word: with passport numbers off it is found, not nowhere, also when only the other reading has the row (`VisionFindings.mrzSecondLineStartOn`, `SecondCheck.nowhereOn`); 0199 then decides as before. It holds less, so it counts only after a full round.
+- Proof: report 0240 (`Task0240PassportTypedByLabelTest` 5, 3 red without the change; `Task0240PassportLabelTest` 3).
+
+
+### LV-310
+
+**A contract's sale date under "Sales Date" went to a person as a date of birth (the model took "DOB" from another row), and accepted it was covered**
+
+- Severity: medium (over-redaction when accepted). Status: FIXED (0250). Area: 01 detection (final check, vision).
+- Sources: B's rounds on `d262a151` and `9cdc31fc` (QUEUE-B 6 Dec 03:25, 04:21: v6e-09's timeshare purchase, `TWO_LABELS_CLAIM`, seen twice); design chat 04:42.
+- Cause and fix: the page reads "Sales Date" directly before the value (another label, OTHER_LABEL); the final check's model labels it "DOB", so 0229 (b) sent it to a person. 0235 (2) did not apply: that reading did not show "DOB" exactly on another row. Another date's label read exactly, directly before the value on its own row, with no date-of-birth label word on that row, now makes a date of birth's claim no claim (`OwnLabelRule.namedOtherDateBefore`). It covers less, so it counts only after a full round.
+- Proof: report 0250 (`Task0250SaleDateNoBirthClaimTest` 3, 1 red without the change).
+
+### LV-311
+
+**A strong SSN after "Social Socurity #" went to a person: 0236's near miss knew only "social security number" (v6e-05)**
+
+- Severity: low (Review rate; no leak). Status: FIXED (0251). Area: 01 detection (own-label rule).
+- Sources: A's live replay of v6e-05's timeshare purchase p1 (6 Dec 03:11, request to C 03:12); B's round 093016 (still STRONG_SHAPE_NO_LABEL); design chat 05:42 (P-C2 yes).
+- Cause and fix: 0244's generic one-letter-off rule leaves SSN and ITIN to 0236, whose near miss was "social security number" only. "social security" now counts too, as the end of the words before the value or of the caption above; a strong dashed shape is still needed.
+- Proof: report 0251 (`Task0251SsnCaptionNearMissTest` 5, 2 red without the change).
+
+### LV-312
+
+**The final check held a page "items not placed" when its model wrote a covered score as "Model FICO 8" (v6e-20)**
+
+- Severity: low (Review rate; no leak). Status: FIXED (0252), pending the full proof. Area: 05 redaction (final check).
+- Sources: A's live replay of v6e-20's credit authorisation (6 Dec 03:09, P4); design chat 05:42 (P4 yes, C takes it).
+- Cause and fix: the model's characters for the covered score held no score and stood nowhere on the page, on the cover of a value they do not share a run with, so the page was held ITEMS_NOT_PLACED. A credit-score item without a three-digit run is now an item without characters, decided as those are.
+- Proof: report 0252 (`Task0252ScorelessCharactersTest` 4, 1 red without the change).
+
+### LV-313
+
+**0252 held a readable "FICO 8" in a Model column as a credit score (v6d-23)**
+
+- Severity: low (Review rate; no leak). Status: FIXED (0253; design chat 07:40 P-C3 yes), pending the full proof. Area: 05 redaction (final check).
+- Sources: B's final run on `462977a5` (v6d-23 `03-credit-auth` p1 held); C's live replay 6 Dec 07:16.
+- Cause and fix: the final check's model gave a CREDIT_SCORE item labelled "Model" with characters "FICO 8". 0252 erased characters without a three-digit run before every decision, so `VisionFindings.noScoreEither` could not drop it and the box, empty of OCR words, was held `CHARACTERS_UNSURE`. 0252 now applies only to the "nowhere" test (`SecondCheck.nowhereOn`).
+- Proof: report 0253 (`Task0253ScorelessOnlyNowhereTest` 3, 1 red on 0252's code).
+
+
+### LV-315
+
+**0246 left two covered dates of birth held: a box measured without its margin, and a card label OCR glued to its field code**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0254). Area: 01 detection (final check).
+- Sources: B's rounds (v6-16 and v6d-19 final-check CHARACTERS_UNSURE with 0246 in); A's replays on `6570e43f` (6 Dec 05:51); design chat 07:40 (P6, P7 approved).
+- Cause and fix: v6-16's second applicant: the model's box over the cover held 23 % of it, under guard 1's 25 %; the final check reads boxes with a margin (`VisionFindings.widened`), with which it holds 46 %. Guards 1 and 3 now read the widened box (guard 3 can only hold more there). v6d-19: the model's two-row box takes in the label OCR read as one word "3D0B" (field code "3" glued to "DOB" read "d0b"); guard 3 took its digits for a value. A field code glued to the kind's own label is now a label (`OcrLabelBinding.digitBesideFieldCodesIn(page, box, type)`); another kind's label or any other digit: held. It holds less, so it counts only after a full round.
+- Proof: report 0254 (`Task0254OwnCoverWidenedTest` 4, 2 red without the change).
+
+
+### LV-316
+
+**A later part of a passport's MRZ row 2, read by the model as an ID, stood "nowhere" (v6e-05)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0255). Area: 01 detection (final check).
+- Sources: B's final run (`105713`: v6e-05's passport ITEMS_NOT_PLACED); A's replay (6 Dec 03:0x); design chat 07:40 (P8 approved).
+- Cause and fix: the model reported the row's later part (check digit, sex, expiry: 9 characters) as an ID; OCR reads that part as one word with fillers, so the model's characters were only its start and stood "nowhere", the box partly on the row's covered date of birth (another value's cover): `ITEMS_NOT_PLACED`. With passport numbers off, an ID item's characters (at least six) that start one word of a passport's MRZ row 2, under its first row, are found (`VisionFindings.mrzSecondRowWordStartOn`, in `SecondCheck.nowhereOn`), as 0240 does for the row's start; the rules after decide as before. It holds less, so it counts only after a full round.
+- Proof: report 0255 (`Task0255MrzRowWordFoundTest` 2, 1 red without the change).

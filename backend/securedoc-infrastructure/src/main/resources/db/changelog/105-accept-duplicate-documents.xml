@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0223 (owner 5 Dec 2026 00:15-00:17, schema change approved): the Business Admin setting "Accept duplicate
+        documents", on for every entity, customers included. On: a file received before is taken in again as a new
+        arrival. Off: it is refused as "already received" (LV-INT-017), as before 0223.
+
+        Included right after 104 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="105-01-accept-duplicate-documents" author="lexavault">
+        <addColumn tableName="tenant_redaction_policies">
+            <column name="accept_duplicate_documents" type="BOOLEAN" defaultValueBoolean="true"
+                    remarks="Business Admin setting Accept duplicate documents (task 0223, on by default for every entity): true takes a file received before in again as a new arrival; false refuses it as already received (LV-INT-017).">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="tenant_redaction_policies" columnName="accept_duplicate_documents"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -57,6 +57,9 @@ import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAd
 import com.securedoc.platform.infrastructure.extraction.HybridPdfTextExtractionAdapter;
 import com.securedoc.platform.infrastructure.extraction.PdfBoxTextExtractionAdapter;
 import com.securedoc.platform.infrastructure.extraction.PdfPageImageAdapter;
+import com.securedoc.platform.application.reading.ReadingEngine;
+import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.infrastructure.ocr.ReadingServiceProperties;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrAdapter;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
 import com.securedoc.platform.infrastructure.redaction.PdfBoxBurnFlatRedactionAdapter;
@@ -102,7 +105,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * asked); {@code REPLAY_KINDS} the kinds on (default: the catalog's defaults and the benchmark's extra kinds);
  * {@code REPLAY_MASK_LAST_FOUR} {@code true} (default) or {@code false}; task 0201: {@code REPLAY_KEEPING} {@code on}
  * (default: the final check also runs as before the finished file is kept) or {@code off}, {@code REPLAY_MARKED}
- * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}. Test-set documents only.</p>
+ * {@code true} (default: the test-licence mark, as in a benchmark) or {@code false}; task 0224: {@code REPLAY_READING}
+ * {@code standard} (default) or {@code python} (detection's pages read by the reading service at
+ * {@code REPLAY_READING_URL}); task 0228: {@code REPLAY_0228} {@code on} (default: the check before keeping gets the
+ * covered values read with detection's reading and, under python, places vision items on the python reading of the
+ * finished page too, as the app does now) or {@code off} (as a python round ran before 0228). Test-set documents
+ * only.</p>
  */
 class PageReplayTool {
 
@@ -151,6 +159,14 @@ class PageReplayTool {
 
         TesseractOcrProperties ocrSettings = new TesseractOcrProperties();
         TesseractOcrAdapter tesseract = new TesseractOcrAdapter(ocrSettings);
+        // Task 0224: REPLAY_READING=python reads detection's pages through the reading service (REPLAY_READING_URL,
+        // default http://127.0.0.1:8765), as a python run does; the final check and the burn check stay standard.
+        boolean python = env("REPLAY_READING", "standard").equalsIgnoreCase("python");
+        if (python) {
+            ReadingServiceProperties reading = new ReadingServiceProperties();
+            reading.setUrl(env("REPLAY_READING_URL", "http://127.0.0.1:8765"));
+            tesseract = new TesseractOcrAdapter(ocrSettings, reading);
+        }
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
                 tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
@@ -201,8 +217,12 @@ class PageReplayTool {
             DebugTrace.record(DebugTrace.DOCUMENT, "replay", DebugTrace.data("file", source.toString(),
                     "pages", List.copyOf(pages), "ai", ai, "answers", answers == null ? null : answers.toString(),
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
-                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision));
-            detection.execute(DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate()));
+                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD"));
+            var command = DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate());
+            ReadingScope.using(python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD, () -> {
+                detection.execute(command);
+                return null;
+            });
             missed(env("REPLAY_MISS", ""));
 
             // The finished file: what is covered is burned in, as the redaction step does; the rest waits for a person.
@@ -242,6 +262,10 @@ class PageReplayTool {
                             .withReasoningEffort(reasoningEffort(settings))
                             .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
             if (checkVision != null) check = check.withVision(new Routes(), images, checkVision);
+            // Task 0228: as the app is wired (ApplicationServiceConfig); REPLAY_0228=off: as a python round ran before.
+            boolean with0228 = !env("REPLAY_0228", "on").equalsIgnoreCase("off");
+            ReadingEngine platformReading = python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD;
+            if (with0228) check = check.withPlatformReading(platformReading);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -249,7 +273,8 @@ class PageReplayTool {
                     "pagesChecked", result.pagesChecked(), "pagesToCheck", result.pagesToCheck().size(),
                     "audit", result.auditDetail()));
             if (!env("REPLAY_KEEPING", "on").equalsIgnoreCase("off")) {
-                keeping(check, onlyThesePages, tesseract, finishedFile.getParent());
+                keeping(check, onlyThesePages, tesseract, finishedFile.getParent(),
+                        with0228 ? platformReading : ReadingEngine.STANDARD);
             }
         } finally {
             DebugTrace.uninstall();
@@ -293,15 +318,15 @@ class PageReplayTool {
      * page counts as finished by a person, so every page is read again (the safe side). In recorded mode the check gets
      * the earlier bundle's final-check answers back, as at BEFORE_REVIEW. {@code REPLAY_KEEPING=off} skips it.
      */
-    private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle)
-            throws Exception {
+    private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle,
+                         ReadingEngine findReading) throws Exception {
         int waiting = (int) saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).count();
         int asProposed = acceptAsProposed(saved, ActorId.of(UUID.randomUUID()));
         int lookedAt = waiting - asProposed;
         if (document.status() == DocumentStatus.DETECTING) document.startRedaction();
         boolean marked = !env("REPLAY_MARKED", "true").equalsIgnoreCase("false");
         DebugTrace.record(DebugTrace.DOCUMENT, "keeping", DebugTrace.data("asProposed", asProposed,
-                "lookedAt", lookedAt, "marked", marked));
+                "lookedAt", lookedAt, "marked", marked, "coveredValuesReading", findReading.name()));
         com.securedoc.platform.application.redaction.result.RedactDocumentResult kept =
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
@@ -309,7 +334,7 @@ class PageReplayTool {
                         new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
-                        .withNonProductionMark(() -> marked).withFinalCheck(check)
+                        .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.

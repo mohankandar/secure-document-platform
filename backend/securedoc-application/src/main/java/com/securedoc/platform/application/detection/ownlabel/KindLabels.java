@@ -181,7 +181,14 @@ final class KindLabels {
                 p("operators", "license"), p("operator", "license"), p("operator's", "licence"),
                 p("operators", "licence"), p("operator", "licence"), p("cdl"),
                 p("chauffeur's", "license"), p("licencia", "de", "conducir"), p("dmv", "number"),
-                p("dlno"), p("dl-no"), p("license-number"), p("licence-number")));
+                p("dlno"), p("dl-no"), p("license-number"), p("licence-number"),
+                // Task 0237 (v6e-20): "4d LIC NO" on a licence card. "4d" is the card's field code for the licence
+                // number, so "LIC" counts right after it (also glued, "4dLIC"); "Lic. No." alone stays no licence
+                // label (task 0047).
+                p("4d", "lic"), p("4dlic"),
+                // Task 0244 (v6e-12's bank application, "(DL No.)"): how the reading service read "DL" there, as "pl"
+                // and "d1" above.
+                p("dli")));
         m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),
                 p("passport", "no"), p("pp"),
                 // Task 0168: "PPT No.", "Passport Card No." (whole, so "Card No." is not read as a card label).
@@ -191,7 +198,9 @@ final class KindLabels {
                 p("card", "security", "code"), p("card", "verification", "code"), p("card", "code"),
                 p("security", "code"), p("sec", "code"), p("codigo", "de", "seguridad"), p("código", "de", "seguridad"),
                 // Task 0168: "CVV/CVC". "CID" alone stays out: alone it is often a customer id (task 0062 asks card words).
-                p("cvv/cvc"), p("cvc/cvv")));
+                p("cvv/cvc"), p("cvc/cvv"),
+                // Task 0237 (v6e-09): "Card Verification Value", what CVV stands for.
+                p("card", "verification", "value")));
         m.put(EntityType.PIN, List.of(p("pin"), p("p.i.n"), p("nip"), p("pin", "code"),
                 p("personal", "identification", "number")));
         return m;
@@ -245,6 +254,8 @@ final class KindLabels {
     static boolean matches(String labelWord, PageWord w) {
         String k = key(w);
         if (labelWord.equals(k)) return true;
+        // Task 0236 (v6e-10, "(SS.N.)"): an abbreviation's full stops, wherever they stand, do not change it.
+        if (k.indexOf('.') >= 0 && k.length() > 1 && labelWord.replace(".", "").equals(k.replace(".", ""))) return true;
         return k.chars().anyMatch(Character::isLetter) && (labelWord.equals(lettersFor(k, 'i'))
                 || labelWord.equals(lettersFor(k, 'l')));
     }

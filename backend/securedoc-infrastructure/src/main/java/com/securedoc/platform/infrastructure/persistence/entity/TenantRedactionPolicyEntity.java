@@ -53,6 +53,10 @@ public class TenantRedactionPolicyEntity {
     @Column(name = "final_check_reread_enabled", nullable = false)
     private boolean finalCheckRereadEnabled = true;
 
+    /** Migration 105 (task 0223): Accept duplicate documents, on by default. */
+    @Column(name = "accept_duplicate_documents", nullable = false)
+    private boolean acceptDuplicateDocuments = true;
+
     /** Migration 070 (task 0062): off only for an entity from before the catalog, until its policy is saved. */
     @Column(name = "locked_items_on", nullable = false)
     private boolean lockedItemsOn = true;
@@ -70,6 +74,8 @@ public class TenantRedactionPolicyEntity {
     public void setDocumentContextEnabled(boolean enabled) { this.documentContextEnabled = enabled; }
     public boolean isFinalCheckRereadEnabled() { return finalCheckRereadEnabled; }
     public void setFinalCheckRereadEnabled(boolean enabled) { this.finalCheckRereadEnabled = enabled; }
+    public boolean isAcceptDuplicateDocuments() { return acceptDuplicateDocuments; }
+    public void setAcceptDuplicateDocuments(boolean accept) { this.acceptDuplicateDocuments = accept; }
     public boolean isLockedItemsOn() { return lockedItemsOn; }
     public void setLockedItemsOn(boolean lockedItemsOn) { this.lockedItemsOn = lockedItemsOn; }
     public int getPageBatchSize() { return pageBatchSize; }

@@ -45,7 +45,10 @@ class Task0197FinalCheckHoldsTest {
     private static final AiModel MODEL = new AiModel("vl:1", "second-check-vision-v2", "d".repeat(64));
     /** A W-2's SSN row: the label above, the value covered (no words on the row). */
     private static final BoundingBox ROW = BoundingBox.of(0.085, 0.154, 0.515, 0.02);
-    private static final RedactionTarget SSN_COVER = RedactionTarget.of(1, 0.100, 0.156, 0.10, 0.016);
+    // Task 0225 (c, design chat 13:08): a cover carries its own value's characters (read again from the original, in
+    // memory only), as the product gives them for an SSN found in the text; the box on it is then trusted as that value.
+    private static final RedactionTarget SSN_COVER = RedactionTarget.of(1, 0.100, 0.156, 0.10, 0.016)
+            .covering(new com.securedoc.platform.application.port.out.PdfRedactionPort.CoveredCharacters("412-56-7890"));
 
     @Test
     void aWideBoxOverACoveredValueIsThatValue() {

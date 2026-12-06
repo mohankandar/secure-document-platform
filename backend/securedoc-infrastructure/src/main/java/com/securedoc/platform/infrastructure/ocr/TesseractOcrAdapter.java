@@ -4,10 +4,13 @@ import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
+import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -31,6 +34,12 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The adapter never logs recognized text. Tesseract word boxes are normalized
  * into the provider-neutral OCR span model consumed by the hybrid PDF extractor.
+ *
+ * <p>Task 0218: when this thread's reading is {@link ReadingEngine#PYTHON} ({@link ReadingScope}), the words of each
+ * image come from the reading service ({@link ReadingServiceClient}) instead of the Tesseract command; straightening,
+ * the quarter turn (its orientation check stays the command's), the sparse second reading and the page built from the
+ * words are the same on both paths. A page the service does not read is read by the command, and logged
+ * ({@code READING_FALLBACK}).
  */
 @Component
 public class TesseractOcrAdapter implements OcrPort {
@@ -41,8 +50,23 @@ public class TesseractOcrAdapter implements OcrPort {
     /** Test seam: where the per-page temp folder is created (null = the work folder, task 0144). */
     private Path tempRoot;
 
+    /** Task 0218: the reading service, or null when there is none (then every page is read by the command). */
+    private final ReadingServiceClient readingService;
+
     public TesseractOcrAdapter(TesseractOcrProperties properties) {
+        this(properties, (ReadingServiceClient) null);
+    }
+
+    @Autowired
+    public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading) {
+        this(properties, reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
+                java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
+                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()))));
+    }
+
+    TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
         this.properties = Objects.requireNonNull(properties);
+        this.readingService = readingService;
     }
 
     void useTempRoot(Path root) {
@@ -212,6 +236,10 @@ public class TesseractOcrAdapter implements OcrPort {
      * the first found none at. The second reading only adds: when it fails the page keeps the first reading.
      */
     OcrPageOutput read(OcrPageInput input, boolean sparseToo) {
+        if (ReadingScope.current() == ReadingEngine.PYTHON) {
+            OcrPageOutput byService = readByService(input, sparseToo);
+            if (byService != null) return byService;
+        }
         Path tempDir = null;
         try {
             tempDir = tempRoot == null
@@ -238,6 +266,38 @@ public class TesseractOcrAdapter implements OcrPort {
         } finally {
             // Task 0023 B9 (#370): the folder holds the page image and the recognized text.
             TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
+
+    /**
+     * Task 0218: the image's words from the reading service, built into the page as the command's are; null when the
+     * service did not give a whole reading (then the caller reads the page by the command). Both readings come from the
+     * service or neither does: a page never mixes the two.
+     */
+    private OcrPageOutput readByService(OcrPageInput input, boolean sparseToo) {
+        try {
+            if (readingService == null) throw new ReadingServiceClient.Unavailable("NOT_CONFIGURED");
+            long started = System.nanoTime();
+            ReadingServiceClient.Reading first = readingService.read(input.imageBytes(), input.imageMimeType(),
+                    input.pixelWidth(), input.pixelHeight(), properties.getLanguage(),
+                    properties.getPageSegmentationMode(), false);
+            List<String> sparse = List.of();
+            if (sparseToo && properties.getPageSegmentationMode() != SPARSE_TEXT_PSM) {
+                sparse = readingService.read(input.imageBytes(), input.imageMimeType(), input.pixelWidth(),
+                        input.pixelHeight(), properties.getLanguage(), SPARSE_TEXT_PSM, true).tsv();
+            }
+            long ms = (System.nanoTime() - started) / 1_000_000;
+            log.debug("READING_SERVICE page={} engine={} version={} words={} ms={}", input.pageNumber(), first.engine(),
+                    first.engineVersion(), first.words(), ms);
+            DebugTrace.record(input.pageNumber(), "reading.service", DebugTrace.data("engine", first.engine(),
+                    "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
+            return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
+        } catch (ReadingServiceClient.Unavailable unavailable) {
+            log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
+                    unavailable.reason(), unavailable.causeName());
+            DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason(),
+                    "cause", unavailable.causeName()));
+            return null;
         }
     }
 
@@ -515,20 +575,47 @@ public class TesseractOcrAdapter implements OcrPort {
      * "same row" tolerance (task 0162, owner D4: {@code PageRows.CENTRE_TOLERANCE} of the taller height).
      */
     static double rowGap(VisualLine line, Piece piece) {
+        // Task 0237: a small mark (a bar or a colon read as its own word, alone or at a piece's end) does not make an
+        // overlap and is no end to measure from; the words that carry the row do. A reader that put the left bar of a
+        // check's MICR line over the transit symbols split the line in two, and the account number lost its routing
+        // number. Marks are measured against the tallest word of the row and the piece together. Where the row or the
+        // piece is marks only, every word counts, as before.
+        int tallest = piece.tallest();
+        for (Piece other : line.pieces()) tallest = Math.max(tallest, other.tallest());
+        List<WordRow> pieceWords = piece.body(tallest);
         Piece near = null;
+        List<WordRow> nearWords = null;
         int nearGap = Integer.MAX_VALUE;
+        boolean anyBody = false;
         for (Piece other : line.pieces()) {
-            int gap = Math.max(other.left(), piece.left()) - Math.min(other.right(), piece.right());
+            List<WordRow> otherWords = other.body(tallest);
+            if (otherWords.isEmpty() || pieceWords.isEmpty()) continue;
+            anyBody = true;
+            int gap = Math.max(left(otherWords), left(pieceWords)) - Math.min(right(otherWords), right(pieceWords));
             if (gap < 0) return Double.MAX_VALUE;
             if (gap < nearGap) {
                 near = other;
+                nearWords = otherWords;
                 nearGap = gap;
             }
         }
+        if (!anyBody) {
+            pieceWords = piece.words();
+            for (Piece other : line.pieces()) {
+                List<WordRow> otherWords = other.words();
+                int gap = Math.max(left(otherWords), left(pieceWords)) - Math.min(right(otherWords), right(pieceWords));
+                if (gap < 0) return Double.MAX_VALUE;
+                if (gap < nearGap) {
+                    near = other;
+                    nearWords = otherWords;
+                    nearGap = gap;
+                }
+            }
+        }
         if (near == null) return Double.MAX_VALUE;
-        boolean pieceIsRight = piece.left() >= near.right();
-        WordRow end = pieceIsRight ? near.last() : near.first();
-        WordRow start = pieceIsRight ? piece.first() : piece.last();
+        boolean pieceIsRight = left(pieceWords) >= right(nearWords);
+        WordRow end = pieceIsRight ? nearWords.get(nearWords.size() - 1) : nearWords.get(0);
+        WordRow start = pieceIsRight ? pieceWords.get(0) : pieceWords.get(pieceWords.size() - 1);
         double x = pieceIsRight ? start.left() : start.right();
         double xEnd = pieceIsRight ? end.right() : end.left();
         double byLine = end.verticalCenter() + near.slope() * (x - xEnd);
@@ -537,6 +624,18 @@ public class TesseractOcrAdapter implements OcrPort {
         double gap = Math.min(Math.abs(start.verticalCenter() - byLine), Math.abs(end.verticalCenter() - byPiece));
         return gap <= com.securedoc.platform.application.detection.ownlabel.PageRows.CENTRE_TOLERANCE * taller
                 ? gap / taller : Double.MAX_VALUE;
+    }
+
+    /** Task 0237: the left edge of words in left-to-right order. */
+    private static int left(List<WordRow> words) {
+        return words.get(0).left();
+    }
+
+    /** Task 0237: the right edge of words. */
+    private static int right(List<WordRow> words) {
+        int right = 0;
+        for (WordRow w : words) right = Math.max(right, w.right());
+        return right;
     }
 
     private static int parseInt(String value) {
@@ -623,6 +722,30 @@ public class TesseractOcrAdapter implements OcrPort {
 
         double leftCenter() {
             return first().verticalCenter();
+        }
+
+        /** Task 0237: the words, left to right. */
+        List<WordRow> words() {
+            return words;
+        }
+
+        /** Task 0237: the height of the tallest word. */
+        int tallest() {
+            int tallest = 0;
+            for (WordRow w : words) tallest = Math.max(tallest, w.height());
+            return tallest;
+        }
+
+        /**
+         * Task 0237: the words that carry the row, left to right: all but small marks, a word under half the height of
+         * {@code tallest} and no wider than it (a bar, a colon, a full stop read on their own). Empty: marks only.
+         */
+        List<WordRow> body(int tallest) {
+            List<WordRow> body = new ArrayList<>();
+            for (WordRow w : words) {
+                if (w.height() * 2 >= tallest || w.width() > tallest) body.add(w);
+            }
+            return body;
         }
 
         /** Rise per pixel along the line, from its first and last word; 0 for one word. */

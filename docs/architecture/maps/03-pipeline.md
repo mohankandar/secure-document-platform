@@ -66,6 +66,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    - FIND page batch: `prepareFind` outside a transaction `:511` (detection map).
    - VISION: `readVisionPage` outside a transaction `:512` (detection map). An outage-kind failure that the AI check confirms → `waitForAiServers` `:514`.
    - One new transaction with `StagedStepScope.tracking` `:516` → `runStep` `:611`.
+   - **0218:** the whole run (from `readVisionPage` on) has the platform's reading (`securedoc.reading.engine`, `withReading` `:440`) on the thread for Text, Find and Vision, standard for the rest (`ReadingScope.using(readingFor(...), ...)` `StagedProcessingService.java:536`; detection map, OCR).
    - The step's writes not committed (`catch (RuntimeException notSavedOrDatabase)` `:535`): the failure is recorded in a **new** transaction (`recordStepFailure` `:553`, `finishOrThrow` with the failure's code, detail `STEP_NOT_SAVED`).
 6. `runStep` `:611`: refuses if the claim is not current `:612`; a case not open → job STOPPED `CASE_NOT_OPEN` `:616`;
    then by stage: `text` `:671`, `find` `:761`, `vision` `:777`, `redact` `:797`. Failures: `recordStepFailure` `:832`

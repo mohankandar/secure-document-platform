@@ -71,11 +71,17 @@ public interface PdfRedactionPort {
             double top,
             double width,
             double height,
-            KeptDigits kept
+            KeptDigits kept,
+            CoveredCharacters covered
     ) {
         /** A value removed in full. */
         public RedactionTarget(int pageNumber, double left, double top, double width, double height) {
-            this(pageNumber, left, top, width, height, null);
+            this(pageNumber, left, top, width, height, null, null);
+        }
+
+        /** Task 0062: a value with its last four digits kept (or removed in full: {@code kept} null). */
+        public RedactionTarget(int pageNumber, double left, double top, double width, double height, KeptDigits kept) {
+            this(pageNumber, left, top, width, height, kept, null);
         }
 
         public RedactionTarget {
@@ -109,7 +115,12 @@ public interface PdfRedactionPort {
 
         /** Task 0062: the same area, with the last four digits drawn on the cover. */
         public RedactionTarget keeping(KeptDigits digits) {
-            return new RedactionTarget(pageNumber, left, top, width, height, digits);
+            return new RedactionTarget(pageNumber, left, top, width, height, digits, covered);
+        }
+
+        /** Task 0225 (c): the same area, with the characters of the value it covers (in memory only). */
+        public RedactionTarget covering(CoveredCharacters characters) {
+            return new RedactionTarget(pageNumber, left, top, width, height, kept, characters);
         }
 
         public boolean intersects(RedactionTarget other) {
@@ -167,6 +178,41 @@ public interface PdfRedactionPort {
         @Override
         public String toString() {
             return "KeptDigits[****]";
+        }
+    }
+
+    /**
+     * Task 0225 (c, design chat 5 Dec 12:20): the characters of the value a cover removes, read from the original for
+     * one redaction and held in memory only, so the final check can tell whether a vision item on that cover is that
+     * value. Never saved or logged: {@link #toString()} shows none of them, and equality is by identity.
+     */
+    final class CoveredCharacters {
+        private final String characters;
+        private final com.securedoc.platform.domain.finding.EntityType kind;
+
+        public CoveredCharacters(String characters) {
+            this(characters, null);
+        }
+
+        /** Task 0242: with the kind of the finding the cover removes (null: not known). */
+        public CoveredCharacters(String characters, com.securedoc.platform.domain.finding.EntityType kind) {
+            this.characters = characters == null ? "" : characters;
+            this.kind = kind;
+        }
+
+        /** Task 0242: the kind of the value the cover removes, or null. */
+        public com.securedoc.platform.domain.finding.EntityType kind() {
+            return kind;
+        }
+
+        /** For comparing with what a vision model read, nothing else. */
+        public String toCompare() {
+            return characters;
+        }
+
+        @Override
+        public String toString() {
+            return "CoveredCharacters[****]";
         }
     }
 

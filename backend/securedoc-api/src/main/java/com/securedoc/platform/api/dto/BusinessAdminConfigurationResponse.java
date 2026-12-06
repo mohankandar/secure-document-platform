@@ -14,8 +14,13 @@ public record BusinessAdminConfigurationResponse(
         /* Task 0061: fields switched off (never deleted); each can be switched on again. */
         List<BusinessIdentifierAdminResponse> switchedOffIdentifiers,
         /* Task 0061: a key service is set up, so a field can be sensitive. */
-        boolean sensitiveFieldsAvailable
+        boolean sensitiveFieldsAvailable,
+        /* Task 0223: how documents are taken in (Accept duplicate documents). */
+        IntakeSettingsResponse intakeSettings
 ) {
+    /** Task 0223: on (the default) takes a file received before in again as a new arrival; off refuses it. */
+    public record IntakeSettingsResponse(boolean acceptDuplicateDocuments) {}
+
     public record BusinessIdentifierAdminResponse(
             UUID id,
             String key,

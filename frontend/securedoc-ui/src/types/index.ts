@@ -144,6 +144,13 @@ export interface BusinessAdminConfiguration {
   switchedOffIdentifiers?: BusinessAdminIdentifierDefinition[];
   /** Task 0061: a key service is set up, so a field can be sensitive. */
   sensitiveFieldsAvailable?: boolean;
+  /** Task 0223: how documents are taken in. Absent from an older server: duplicates accepted (the default). */
+  intakeSettings?: IntakeSettings;
+}
+
+/** Task 0223: on (the default) takes a file received before in again as a new arrival; off refuses it as already received. */
+export interface IntakeSettings {
+  acceptDuplicateDocuments: boolean;
 }
 
 export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidationConfiguration {

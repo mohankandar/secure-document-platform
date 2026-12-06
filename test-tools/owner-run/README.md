@@ -17,11 +17,19 @@ It takes about **15 minutes** on this laptop (both scorecards; the three long fi
 
 What it does:
 
-- starts a **throwaway** database (container `lexavault-0106-pg`, port 55406) and LexaVault LOCAL against it, with the real models named in your AI settings (below);
+- starts the **test database** (container `lexavault-0106-pg`, port 55406; made the first time, used again after, see below) and LexaVault LOCAL against it, with the real models named in your AI settings (below);
 - drops the test set from `C:\dev\lexavault\test-pdfs` into the watched folder: the 8 folders of `watched-drops-run2` (the 13 files and `long\*.pdf`), each with **new contract numbers**;
 - waits until every case is finished or waits for a person, then **scores before anyone touches it** (scorecard 1, `before-review`);
 - then, with no person, **accepts every proposal as it stands**: each value finding with a place is redacted as proposed, each page to check is marked checked with nothing added, and the case is approved. A finding without a place can't be redacted without a mark (task 0100), so its case stays held. Then it scores the delivered files again (scorecard 2, `as-proposed`). This shows what LexaVault's own proposals would deliver, so rounds can be compared without a person. `--no-accept` skips it;
-- stops the app and removes the throwaway database.
+- stops the app. The test database stays for the next round.
+
+## One test database for every round (task 0223)
+
+Rounds (and B's `--quick`) use **one** test database: the first round makes it, later rounds use it again. Its password is kept in `%TEMP%\lexavault-0106\db\password` (made by the tool, never printed), with the stored files beside it. Each round names its drops `<folder>~<round>`, so each is a new arrival, and the scorecard counts **only the cases this round's drops made**. The entity's settings are put back as the first round found them at the start of every round, with "Accept duplicate documents" on.
+
+- `--fresh-db`: removes the test database and its files first, then makes a new one (for a clean comparison).
+- `--drop-db`: removes the test database and its files, and stops (not while a round is kept or running).
+- A round stops before it starts if the database still holds unfinished processing from an earlier round (`--fresh-db` then), or if any case was made before the round that its drops claim.
 
 It never touches your containers (`securedoc-postgres`, `sdv-postgres`, `sdv-vault`, `lexa-keycloak`, `lexa-keycloak-db`), your normal database or your folders.
 
@@ -37,11 +45,14 @@ A link given nowhere is `http://localhost:11434`, as for `Start-LexaVault-Local.
 
 ## The case-field check (task 0107)
 
-The manifests keep their own contract and member numbers, the ones printed in the documents (each round has a new database). Before export LexaVault looks for every case field in the documents; a case whose number is in none of its documents, or only as a look-alike, waits in Review. The scorecard's "Case field check" column shows the outcome per case (field names and outcomes, never a value). The unattended round keeps a held check as entered, like the other proposals.
+The manifests keep their own contract and member numbers, the ones printed in the documents (since task 0223 the database is used again; the entity accepts duplicate documents, so each round's drops make new cases). Before export LexaVault looks for every case field in the documents; a case whose number is in none of its documents, or only as a look-alike, waits in Review. The scorecard's "Case field check" column shows the outcome per case (field names and outcomes, never a value). The unattended round keeps a held check as entered, like the other proposals.
 
 - `--typo`: the first drop's contract number gets its last two digits swapped. That case must show `HELD: contract_number LOOKS_ALIKE`.
 - `--new-numbers`: every drop gets a new contract number, as rounds did before 0107 (every case is then held by the check).
 - `--debug-trace` (task 0181): the app writes the development debug trace of every test-set case (its manifest is marked `test_source`) to `<run>\debug\<contract>\<file>\page-<n>\`.
+- `--scorer-vision-model <name>` (task 0225): the scorer reads pages with this vision model instead of the round's (default: the round's). A round that tries another vision model in the app is then scored by the same reader as the rounds it is compared with; the scorecard header names it when it differs. `--scorer-vision-url <url>` asks it at another AI server (default: the round's vision server), e.g. the local one while the round's models run on a remote server. With `--quick`, `--traps-ai-settings <file>` runs the 14 leak traps with that settings file (a candidate model's) instead of this checkout's `lexavault-ai.properties`.
+- `--reading python` (task 0218): the round runs with the reading service (`SECUREDOC_READING_ENGINE=PYTHON`) at `--reading-url` (default `http://127.0.0.1:8765`; start it first, `docs/install/READING-SERVICE.md`). The round stops if the service does not answer `/v1/health`. The scorecard header names the reading. Default `standard`.
+  The scorecard's first line gives the run's `READING_FALLBACK` count: the pages the app read the standard way instead (the service busy or away). A python run with any is marked **a mixed run** and is not a reading-service result (design chat 5 Dec 07:46).
 
 ## The field-check set v7 (task 0156)
 
@@ -122,6 +133,21 @@ node test-tools\owner-run\benchmark-summary.mjs --title "Shared benchmark" <run 
 
 A run folder after `--apart` is a set scored and shown on its own ("Reported apart" table and its own section), left out of the totals, the targets and the summed Review cost.
 
+**The quick check per fix** (owner 5 Dec 00:14, from round 9 on): a fixed set of 60 cases, v6d (30) and v6 (30). It does not grow; the full benchmark runs only overnight, once a day.
+
+```
+node test-tools\owner-run\owner-run.mjs --quick --backend <worktree>\backend
+```
+
+One round of both sets on one app (`--sets v6d,v6`, below), then one summary over both (`benchmark-summary.mjs`, title "Quick check (v6d + v6)"; the 12% target is 7 of 60), with A's 14 leak traps (`test-tools\leak-traps\run-leak-traps.mjs`, this checkout's `lexavault-ai.properties`; design chat 5 Dec 00:36), whose result line is added to the summary, and the round's time, the traps' time and the total. A round that fails stops it, with no summary; a leak or a failed replay in the traps fails it; with no trap runner it stops before starting. `--quick` refuses `--set`, `--sets`, `--only`, `--review`, `--after`, `--stop` and `--rewrite` (`quick.mjs`).
+
+The speed-ups (owner 5 Dec 08:01):
+
+1. **As proposed reuses a before-review score only for the same file.** A delivered file whose bytes (SHA-256) and whose case's findings are the same as before review keeps its before-review result (`reuse-score.mjs`); anything else is scored again. The scorecard counts the files reused. This holds for every round, not only `--quick`.
+2. **The scorer reads the new way** (`--scorer-cache`, task 0171, below). `--quick --prove-scorer-cache` scores each pass both ways instead and compares them field by field; a pass whose two ways differ fails the quick check, and the summary lists each pass's verdict. `--quick --old-scorer` reads the old way.
+3. **One app start, both sets in one round.** `owner-run.mjs --sets v6d,v6` drops both sets' folders together into one app and, once every case is done, scores each set against its own expected file. The sets must switch on the same kinds and need the same settings, and their folders must have their own names, or the round stops before starting (`combined-round.mjs`). Each set's scorecards are named `<round>-<set>-<pass>.md` and its score files are in `<run>\sets\<set>` (the folder the summary reads, printed as "Set v6d run folder: ..."). Its time per stage counts its own cases (the app's log lines by their case); the waits per stage are the whole app's.
+4. **The traps run alongside the scoring.** They start when the round's scoring starts, with their own app; only the AI server is shared.
+
 **Speed per round** (design chat 4 Dec 17:15, for round 9):
 
 ```
@@ -142,7 +168,26 @@ node test-tools\owner-run\owner-run.mjs --set v7x-off
 
 The first command builds `C:\dev\lexavault\test-pdfs\watched-drops-v7x`: 14 one-document cases for the own-label rule's edge cases (written-out dates of birth typed, scanned, skewed and photographed; last four in three forms; MRZ valid and with a wrong check digit; account numbers under a column header; an e-signed contract with an SSN that has no label; unreadable marks after "SSN" and a blank SSN field; prompt injection in the text and in a picture; a routing number split over two lines; labels of something else beside SSN- and account-shaped numbers). It writes two expected files to `sets\`: `watched-drops-v7x-expected.json` (last-four setting on) and `…-last-four-off.json` (off; the labelled last fours must stay visible). Every value has its box on the page (page shares), so the scorecard can say whether a redaction sits on its value. Values that must reach a person carry the reason, and pages that must be checked are listed. Made-up values from a recorded seed (`--seed`, default 20261201). Needs Java and PDFBox in the local Maven repository.
 
-Tool tests (no app, no PDFs): `node --test test-tools\owner-run\matching.test.mjs test-tools\owner-run\measures.test.mjs test-tools\owner-run\review-cost.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+Tool tests (no app, no PDFs): `node --test test-tools\owner-run\matching.test.mjs test-tools\owner-run\measures.test.mjs test-tools\owner-run\review-cost.test.mjs test-tools\owner-run\must-not.test.mjs test-tools\owner-run\scorer-cache.test.mjs test-tools\v7-additions\v7add.test.mjs test-tools\lib\ai-settings.test.mjs`. The scorer's own vision read is tried again after a server error (HTTP 5xx), twice at most, with a small frequency penalty (a model that repeats itself on a redacted page is stopped by the server, the same way every time); the Time section says how many pages it read again.
+
+## The scorer's new way and its proof (task 0171)
+
+Most of a round's time is the scoring, not the app: every round read each set's original PDFs again, started a JVM per PDF, and read again the delivered files that accepting had not changed. The new way changes only how the scorer reads, never what it scores:
+
+- **Page reads by content.** A PDF's page text and page images, and a page image's OCR text, are kept under the bytes they came from plus everything the read depends on: `PdfPages.java`, the PDFBox and Java versions, and Tesseract's version, its language data and its arguments. They are kept in `%TEMP%\lexavault-0106\scorer-cache`, outside every repository. It holds test-set pages only, never app data. A page read once is copied into the run folder where it was always read. Any other file, tool or setting gives another key and a fresh read. A failed OCR is not kept.
+- **One JVM per pass.** `PdfPages.java` is compiled once into the cache, and `PdfPages --batch` reads every PDF of the pass in one JVM, with the same code as a single file.
+- **The vision model's answers are not kept.** The model once answered differently on the same image, so they are asked as before.
+
+```
+node test-tools\owner-run\owner-run.mjs --set v6 --prove-scorer-cache
+node test-tools\owner-run\owner-run.mjs --set v6 --scorer-cache
+```
+
+- **No switch (the default) reads the old way, as before 0171.** The 7c benchmark runs this way.
+- **`--prove-scorer-cache`** scores each pass twice on the same live database: the old way first, which makes the scorecard as without the switch, then the new way into `read-new\`, taking the old way's vision answer for a byte-identical page image.
+  - It writes `results\<round>-<pass>-scorer-proof.md`: EQUAL or the fields that differ (paths only), the read files compared by hash, and both ways' times.
+  - Only `at` and `scoringVisionRetries` may differ.
+- **`--scorer-cache`** reads only the new way. Owner 2 Dec: it is used for a gate only after the proof on v6 and v7x showed every measure equal.
 
 ## The 24-contract set (task 0133)
 
@@ -175,7 +220,7 @@ The same round, but the app runs on port 8080 and **stays up** after the first s
 node test-tools\owner-run\owner-run.mjs --after
 ```
 
-It waits for the exports your review released, scores again, shows what the review changed, and ends the round (app stopped, throwaway database removed). `--stop` ends a kept round without scoring.
+It waits for the exports your review released, scores again, shows what the review changed, and ends the round (app stopped; the test database stays). `--stop` ends a kept round without scoring.
 
 `--port <n>` (task 0186) keeps the review round's app on another port when 8080 is in use; give the same `--port` to `--after` and `--stop`. The screen on 5173 talks to 8080, so a review on another port is for a browser pointed at that port (as 0186's screen check did).
 
@@ -201,7 +246,9 @@ A file is scored only once it is delivered: LexaVault makes the redacted copy on
 
 ## If something fails
 
-- "the container lexavault-0106-pg exists already": another round is running, one was kept with `--review`, or one was cut off (the laptop slept, the process was killed). End it with `--after` or `--stop`. Ctrl+C or closing the window ends a round cleanly by itself.
+- "a round is kept for review" / "another round is running, or one was cut off": a round was kept with `--review`, is running, or was cut off (the laptop slept, the process was killed). End it with `--after` or `--stop`. Ctrl+C or closing the window ends a round cleanly by itself.
+- "the container lexavault-0106-pg exists, but its password is not in ...": a container from before task 0223 (or one whose folder was removed). `--drop-db` removes it.
+- "the test database holds ... unfinished processing step(s)": an earlier round was cut off mid-way. Run again with `--fresh-db`.
 - "the backend jar was built ..., before the last backend commit": the round runs the jar in `backend\securedoc-api\target`, so build it first (`cd backend; mvn -Pdev-build -DskipTests package`). Otherwise the scorecard would name the new commit while scoring older code.
 - "port 8080 is in use": stop LexaVault first (`.\Stop-LexaVault-Local.ps1`); only `--review` needs 8080.
 - The run folder (printed at the start, under `%TEMP%\lexavault-0106\`) holds the logs, the delivered files and what each reading found. It holds made-up test values only.
