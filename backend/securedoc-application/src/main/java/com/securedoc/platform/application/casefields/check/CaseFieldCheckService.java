@@ -67,8 +67,6 @@ public final class CaseFieldCheckService implements CaseFieldGate {
     private final AuditService audit;
     private final Clock clock;
     private PageRouteRepository pageRoutes;
-    /** Task 0257 (Q1): how a Close is treated; D19's rule until the owner decides. */
-    private CaseFieldDocumentCheck.CloseRule closeRule = CaseFieldDocumentCheck.CloseRule.CONFIRMED_BY_ANOTHER_FIELD;
 
     public CaseFieldCheckService(CaseFieldService fields, CaseFieldSettings settings, DocumentRepository documents,
                                  CaseDocumentTexts texts, CaseBatchStore batches, CaseFieldCheckStore store,
@@ -87,16 +85,6 @@ public final class CaseFieldCheckService implements CaseFieldGate {
     public CaseFieldCheckService withPageRoutes(PageRouteRepository pageRoutes) {
         this.pageRoutes = Objects.requireNonNull(pageRoutes);
         return this;
-    }
-
-    /** Task 0257 (Q1): the Close rule ({@code securedoc.case-field-check.close-rule}). */
-    public CaseFieldCheckService withCloseRule(CaseFieldDocumentCheck.CloseRule closeRule) {
-        this.closeRule = Objects.requireNonNull(closeRule);
-        return this;
-    }
-
-    CaseFieldDocumentCheck.CloseRule closeRule() {
-        return closeRule;
     }
 
     @Override
@@ -299,7 +287,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                 .filter(d -> d.status() != DocumentStatus.FAILED)
                 .toList();
         List<DocumentPages> pages = read.stream().map(this::pages).toList();
-        CaseFieldDocumentCheck.Checked result = CaseFieldDocumentCheck.check(checked, pages, closeRule);
+        CaseFieldDocumentCheck.Checked result = CaseFieldDocumentCheck.check(checked, pages);
         return new Checked(entered, checked, read, result);
     }
 

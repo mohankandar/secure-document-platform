@@ -1,7 +1,6 @@
 package com.securedoc.platform.domain.casefield.check;
 
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Checked;
-import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.CloseRule;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentPages;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentResult;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Field;
@@ -131,14 +130,14 @@ class Task0257FieldCheckValueFirstTest {
         assertEquals("610099990000", contractResult(page).found());
     }
 
-    // ------------------------------------------------------------------------- Q1: Close anywhere, and the Close rule
+    // ------------------------------------------- Close anywhere, and D19's fixed Close rule (owner 6 Dec 13:45, Q1 = A)
 
     private static DocumentPages typedDoc(String text) {
         return new DocumentPages(UUID.randomUUID(), List.of(new Page(text, false)));
     }
 
-    private static Checked check(CloseRule rule, DocumentPages... documents) {
-        return CaseFieldDocumentCheck.check(FIELDS, List.of(documents), rule);
+    private static Checked check(DocumentPages... documents) {
+        return CaseFieldDocumentCheck.check(FIELDS, List.of(documents));
     }
 
     private static Outcome outcome(Checked checked) {
@@ -150,8 +149,8 @@ class Task0257FieldCheckValueFirstTest {
         // Red before: no own place, so Not printed and the case went on.
         DocumentPages page = scan("Ref 6100 5022 3891 dated 05/01/2025");
         assertEquals(Result.CLOSE, contractResult(page).result());
-        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, page)));
-        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(check(CloseRule.ALWAYS_A_PERSON, page)));
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(check(page)));
+        assertTrue(check(page).held());
     }
 
     @Test
@@ -170,27 +169,34 @@ class Task0257FieldCheckValueFirstTest {
     }
 
     @Test
-    void d19PassesAConfirmedCloseAndAlwaysAPersonHoldsIt() {
-        // D19 (30 Nov): the typed note matches; the scan is one digit off in its own place.
-        DocumentPages note = typedDoc("Contract Number: " + CONTRACT);
-        DocumentPages agreement = scan("Contract No. 610050223800");
-        assertFalse(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, note, agreement).held());
-        assertFalse(CaseFieldDocumentCheck.check(FIELDS, List.of(note, agreement)).held(), "the default is D19's rule");
-        Checked strict = check(CloseRule.ALWAYS_A_PERSON, note, agreement);
-        assertTrue(strict.held());
-        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(strict));
+    void anUnconfirmedCloseOfThePrimaryHolds() {
+        // The scan is one digit off in its own place and nothing on it confirms it: a person decides.
+        Checked checked = check(scan("Contract No. 610050223800"));
+        assertTrue(checked.held());
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(checked));
     }
 
     @Test
-    void aCloseConfirmedByTheOwnerNumberPassesOnlyUnderD19() {
-        DocumentPages page = scan("Contract No. 610050223800\nOwner No. " + OWNER);
-        assertFalse(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, page).held());
-        assertTrue(check(CloseRule.ALWAYS_A_PERSON, page).held());
+    void aCloseConfirmedByAnotherFieldOnTheSameDocumentPasses() {
+        // D19: another checked field matches exactly on the same document.
+        assertFalse(check(scan("Contract No. 610050223800\nOwner No. " + OWNER)).held());
+        // That field matching on another document only does not confirm it: a person decides.
+        Checked elsewhere = check(scan("Contract No. 610050223800"), scan("Owner No. " + OWNER));
+        assertTrue(elsewhere.held());
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(elsewhere));
+    }
+
+    @Test
+    void aTypedDocumentMatchingThePrimaryConfirmsAScanOneOff() {
+        // D19 as today, case (a) of A's 13:55 question to the design chat.
+        DocumentPages note = typedDoc("Contract Number: " + CONTRACT);
+        DocumentPages agreement = scan("Contract No. 610050223800");
+        assertFalse(check(note, agreement).held());
     }
 
     @Test
     void aMatchIsNeverAClose() {
         DocumentPages page = scan("Contract No. 6100 5022 3890\nRef 610050223891");
-        assertFalse(check(CloseRule.ALWAYS_A_PERSON, page).held());
+        assertFalse(check(page).held());
     }
 }

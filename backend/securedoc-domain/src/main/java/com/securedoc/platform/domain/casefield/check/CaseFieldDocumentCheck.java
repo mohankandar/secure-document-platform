@@ -42,14 +42,6 @@ public final class CaseFieldDocumentCheck {
     /** One document's result for one field. */
     public enum Result { MATCHES, CLOSE, DIFFERENT, NOT_PRINTED, NOT_READ }
 
-    /**
-     * Task 0257 (design chat 12:27, Q1, until the owner decides): how a Close is treated. {@link #CONFIRMED_BY_ANOTHER_FIELD}
-     * is D19's rule (30 Nov) and the default: a Close passes when another field confirms it, or when it is not the Primary
-     * or only checked field. {@link #ALWAYS_A_PERSON} is the owner's 11:33 wording: a Close is never accepted
-     * automatically; it always holds for a person.
-     */
-    public enum CloseRule { CONFIRMED_BY_ANOTHER_FIELD, ALWAYS_A_PERSON }
-
     /** Task 0257: a value of the same length this many characters off counts as Close from these lengths on. */
     static final int CLOSE_ONE_FROM = LooseValues.LOOSE_FROM;
     static final int CLOSE_TWO_FROM = 8;
@@ -145,13 +137,8 @@ public final class CaseFieldDocumentCheck {
     private CaseFieldDocumentCheck() {
     }
 
+    /** Task 0257 (owner 6 Dec 13:45, Q1): how a Close is treated is D19's fixed rule; there is no setting. */
     public static Checked check(List<Field> fields, List<DocumentPages> documents) {
-        return check(fields, documents, CloseRule.CONFIRMED_BY_ANOTHER_FIELD);
-    }
-
-    /** Task 0257: as {@link #check(List, List)}, with the Close rule (Q1). */
-    public static Checked check(List<Field> fields, List<DocumentPages> documents, CloseRule closeRule) {
-        Objects.requireNonNull(closeRule);
         Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
         for (Field field : fields) {
             if (!field.checked()) continue;
@@ -167,18 +154,15 @@ public final class CaseFieldDocumentCheck {
                 continue;
             }
             List<DocumentResult> results = perField.get(field.key());
-            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields, closeRule), results));
+            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields), results));
         }
         return new Checked(outcomes);
     }
 
     /** The case's outcome for one field, from its documents' results. */
     private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
-                                  long checkedFields, CloseRule closeRule) {
+                                  long checkedFields) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
-        if (closeRule == CloseRule.ALWAYS_A_PERSON && results.stream().anyMatch(r -> r.result() == Result.CLOSE)) {
-            return Outcome.CLOSE_UNCONFIRMED;
-        }
         boolean needsConfirming = field.primary() || checkedFields == 1;
         boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
         for (DocumentResult close : results) {
