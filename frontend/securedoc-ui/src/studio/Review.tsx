@@ -5,12 +5,12 @@ import { MousePointerSquareDashed } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewCaseSummary } from '../types';
 import { CAP, REVIEW_KEYS, caseTitle, errorMessage, useCaseReviewItems, useFieldCheck, useHeldFieldChecks, usePackages, useReviewCases } from './data';
-import FieldCheck, { type FieldCheckActions } from './FieldCheck';
-import { FIELD_CHECK_WORDS, fieldCheckItem } from './fieldCheckRules';
+import FieldCheck, { RedactedPage, type FieldCheckActions } from './FieldCheck';
+import { FIELD_CHECK_WORDS, fieldCheckTitle } from './fieldCheckRules';
 import { CASE_TAGS, NAV, UNREAD_PAGE, UNREAD_PAGE_WORDS, foundSource, pageCheckLabel, reviewReason, secondCheckBanner, sensitiveTypeName } from './words';
 import {
   PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText,
-  finishTitle, fitWidth, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageCount, pageGroups, pageHeading, reviewHeadline,
+  finishTitle, fitWidth, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName,
 } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
 import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
@@ -88,14 +88,19 @@ export default function Review({ caps }: { caps: string[] }) {
   const plan = useMemo(() => (draft ? null : finishPlan(items, selected)), [draft, items, selected]);
 
   const titles = useMemo(() => {
-    const map = new Map<string, { primary: string; full: string }>();
+    const map = new Map<string, { primary: string; secondary: string }>();
     for (const p of packages ?? []) {
       const t = caseTitle(p.businessIdentifiers);
-      map.set(p.packageId, { primary: t.primary, full: t.secondary ? `${t.primary} · ${t.secondary}` : t.primary });
+      map.set(p.packageId, { primary: t.primary, secondary: t.secondary });
     }
     return map;
   }, [packages]);
   const nameOf = (id: string | null) => (id && titles.get(id)?.primary) || 'Case';
+  // Task 0258 (U3): the case's number and its other fields (member, entity) head the page view.
+  const caseHeader = openCase ? <CaseHeader title={titles.get(openCase)} /> : null;
+  const caseNumber = openCase ? titles.get(openCase)?.primary ?? null : null;
+  const { data: openCheck } = useFieldCheck(fieldCheckHeld && openCase ? openCase : undefined);
+  const reject = openCase ? <RejectCase key={openCase} packageId={openCase} step="review" link caseName={nameOf(openCase)} /> : null;
 
   const choose = useCallback((key: string | undefined) => {
     if (!key) return;
@@ -261,16 +266,21 @@ export default function Review({ caps }: { caps: string[] }) {
     ?? { packageId: openCase, priority: 'NORMAL', openFindings: items.length, fieldCheckHeld } : null;
   const nothing = !isLoading && !loadingItems && !selectedKey;
 
+  // Task 0258 (U3, U4 1): the open case's own row is the header (number in bold, its counts); its pages under it, indented,
+  // named without the case number (the full name on hover); the field check is one row named by what doesn't match.
   const openCaseBlock = openSummary && (
     <div key={openSummary.packageId} className="cf-queue-case" data-open="true">
-      <p className="cf-queue-case-title cf-mono">
-        {titles.get(openSummary.packageId)?.full ?? 'Case'}
+      <p className="cf-queue-case-head">
+        <strong className="cf-mono">{titles.get(openSummary.packageId)?.primary ?? 'Case'}</strong>
         {openSummary.priority === 'URGENT' && <span className="cf-queue-tag">{CASE_TAGS.urgent}</span>}
+        <span className="cf-queue-meta">{caseCounts(openSummary.openFindings, openSummary.fieldCheckHeld)}</span>
       </p>
       {loadingItems && items.length === 0 && <Spinner label="Loading the case" />}
       {groups.map((g) => (
         <div key={g.key} className="cf-queue-page">
-          <p className="cf-queue-page-title"><PageHeading text={pageHeading(g)} /> <span className="cf-queue-meta">{pageCount(g.items)}</span></p>
+          <p className="cf-queue-page-title" title={pageHeading(g)}>
+            <PageHeading text={pageHeading({ ...g, fileName: shortFileName(g.fileName, caseNumber) })} /> <span className="cf-queue-meta">{g.items.length}</span>
+          </p>
           <ul>
             {g.items.map((item) => (
               <li key={item.findingId}>
@@ -285,16 +295,14 @@ export default function Review({ caps }: { caps: string[] }) {
         </div>
       ))}
       {fieldCheckHeld && (
-        <div className="cf-queue-page">
-          <p className="cf-queue-page-title">{FIELD_CHECK_WORDS.eyebrow}</p>
-          <ul><li>
+        <ul className="cf-queue-page">
+          <li>
             <button type="button" id={`cf-q-${FIELD_CHECK}`} className="cf-queue-item"
               aria-current={selectedKey === FIELD_CHECK ? 'true' : undefined} onClick={() => choose(FIELD_CHECK)}>
-              <span className="cf-queue-entity">{FIELD_CHECK_WORDS.eyebrow}</span>
-              <span className="cf-queue-meta">before export</span>
+              <span className="cf-queue-entity">{openCheck ? fieldCheckTitle(openCheck.fields) : FIELD_CHECK_WORDS.eyebrow}</span>
             </button>
-          </li></ul>
-        </div>
+          </li>
+        </ul>
       )}
     </div>
   );
@@ -310,11 +318,6 @@ export default function Review({ caps }: { caps: string[] }) {
         </div>
       </header>
 
-      {openCase && selectedKey && (
-        <div className="cf-review-reject">
-          <RejectCase key={openCase} packageId={openCase} step="review" small caseName={nameOf(openCase)} />
-        </div>
-      )}
       {error && <Notice tone="danger">The review list couldn&apos;t be loaded.</Notice>}
       {isLoading && <div className="cf-center"><Spinner label="Loading the cases" /></div>}
       <p className="sr-only" aria-live="polite">{finishedPage ?? ''}</p>
@@ -351,15 +354,14 @@ export default function Review({ caps }: { caps: string[] }) {
           </nav>
 
           {fieldCheckOpen && openCase && (
-            <FieldCheckArea key={openCase} packageId={openCase} title={nameOf(openCase)} actions={fieldCheckActions}
-              eyebrow={`Item ${index + 1} of ${order.length}`}
+            <FieldCheckArea key={openCase} packageId={openCase} actions={fieldCheckActions} header={caseHeader} caseNumber={caseNumber}
               onDecided={() => { void mutateHeld(); void mutateGlobal(REVIEW_KEYS); }}
-              canEditFields={caps.includes(CAP.identifiers)} />
+              canEditFields={caps.includes(CAP.identifiers)} reject={reject} />
           )}
 
           {selected && (
             <>
-              <PageStage key={selected.findingId} item={selected} draft={pageCheck ? null : draft}
+              <PageStage key={selected.findingId} item={selected} draft={pageCheck ? null : draft} header={caseHeader} caseNumber={caseNumber}
                 onDraft={pageCheck ? (box) => { if (box) setMarks({ ...pageMarks, boxes: [...pageMarks.boxes, box] }); } : setDraft}
                 boxes={pageCheck ? pageMarks.boxes : undefined} zoom={zoom} onZoom={setZoom}
                 others={pageCheck ? undefined : onPage.filter((i) => i.findingId !== selected.findingId && i.hasBoundingBox)}
@@ -434,7 +436,10 @@ export default function Review({ caps }: { caps: string[] }) {
                   )}
                 </div>
 
-                <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
+                <div className="cf-decision-foot">
+                  <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
+                  {reject}
+                </div>
               </aside>
             </>
           )}
@@ -463,8 +468,11 @@ function queueMeta(item: FocusedReviewItem): string {
   return maskFoundText(item.foundText?.text) ?? '';
 }
 
-function PageStage({ item, draft, onDraft, boxes, others, openOnPage, onChoose, zoom, onZoom, onAlreadyDecided }: {
+function PageStage({ item, draft, onDraft, boxes, others, openOnPage, onChoose, zoom, onZoom, onAlreadyDecided, header, caseNumber }: {
   item: FocusedReviewItem;
+  /** Task 0258 (U3): the case header at the start of the viewer's bar; the file named without the case number. */
+  header?: React.ReactNode;
+  caseNumber?: string | null;
   /** Task 0186 (mock-up): the page's other open values, dashed; a click opens one. */
   others?: readonly FocusedReviewItem[];
   openOnPage?: number;
@@ -552,7 +560,8 @@ function PageStage({ item, draft, onDraft, boxes, others, openOnPage, onChoose, 
   return (
     <section className="cf-viewer" aria-label={`Page ${item.pageNumber} of ${item.fileName}`}>
       <div className="cf-viewer-bar">
-        <span className="cf-doc-meta">{item.fileName} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}{openOnPage ? ` · ${openOnPage} open on this page` : ''}</span>
+        {header}
+        <span className="cf-doc-meta" title={item.fileName}>{shortFileName(item.fileName, caseNumber)} · page {item.pageNumber}{boxes ? ` · ${secondCheckBanner(item.secondCheck, item.pageNumber) ?? pageCheckLabel(item.pageCheck)}` : ''}{openOnPage ? ` · ${openOnPage} open on this page` : ''}</span>
         <div className="cf-viewer-tools">
           {draft && <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onDraft(null)}>Clear mark</button>}
           <ZoomControls percent={percent} zoom={zoom} onZoom={onZoom} />
@@ -606,52 +615,60 @@ function PageStage({ item, draft, onDraft, boxes, others, openOnPage, onChoose, 
   );
 }
 
-/** Task 0107/0186: the case field check, the last item of its case; never a gate, the documents never move. */
-function FieldCheckArea({ packageId, title, eyebrow, actions, onDecided, canEditFields }: {
-  packageId: string; title: string; eyebrow: string; actions: React.RefObject<FieldCheckActions>; onDecided: () => void;
+/**
+ * Task 0107/0186: the case field check, the last item of its case; never a gate, the documents never move.
+ * Task 0258 (U4, canvas 0ac6c1d0 Main): the document in the centre, the fields, Reason and buttons in the right panel.
+ */
+function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, canEditFields, reject }: {
+  packageId: string; header: React.ReactNode; caseNumber: string | null; actions: React.RefObject<FieldCheckActions>;
+  onDecided: () => void;
   /** Task 0132 (D1): may change case fields (Business Admin > Case fields), so the line links there. */
   canEditFields: boolean;
+  reject: React.ReactNode;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
-  const [busy, setBusy] = useState(false);
-  const info = check ? fieldCheckItem(check) : null;
+  const footer = (
+    <>
+      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
+      <p className="cf-muted cf-small" data-testid="field-check-how-to-stop">
+        {canEditFields ? <>{FIELD_CHECK_WORDS.howToStop.replace(`${FIELD_CHECK_WORDS.businessAdmin}.`, '')}<Link to="/admin/fields">{FIELD_CHECK_WORDS.businessAdmin}</Link>.</>
+          : FIELD_CHECK_WORDS.howToStop}
+      </p>
+      <div className="cf-decision-foot">
+        <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
+        {reject}
+      </div>
+    </>
+  );
   return (
     <>
-    <div className="cf-fc-area">
-      <div className="cf-fc-case">
-        <span className="cf-mono">{title}</span>
-        <span className="cf-fc-pill" data-tone="review"><i aria-hidden="true" />Before export · case field check</span>
-      </div>
-      {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}
-      {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
-      {check && <FieldCheck ref={actions} packageId={packageId} check={check} hideActions onBusy={setBusy}
-        onDecided={() => { void mutate(); onDecided(); }} />}
-      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
-      {check && (
-        <p className="cf-muted cf-small" data-testid="field-check-how-to-stop">
-          {canEditFields ? <>{FIELD_CHECK_WORDS.howToStop.replace(`${FIELD_CHECK_WORDS.businessAdmin}.`, '')}<Link to="/admin/fields">{FIELD_CHECK_WORDS.businessAdmin}</Link>.</>
-            : FIELD_CHECK_WORDS.howToStop}
-        </p>
+      {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} /> : (
+        <section className="cf-viewer" aria-label={FIELD_CHECK_WORDS.eyebrow}>
+          <div className="cf-viewer-bar">{header}</div>
+          {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}
+          {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
+        </section>
       )}
-    </div>
-    {/* Task 0186: the field check's two choices at the same spot as every item's buttons. */}
-    <aside className="cf-decision" aria-label="Decision">
-      <div className="cf-decision-info" data-testid="decision-info">
-        <p className="cf-eyebrow">{eyebrow}</p>
-        <h2 className="cf-decision-entity">{info?.kind ?? FIELD_CHECK_WORDS.eyebrow}</h2>
-        <p className="cf-found-line"><span className="cf-found-label">Found</span><span className="cf-mono">{info?.found ?? '—'}</span></p>
-        <p className="cf-decision-reason">{info?.why ?? ''}</p>
-      </div>
-      <div className="cf-decision-actions" data-testid="decision-actions">
-        <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy || !check || !info?.canUsePrinted}
-          onClick={() => actions.current?.usePrinted()}>{FIELD_CHECK_WORDS.save} <Kbd>R</Kbd></button>
-        <button type="button" className="cf-btn cf-decide" data-variant="ghost" disabled={busy || !check}
-          onClick={() => actions.current?.keep()}>{FIELD_CHECK_WORDS.keep} <Kbd>V</Kbd></button>
-      </div>
-      <p className="cf-muted cf-small">{FIELD_CHECK_WORDS.documentsStay}</p>
-      <p className="cf-hint"><Kbd>J</Kbd><Kbd>K</Kbd> next / previous</p>
-    </aside>
+      {check ? (
+        <FieldCheck ref={actions} packageId={packageId} check={check} caseNumber={caseNumber} footer={footer}
+          onDecided={() => { void mutate(); onDecided(); }} />
+      ) : (
+        <aside className="cf-decision" aria-label="Decision">
+          <p className="cf-eyebrow">{FIELD_CHECK_WORDS.panelEyebrow}</p>
+          {footer}
+        </aside>
+      )}
     </>
+  );
+}
+
+/** Task 0258 (U3): the open case's number in bold, its member number and entity under it, at the start of the page view. */
+function CaseHeader({ title }: { title?: { primary: string; secondary: string } }) {
+  return (
+    <span className="cf-view-case">
+      <strong className="cf-mono">{title?.primary ?? 'Case'}</strong>
+      {title?.secondary && <span className="cf-view-case-more">{title.secondary}</span>}
+    </span>
   );
 }
 

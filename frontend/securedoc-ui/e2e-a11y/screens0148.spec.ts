@@ -16,7 +16,7 @@ const ownItem = (page: Page) => page.locator('#cf-q-field-check');
 
 test('0148 D17: opened for one case, another case\'s waiting field check is not one of its items', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, held([APPROVAL_CASE.packageId]));
-  await expect(page.getByText(/4 findings and 1 case field check need a decision/)).toBeVisible();
+  await expect(page.getByText(/4 findings · 1 field check need a decision/)).toBeVisible();
   await expect(ownItem(page)).toHaveCount(0);
   await expect(page.getByText(/Case field checks waiting/)).toHaveCount(0);
 });

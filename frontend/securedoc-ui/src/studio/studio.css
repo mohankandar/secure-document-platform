@@ -575,7 +575,6 @@
 
 /* Canvas .q: case line mono 12 muted (10 above, 4 below); items 14 px, padded 8×12, 4 apart. */
 .cf-queue { position: sticky; top: 80px; max-height: calc(100vh - 104px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
-.cf-queue-case-title { font-size: 12px; font-weight: 400; color: var(--cf-muted); padding: 0 0 4px; }
 .cf-queue-case ul { display: flex; flex-direction: column; gap: 4px; }
 .cf-queue-item {
   width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
@@ -589,10 +588,11 @@
 .cf-queue-found { color: var(--cf-ink); background: var(--cf-raised); padding: 0 4px; border-radius: 2px; }
 /* Task 0186: the open case with a heading per page; every other case is one line with its counts. */
 .cf-queue-case[data-open='true'] { padding: 4px 0 8px; animation: cf-case-open 180ms ease-out; }
-.cf-queue-page { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
+.cf-queue-page { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 12px; margin: 0; list-style: none; }
 .cf-queue-page-title { font-size: 12px; color: var(--cf-muted); padding: 0 12px; overflow-wrap: anywhere; }
 /* Task 0186 screen check: a real file name wraps; the count has its own line so the page number never runs into it. */
-.cf-queue-page-title .cf-queue-meta { display: block; }
+.cf-queue-page-title { display: flex; gap: 8px; align-items: baseline; }
+.cf-queue-page-title .cf-queue-meta { margin-left: auto; flex: none; }
 .cf-nowrap { white-space: nowrap; }
 .cf-queue-case-line {
   width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 12px; border: 0;
@@ -873,7 +873,6 @@
 }
 
 /* Task 0071: Reject case, above the queue. */
-.cf-review-reject { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 
 /* Task 0074: a page to check by hand. */
 .cf-page-unreadable { margin: 0; }
@@ -955,6 +954,10 @@
 .cf-group[data-open] .cf-group-line { margin-bottom: 8px; }
 .cf-group-chevron { flex: none; transition: transform 150ms ease; }
 .cf-group[data-open] .cf-group-chevron { transform: rotate(90deg); }
+/* Task 0258 (U1): Needs you folds from its heading line; the count stays on the line. */
+.cf-group-line.cf-group-line-you { display: inline-flex; width: auto; min-height: 44px; padding: 0 8px 0 4px; border-color: transparent; background: transparent; font-size: inherit; }
+.cf-group-line.cf-group-line-you:hover { border-color: var(--cf-line); }
+.cf-group-line-you[aria-expanded='true'] .cf-group-chevron { transform: rotate(90deg); }
 .cf-group-more { margin-left: auto; font-size: 13px; color: var(--cf-ink); text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .cf-group-chevron { transition: none; } }
 
@@ -1033,53 +1036,44 @@
   .cf-desk .cf-case { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
-/* Task 0107: Review · case-field check (owner-approved round 4 artboard). */
-.cf-fc-area { display: flex; flex-direction: column; gap: 14px; }
-.cf-fc-case { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 16px; }
-.cf-fc-case .cf-review-reject, .cf-fc-case > :last-child { margin-left: auto; }
-.cf-fc { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.cf-fc-form { flex: 999 1 620px; min-width: 0; background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); padding: 20px 24px; }
-.cf-fc-title { margin: 6px 0 4px; font-size: 22px; font-weight: 600; }
-.cf-fc-lead { margin: 0 0 12px; font-size: 14px; color: var(--cf-muted); }
-.cf-fc-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr) 140px; gap: 16px; align-items: start; padding: 14px 0; border-top: 1px solid var(--cf-line); }
-.cf-fc-head { font-size: 12px; font-weight: 600; color: var(--cf-muted); padding: 0 0 6px; border-top: 0; }
-.cf-fc-label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 500; padding-top: 8px; }
-.cf-fc-hint { font-size: 12px; font-weight: 400; color: var(--cf-muted); }
-.cf-fc-input { height: 40px; width: 100%; padding: 0 10px; border: 1px solid var(--cf-line-strong, var(--cf-line)); border-radius: 6px; font-size: 15px; background: var(--cf-surface); color: var(--cf-ink); }
-.cf-fc-row[data-outcome='LOOKS_ALIKE'] .cf-fc-input, .cf-fc-row[data-outcome='NOT_FOUND'] .cf-fc-input { border: 1.5px solid var(--cf-danger); }
-.cf-fc-static { display: inline-block; padding: 8px 0; font-size: 15px; }
-.cf-fc-found { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.cf-fc-alike { font-weight: 500; font-size: 15px; background: var(--cf-mark-soft); box-shadow: inset 0 -2px 0 var(--cf-mark); padding: 6px 8px; border-radius: 4px; }
-.cf-fc-pill { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13px; font-weight: 500; padding: 3px 9px; border-radius: 12px; background: var(--cf-raised); }
-.cf-fc-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--cf-muted); }
-.cf-fc-pill[data-tone='stopped'] { background: color-mix(in srgb, var(--cf-stage-stopped) 12%, var(--cf-surface)); }
-.cf-fc-pill[data-tone='stopped'] i { background: var(--cf-stage-stopped); }
-.cf-fc-pill[data-tone='delivered'] { background: color-mix(in srgb, var(--cf-stage-delivered) 12%, var(--cf-surface)); }
-.cf-fc-pill[data-tone='delivered'] i { background: var(--cf-stage-delivered); }
-.cf-fc-pill[data-tone='review'] { margin-top: 0; background: var(--cf-stage-review-soft); }
-.cf-fc-pill[data-tone='review'] i { background: var(--cf-stage-review); }
-.cf-fc-reason { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--cf-line); font-size: 13px; font-weight: 600; }
-.cf-fc-reason textarea { font: inherit; font-weight: 400; font-size: 14px; padding: 8px 10px; border: 1px solid var(--cf-line); border-radius: 6px; resize: vertical; }
-.cf-fc-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
-.cf-fc-actions .cf-btn { height: 44px; }
-.cf-fc-note { margin: 12px 0 0; font-size: 12px; color: var(--cf-muted); }
-.cf-fc-page { flex: 1 1 360px; min-width: 0; background: var(--cf-surface); border: 1px solid var(--cf-line); border-radius: var(--cf-radius); padding: 16px; }
-.cf-fc-caption { font-size: 13px; margin: 0 0 10px; }
-.cf-fc-img { display: block; width: 100%; height: auto; border: 1px solid var(--cf-line); border-radius: 4px; background: var(--cf-paper); }
-.cf-fc-pager { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
-/* Task 0156 (D20): the value and the documents behind it, and the Review viewer inside the check. */
-.cf-fc-row[data-outcome='DIFFERENT'] .cf-fc-input, .cf-fc-row[data-outcome='CLOSE_UNCONFIRMED'] .cf-fc-input { border: 1.5px solid var(--cf-danger); }
-.cf-fc-value { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.cf-fc-docs { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.cf-fc-docs li { display: flex; flex-direction: column; gap: 0; }
-.cf-fc-docs li[data-result='DIFFERENT'] > :first-child { color: var(--cf-danger); }
-.cf-fc-page.cf-viewer { display: flex; flex-direction: column; }
+/* Task 0107: Review · case-field check. Task 0258 (U4, canvas 0ac6c1d0 Main): the document in the centre, the field
+   cards, Reason and buttons in the right panel; the values boxed, each place on one line. */
+.cf-fc-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cf-fc-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--cf-line); border-radius: var(--cf-radius); font-size: 14px; }
+.cf-fc-card[data-tone='stopped'] { border-color: color-mix(in srgb, var(--cf-stage-stopped) 40%, var(--cf-line)); background: color-mix(in srgb, var(--cf-stage-stopped) 6%, var(--cf-surface)); }
+.cf-fc-card-head { display: flex; justify-content: space-between; gap: 8px; margin: 0; }
+.cf-fc-result { font-weight: 600; color: var(--cf-muted); white-space: nowrap; }
+.cf-fc-card[data-tone='stopped'] .cf-fc-result { color: var(--cf-danger); }
+.cf-fc-card[data-tone='delivered'] .cf-fc-result { color: var(--cf-stage-delivered); }
+.cf-fc-values { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 8px; margin: 0; align-items: center; }
+.cf-fc-values dt { color: var(--cf-muted); }
+.cf-fc-values dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* U4 7 and 9: every value boxed alike, wide enough for its whole length. */
+.cf-fc-box { display: inline-block; max-width: 100%; padding: 2px 6px; border: 1px solid var(--cf-line); border-radius: 4px; background: var(--cf-surface); font-size: 14px; white-space: nowrap; overflow-x: auto; vertical-align: middle; }
+.cf-fc-alike { background: var(--cf-mark-soft); border-color: var(--cf-mark); }
+.cf-fc-note { margin: 0; font-size: 13px; color: var(--cf-muted); }
+.cf-fc-reason { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.cf-fc-reason .cf-muted { font-weight: 400; }
+.cf-fc-reason textarea { font: inherit; font-weight: 400; font-size: 14px; padding: 8px 10px; border: 1px solid var(--cf-line-strong, var(--cf-line)); border-radius: 6px; resize: vertical; background: var(--cf-surface); color: var(--cf-ink); }
+.cf-fc-caption { font-size: 13px; }
+.cf-fc-img { display: block; width: 100%; height: auto; background: var(--cf-paper); }
+.cf-fc-pager { display: flex; gap: 8px; padding: 10px 14px; align-items: center; border-top: 1px solid var(--cf-line); }
 .cf-fc-page .cf-viewer-canvas { max-height: 70vh; overflow: auto; }
-.cf-fc-page .cf-fc-img { border: 0; }
-@media (max-width: 900px) {
-  .cf-fc-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .cf-fc-head { display: none; }
-}
+
+/* Task 0258 (U3, U4 12 and 15): the case header at the start of the viewer's bar; the three columns start level; the
+   Reject link sits under the buttons, small and red. */
+.cf-view-case { display: flex; flex-direction: column; margin-right: 12px; color: var(--cf-ink); }
+.cf-view-case strong { font-size: 15px; }
+.cf-view-case-more { font-size: 13px; color: var(--cf-muted); }
+.cf-viewer-bar .cf-viewer-tools { margin-left: auto; }
+.cf-decision-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--cf-line); }
+.cf-decision-foot .cf-hint { margin: 0; }
+.cf-plain-link.cf-reject-link { color: var(--cf-danger); display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; }
+/* The dots say a confirmation follows; drawn only, never read out. */
+.cf-reject-link::after { content: '…' / ''; }
+.cf-queue-case-head { display: flex; align-items: baseline; gap: 8px; padding: 0 0 4px; font-size: 14px; }
+.cf-queue-case-head .cf-queue-meta { margin-left: auto; font-family: inherit; }
+.cf-review-grid > .cf-queue { padding-top: 0; }
 
 /* Task 0132 (D4): "You have unsaved changes" before leaving a screen. A small modal in the middle of the screen. */
 .cf-leave { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--cf-line); border-radius: var(--cf-radius); background: var(--cf-surface); color: var(--cf-ink); box-shadow: var(--cf-shadow-pop); }

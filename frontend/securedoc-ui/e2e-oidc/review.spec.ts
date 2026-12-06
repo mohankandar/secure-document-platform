@@ -176,18 +176,23 @@ test('0186: no full value anywhere; the list and the panel show the last 4 only,
 
 test('0186: the open case lists its items under a heading per page; another case is one line with its counts', async ({ page }) => {
   await openReview(page);
-  await expect(queue(page).locator('.cf-queue-case-title')).toHaveText('LN204881 · Maria Alvarez');
-  await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4 findings');
-  // Task 0186 screen check: the count starts its own line under the heading (a long real file name wraps).
+  // Task 0258 (U3): the open case's own row is its header (number and counts), with no grey line repeating its fields;
+  // the member and the other fields head the page view instead.
+  await expect(queue(page).locator('.cf-queue-case-head')).toContainText('LN204881');
+  await expect(queue(page).locator('.cf-queue-case-head')).toContainText('4 findings');
+  await expect(queue(page).locator('.cf-queue-case-title')).toHaveCount(0);
+  await expect(page.locator('.cf-view-case')).toContainText('Maria Alvarez');
+  await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4');
+  // The count stands at the end of the page's row, on the same line.
   const title = await queue(page).locator('.cf-queue-page-title').boundingBox();
   const count = await queue(page).locator('.cf-queue-page-title .cf-queue-meta').boundingBox();
-  expect(count!.x - title!.x).toBeLessThan(20); // the line's start, not after "page 1"
-  expect(count!.y).toBeGreaterThan(title!.y + 4);
+  expect(count!.x).toBeGreaterThan(title!.x + 20);
+  expect(count!.y).toBeLessThan(title!.y + 12);
   await expect(openItems(page)).toHaveCount(4);
   const other = queue(page).locator('.cf-queue-case-line');
   await expect(other).toHaveCount(1);
   await expect(other).toContainText('LN204885');
-  await expect(other).toContainText('2 items');
+  await expect(other).toContainText('2 findings');
   await expect(queue(page)).not.toContainText('Daniel Kim');
   await expect(page.getByText('6 findings need a decision')).toBeVisible();
   await expect(panel(page).locator('.cf-eyebrow')).toHaveText('Item 1 of 4');

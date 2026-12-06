@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageCount, pageGroups, pageHeading, reviewHeadline } from './reviewRules.ts';
+import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName } from './reviewRules.ts';
 import { foundSource, reviewReason } from './words.ts';
 
 const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBox = true, documentId = 'd1') =>
@@ -65,9 +65,6 @@ test('0186: the open case\'s items under a heading per page, in the server\'s or
     [['d1', 1, ['a', 'b']], ['d1', 3, ['c']], ['d2', 1, ['d']]]);
   assert.equal(pageHeading(groups[0]), 'loan.pdf · page 1', 'owner mock-up: the document and the page, always');
   assert.equal(pageHeading(groups[2]), 'paystub.pdf · page 1');
-  assert.equal(pageCount(groups[0].items), '2 findings');
-  assert.equal(pageCount([item('a', 1), item('p', 1, 'UNREAD_PAGE', false)]), '1 finding · 1 page check');
-  assert.equal(pageCount([item('p', 1, 'UNREAD_PAGE', false)]), '1 page check');
   assert.deepEqual(pageGroups([]), []);
 });
 
@@ -97,15 +94,15 @@ test('0186: Finish this page covers the placed values of the selected page only;
 });
 
 test('0186: the header counts findings and case field checks together', () => {
-  assert.equal(reviewHeadline(100, 3), '100 findings and 3 case field checks need a decision');
+  assert.equal(reviewHeadline(100, 3), '100 findings · 3 field checks need a decision');
   assert.equal(reviewHeadline(1, 0), '1 finding needs a decision');
-  assert.equal(reviewHeadline(0, 1), '1 case field check needs a decision');
+  assert.equal(reviewHeadline(0, 1), '1 field check needs a decision');
   assert.equal(reviewHeadline(0, 0), null);
 });
 
 test('0186: a closed case is one line with its counts; the next case opens at the finished one\'s place', () => {
-  assert.equal(caseCounts(12, true), '12 items · 1 field check');
-  assert.equal(caseCounts(1, false), '1 item');
+  assert.equal(caseCounts(12, true), '12 findings · 1 field check');
+  assert.equal(caseCounts(1, false), '1 finding');
   assert.equal(caseCounts(0, true), '1 field check');
   const cases = [{ packageId: 'a' }, { packageId: 'b' }, { packageId: 'c' }];
   assert.equal(caseAfter(cases, 'b', 1)?.packageId, 'c');
@@ -166,4 +163,21 @@ test('0186: findings saved before the codes and page checks get short reasons; h
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['FINAL', 'UNREAD'] }), 'The final check could not read this page: confirm it is clean.');
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', secondCheck: ['SSN'] }), 'The second check found SSN on this page.');
   assert.deepEqual(['PDF_TEXT', 'FORM_FIELD', 'OCR', 'VISION', 'PERSON', null].map(foundSource), ['typed', 'typed', 'scan', 'photo', null, null]);
+});
+
+test('0258 U4 2: the same words everywhere: findings and field checks', () => {
+  assert.equal(reviewHeadline(11, 7), '11 findings · 7 field checks need a decision');
+  assert.equal(reviewHeadline(1, 1), '1 finding · 1 field check need a decision');
+  assert.equal(caseCounts(1, true), '1 finding · 1 field check');
+  assert.equal(caseCounts(2, false), '2 findings');
+});
+
+test('0258 U3: a file name under its case drops only the case number in front', () => {
+  assert.equal(shortFileName('733420581099-04-card-auth.pdf', '733420581099'), '04-card-auth.pdf');
+  assert.equal(shortFileName('733420581099_note.pdf', '733420581099'), 'note.pdf');
+  assert.equal(shortFileName('04-card-auth.pdf', '733420581099'), '04-card-auth.pdf');
+  assert.equal(shortFileName('7334205810990-x.pdf', '733420581099'), '7334205810990-x.pdf');
+  assert.equal(shortFileName('733420581099-', '733420581099'), '733420581099-');
+  assert.equal(shortFileName('a.pdf', null), 'a.pdf');
+  assert.equal(shortFileName(undefined as unknown as string, '733420581099'), undefined, 'no file name: no crash');
 });

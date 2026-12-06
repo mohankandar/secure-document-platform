@@ -65,16 +65,6 @@ export function pageHeading(group: Pick<PageGroup<ReviewItemLike>, 'fileName' | 
   return `${group.fileName} · page ${group.pageNumber}`;
 }
 
-/** A page heading's count (owner mock-up): "3 findings · 1 page check". */
-export function pageCount(items: readonly Pick<ReviewItemLike, 'entityType'>[]): string {
-  const checks = items.filter((i) => i.entityType === UNREAD_PAGE).length;
-  const findings = items.length - checks;
-  const parts: string[] = [];
-  if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
-  if (checks > 0) parts.push(`${checks} page check`);
-  return parts.join(' · ');
-}
-
 /**
  * "Finish this page" (owner design 1 Dec, mock-up ReviewByPage): every open value of the page that has its place is
  * covered; a page check is closed too once the person confirms nothing else is readable; a value without a place stays
@@ -138,17 +128,31 @@ export function finishResultText(covered: number, alreadyDecided: number, pageNu
 export function reviewHeadline(findings: number, fieldChecks: number): string | null {
   const parts: string[] = [];
   if (findings > 0) parts.push(`${findings} ${findings === 1 ? 'finding' : 'findings'}`);
-  if (fieldChecks > 0) parts.push(`${fieldChecks} case field ${fieldChecks === 1 ? 'check' : 'checks'}`);
+  if (fieldChecks > 0) parts.push(`${fieldChecks} field ${fieldChecks === 1 ? 'check' : 'checks'}`);
   if (parts.length === 0) return null;
-  return `${parts.join(' and ')} ${findings + fieldChecks === 1 ? 'needs' : 'need'} a decision`;
+  return `${parts.join(' · ')} ${findings + fieldChecks === 1 ? 'needs' : 'need'} a decision`;
 }
 
-/** A case's counts in the list (owner mock-up): "3 items · 1 field check". */
+/** A case's counts in the list (task 0258, U4 2: the same words everywhere): "3 findings · 1 field check". */
 export function caseCounts(openItems: number, fieldCheckHeld: boolean): string {
   const parts: string[] = [];
-  if (openItems > 0) parts.push(`${openItems} ${openItems === 1 ? 'item' : 'items'}`);
+  if (openItems > 0) parts.push(`${openItems} ${openItems === 1 ? 'finding' : 'findings'}`);
   if (fieldCheckHeld) parts.push('1 field check');
   return parts.length > 0 ? parts.join(' · ') : 'finishing';
+}
+
+/**
+ * Task 0258 (U3): a file's name under its case, without the case number in front: "733420581099-04-card-auth.pdf"
+ * under case 733420581099 is "04-card-auth.pdf". Any other name is shown as it is.
+ */
+export function shortFileName(fileName: string, caseNumber: string | null | undefined): string {
+  const number = (caseNumber ?? '').trim();
+  if (!number || typeof fileName !== 'string') return fileName; // an item with no file name is shown as it is
+  for (const sep of ['-', '_', ' ']) {
+    const prefix = `${number}${sep}`;
+    if (fileName.startsWith(prefix) && fileName.length > prefix.length) return fileName.slice(prefix.length);
+  }
+  return fileName;
 }
 
 /** The case to open after `finished` leaves the list: the one now at its place, else the one before. */
