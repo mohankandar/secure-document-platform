@@ -4,7 +4,7 @@ Use this protocol before changing the V1 acceptance model. Speed is not accepted
 
 ## Reference and alternative benchmark models
 
-Requirement 5 was accepted with Ollama `qwen3.5:4b` (at the time; the shipped default is now `qwen3.5:9b`) as the V1 LOCAL/demo reference on the current ~6 GB NVIDIA VRAM laptop. The protocol below preserves the controlled comparison history: Gemma3:12b was the prior correctness reference but was too large for this hardware; Qwen passed the same speed + quality gate. Gemma remains explicitly configurable for larger hardware and is never a silent fallback.
+Since task 0139 the product names no model: the models compared are the ones named in `lexavault-ai.properties` (README.md, "AI settings"), and a comparison changes only that file (or `-AiModel`). Requirement 5's original comparison (two local models on a ~6 GB laptop GPU) is kept in the git history of this file. No model is ever a silent fallback.
 
 ## Representative corpus
 
@@ -19,7 +19,7 @@ Keep the exact same documents and tenant redaction policy across comparisons.
 
 ## Capture the machine profile
 
-Before comparing runs, record the local hardware/Ollama/model profile:
+Before comparing runs, record the local hardware, AI server and model profile:
 
 ```powershell
 .\scripts\Capture-LexaVault-AiEnvironment.ps1
@@ -30,7 +30,7 @@ This makes results interpretable when the same candidate is tested on another cu
 ## Warm benchmark procedure
 
 1. Build the accepted/candidate workspace.
-2. Start with `Start-LexaVault-Local.ps1`; the launcher preloads the selected Ollama model unless `-SkipAiWarmup` is supplied. The default LOCAL launcher now selects `qwen3.5:9b`; use `-AiModel` only to make a deliberate model override. Direct Spring startup with the `local` profile also has an in-application fail-closed preloader; `local,local-qwen` remains an explicit Qwen overlay/compatibility profile; the base `local` profile now already defaults to the accepted Qwen model.
+2. Start with `Start-LexaVault-Local.ps1`; the launcher warms the text model named in `lexavault-ai.properties` unless `-SkipAiWarmup` is supplied. Use `-AiModel` only for a deliberate one-run override.
 3. Confirm the configured model/profile in startup and `AI_ANALYSIS_STARTED` logs.
 4. Process each representative package once as warm-up if storage/workflow state requires it.
 5. Run at least three measured iterations for each representative document/profile.
@@ -47,7 +47,7 @@ For AI:
 
 - pages;
 - batches;
-- Ollama provider calls;
+- AI calls;
 - calls/page;
 - AI duration;
 - model load time;
@@ -87,9 +87,9 @@ Change one dimension at a time where practical:
 4. context/output token budgets;
 5. only then evaluate another approved local model.
 
-The current LOCAL candidate defaults are intentionally conservative: batch size 2, max 14,000 characters per batch, 8,192 context tokens, 2,048 max output tokens, parallelism 2, and 30-minute keep-alive.
+The application's defaults are in `application.yml` under `securedoc.ai` (page batch size 1, at most 14,000 characters per batch, parallelism 2, output tokens left to the server). The local start script gives the AI server a context length of 8,192 and a 30-minute keep-alive.
 
 
-## Requirement 5 R2 model-fit decision
+## Requirement 5 R2 model-fit decision (historical, before task 0139)
 
 Gemma3:12b remains installed/configurable but was not performant on the benchmark laptop because the quantized model exceeded GPU VRAM and spilled heavily to CPU. The R2 comparison changes only the configured model to `qwen3.5:4b`; batching, structured output, page grounding, context/output budgets, retry, timeout, and parallelism remain unchanged. Acceptance still requires both throughput and finding-quality parity.

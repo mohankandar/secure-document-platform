@@ -1,5 +1,7 @@
 # LexaVault V1 Acceptance and Regression Baseline
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 ## Current acceptance evidence
 
 The current accepted development baseline includes the Common Integration Connection foundation and Requirements 1–5: Push API, scheduled polling/pull ingestion, SDV master delivery, derived redacted-document routing, and the Qwen3.5:4b LOCAL/demo AI performance profile. The current workstream is final V1 hardening/regression only.
