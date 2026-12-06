@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-125 tables, 1182 columns.
+125 tables, 1184 columns.
 
 ## LexaVault tables
 
@@ -1024,6 +1024,7 @@ What the watched folder intake saw for each drop: waiting, accepted, refused or 
 | `first_seen_at` | timestamp with time zone | yes |  | When the drop was first seen. |
 | `visible_after` | timestamp with time zone | yes |  | Time before which a drop still waiting for its trigger file is left out of the intake list. |
 | `updated_at` | timestamp with time zone | yes |  | When the row last changed. |
+| `folder_disposition` | character varying(30) |  |  | Where the drop's folder went after this record (task 0227): MOVED (out of the incoming root), LEFT, COPIED, NOT_APPLIED or FAILED. Null when not known (records from before 0227, or a crash between the record and the move); only MOVED lets the same drop be a new case. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -1967,6 +1968,7 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `updated_at` | timestamp with time zone | yes |  | When the policy was last changed. |
 | `mask_ssn_last_four` | boolean | yes | `true` | Whether a social security number's last four digits, shown on their own and labelled as an SSN, are found and redacted (true, the default) or left visible and not found (false); a full nine-digit SSN is found either way while SSN is on. The admin screen calls it 'Treat labeled last-four SSNs as sensitive'. |
 | `accept_duplicate_documents` | boolean | yes | `true` | Business Admin setting Accept duplicate documents (task 0223, on by default for every entity): true takes a file received before in again as a new arrival; false refuses it as already received (LV-INT-017). |
+| `accept_repeated_drop_names` | boolean | yes | `true` | Business Admin setting Accept a drop folder name used before (task 0227, on by default): true takes a watched-folder drop with the same name and files as an earlier one as a new case when that earlier drop was accepted and its folder moved away (needs accept_duplicate_documents on); false records it as a duplicate. |
 | `searchable_redacted_pages` | boolean | yes | `true` | Whether redacted pages get an invisible text layer so they can be searched, on by default. |
 | `page_batch_size` | integer | yes | `20` | Pages per batch when large documents are split for text and find, 1 to 500, default 20. |
 | `page_batch_overlap` | integer | yes | `2` | Pages each batch shares with the next one, 0 to 20, default 2. |
