@@ -14,9 +14,12 @@ Asked by: the overnight mandate (design chat 23:20, owner 23:17: Review ≤5%) a
    - Cause: the rule knew "S.S.N." and "SSN", not "SS.N.", so the SSN went to a person (`STRONG_SHAPE_NO_LABEL`).
    - Fix, `KindLabels.matches`: a label word's full stops, wherever they stand, do not change it. Other letters with full stops ("S.N.") are still no label.
 
-Both changes cover more; neither holds or covers less.
+All three cover more; none holds or covers less.
 
-**Not in this task (needs a decision):** v6e-21's W-2 caption was read "a Employee'ssocials security number" (a glued word and a stray letter). Matching that and covering would be covering on a near miss, which 0229 ruled out. Asked in QUEUE-A.
+3. **A strong SSN under a caption OCR misread** (v6e-21's W-2; design chat 6 Dec 00:17: OK, narrowly).
+   - Cause: OCR read box a's caption "a Employee's social security number" as "a Employee'ssocials security number", so the strong SSN went to a person (`STRONG_SHAPE_NO_LABEL`).
+   - Fix, `OwnLabelRule.ssnCaptionNearMiss` (called from `nearMiss`): a **strong** SSN shape (dashed 3-2-4, issuable) with no own label is covered when the words before it on its row, or the cell of the line directly above, have letters that, joined, end with "social security number" within one letter added, missing or changed.
+   - Near miss **plus** strong shape; 0229's "never covered on a near miss alone" stands. Still a person: undashed, not issuable, two letters off, "social security office", a caption further away.
 
 **Not explained yet:** v6-14's MRZ date (`CHARACTERS_UNSURE`, caption read exactly). A test with the same layout agrees and covers, so the real page differs somewhere.
 
@@ -26,7 +29,9 @@ Both changes cover more; neither holds or covers less.
 - New:
   - `Task0236MrzDateAgreesTest` (infrastructure, 4): misread caption covered; 43-character line settled; exact caption gives one finding; a day off or a failed check digit as before.
   - `Task0236LabelFullStopsTest` (application, 3).
-- **Red side** (main code as on 0235): `Task0236LabelFullStopsTest` 1 of 3 failed; `Task0236MrzDateAgreesTest` 2 of 4 failed (the other two are guards that pass both ways). Restored.
+  - `Task0236SsnCaptionNearMissTest` (application, 6).
+- **Red side** (main code as on 0235): `Task0236LabelFullStopsTest` 1 of 3 failed; `Task0236MrzDateAgreesTest` 2 of 4 failed (the other two are guards that pass both ways); `Task0236SsnCaptionNearMissTest` 2 of 6 failed (the 4 person-guards pass both ways). Restored.
+- Along the way, for (3): my first test value was on the never-valid list (not a strong shape), and my matcher took the filler "number" off the caption before matching. Both corrected; the matcher now compares the words as read.
 
 ## Commands run (in `C:\dev\lexavault\lv-a-0236\backend`, below-normal priority)
 - `mvn -o -B -Pdev-build -pl securedoc-infrastructure -am test -Dtest=Task0236*,Task0179*,Task0169*,Task0189*,OwnLabelRule*,KindLabels*,Task0229*,Task0168* -Dsurefire.failIfNoSpecifiedTests=false`: application 83 run, infrastructure 21 run, 0 failed.
@@ -35,6 +40,7 @@ Both changes cover more; neither holds or covers less.
 - Wider runs, `-Dtest=*`, no test database (the Postgres tests skip):
   - `-pl securedoc-infrastructure -am`: domain 176, application 958, infrastructure 376 (109 skipped), 0 failed;
   - `-pl securedoc-api -am`: API 1266 (171 skipped), 0 failed.
+  - After (3), `-pl securedoc-api -am`: domain 176, application 964, infrastructure 376 (109 skipped), API 1266 (171 skipped), 0 failed.
   - No `clean verify` with Postgres on this branch yet. 0235 below it had one (BUILD SUCCESS); 0236 changes only the rule reader and the label words.
 
 ## Replays (AI off, python reading, all kinds on; `PageReplayTool`)
