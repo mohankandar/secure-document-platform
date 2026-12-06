@@ -170,6 +170,40 @@ def score(pages):
     return out
 
 
+NOT_SENSITIVE = ("OTHER_ID", "OTHER_DATE")  # look-alike values: never to be covered
+
+
+def _sensitive(tag):
+    return tag.endswith("-VALUE") and tag[2:-6] not in NOT_SENSITIVE
+
+
+def cover_score(pages):
+    """What a redaction would do with the tags (queue A, 6 Dec): per sensitive class, how many true values have every
+    word tagged as some sensitive value (covered whatever its span's edges or kind: the leak side); per look-alike
+    class, how many of its words are tagged sensitive (the over-redaction side)."""
+    counts = {}
+    for gold, pred in pages:
+        for cls, part, a, b in spans_of(gold):
+            if part != "VALUE":
+                continue
+            if cls in NOT_SENSITIVE:
+                c = counts.setdefault(cls, {"words": 0, "tagged_sensitive": 0})
+                for k in range(a, b + 1):
+                    c["words"] += 1
+                    c["tagged_sensitive"] += _sensitive(pred[k])
+            else:
+                c = counts.setdefault(cls, {"values": 0, "covered": 0})
+                c["values"] += 1
+                c["covered"] += all(_sensitive(pred[k]) for k in range(a, b + 1))
+    out = {}
+    for cls, c in sorted(counts.items()):
+        if "values" in c:
+            out[cls] = {**c, "share_covered": round(c["covered"] / c["values"], 5)}
+        else:
+            out[cls] = {**c, "share_tagged_sensitive": round(c["tagged_sensitive"] / c["words"], 5) if c["words"] else None}
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- prepare
 
 def prepare(work, n_train, n_check, n_held, mix="v1"):
@@ -425,10 +459,18 @@ def score_set(work, name, budget):
     model.to(device)
     records, enc = load_encoded(work, name, tokenizer)
     pred = predict(torch, model, records, enc, tokenizer.pad_token_id, device, budget)
-    s = score([([w["tag"] for w in r["words"]], [t for t, _ in p]) for r, p in zip(records, pred)])
+    pages = [([w["tag"] for w in r["words"]], [t for t, _ in p]) for r, p in zip(records, pred)]
+    s = score(pages)
     write_json(os.path.join(work, f"score-{name}.json"), s)
     for k, v in s.items():
         print(f"{k:22s} true {v['true']:6d} recall {v['recall']} precision {v['precision']}")
+    cover = cover_score(pages)
+    write_json(os.path.join(work, f"score-{name}-cover.json"), cover)
+    for k, v in cover.items():
+        if "values" in v:
+            print(f"{k:11s} covered {v['covered']}/{v['values']} = {v['share_covered']}")
+        else:
+            print(f"{k:11s} look-alike words tagged sensitive {v['tagged_sensitive']}/{v['words']}")
     return 0
 
 

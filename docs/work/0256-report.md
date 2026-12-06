@@ -85,6 +85,7 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
 - **Held-out** (`score-held-out.json`, value recall, training 1 in brackets): SSN 99.84 % (98.70), account 99.84 % (99.10), look-alike ids 99.88 % (99.06), card 99.43 % (99.06), PIN 99.78 %, ITIN 99.84 %, EIN 99.89 %, DOB 99.90 %, CVV 99.88 %, score 99.89 %, DL 99.94 %, routing 99.94 %, other dates 99.91 %, passport 100 %. Precision 99.5 % or better on every value class.
 - **Still below §8.1's bar** on 10 of 14 value classes. Where it misses (checking pages only): card numbers found but not all their words (10; groups glued or misread), same-shaped 9-digit values taken for each other (SSN, ITIN, look-alike ids, account), short values (PIN, CVV, score) under nearby labels.
 - Model: `C:\dev\lexavault\labeller-work2\model` (outside the repo).
+- **What a redaction would do with the tags** (`cover_score`, new in `score`; `score-held-out-cover.json`): the span score counts a value missed when its edges or kind differ, but most such values are still covered (a card split in two, its tail called PIN). Held-out, a whole value tagged as some sensitive kind: ITIN 99.84 % (3 of 1,906), card 99.90 % (2 of 1,914), the other 12 sensitive classes 99.94-100 %. Over-redaction side: look-alike words tagged sensitive 5 of 13,868 (ids 3, dates 2). The remaining gap is the same-shaped 9- to 12-digit mix-up with look-alike ids.
 
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
@@ -106,6 +107,10 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
   - `python -I test_labeller_train.py`: 26 run, 0 failed in the labeller venv (1 skipped: the drawing test, no Pillow there) and in the reading venv (2 skipped: the model tests, no torch there). New: `ReadPages` (6: tags come back unchanged on a straight page and turned ±2.4°; a word read in two pieces continues its span; a word over nothing is O and a missing confidence is unknown; a continuation read without its start begins a span; seed ranges; the drawn page's size).
   - `python -I train_labeller.py prepare C:\dev\lexavault\labeller-work2 --train 12000 --mix v2`: guard passed.
   - `python -I read_pages.py <work>\ocr-try --count 3` (reading venv, service on 8785): 3 pages, guard passed.
+- **Training 2 and its score:**
+  - `python -I train_labeller.py train <work2> --base <ModernBERT-base> --epochs 5` (GPU, B's slot 13:33): 2,383 steps, model written.
+  - `python -I train_labeller.py score <work2> --set held-out` (GPU), then again on the CPU (`CUDA_VISIBLE_DEVICES=` empty) after `cover_score` was added: the same span scores, plus the cover scores above.
+  - `python -I test_labeller_train.py`: 29 run, 0 failed in both venvs (new: 3 `cover_score` tests: a split card or a tail called PIN is covered while the span score counts it missed; a word left out or called a look-alike is not covered; a look-alike tagged sensitive counts as over-redaction).
 
 **Maps:** `14-build-ci-tools.md` (the `labeller-train` row).
 

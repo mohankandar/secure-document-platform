@@ -179,6 +179,27 @@ class Scoring(unittest.TestCase):
         self.assertEqual(0.0, s["CARD-VALUE"]["recall"], "half a card number is not found")
         self.assertEqual(0.0, s["CARD-VALUE"]["precision"])
 
+    def test_a_card_split_in_two_or_its_tail_called_pin_is_still_covered(self):
+        gold = ["B-CARD-VALUE", "I-CARD-VALUE", "I-CARD-VALUE", "I-CARD-VALUE"]
+        split = ["B-CARD-VALUE", "I-CARD-VALUE", "B-CARD-VALUE", "B-PIN-VALUE"]
+        c = tl.cover_score([(gold, split)])
+        self.assertEqual(1, c["CARD"]["covered"])
+        self.assertEqual(0.0, tl.score([(gold, split)])["CARD-VALUE"]["recall"], "the span score still counts it missed")
+
+    def test_a_word_left_out_or_called_a_look_alike_is_not_covered(self):
+        gold = ["B-SSN-VALUE", "O", "B-ACCOUNT-VALUE", "I-ACCOUNT-VALUE"]
+        pred = ["B-OTHER_ID-VALUE", "O", "B-ACCOUNT-VALUE", "O"]
+        c = tl.cover_score([(gold, pred)])
+        self.assertEqual(0, c["SSN"]["covered"], "a look-alike tag leaves it readable")
+        self.assertEqual(0, c["ACCOUNT"]["covered"], "one word left out leaves part of it readable")
+
+    def test_a_look_alike_tagged_sensitive_counts_as_over_redaction(self):
+        gold = ["B-OTHER_ID-VALUE", "I-OTHER_ID-VALUE", "B-OTHER_DATE-VALUE"]
+        pred = ["B-SSN-VALUE", "O", "B-OTHER_DATE-VALUE"]
+        c = tl.cover_score([(gold, pred)])
+        self.assertEqual((1, 2), (c["OTHER_ID"]["tagged_sensitive"], c["OTHER_ID"]["words"]))
+        self.assertEqual(0, c["OTHER_DATE"]["tagged_sensitive"])
+
 
 class Offline(unittest.TestCase):
 
