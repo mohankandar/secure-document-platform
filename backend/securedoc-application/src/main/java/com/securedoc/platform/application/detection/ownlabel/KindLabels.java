@@ -245,6 +245,8 @@ final class KindLabels {
     static boolean matches(String labelWord, PageWord w) {
         String k = key(w);
         if (labelWord.equals(k)) return true;
+        // Task 0236 (v6e-10, "(SS.N.)"): an abbreviation's full stops, wherever they stand, do not change it.
+        if (k.indexOf('.') >= 0 && k.length() > 1 && labelWord.replace(".", "").equals(k.replace(".", ""))) return true;
         return k.chars().anyMatch(Character::isLetter) && (labelWord.equals(lettersFor(k, 'i'))
                 || labelWord.equals(lettersFor(k, 'l')));
     }

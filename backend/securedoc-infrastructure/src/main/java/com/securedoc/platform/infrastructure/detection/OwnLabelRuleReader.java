@@ -277,18 +277,49 @@ final class OwnLabelRuleReader {
         // covered under its own label, is the same date, and the MRZ date lies in one OCR word: the date is covered with
         // its share of that word (FindingLocationMapper.resolveMrzWordBox), never the whole word, which holds the
         // passport number too. Anything else: a person, as before.
-        boolean agreed = unsure && dobShape == ValueShape.VALID && printedDateOfBirth(p, dob)
+        // Task 0236: the page's printed dates that are exactly the MRZ's checked date of birth also agree.
+        List<int[]> sameDates = dobShape == ValueShape.VALID ? printedDates(p, dob) : List.of();
+        boolean agreed = unsure && dobShape == ValueShape.VALID && (printedDateOfBirth(p, dob) || !sameDates.isEmpty())
                 && FindingLocationMapper.resolveMrzWordBox(
                         new PageText(p.number(), 0, 0, p.text(), p.spans()), dobStart, dobEnd).isPresent();
         add(p, EntityType.DATE_OF_BIRTH, dobStart, dobEnd,
                 OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure && !agreed)),
                 agreed ? SensitiveDataDetectionPort.MRZ_WORD_DETECTOR : detector);
+        // Task 0236 (v6d-08/14/24): OCR misread the printed date's caption ("Date ofl birth"), so the rule found no own
+        // label and dropped it; the final check, reading the delivered file exactly, then held it. A printed date that is
+        // exactly the MRZ's date of birth, its check digit passing, is that date of birth: covered, whatever its caption.
+        for (int[] d : sameDates) {
+            if (dateOfBirthFound(p, d[0], d[1])) continue;
+            add(p, EntityType.DATE_OF_BIRTH, d[0], d[1],
+                    OwnLabelRule.decide(new Evidence(dobLabel, ValueShape.VALID, null, false)), DETECTOR_NAME);
+        }
         String number = m.group(1).replace("<", "");
         if (number.isEmpty()) return;
         FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
         ValueShape numberShape = checkDigit(m.group(1)) == digitOrFiller(m.group(2)) ? ValueShape.VALID : ValueShape.NONE;
         add(p, EntityType.PASSPORT_NUMBER, at[m.start(1)], at[m.start(1) + number.length() - 1] + 1,
                 OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
+    }
+
+    /** Task 0236: the places [start, end) of the page's dates, look-alikes read as digits, that are {@code dob}. */
+    private static List<int[]> printedDates(Page p, LocalDate dob) {
+        List<int[]> out = new java.util.ArrayList<>();
+        if (dob == null) return out;
+        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+            Matcher d = pattern.matcher(p.text());
+            while (d.find()) {
+                String mapped = d.group().replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1')
+                        .replace('|', '1');
+                if (dob.equals(OwnLabelRule.date(mapped))) out.add(new int[] {d.start(), d.end()});
+            }
+        }
+        return out;
+    }
+
+    /** Task 0236: a date of birth is already found (covered or held) over [start, end) on this page. */
+    private static boolean dateOfBirthFound(Page p, int start, int end) {
+        return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
+                && x.pageNumber() == p.number() && x.startOffset() < end && x.endOffset() > start);
     }
 
     /** Task 0179: the page's printed date of birth, covered under its own label (not an MRZ reading), is {@code dob}. */

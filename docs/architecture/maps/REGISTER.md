@@ -3160,3 +3160,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's overnight benchmark (QUEUE-B 22:21, 23:10, 23:11); A's analysis (QUEUE-A 22:52); owner's OK and the design chat's spec (QUEUE-A 23:18).
 - Cause and fix: (1) a text finding merged with the vision model's cell box took the union, a row tall on a tilted scan: the cover stays in the reader's words' row band. (2) 0229 (b) held a value whose page label stands exactly before it while the model gave the next row's label: dropped as before. (3) a strong shape under another sensitive kind's caption on the line above went to a person: that kind's. (4) a check-line item on part of a passport's MRZ line: dropped. (5) the reading service refused connections past Python's default backlog of 5 (not proven): queue 64, and the fallback line names the exception's class. Scorer: look-alike folding for must-not values, one place per occurrence, `reading differs` in its own row.
 - Proof: report 0235 (application tests `Task0235*` 16, 6 red without the change; scorer tests 50; reading service tests 15).
+
+
+### LV-301
+
+**Review holds the rules could settle: a passport's printed date of birth under a misread caption, and an SSN labelled "SS.N."**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0236). Area: 01 detection (own-label rule).
+- Sources: B's Review list (QUEUE-B 23:25); A's Review causes (QUEUE-A 00:05), from replays with the AI off.
+- Cause and fix: (1) v6d-08, v6d-14, v6d-24: OCR read the caption "Date of birth" as "Date ofl birth", the printed date was dropped and the final check held it `LEFT_READABLE` (v6d-24's MRZ date also held, its line read as 43 characters): a printed date exactly equal to the MRZ's checked date of birth is covered, and settles the MRZ date as 0179's printed date does. (2) v6e-10: "(SS.N.)" after the SSN was no label (`STRONG_SHAPE_NO_LABEL`): a label word's full stops do not change it.
+- Proof: report 0236 (`Task0236MrzDateAgreesTest` 4, 2 red without the change; `Task0236LabelFullStopsTest` 3, 1 red).

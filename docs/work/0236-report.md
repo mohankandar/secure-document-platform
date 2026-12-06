@@ -1,0 +1,39 @@
+# Report 0236: Review holds the rules can settle (passport date of birth, "SS.N.")
+
+Date: 2026-12-06
+Branch: `feature/0236-review-causes`, stacked on `feature/0235-v6e-fixes` `edd695bf`. Not merged (overnight mandate: nothing into `next` tonight).
+Asked by: the overnight mandate (design chat 23:20, owner 23:17: Review ≤5%) and A's Review-causes list (QUEUE-A 00:05), causes 1 and part of 5.
+
+## What changed
+1. **A passport's printed date of birth under a misread caption** (v6d-08, v6d-14, v6d-24).
+   - Cause, from replays with the AI off: Find's OCR read the caption "Date of birth" as "Date ofl birth". The rule found no own label, "Sex" below counted as another label, and the printed date was dropped. The final check read the delivered file's exact text, found the label and held the date `LEFT_READABLE`. On v6d-24 the MRZ line was read as 43 characters, so its date of birth went to a person as well (`CHARACTERS_UNSURE`).
+   - The near-miss rule (0229 a) does not take it: words of three letters or fewer must match exactly.
+   - Fix, `OwnLabelRuleReader.mrzLine`: when the MRZ's date of birth passes its check digit, a printed date on the page that is exactly that date is that date of birth. It is covered with own label "MRZ", unless a date of birth is already found there. It also meets 0179's agreement, so the MRZ date of a line not read as 44 characters is covered on its word share.
+   - Unchanged: a printed date a day off, an MRZ date whose check digit fails, the expiry date.
+2. **An SSN labelled "(SS.N.)" after it** (v6e-10).
+   - Cause: the rule knew "S.S.N." and "SSN", not "SS.N.", so the SSN went to a person (`STRONG_SHAPE_NO_LABEL`).
+   - Fix, `KindLabels.matches`: a label word's full stops, wherever they stand, do not change it. Other letters with full stops ("S.N.") are still no label.
+
+Both changes cover more; neither holds or covers less.
+
+**Not in this task (needs a decision):** v6e-21's W-2 caption was read "a Employee'ssocials security number" (a glued word and a stray letter). Matching that and covering would be covering on a near miss, which 0229 ruled out. Asked in QUEUE-A.
+
+**Not explained yet:** v6-14's MRZ date (`CHARACTERS_UNSURE`, caption read exactly). A test with the same layout agrees and covers, so the real page differs somewhere.
+
+**Maps:** `01-detection/01-rules.md` (MRZ (E7) and label phrases); REGISTER **LV-301**.
+
+## Tests
+- New:
+  - `Task0236MrzDateAgreesTest` (infrastructure, 4): misread caption covered; 43-character line settled; exact caption gives one finding; a day off or a failed check digit as before.
+  - `Task0236LabelFullStopsTest` (application, 3).
+- **Red side** (main code as on 0235): `Task0236LabelFullStopsTest` 1 of 3 failed; `Task0236MrzDateAgreesTest` 2 of 4 failed (the other two are guards that pass both ways). Restored.
+
+## Commands run (in `C:\dev\lexavault\lv-a-0236\backend`, below-normal priority)
+- `mvn -o -B -Pdev-build -pl securedoc-infrastructure -am test -Dtest=Task0236*,Task0179*,Task0169*,Task0189*,OwnLabelRule*,KindLabels*,Task0229*,Task0168* -Dsurefire.failIfNoSpecifiedTests=false`: application 83 run, infrastructure 21 run, 0 failed.
+  - Before that, 2 failures in my own test: the expected label words lacked the trailing full stop, and "(S.N.)" was dropped (another label above), not held. The test now asserts only "not covered" there.
+- The same with `-Dtest=Task0236*` and the main files as on 0235: the red side above.
+- Wider runs: see the end of this report.
+
+## Checks
+- No schema change, no new dependency.
+- No other product's name or behaviour in code.
