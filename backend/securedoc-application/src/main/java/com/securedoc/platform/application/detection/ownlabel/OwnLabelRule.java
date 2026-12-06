@@ -124,12 +124,80 @@ public final class OwnLabelRule {
      * Birth" as "Dare of Hirth" and the value was dropped under "VIN" below it. Never covered on a near miss alone.
      */
     public static Outcome nearMiss(EntityType kind, PageWords page, ValuePlace place, Evidence evidence, Outcome outcome) {
+        // Task 0236 (design chat 6 Dec 00:17, v6e-21's W-2): a strong SSN shape and a near miss of "social security
+        // number" at its own label's place, together, are covered (never a near miss alone: 0229 stands).
+        if (kind == EntityType.SSN && outcome.reason() == ReasonCode.STRONG_SHAPE_NO_LABEL
+                && evidence.shape() == ValueShape.STRONG && !evidence.hasOwnLabel()) {
+            String caption = ssnCaptionNearMiss(page, place);
+            if (caption != null) return Outcome.cover(caption);
+        }
         if (!outcome.dropped() || evidence.hasOwnLabel()
                 || (evidence.shape() != ValueShape.VALID && evidence.shape() != ValueShape.STRONG)) {
             return outcome;
         }
         String words = nearMissOwnLabel(kind, page, place);
         return words == null ? outcome : Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, words);
+    }
+
+    /** Task 0236: the one phrase a strong SSN shape is covered under on a near miss, its letters joined. */
+    private static final String SSN_CAPTION = "socialsecuritynumber";
+    private static final Pattern SSN_DASHED = Pattern.compile("\\d{3}-\\d{2}-\\d{4}");
+
+    /**
+     * Task 0236 (design chat 6 Dec 00:17; v6e-21's W-2 read "a Employee'ssocials security number"): the words at a dashed
+     * 3-2-4 value's own label place (before it on its row, or the cell of the row directly above, as in {@link
+     * #nearMissOwnLabel}) whose letters, joined, end with "social security number" with at most one letter added,
+     * missing or changed; or null. The caller decides only for a strong shape.
+     */
+    static String ssnCaptionNearMiss(PageWords page, ValuePlace place) {
+        List<PageWord> value = page.wordsAt(place);
+        if (value.isEmpty() || !SSN_DASHED.matcher(joined(value).strip()).matches()) return null;
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        // Fillers are not taken off: "number" is one, and the phrase needs it (only letters are compared).
+        List<PageWord> left = rowLeftOf(page, first, inValue);
+        if (endsNearSsnCaption(left)) return joined(left);
+        // The line directly above is looked at whatever stands before the value: the row walk takes a word up to a line
+        // higher as on the value's row (the W-2's box letter "a"), and the caption must still end over the value's cell.
+        List<PageWord> aboveWords = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top())
+                .sorted(Comparator.comparingDouble(PageWord::centre).reversed()).toList();
+        if (aboveWords.isEmpty()) return null;
+        PageWord anchor = aboveWords.get(0);
+        if (page.boxesKnown() && first.top() - anchor.centre() > first.height() * NEAR_MISS_ROWS_ABOVE) return null;
+        List<PageWord> row = aboveWords.stream().filter(w -> PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
+        return endsNearSsnCaption(cell) ? joined(cell) : null;
+    }
+
+    /** Task 0236: the words' letters, joined, end with {@link #SSN_CAPTION} within one edit. */
+    private static boolean endsNearSsnCaption(List<PageWord> words) {
+        if (words.isEmpty()) return false;
+        String letters = joined(words).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+        for (int n = SSN_CAPTION.length() - 1; n <= SSN_CAPTION.length() + 1; n++) {
+            if (n > letters.length()) break;
+            if (withinOneEdit(letters.substring(letters.length() - n), SSN_CAPTION)) return true;
+        }
+        return false;
+    }
+
+    private static boolean withinOneEdit(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 1) return false;
+        int i = 0;
+        int j = 0;
+        int edits = 0;
+        while (i < a.length() && j < b.length()) {
+            if (a.charAt(i) == b.charAt(j)) { i++; j++; continue; }
+            if (++edits > 1) return false;
+            if (a.length() > b.length()) i++;
+            else if (a.length() < b.length()) j++;
+            else { i++; j++; }
+        }
+        return edits + (a.length() - i) + (b.length() - j) <= 1;
     }
 
     /** Task 0229 (a): a caption above may stand at most this many value heights above the value's top. */
