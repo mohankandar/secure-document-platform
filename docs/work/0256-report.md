@@ -29,7 +29,7 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
   - weights `model.safetensors`: 598,635,032 bytes, SHA-256 `340ac08b74eef0d7bdec2d7981a6a3d4249bf0e6aab60634b72ad02c2b8023a9`.
   - Fetched once (weights, config, tokenizer, card) into `C:\dev\lexavault\labeller-models\ModernBERT-base`, outside the repo. Every file is pinned in `test-tools/labeller-train/base-model.json`;
   - `train` checks each pinned file's size and SHA-256 first, and refuses on any difference (`BaseNotPinned`). It then loads offline: 151 M parameters with our layer, about 2.4 tokens per word.
-  - **Licence list (0231, C's branch, not in `next`):** asked C to read `base-model.json` into the list as a model row.
+  - **Licence list (0231):** C's tool reads `base-model.json` itself (`feature/0231-licence-list` `e4e8cd50`, C 09:54): one `model` row, Apache-2.0, no flag. The release list is regenerated once 0256 and 0231 are both in.
 
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
