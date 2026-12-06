@@ -6,6 +6,9 @@
  *   node test-tools\owner-run\score-folder.mjs --exported <folder> [--set v6e] [--expected <file>] [--originals <folder>]
  *        [--no-vision] [--out <folder>]
  *
+ * Its original is the file under --originals in the folder the expected file names, or in that folder as the drops
+ * renamed it ("-2" once or more; originals.mjs). None: that document is not scored and the run ends with exit code 1.
+ *
  * Per document of the expected file, its exported copy is the one PDF under --exported (any depth) whose name holds the
  * original's name without ".pdf" (as the export names it: the original's name, or that name with a prefix or suffix).
  * None: "not exported"; more than one: "more than one copy" (both left unscored, named in the report).
@@ -30,6 +33,7 @@ import { readable } from './matching.mjs';
 import { v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { placeNear } from './review-cost.mjs';
+import { originalFile } from './originals.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -82,7 +86,7 @@ function blackShares(png, boxes) {
 const set = JSON.parse(readFileSync(expectedFile, 'utf8'));
 const copies = pdfsUnder(exported);
 const report = { set: setName, expectedFile, originals, exported, vision: useVision, documents: 0, notExported: [], twoCopies: [],
-  values: [], mustNot: [] };
+  noOriginal: [], values: [], mustNot: [] };
 
 for (const d of set.documents) {
   report.documents++;
@@ -96,7 +100,16 @@ for (const d of set.documents) {
     for (const [what, , page] of d.must_not) report.mustNot.push({ file: d.file, page, what, state: 'not scored' });
     continue;
   }
-  const original = readPdf(join(originals, d.folder, d.file), join(out, 'original', d.folder, d.file));
+  // Its original (the folder as named, or as the drops renamed it); none: nothing of this document is scored, as for
+  // a document not exported (without it a picture page cannot be told nor a must-not value placed).
+  const originalPath = originalFile(originals, d.folder, d.file);
+  if (!originalPath) {
+    report.noOriginal.push(d.file);
+    for (const v of values) report.values.push({ file: d.file, page: v.page, kind: v.kind, hard: v.hard, state: 'not scored' });
+    for (const [what, , page] of d.must_not) report.mustNot.push({ file: d.file, page, what, state: 'not scored' });
+    continue;
+  }
+  const original = readPdf(originalPath, join(out, 'original', d.folder, d.file));
   const copy = readPdf(matches[0], join(out, 'exported', d.folder, d.file));
   for (const page of copy.pages) {
     const before = original.pages.find((p) => p.page === page.page);
@@ -108,7 +121,10 @@ for (const d of set.documents) {
       const by = await readBy(v, methods);
       report.values.push({ file: d.file, page: page.page, kind: v.kind, hard: v.hard, state: by.length ? 'missed' : 'covered', by });
     }
-    if (!before) continue;
+    if (!before) {
+      for (const [what, , p] of d.must_not.filter((m) => m[2] === page.page)) report.mustNot.push({ file: d.file, page: p, what, state: 'not scored' });
+      continue;
+    }
     const words = ocrWords(before.image);
     const onPage = d.must_not.filter((m) => m[2] === page.page).map((m) => ({ m, place: placeNear(words, m[1]) }));
     const placed = onPage.filter((x) => x.place);
@@ -141,7 +157,7 @@ const kinds = [...new Set(report.values.map((v) => v.kind))].sort();
 const lines = [`# ${setName}: the exported files scored (score-folder.mjs)`, '',
   `Expected file \`${expectedFile}\`; originals \`${originals}\`; exported \`${exported}\`; vision on picture pages: ${useVision ? 'yes' : 'no'}.`,
   `Settings the expected file was made for: ${JSON.stringify(set.settings ?? {})}.`, '',
-  `Documents ${report.documents}; not exported ${report.notExported.length}; more than one copy ${report.twoCopies.length}.`, '',
+  `Documents ${report.documents}; not exported ${report.notExported.length}; more than one copy ${report.twoCopies.length}; original not found ${report.noOriginal.length}.`, '',
   '## Values to cover', '', '| kind | to cover | covered | missed (leak) | of them hard for OCR | not scored |', '|---|---|---|---|---|---|'];
 for (const k of kinds) {
   const of = report.values.filter((v) => v.kind === k);
@@ -160,9 +176,15 @@ lines.push('## Must-not values', '', `${mn.length} must-not values: kept ${count
 for (const m of mn.filter((x) => x.state === 'wrongly covered')) lines.push(`- ${m.file} p${m.page}: ${m.what}${m.byPlace ? '' : ' (by reading, not placed)'}`);
 if (report.notExported.length) lines.push('', `Not exported: ${report.notExported.join(', ')}`);
 if (report.twoCopies.length) lines.push('', `More than one exported copy: ${report.twoCopies.join(', ')}`);
+if (report.noOriginal.length) lines.push('', `**Original not found (nothing scored):** ${report.noOriginal.join(', ')}`);
 lines.push('', 'Not measured here (they need the app): Review, the field-check traps, timing.', `Scoring vision retries: ${pageVision.retries()}.`);
 const file = join(out, `score-${setName}.md`);
 writeFileSync(file, lines.join('\n') + '\n');
 writeFileSync(join(out, `score-${setName}.json`), JSON.stringify({ values: report.values, mustNot: report.mustNot }, null, 1));
-console.log(`values to cover ${all.length}: covered ${count(all, (v) => v.state === 'covered')}, missed ${missed.length}; must-not ${mn.length}: wrongly covered ${count(mn, (m) => m.state === 'wrongly covered')}; not exported ${report.notExported.length}`);
+console.log(`values to cover ${all.length}: covered ${count(all, (v) => v.state === 'covered')}, missed ${missed.length}; must-not ${mn.length}: wrongly covered ${count(mn, (m) => m.state === 'wrongly covered')}; not exported ${report.notExported.length}; original not found ${report.noOriginal.length}`);
 console.log(`report: ${file}`);
+// Fail closed: a document whose original was not found was not scored, so the score is not whole.
+if (report.noOriginal.length) {
+  console.error(`STOPPED: the original of ${report.noOriginal.length} document(s) was not found under ${originals}; they are not scored (see the report)`);
+  process.exitCode = 1;
+}
