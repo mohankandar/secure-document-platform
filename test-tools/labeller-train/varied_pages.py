@@ -1,0 +1,430 @@
+"""Task 0256: varied made-up training pages for the word labeller (TRAINED-LABELLER.md, sections 3, 6.1 and 6.2).
+
+0226's six fixed forms (``labeller_pages.FORMS``) are kept for the print pack. A model trained on six layouts would learn the
+layouts, so training pages come from here: random forms built from many label wordings, five field layouts and
+word-level mess (skew, misread characters, split and glued words, unsure confidence), each from a recorded seed.
+
+A page record is 0226's label file plus a confidence per word:
+``{"code", "form", "seed", "page": [w, h], "words": [{"text", "tag", "box": [left, top, width, height], "conf"}]}``.
+
+Held out (section 6.2): the held-out pages come from their own seed range, and ``guard`` refuses a training set that
+shares a seed or a page hash with them, so a mix-up fails closed. The product's own sets (v6, v6d, v6e, the leak traps,
+the owner's outside documents) are never an input: the trainer reads only records written by this file.
+
+Standard library only. Every value is made up.
+"""
+import gzip
+import hashlib
+import json
+import math
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "labeller-data"))
+import labeller_pages as lp  # noqa: E402
+
+PAGE_W, PAGE_H = lp.PAGE_W, lp.PAGE_H
+CHAR_EM = lp.CHAR_EM
+
+# Seed ranges. Training and checking pages never come from the held-out range, and ``guard`` checks it.
+TRAIN_SEED_BASE = 1_000_000
+CHECK_SEED_BASE = 5_000_000
+HELD_OUT_SEED_BASE = 9_000_000
+
+# ---------------------------------------------------------------------------------------------------- label wordings
+
+LABELS = {
+    "SSN": ["Social Security Number", "SSN", "Soc. Sec. No.", "SS#", "Social Security No.", "Borrower SSN",
+            "Taxpayer SSN", "Employee's social security number", "SSN #", "Social Security #"],
+    "ITIN": ["ITIN", "Taxpayer ID (ITIN)", "Individual Taxpayer Identification Number", "ITIN No."],
+    "EIN": ["EIN", "Employer ID No.", "Employer identification number (EIN)", "Federal Tax ID (EIN)", "FEIN",
+            "Employer EIN"],
+    "DOB": ["Date of Birth", "DOB", "D.O.B.", "Birth Date", "Birthdate", "3 DOB", "Date of Birth (mm/dd/yyyy)",
+            "Born"],
+    "CARD": ["Credit Card #", "Card Number", "Card No.", "Credit Card Number", "Debit Card No.", "Card #",
+             "Credit Card"],
+    "CVV": ["CVV", "CVV2", "Card Verification Value", "Security Code", "CVC"],
+    "PIN": ["PIN", "Card PIN", "Personal Identification Number (PIN)"],
+    "ROUTING": ["Routing Number", "ABA", "ABA Routing", "Routing No.", "RTN", "Bank Routing #", "ABA/Routing"],
+    "ACCOUNT": ["Account Number", "Account No.", "Acct #", "Bank Account No.", "Checking Account #",
+                "Direct Deposit Account #", "Acct. No."],
+    "DL": ["Driver's License No.", "DL #", "4d DLN", "License Number", "Drivers Lic. No.", "DLN"],
+    "PASSPORT": ["Passport No.", "Passport Number", "Passport #", "Passport"],
+    "SCORE": ["Credit Score", "FICO Score", "Credit Score (FICO)", "Bureau Score", "Score"],
+}
+OTHER_ID_LABELS = ["Loan No.", "Loan Number", "Case Number", "Member ID", "Policy No.", "Contract No.", "Invoice #",
+                   "Ref #", "Reference No.", "Customer ID", "Employee ID", "Order No.", "Servicing No.",
+                   "Confirmation #", "MIN", "NMLS ID", "Control number", "5 DD", "File No.", "Account Ref."]
+OTHER_DATE_LABELS = ["Application Date", "Date Signed", "Issue Date", "Exp.", "Expiration", "Expires", "4b EXP",
+                     "4a ISS", "Closing Date", "Statement Date", "Pay Date", "Effective Date", "Sale Date", "Date",
+                     "Contract Date", "Due Date"]
+# Fields this model leaves to the rules and the AI (section 3): their words are O, values included.
+PLAIN = {
+    "name": ["Name", "Borrower Name", "Cardholder", "Account Holder", "Employee", "Purchaser", "Applicant"],
+    "phone": ["Phone", "Telephone", "Mobile", "Home Phone", "Fax"],
+    "zip": ["ZIP", "Billing ZIP", "Postal Code", "Zip Code"],
+    "amount": ["Amount", "Balance", "Net Pay", "Monthly Payment", "Purchase Price", "Wages", "Total"],
+    "type": ["Card Type", "Account Type", "Loan Type", "Status"],
+}
+TITLES = ["Uniform Loan Application", "Credit Card Payment Authorization", "Earnings Statement", "Wage and Tax Statement",
+          "Monthly Account Statement", "Vacation Ownership Purchase Agreement", "Direct Deposit Form",
+          "Identification Card (Specimen)", "Borrower Certification", "Request for Transcript", "Closing Disclosure",
+          "Account Verification", "Employment Verification", "Automatic Payment Authorization"]
+PROSE = ["I authorize the charge above. This authorization is kept in a secure file.",
+         "The information in this application is true and complete to the best of my knowledge.",
+         "Payments are drawn from the account named here unless written notice is given.",
+         "Please keep this statement for your records. Questions? Call the number on the back of your card.",
+         "This form is a made-up example for training and tests."]
+SENTENCE = {  # a label inside a sentence: (before, label, after); the value follows "after"
+    "SSN": ("Our records show the", "Social Security number", "on file is"),
+    "DOB": ("The applicant's", "date of birth", "is"),
+    "ACCOUNT": ("Funds will be sent to", "account number", ""),
+    "SCORE": ("Your", "credit score", "was"),
+    "CARD": ("Charge my", "card number", ""),
+}
+
+
+# ---------------------------------------------------------------------------------------------------- values
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+class VariedValues(lp.Values):
+    """0226's made-up values in the formats pages really use."""
+
+    def ssn(self):
+        s = super().ssn()
+        form = self.r.random()
+        if form < 0.15:
+            return s.replace("-", "")
+        if form < 0.25:
+            return s.replace("-", " ")
+        if form < 0.32:
+            return "XXX-XX-" + s[-4:]
+        return s
+
+    def ein(self):
+        e = super().ein()
+        return e.replace("-", "") if self.r.random() < 0.15 else e
+
+    def _date(self, lo, hi):
+        y, m, d = self.r.randint(lo, hi), self.r.randint(1, 12), self.r.randint(1, 28)
+        form = self.r.random()
+        if form < 0.55:
+            return f"{m:02d}/{d:02d}/{y}"
+        if form < 0.65:
+            return f"{m:02d}-{d:02d}-{y}"
+        if form < 0.73:
+            return f"{y}-{m:02d}-{d:02d}"
+        if form < 0.85:
+            return f"{MONTHS[m - 1]} {d}, {y}"
+        if form < 0.93:
+            return f"{d} {MONTHS[m - 1]} {y}"
+        return f"{m}/{d}/{str(y)[2:]}"
+
+    def dob(self):
+        return self._date(1940, 2004)
+
+    def other_date(self):
+        return self._date(2015, 2027) if self.r.random() < 0.9 else f"{self.r.randint(1, 12):02d}/{self.r.randint(26, 33)}"
+
+    def card(self):
+        if self.r.random() < 0.2:  # 15 digits, 4-6-5
+            body = self.r.choice(["34", "37"]) + self.digits(12)
+            n = body + str(lp.luhn_check_digit(body))
+            return f"{n[:4]} {n[4:10]} {n[10:]}"
+        c = super().card()
+        return c.replace(" ", "") if self.r.random() < 0.15 else c.replace(" ", "-") if self.r.random() < 0.1 else c
+
+    def cvv(self):
+        return self.digits(self.r.choice([3, 3, 3, 4]))
+
+    def passport(self):
+        return self.digits(9) if self.r.random() < 0.7 else self.r.choice("ACEFGHJKLMNPRTXZ") + self.digits(8)
+
+    def other_id(self):
+        form = self.r.random()
+        if form < 0.5:
+            return self.digits(self.r.choice([6, 8, 9, 10, 12]))
+        if form < 0.7:
+            return self.r.choice(["LN", "CN", "INV", "M", "P", "REF"]) + "-" + self.digits(self.r.choice([5, 7, 9]))
+        if form < 0.85:
+            return f"{self.digits(3)}-{self.digits(2)}-{self.digits(4)}"  # SSN-shaped look-alike under another label
+        return f"{self.digits(4)} {self.digits(4)} {self.digits(4)}"
+
+    def plain(self, kind):
+        if kind == "name":
+            return self.name()
+        if kind == "phone":
+            return f"({self.r.randint(201, 989)}) 555-{self.digits(4)}"
+        if kind == "zip":
+            return self.digits(5) if self.r.random() < 0.8 else f"{self.digits(5)}-{self.digits(4)}"
+        if kind == "amount":
+            return f"${self.r.randint(10, 250000):,}.{self.r.randint(0, 99):02d}"
+        return self.r.choice(["Visa", "Mastercard", "American Express", "Checking", "Savings", "Fixed", "Active"])
+
+    def value(self, cls):
+        return {"SSN": self.ssn, "ITIN": self.itin, "EIN": self.ein, "DOB": self.dob, "CARD": self.card,
+                "CVV": self.cvv, "PIN": self.pin, "ROUTING": self.routing, "ACCOUNT": self.account, "DL": self.dl,
+                "PASSPORT": self.passport, "SCORE": self.score, "OTHER_ID": self.other_id,
+                "OTHER_DATE": self.other_date}[cls]()
+
+
+# ---------------------------------------------------------------------------------------------------- fields
+
+def _pick_field(r):
+    """(class or plain kind, label words, label class or None): a sensitive kind, a look-alike, or a plain field."""
+    roll = r.random()
+    if roll < 0.55:
+        cls = r.choice(lp.KINDS)
+        return cls, r.choice(LABELS[cls]), cls
+    if roll < 0.70:
+        return "OTHER_ID", r.choice(OTHER_ID_LABELS), None
+    if roll < 0.82:
+        return "OTHER_DATE", r.choice(OTHER_DATE_LABELS), None
+    kind = r.choice(list(PLAIN))
+    return kind, r.choice(PLAIN[kind]), None
+
+
+def _value_tag_class(cls):
+    return cls if cls in lp.CLASSES else None
+
+
+class Layout:
+    """Places fields on a page and tags their words (0226's ``Page``)."""
+
+    def __init__(self, page, v):
+        self.page, self.v, self.r = page, v, v.r
+
+    def label(self, x, y, words, label_cls, size, colon):
+        text = words + (":" if colon and not words.endswith((":", "#", ".")) else "")
+        return self.page.text(x, y, text, size, label_cls, "LABEL" if label_cls else None)
+
+    def value(self, x, y, cls, size):
+        tag_cls = _value_tag_class(cls)
+        text = self.v.value(cls) if tag_cls else self.v.plain(cls)
+        return self.page.text(x, y, text, size, tag_cls, "VALUE" if tag_cls else None)
+
+    def left(self, x, y, field, size):
+        cls, words, label_cls = field
+        end = self.label(x, y, words, label_cls, size, self.r.random() < 0.6)
+        gap = self.r.choice([1, 2, 2, 3, 6]) * CHAR_EM * size
+        return self.value(end + gap, y, cls, size)
+
+    def above(self, x, y, field, size):
+        cls, words, label_cls = field
+        self.label(x, y, words, label_cls, size - self.r.choice([0, 1, 2]), False)
+        self.value(x + self.r.choice([0, 0, 4]), y + size * 1.5, cls, size)
+
+    def header_row(self, y, fields, size):
+        """Labels side by side on one row, their values on the row below (v6e-09's card row)."""
+        xs = self._columns(len(fields))
+        for x, (cls, words, label_cls) in zip(xs, fields):
+            self.label(x, y, words, label_cls, size - 1, False)
+        for x, (cls, _, _) in zip(xs, fields):
+            self.value(x, y + size * 1.5, cls, size)
+
+    def table(self, y, fields, rows, size):
+        """Column headers, then ``rows`` rows of values under them."""
+        xs = self._columns(len(fields))
+        for x, (cls, words, label_cls) in zip(xs, fields):
+            self.label(x, y, words, label_cls, size - 1, False)
+        for i in range(rows):
+            for x, (cls, _, _) in zip(xs, fields):
+                self.value(x, y + (i + 1) * size * 1.6, cls, size)
+        return y + (rows + 1) * size * 1.6
+
+    def sentence(self, x, y, cls, size):
+        before, label, after = SENTENCE[cls]
+        end = self.page.text(x, y, before, size)
+        end = self.page.text(end + CHAR_EM * size, y, label, size, cls, "LABEL")
+        if after:
+            end = self.page.text(end + CHAR_EM * size, y, after, size)
+        end = self.page.text(end + CHAR_EM * size, y, self.v.value(cls), size, cls, "VALUE")
+        self.page.text(end, y, ".", size)
+
+    def _columns(self, n):
+        left, right = 36, PAGE_W - 150
+        step = (right - left) / max(n - 1, 1)
+        return [left + i * step + self.r.uniform(-6, 6) for i in range(n)]
+
+
+def varied_page(code, seed):
+    """One varied page from ``seed``: a title, then blocks of fields in random layouts, prose, a footer."""
+    v = VariedValues(seed)
+    r = v.r
+    page = lp.Page(code, "varied", seed)
+    lay = Layout(page, v)
+    page.text(36, 54, r.choice(TITLES), r.choice([12, 14, 16]))
+    if r.random() < 0.5:
+        page.text(36, 72, "Made-up form for training and tests. Reference copy.", 8)
+    y = 100.0
+    while y < PAGE_H - 90:
+        size = r.choice([8, 9, 9, 10, 10, 11])
+        block = r.random()
+        if block < 0.35:  # two columns of label-left fields
+            for _ in range(r.randint(1, 4)):
+                lay.left(36, y, _pick_field(r), size)
+                if r.random() < 0.6:
+                    lay.left(PAGE_W / 2 + r.uniform(-20, 20), y, _pick_field(r), size)
+                y += size * r.uniform(2.0, 2.8)
+        elif block < 0.52:
+            for _ in range(r.randint(1, 3)):
+                lay.above(36, y, _pick_field(r), size)
+                if r.random() < 0.5:
+                    lay.above(PAGE_W / 2, y, _pick_field(r), size)
+                y += size * 3.4
+        elif block < 0.70:
+            lay.header_row(y, [_pick_field(r) for _ in range(r.randint(2, 3))], size)
+            y += size * 3.6
+        elif block < 0.82:
+            y = lay.table(y, [_pick_field(r) for _ in range(r.randint(2, 4))], r.randint(1, 4), size) + size
+        elif block < 0.90:
+            lay.sentence(36, y, r.choice(list(SENTENCE)), size)
+            y += size * 2.2
+        else:
+            page.text(36, y, r.choice(PROSE), size)
+            y += size * 2.2
+        if r.random() < 0.25:
+            page.text(36, y, r.choice(["Section", "Part", "Borrower", "Co-Borrower", "Payment", "Employer"])
+                      + " " + str(r.randint(1, 6)), size + 2)
+            y += size * 2.2
+    page.text(36, PAGE_H - 24, lp.FOOTER, 7)
+    page.text(PAGE_W - 36 - len(code) * CHAR_EM * 8, PAGE_H - 24, code, 8)
+    record = page.label_record()
+    for w in record["words"]:
+        w["conf"] = 1.0
+    return record
+
+
+# ---------------------------------------------------------------------------------------------------- mess
+
+CONFUSIONS = {"0": "O", "O": "0", "1": "l", "l": "1", "I": "1", "5": "S", "S": "5", "8": "B", "B": "8", "2": "Z",
+              "6": "G", "o": "0", "/": "1", "-": "~"}
+
+
+def mess(record, seed):
+    """The record as a reader might give it (section 6.1, step 3, simulated): a skew of up to 4 degrees, small shifts,
+    misread characters at a page-level rate, words split or glued, and lower confidence on changed words. Tags follow
+    their words; a glued pair keeps the first word's tag and is glued only within one span or two O words."""
+    r = random.Random(seed ^ 0x5EED)
+    out = dict(record)
+    angle = math.radians(r.choice([0, 0, r.uniform(-1.5, 1.5), r.uniform(-4, 4)]))
+    rate = r.choice([0.0, 0.005, 0.01, 0.02, 0.04])
+    cos, sin = math.cos(angle), math.sin(angle)
+    aspect = PAGE_H / PAGE_W
+    words = []
+    for w in record["words"]:
+        left, top, width, height = w["box"]
+        cx, cy = left + width / 2 - 0.5, (top + height / 2 - 0.5) * aspect
+        nx, ny = cx * cos - cy * sin + 0.5, (cx * sin + cy * cos) / aspect + 0.5
+        nx += r.gauss(0, 0.0008)
+        ny += r.gauss(0, 0.0008)
+        tall = height + abs(sin) * width / aspect
+        text, conf = w["text"], r.uniform(0.9, 1.0)
+        if rate:
+            chars = [CONFUSIONS[c] if c in CONFUSIONS and r.random() < rate * 4 else c for c in text]
+            if "".join(chars) != text:
+                text, conf = "".join(chars), r.uniform(0.3, 0.85)
+        box = [nx - width / 2, ny - tall / 2, width, tall]
+        words.append({"text": text, "tag": w["tag"], "box": box, "conf": round(conf, 3)})
+    words = _split_and_glue(words, r, rate)
+    for w in words:
+        left, top, width, height = w["box"]
+        # On the page after the skew: kept inside it, rounded down so the rounding never pushes an edge past 1.
+        left, top = round(min(max(left, 0.0), 0.99), 5), round(min(max(top, 0.0), 0.99), 5)
+        width = math.floor(max(min(width, 1 - left), 0.0002) * 1e5) / 1e5
+        height = math.floor(max(min(height, 1 - top), 0.0002) * 1e5) / 1e5
+        w["box"] = [left, top, width, height]
+    out["words"] = words
+    return out
+
+
+def _split_and_glue(words, r, rate):
+    if not rate:
+        return words
+    out = []
+    i = 0
+    while i < len(words):
+        w = words[i]
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        same_span = nxt is not None and (
+            (w["tag"] == "O" and nxt["tag"] == "O")
+            or (w["tag"] != "O" and nxt["tag"] == "I-" + w["tag"][2:]))
+        if same_span and r.random() < rate * 3 and abs(nxt["box"][1] - w["box"][1]) < 0.01:
+            right = nxt["box"][0] + nxt["box"][2]
+            out.append({"text": w["text"] + nxt["text"], "tag": w["tag"],
+                        "box": [w["box"][0], min(w["box"][1], nxt["box"][1]), right - w["box"][0],
+                                max(w["box"][3], nxt["box"][3])], "conf": min(w["conf"], nxt["conf"], 0.8)})
+            i += 2
+            continue
+        if len(w["text"]) >= 6 and r.random() < rate * 2:
+            cut = r.randint(2, len(w["text"]) - 2)
+            frac = cut / len(w["text"])
+            left, top, width, height = w["box"]
+            second = "O" if w["tag"] == "O" else "I-" + w["tag"][2:]
+            out.append({"text": w["text"][:cut], "tag": w["tag"], "box": [left, top, width * frac, height],
+                        "conf": min(w["conf"], 0.7)})
+            out.append({"text": w["text"][cut:], "tag": second,
+                        "box": [left + width * frac, top, width * (1 - frac), height], "conf": min(w["conf"], 0.7)})
+            i += 1
+            continue
+        out.append(w)
+        i += 1
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- sets and guard
+
+def page_hash(record):
+    """SHA-256 of a page's words and tags, in order: two pages with the same hash are the same page."""
+    h = hashlib.sha256()
+    for w in record["words"]:
+        h.update(w["text"].encode("utf-8") + b"\t" + w["tag"].encode() + b"\n")
+    return h.hexdigest()
+
+
+def make_set(base, count, pack):
+    """``count`` messed varied pages, seeds ``base + 1 ..``, page codes ``LVP<pack + n // 1000>-<n % 1000>``."""
+    for n in range(1, count + 1):
+        seed = base + n
+        code = lp.page_code(pack + (n - 1) // 999, (n - 1) % 999 + 1)
+        record = mess(varied_page(code, seed), seed)
+        problems = lp.check_record(record)
+        if problems:
+            raise ValueError(f"{code}: {problems}")
+        yield record
+
+
+def write_set(path, records):
+    """Writes records as gzip JSON lines; returns the manifest: each page's seed and hash."""
+    manifest = []
+    with gzip.open(path, "wt", encoding="utf-8", newline="\n") as f:
+        for record in records:
+            f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+            manifest.append({"seed": record["seed"], "hash": page_hash(record)})
+    return manifest
+
+
+def read_set(path):
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            yield json.loads(line)
+
+
+class HeldOutMixUp(Exception):
+    """A training page shares a seed or a hash with a held-out page: training must not start."""
+
+
+def guard(train_manifest, held_out_manifest):
+    """Refuses (raises ``HeldOutMixUp``) when a training page's seed or hash is a held-out page's, or a training seed
+    lies in the held-out range. Returns the number of pages checked."""
+    held_seeds = {p["seed"] for p in held_out_manifest}
+    held_hashes = {p["hash"] for p in held_out_manifest}
+    for p in train_manifest:
+        if p["seed"] >= HELD_OUT_SEED_BASE:
+            raise HeldOutMixUp(f"training seed {p['seed']} is in the held-out range")
+        if p["seed"] in held_seeds or p["hash"] in held_hashes:
+            raise HeldOutMixUp(f"training page with seed {p['seed']} is a held-out page")
+    return len(train_manifest)

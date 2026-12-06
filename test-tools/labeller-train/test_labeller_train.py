@@ -1,0 +1,222 @@
+"""Task 0256: tests for the varied training pages, the held-out guard and the trainer's encoding.
+
+    python -I test_labeller_train.py
+
+The model tests build a tiny untrained ModernBERT from a config (nothing is downloaded) and are skipped when torch or
+transformers is not installed (the standard-library tests always run).
+"""
+import math
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import varied_pages as vp  # noqa: E402
+import train_labeller as tl  # noqa: E402
+
+lp = vp.lp
+
+
+def word(text, tag, left, top, width=0.04, height=0.015, conf=1.0):
+    return {"text": text, "tag": tag, "box": [left, top, width, height], "conf": conf}
+
+
+def tilted(words, degrees):
+    """The words turned about the page's centre, as ``mess`` does."""
+    a = math.radians(degrees)
+    out = []
+    for w in words:
+        left, top, width, height = w["box"]
+        cx, cy = left + width / 2 - 0.5, (top + height / 2 - 0.5) * (lp.PAGE_H / lp.PAGE_W)
+        nx = cx * math.cos(a) - cy * math.sin(a) + 0.5
+        ny = (cx * math.sin(a) + cy * math.cos(a)) / (lp.PAGE_H / lp.PAGE_W) + 0.5
+        out.append(dict(w, box=[nx - width / 2, ny - height / 2, width, height]))
+    return out
+
+
+class VariedPages(unittest.TestCase):
+
+    def test_pages_are_valid_and_made_again_exactly(self):
+        first = list(vp.make_set(vp.TRAIN_SEED_BASE, 40, 101))
+        again = list(vp.make_set(vp.TRAIN_SEED_BASE, 40, 101))
+        self.assertEqual([vp.page_hash(r) for r in first], [vp.page_hash(r) for r in again])
+        self.assertEqual(40, len({vp.page_hash(r) for r in first}), "every page differs")
+        for r in first:
+            self.assertEqual([], lp.check_record(r), r["code"])
+            for w in r["words"]:
+                self.assertTrue(0 <= w["conf"] <= 1)
+
+    def test_every_class_and_layout_appears(self):
+        pages = list(vp.make_set(vp.TRAIN_SEED_BASE, 200, 101))
+        seen = {w["tag"][2:] for r in pages for w in r["words"] if w["tag"].startswith("B-")}
+        for cls in lp.KINDS:
+            self.assertIn(cls + "-VALUE", seen)
+            self.assertIn(cls + "-LABEL", seen)
+        for cls in lp.VALUE_ONLY:
+            self.assertIn(cls + "-VALUE", seen)
+            self.assertNotIn(cls + "-LABEL", seen, "a look-alike's label is O (section 3)")
+
+    def test_mess_keeps_each_tag_on_its_word(self):
+        clean = vp.varied_page("LVP101-001", 77)
+        messed = vp.mess(clean, 77)
+        self.assertEqual([], lp.check_record(messed))
+        # Spans keep their class: every value span read after mess is one of the clean page's classes.
+        self.assertLessEqual({s[0] for s in lp.spans(messed)}, {s[0] for s in lp.spans(clean)})
+
+    def test_mess_misreads_lower_the_confidence(self):
+        for seed in range(1, 200):
+            clean, messed = vp.varied_page("LVP101-001", seed), None
+            messed = vp.mess(clean, seed)
+            if len(messed["words"]) == len(clean["words"]):
+                for a, b in zip(clean["words"], messed["words"]):
+                    if a["text"] != b["text"]:
+                        self.assertLess(b["conf"], 0.9)
+                        return
+        self.fail("no misread word in 200 pages")
+
+
+class HeldOutGuard(unittest.TestCase):
+
+    def manifest(self, base, count):
+        return [{"seed": r["seed"], "hash": vp.page_hash(r)} for r in vp.make_set(base, count, 101)]
+
+    def test_disjoint_sets_pass(self):
+        self.assertEqual(20, vp.guard(self.manifest(vp.TRAIN_SEED_BASE, 20), self.manifest(vp.HELD_OUT_SEED_BASE, 20)))
+
+    def test_a_shared_page_refuses(self):
+        train = self.manifest(vp.TRAIN_SEED_BASE, 5)
+        held = self.manifest(vp.HELD_OUT_SEED_BASE, 5)
+        with self.assertRaises(vp.HeldOutMixUp):
+            vp.guard(train + held[2:3], held)
+
+    def test_a_shared_hash_under_another_seed_refuses(self):
+        held = self.manifest(vp.HELD_OUT_SEED_BASE, 3)
+        with self.assertRaises(vp.HeldOutMixUp):
+            vp.guard([{"seed": 12, "hash": held[1]["hash"]}], held)
+
+    def test_a_training_seed_in_the_held_out_range_refuses(self):
+        with self.assertRaises(vp.HeldOutMixUp):
+            vp.guard([{"seed": vp.HELD_OUT_SEED_BASE + 999_999, "hash": "x"}], [])
+
+
+class ReadingOrder(unittest.TestCase):
+
+    def test_a_tilted_header_row_keeps_labels_and_values_apart(self):
+        """v6e-09's card row: "Credit Card #" left and "Exp." right, the values on the row below, turned 2.4 degrees."""
+        words = tilted([
+            word("Credit", "B-CARD-LABEL", 0.106, 0.231), word("Card", "I-CARD-LABEL", 0.150, 0.231, 0.03),
+            word("#", "I-CARD-LABEL", 0.182, 0.231, 0.01), word("Exp.", "O", 0.562, 0.231, 0.034),
+            word("4111", "B-CARD-VALUE", 0.105, 0.252), word("1111", "I-CARD-VALUE", 0.150, 0.252),
+            word("1111", "I-CARD-VALUE", 0.195, 0.252), word("1111", "I-CARD-VALUE", 0.240, 0.252),
+            word("09/28", "B-OTHER_DATE-VALUE", 0.562, 0.252),
+        ], 2.4)
+        lines = tl.reading_lines(words)
+        for line in lines:
+            parts = {words[i]["tag"].rsplit("-", 1)[-1] for i in line if words[i]["tag"] != "O"} | \
+                    ({"LABEL"} if any(words[i]["text"] == "Exp." for i in line) else set())
+            self.assertLessEqual(len(parts), 1, [words[i]["text"] for i in line])
+        number = [ln for ln in lines if 4 in ln][0]
+        self.assertEqual([4, 5, 6, 7], number, "the card number is one line, left to right")
+
+    def test_a_straight_two_column_row_is_one_line(self):
+        words = [word("SSN", "B-SSN-LABEL", 0.06, 0.20), word("123-45-6789", "B-SSN-VALUE", 0.12, 0.20, 0.1),
+                 word("DOB", "B-DOB-LABEL", 0.55, 0.20), word("01/02/1980", "B-DOB-VALUE", 0.61, 0.20, 0.1)]
+        self.assertEqual([[0, 1, 2, 3]], tl.reading_lines(words))
+
+
+class Encoding(unittest.TestCase):
+
+    @staticmethod
+    def tok(text):
+        return [10 + (ord(c) % 50) for c in text.strip()][:3]  # up to three tokens a word
+
+    def test_each_words_tag_sits_on_its_first_token(self):
+        record = vp.mess(vp.varied_page("LVP101-002", 5), 5)
+        e = tl.encode(record, self.tok, 1, 2)
+        self.assertEqual(len(e["ids"]), len(e["layout"]))
+        self.assertEqual(len(e["ids"]), len(e["labels"]))
+        for i, w in enumerate(record["words"]):
+            f = e["first"][i]
+            self.assertGreaterEqual(f, 0)
+            self.assertEqual(tl.TAG_ID[w["tag"]], e["labels"][f])
+        tagged = sum(1 for x in e["labels"] if x != tl.IGNORE)
+        self.assertEqual(len(record["words"]), tagged, "one label per word, nothing else")
+
+    def test_a_long_page_is_cut_and_the_cut_words_say_so(self):
+        record = vp.varied_page("LVP101-003", 6)
+        e = tl.encode(record, self.tok, 1, 2, max_tokens=64)
+        self.assertLessEqual(len(e["ids"]), 64)
+        self.assertIn(-1, e["first"])
+
+    def test_layout_numbers_stay_in_their_tables(self):
+        e = tl.encode(vp.mess(vp.varied_page("LVP101-004", 9), 9), self.tok, 1, 2)
+        for place in e["layout"]:
+            self.assertTrue(all(0 <= v <= tl.COORD for v in place[:4]))
+            self.assertLessEqual(place[4], tl.MAX_LINES)
+            self.assertLessEqual(place[5], tl.MAX_POS)
+            self.assertLessEqual(place[6], 10)
+
+
+class Scoring(unittest.TestCase):
+
+    def test_exact_spans_only(self):
+        gold = ["B-SSN-LABEL", "B-SSN-VALUE", "O", "B-CARD-VALUE", "I-CARD-VALUE"]
+        pred = ["B-SSN-LABEL", "B-SSN-VALUE", "O", "B-CARD-VALUE", "O"]
+        s = tl.score([(gold, pred)])
+        self.assertEqual(1.0, s["SSN-VALUE"]["recall"])
+        self.assertEqual(0.0, s["CARD-VALUE"]["recall"], "half a card number is not found")
+        self.assertEqual(0.0, s["CARD-VALUE"]["precision"])
+
+
+try:
+    import torch
+    from torch import nn
+    from transformers import AutoModel, ModernBertConfig
+except ImportError:  # the standard-library tests still run
+    torch = None
+
+
+@unittest.skipIf(torch is None, "torch and transformers not installed")
+class TinyModel(unittest.TestCase):
+
+    def model(self):
+        config = ModernBertConfig(vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                                  num_attention_heads=2, max_position_embeddings=2048, pad_token_id=0,
+                                  bos_token_id=1, cls_token_id=1, eos_token_id=2, sep_token_id=2,
+                                  global_attn_every_n_layers=1)
+        torch.manual_seed(0)
+        return tl.build_model(None, torch, nn, AutoModel, config_only=config)
+
+    def test_it_learns_one_page_and_predicts_per_word(self):
+        record = vp.mess(vp.varied_page("LVP101-005", 11), 11)
+        enc = [tl.encode(record, Encoding.tok, 1, 2)]
+        model = self.model()
+        opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
+        loss_fn = nn.CrossEntropyLoss(ignore_index=tl.IGNORE)
+        device = torch.device("cpu")
+        losses = []
+        for _ in range(60):
+            ids, layout, labels, mask = tl.collate(torch, enc, [0], 0, device)
+            loss = loss_fn(model(ids, layout, mask).view(-1, len(tl.TAGS)), labels.view(-1))
+            loss.backward()
+            opt.step()
+            opt.zero_grad()
+            losses.append(loss.item())
+        self.assertLess(losses[-1], losses[0] / 3)
+        pred = tl.predict(torch, model, [record], enc, 0, device, 4096)[0]
+        self.assertEqual(len(record["words"]), len(pred))
+        self.assertTrue(all(0 <= p <= 1 for _, p in pred))
+        right = sum(t == w["tag"] for (t, _), w in zip(pred, record["words"]))
+        self.assertGreater(right / len(pred), 0.9)
+
+    def test_same_input_same_labels_on_cpu(self):
+        record = vp.varied_page("LVP101-006", 12)
+        enc = [tl.encode(record, Encoding.tok, 1, 2)]
+        model = self.model()
+        device = torch.device("cpu")
+        self.assertEqual(tl.predict(torch, model, [record], enc, 0, device, 4096),
+                         tl.predict(torch, model, [record], enc, 0, device, 4096))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
