@@ -336,6 +336,14 @@ class Service:
         return answer
 
 
+class ReadingServer(ThreadingHTTPServer):
+    """Task 0235 (5) (B 5 Dec 23:11): Python's default listen backlog is 5. One app reading three sets opens more
+    connections at once than that, and Windows refuses the rest (READING_FALLBACK CONNECT_FAILED with the service up).
+    Connections now wait in a queue of 64; the reads themselves are still limited by --max-reads."""
+    request_queue_size = 64
+    daemon_threads = True
+
+
 def handler_for(service: Service):
     class Handler(BaseHTTPRequestHandler):
         server_version = "lexavault-reading/" + CONTRACT
@@ -427,7 +435,7 @@ def main(argv=None) -> int:
     max_reads = args.max_reads if args.max_reads is not None else (
         DOCTR_MAX_READS if args.engine == "doctr" else DEFAULT_MAX_READS)
     service = Service(engine, max(1, max_reads), args.wait_seconds)
-    server = ThreadingHTTPServer((args.host, args.port), handler_for(service))
+    server = ReadingServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:
         server.serve_forever()

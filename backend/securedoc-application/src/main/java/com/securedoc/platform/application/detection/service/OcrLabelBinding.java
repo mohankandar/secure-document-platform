@@ -268,6 +268,35 @@ public final class OcrLabelBinding {
     }
 
     /**
+     * Task 0235 (4): the whole row {@code box} stands on: every word on a row with a word the box touches (its centre
+     * within the box's height, any part across its width), left to right. {@link #textIn} takes only words whose
+     * centre is in the box, so a box over part of a machine-readable line, which OCR reads as one long word, holds none.
+     */
+    static String rowThrough(PageText page, BoundingBox box) {
+        List<Word> all = words(page);
+        List<Word> touched = new ArrayList<>();
+        for (Word w : all) {
+            double cy = w.centre();
+            if (cy >= box.top() && cy <= box.top() + box.height() && w.right() >= box.left()
+                    && w.left() <= box.left() + box.width()) {
+                touched.add(w);
+            }
+        }
+        if (touched.isEmpty()) return "";
+        List<Word> row = new ArrayList<>();
+        for (Word w : all) {
+            if (touched.stream().anyMatch(t -> sameRow(t, w))) row.add(w);
+        }
+        row.sort(Comparator.comparingDouble(Word::left));
+        StringBuilder text = new StringBuilder();
+        for (Word w : row) {
+            if (!text.isEmpty()) text.append(' ');
+            text.append(w.raw());
+        }
+        return text.toString();
+    }
+
+    /**
      * Task 0195: the words inside {@code box} in reading order: row by row from the top, left to right in a row. (On a
      * sloping row {@link #textIn} orders by each word's centre and can put a row's words out of order.)
      */

@@ -33,14 +33,26 @@ public class ReadingServiceClient {
     /** The page was not read by the service; {@code reason} is a code, never page text. */
     public static final class Unavailable extends Exception {
         private final String reason;
+        private final String cause;
 
         public Unavailable(String reason) {
+            this(reason, null);
+        }
+
+        /** Task 0235 (5): {@code cause}, the class of the exception behind it (never its message), or null. */
+        public Unavailable(String reason, String cause) {
             super(reason, null, false, false);
             this.reason = reason;
+            this.cause = cause;
         }
 
         public String reason() {
             return reason;
+        }
+
+        /** The simple class name of the exception behind it, or "-" when there was none. */
+        public String causeName() {
+            return cause == null ? "-" : cause;
         }
     }
 
@@ -84,7 +96,11 @@ public class ReadingServiceClient {
         } catch (HttpTimeoutException e) {
             throw new Unavailable("TIMEOUT");
         } catch (IOException e) {
-            throw new Unavailable("CONNECT_FAILED");
+            // Task 0235 (5) (B 5 Dec 23:11: 3 pages CONNECT_FAILED with the service up): the exception's class, and that
+            // of its cause, show why (a refused connect, a reset); never its message.
+            Throwable inner = e.getCause();
+            throw new Unavailable("CONNECT_FAILED", e.getClass().getSimpleName()
+                    + (inner == null ? "" : "/" + inner.getClass().getSimpleName()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Unavailable("INTERRUPTED");

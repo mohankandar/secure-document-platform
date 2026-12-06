@@ -93,6 +93,17 @@ public final class OwnLabelRule {
      */
     public static Outcome decide(EntityType kind, Evidence evidence) {
         if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) return Outcome.drop();
+        // Task 0235 (3) (owner 5 Dec 23:16; v6e-30, a passport number that is also a valid routing number, under
+        // "Passport No." on the line above, passports off): a strong shape alone on its line under the caption of another
+        // sensitive kind, a value of that kind, is that kind's value (covered by that kind's own rule when it is on, left
+        // when it is off), not this kind's for a person to decide. A rule-out caption ("Reference") and a label on the
+        // value's row are as before; an SSN keeps its person (owner 30 Nov, option B).
+        if (!evidence.hasOwnLabel() && evidence.hasOtherLabel() && evidence.shape() == ValueShape.STRONG
+                && evidence.otherLabel().kind() != null && evidence.otherLabel().kind() != kind
+                && evidence.otherLabel().place() == LabelPlace.LINE_ABOVE
+                && kind != EntityType.SSN && kind != EntityType.ITIN) {
+            return Outcome.drop();
+        }
         return decide(evidence);
     }
 
@@ -233,11 +244,67 @@ public final class OwnLabelRule {
      * (its own label absent), or null.
      */
     public static String otherLabelWords(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
+        FoundLabel other = otherLabel(kind, page, place, today);
+        return other == null ? null : other.words();
+    }
+
+    /** Task 0235 (2): as {@link #otherLabelWords}, with the place the label stands at; null when none. */
+    public static FoundLabel otherLabel(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         if (value.isEmpty()) return null;
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, false);
-        return evidence.hasOwnLabel() || !evidence.hasOtherLabel() ? null : evidence.otherLabel().words();
+        return evidence.hasOwnLabel() || !evidence.hasOtherLabel() ? null : evidence.otherLabel();
+    }
+
+    /**
+     * Task 0235 (2): {@code label} (a label the rule found, as the page reads it) stands on {@code value}'s own row,
+     * directly before it (the row's words before the value end with it; an ID card's field code glued to it, "5DD", is
+     * part of the row), and is a label read as itself, not one of OCR's misreadings of a card's "DL" ({@code
+     * KindLabels.Phrase#misreadOnly}).
+     */
+    public static boolean labelBeforeOnRow(PageWords page, String label, List<PageWord> value) {
+        if (label == null || value.isEmpty()) return false;
+        String wanted = normJoined(label);
+        if (wanted.isEmpty()) return false;
+        PageWord first = value.stream().min(Comparator.comparingDouble(PageWord::left)).orElseThrow();
+        Set<PageWord> inValue = new HashSet<>(value);
+        StringBuilder before = new StringBuilder();
+        page.words().stream()
+                .filter(w -> !inValue.contains(w) && PageRows.sameRow(w, first) && w.left() < first.left())
+                .sorted(Comparator.comparingDouble(PageWord::left))
+                .forEach(w -> before.append(w.norm()));
+        if (!before.toString().endsWith(wanted)) return false;
+        return KindLabels.ALL.stream().anyMatch(p -> !p.misreadOnly() && wanted.endsWith(String.join("", p.words())));
+    }
+
+    private static String normJoined(String words) {
+        StringBuilder out = new StringBuilder();
+        for (String w : words.trim().split("\\s+")) out.append(new PageWord(w, 0, 0, 0, 0, 0, 0, 1).norm());
+        return out.toString();
+    }
+
+    /**
+     * Task 0235 (2): the words of {@code label} (as a reader wrote them; marks around a word ignored, case ignored) stand
+     * one after another on one row of the page, and that row is not {@code value}'s row: the label of another row.
+     */
+    public static boolean labelOnAnotherRow(PageWords page, String label, List<PageWord> value) {
+        if (label == null || value.isEmpty()) return false;
+        List<String> wanted = java.util.Arrays.stream(label.trim().split("\\s+"))
+                .map(w -> new PageWord(w, 0, 0, 0, 0, 0, 0, 1).norm()).filter(w -> !w.isEmpty()).toList();
+        if (wanted.isEmpty()) return false;
+        List<PageWord> words = page.words();
+        for (int i = 0; i + wanted.size() <= words.size(); i++) {
+            PageWord first = words.get(i);
+            if (value.stream().anyMatch(v -> PageRows.sameRow(v, first))) continue;
+            boolean run = true;
+            for (int k = 0; k < wanted.size() && run; k++) {
+                PageWord w = words.get(i + k);
+                run = w.norm().equals(wanted.get(k)) && PageRows.sameRow(w, first);
+            }
+            if (run) return true;
+        }
+        return false;
     }
 
     /**

@@ -762,8 +762,23 @@ public final class VisionFindings {
         PageWords words = PageWords.fromPageText(page);
         ValuePlace place = ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height());
         if (!"OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, words, place, today))) return null;
-        String other = OwnLabelRule.otherLabelWords(type, words, place, today);
-        if (other == null) return null;
+        com.securedoc.platform.application.detection.ownlabel.FoundLabel otherLabel =
+                OwnLabelRule.otherLabel(type, words, place, today);
+        if (otherLabel == null) return null;
+        String other = otherLabel.words();
+        // Task 0235 (2) (owner 5 Dec 23:16; v6e-22, an ID card's "5 DD" under "4d DL"): the page's other label is read
+        // exactly, directly before the value on its own row, and the model's label words stand exactly on another row of
+        // the page: the model took the next row's label (mixed two rows). The page's label stands: dropped, as before
+        // 0229 (b). A caption the page misread (v6e-16) is not read exactly, and stays a person's.
+        List<com.securedoc.platform.application.detection.ownlabel.PageWord> valueWords = words.wordsAt(place);
+        if (OwnLabelRule.labelBeforeOnRow(words, other, valueWords)
+                && OwnLabelRule.labelOnAnotherRow(words, item.labelWords(), valueWords)) {
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.pageNumber(), "vision.twoLabels.otherRow", DebugTrace.data("kind", type.name(),
+                        "other", other, "own", item.labelWords()));
+            }
+            return null;
+        }
         if (DebugTrace.on()) {
             DebugTrace.record(page.pageNumber(), "vision.twoLabels", DebugTrace.data("kind", type.name(), "other", other,
                     "own", item.labelWords()));
@@ -1123,6 +1138,14 @@ public final class VisionFindings {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
+        // Task 0235 (4) (owner 5 Dec 23:16; v6e-30): a machine-readable line is never a cheque's line. A check-line item
+        // whose row on the page is an MRZ line (the box may hold only part of it, read by OCR as one long word) is the MRZ
+        // reader's, as in 0193 item 1; the row's date of birth and passport number get their own boxes there.
+        if (checkLine && type != EntityType.DATE_OF_BIRTH && type != EntityType.PASSPORT_NUMBER
+                && mrzLine(OcrLabelBinding.rowThrough(page, box))) {
+            dropped(type, page, "MRZ_LINE");
+            return null;
+        }
         if (inside.words() == 0) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         // Task 0193 item 1: a passport's machine-readable line is the MRZ reader's (its date of birth and number with their
         // own characters' boxes). An item of any other kind there, boxed over the whole line, is not that kind.
@@ -1449,6 +1472,7 @@ public final class VisionFindings {
                 : box(Math.min(x.left(), y.left()), Math.min(x.top(), y.top()),
                 Math.max(x.left() + x.width(), y.left() + y.width()),
                 Math.max(x.top() + x.height(), y.top() + y.height()));
+        both = inReaderWordsBand(both, a, b);
         double confidence = Math.max(a.confidence(), b.confidence());
         boolean agreement = a.type() == b.type()
                 && !a.origin().paths().containsAll(b.origin().paths());
@@ -1456,6 +1480,30 @@ public final class VisionFindings {
         return new Candidate(a.type(), FindingLocation.withBounds(a.location().pageNumber(),
                 a.location().startOffset(), a.location().endOffset(), both), confidence, a.source(),
                 a.origin().with(b.origin()), placement(a, b));
+    }
+
+    /**
+     * Task 0235 (1) (owner 5 Dec 23:16; v6e-12, a licence number's cover cut the date in the row above): where exactly one
+     * of the two places is the reader's own words for the value, the merged box keeps its width but its top and bottom
+     * stay within those words' box grown by {@link #MARGIN}: a model's box a row tall (a form's cell, a tilted scan) no
+     * longer reaches the next row's value. The box is never smaller than the reader's words plus the margin; without the
+     * reader's words (both or neither placed that way) it is as before.
+     */
+    static BoundingBox inReaderWordsBand(BoundingBox both, Candidate a, Candidate b) {
+        boolean byA = readerWords(a);
+        boolean byB = readerWords(b);
+        if (byA == byB || both == null) return both;
+        BoundingBox words = (byA ? a : b).location().boundingBox();
+        if (words == null) return both;
+        double top = Math.max(both.top(), words.top() - MARGIN);
+        double bottom = Math.min(both.top() + both.height(), words.top() + words.height() + MARGIN);
+        if (top == both.top() && bottom == both.top() + both.height()) return both;
+        return box(both.left(), top, both.left() + both.width(), bottom);
+    }
+
+    private static boolean readerWords(Candidate c) {
+        return c.placement() != null && c.placement().how() == FindingPlacement.How.READER_WORDS
+                && !c.origin().paths().contains(DetectionPath.VISION);
     }
 
     /**

@@ -50,7 +50,7 @@ class FakeEngine:
 class Running:
     def __init__(self, engine, max_reads=4, wait_seconds=30.0):
         self.service = rs.Service(engine, max_reads, wait_seconds)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), rs.handler_for(self.service))
+        self.server = rs.ReadingServer(("127.0.0.1", 0), rs.handler_for(self.service))
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -171,6 +171,43 @@ class BusyTest(unittest.TestCase):
             gate.set()
             first.join(5)
             running.close()
+
+
+class ConnectsTest(unittest.TestCase):
+    """Task 0235 (5): 32 connections opened at once all wait to be served; none is refused."""
+
+    def test_32_connects_at_once_are_all_answered(self):
+        import socket
+        server = rs.ReadingServer(("127.0.0.1", 0), rs.handler_for(rs.Service(FakeEngine(), 4, 30.0)))
+        port = server.server_address[1]
+        sockets, refused = [], 0
+        try:
+            # The server accepts nothing yet: every connection must wait in the listen queue.
+            for _ in range(32):
+                s = socket.socket()
+                s.settimeout(3)
+                try:
+                    s.connect(("127.0.0.1", port))
+                    sockets.append(s)
+                except OSError:
+                    refused += 1
+                    s.close()
+            self.assertEqual(0, refused, "connections refused")
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            answered = 0
+            for s in sockets:
+                s.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                if b" 200 " in s.recv(64).split(b"\r\n", 1)[0]:
+                    answered += 1
+            self.assertEqual(32, answered)
+        finally:
+            for s in sockets:
+                s.close()
+            server.shutdown()
+            server.server_close()
+
+    def test_the_queue_is_64(self):
+        self.assertGreaterEqual(rs.ReadingServer.request_queue_size, 64)
 
 
 class TsvTest(unittest.TestCase):

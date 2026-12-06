@@ -113,6 +113,12 @@ class Task0218ReadingServiceTest {
         }
         assertEquals("CONNECT_FAILED", reasonOf(new ReadingServiceClient("http://127.0.0.1:" + closed,
                 Duration.ofSeconds(1), Duration.ofSeconds(1))));
+        // Task 0235 (5): the exception's class comes with it (a refused connect), never its message.
+        ReadingServiceClient refused = new ReadingServiceClient("http://127.0.0.1:" + closed, Duration.ofSeconds(1),
+                Duration.ofSeconds(1));
+        String cause = assertThrows(ReadingServiceClient.Unavailable.class,
+                () -> refused.read(png(), "image/png", 200, 100, "eng", 3, false)).causeName();
+        assertTrue(cause.startsWith("ConnectException"), cause);
         String url = serve(q -> {
             sleep(3000);
             return answer(200, WORDS);
@@ -160,7 +166,7 @@ class Task0218ReadingServiceTest {
         } finally {
             release(logs);
         }
-        assertTrue(messages(logs).contains("READING_FALLBACK page=7 reason=HTTP_503_BUSY reading=STANDARD"), messages(logs).toString());
+        assertTrue(messages(logs).contains("READING_FALLBACK page=7 reason=HTTP_503_BUSY cause=- reading=STANDARD"), messages(logs).toString());
     }
 
     @Test
@@ -173,7 +179,7 @@ class Task0218ReadingServiceTest {
         } finally {
             release(logs);
         }
-        assertTrue(messages(logs).contains("READING_FALLBACK page=2 reason=NOT_CONFIGURED reading=STANDARD"));
+        assertTrue(messages(logs).contains("READING_FALLBACK page=2 reason=NOT_CONFIGURED cause=- reading=STANDARD"));
     }
 
     @Test

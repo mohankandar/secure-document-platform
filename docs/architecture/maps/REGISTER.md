@@ -3150,3 +3150,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the fax OCR (Tesseract and docTR alike) read the caption "Date of Birth (mm/dd/yyyy)" as "Dare of Hirth", so the value had no own label, and "VIN", the caption below it, claimed it: `OTHER_LABEL`, dropped. The AI's proposal and the vision item (the model's own label "Date of Birth") were dropped the same way, since the model's own words only lift a `LABEL_NOT_RECOGNISED` decision (0184), and the final check's rules dropped it too.
 - Fix: (a) `OwnLabelRule.nearMiss`: a near miss of the kind's own label at the value's own label place sends a valid value to a person (`LABEL_NOT_RECOGNISED`) instead of a drop, in the rules, the proposals and the final check. (b) `VisionFindings.ownLabelOverAnother`: the vision model's own label over the page's `OTHER_LABEL` drop sends the item to a person (`TWO_LABELS_CLAIM`), in detection and the final check.
 - Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).
+
+
+### LV-300
+
+**v6e over-redaction (B's overnight benchmark, 5 Dec): a cover cut the row above, an ID card's discriminator held under the model's label of another row, a passport number taken for a routing number and its MRZ line for a cheque line; and the scorer counted readings, not covers**
+
+- Severity: medium (over-redaction, no leak: v6e 1 before review / 7 as proposed, v6d 0 / 1, v6d-layered 0 / 1). Status: FIXED (0235). Area: 01 detection (vision, own-label rule, final check), 0218 reading, scorer.
+- Sources: B's overnight benchmark (QUEUE-B 22:21, 23:10, 23:11); A's analysis (QUEUE-A 22:52); owner's OK and the design chat's spec (QUEUE-A 23:18).
+- Cause and fix: (1) a text finding merged with the vision model's cell box took the union, a row tall on a tilted scan: the cover stays in the reader's words' row band. (2) 0229 (b) held a value whose page label stands exactly before it while the model gave the next row's label: dropped as before. (3) a strong shape under another sensitive kind's caption on the line above went to a person: that kind's. (4) a check-line item on part of a passport's MRZ line: dropped. (5) the reading service refused connections past Python's default backlog of 5 (not proven): queue 64, and the fallback line names the exception's class. Scorer: look-alike folding for must-not values, one place per occurrence, `reading differs` in its own row.
+- Proof: report 0235 (application tests `Task0235*` 16, 6 red without the change; scorer tests 50; reading service tests 15).
