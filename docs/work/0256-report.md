@@ -1,4 +1,4 @@
-# Report 0256: training the word labeller (in progress)
+# Report 0256: training the word labeller (first model trained)
 
 Date: 2026-12-06
 Branch: `feature/0256-labeller-train`, from `feature/0226-labeller-data` `4e44f043` (which holds the design). Not merged (the owner merges).
@@ -20,7 +20,7 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - **Prepared** in `C:\dev\lexavault\labeller-work` (outside the repo): 6,000 training, 1,000 checking and 1,000 held-out pages. Guard passed; 31 s on the CPU.
 - **Training venv:** `C:\dev\lexavault\labeller-venv`, separate from the reading service's. Contents:
   - torch 2.15.0+cu132, the reading service's pinned version as a CUDA build;
-  - transformers 5.26.0, safetensors 0.8.0, accelerate 1.16.0, onnxruntime 1.32.0 (approved).
+  - transformers 5.26.0, safetensors 0.8.0, accelerate 1.16.0, onnxruntime 1.32.0 (approved); transformers also pulled in `kernels` 0.19.1 (a requirement of transformers), kept switched off.
 
 - **Step (2), base model (design chat yes, 09:49):**
   - **ModernBERT-base**, made by Answer.AI (US) and LightOn (France);
@@ -31,6 +31,45 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
   - `train` checks each pinned file's size and SHA-256 first, and refuses on any difference (`BaseNotPinned`). It then loads offline: 151 M parameters with our layer, about 2.4 tokens per word.
   - **Licence list (0231):** C's tool reads `base-model.json` itself (`feature/0231-licence-list` `e4e8cd50`, C 09:54): one `model` row, Apache-2.0, no flag. The release list is regenerated once 0256 and 0231 are both in.
 
+## First training (6 Dec, 12:05–12:31, laptop GPU, B's slot 11:59)
+- `train` on the 6,000 training pages, 3 passes (1,138 steps), batches of 8,192 padded tokens (the AI server's model kept about 8 GB of the GPU). About 0.2 s a step when memory fit, about 4.6 s a step while GPU memory was full; 20 minutes in all.
+- **First start stopped at the end of pass 1:** switching the model between checking and training made transformers try to download code from the Hub ("hub kernels", the `kernels` package, which transformers requires and installs). It was refused (untrusted) and nothing ran. Fixed in `df9b4fa6`: the trainer sets the Hub offline and hub kernels off before transformers loads, and loads with `use_kernels=False` (test `Offline`). Resumed from the pass 1 checkpoint (step 380).
+- Checking pages: lowest value recall 98.81 % after pass 2, 98.75 % after pass 3.
+- **Held-out pages (1,000, never trained on; scored once; exact spans):**
+
+| Class | True spans | Recall | Precision |
+|---|---|---|---|
+| ACCOUNT-LABEL | 1614 | 99.50 % | 99.44 % |
+| ACCOUNT-VALUE | 1884 | 99.10 % | 99.31 % |
+| CARD-LABEL | 1624 | 99.75 % | 99.63 % |
+| CARD-VALUE | 1914 | 99.06 % | 99.16 % |
+| CVV-LABEL | 1433 | 99.72 % | 99.79 % |
+| CVV-VALUE | 1720 | 99.19 % | 99.36 % |
+| DL-LABEL | 1491 | 99.73 % | 99.73 % |
+| DL-VALUE | 1753 | 99.49 % | 99.43 % |
+| DOB-LABEL | 1698 | 99.35 % | 99.35 % |
+| DOB-VALUE | 1952 | 99.59 % | 99.74 % |
+| EIN-LABEL | 1501 | 99.67 % | 99.73 % |
+| EIN-VALUE | 1789 | 99.44 % | 99.50 % |
+| ITIN-LABEL | 1570 | 99.62 % | 99.55 % |
+| ITIN-VALUE | 1906 | 99.74 % | 99.84 % |
+| OTHER_DATE-VALUE | 4652 | 99.91 % | 99.85 % |
+| OTHER_ID-VALUE | 5845 | 99.06 % | 99.16 % |
+| PASSPORT-LABEL | 1538 | 99.74 % | 99.87 % |
+| PASSPORT-VALUE | 1834 | 99.40 % | 98.75 % |
+| PIN-LABEL | 1521 | 99.41 % | 99.34 % |
+| PIN-VALUE | 1842 | 99.40 % | 99.24 % |
+| ROUTING-LABEL | 1459 | 99.45 % | 99.45 % |
+| ROUTING-VALUE | 1761 | 99.55 % | 99.10 % |
+| SCORE-LABEL | 1644 | 99.57 % | 99.39 % |
+| SCORE-VALUE | 1881 | 99.68 % | 99.84 % |
+| SSN-LABEL | 1629 | 99.63 % | 99.63 % |
+| SSN-VALUE | 1918 | 98.70 % | 99.06 % |
+
+- **Below section 8.1's bar** (recall ≥ 99.9 % on every value class): lowest SSN 98.70 %, card 99.06 %, look-alike ids 99.06 %, account 99.10 %. Not wired in (step 4), as planned.
+- These are made-up pages read by simulated mess only (no real OCR of rendered pages yet, section 6.1 step 4), so they say how well it learns our layouts, not yet how it does on v6e.
+- Model: `C:\dev\lexavault\labeller-work\model` (outside the repo); scores `score-held-out.json`, `score-check-epoch2.json`, `score-check-epoch3.json`.
+
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
 - **Step (4):** not wired into the product.
@@ -40,7 +79,7 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - Cover line, schema column, and where it sits in Find: not needed for training; left open.
 
 ## Commands run
-- `python -I test_labeller_train.py` (labeller venv, below-normal priority): 18 run, 0 failed (with the base pin's 2). The first run had 1 failure: the cut-off of a long page stopped only the current line. Fixed in the encoder.
+- `python -I test_labeller_train.py` (labeller venv, below-normal priority): 19 run, 0 failed (with the base pin's 2 and the offline check). The first run had 1 failure: the cut-off of a long page stopped only the current line. Fixed in the encoder.
 - `python -I ../labeller-data/test_labeller_pages.py`: 13 run, 0 failed.
 - `python -I train_labeller.py prepare C:\dev\lexavault\labeller-work`: 6,000 / 1,000 / 1,000 pages, guard passed.
 - **CPU dry run** of the whole path, with a tiny untrained model and tokenizer built offline in the scratchpad (nothing downloaded):
