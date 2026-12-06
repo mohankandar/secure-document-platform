@@ -191,7 +191,8 @@ test('0186: the open case lists its items under a heading per page; another case
   await expect(page.locator('.cf-view-case')).toContainText('Maria Alvarez');
   await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4');
   // The count stands at the end of the page's row, on the same line.
-  const title = await queue(page).locator('.cf-queue-page-title').boundingBox();
+  // Task 0258: the row is 44 px high (tablet tap size); the count stands on the same line as the page's name.
+  const title = await queue(page).locator('.cf-queue-page-title .cf-queue-entity').boundingBox();
   const count = await queue(page).locator('.cf-queue-page-title .cf-queue-meta').boundingBox();
   expect(count!.x).toBeGreaterThan(title!.x + 20);
   expect(count!.y).toBeLessThan(title!.y + 12);
