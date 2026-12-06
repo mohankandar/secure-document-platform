@@ -111,4 +111,9 @@ All frontend commands from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15475` (qu
 
 No schema change, no migration, no dependency. CPU only. No other product's name or behaviour in code.
 
+**Part 2 follow-up (after `5e76af5b`):** two things the 44 px page row and the number badge changed, found by the full oidc suite run again:
+- The panel's name with its number beside it can wrap to two lines ("Social Security Number"), which pushed Redact / Keep visible 17 px down for that finding only. The information block is now sized for a two-line name, so the buttons stay at the same spot for every finding (`studio.css` `.cf-decision-info`).
+- Test changed (named): `e2e-oidc/review.spec.ts` "0186: the open case lists its items under a heading per page": the count is compared with the page's name on the same row (the row is now 44 px high), not with the row's top.
+- Proof (from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15575`, a separate worktree of the part 2 branch): test:oidc-signin 245 pass + this 1 (then `review.spec.ts` + `caseRows.spec.ts` 38 pass); test:tablet 110 pass; a11y Review specs (keyboard0089, keyboard, shortcuts, screens, screens0148, screens0258, states0089, guides0095): 364 pass.
+
 Next: part 3 (U5 viewer: pan, wheel and Ctrl+wheel zoom, double-click zoom, opens zoomed to the item, Expand; also U4 item 10).
