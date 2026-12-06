@@ -28,6 +28,12 @@ import signal
 import sys
 import time
 
+# Offline only (section 4): nothing is fetched while training or scoring. transformers otherwise turns on "hub kernels",
+# which download code from the Hub when a model switches between training and checking (seen 6 Dec: refused there as
+# untrusted, and the run stopped). Set before transformers is imported.
+OFFLINE = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "USE_HUB_KERNELS": "NO", "HF_HUB_DISABLE_TELEMETRY": "1"}
+os.environ.update(OFFLINE)
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import varied_pages as vp  # noqa: E402
 
@@ -226,7 +232,7 @@ def build_model(base_dir, torch, nn, AutoModel, config_only=None):
         def __init__(self):
             super().__init__()
             self.base = AutoModel.from_config(config_only) if config_only is not None else \
-                AutoModel.from_pretrained(base_dir, local_files_only=True)
+                AutoModel.from_pretrained(base_dir, local_files_only=True, use_kernels=False)
             h = self.base.config.hidden_size
             self.x = nn.Embedding(COORD + 1, h)
             self.y = nn.Embedding(COORD + 1, h)

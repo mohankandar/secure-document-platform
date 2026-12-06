@@ -168,6 +168,14 @@ class Scoring(unittest.TestCase):
         self.assertEqual(0.0, s["CARD-VALUE"]["precision"])
 
 
+class Offline(unittest.TestCase):
+
+    def test_the_trainer_turns_the_hub_and_its_kernels_off(self):
+        for key, value in tl.OFFLINE.items():
+            self.assertEqual(value, os.environ.get(key), key)
+        self.assertEqual("NO", tl.OFFLINE["USE_HUB_KERNELS"])
+
+
 class BasePin(unittest.TestCase):
 
     def test_matching_files_pass_and_any_change_refuses(self):
