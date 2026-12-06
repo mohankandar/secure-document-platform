@@ -3267,3 +3267,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: A's live replay of v6e-20's credit authorisation (6 Dec 03:09, P4); design chat 05:42 (P4 yes, C takes it).
 - Cause and fix: the model's characters for the covered score held no score and stood nowhere on the page, on the cover of a value they do not share a run with, so the page was held ITEMS_NOT_PLACED. A credit-score item without a three-digit run is now an item without characters, decided as those are.
 - Proof: report 0252 (`Task0252ScorelessCharactersTest` 4, 1 red without the change).
+
+### LV-313
+
+**0252 held a readable "FICO 8" in a Model column as a credit score (v6d-23)**
+
+- Severity: low (Review rate; no leak). Status: FIXED (0253; design chat 07:40 P-C3 yes), pending the full proof. Area: 05 redaction (final check).
+- Sources: B's final run on `462977a5` (v6d-23 `03-credit-auth` p1 held); C's live replay 6 Dec 07:16.
+- Cause and fix: the final check's model gave a CREDIT_SCORE item labelled "Model" with characters "FICO 8". 0252 erased characters without a three-digit run before every decision, so `VisionFindings.noScoreEither` could not drop it and the box, empty of OCR words, was held `CHARACTERS_UNSURE`. 0252 now applies only to the "nowhere" test (`SecondCheck.nowhereOn`).
+- Proof: report 0253 (`Task0253ScorelessOnlyNowhereTest` 3, 1 red on 0252's code).

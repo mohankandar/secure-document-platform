@@ -456,10 +456,7 @@ public final class SecondCheck {
         BufferedImage pixels = null;
         boolean notPlacedHeld = false;
         boolean passportOff = !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER);
-        for (VisionPageResult.Item asGiven : items) {
-            // Task 0252 (P4, design chat 6 Dec 05:42; v6e-20): a credit-score item whose characters hold no possible
-            // score (no run of three digits: "Model FICO 8") is an item without characters, not characters "nowhere".
-            VisionPageResult.Item given = withoutScorelessCharacters(asGiven);
+        for (VisionPageResult.Item given : items) {
             // Task 0228 (2): the item's characters nowhere on the standard reading's words but on the other reading's:
             // placed and decided on those. A failed other reading is the standard one again (its fallback): no change.
             com.securedoc.platform.application.port.out.TextExtractionPort.PageText onWords = words;
@@ -629,8 +626,12 @@ public final class SecondCheck {
      * Task 0225's "nowhere" for the final check. Task 0240 (P1, design chat 6 Dec 04:42; v6e-30): with passport numbers
      * off, characters that are the start of a passport's second machine-readable row (its number field and country) stand
      * inside the row OCR reads as one word: found, not nowhere; where the box lies decides as before (0199).
+     * Task 0252 (P4; v6e-20): a credit-score item whose characters hold no possible score is never "nowhere".
+     * Task 0253 (P-C3; v6d-23): only here. Every other decision keeps the model's characters, so 0195's "no score in the
+     * box's words nor in the model's characters" still lets "FICO 8" in a Model column go, as before 0252.
      */
     static boolean nowhereOn(VisionPageResult.Item given, TextExtractionPort.PageText words, boolean passportOff) {
+        if (withoutScorelessCharacters(given) != given) return false;
         if (!VisionFindings.ownCharactersNowhere(given, words)) return false;
         return !(passportOff && VisionFindings.mrzSecondLineStartOn(given, words));
     }
@@ -667,9 +668,9 @@ public final class SecondCheck {
     /**
      * Task 0252 (P4, design chat 6 Dec 05:42; v6e-20 credit-auth): the final check's model gave "Model FICO 8" as a
      * covered score's characters; OCR reads "Model" and "FICO 8" on two rows, so they stood "nowhere" and the page was
-     * held ITEMS_NOT_PLACED. A credit-score item whose characters hold no run of three digits holds no score: it is taken
-     * as an item without characters, decided as those are (held on blank space or a readable value, as before). Any
-     * other kind, or characters with a three-digit run: unchanged.
+     * held ITEMS_NOT_PLACED. A credit-score item whose characters hold no run of three digits holds no score: for the
+     * "nowhere" test only ({@link #nowhereOn}, task 0253), it is taken as an item without characters. Any other kind, or
+     * characters with a three-digit run: unchanged.
      */
     static VisionPageResult.Item withoutScorelessCharacters(VisionPageResult.Item item) {
         if (item.kind() != Kind.CREDIT_SCORE || item.text() == null || THREE_DIGITS.matcher(item.text()).find()) return item;
