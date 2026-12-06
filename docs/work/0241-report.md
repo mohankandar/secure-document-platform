@@ -1,7 +1,7 @@
 # Report 0241: a printed date of birth in words agrees with a short MRZ line
 
 Date: 2026-12-06
-Branch: `feature/0241-mrz-month-words`, stacked on `feature/0238-final-check-own-cover` `3899d20f`. Not merged (overnight mandate: nothing into `next` tonight).
+Branch: `feature/0241-mrz-month-words`, stacked on `feature/0238-final-check-own-cover` `3899d20f` (task 0242, numbered 0238 when committed). Not merged (overnight mandate: nothing into `next` tonight).
 Asked by: the overnight mandate (Review ≤5%). It explains the v6-14 cause that report 0236 left open ("a test with the same layout agrees and covers").
 
 ## What changed

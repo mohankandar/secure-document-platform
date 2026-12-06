@@ -1,4 +1,6 @@
-# Report 0238: a vision item on its own cover, shifted or taller (final check)
+# Report 0242: a vision item on its own cover, shifted or taller (final check)
+
+Numbered 0238 until 6 Dec 02:05: C's licence-box fix took 0238 first (pushed 01:56), so this task is 0242. The branch keeps its name, `feature/0238-final-check-own-cover` (`3899d20f`); the renumbering (names of tests, report and comments only) is on `feature/0241-mrz-month-words`.
 
 Date: 2026-12-06
 Branch: `feature/0238-final-check-own-cover`, stacked on C's `feature/0237-cheque-lines` `b5a5a4ed` (0235 + 0236 + 0237). Not merged (overnight mandate: nothing into `next` tonight).
@@ -15,14 +17,14 @@ Asked by: the design chat, 6 Dec 01:35: A's cause-6 proposal (QUEUE-A 01:50), ap
   4. the model's characters are the covered value: look-alikes are folded and a real digit is required (`VisionFindings.sameValueAs`);
   5. those characters stand nowhere readable on the finished page (`VisionFindings.ownCharactersNowhere`).
 - If any one fails, the item is held as before. Never a face or a signature. The debug trace records `vision.onItsOwnCover`.
-- **It holds less**, so it counts only after B's full round: v6d + v6 + v6e, python reading, 0 leaks, 14 of 14 traps. If any leak appears, 0238 is reverted at once.
+- **It holds less**, so it counts only after B's full round: v6d + v6 + v6e, python reading, 0 leaks, 14 of 14 traps. If any leak appears, 0242 is reverted at once.
 
 ## Expected effect, not yet shown on the sets
 - **v6-16** should leave Review, if its other holds go too.
 - **v6d-19 stays held.** The model gave no characters for that item, so guard 4 refuses it. This is the design chat's added guard working as asked.
 
 ## Tests (both ways)
-- `Task0238OwnCoverTest` (8) calls `onItsOwnCover` directly.
+- `Task0242OwnCoverTest` (8) calls `onItsOwnCover` directly.
   - Taken as the covered value: v6-16's shifted box (also with other separators), and a box whose only digit is the field code "1 RADCLIFFE".
   - Held:
     - a readable date in the box;
@@ -34,16 +36,16 @@ Asked by: the design chat, 6 Dec 01:35: A's cause-6 proposal (QUEUE-A 01:50), ap
     - no characters;
     - the same date readable elsewhere on the page;
     - a box that barely touches the cover.
-- `Task0238OwnCoverReadTest` (3) runs end to end through `SecondCheck.readItems`.
+- `Task0242OwnCoverReadTest` (3) runs end to end through `SecondCheck.readItems`.
   - v6-16's shifted box: no hold.
   - A second date of birth, readable on its own label's row inside the box: held.
   - A different date: held.
-- **Red run** (the new call switched off, then restored): only `v616TheShiftedBoxOnItsOwnCoverIsNoHold` failed. The two held cases pass on the old code too, so 0238 doesn't change them.
-- The first draft of the end-to-end "readable date" case put the date a row above its label. The old final check already lets that date go, with or without 0238, so it proved nothing. The date was moved onto its label's row, where the old code holds it.
+- **Red run** (the new call switched off, then restored): only `v616TheShiftedBoxOnItsOwnCoverIsNoHold` failed. The two held cases pass on the old code too, so 0242 doesn't change them.
+- The first draft of the end-to-end "readable date" case put the date a row above its label. The old final check already lets that date go, with or without 0242, so it proved nothing. The date was moved onto its label's row, where the old code holds it.
 
 ## Commands run
 From the scratchpad, at below-normal priority (`cmd //c start //belownormal //b //wait lowtest.cmd <backend> <log>`, which runs `mvn -o -B -Pdev-build -pl <modules> -am test -Dtest=<filter> -Dsurefire.failIfNoSpecifiedTests=false`):
-- `MODS=securedoc-application TESTS=Task0238*`: 11 run, 0 failed.
+- `MODS=securedoc-application TESTS=Task0242*`: 11 run, 0 failed.
 - The same with the call switched off: 3 run, 1 failed (the v6-16 case, as expected).
 - `MODS=securedoc-application,securedoc-infrastructure TESTS=*`: domain 176, application 981, infrastructure 389 (109 DB skipped), 0 failed.
 - `MODS=securedoc-api TESTS=*`: API 1266 (171 DB skipped), 0 failed; BUILD SUCCESS.

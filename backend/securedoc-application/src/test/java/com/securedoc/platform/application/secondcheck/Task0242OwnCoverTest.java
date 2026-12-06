@@ -18,12 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0238 (design chat 6 Dec 01:35, A's cause 6; B's round on 0235+0236, 5 cases held CHARACTERS_UNSURE by the final
+ * Task 0242 (design chat 6 Dec 01:35, A's cause 6; B's round on 0235+0236, 5 cases held CHARACTERS_UNSURE by the final
  * check): the final check's vision item for a date of birth Find already covered, its box a row higher than the cover
  * (v6-16) or two rows tall over the next row's field code "1" (v6d-19), so 0197's "half the cover inside" did not take it.
  * It is that covered value, not a hold, only when all five guards hold. Places as in the replays; synthetic values.
  */
-class Task0238OwnCoverTest {
+class Task0242OwnCoverTest {
 
     private static final String DOB = "08/12/1965";
     /** v6-16: Find's cover over the date of birth. */
