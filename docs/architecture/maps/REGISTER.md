@@ -3221,3 +3221,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: A's live replay of v6e-05's timeshare purchase p1 with licence numbers on (6 Dec 03:11): the final check held the ZIP code `LEFT_READABLE`; design chat 03:38 (P5 approved).
 - Cause and fix: "pl" is a misread-only licence label (0178), allowed before a value on its row. After a word ending in a comma, before a ZIP-shaped value (5 digits or 5-4), it is an address's state: no licence label (`OwnLabelRule.addressState`). A card's "PL 123456789", and a real "DL", still label a licence. It covers less, so it counts only after a full round.
 - Proof: report 0247 (`Task0247AddressStateNoLicenceLabelTest` 2, 1 red without the change).
+
+### LV-308
+
+**The final check held a page whose answer looped on its own covered value, written "XXXX" (v6-18, READ_IN_PART every round)**
+
+- Severity: medium (Review rate: one case held in every round since 5 Dec 14:18; no leak). Status: FIXED (0249), pending the full proof. Area: 05 redaction (final check), 04 vision.
+- Sources: C's look at B's round logs and a live replay of v6-18's credit authorisation p1 (6 Dec 04:00): before keeping, the model listed the covered credit score as "XXXX", one box on its cover, 77 times to the 4096 limit; asked again, nothing more. Design chat: proposal P-C1 (QUEUE-C 04:00).
+- Cause and fix: 0190 holds every page whose answer looped (v6d-09: a handwritten code stayed readable). The adapter now names the looped items when each is a placeholder and the second asking was read in full; the final check reads such a page in full only where each looped item lies over half or more of its own kind's cover and is on its own cover by 0242's guards with 0246's placeholder rule, and every other item of the answer touches a cover (design chat 04:42). Any other loop: as before.
+- Proof: report 0249 (`Task0249PlaceholderLoopTest` 12, red without each condition; 3 `VisionModelAdapterTest` cases).

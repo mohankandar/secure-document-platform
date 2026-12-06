@@ -65,7 +65,12 @@ public final class VisionPageReader {
         for (VisionPageResult.Item item : result.items()) {
             items.add(item.withBox(image.onPage(item.box())));
         }
-        return result.withItems(items); // task 0190: keeps a page read in part as it is
+        // Task 0249: the looped items are put back on the page too, so the final check meets them at their covers.
+        java.util.List<VisionPageResult.Item> looped = new java.util.ArrayList<>(result.looped().size());
+        for (VisionPageResult.Item item : result.looped()) {
+            looped.add(item.withBox(image.onPage(item.box())));
+        }
+        return result.withItems(items).withLooped(looped); // task 0190: keeps a page read in part as it is
     }
 
     /** Nearly all of the first lies in the second, so dropping the first uncovers nothing. */
