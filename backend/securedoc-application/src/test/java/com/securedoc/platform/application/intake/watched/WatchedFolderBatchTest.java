@@ -241,6 +241,115 @@ class WatchedFolderBatchTest {
         assertAlreadyReceived(h, h.service.scan(principal, CorrelationId.generate()));
     }
 
+    /**
+     * Task 0227 (owner 5 Dec): with "Accept a drop folder name used before" on (and duplicates accepted), the same drop
+     * dropped again after its earlier drop was accepted and moved away is a new case, apart from the earlier one; and a
+     * third time, a third. Each record keeps where its folder went.
+     */
+    @Test
+    void repeatedNameAfterTheEarlierDropMovedAwayIsANewCaseEachTime() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-again", doc("first.pdf", "first")), true)
+                .repeatedNames(true, FolderDisposition.MOVED);
+
+        assertEquals(1, h.service.scan(principal, CorrelationId.generate()).accepted());
+        IntakeObservation first = h.observations.latest;
+        assertEquals(FolderDisposition.MOVED, first.folderDisposition(), "the disposition is recorded");
+        ScanWatchedFolderResult again = h.service.scan(principal, CorrelationId.generate());
+        IntakeObservation second = h.observations.latest;
+        h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(1, again.accepted());
+        assertEquals(0, again.duplicates());
+        assertEquals(3, h.creates, "a new case each time");
+        assertEquals(3, new HashSet<>(h.caseFingerprints).size(), "each case its own fingerprint");
+        assertNotEquals(first.id(), second.id(), "a record of its own");
+        assertNotEquals(first.packageId(), second.packageId(), "never the earlier case");
+        assertEquals(IntakeObservationStatus.ACCEPTED, second.status());
+        assertEquals(first.fingerprint(), second.fingerprint(), "the record keeps the content fingerprint");
+    }
+
+    /**
+     * Task 0227: the earlier drop's folder still in the root (left, copied), not moved (not applied, a failed move), or
+     * not known (a record from before 0227): the same drop seen again is a duplicate, as before (fail closed).
+     */
+    @Test
+    void repeatedNameWithTheEarlierFolderNotMovedAwayIsADuplicate() {
+        for (FolderDisposition where : new FolderDisposition[] {FolderDisposition.LEFT, FolderDisposition.COPIED,
+                FolderDisposition.NOT_APPLIED, null}) {
+            Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-left", doc("first.pdf", "first")), true)
+                    .repeatedNames(true, where);
+            h.service.scan(principal, CorrelationId.generate());
+            ScanWatchedFolderResult again = h.service.scan(principal, CorrelationId.generate());
+            assertEquals(0, again.accepted(), String.valueOf(where));
+            assertEquals(1, again.duplicates(), String.valueOf(where));
+            assertEquals(1, h.creates, where + ": still one case");
+            assertEquals(IntakeObservationStatus.DUPLICATE, h.observations.latest.status());
+        }
+        Harness failed = new Harness(PackageStatus.COMPLETED, candidate("drop-failed", doc("first.pdf", "first")), true)
+                .repeatedNames(true, FolderDisposition.MOVED);
+        failed.source.failing = true;
+        failed.service.scan(principal, CorrelationId.generate());
+        assertEquals(FolderDisposition.FAILED, failed.observations.latest.folderDisposition());
+        failed.source.failing = false;
+        assertEquals(1, failed.service.scan(principal, CorrelationId.generate()).duplicates(), "a failed move");
+        assertEquals(1, failed.creates);
+
+        Harness older = new Harness(PackageStatus.COMPLETED, candidate("drop-older", doc("first.pdf", "first")), true)
+                .repeatedNames(true, FolderDisposition.MOVED);
+        older.service.scan(principal, CorrelationId.generate());
+        older.observations.latest = older.observations.latest.withFolderDisposition(null); // a record from before 0227
+        assertEquals(1, older.service.scan(principal, CorrelationId.generate()).duplicates(), "not known");
+        assertEquals(1, older.creates);
+    }
+
+    /** Task 0227: off, or with duplicates refused, the same drop moved away and dropped again is a duplicate, as before. */
+    @Test
+    void repeatedNameNeedsBothSettings() {
+        Harness off = new Harness(PackageStatus.COMPLETED, candidate("drop-off", doc("first.pdf", "first")), true)
+                .repeatedNames(false, FolderDisposition.MOVED);
+        off.service.scan(principal, CorrelationId.generate());
+        assertEquals(1, off.service.scan(principal, CorrelationId.generate()).duplicates());
+        assertEquals(1, off.creates);
+
+        Harness noDuplicates = new Harness(PackageStatus.COMPLETED, candidate("drop-nodup", doc("first.pdf", "first")), true)
+                .repeatedNames(true, FolderDisposition.MOVED);
+        noDuplicates.service.scan(principal, CorrelationId.generate());
+        noDuplicates.service.withDuplicateSetting(t -> false); // the same files are then "already received"
+        assertEquals(1, noDuplicates.service.scan(principal, CorrelationId.generate()).duplicates());
+        assertEquals(1, noDuplicates.creates);
+        assertEquals(IntakeObservationStatus.DUPLICATE, noDuplicates.observations.latest.status());
+    }
+
+    /** Task 0227: other content under the same name already went on before 0227 (the setting doesn't touch it). */
+    @Test
+    void repeatedNameOffStillTakesOtherContentUnderTheSameName() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-same-name", doc("first.pdf", "first")), true)
+                .repeatedNames(false, FolderDisposition.LEFT);
+        h.service.scan(principal, CorrelationId.generate());
+        h.source.candidate = candidate("drop-same-name", doc("other.pdf", "other"));
+        assertEquals(1, h.service.scan(principal, CorrelationId.generate()).accepted());
+        assertEquals(2, h.creates);
+    }
+
+    /**
+     * Task 0227: a repeated drop whose case was made but whose record was not written (a crash) finds its own case again
+     * on the retry, never a third one and never the earlier drop's.
+     */
+    @Test
+    void aRetryOfARepeatedDropAfterACrashFindsItsOwnCase() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-crash", doc("first.pdf", "first")), true)
+                .repeatedNames(true, FolderDisposition.MOVED);
+        h.service.scan(principal, CorrelationId.generate());
+        IntakeObservation earlier = h.observations.latest;
+        h.service.scan(principal, CorrelationId.generate());
+        PackageId repeated = h.observations.latest.packageId();
+        h.observations.latest = earlier; // the repeated drop's own record was never written
+
+        assertEquals(1, h.service.scan(principal, CorrelationId.generate()).accepted());
+        assertEquals(2, h.creates, "no third case");
+        assertEquals(repeated, h.observations.latest.packageId(), "its own case");
+    }
+
     private void assertAlreadyReceived(Harness h, ScanWatchedFolderResult result) {
         assertEquals(0, result.accepted());
         assertEquals(1, result.duplicates(), "counted where duplicates are counted");
@@ -402,6 +511,13 @@ class WatchedFolderBatchTest {
                             (t, fields) -> List.of("K-current", "K-old"));
             if (acceptDuplicates != null) service.withDuplicateSetting(t -> acceptDuplicates);
         }
+
+        /** Task 0227: Accept a drop folder name used before, and where the stub source puts each folder. */
+        Harness repeatedNames(boolean on, FolderDisposition where) {
+            service.withRepeatedNameSetting(t -> on);
+            source.where = where;
+            return this;
+        }
     }
 
     private WatchedFolderCandidate candidate(String sourceReference, WatchedFolderDocument... documents) {
@@ -431,8 +547,17 @@ class WatchedFolderBatchTest {
             return Optional.of(candidate);
         }
         @Override public int recoverStaleClaims(WatchedFolderScanLease lease, Duration staleAfter, Instant currentTime) { return 0; }
+        /** Task 0227: where the folder goes (null: the port's default, not applied); {@code failing}: the move fails. */
+        private FolderDisposition where;
+        private boolean failing;
         @Override public void applyDisposition(String sourceReference, IntakeDisposition disposition, WatchedFolderScanLease lease) {
             this.disposition = disposition;
+        }
+        @Override public FolderDisposition applyDispositionReporting(String sourceReference, IntakeDisposition disposition,
+                                                                     WatchedFolderScanLease lease) {
+            this.disposition = disposition;
+            if (failing) throw new IllegalStateException("synthetic move failure");
+            return where == null ? FolderDisposition.NOT_APPLIED : where;
         }
         @Override public void release(String sourceReference, WatchedFolderScanLease lease) { released++; }
     }

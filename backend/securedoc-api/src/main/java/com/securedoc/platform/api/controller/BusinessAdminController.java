@@ -146,7 +146,8 @@ public class BusinessAdminController {
         if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "Intake settings are required");
         var principal = contextResolver.resolvePrincipal(request);
         service.updateIntakeSettings(principal.tenantId(), principal.actorId(),
-                contextResolver.resolveCorrelationId(request), body.acceptDuplicateDocuments());
+                contextResolver.resolveCorrelationId(request), body.acceptDuplicateDocuments(),
+                body.acceptRepeatedDropNames());
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 
@@ -227,7 +228,8 @@ public class BusinessAdminController {
                 reporting.reviewWaitTargetPercent(), reporting.minutesPerPage());
         return new BusinessAdminConfigurationResponse(identifiers, dashboardColumns, policyResponse, lifecycleResponse, reportingResponse, CATALOG,
                 switchedOff, service.sensitiveFieldsAvailable(),
-                new BusinessAdminConfigurationResponse.IntakeSettingsResponse(policy.acceptDuplicateDocuments()));
+                new BusinessAdminConfigurationResponse.IntakeSettingsResponse(policy.acceptDuplicateDocuments(),
+                        policy.acceptRepeatedDropNames()));
     }
 
     private static final BusinessAdminConfigurationResponse.RedactionCatalogResponse CATALOG =

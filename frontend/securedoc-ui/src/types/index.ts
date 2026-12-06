@@ -151,6 +151,11 @@ export interface BusinessAdminConfiguration {
 /** Task 0223: on (the default) takes a file received before in again as a new arrival; off refuses it as already received. */
 export interface IntakeSettings {
   acceptDuplicateDocuments: boolean;
+  /**
+   * Task 0227: a watched-folder drop with a name (and files) used before is a new case once its earlier drop was moved to
+   * the archive. On by default; absent from an older server (read as on). Works only with acceptDuplicateDocuments on.
+   */
+  acceptRepeatedDropNames?: boolean;
 }
 
 export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidationConfiguration {

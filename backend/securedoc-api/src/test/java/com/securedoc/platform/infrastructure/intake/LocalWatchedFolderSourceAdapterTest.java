@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.intake;
 
+import com.securedoc.platform.application.intake.watched.FolderDisposition;
 import com.securedoc.platform.application.intake.watched.IntakeDisposition;
 import com.securedoc.platform.application.intake.watched.WatchedFolderScanLease;
 import org.junit.jupiter.api.Test;
@@ -311,6 +312,44 @@ class LocalWatchedFolderSourceAdapterTest {
         var refused = adapter.claim("nameless", lease, dbNow).orElseThrow();
         assertFalse(refused.manifestValid());
         assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER, refused.rejectionCode());
+    }
+
+    /** Task 0227: the adapter says where each folder went; only a move takes it out of the incoming root. */
+    @Test
+    void task0227TheDispositionSaysWhereTheFolderWent() throws Exception {
+        candidate("moved-case");
+        assertEquals(FolderDisposition.MOVED, adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM")
+                .applyDispositionReporting("moved-case", IntakeDisposition.ACCEPTED, lease));
+        assertFalse(Files.exists(tempDir.resolve("moved-case")));
+
+        var leave = adapter("LEAVE", "LEAVE");
+        candidate("left-case");
+        assertTrue(leave.claim("left-case", lease, dbNow).isPresent());
+        assertEquals(FolderDisposition.LEFT, leave.applyDispositionReporting("left-case", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("left-case")), "back in the incoming root");
+
+        var copy = adapter("COPY_TO_ARCHIVE", "COPY_TO_PROBLEM");
+        candidate("copied-case");
+        assertTrue(copy.claim("copied-case", lease, dbNow).isPresent());
+        assertEquals(FolderDisposition.COPIED, copy.applyDispositionReporting("copied-case", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("copied-case")), "back in the incoming root");
+        assertTrue(Files.isDirectory(tempDir.resolve("_archive/copied-case")));
+
+        assertEquals(FolderDisposition.NOT_APPLIED, adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM")
+                .applyDispositionReporting("gone-case", IntakeDisposition.ACCEPTED, lease), "no folder");
+    }
+
+    /** Task 0227: a claim that is another owner's is not moved, and says so. */
+    @Test
+    void task0227AFencedClaimIsNotApplied() throws Exception {
+        var adapter = adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM");
+        readyCandidate("fenced-0227");
+        WatchedFolderScanLease newer = new WatchedFolderScanLease("watched-folder-intake", "APP-02/test", 2L);
+        assertTrue(adapter.claim("fenced-0227", newer, dbNow).isPresent());
+
+        assertEquals(FolderDisposition.NOT_APPLIED,
+                adapter.applyDispositionReporting("fenced-0227", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("_processing/fenced-0227")));
     }
 
     private LocalWatchedFolderSourceAdapter adapter(String acceptedBehavior, String rejectedBehavior) {

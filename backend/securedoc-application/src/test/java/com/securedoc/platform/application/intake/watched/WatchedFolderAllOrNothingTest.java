@@ -284,11 +284,16 @@ class WatchedFolderAllOrNothingTest {
 
     private static final class ObservationStub implements IntakeObservationRepository {
         private IntakeObservation latest;
+        /** Records written. Task 0227: a save of the same record (its folder disposition) is an update, not a record. */
         private int saves;
+        private final java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
         @Override public Optional<IntakeObservation> findByTenantAndSource(TenantId tenantId, String sourceReference) {
             return latest != null && latest.sourceReference().equals(sourceReference) ? Optional.of(latest) : Optional.empty();
         }
-        @Override public void save(IntakeObservation observation) { latest = observation; saves++; }
+        @Override public void save(IntakeObservation observation) {
+            latest = observation;
+            if (ids.add(observation.id())) saves++;
+        }
         @Override public List<IntakeObservation> findRecentByTenant(TenantId tenantId, int limit) {
             return latest == null ? List.of() : List.of(latest);
         }

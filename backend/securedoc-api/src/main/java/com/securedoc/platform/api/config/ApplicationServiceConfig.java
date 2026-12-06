@@ -371,6 +371,13 @@ public class ApplicationServiceConfig {
      * Task 0223: the entity's "Accept duplicate documents", read at each arrival (a Business Admin change applies to the
      * next drop or request). No stored policy: the default, on.
      */
+    /** Task 0227: the entity's "Accept a drop folder name used before", read at each drop. No stored policy: on. */
+    static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsRepeatedDropNames(
+            TenantRedactionPolicyRepository policies) {
+        return tenant -> policies.findByTenantId(tenant)
+                .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::acceptRepeatedDropNames).orElse(true);
+    }
+
     static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates(
             TenantRedactionPolicyRepository policies) {
         return tenant -> policies.findByTenantId(tenant)
@@ -521,7 +528,8 @@ public class ApplicationServiceConfig {
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
                         caseFields::contractKeys)
-                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates));
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates))
+                .withRepeatedNameSetting(acceptsRepeatedDropNames(tenantRedactionPolicyRepositoryForDuplicates));
     }
 
     /** Task 0104: an arrival for a contract with an open case joins it as the next batch. */

@@ -6,6 +6,25 @@ import com.securedoc.platform.domain.identity.TenantId;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * One watched-folder drop's record. Task 0227: {@code folderDisposition} is where the drop's folder went after this
+ * record; null when it is not known (a record from before 0227, or one written just before a crash).
+ */
 public record IntakeObservation(UUID id, TenantId tenantId, String sourceReference, IntakeObservationStatus status,
                                 IntakeRejectionCode reasonCode, String fingerprint, PackageId packageId,
-                                Instant firstSeenAt, Instant visibleAfter, Instant updatedAt) {}
+                                Instant firstSeenAt, Instant visibleAfter, Instant updatedAt,
+                                FolderDisposition folderDisposition) {
+
+    /** A record without a known folder disposition (before task 0227). */
+    public IntakeObservation(UUID id, TenantId tenantId, String sourceReference, IntakeObservationStatus status,
+                             IntakeRejectionCode reasonCode, String fingerprint, PackageId packageId,
+                             Instant firstSeenAt, Instant visibleAfter, Instant updatedAt) {
+        this(id, tenantId, sourceReference, status, reasonCode, fingerprint, packageId, firstSeenAt, visibleAfter,
+                updatedAt, null);
+    }
+
+    public IntakeObservation withFolderDisposition(FolderDisposition disposition) {
+        return new IntakeObservation(id, tenantId, sourceReference, status, reasonCode, fingerprint, packageId,
+                firstSeenAt, visibleAfter, updatedAt, disposition);
+    }
+}
