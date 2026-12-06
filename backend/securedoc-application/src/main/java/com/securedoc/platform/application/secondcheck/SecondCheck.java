@@ -531,7 +531,9 @@ public final class SecondCheck {
                 // Task 0205 (R2, design chat 09:36): an item without characters on its own label (and a field number),
                 // with a cover starting beside it and no readable digit on the row up to the next label: the label of the
                 // covered value. Any other word or digit: held. The box is read as the box check reads it (with its margin).
-                if (onWords != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                // Task 0260 (P3 (a), design chat 6 Dec 04:42; v6e-05's upgrade page): characters with no digit ("XXXX",
+                // "redacted") are no value of their own, as 0246 reads a placeholder: R2 and R7 take them as none.
+                if (onWords != null && withoutDigit(item.text()) && !item.checkLine()
                         && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
                         && OcrLabelBinding.onlyOwnLabelBesideACover(onWords, type, VisionFindings.widened(item.box()), covers)) {
                     break placed;
@@ -539,13 +541,13 @@ public final class SecondCheck {
                 // Task 0212 (R7, design chat 14:57): an item without characters whose box (no digit in it) sits one row off
                 // its own label, the label the model named, left-aligned, passing R2, with no readable digit on the box's row
                 // from the label's left edge to the cover's right edge: that covered value's label too. Anything else: held.
-                if (onWords != null && (item.text() == null || item.text().isBlank()) && !item.checkLine()
+                if (onWords != null && withoutDigit(item.text()) && !item.checkLine()
                         && type != EntityType.FACE_PHOTO && type != EntityType.SIGNATURE
                         && OcrLabelBinding.labelOneRowOff(onWords, type, VisionFindings.widened(item.box()), item.labelWords(),
                         covers)) {
                     break placed;
                 }
-                if (DebugTrace.on() && onWords != null && (item.text() == null || item.text().isBlank())) {
+                if (DebugTrace.on() && onWords != null && withoutDigit(item.text())) {
                     DebugTrace.record(number, "vision.notBesideCover", DebugTrace.data("kind", type.name(), "why",
                             OcrLabelBinding.whyNotBesideACover(onWords, type, VisionFindings.widened(item.box()), covers)));
                 }
@@ -630,6 +632,11 @@ public final class SecondCheck {
      * Task 0253 (P-C3; v6d-23): only here. Every other decision keeps the model's characters, so 0195's "no score in the
      * box's words nor in the model's characters" still lets "FICO 8" in a Model column go, as before 0252.
      */
+    /** Task 0260 (P3 (a)): the model's characters hold no digit (none, "XXXX", "redacted"). */
+    static boolean withoutDigit(String text) {
+        return text == null || text.chars().noneMatch(c -> c >= '0' && c <= '9');
+    }
+
     static boolean nowhereOn(VisionPageResult.Item given, TextExtractionPort.PageText words, boolean passportOff) {
         if (withoutScorelessCharacters(given) != given) return false;
         if (!VisionFindings.ownCharactersNowhere(given, words)) return false;
