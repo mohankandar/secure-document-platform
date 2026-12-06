@@ -42,6 +42,18 @@ public final class CaseFieldDocumentCheck {
     /** One document's result for one field. */
     public enum Result { MATCHES, CLOSE, DIFFERENT, NOT_PRINTED, NOT_READ }
 
+    /**
+     * Task 0257 (design chat 12:27, Q1, until the owner decides): how a Close is treated. {@link #CONFIRMED_BY_ANOTHER_FIELD}
+     * is D19's rule (30 Nov) and the default: a Close passes when another field confirms it, or when it is not the Primary
+     * or only checked field. {@link #ALWAYS_A_PERSON} is the owner's 11:33 wording: a Close is never accepted
+     * automatically; it always holds for a person.
+     */
+    public enum CloseRule { CONFIRMED_BY_ANOTHER_FIELD, ALWAYS_A_PERSON }
+
+    /** Task 0257: a value of the same length this many characters off counts as Close from these lengths on. */
+    static final int CLOSE_ONE_FROM = LooseValues.LOOSE_FROM;
+    static final int CLOSE_TWO_FROM = 8;
+
     /** Where the deciding text came from: the PDF's own text, or OCR (a scan or image page). */
     public enum Source { TYPED, OCR }
 
@@ -134,6 +146,12 @@ public final class CaseFieldDocumentCheck {
     }
 
     public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+        return check(fields, documents, CloseRule.CONFIRMED_BY_ANOTHER_FIELD);
+    }
+
+    /** Task 0257: as {@link #check(List, List)}, with the Close rule (Q1). */
+    public static Checked check(List<Field> fields, List<DocumentPages> documents, CloseRule closeRule) {
+        Objects.requireNonNull(closeRule);
         Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
         for (Field field : fields) {
             if (!field.checked()) continue;
@@ -149,15 +167,18 @@ public final class CaseFieldDocumentCheck {
                 continue;
             }
             List<DocumentResult> results = perField.get(field.key());
-            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields), results));
+            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields, closeRule), results));
         }
         return new Checked(outcomes);
     }
 
     /** The case's outcome for one field, from its documents' results. */
     private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
-                                  long checkedFields) {
+                                  long checkedFields, CloseRule closeRule) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
+        if (closeRule == CloseRule.ALWAYS_A_PERSON && results.stream().anyMatch(r -> r.result() == Result.CLOSE)) {
+            return Outcome.CLOSE_UNCONFIRMED;
+        }
         boolean needsConfirming = field.primary() || checkedFields == 1;
         boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
         for (DocumentResult close : results) {
@@ -242,6 +263,20 @@ public final class CaseFieldDocumentCheck {
         if (different != null) return different;
         if (same != null) return same;
         if (close != null) return close;
+        // Task 0257 (owner 11:33, step 2): nothing in the field's own place, but a value of the same length one character
+        // off (from six characters) or two off (from eight) is printed anywhere: Close, for the Close rule to decide.
+        // Only here, so an own place that differs still holds and nothing that held before passes.
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            if (page.text() == null) continue;
+            for (LooseValues.Place place : LooseValues.placesAcrossAnySeparator(page.text(), targets, 2)) {
+                int n = place.value().length();
+                if ((place.different() == 1 && n >= CLOSE_ONE_FROM) || (place.different() == 2 && n >= CLOSE_TWO_FROM)) {
+                    return new DocumentResult(id, field.key(), Result.CLOSE, source(page), p + 1,
+                            page.text().substring(place.start(), place.end()));
+                }
+            }
+        }
         return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
     }
 

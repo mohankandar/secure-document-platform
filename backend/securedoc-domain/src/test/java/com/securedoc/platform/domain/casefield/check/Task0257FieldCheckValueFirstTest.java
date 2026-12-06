@@ -1,6 +1,7 @@
 package com.securedoc.platform.domain.casefield.check;
 
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Checked;
+import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.CloseRule;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentPages;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.DocumentResult;
 import com.securedoc.platform.domain.casefield.check.CaseFieldDocumentCheck.Field;
@@ -128,5 +129,68 @@ class Task0257FieldCheckValueFirstTest {
         // "Household" holds "old" and is no qualifier: its contract number is the plain label's.
         DocumentPages page = scan("Household Contract No. 610099990000\nTraded-In Contract No. " + TRADED_IN);
         assertEquals("610099990000", contractResult(page).found());
+    }
+
+    // ------------------------------------------------------------------------- Q1: Close anywhere, and the Close rule
+
+    private static DocumentPages typedDoc(String text) {
+        return new DocumentPages(UUID.randomUUID(), List.of(new Page(text, false)));
+    }
+
+    private static Checked check(CloseRule rule, DocumentPages... documents) {
+        return CaseFieldDocumentCheck.check(FIELDS, List.of(documents), rule);
+    }
+
+    private static Outcome outcome(Checked checked) {
+        return checked.fields().stream().filter(f -> f.key().equals("contract_number")).findFirst().orElseThrow().outcome();
+    }
+
+    @Test
+    void aNumberOneOffAnywhereIsCloseAndThePrimaryHolds() {
+        // Red before: no own place, so Not printed and the case went on.
+        DocumentPages page = scan("Ref 6100 5022 3891 dated 05/01/2025");
+        assertEquals(Result.CLOSE, contractResult(page).result());
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, page)));
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(check(CloseRule.ALWAYS_A_PERSON, page)));
+    }
+
+    @Test
+    void twoOffAnywhereIsCloseFromEightCharacters() {
+        assertEquals(Result.CLOSE, contractResult(scan("Ref 610050223881")).result());
+        assertEquals(Result.NOT_PRINTED, contractResult(scan("Ref 610050223711")).result(), "three off: not close");
+        List<Field> shortField = List.of(new Field("member_number", "Member Number", Kind.DIGITS, List.of("4471902"), true));
+        Checked twoOffShort = CaseFieldDocumentCheck.check(shortField, List.of(scan("Ref 4471999")));
+        assertEquals(Result.NOT_PRINTED, twoOffShort.documents().getFirst().result(), "two off a seven-digit value: not close");
+    }
+
+    @Test
+    void anOwnPlaceThatDiffersStillHoldsBesideACloseElsewhere() {
+        DocumentPages page = scan("Contract No. 610099990000\nRef 610050223891");
+        assertEquals(Result.DIFFERENT, contractResult(page).result());
+    }
+
+    @Test
+    void d19PassesAConfirmedCloseAndAlwaysAPersonHoldsIt() {
+        // D19 (30 Nov): the typed note matches; the scan is one digit off in its own place.
+        DocumentPages note = typedDoc("Contract Number: " + CONTRACT);
+        DocumentPages agreement = scan("Contract No. 610050223800");
+        assertFalse(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, note, agreement).held());
+        assertFalse(CaseFieldDocumentCheck.check(FIELDS, List.of(note, agreement)).held(), "the default is D19's rule");
+        Checked strict = check(CloseRule.ALWAYS_A_PERSON, note, agreement);
+        assertTrue(strict.held());
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, outcome(strict));
+    }
+
+    @Test
+    void aCloseConfirmedByTheOwnerNumberPassesOnlyUnderD19() {
+        DocumentPages page = scan("Contract No. 610050223800\nOwner No. " + OWNER);
+        assertFalse(check(CloseRule.CONFIRMED_BY_ANOTHER_FIELD, page).held());
+        assertTrue(check(CloseRule.ALWAYS_A_PERSON, page).held());
+    }
+
+    @Test
+    void aMatchIsNeverAClose() {
+        DocumentPages page = scan("Contract No. 6100 5022 3890\nRef 610050223891");
+        assertFalse(check(CloseRule.ALWAYS_A_PERSON, page).held());
     }
 }
