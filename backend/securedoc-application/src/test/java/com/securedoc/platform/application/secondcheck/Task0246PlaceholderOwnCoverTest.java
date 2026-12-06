@@ -86,6 +86,15 @@ class Task0246PlaceholderOwnCoverTest {
     }
 
     @Test
+    void theCoveredValueReadableElsewhereIsStillHeld() {
+        // Design chat 03:38: guard 5 runs with the covered finding's own value.
+        assertFalse(own(item("XXXX-XX-XX", "D.O.B.", ABOVE), finished(new Object[] {DOB, 0.60, 0.70, 0.08}), COVER));
+        assertFalse(own(item(null, "D.O.B.", ABOVE), finished(new Object[] {DOB, 0.60, 0.70, 0.08}), COVER));
+        RedactionTarget noValue = RedactionTarget.of(1, 0.243, 0.260, 0.079, 0.018);
+        assertFalse(own(item("XXXX-XX-XX", "D.O.B.", ABOVE), finished(), noValue), "a cover without its value: held");
+    }
+
+    @Test
     void theOtherGuardsStillHold() {
         RedactionTarget ssn = RedactionTarget.of(1, 0.243, 0.260, 0.079, 0.018)
                 .covering(new CoveredCharacters(DOB, EntityType.SSN));
