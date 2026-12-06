@@ -16,6 +16,6 @@ Source: A's 03:12 request to C (v6e-05 `04-ts-purchase` p1, live replay 03:11); 
 - Unchanged and green: `Task0236SsnCaptionNearMissTest` 6, `Task0236LabelFullStopsTest` 3, `OneLetterOffLabel0244Test` 11, `LabelAfterInBrackets0244Test` 5.
 - Module run: see the 0252 report (one full module run on the stacked tip).
 
-**Maps:** `01-detection/01-rules.md` (0236 line), `REGISTER.md` LV-310. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+**Maps:** `01-detection/01-rules.md` (0236 line), `REGISTER.md` LV-311 (renumbered from LV-310 in the 0252 commit: A's 0250 has LV-310). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.

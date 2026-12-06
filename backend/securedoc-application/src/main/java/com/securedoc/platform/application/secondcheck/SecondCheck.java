@@ -456,7 +456,10 @@ public final class SecondCheck {
         BufferedImage pixels = null;
         boolean notPlacedHeld = false;
         boolean passportOff = !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER);
-        for (VisionPageResult.Item given : items) {
+        for (VisionPageResult.Item asGiven : items) {
+            // Task 0252 (P4, design chat 6 Dec 05:42; v6e-20): a credit-score item whose characters hold no possible
+            // score (no run of three digits: "Model FICO 8") is an item without characters, not characters "nowhere".
+            VisionPageResult.Item given = withoutScorelessCharacters(asGiven);
             // Task 0228 (2): the item's characters nowhere on the standard reading's words but on the other reading's:
             // placed and decided on those. A failed other reading is the standard one again (its fallback): no change.
             com.securedoc.platform.application.port.out.TextExtractionPort.PageText onWords = words;
@@ -657,6 +660,20 @@ public final class SecondCheck {
             }
         }
         return false;
+    }
+
+    private static final Pattern THREE_DIGITS = Pattern.compile("\\d{3}");
+
+    /**
+     * Task 0252 (P4, design chat 6 Dec 05:42; v6e-20 credit-auth): the final check's model gave "Model FICO 8" as a
+     * covered score's characters; OCR reads "Model" and "FICO 8" on two rows, so they stood "nowhere" and the page was
+     * held ITEMS_NOT_PLACED. A credit-score item whose characters hold no run of three digits holds no score: it is taken
+     * as an item without characters, decided as those are (held on blank space or a readable value, as before). Any
+     * other kind, or characters with a three-digit run: unchanged.
+     */
+    static VisionPageResult.Item withoutScorelessCharacters(VisionPageResult.Item item) {
+        if (item.kind() != Kind.CREDIT_SCORE || item.text() == null || THREE_DIGITS.matcher(item.text()).find()) return item;
+        return new VisionPageResult.Item(item.kind(), item.box(), item.checkLine(), null, item.labelWords());
     }
 
     /** Task 0249 (design chat 6 Dec 04:42): a looped item's box over at least this share of its cover's area. */

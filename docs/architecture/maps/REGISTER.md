@@ -3240,7 +3240,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the model does not tell a licence from a passport (one kind, GOVERNMENT_ID), so with passport numbers off the final check typed the item a licence and held it. It is a passport number when the model's label and the page's label for the box (left on its row, else the row directly above) both name only a passport, the value has a passport's shape (6 to 9 characters, at most two letters, in front) and no licence word stands on those rows (`VisionFindings.passportByLabel`): off, no hold. And the model's "number + country" of the second machine-readable row stands inside the row OCR reads as one word: with passport numbers off it is found, not nowhere, also when only the other reading has the row (`VisionFindings.mrzSecondLineStartOn`, `SecondCheck.nowhereOn`); 0199 then decides as before. It holds less, so it counts only after a full round.
 - Proof: report 0240 (`Task0240PassportTypedByLabelTest` 5, 3 red without the change; `Task0240PassportLabelTest` 3).
 
-### LV-310
+### LV-311
 
 **A strong SSN after "Social Socurity #" went to a person: 0236's near miss knew only "social security number" (v6e-05)**
 
@@ -3248,3 +3248,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: A's live replay of v6e-05's timeshare purchase p1 (6 Dec 03:11, request to C 03:12); B's round 093016 (still STRONG_SHAPE_NO_LABEL); design chat 05:42 (P-C2 yes).
 - Cause and fix: 0244's generic one-letter-off rule leaves SSN and ITIN to 0236, whose near miss was "social security number" only. "social security" now counts too, as the end of the words before the value or of the caption above; a strong dashed shape is still needed.
 - Proof: report 0251 (`Task0251SsnCaptionNearMissTest` 5, 2 red without the change).
+
+### LV-312
+
+**The final check held a page "items not placed" when its model wrote a covered score as "Model FICO 8" (v6e-20)**
+
+- Severity: low (Review rate; no leak). Status: FIXED (0252), pending the full proof. Area: 05 redaction (final check).
+- Sources: A's live replay of v6e-20's credit authorisation (6 Dec 03:09, P4); design chat 05:42 (P4 yes, C takes it).
+- Cause and fix: the model's characters for the covered score held no score and stood nowhere on the page, on the cover of a value they do not share a run with, so the page was held ITEMS_NOT_PLACED. A credit-score item without a three-digit run is now an item without characters, decided as those are.
+- Proof: report 0252 (`Task0252ScorelessCharactersTest` 4, 1 red without the change).
