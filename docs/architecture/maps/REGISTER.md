@@ -3190,3 +3190,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's Review list (v6-14 passport, MRZ date of birth `CHARACTERS_UNSURE`); A's open cause in report 0236 ("a test with the same layout agrees and covers").
 - Cause and fix: the MRZ line was read as 43 characters, so its date of birth needs the printed date to agree (0179, 0236). Reading look-alikes as digits turned the month word "OCT" into "0CT", so the printed date was no date. Now only a date part made of digits and look-alikes alone is read that way (`OwnLabelRuleReader.lookAlikeDigits`). It covers more: the agreement only settles a date that two printed places give alike.
 - Proof: report 0241 (`Task0241MrzMonthWordsTest` 3, 2 red without the change).
+
+
+### LV-304
+
+**A card number OCR read with "11" as "H" was no card on the page, so Find dropped the vision model's reading and the final check held it**
+
+- Severity: low (Review, no leak: the final check held it). Status: PARTLY FIXED (0243). Area: 01 detection (vision).
+- Sources: B's round `20261206-061450` (v6e-16 card authorisation p1, final check `SHAPE_NOT_VALID`); A's live replay (6 Dec 02:37).
+- Cause: OCR read the card number's "11" as "H". The model read all sixteen digits (checksum passes), but the page's words were no card, so the item was dropped `SHAPE_NOT_VALID`. 0190's misread lift needs the kind's own label on the page and the same length.
+- Fix (0243): an "H" where the model read "11", everything else the same, is the one misread (`VisionFindings.twoDigitsReadAsOneLetter`). The page's label stands **after** the value and is misread ("(Credit Carch #)"), so the lift still finds no own label: that half is C's generic label work (0244, design chat 02:36). Both are needed for v6e-16.
+- Proof: report 0243 (`Task0243TwoDigitsReadAsOneLetterTest` 3, 2 red without the change).
