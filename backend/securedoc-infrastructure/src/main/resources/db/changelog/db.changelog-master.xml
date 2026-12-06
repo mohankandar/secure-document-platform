@@ -45,6 +45,8 @@
     <include file="db/changelog/104-label-spelling-counts.xml"/>
     <!-- Task 0223: tenant_redaction_policies.accept_duplicate_documents; after 104, not at the end (see the file). -->
     <include file="db/changelog/105-accept-duplicate-documents.xml"/>
+    <!-- Task 0227: accept_repeated_drop_names and intake_observations.folder_disposition; after 105, not at the end. -->
+    <include file="db/changelog/106-repeated-drop-names.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>

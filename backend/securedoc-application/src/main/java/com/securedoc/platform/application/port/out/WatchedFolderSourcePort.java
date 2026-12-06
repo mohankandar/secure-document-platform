@@ -29,6 +29,17 @@ public interface WatchedFolderSourcePort {
     void applyDisposition(String sourceReference, IntakeDisposition disposition, WatchedFolderScanLease lease);
 
     /**
+     * Task 0227: {@link #applyDisposition}, saying where the drop's folder went. A source that can't tell answers
+     * {@link FolderDisposition#NOT_APPLIED}, so a drop seen again under the same name is never taken as a new one.
+     * A failure is thrown, as by {@link #applyDisposition}.
+     */
+    default FolderDisposition applyDispositionReporting(String sourceReference, IntakeDisposition disposition,
+                                                        WatchedFolderScanLease lease) {
+        applyDisposition(sourceReference, disposition, lease);
+        return FolderDisposition.NOT_APPLIED;
+    }
+
+    /**
      * Task 0104: gives a claimed drop back to the incoming folder untouched, to be taken on a later scan (its case is
      * busy with another batch). Only while the claim still matches the caller's fencing context. An adapter that can't
      * release a claim refuses, so a drop is never left claimed without an owner.

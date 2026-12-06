@@ -242,7 +242,7 @@ const SENTENCES: Record<string, string> = {
   // Settings
   BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED: 'Changed the case identifiers',
   SENSITIVE_DATA_POLICY_CHANGED: 'Changed the sensitive-data settings',
-  INTAKE_SETTINGS_CHANGED: 'Changed whether duplicate documents are accepted',
+  INTAKE_SETTINGS_CHANGED: 'Changed how documents are taken in',
   DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED: 'Changed the AI settings',
   DOCUMENT_INTELLIGENCE_LAST_KNOWN_GOOD_CHANGED: 'Saved the AI settings as known good',
   DOCUMENT_INTELLIGENCE_ROLLED_BACK: 'Went back to the known-good AI settings',
