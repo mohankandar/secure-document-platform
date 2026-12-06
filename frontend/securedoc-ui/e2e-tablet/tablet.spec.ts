@@ -264,7 +264,7 @@ test('Case panel → Approve delivery by tap, with every panel control 44 px', a
   await expect.poll(() => calls.approvals.length).toBe(1);
 });
 
-test('Review → Redact by tap, then Finish this page by tap (0186)', async ({ page }) => {
+test('Review → Redact by tap, then Redact the remaining by tap (0186, 0258)', async ({ page }) => {
   const calls: Calls = { approvals: [], confirmed: [] };
   await signIn(page, calls);
   await page.getByRole('link', { name: /^Review/ }).first().tap();
@@ -285,23 +285,20 @@ test('Review → Redact by tap, then Finish this page by tap (0186)', async ({ p
   await redact.tap();
   await expect.poll(() => calls.confirmed).toEqual(['f1']);
 
-  // Three more values wait on the page: Finish this page asks first, then covers them in one call.
-  const finish = decision.getByRole('button', { name: /^Finish this page/ });
-  await expectTappable(finish);
-  await finish.tap();
-  const dialog = page.getByRole('dialog', { name: /^Finish .* page 1: redact 3\?$/ });
-  await expect(dialog).toBeVisible();
-  const confirm = dialog.getByRole('button', { name: 'Redact 3 and finish' });
-  await expectTappable(confirm);
-  await confirm.tap();
+  // Three more values wait on the page: "Redact the remaining 3" covers them in one call, with no question (0258).
+  const remaining = decision.getByRole('button', { name: 'Redact the remaining 3 on this page' });
+  await expectTappable(remaining);
+  await remaining.tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => [...calls.confirmed].sort()).toEqual(['f1', 'f2', 'f3', 'f4']);
 });
 
-test('Review: the queue item, Keep visible and zoom are all tappable without hover', async ({ page }) => {
+test('Review: the page row, a finding on this page, Keep visible and zoom are all tappable without hover', async ({ page }) => {
   await signIn(page);
   await page.getByRole('link', { name: /^Review/ }).first().tap();
   const queue = page.getByRole('navigation', { name: 'Cases in Review' });
-  const dob = queue.locator('.cf-queue-item').filter({ hasText: 'Date of birth' });
+  await expectTappable(queue.locator('.cf-queue-page-title').first());
+  const dob = page.getByTestId('on-this-page').locator('.cf-onpage-item').filter({ hasText: 'Date of birth' });
   await expectTappable(dob);
   await dob.tap();
   const decision = page.getByRole('complementary', { name: 'Decision' });

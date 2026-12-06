@@ -950,11 +950,13 @@ class ApiClient {
 
   async dismissReviewItem(
     findingId: string,
-    reason = 'Reviewer marked item as not sensitive'
+    reason = 'Reviewer marked item as not sensitive',
+    /** Task 0258: the tick "I checked, there is no <kind> here", needed for a finding with no place. */
+    checkedNoValue = false
   ): Promise<ReviewResolutionResult> {
     return this.request(`/review-items/${findingId}/dismiss`, {
       method: 'POST',
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify(checkedNoValue ? { reason, checkedNoValue } : { reason }),
     });
   }
 

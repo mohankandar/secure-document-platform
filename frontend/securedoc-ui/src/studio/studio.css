@@ -590,8 +590,8 @@
 .cf-queue-case[data-open='true'] { padding: 4px 0 8px; animation: cf-case-open 180ms ease-out; }
 .cf-queue-page { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 12px; margin: 0; list-style: none; }
 .cf-queue-page-title { font-size: 12px; color: var(--cf-muted); padding: 0 12px; overflow-wrap: anywhere; }
-/* Task 0186 screen check: a real file name wraps; the count has its own line so the page number never runs into it. */
-.cf-queue-page-title { display: flex; gap: 8px; align-items: baseline; }
+/* Task 0186 screen check: a real file name wraps; the count stands at the row's end so the page number never runs into it. */
+.cf-queue-page-title { display: flex; flex-direction: row; gap: 8px; align-items: baseline; min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
 .cf-queue-page-title .cf-queue-meta { margin-left: auto; flex: none; }
 .cf-nowrap { white-space: nowrap; }
 .cf-queue-case-line {
@@ -619,14 +619,43 @@
 .cf-zoom-value { display: inline-flex; align-items: center; padding: 4px 10px; font-family: var(--cf-font-sans); font-size: 13px; color: var(--cf-ink); }
 .cf-zoom .cf-btn[aria-pressed='true'] { background: var(--cf-raised); }
 .cf-viewer-canvas { display: flex; align-items: flex-start; justify-content: safe center; padding: 24px; min-height: 480px; max-height: calc(100vh - 168px); overflow: auto; background: var(--cf-fill); }
-.cf-page { position: relative; flex: none; width: min(100%, 620px); cursor: crosshair; user-select: none; touch-action: none; box-shadow: var(--cf-shadow-pop); border-radius: 2px; background: var(--cf-paper); }
+.cf-page { position: relative; flex: none; width: min(100%, 620px); cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 1v22M1 12h22' stroke='%23fff' stroke-width='4'/%3E%3Cpath d='M12 1v22M1 12h22' stroke='%230a0b0d' stroke-width='2'/%3E%3C/svg%3E") 12 12, crosshair; user-select: none; touch-action: none; box-shadow: var(--cf-shadow-pop); border-radius: 2px; background: var(--cf-paper); }
 .cf-page img { display: block; width: 100%; height: auto; border-radius: 2px; }
 .cf-box { position: absolute; pointer-events: none; border-radius: 2px; }
 .cf-box[data-kind='detected'] { background: color-mix(in srgb, var(--cf-mark) 45%, transparent); box-shadow: 0 0 0 2px var(--cf-mark); animation: cf-glow 1.6s ease-in-out infinite; }
 .cf-box[data-kind='other'] { border: 1.5px dashed var(--cf-mark); }
-.cf-box-hit { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.cf-box-hit { position: absolute; z-index: 2; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .cf-box-hit:hover { background: color-mix(in srgb, var(--cf-mark) 14%, transparent); border-radius: 2px; }
 .cf-box[data-kind='drawn'] { background: var(--cf-redact); opacity: 0.82; box-shadow: 0 0 0 2px var(--cf-mark); }
+/* Task 0258 (U2): each finding numbered on the page; decided ones show their state. (U6): the box Redact covers can be
+   resized from its edges and corners and moved from its middle. (U7): the dark crosshair with a white outline, above. */
+.cf-mark-no { position: absolute; top: -10px; left: -10px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--cf-mark); color: var(--cf-redact); font: 600 11px/18px var(--cf-font-sans); text-align: center; pointer-events: none; }
+.cf-mark-no[data-state='redacted'] { background: var(--cf-redact); color: var(--cf-paper); }
+.cf-mark-no[data-state='kept'] { background: var(--cf-surface); color: var(--cf-muted); border: 1px solid var(--cf-line); }
+.cf-box[data-kind='redacted'] { background: var(--cf-redact); opacity: 0.88; }
+.cf-box[data-kind='kept'] { border: 1.5px solid var(--cf-muted); }
+.cf-box-edit { pointer-events: auto; cursor: move; }
+.cf-handle { position: absolute; z-index: 3; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--cf-paper); border: 1.5px solid var(--cf-redact); border-radius: 2px; }
+.cf-handle:is([data-handle='nw'], [data-handle='ne'], [data-handle='sw'], [data-handle='se'])::before { content: ''; position: absolute; inset: -6px; }
+.cf-handle[data-handle='nw'] { left: 0; top: 0; cursor: nwse-resize; }
+.cf-handle[data-handle='n'] { left: 50%; top: 0; cursor: ns-resize; }
+.cf-handle[data-handle='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
+.cf-handle[data-handle='e'] { left: 100%; top: 50%; cursor: ew-resize; }
+.cf-handle[data-handle='se'] { left: 100%; top: 100%; cursor: nwse-resize; }
+.cf-handle[data-handle='s'] { left: 50%; top: 100%; cursor: ns-resize; }
+.cf-handle[data-handle='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
+.cf-handle[data-handle='w'] { left: 0; top: 50%; cursor: ew-resize; }
+.cf-onpage { padding-top: 12px; border-top: 1px solid var(--cf-line); }
+.cf-onpage-title { margin: 0 0 4px; font-size: 12px; color: var(--cf-muted); }
+.cf-onpage ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.cf-onpage-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 8px; border-radius: var(--cf-radius); font-size: 13px; color: var(--cf-ink); cursor: pointer; }
+.cf-onpage-item:hover { background: var(--cf-raised); }
+.cf-onpage-item:focus-visible { outline: 2px solid var(--cf-focus, var(--cf-ink)); outline-offset: 1px; }
+.cf-onpage-item[data-state='now'] { background: var(--cf-raised); font-weight: 600; }
+.cf-onpage-item .cf-onpage-state { margin-left: auto; color: var(--cf-muted); font-weight: 400; }
+.cf-onpage-item .cf-mark-no { position: static; flex: none; }
+.cf-plain-link.cf-remaining { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; }
+.cf-no-value { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
 @keyframes cf-glow { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--cf-mark) 50%, transparent); } }
 
 /* Canvas .panel: radius 6, padding 20; title 24/600 (6 above, 14 below); the found text in a raised box, mono 20
@@ -1096,3 +1125,4 @@
   .cf-desk .cf-case-col { display: none; }
   .cf-desk .cf-case-secondary { display: block; }
 }
+.cf-decision-entity .cf-mark-no { position: static; display: inline-block; margin-right: 8px; vertical-align: middle; }

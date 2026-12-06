@@ -302,7 +302,8 @@ test.describe('0074 Page to check', () => {
     await page.route('**/api/v1/review-items/*/page-checked', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: 'p1', status: 'CONFIRMED', processingResumed: false }) }); });
     await expectWalk(page);
     await top(page);
-    await tabTo(page, /^Page check/, 40);
+    // Task 0258 (U2): the left list has one row per page ("file · page N"), no finding rows.
+    await tabTo(page, /· page \d/, 40);
     await tabTo(page, /I.*(checked|looked|page)/, 20);
     await page.keyboard.press('Space');
     // Task 0186: the decision buttons sit above the tick (at the same spot for every item): one step back.

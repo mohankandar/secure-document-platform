@@ -101,7 +101,7 @@ public class FocusedReviewController {
             @RequestBody(required = false) ConfirmRequest body,
             HttpServletRequest request) {
         ConfirmRequest safeBody = body == null ? new ConfirmRequest(null, null) : body;
-        return resolve(findingId, ReviewResolution.CONFIRM, safeBody.reason(), safeBody.boundingBox(), request);
+        return resolve(findingId, ReviewResolution.CONFIRM, safeBody.reason(), safeBody.boundingBox(), false, request);
     }
 
     @PostMapping("/{findingId}/dismiss")
@@ -111,7 +111,8 @@ public class FocusedReviewController {
             @RequestBody(required = false) DismissRequest body,
             HttpServletRequest request) {
         String reason = body == null ? null : body.reason();
-        return resolve(findingId, ReviewResolution.DISMISS, reason, null, request);
+        boolean checkedNoValue = body != null && Boolean.TRUE.equals(body.checkedNoValue());
+        return resolve(findingId, ReviewResolution.DISMISS, reason, null, checkedNoValue, request);
     }
 
     private ResponseEntity<Map<String, Object>> resolve(
@@ -119,6 +120,7 @@ public class FocusedReviewController {
             ReviewResolution resolution,
             String reason,
             BoundingBoxRequest box,
+            boolean checkedNoValue,
             HttpServletRequest request) {
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(request);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(request);
@@ -130,7 +132,7 @@ public class FocusedReviewController {
                 box == null ? null : box.top(),
                 box == null ? null : box.width(),
                 box == null ? null : box.height(),
-                correlationId);
+                correlationId, checkedNoValue);
         ResolveReviewItemResult result = resolveReviewItemUseCase.execute(command);
 
         return ResponseEntity.ok(Map.of(
@@ -220,6 +222,7 @@ public class FocusedReviewController {
     }
 
     public record ConfirmRequest(String reason, BoundingBoxRequest boundingBox) {}
-    public record DismissRequest(String reason) {}
+    /** Task 0258: {@code checkedNoValue} is the tick "I checked, there is no &lt;kind&gt; here" for a finding with no place. */
+    public record DismissRequest(String reason, Boolean checkedNoValue) {}
     public record BoundingBoxRequest(double left, double top, double width, double height) {}
 }

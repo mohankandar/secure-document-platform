@@ -74,7 +74,7 @@ if (process.env.GUIDES0095) {
 
   test('review', async ({ page }) => {
     await review(page, [item('f1', 'SSN', 1), item('f2', 'SSN', 2), item('f3', 'DATE_OF_BIRTH', 2)]);
-    await expect(page.getByRole('button', { name: /^Finish this page/ })).toBeVisible();
+    await expect(page.getByTestId('on-this-page')).toBeVisible();
     await shot(page, 'review');
   });
 

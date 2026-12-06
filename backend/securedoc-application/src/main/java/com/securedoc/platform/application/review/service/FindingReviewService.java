@@ -80,6 +80,12 @@ public final class FindingReviewService implements ConfirmFindingUseCase,
                 .findByIdAndTenantId(command.findingId(), command.tenantId())
                 .orElseThrow(() -> new NotFoundException("Finding", command.findingId().toString()));
 
+        // Task 0258 (owner 6 Dec 09:06): a finding with no place is never kept visible in one click; this older route has
+        // no "I checked, there is no value here" tick, so it refuses (fail closed). Focused review offers the tick.
+        if (!finding.location().hasBoundingBox()) {
+            throw new ValidationException(LvErrorCode.REV_004,
+                    "Draw a box, or confirm in Review that there is no such value on the page");
+        }
         String safeReason = ReviewTextSanitizer.sanitizeReason(command.reason());
         finding.dismiss(command.actorId(), safeReason);
         findingRepository.save(finding);

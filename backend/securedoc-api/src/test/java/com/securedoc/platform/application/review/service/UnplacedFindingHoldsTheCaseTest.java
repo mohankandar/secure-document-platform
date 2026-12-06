@@ -117,8 +117,14 @@ class UnplacedFindingHoldsTheCaseTest {
 
     @Test
     void keepVisibleIsAPersonsDecisionToo() {
+        // Task 0258 (owner 6 Dec 09:06): only with the tick "I checked, there is no <kind> here"; a plain Keep is refused.
         service.execute(decide(placed, ReviewResolution.CONFIRM, null));
-        assertTrue(service.execute(decide(unplaced, ReviewResolution.DISMISS, null)).processingResumed());
+        ValidationException refused = assertThrows(ValidationException.class,
+                () -> service.execute(decide(unplaced, ReviewResolution.DISMISS, null)));
+        assertEquals(LvErrorCode.REV_004, refused.lvCode());
+        assertEquals(FindingStatus.DETECTED, unplaced.status());
+        assertTrue(service.execute(new ResolveReviewItemCommand(unplaced.id(), tenant, reviewer, ReviewResolution.DISMISS, null,
+                null, null, null, null, CorrelationId.generate(), true)).processingResumed());
         assertEquals(FindingStatus.DISMISSED, unplaced.status());
         verify(dispatcher, times(1)).dispatch(any());
     }

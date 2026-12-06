@@ -91,12 +91,6 @@ export function finishPlan<T extends ReviewItemLike>(items: readonly T[], select
   };
 }
 
-/** The line under the button (owner mock-up). */
-export function finishNote(plan: FinishPlan<ReviewItemLike>): string {
-  const n = plan.toCover.length;
-  return `${n > 0 ? `Covers the ${n} open ${n === 1 ? 'finding' : 'findings'} on this page and records` : 'Records'} that you looked over the whole page. Shows its list first.`;
-}
-
 export function finishTitle(plan: FinishPlan<ReviewItemLike>): string {
   const page = `${plan.fileName} page ${plan.pageNumber}`;
   return plan.toCover.length > 0 ? `Finish ${page}: redact ${plan.toCover.length}?` : `Finish ${page}?`;
@@ -199,4 +193,86 @@ export const FIT_MAX_PERCENT = 150;
 export function fitWidth(actualWidth: number): string | null {
   if (!Number.isFinite(actualWidth) || actualWidth <= 0) return null;
   return `min(100%, ${Math.round((actualWidth * FIT_MAX_PERCENT) / 100)}px)`;
+}
+
+/* ---------- Task 0258 (U2, U6, safety rule): one page at a time, numbered boxes, the box tools ---------- */
+
+/** A box on the page, as fractions of it. */
+export interface Box { left: number; top: number; width: number; height: number }
+
+/** Where a finding of the page stands: the one shown now, still open, or decided here. */
+export type MarkState = 'now' | 'open' | 'redacted' | 'kept';
+
+/** One finding of the page as the step-through shows it; {@code box} is null for a finding with no place. */
+export interface PageMark { findingId: string; entityType: string; box: Box | null; state: MarkState }
+
+/**
+ * U2: the page's findings top to bottom (then left to right), numbered from 1; a finding with no place comes last. The
+ * numbers stay while the page is open: a decided finding keeps its number and shows its state.
+ */
+export function numberMarks<T extends Pick<PageMark, 'findingId' | 'box'>>(marks: readonly T[]): (T & { number: number })[] {
+  return [...marks]
+    .sort((a, b) => {
+      if (!a.box || !b.box) return a.box ? -1 : b.box ? 1 : a.findingId.localeCompare(b.findingId);
+      const row = a.box.top - b.box.top;
+      return Math.abs(row) > 0.005 ? row : (a.box.left - b.box.left) || a.findingId.localeCompare(b.findingId);
+    })
+    .map((mark, i) => ({ ...mark, number: i + 1 }));
+}
+
+/** U2: the right panel's eyebrow, "Page 1 · finding 1 of 3" (shown in capitals). */
+export function pageStepEyebrow(pageNumber: number, at: number, count: number): string {
+  return `Page ${pageNumber} · finding ${at} of ${count}`;
+}
+
+/** U2: the link under the page's list. */
+export function remainingLabel(count: number): string {
+  return `Redact the remaining ${count} on this page`;
+}
+
+/** U2: a finding's state in the page's list. */
+export function markStateText(state: MarkState): string {
+  return state === 'now' ? 'now' : state === 'redacted' ? '✓ redacted' : state === 'kept' ? 'kept' : 'open';
+}
+
+/** The round 10 safety rule (owner 6 Dec 09:06): the tick for a finding the AI couldn't place. */
+export function noValueHere(entityType: string): string {
+  const name = sensitiveTypeName(entityType);
+  // A name whose every word is capitalised ("Social Security Number") or an acronym keeps its capitals.
+  const proper = name.split(/\s+/).every((w) => /^[A-Z0-9]/.test(w));
+  const inSentence = proper ? name : name.charAt(0).toLowerCase() + name.slice(1);
+  return `I checked, there is no ${inSentence} here`;
+}
+
+/** Which part of the box a drag holds: an edge, a corner, or the whole box. */
+export type BoxHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
+
+/** The smallest box the tools leave (fractions of the page). */
+export const MIN_BOX = { width: 0.01, height: 0.005 } as const;
+
+/**
+ * U6: the box after dragging {@code handle} by (dx, dy), fractions of the page. An edge or corner resizes, never past
+ * the opposite side (a minimum size stays); "move" keeps the size. The box always stays on the page.
+ */
+export function adjustBox(box: Box, handle: BoxHandle, dx: number, dy: number): Box {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+  if (handle === 'move') {
+    return { ...box, left: clamp(box.left + dx, 0, 1 - box.width), top: clamp(box.top + dy, 0, 1 - box.height) };
+  }
+  let left = box.left;
+  let top = box.top;
+  let right = box.left + box.width;
+  let bottom = box.top + box.height;
+  if (handle.includes('w')) left = clamp(left + dx, 0, right - MIN_BOX.width);
+  if (handle.includes('e')) right = clamp(right + dx, left + MIN_BOX.width, 1);
+  if (handle.includes('n')) top = clamp(top + dy, 0, bottom - MIN_BOX.height);
+  if (handle.includes('s')) bottom = clamp(bottom + dy, top + MIN_BOX.height, 1);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+/** U6: a box the person changed differs from the one proposed (a nudge below a pixel at any zoom is no change). */
+export function boxChanged(a: Box | null | undefined, b: Box | null | undefined): boolean {
+  if (!a || !b) return !!a !== !!b;
+  const off = (x: number, y: number) => Math.abs(x - y) > 0.0005;
+  return off(a.left, b.left) || off(a.top, b.top) || off(a.width, b.width) || off(a.height, b.height);
 }

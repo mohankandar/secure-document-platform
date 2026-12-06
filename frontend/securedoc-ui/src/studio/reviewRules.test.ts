@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishNote, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName } from './reviewRules.ts';
+import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName,
+  adjustBox, boxChanged, markStateText, noValueHere, numberMarks, pageStepEyebrow, remainingLabel } from './reviewRules.ts';
 import { foundSource, reviewReason } from './words.ts';
 
 const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBox = true, documentId = 'd1') =>
@@ -78,13 +79,11 @@ test('0186: Finish this page covers the placed values of the selected page only;
   assert.equal(finishTitle(plan), 'Finish loan.pdf page 2: redact 2?');
   assert.equal(finishLabel(plan), 'Redact 2 and finish');
   assert.equal(finishConsequence(plan), 'Each value is covered and recorded in the audit as its own decision, by you. This page has a page check: confirm below that nothing else is readable. Still yours on this page: Social Security Number (no place yet).');
-  assert.equal(finishNote(plan), 'Covers the 2 open findings on this page and records that you looked over the whole page. Shows its list first.');
   assert.equal(finishPlan(items, items[2])?.toCover.length, 2, 'from the page check too');
   const onlyCheck = finishPlan([item('p', 2, 'UNREAD_PAGE', false)], item('p', 2, 'UNREAD_PAGE', false));
   assert.ok(onlyCheck, 'a page with only its page check can be finished: F records the look-over');
   assert.equal(finishTitle(onlyCheck), 'Finish loan.pdf page 2?');
   assert.equal(finishLabel(onlyCheck), 'Finish page');
-  assert.equal(finishNote(onlyCheck), 'Records that you looked over the whole page. Shows its list first.');
   assert.equal(finishPlan([item('u', 2, 'SSN', false)], item('u', 2, 'SSN', false)), null, 'nothing it can finish: no Finish');
   assert.equal(finishPlan(items, null), null);
   assert.equal(NOTHING_ELSE_READABLE, 'I looked over the whole page; nothing else is readable');
@@ -180,4 +179,43 @@ test('0258 U3: a file name under its case drops only the case number in front', 
   assert.equal(shortFileName('733420581099-', '733420581099'), '733420581099-');
   assert.equal(shortFileName('a.pdf', null), 'a.pdf');
   assert.equal(shortFileName(undefined as unknown as string, '733420581099'), undefined, 'no file name: no crash');
+});
+
+test('0258 U2: the findings of a page are numbered top to bottom, then left to right; one with no place comes last', () => {
+  const at = (top: number, left: number) => ({ left, top, width: 0.1, height: 0.02 });
+  const numbered = numberMarks([
+    { findingId: 'cvv', box: at(0.40, 0.1) }, { findingId: 'nowhere', box: null },
+    { findingId: 'exp', box: at(0.302, 0.5) }, { findingId: 'card', box: at(0.30, 0.1) },
+  ]);
+  assert.deepEqual(numbered.map((m) => `${m.number}:${m.findingId}`), ['1:card', '2:exp', '3:cvv', '4:nowhere']);
+  // Two findings at the same place keep the same numbers whichever comes first (a decided one is listed after the open).
+  const same = at(0.3, 0.1);
+  const order = (ids: string[]) => numberMarks(ids.map((findingId) => ({ findingId, box: same }))).map((m) => m.findingId);
+  assert.deepEqual(order(['f2', 'f1']), ['f1', 'f2']);
+  assert.deepEqual(order(['f1', 'f2']), ['f1', 'f2']);
+  assert.equal(pageStepEyebrow(1, 1, 3), 'Page 1 · finding 1 of 3');
+  assert.equal(remainingLabel(2), 'Redact the remaining 2 on this page');
+  assert.deepEqual((['now', 'open', 'redacted', 'kept'] as const).map(markStateText), ['now', 'open', '✓ redacted', 'kept']);
+});
+
+test('0258 safety rule: the tick names the kind, in a sentence', () => {
+  assert.equal(noValueHere('DATE_OF_BIRTH'), 'I checked, there is no date of birth here');
+  assert.equal(noValueHere('SSN'), 'I checked, there is no Social Security Number here');
+  assert.ok(!/\d/.test(noValueHere('CREDIT_CARD_NUMBER')), 'never a value');
+});
+
+test('0258 U6: an edge or corner resizes, never past the other side; moving keeps the size; the box stays on the page', () => {
+  const box = { left: 0.2, top: 0.3, width: 0.2, height: 0.05 };
+  const near = (a: { left: number; top: number; width: number; height: number }, b: typeof a) =>
+    assert.ok(!boxChanged(a, b), `${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+  near(adjustBox(box, 'e', 0.05, 0), { left: 0.2, top: 0.3, width: 0.25, height: 0.05 });
+  near(adjustBox(box, 'nw', -0.05, -0.1), { left: 0.15, top: 0.2, width: 0.25, height: 0.15 });
+  near(adjustBox(box, 'w', 0.5, 0), { left: 0.39, top: 0.3, width: 0.01, height: 0.05 });
+  near(adjustBox(box, 's', 0, -1), { left: 0.2, top: 0.3, width: 0.2, height: 0.005 });
+  near(adjustBox(box, 'move', 0.1, 0.1), { left: 0.3, top: 0.4, width: 0.2, height: 0.05 });
+  near(adjustBox(box, 'move', 2, -2), { left: 0.8, top: 0, width: 0.2, height: 0.05 });
+  near(adjustBox(box, 'se', 5, 5), { left: 0.2, top: 0.3, width: 0.8, height: 0.7 });
+  assert.equal(boxChanged(box, { ...box, left: 0.2003 }), false, 'less than a pixel is no change');
+  assert.equal(boxChanged(box, { ...box, left: 0.21 }), true);
+  assert.equal(boxChanged(null, box), true);
 });
