@@ -1,6 +1,6 @@
 """Task 0256 (TRAINED-LABELLER.md section 6.1, step 4): made-up pages read the way the product reads them.
 
-    python -I read_pages.py WORK --count 600 [--url http://127.0.0.1:8785] [--seed-base 3000000]
+    python -I read_pages.py WORK --count 600 [--url http://127.0.0.1:8785] [--seed-base 3000000] [--spaced]
 
 Each page is a varied page (``varied_pages``, layout mix v2) drawn as an image in Courier at 200 dpi, with light paper mess
 (a small turn, blur, noise, contrast), and read by the reading service (``POST /v1/read``, contract 1, A's own CPU
@@ -8,7 +8,8 @@ service). Each word as read takes the tag of the made-up word it covers most (bo
 O. ``WORK/ocr.jsonl.gz`` gets the pages in the trainer's record form, so ``train`` can add them to the training pages.
 
 Seeds come from their own range (``--seed-base``, below the held-out range); the held-out guard is run on the result.
-Needs Pillow (the reading service's environment has it). Every value is made up; no image is kept.
+Needs Pillow (the reading service's environment has it). Every value is made up; no image is kept. ``--spaced`` waits
+after each page as long as its read took, so the reading uses about half a core (while another queue runs a proof round).
 """
 import argparse
 import gzip
@@ -132,6 +133,7 @@ def main():
     p.add_argument("--count", type=int, default=600)
     p.add_argument("--url", default="http://127.0.0.1:8785")
     p.add_argument("--seed-base", type=int, default=OCR_SEED_BASE)
+    p.add_argument("--spaced", action="store_true", help="after each page, wait as long as its read took")
     a = p.parse_args()
     if a.seed_base + a.count >= vp.HELD_OUT_SEED_BASE:
         raise SystemExit("seeds would reach the held-out range")
@@ -145,7 +147,10 @@ def main():
             page = lp.Page(code, "varied", seed)
             page.words = _page_words(code, seed)
             img, angle = draw(page, seed)
+            started = time.time()
             answer = read(img, a.url)
+            if a.spaced:
+                time.sleep(time.time() - started)
             words = labelled(record, answer, img.size, angle)
             out = {"code": code, "form": "varied-ocr", "seed": seed, "page": record["page"], "words": words}
             problems = lp.check_record(out)

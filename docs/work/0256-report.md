@@ -70,6 +70,14 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - These are made-up pages read by simulated mess only (no real OCR of rendered pages yet, section 6.1 step 4), so they say how well it learns our layouts, not yet how it does on v6e.
 - Model: `C:\dev\lexavault\labeller-work\model` (outside the repo); scores `score-held-out.json`, `score-check-epoch2.json`, `score-check-epoch3.json`.
 
+## Training 2: preparation (6 Dec afternoon, CPU)
+Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, the layout feature waits for a yes).
+- **Layout mix v2** (`prepare --mix v2`): more header rows (25 %) and tables (25 %), where the first model mixed up same-shaped 9-digit values. Checking and held-out pages stay v1, so the scores compare with training 1. Prepared in `C:\dev\lexavault\labeller-work2`: 12,000 training pages (v2); the checking and held-out manifests are the same as training 1's.
+- **Pages read with real OCR** (`read_pages.py`, §6.1 step 4): made-up pages drawn in Courier at 200 dpi with light mess (a turn up to 2.5°, blur, noise), read by A's CPU docTR service (8785, B's go 12:54), each word as read tagged from the made-up word it covers most.
+  - 3-page try: every value span was read (96 of 96); 142 of 150 spans came back word for word. The others are the real mistakes we want it to learn: a full stop read onto a card number at the end of a sentence, a label read wrongly or glued to its neighbour.
+  - About 1.2 s a page on the CPU.
+- **Not yet built:** the column-header layout feature (a model change; waits for the design chat's yes).
+
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
 - **Step (4):** not wired into the product.
@@ -85,6 +93,11 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - **CPU dry run** of the whole path, with a tiny untrained model and tokenizer built offline in the scratchpad (nothing downloaded):
   - `prepare` (120 / 30 / 30), then `train`, a stop through `WORK/STOP` at the end of epoch 1 and again mid-epoch, then `--resume`, the model written, and `score --set held-out`. All ran;
   - it found one flaw, now fixed: the learning-rate schedule's step total counted batches in unshuffled order (87 steps run against 88 counted). It now counts each epoch's real order.
+
+- **Training 2 preparation:**
+  - `python -I test_labeller_train.py`: 26 run, 0 failed in the labeller venv (1 skipped: the drawing test, no Pillow there) and in the reading venv (2 skipped: the model tests, no torch there). New: `ReadPages` (6: tags come back unchanged on a straight page and turned ±2.4°; a word read in two pieces continues its span; a word over nothing is O and a missing confidence is unknown; a continuation read without its start begins a span; seed ranges; the drawn page's size).
+  - `python -I train_labeller.py prepare C:\dev\lexavault\labeller-work2 --train 12000 --mix v2`: guard passed.
+  - `python -I read_pages.py <work>\ocr-try --count 3` (reading venv, service on 8785): 3 pages, guard passed.
 
 **Maps:** `14-build-ci-tools.md` (the `labeller-train` row).
 
