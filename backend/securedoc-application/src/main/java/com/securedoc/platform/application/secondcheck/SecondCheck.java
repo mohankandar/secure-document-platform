@@ -593,6 +593,8 @@ public final class SecondCheck {
      *       folded);</li>
      *   <li>those characters stand nowhere readable on the finished page ({@link VisionFindings#ownCharactersNowhere}).</li>
      * </ol>
+     * Task 0246 (P2, design chat 6 Dec 03:38): characters without a digit (a placeholder, or none) pass guard 4, and
+     * guard 5 is run with the covered finding's own value: it stands nowhere readable on the finished page.
      * Anything else: false, and the item goes on as before (held where it was held).
      */
     static boolean onItsOwnCover(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words,
@@ -601,7 +603,11 @@ public final class SecondCheck {
         if (box == null || type == EntityType.FACE_PHOTO || type == EntityType.SIGNATURE) return false;
         if (!OcrLabelBinding.namesOwnLabel(type, item.labelWords())) return false;
         if (OcrLabelBinding.digitBesideFieldCodesIn(words, box)) return false;
-        if (!VisionFindings.ownCharactersNowhere(item, words)) return false;
+        // Task 0246 (P2, design chat 6 Dec 03:38): the model mostly writes a placeholder for a value it sees covered
+        // ("XXXX-XX-XX", "redacted", nothing). Characters without a digit are no value: guard 4 passes, and guard 5 is run
+        // with the covered finding's own value (below); guards 1-3 still hold.
+        boolean placeholder = item.text() == null || item.text().chars().noneMatch(c -> c >= '0' && c <= '9');
+        if (!placeholder && !VisionFindings.ownCharactersNowhere(item, words)) return false;
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
             if (t.covered() == null || t.covered().kind() != type) continue;
@@ -609,9 +615,20 @@ public final class SecondCheck {
             double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
             if (w <= 0 || h <= 0) continue;
             boolean on = w * h >= OWN_COVER_SHARE * t.width() * t.height() || h >= OWN_COVER_ROW_SHARE * t.height();
-            if (on && VisionFindings.sameValueAs(item.text(), t.covered().toCompare())) return true;
+            if (!on) continue;
+            if (placeholder ? coveredValueNowhere(item, t.covered().toCompare(), words)
+                    : VisionFindings.sameValueAs(item.text(), t.covered().toCompare())) {
+                return true;
+            }
         }
         return false;
+    }
+
+    /** Task 0246: guard 5 for a placeholder: the covered value's own characters stand nowhere on the finished page. */
+    private static boolean coveredValueNowhere(VisionPageResult.Item item, String covered, TextExtractionPort.PageText words) {
+        if (covered == null || covered.isBlank()) return false;
+        return VisionFindings.ownCharactersNowhere(new VisionPageResult.Item(item.kind(), item.box(), false, covered,
+                item.labelWords()), words);
     }
 
     private enum OnCover { NONE, SAME_VALUE, OTHER }

@@ -1078,6 +1078,21 @@ public final class OwnLabelRule {
         return row;
     }
 
+    /** Task 0247: a ZIP code, five digits or five and four. */
+    private static final java.util.regex.Pattern ZIP = java.util.regex.Pattern.compile("\\d{5}(?:-\\d{4})?");
+
+    /**
+     * Task 0247 (P5, design chat 6 Dec 03:38): a misread-only label ("pl", "d1": OCR's readings of a card's "DL") right
+     * after a word ending in a comma, before a ZIP-shaped value, is an address's state ("Destin, FL 32541" read as
+     * "Destin, PL 32541"), not a licence label.
+     */
+    static boolean addressState(Phrase phrase, List<PageWord> left, int startIndex, List<PageWord> value) {
+        if (!phrase.misreadOnly() || startIndex == 0 || !left.get(startIndex - 1).text().endsWith(",")) return false;
+        StringBuilder joined = new StringBuilder();
+        for (PageWord w : value) joined.append(w.text());
+        return ZIP.matcher(joined.toString().strip()).matches();
+    }
+
     private static Found sameRowBefore(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord first = value.get(0);
         Set<PageWord> inValue = new HashSet<>(value);
@@ -1094,6 +1109,9 @@ public final class OwnLabelRule {
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
                         || KindLabels.gluedFieldCode(left.get(startIndex), phrase.words().get(0))
                         ? LabelPlace.ID_FIELD_CODE : LabelPlace.SAME_ROW_BEFORE;
+                if (place == LabelPlace.SAME_ROW_BEFORE && addressState(phrase, left, startIndex, value)) {
+                    return new Found(List.of(), cellStart || border);
+                }
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
             PageWord w = left.get(i);
