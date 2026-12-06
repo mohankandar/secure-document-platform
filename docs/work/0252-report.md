@@ -14,7 +14,7 @@ Source: A's P4 (live replay of v6e-20's credit authorisation, 6 Dec 03:09); desi
 - `Task0252ScorelessCharactersTest` (4): v6e-20's characters on the cover → no hold; on blank space → held as a credit score, not "nowhere"; "FICO 734" on the cover → still `ITEMS_NOT_PLACED`; only a credit score without a three-digit run is changed. **Red on the old behaviour** (the call replaced by the item as given): 1 failed (`v6e20ScorelessCharactersOnTheCoverAreNoHold`); the other three green both ways. Code put back.
 - First run of the new test: `aThreeDigitRunNowhereIsStillNotPlaced` failed: my test put "FICO 734" on blank space, where the old code already held it `CHARACTERS_UNSURE` (not "nowhere"). The test was changed to put it on the cover, where "nowhere" applies. No code change.
 - Unchanged and green: `Task0249PlaceholderLoopTest` 12, `Task0196FinalCheckVisionTest` 4, `Task0205FinalCheckTest` 17, `Task0210PageCheckCauseTest` 6, `Task0242OwnCoverReadTest` 3, `Task0217FinalCheckCvvTest` 5, `FinalPatternCheckVisionTest` 8.
-- Full module run on the stacked tip (0251 + 0252): FULL_RUN.
+- Full module run on the merged tip `462977a5` (0249 + 0240 + 0250 + 0251 + 0252; `mvn -o -B -Pdev-build test -pl securedoc-api -am`, below-normal priority): domain 176, application 1052, infrastructure 393 (107 skipped: database tests without a Postgres), API 1266 (168 skipped), 0 failed.
 
 **Maps:** `01-detection/05-redaction.md` (0252 line before 0210), `REGISTER.md` LV-312 (and 0251's entry renumbered LV-311: A's 0250 has LV-310). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 

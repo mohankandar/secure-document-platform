@@ -579,12 +579,26 @@ public final class OcrLabelBinding {
      * may be a value there.
      */
     public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box) {
+        return digitBesideFieldCodesIn(page, box, null);
+    }
+
+    /**
+     * As {@link #digitBesideFieldCodesIn(PageText, BoundingBox)}. Task 0254 (P7, design chat 6 Dec 07:40; v6d-19): with
+     * {@code type}, a word that is an ID card's field code glued to that kind's <b>own</b> label, as OCR reads a card's
+     * small caption ("3D0B": "3" and "DOB" read "d0b"; "4dDLN"), is that label, not a value's digit. Another kind's label
+     * glued to a code, or any other digit: still a digit.
+     */
+    public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box, EntityType type) {
+        Set<String> tokens = new java.util.HashSet<>();
+        if (type != null) LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
         for (Word w : words(page)) {
             double cx = w.left() + w.width() / 2;
             double cy = w.top() + w.height() / 2;
             boolean inside = cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top()
                     && cy <= box.top() + box.height();
-            if (inside && w.hasDigit() && !FIELD_CODE.matcher(w.norm()).matches()) return true;
+            if (!inside || !w.hasDigit() || FIELD_CODE.matcher(w.norm()).matches()) continue;
+            if (!tokens.isEmpty() && gluedToItsLabel(w.norm(), tokens)) continue;
+            return true;
         }
         return false;
     }

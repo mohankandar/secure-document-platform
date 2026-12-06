@@ -1133,6 +1133,35 @@ public final class VisionFindings {
         return false;
     }
 
+    /**
+     * Task 0255 (P8, design chat 6 Dec 07:40; v6e-05's passport): the model's characters (at least six) are the start of
+     * <b>one</b> word of a passport's second machine-readable row: a row that starts as one (number, check digit,
+     * country) under a first row ("P", a filler or type letter, a country) starting at the same left edge, as 0199 finds
+     * them. OCR reads a later part of the row (check digit, sex, expiry...) as one long word, and the model reports only
+     * its start, so its characters were "nowhere": they are found. Where the box lies then decides as before (0199,
+     * 0193/0197). False for anything else.
+     */
+    public static boolean mrzSecondRowWordStartOn(VisionPageResult.Item item, PageText page) {
+        if (page == null || item == null || item.text() == null || item.checkLine()) return false;
+        String own = characters(item.text());
+        if (own.length() < 6) return false;
+        List<MrzRow> rows = readingRows(page.text(), OcrLabelBinding.words(page));
+        for (MrzRow first : rows) {
+            if (!MRZ_FIRST_LINE_START.matcher(first.joined()).find()) continue;
+            for (MrzRow second : rows) {
+                if (second == first || !MRZ_SECOND_LINE_START.matcher(second.joined()).find()) continue;
+                double rowPlace = Math.max(first.width(), second.width()) / MRZ_PLACES;
+                double height = Math.max(Math.max(first.height(), second.height()), rowPlace);
+                if (second.top() <= first.top() || second.top() - first.top() > 3 * height
+                        || Math.abs(second.left() - first.left()) > 2 * rowPlace) continue;
+                for (OcrLabelBinding.Word w : second.words()) {
+                    if (characters(w.raw()).startsWith(own)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Task 0240: a passport-number shape: up to 9 characters, letters only in front (a licence may have them later). */
     private static final java.util.regex.Pattern PASSPORT_SHAPE =
             java.util.regex.Pattern.compile("[A-Z]{0,2}[0-9]{6,9}");
