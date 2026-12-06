@@ -136,9 +136,9 @@ public final class CaseFieldCheckDecisions {
                 throw new ValidationException(LvErrorCode.REV_002, "Nothing was corrected: choose Keep as entered");
             }
             Optional<PackageId> other = apply(principal, pkg, record, correction, confirmMove, correlationId, why);
-            if (other.isPresent()) {
-                return confirmMove ? new Outcome(Kind.MOVED, other.get(), false)
-                        : new Outcome(Kind.MOVE_NEEDED, other.get(), false);
+            if (other.isPresent()) { // V6 (owner 6 Dec 17:59): the refusal is logged too, never silent (ids only)
+                if (!confirmMove) log.info("CASE_FIELD_CHECK_MOVE_NEEDED package={} batch={} otherCase={}", packageId, batch, other.get());
+                return new Outcome(confirmMove ? Kind.MOVED : Kind.MOVE_NEEDED, other.get(), false);
             }
         }
 

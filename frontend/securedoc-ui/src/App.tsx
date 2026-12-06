@@ -6,6 +6,7 @@ import { selectedOidcTenant, setSelectedOidcTenant, TENANT_CONTEXT_CHANGED_EVENT
 import { beginOidcLogin, clearOidcSession, endOidcSession, getAccessToken, handleOidcCallback, isLocalSecurityMode, OIDC_SESSION_EXPIRED_EVENT, signedInIdentity } from './api/auth';
 import type { CurrentUser, TenantChoice } from './types';
 import { BrandingProvider } from './branding/BrandingContext';
+import { BrandLoader } from './studio/BrandLoader';
 const CaseFileApp = lazy(() => import('./studio/CaseFileApp'));
 // The "no access" screen in the Case File design (UI task U013); loaded only when someone is refused.
 const NoAccess = lazy(() => import('./studio/NoAccess'));
@@ -277,13 +278,18 @@ export default function App() {
     <BrandingProvider key={localMode ? 'local' : selectedOidcTenant() || 'oidc-unselected'}>
       {/* Task 0117: the Case File screens are the only screens. Until /me has answered (local mode), the workspace waits. */}
       {currentUser
-        ? <Suspense fallback={<div className="auth-shell"><div className="auth-card"><p>Loading workspace…</p></div></div>}>
+        ? <Suspense fallback={<WorkspaceLoading />}>
             {/* Keyed by organization: a switch unmounts the whole workspace, including its private data cache. */}
             <CaseFileApp key={localMode ? 'local' : selectedOidcTenant() || 'oidc-unselected'} me={currentUser} onSignOut={signOut} localMode={localMode}
               selectedRole={selectedRole} onRoleChange={handleRoleChange}
               tenantSwitch={localMode ? undefined : { list: listSwitchableTenants, enter: enterTenant }} />
           </Suspense>
-        : <div className="auth-shell"><div className="auth-card"><p role="status">Loading workspace…</p></div></div>}
+        : <WorkspaceLoading />}
     </BrandingProvider>
   );
+}
+
+/** Task 0262 (U9): app start waits for the workspace with the LexaVault mark (shown only past 300 ms). */
+function WorkspaceLoading() {
+  return <div className="cf cf-loader-page"><BrandLoader label="Loading workspace" /></div>;
 }

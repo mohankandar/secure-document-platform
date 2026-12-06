@@ -109,7 +109,8 @@ function blankPagePng(width = 1224, height = 1584): Buffer {
   for (let y = 0; y < height; y += 1) rows[y * (width + 1)] = 0;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
-const PAGE_PNG = blankPagePng();
+/** A blank Letter page at 144 dpi (exported for tests that need a page larger than the viewer, task 0258 V1). */
+export const PAGE_PNG = blankPagePng();
 
 /* ---------- Reports ---------- */
 

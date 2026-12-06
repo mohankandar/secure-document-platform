@@ -42,21 +42,36 @@ export function ExpandButton({ expanded, onExpand }: { expanded: boolean; onExpa
 }
 
 /**
- * Task 0258 (U5): the page viewer's behaviour on both Review pages.
+ * What a drag on the page does (task 0258, owner's test 17:51, V1). 'draw': the findings page; the crosshair always, a
+ * drag draws at any zoom, and the page pans only with Space held. 'pan': the field check page; the hand cursor, a drag
+ * pans, nothing is ever drawn.
+ */
+export type ViewerMode = 'draw' | 'pan';
+
+/** V1: Space pans only when it is not typing or pressing a control (a focused button keeps its Space). */
+function spaceIsFree(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !el || !el.closest || !el.closest('button, a, input, textarea, select, [contenteditable="true"], [role="checkbox"]');
+}
+
+/**
+ * Task 0258 (U5, V1): the page viewer's behaviour on both Review pages.
  * - The page opens centred on its focus (the finding, or the field's value) and follows it when the zoom changes.
- * - When the page is larger than the viewer, a drag pans it (hand cursor); the scrollbars stay. A drag that starts on a
- *   box's handle, a value to open, or with Shift held is left to the page (drawing, resizing, moving).
+ * - Panning ('draw' mode: with Space held over the page; 'pan' mode: any drag) moves the page; the scrollbars stay. A drag
+ *   that starts on a box's handle or a value to open is left to the page (resizing, moving, opening).
  * - The wheel scrolls; Shift+wheel scrolls sideways; Ctrl+wheel zooms around the cursor.
  * - A double-click zooms on that point; another returns to Fit.
  */
-export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
-  zoom: Zoom; onZoom: (zoom: Zoom) => void; focus: PageBox | null; naturalWidth: number; url: string | null;
+export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url, mode = 'draw' }: {
+  zoom: Zoom; onZoom: (zoom: Zoom) => void; focus: PageBox | null; naturalWidth: number; url: string | null; mode?: ViewerMode;
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [shownWidth, setShownWidth] = useState(0);
-  const [pannable, setPannable] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
+  const hovering = useRef(false);
+  const pannable = mode === 'pan' || spaceHeld;
   const anchor = useRef<{ fx: number; fy: number; cx: number; cy: number } | null>(null);
   const pan = useRef<{ x: number; y: number; left: number; top: number; id: number } | null>(null);
 
@@ -71,21 +86,30 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
 
   const live = useRef({ percent, zoom, onZoom });
   live.current = { percent, zoom, onZoom };
-  const measure = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    // Only when zoomed in (U5): at Fit a drag always draws, even on a page taller than the viewer.
-    setPannable(live.current.zoom !== 'fit' && (canvas.scrollWidth > canvas.clientWidth + 1 || canvas.scrollHeight > canvas.clientHeight + 1));
-  }, []);
   useEffect(() => {
     const surface = surfaceRef.current;
-    const canvas = canvasRef.current;
-    if (!surface || !canvas) return undefined;
-    const observer = new ResizeObserver(() => { setShownWidth(surface.clientWidth); measure(); });
+    if (!surface) return undefined;
+    const observer = new ResizeObserver(() => setShownWidth(surface.clientWidth));
     observer.observe(surface);
-    observer.observe(canvas);
     return () => observer.disconnect();
-  }, [url, measure]);
+  }, [url]);
+
+  // V1 ('draw' mode): Space held while the pointer is over the page (or the viewer has focus) pans instead of drawing.
+  useEffect(() => {
+    if (mode !== 'draw') return undefined;
+    const ours = (e: KeyboardEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || !spaceIsFree(e.target)) return false;
+      return hovering.current || canvas.contains(document.activeElement);
+    };
+    const down = (e: KeyboardEvent) => { if (ours(e)) { e.preventDefault(); setSpaceHeld(true); } };
+    const up = (e: KeyboardEvent) => { if (e.key === ' ') { if (ours(e)) e.preventDefault(); setSpaceHeld(false); } };
+    const reset = () => setSpaceHeld(false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', reset);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', reset); };
+  }, [mode]);
 
   /** Remembers the page point under the cursor, so the next size change keeps it there. */
   const anchorAt = useCallback((clientX: number, clientY: number) => {
@@ -108,7 +132,6 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
     const canvas = canvasRef.current;
     const surface = surfaceRef.current;
     if (!canvas || !surface || surface.clientWidth === 0 || surface.clientHeight === 0) return;
-    measure();
     // The page's place inside the scrolling viewer (offsetTop would count from the document, not the viewer; U021).
     const page = surface.getBoundingClientRect();
     const view = canvas.getBoundingClientRect();
@@ -122,7 +145,7 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
     }
     if (fx === null || fy === null) return;
     canvas.scrollTo(anchorScroll({ pageX, pageY, width: surface.clientWidth, height: surface.clientHeight, fx, fy, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 }));
-  }, [fx, fy, measure, zoom, naturalWidth, url]);
+  }, [fx, fy, zoom, naturalWidth, url]);
 
   // The wheel: Ctrl (or ⌘) zooms around the cursor; Shift scrolls sideways. Needs a listener that may prevent the default.
   useEffect(() => {
@@ -146,9 +169,9 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [anchorAt, url]);
 
-  /** True when a press here pans rather than draws: the page is larger than the viewer, and the press is not on a tool. */
+  /** True when a press here pans rather than draws (V1: Space held, or the field check page), and it is not on a tool. */
   const pans = useCallback((e: React.PointerEvent) => {
-    if (!pannable || e.shiftKey || e.button !== 0) return false;
+    if (!pannable || e.button !== 0) return false;
     const target = e.target as HTMLElement;
     return !target.closest('[data-handle], .cf-box-hit, button, a, input');
   }, [pannable]);
@@ -157,10 +180,12 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
     ref: canvasRef,
     'data-pan': pannable || undefined,
     'data-panning': panning || undefined,
+    'data-mode': mode,
+    onPointerEnter: () => { hovering.current = true; },
+    onPointerLeave: () => { hovering.current = false; },
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       const canvas = canvasRef.current;
-      const onPage = surfaceRef.current?.contains(e.target as Node) ?? false;
-      if (!canvas || !(onPage ? pans(e) : pannable && e.button === 0)) return;
+      if (!canvas || !pans(e)) return;
       // No preventDefault: the browser's click and double-click must still follow (the page cannot be selected anyway).
       canvas.setPointerCapture(e.pointerId);
       pan.current = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop, id: e.pointerId };

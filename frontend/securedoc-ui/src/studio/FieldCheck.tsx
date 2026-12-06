@@ -1,7 +1,7 @@
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { apiClient } from '../api/client';
-import { Kbd, Notice, Spinner } from './atoms';
+import { Kbd, Notice, PageLoader } from './atoms';
 import { errorMessage } from './data';
 import { PageFailed, useObjectUrl } from './pageImage';
 import { useToast } from './toast';
@@ -10,7 +10,7 @@ import { ConfirmDialog } from './admin/shared';
 import { openingZoom } from './reviewRules';
 import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import {
-  FIELD_CHECK_WORDS, canUsePrinted, changedValues, changesPrimary, contractChangeQuestion, fieldChangeQuestion, fieldCheckTitle,
+  FIELD_CHECK_WORDS, belongsElsewhereLine, canUsePrinted, changedValues, changesPrimary, contractChangeQuestion, fieldChangeQuestion, fieldCheckTitle,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
   printedBlockedByScan, type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace,
 } from './fieldCheckRules';
@@ -84,7 +84,13 @@ const FieldCheck = forwardRef<FieldCheckActions, {
         choice, values: choice === 'SAVE' ? values : undefined, reason: reason.trim(), confirmMove: false,
       });
       if (result.kind === 'MOVE_NEEDED') {
-        setFailure(FIELD_CHECK_WORDS.belongsElsewhere);
+        // Owner's test 17:59 (V6): said in view (above the buttons), with the number tried; nothing was changed.
+        const primaryKey = changesPrimary(check.fields, values);
+        setFailure(belongsElsewhereLine(primaryKey ? values[primaryKey] : Object.values(values)[0] ?? null));
+        return;
+      }
+      if (result.kind !== 'DECIDED' && result.kind !== 'MOVED') {
+        setFailure('The answer could not be read. Nothing was changed — try again.');
         return;
       }
       setReason('');
@@ -106,7 +112,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     <aside className="cf-decision cf-fc-panel" aria-label="Decision">
       <p className="cf-eyebrow">{FIELD_CHECK_WORDS.panelEyebrow}</p>
       <h2 className="cf-decision-entity" id="cf-fc-title">{fieldCheckTitle(check.fields)}</h2>
-      <ul className="cf-fc-cards" aria-labelledby="cf-fc-title">
+      {/* V2: the cards scroll above the pinned reason and buttons, so the list takes focus (WCAG 2.1.1, axe scrollable-region-focusable). */}
+      <ul className="cf-fc-cards" aria-labelledby="cf-fc-title" tabIndex={0}>
         {check.fields.map((f) => <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber} />)}
       </ul>
 
@@ -116,6 +123,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
           onChange={(e) => { setFailure(null); setReason(e.target.value); }} />
       </div>
 
+      {/* V6: a refusal or failure shows here, between the reason and the buttons, in the pinned part of the panel (V2). */}
+      {failure && <Notice tone="danger">{failure}</Notice>}
       <div className="cf-decision-actions" data-testid="decision-actions">
         <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy || !hasReason || !printedOk}
           title={scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : undefined} aria-describedby={scanBlocked ? 'cf-fc-scan' : undefined}
@@ -125,7 +134,6 @@ const FieldCheck = forwardRef<FieldCheckActions, {
           onClick={() => void send('KEEP')}>{FIELD_CHECK_WORDS.keep} <Kbd>V</Kbd></button>
       </div>
       <p className="cf-muted cf-small">{FIELD_CHECK_WORDS.unlockNote}</p>
-      {failure && <Notice tone="danger">{failure}</Notice>}
       {footer}
       {confirmChange && (
         <ConfirmDialog open title={confirmChange.title}
@@ -204,7 +212,8 @@ export function RedactedPage({ packageId, check, caseNumber, header, expanded, o
   const focus = shownMarks[0] ?? null;
   const hasValue = focus !== null;
   useEffect(() => { setZoom(openingZoom(hasValue)); }, [place, hasValue]);
-  const { surfaceRef, canvasProps, percent, pageStyle } = usePageViewer({ zoom, onZoom: setZoom, focus, naturalWidth, url });
+  // Owner's test 17:51 (V1): nothing is drawn on this page; the hand cursor, a drag pans.
+  const { surfaceRef, canvasProps, percent, pageStyle } = usePageViewer({ zoom, onZoom: setZoom, focus, naturalWidth, url, mode: 'pan' });
   const caption = pageCaption(doc, place?.page ?? 1, caseNumber);
 
   return (
@@ -216,7 +225,7 @@ export function RedactedPage({ packageId, check, caseNumber, header, expanded, o
       </div>
       <div className="cf-viewer-canvas" {...canvasProps} tabIndex={0} role="group" aria-label={`${caption}, scroll with the arrow keys`}>
         {!place && <p className="cf-muted">{FIELD_CHECK_WORDS.noPages}</p>}
-        {place && isLoading && <div className="cf-center"><Spinner label="Loading the page" /></div>}
+        {place && isLoading && <PageLoader label="Loading the page" />}
         {place && error && <PageFailed onRetry={() => void mutate()} />}
         {url && (
           <div ref={surfaceRef} className="cf-page" style={pageStyle}>

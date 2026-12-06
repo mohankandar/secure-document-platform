@@ -193,6 +193,15 @@ export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' |
   return (field.values ?? []).filter((v) => !v.entered && v.offered && !!v.cleaned);
 }
 
+/**
+ * Owner's test 17:59 (V6): the number tried belongs to another open case. Said in view with the number, never silent.
+ * Documents never move from Review (task 0186).
+ */
+export function belongsElsewhereLine(value: string | null): string {
+  return value ? `${value} already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.`
+    : FIELD_CHECK_WORDS.belongsElsewhere;
+}
+
 /** Task 0156 (D20): the question before a contract number changes: "Change contract 610050223890 to 610050223891?". */
 export function contractChangeQuestion(from: string | null, to: string): string {
   return from ? `Change contract ${from} to ${to}?` : `Change the contract number to ${to}?`;

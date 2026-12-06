@@ -13,7 +13,7 @@ import {
   finishTitle, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageGroups, pageHeading, pageKey, reviewHeadline, shortFileName,
   adjustBox, boxChanged, markStateText, noValueHere, numberMarks, openingZoom, pageStepEyebrow, remainingLabel, type BoxHandle, type MarkState,
 } from './reviewRules';
-import { Kbd, Notice, Spinner } from './atoms';
+import { Kbd, Notice, PageLoader } from './atoms';
 import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
 import { ConfirmDialog } from './admin/shared';
@@ -330,6 +330,8 @@ export default function Review({ caps }: { caps: string[] }) {
   const openSummary: ReviewCaseSummary | null = openCase ? cases.find((c) => c.packageId === openCase)
     ?? { packageId: openCase, priority: 'NORMAL', openFindings: items.length, fieldCheckHeld } : null;
   const nothing = !isLoading && !loadingItems && !selectedKey;
+  // Owner's test 17:51 (V4, V5): while the next case loads, the list stays and only the page area shows the loader.
+  const loadingCase = !!openCase && loadingItems && !selectedKey;
 
   // Task 0258 (U3, U4 1): the open case's own row is the header (number in bold, its counts); its pages under it, indented,
   // named without the case number (the full name on hover); the field check is one row named by what doesn't match.
@@ -340,7 +342,6 @@ export default function Review({ caps }: { caps: string[] }) {
         {openSummary.priority === 'URGENT' && <span className="cf-queue-tag">{CASE_TAGS.urgent}</span>}
         <span className="cf-queue-meta">{caseCounts(openSummary.openFindings, openSummary.fieldCheckHeld)}</span>
       </p>
-      {loadingItems && items.length === 0 && <Spinner label="Loading the case" />}
       {/* Task 0258 (U2, U3): one row per page; its findings are in the right panel and on the page. */}
       <ul className="cf-queue-page">
         {groups.map((g) => (
@@ -378,7 +379,7 @@ export default function Review({ caps }: { caps: string[] }) {
       </header>
 
       {error && <Notice tone="danger">The review list couldn&apos;t be loaded.</Notice>}
-      {isLoading && <div className="cf-center"><Spinner label="Loading the cases" /></div>}
+      {isLoading && <PageLoader label="Loading the cases" />}
       <p className="sr-only" aria-live="polite">{finishedPage ?? ''}</p>
 
       {nothing && (
@@ -390,7 +391,7 @@ export default function Review({ caps }: { caps: string[] }) {
         </div>
       )}
 
-      {selectedKey && (
+      {(selectedKey || loadingCase) && (
         <div className="cf-review-grid" data-item={selectedKey === FIELD_CHECK ? 'field-check' : 'finding'} data-expanded={expanded || undefined}>
           <nav className="cf-queue" aria-label="Cases in Review">
             {!openInList && openCaseBlock}
@@ -411,6 +412,12 @@ export default function Review({ caps }: { caps: string[] }) {
               </div>
             )}
           </nav>
+
+          {loadingCase && (
+            <section className="cf-viewer" aria-label="Page">
+              <div className="cf-viewer-canvas"><PageLoader label="Loading the case" /></div>
+            </section>
+          )}
 
           {fieldCheckOpen && openCase && (
             <FieldCheckArea key={openCase} packageId={openCase} actions={fieldCheckActions} header={caseHeader} caseNumber={caseNumber}
@@ -638,7 +645,7 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
       {/* U026 (WCAG 2.1.1): the page can be scrolled by keyboard when zoomed in. */}
       <div className="cf-viewer-canvas" {...canvasProps} tabIndex={0} role="group" aria-label={`Page ${item.pageNumber}, scroll with the arrow keys`}>
         {failed && <PageFailed onRetry={retry} />}
-        {!failed && (!url || broken) && <Spinner label="Rendering page" />}
+        {!failed && (!url || broken) && <PageLoader label="Rendering page" />}
         {url && !broken && !failed && (
           <div
             ref={surfaceRef}
@@ -647,7 +654,7 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
             data-needs-mark={!item.hasBoundingBox || undefined}
             onPointerCancel={() => { origin.current = null; adjusting.current = null; setLive(null); }}
             onPointerDown={(e) => {
-              if (pans(e)) return; // U5: the viewer pans the zoomed page
+              if (pans(e)) return; // V1: Space held, the viewer pans; otherwise a drag draws at any zoom
               e.currentTarget.setPointerCapture(e.pointerId);
               const handle = (e.target as HTMLElement).closest('[data-handle]')?.getAttribute('data-handle') as BoxHandle | null;
               if (handle && editable) { adjusting.current = { handle, from: point(e), box: editable }; origin.current = null; }
@@ -745,7 +752,7 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
       {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} expanded={expanded} onExpand={onExpand} /> : (
         <section className="cf-viewer" aria-label={FIELD_CHECK_WORDS.eyebrow}>
           <div className="cf-viewer-bar">{header}</div>
-          {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}
+          {isLoading && <PageLoader label="Reading the documents" />}
           {error && <Notice tone="danger">The case field check couldn&apos;t be loaded.</Notice>}
         </section>
       )}

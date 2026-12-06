@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { DELIVERED_CASE, REVIEW_CASE } from './harness';
+import { DELIVERED_CASE, PAGE_PNG, REVIEW_CASE } from './harness';
 import { answer, openAt } from './states0089';
 import { scan } from './scan';
 import { reviewCasesOf } from '../e2eReview';
@@ -140,4 +140,128 @@ test('0258 U4 10 / U5: the field check opens zoomed to the value; Expand folds t
   await expect(page.getByRole('complementary', { name: 'Decision' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(queue).toBeVisible();
+});
+
+/* ---------- Owner's test 17:51: V1 (field check pans), V2 (reason and buttons pinned), V3 (Keep case number outlined) ---------- */
+
+test('0258 V1: the field check page shows the hand; a drag pans and draws nothing', async ({ page }) => {
+  // A full-size page, so that zoomed in there is somewhere to pan to.
+  const fullPage = (p: Page) => p.route(`**/api/v1/packages/${REVIEW_CASE.packageId}/case-field-check/page?*`,
+    (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PAGE_PNG }));
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, (p) => Promise.all([heldCheck(check({}))(p), fullPage(p)]));
+  const viewer = page.locator('.cf-fc-page');
+  await expect(viewer.locator('.cf-zoom-value')).toHaveText('150%');
+  const canvas = viewer.locator('.cf-viewer-canvas');
+  await expect(canvas).toHaveAttribute('data-mode', 'pan');
+  await expect(canvas).toHaveAttribute('data-pan', 'true');
+  expect(await viewer.locator('.cf-page').evaluate((el) => getComputedStyle(el).cursor)).toBe('grab');
+  // Zoomed past the viewer, so there is somewhere to pan to.
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewer.locator('.cf-zoom-value')).not.toHaveText('150%');
+  expect(await canvas.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)).toBe(true);
+  const scroll = () => canvas.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+  const before = await scroll();
+  const box = (await canvas.boundingBox())!;
+  const from = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.6 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 40, from.y - 30);
+  await page.mouse.move(from.x - 80, from.y - 60);
+  await page.mouse.up();
+  const after = await scroll();
+  expect(Math.abs(after.left - before.left) + Math.abs(after.top - before.top)).toBeGreaterThan(40);
+  await expect(viewer.locator('.cf-box')).toHaveCount(1); // only the found value; nothing drawn
+  await expect(viewer.locator('.cf-box-edit, .cf-box-draft')).toHaveCount(0);
+});
+
+test('0258 V2: with many fields, Reason and both buttons stay in view; the field cards scroll above them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const many = check({});
+  const extra = Array.from({ length: 8 }, (_, n) => ({
+    key: `extra_${n}`, label: `Extra field ${n + 1}`, type: 'TEXT', required: false, primary: false, sensitive: false, hidden: false,
+    notPrinted: false, correctable: true, outcome: 'MATCHES', entered: `Value ${n + 1}`, found: null, documentsWithValue: 1, documentsRead: 1, places: [],
+  }));
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck({ ...many, fields: [...many.fields, ...extra] }));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.locator('.cf-fc-card')).toHaveCount(11);
+  for (const control of [panel.getByLabel(/Reason/), panel.getByRole('button', { name: /Use printed number/ }), panel.getByRole('button', { name: /Keep case number/ })]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  const cards = panel.locator('.cf-fc-cards');
+  expect(await cards.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+  // The buttons sit below the cards.
+  const cardsBottom = (await cards.boundingBox())!;
+  const keep = (await panel.getByRole('button', { name: /Keep case number/ }).boundingBox())!;
+  expect(keep.y).toBeGreaterThan(cardsBottom.y + cardsBottom.height - 1);
+});
+
+test('0258 V3: Keep case number is an outlined button, like Keep visible', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  const keep = panel.getByRole('button', { name: /Keep case number/ });
+  await panel.getByLabel(/Reason/).fill('Checked the note');
+  await expect(keep).toBeEnabled();
+  const look = await keep.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const probe = document.createElement('span');
+    el.closest('.cf')!.appendChild(probe);
+    probe.style.color = 'var(--cf-control-line)';
+    const line = getComputedStyle(probe).color;
+    probe.style.color = 'var(--cf-surface)';
+    const surface = getComputedStyle(probe).color;
+    probe.remove();
+    return { border: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle, background: s.backgroundColor, line, surface, height: el.getBoundingClientRect().height };
+  });
+  expect(look.style).toBe('solid');
+  expect(look.width).toBe('1px');
+  expect(look.border).toBe(look.line);
+  expect(look.background).toBe(look.surface);
+  expect(look.height).toBeGreaterThanOrEqual(44);
+});
+
+/* ---------- Owner's test 17:59: V6, "Change it" must send the change and show what happened ---------- */
+
+async function changeToPrinted(page: Page, decision: { status: number; body: unknown }) {
+  const sent: Record<string, unknown>[] = [];
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
+  await page.route(`**/api/v1/packages/${REVIEW_CASE.packageId}/case-field-check/decision`, async (route) => {
+    sent.push(JSON.parse(route.request().postData() || '{}'));
+    await route.fulfill({ status: decision.status, contentType: 'application/json', body: JSON.stringify(decision.body) });
+  });
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await panel.getByLabel(/Reason/).fill('Checked the note');
+  await panel.getByRole('button', { name: /Use printed number/ }).click();
+  const confirm = page.getByRole('dialog', { name: `Change contract ${NUMBER} to LN-3002?` });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Change it' }).click();
+  await expect(confirm).toBeHidden();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Checked the note', confirmMove: false });
+  return panel;
+}
+
+test('0258 V6: "Change it" sends the change, and the saved answer is said', async ({ page }) => {
+  await changeToPrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  await expect(page.getByText(/^Saved\./)).toBeVisible();
+});
+
+test('0258 V6: a number that belongs to another open case is said in view, with the number; nothing changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const panel = await changeToPrinted(page, { status: 200, body: { kind: 'MOVE_NEEDED', otherCaseId: 'c0ffee00-0000-4000-8000-000000000075', resumed: false } });
+  const alert = panel.getByRole('alert');
+  await expect(alert).toHaveText('LN-3002 already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.');
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  // Above the buttons, so it is never under the fold.
+  const box = (await alert.boundingBox())!;
+  const keep = (await panel.getByRole('button', { name: /Keep case number/ }).boundingBox())!;
+  expect(box.y).toBeLessThan(keep.y);
+  await expect(panel.getByRole('heading', { name: "Loan number doesn't match" })).toBeVisible();
+});
+
+test('0258 V6: a refused change shows the server\'s reason in view', async ({ page }) => {
+  const panel = await changeToPrinted(page, { status: 409, body: { message: 'The case-field check was decided meanwhile', code: 'LV-REV-002', correlationId: 'c0ffee00-0000-4000-8000-0000000000aa' } });
+  const alert = panel.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toBeInViewport({ ratio: 1 });
 });
