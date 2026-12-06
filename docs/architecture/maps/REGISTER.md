@@ -3211,3 +3211,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's round on `d262a151` (QUEUE-B 6 Dec 03:16: v6d-19 and v6-16 still held with 0242 in); A's live replays (03:20-03:24).
 - Cause and fix: the final check's model gave no characters, or "XXXX-XX-XX", for the covered date of birth, so 0242's guard 4 (its characters are the covered value) refused it. Characters without a digit are a placeholder, no value: guard 4 passes, guard 5 is run on the covered finding's own value (design chat 03:38), and guards 1-3 (same-kind cover, own label, no digit in the box but field codes) still decide. It holds less, so it counts only after a full round (0 leaks, 14 of 14 traps).
 - Proof: report 0246 (`Task0246PlaceholderOwnCoverTest` 6, 2 red without the change; two cases of `Task0242OwnCoverTest` changed on purpose).
+
+
+### LV-306
+
+**A letterhead's "City, FL 12345" read as "City, PL 12345" made the ZIP code a licence number (misread-only label "PL")**
+
+- Severity: medium (over-redaction where licence numbers are on; not seen in B's rounds, where that case had them off). Status: FIXED (0247). Area: 01 detection (own-label rule).
+- Sources: A's live replay of v6e-05's timeshare purchase p1 with licence numbers on (6 Dec 03:11): the final check held the ZIP code `LEFT_READABLE`; design chat 03:38 (P5 approved).
+- Cause and fix: "pl" is a misread-only licence label (0178), allowed before a value on its row. After a word ending in a comma, before a ZIP-shaped value (5 digits or 5-4), it is an address's state: no licence label (`OwnLabelRule.addressState`). A card's "PL 123456789", and a real "DL", still label a licence. It covers less, so it counts only after a full round.
+- Proof: report 0247 (`Task0247AddressStateNoLicenceLabelTest` 2, 1 red without the change).
