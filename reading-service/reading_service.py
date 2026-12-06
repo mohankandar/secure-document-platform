@@ -22,6 +22,7 @@ import argparse
 import json
 import logging
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -342,6 +343,41 @@ class ReadingServer(ThreadingHTTPServer):
     Connections now wait in a queue of 64; the reads themselves are still limited by --max-reads."""
     request_queue_size = 64
     daemon_threads = True
+
+    def get_request(self):
+        """Task 0245: on Windows, an answer larger than the client has read yet went whole into the system's send
+        buffer; the client then stopped receiving some kilobytes before the end and was reset about 20 s later (the
+        fallbacks' "fixed content-length: N, bytes received: M"; reproduced in test_reading_service.WholeAnswerTest).
+        With no send buffer (SO_SNDBUF 0) Windows hands the answer over as the client reads it, and the answer arrives
+        whole. Other systems keep their buffers."""
+        conn, address = super().get_request()
+        if os.name == "nt":
+            try:
+                conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 0)
+            except OSError:
+                pass
+        return conn, address
+
+    def shutdown_request(self, request):
+        """Task 0245 (design chat 6 Dec 03:38; B 03:16: answers ended before their Content-Length). On Windows a socket
+        closed with bytes still unread in it is reset, and the reset can drop answer bytes the client has not read yet.
+        So the service closes gently: it ends its side (the client sees the answer's end), reads and drops what the
+        client still sends for at most LINGER_SECONDS, then closes."""
+        try:
+            request.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        try:
+            request.settimeout(LINGER_SECONDS)
+            while request.recv(65536):
+                pass
+        except OSError:
+            pass
+        self.close_request(request)
+
+
+# Task 0245: how long a closing connection waits for the client to close its side.
+LINGER_SECONDS = 2.0
 
 
 def handler_for(service: Service):
