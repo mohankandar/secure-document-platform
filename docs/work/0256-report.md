@@ -79,6 +79,13 @@ Asked in the queue 12:38 (where the first model misses; the CPU parts go ahead, 
   - **The run (B's go 12:57, normal priority while B ran nothing):** 2,000 pages in two parts (600, then 1,400 from the next seeds; page codes follow the seed, so none repeats), about 1.1 s a page, 12:57-13:32. Joined into `ocr.jsonl.gz`; the guard passes against the held-out and the checking pages. On the first 600: 97,343 words drawn, 96,856 read; value spans 22,816, 97.5 % word for word, 16 not found at all; label spans 11,176, 96.1 % word for word, 35 not found.
 - **Not yet built:** the column-header layout feature (a model change; waits for the design chat's yes).
 
+## Training 2 (6 Dec, 13:35-13:55, laptop GPU idle, B's slot 13:33)
+- 12,000 made-up pages (mix v2) + 2,000 read with real OCR, 5 passes, 2,383 steps, about 19.5 min. No model change.
+- Checking pages, lowest value recall per pass: 99.06 %, 99.47 %, 99.52 %, 99.52 %, 99.52 % (no gain after pass 3).
+- **Held-out** (`score-held-out.json`, value recall, training 1 in brackets): SSN 99.84 % (98.70), account 99.84 % (99.10), look-alike ids 99.88 % (99.06), card 99.43 % (99.06), PIN 99.78 %, ITIN 99.84 %, EIN 99.89 %, DOB 99.90 %, CVV 99.88 %, score 99.89 %, DL 99.94 %, routing 99.94 %, other dates 99.91 %, passport 100 %. Precision 99.5 % or better on every value class.
+- **Still below §8.1's bar** on 10 of 14 value classes. Where it misses (checking pages only): card numbers found but not all their words (10; groups glued or misread), same-shaped 9-digit values taken for each other (SSN, ITIN, look-alike ids, account), short values (PIN, CVV, score) under nearby labels.
+- Model: `C:\dev\lexavault\labeller-work2\model` (outside the repo).
+
 ## Waiting
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
 - **Step (4):** not wired into the product.
