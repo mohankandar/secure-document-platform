@@ -21,8 +21,13 @@ test('a folder renamed by the drops ("-2" once or more) is found', () => {
   assert.equal(originalFile(root, 'v6e-01-b', 'y.pdf'), join(root, 'v6e-01-b-2-2-2', 'y.pdf'));
 });
 
+test('a folder the app renamed ("-2-2-3", the next free number) is found', () => {
+  const root = folderWith('v6e-01-b-2-2-3/y.pdf');
+  assert.equal(originalFile(root, 'v6e-01-b', 'y.pdf'), join(root, 'v6e-01-b-2-2-3', 'y.pdf'));
+});
+
 test('another case whose name only starts the same is not taken', () => {
-  const root = folderWith('v7-01-a-other/x.pdf', 'v7-01-a-3/x.pdf');
+  const root = folderWith('v7-01-a-other/x.pdf', 'v7-01-ab-2/x.pdf');
   assert.equal(originalFile(root, 'v7-01-a', 'x.pdf'), null);
 });
 

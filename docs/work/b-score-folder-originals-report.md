@@ -43,3 +43,7 @@ Test tooling only; no product code.
 `docs/architecture/maps/14-build-ci-tools.md`: the `score-folder.mjs` row.
 
 No other product's name or behaviour in code.
+
+## Follow-up, 6 Dec 18:20: the owner's own drops rename with the next free number
+
+The owner's 17:12 run renamed the drop folders with "-3" (`v6e-01-...-2-2-2-2-3`, `v7-01-...-2-3`), so the "-2"-only rule found no original and the run stopped (exit 1), as designed. The rule now takes one or more `-<number>` endings; two matching folders still give none. `originals.test.mjs`: a new test for "-2-2-3"; the "similar name" test now uses `v7-01-ab-2` (it used `v7-01-a-3`, which is now a rename on purpose). Tool tests 75 pass, 0 fail.

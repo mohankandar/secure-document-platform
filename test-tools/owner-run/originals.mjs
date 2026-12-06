@@ -1,8 +1,9 @@
 /*
  * score-folder.mjs: where a document's original is. The expected file names each document's folder as it was built
- * ("v6e-01-timeshare-radcliffe"); owner-run's drops rename the folder on disk with "-2" once per drop
- * ("v6e-01-timeshare-radcliffe-2-2-2-2"). The original is the file under the folder of exactly that name, else under the
- * one folder that is that name plus one or more "-2"; none, or more than one such folder holding the file: null, and the
+ * ("v6e-01-timeshare-radcliffe"); each drop renames the folder on disk with a number: owner-run's with "-2"
+ * ("v6e-01-timeshare-radcliffe-2-2-2-2"), the owner's own app with the next free one ("-2-2-2-2-3"). The original is the
+ * file under the folder of exactly that name, else under the one folder that is that name plus one or more "-<number>"
+ * endings; none, or more than one such folder holding the file: null, and the
  * caller scores nothing of that document (fail closed: without the original, a picture page cannot be told and a
  * must-not value cannot be placed).
  */
@@ -15,7 +16,7 @@ export function originalFile(originals, folder, file) {
   const exact = join(originals, folder, file);
   if (existsSync(exact)) return exact;
   if (!existsSync(originals)) return null;
-  const renamed = new RegExp(`^${escape(folder)}(-2)+$`);
+  const renamed = new RegExp(`^${escape(folder)}(-[0-9]+)+$`);
   const found = readdirSync(originals)
     .filter((name) => renamed.test(name) && statSync(join(originals, name)).isDirectory())
     .map((name) => join(originals, name, file))
