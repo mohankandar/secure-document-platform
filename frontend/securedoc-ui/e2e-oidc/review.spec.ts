@@ -191,7 +191,8 @@ test('0186: the open case lists its items under a heading per page; another case
   await expect(page.locator('.cf-view-case')).toContainText('Maria Alvarez');
   await expect(queue(page).locator('.cf-queue-page-title')).toHaveText('Closing_Disclosure.pdf · page 1 4');
   // The count stands at the end of the page's row, on the same line.
-  const title = await queue(page).locator('.cf-queue-page-title').boundingBox();
+  // Task 0258: the row is 44 px high (tablet tap size); the count stands on the same line as the page's name.
+  const title = await queue(page).locator('.cf-queue-page-title .cf-queue-entity').boundingBox();
   const count = await queue(page).locator('.cf-queue-page-title .cf-queue-meta').boundingBox();
   expect(count!.x).toBeGreaterThan(title!.x + 20);
   expect(count!.y).toBeLessThan(title!.y + 12);
@@ -324,6 +325,8 @@ test('U019: an empty queue says so, with no meter', async ({ page }) => {
 test('zoom: minus, percentage, plus and Fit', async ({ page }) => {
   await openReview(page);
   const value = page.locator('.cf-zoom-value');
+  // Task 0258 (U5): a placed finding opens zoomed to it; Fit first, to measure from it.
+  await page.getByRole('button', { name: 'Fit' }).click();
   await expect(value).toHaveText(/^\d+%$/);
   const fit = Number((await value.textContent())!.replace('%', ''));
   await page.getByRole('button', { name: 'Zoom in' }).click();
@@ -717,8 +720,118 @@ test('0258 safety: an unplaced finding is kept visible only after the tick, and 
 /** Task 0258 (U7): a dark crosshair with a white outline, and no hint text. */
 test('0258 U7: the page shows the dark crosshair, with no hint line for a placed finding', async ({ page }) => {
   await openReview(page);
+  // At Fit the page draws (crosshair); zoomed in, a drag pans (U5, its own test).
+  await page.getByRole('button', { name: 'Fit' }).click();
+  await expect(canvasOf(page)).not.toHaveAttribute('data-pan', 'true');
   const cursor = await page.locator('.cf-page').evaluate((el) => getComputedStyle(el).cursor);
   expect(cursor).toContain('data:image/svg+xml');
   expect(cursor).toContain('crosshair');
   await expect(panel(page).locator('.cf-decision-hint')).toHaveCount(0);
+});
+
+/** Task 0258 (U5): the page viewer. */
+const zoomValue = (page: Page) => page.locator('.cf-viewer .cf-zoom-value');
+const canvasOf = (page: Page) => page.locator('.cf-viewer .cf-viewer-canvas');
+/** A point of the page's visible part (inside the viewer and the window), as fractions of that part. */
+async function pagePoint(page: Page, fx: number, fy: number) {
+  const p = (await page.locator('.cf-viewer .cf-page').boundingBox())!;
+  const c = (await canvasOf(page).boundingBox())!;
+  const windowHeight = page.viewportSize()!.height;
+  const left = Math.max(p.x, c.x);
+  const right = Math.min(p.x + p.width, c.x + c.width - 16); // not on the scrollbar
+  const top = Math.max(p.y, c.y, 0);
+  const bottom = Math.min(p.y + p.height, c.y + c.height - 16, windowHeight);
+  return { x: left + (right - left) * fx, y: top + (bottom - top) * fy };
+}
+const scrollOf = (page: Page) => canvasOf(page).evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+const wheel = (page: Page, at: { x: number; y: number }, init: WheelEventInit) => canvasOf(page).evaluate((el, a) => {
+  el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: a.x, clientY: a.y, ...a.init }));
+}, { ...at, init });
+
+test('0258 U5: a placed finding opens zoomed to it; one with no place opens at Fit', async ({ page }) => {
+  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193'), finding('u1', CASE_A.packageId, 'SSN', null, false)]);
+  await expect(zoomValue(page)).toHaveText('150%');
+  await expect(canvasOf(page)).toHaveAttribute('data-pan', 'true');
+  // The finding is in view: its box sits inside the viewer.
+  const view = (await canvasOf(page).boundingBox())!;
+  const box = (await page.getByTestId('box-edit').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(view.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.x + view.width);
+  await onPageItem(page, 'place not found').click();
+  await expect(page.locator('.cf-viewer').getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('0258 U5: zoomed, a drag pans (hand) and draws nothing; Shift+drag draws a box', async ({ page }) => {
+  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193')]);
+  await expect(zoomValue(page)).toHaveText('150%');
+  expect(await page.locator('.cf-viewer .cf-page').evaluate((el) => getComputedStyle(el).cursor)).toBe('grab');
+  const before = await scrollOf(page);
+  const from = await pagePoint(page, 0.9, 0.25); // away from the yellow box, which opens in the middle
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 40, from.y - 30);
+  await page.mouse.move(from.x - 80, from.y - 60);
+  await page.mouse.up();
+  const after = await scrollOf(page);
+  expect(after.left - before.left).toBeGreaterThan(60);
+  expect(after.top - before.top).toBeGreaterThan(40);
+  await expect(page.getByRole('button', { name: 'Clear mark' })).toHaveCount(0);
+
+  const start = await pagePoint(page, 0.6, 0.75);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y + 15);
+  await page.mouse.move(start.x + 80, start.y + 30);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.getByRole('button', { name: 'Clear mark' })).toBeVisible();
+});
+
+test('0258 U5: Ctrl+wheel zooms around the cursor; Shift+wheel scrolls sideways', async ({ page }) => {
+  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '412-55-0193')]);
+  await expect(zoomValue(page)).toHaveText('150%');
+  const at = await pagePoint(page, 0.6, 0.4);
+  const fractionAt = async () => {
+    const box = (await page.locator('.cf-viewer .cf-page').boundingBox())!;
+    return { fx: (at.x - box.x) / box.width, fy: (at.y - box.y) / box.height };
+  };
+  const was = await fractionAt();
+  await wheel(page, at, { deltaY: -100, ctrlKey: true });
+  await expect(zoomValue(page)).toHaveText('200%');
+  const now = await fractionAt();
+  expect(Math.abs(now.fx - was.fx)).toBeLessThan(0.02);
+  expect(Math.abs(now.fy - was.fy)).toBeLessThan(0.02);
+
+  const before = await scrollOf(page);
+  await wheel(page, at, { deltaY: 80, shiftKey: true });
+  const after = await scrollOf(page);
+  expect(after.left - before.left).toBeGreaterThan(40);
+  expect(after.top).toBe(before.top);
+});
+
+test('0258 U5: a double-click zooms on the point; another returns to Fit', async ({ page }) => {
+  await openReview(page, [], [], [finding('u1', CASE_A.packageId, 'SSN', null, false)]);
+  const fitButton = page.locator('.cf-viewer').getByRole('button', { name: 'Fit', exact: true });
+  await expect(fitButton).toHaveAttribute('aria-pressed', 'true');
+  const at = await pagePoint(page, 0.7, 0.6);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(zoomValue(page)).toHaveText('200%');
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(fitButton).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('0258 U5: Expand widens the viewer, the list folds away, the panel stays; Esc returns', async ({ page }) => {
+  await openReview(page);
+  const viewer = page.locator('.cf-viewer');
+  const narrow = (await viewer.boundingBox())!.width;
+  const expand = viewer.getByRole('button', { name: 'Expand' });
+  await expand.click();
+  await expect(expand).toHaveAttribute('aria-pressed', 'true');
+  await expect(queue(page)).toBeHidden();
+  await expect(panel(page)).toBeVisible();
+  expect((await viewer.boundingBox())!.width).toBeGreaterThan(narrow + 100);
+  await page.keyboard.press('Escape');
+  await expect(queue(page)).toBeVisible();
+  await expect(expand).toHaveAttribute('aria-pressed', 'false');
 });

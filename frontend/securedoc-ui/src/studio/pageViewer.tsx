@@ -1,5 +1,6 @@
-import { Minus, Plus } from 'lucide-react';
-import { nextZoom } from './reviewRules';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react';
+import { PREVIEW_PIXELS_PER_CSS_PIXEL, anchorScroll, doubleClickZoom, fitWidth, nextZoom } from './reviewRules';
 
 /**
  * Task 0156 (D20): the Review screen's page-viewer parts, shared with the case-field check (the owner: "use the Review
@@ -28,4 +29,160 @@ export function ZoomControls({ percent, zoom, onZoom }: { percent: number | null
       <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onZoom('fit')} aria-pressed={zoom === 'fit'}>Fit</button>
     </div>
   );
+}
+
+/** Task 0258 (U5): Expand widens the viewer (the left list folds away; the right panel stays). Esc returns. */
+export function ExpandButton({ expanded, onExpand }: { expanded: boolean; onExpand: (expanded: boolean) => void }) {
+  return (
+    <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" aria-pressed={expanded}
+      title={expanded ? 'Back to the list (Esc)' : 'Widen the page'} onClick={() => onExpand(!expanded)}>
+      {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />} Expand
+    </button>
+  );
+}
+
+/**
+ * Task 0258 (U5): the page viewer's behaviour on both Review pages.
+ * - The page opens centred on its focus (the finding, or the field's value) and follows it when the zoom changes.
+ * - When the page is larger than the viewer, a drag pans it (hand cursor); the scrollbars stay. A drag that starts on a
+ *   box's handle, a value to open, or with Shift held is left to the page (drawing, resizing, moving).
+ * - The wheel scrolls; Shift+wheel scrolls sideways; Ctrl+wheel zooms around the cursor.
+ * - A double-click zooms on that point; another returns to Fit.
+ */
+export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url }: {
+  zoom: Zoom; onZoom: (zoom: Zoom) => void; focus: PageBox | null; naturalWidth: number; url: string | null;
+}) {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const [shownWidth, setShownWidth] = useState(0);
+  const [pannable, setPannable] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const anchor = useRef<{ fx: number; fy: number; cx: number; cy: number } | null>(null);
+  const pan = useRef<{ x: number; y: number; left: number; top: number; id: number } | null>(null);
+
+  const actualWidth = naturalWidth / PREVIEW_PIXELS_PER_CSS_PIXEL;
+  const percent = zoom === 'fit'
+    ? (actualWidth > 0 && shownWidth > 0 ? Math.round((shownWidth / actualWidth) * 100) : null)
+    : zoom;
+  const fit = zoom === 'fit' ? fitWidth(actualWidth) : null;
+  const pageStyle: React.CSSProperties | undefined = zoom !== 'fit' && actualWidth > 0
+    ? { width: `${Math.round((actualWidth * zoom) / 100)}px`, maxWidth: 'none' }
+    : fit ? { width: fit } : undefined;
+
+  const live = useRef({ percent, zoom, onZoom });
+  live.current = { percent, zoom, onZoom };
+  const measure = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Only when zoomed in (U5): at Fit a drag always draws, even on a page taller than the viewer.
+    setPannable(live.current.zoom !== 'fit' && (canvas.scrollWidth > canvas.clientWidth + 1 || canvas.scrollHeight > canvas.clientHeight + 1));
+  }, []);
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    const canvas = canvasRef.current;
+    if (!surface || !canvas) return undefined;
+    const observer = new ResizeObserver(() => { setShownWidth(surface.clientWidth); measure(); });
+    observer.observe(surface);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [url, measure]);
+
+  /** Remembers the page point under the cursor, so the next size change keeps it there. */
+  const anchorAt = useCallback((clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    const surface = surfaceRef.current;
+    if (!canvas || !surface) return;
+    const page = surface.getBoundingClientRect();
+    const view = canvas.getBoundingClientRect();
+    const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
+    anchor.current = { fx: clamp((clientX - page.left) / page.width), fy: clamp((clientY - page.top) / page.height), cx: clientX - view.left, cy: clientY - view.top };
+  }, []);
+
+  // Keep the anchored point (Ctrl+wheel, double-click) or the focus in view whenever the page size changes. Depends on
+  // the numbers, not the object, so the queue's 5-second refresh does not pull the page back while the person scrolls.
+  const fx = focus ? focus.left + focus.width / 2 : null;
+  const fy = focus ? focus.top + focus.height / 2 : null;
+  // Runs when the focus, the zoom or the page itself changes; not on every size report, so a later report never undoes
+  // a pan or a zoom around the cursor.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const surface = surfaceRef.current;
+    if (!canvas || !surface || surface.clientWidth === 0 || surface.clientHeight === 0) return;
+    measure();
+    // The page's place inside the scrolling viewer (offsetTop would count from the document, not the viewer; U021).
+    const page = surface.getBoundingClientRect();
+    const view = canvas.getBoundingClientRect();
+    const pageX = page.left - view.left + canvas.scrollLeft;
+    const pageY = page.top - view.top + canvas.scrollTop;
+    const a = anchor.current;
+    if (a) {
+      anchor.current = null;
+      canvas.scrollTo(anchorScroll({ pageX, pageY, width: surface.clientWidth, height: surface.clientHeight, ...a }));
+      return;
+    }
+    if (fx === null || fy === null) return;
+    canvas.scrollTo(anchorScroll({ pageX, pageY, width: surface.clientWidth, height: surface.clientHeight, fx, fy, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 }));
+  }, [fx, fy, measure, zoom, naturalWidth, url]);
+
+  // The wheel: Ctrl (or ⌘) zooms around the cursor; Shift scrolls sideways. Needs a listener that may prevent the default.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const { percent: now, onZoom: zoomTo } = live.current;
+        if (now === null || e.deltaY === 0) return;
+        const next = nextZoom(now, e.deltaY < 0 ? 1 : -1);
+        if (next === now) return;
+        anchorAt(e.clientX, e.clientY);
+        zoomTo(next);
+      } else if (e.shiftKey && e.deltaX === 0 && e.deltaY !== 0) {
+        e.preventDefault();
+        canvas.scrollLeft += e.deltaY;
+      }
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [anchorAt, url]);
+
+  /** True when a press here pans rather than draws: the page is larger than the viewer, and the press is not on a tool. */
+  const pans = useCallback((e: React.PointerEvent) => {
+    if (!pannable || e.shiftKey || e.button !== 0) return false;
+    const target = e.target as HTMLElement;
+    return !target.closest('[data-handle], .cf-box-hit, button, a, input');
+  }, [pannable]);
+
+  const canvasProps = {
+    ref: canvasRef,
+    'data-pan': pannable || undefined,
+    'data-panning': panning || undefined,
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      const canvas = canvasRef.current;
+      const onPage = surfaceRef.current?.contains(e.target as Node) ?? false;
+      if (!canvas || !(onPage ? pans(e) : pannable && e.button === 0)) return;
+      // No preventDefault: the browser's click and double-click must still follow (the page cannot be selected anyway).
+      canvas.setPointerCapture(e.pointerId);
+      pan.current = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop, id: e.pointerId };
+      setPanning(true);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const p = pan.current;
+      const canvas = canvasRef.current;
+      if (!p || !canvas || p.id !== e.pointerId) return;
+      canvas.scrollTo({ left: p.left - (e.clientX - p.x), top: p.top - (e.clientY - p.y) });
+    },
+    onPointerUp: () => { pan.current = null; setPanning(false); },
+    onPointerCancel: () => { pan.current = null; setPanning(false); },
+    onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
+      // While panning the pointer is captured by the viewer itself, so a double-click there counts as on the page too.
+      if ((e.target as HTMLElement).closest('[data-handle], .cf-box-hit, button')) return;
+      const { zoom: z, percent: now, onZoom: zoomTo } = live.current;
+      const next = doubleClickZoom(z, now);
+      anchorAt(e.clientX, e.clientY);
+      zoomTo(next);
+    },
+  };
+
+  return { surfaceRef, canvasProps, percent, pageStyle, pans };
 }

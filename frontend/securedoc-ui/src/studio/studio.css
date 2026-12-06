@@ -665,8 +665,9 @@
 .cf-decision-reason { color: var(--cf-ink); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .cf-found-label { font-size: 12px; font-weight: 400; color: var(--cf-muted); }
 /* Task 0186 (owner design 1 Dec): the information is a block of fixed height, so the two decision buttons sit at the
-   same spot for every item: the name on one line, "Found" on one line, the reason in at most three lines. */
-.cf-decision-info { display: flex; flex-direction: column; gap: 8px; min-height: calc(16px + 32px + 20px + 3 * 1.45 * 14px + 3 * 8px); }
+   same spot for every item: the name in at most two lines (0258: its number beside it can wrap a long name), "Found" on
+   one line, the reason in at most three lines. */
+.cf-decision-info { display: flex; flex-direction: column; gap: 8px; min-height: calc(16px + 2 * 28px + 20px + 3 * 1.45 * 14px + 3 * 8px); }
 /* Task 0186: the block is tall enough for the eyebrow, the name, the Found line and a 3-line reason, so the buttons
    below never move; nothing is clipped, so a reader's own text spacing (WCAG 1.4.12) makes it grow instead. */
 .cf-decision-info .cf-decision-entity { margin-top: 0; overflow-wrap: anywhere; }
@@ -1126,3 +1127,14 @@
   .cf-desk .cf-case-secondary { display: block; }
 }
 .cf-decision-entity .cf-mark-no { position: static; display: inline-block; margin-right: 8px; vertical-align: middle; }
+
+/* Task 0258 (U5): when the page is larger than the viewer, a drag pans it (hand); Shift+drag still draws on the page. */
+.cf-viewer-canvas[data-pan], .cf-viewer-canvas[data-pan] .cf-page { cursor: grab; }
+.cf-viewer-canvas[data-panning], .cf-viewer-canvas[data-panning] .cf-page { cursor: grabbing; }
+/* U5: Expand widens the viewer: the left list folds away, the right panel stays; Esc returns. */
+.cf-review-grid[data-expanded] > .cf-queue { display: none; }
+/* Narrower screens keep their own columns (the list already sits above the page there); only the list folds away. */
+.cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr) 330px; }
+@media (max-width: 1200px) { .cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (max-width: 1024px) and (orientation: portrait) { .cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .cf-review-grid[data-expanded] { grid-template-columns: 1fr; } }
