@@ -1127,3 +1127,14 @@
   .cf-desk .cf-case-secondary { display: block; }
 }
 .cf-decision-entity .cf-mark-no { position: static; display: inline-block; margin-right: 8px; vertical-align: middle; }
+
+/* Task 0258 (U5): when the page is larger than the viewer, a drag pans it (hand); Shift+drag still draws on the page. */
+.cf-viewer-canvas[data-pan], .cf-viewer-canvas[data-pan] .cf-page { cursor: grab; }
+.cf-viewer-canvas[data-panning], .cf-viewer-canvas[data-panning] .cf-page { cursor: grabbing; }
+/* U5: Expand widens the viewer: the left list folds away, the right panel stays; Esc returns. */
+.cf-review-grid[data-expanded] > .cf-queue { display: none; }
+/* Narrower screens keep their own columns (the list already sits above the page there); only the list folds away. */
+.cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr) 330px; }
+@media (max-width: 1200px) { .cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (max-width: 1024px) and (orientation: portrait) { .cf-review-grid[data-expanded] { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .cf-review-grid[data-expanded] { grid-template-columns: 1fr; } }

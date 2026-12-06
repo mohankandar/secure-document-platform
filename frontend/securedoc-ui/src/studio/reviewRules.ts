@@ -276,3 +276,27 @@ export function boxChanged(a: Box | null | undefined, b: Box | null | undefined)
   const off = (x: number, y: number) => Math.abs(x - y) > 0.0005;
   return off(a.left, b.left) || off(a.top, b.top) || off(a.width, b.width) || off(a.height, b.height);
 }
+
+/** Task 0258 (U5): a finding with a place opens zoomed to it, at this per cent; one with no place opens at Fit. */
+export const OPEN_ZOOM = 150;
+/** U5: a double-click on the page zooms on that point to this per cent; another double-click returns to Fit. */
+export const DOUBLE_CLICK_ZOOM = 200;
+
+export function openingZoom(hasPlace: boolean): 'fit' | number {
+  return hasPlace ? OPEN_ZOOM : 'fit';
+}
+
+/** U5: what a double-click does: from Fit (or anything below the double-click zoom), zoom in; when zoomed in, Fit. */
+export function doubleClickZoom(zoom: 'fit' | number, percent: number | null): 'fit' | number {
+  if (zoom === 'fit') return percent !== null && percent >= DOUBLE_CLICK_ZOOM ? 'fit' : DOUBLE_CLICK_ZOOM;
+  return zoom >= DOUBLE_CLICK_ZOOM ? 'fit' : DOUBLE_CLICK_ZOOM;
+}
+
+/**
+ * U5: the scroll that keeps a point of the page under the cursor after the page changed size. {@code pageX} / {@code pageY}
+ * are where the page starts inside the scrolled content, {@code fx} / {@code fy} the point as fractions of the page,
+ * {@code cx} / {@code cy} the cursor inside the viewer.
+ */
+export function anchorScroll(a: { pageX: number; pageY: number; width: number; height: number; fx: number; fy: number; cx: number; cy: number }): { left: number; top: number } {
+  return { left: Math.max(0, a.pageX + a.fx * a.width - a.cx), top: Math.max(0, a.pageY + a.fy * a.height - a.cy) };
+}

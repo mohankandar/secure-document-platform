@@ -116,4 +116,34 @@ No schema change, no migration, no dependency. CPU only. No other product's name
 - Test changed (named): `e2e-oidc/review.spec.ts` "0186: the open case lists its items under a heading per page": the count is compared with the page's name on the same row (the row is now 44 px high), not with the row's top.
 - Proof (from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15575`, a separate worktree of the part 2 branch): test:oidc-signin 245 pass + this 1 (then `review.spec.ts` + `caseRows.spec.ts` 38 pass); test:tablet 110 pass; a11y Review specs (keyboard0089, keyboard, shortcuts, screens, screens0148, screens0258, states0089, guides0095): 364 pass.
 
-Next: part 3 (U5 viewer: pan, wheel and Ctrl+wheel zoom, double-click zoom, opens zoomed to the item, Expand; also U4 item 10).
+## Part 3: the page viewer (U5, and U4 item 10)
+Branch `feature/0258c-review-r10-viewer`, from part 2.
+
+**U5, on both Review pages** (`pageViewer.tsx` `usePageViewer`, used by `PageStage` and the field check's `RedactedPage`):
+- A finding with a place opens zoomed to it (150 %, centred on it); a finding with no place and a page to check open at Fit. The field check opens zoomed to the field's value (U4 item 10).
+- When the page is larger than the viewer, a drag pans it with a hand cursor; the scrollbars stay. **Shift+drag draws** a new box; the yellow box's handles and middle still resize and move it; at Fit a drag draws, as before (design chat 14:36).
+- The wheel scrolls; Shift+wheel scrolls sideways; Ctrl+wheel zooms around the cursor (the point under it stays put).
+- A double-click zooms on that point (200 %); another returns to Fit.
+- **Expand** widens the viewer: the left list folds away, the right panel stays; Esc returns (after first clearing a drawn mark, as Esc did before).
+
+**Found by the tests on the way:** the viewer re-centred on the finding at every size report, which undid a pan or a zoom around the cursor; it now re-centres only when the finding or the zoom changes. A double-click while zoomed (when a press pans) now works too.
+
+**Tests changed (named):**
+- `e2e-oidc/review.spec.ts` "zoom: minus, percentage, plus and Fit": presses Fit first (a finding now opens at 150 %).
+- `e2e-oidc/review.spec.ts` "0258 U7": presses Fit first, where the page draws (crosshair); zoomed, it pans (hand).
+
+**Tests added:**
+- `reviewRules.test.ts`: the opening zoom, the double-click zoom, the scroll that keeps a point under the cursor.
+- `e2e-oidc/review.spec.ts` "0258 U5" (5): opens zoomed (or at Fit without a place); a drag pans and draws nothing, Shift+drag draws; Ctrl+wheel keeps the point, Shift+wheel goes sideways; double-click in and back; Expand and Esc.
+- `e2e-a11y/screens0258.spec.ts` "U4 10 / U5": the field check opens zoomed to the value; Expand and Esc (light and dark, with the file's axe scans).
+
+## Proof (part 3)
+All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`.
+- test:auth 10 pass; test:vocabulary 294 pass; `tsc --noEmit` clean.
+- test:ui-framework: 7 pass, 1 failed: the Expand rule used a 1201 px breakpoint, which is not in the documented set. Rewritten with the existing 1200 / 1024 portrait / 768 px breakpoints; then 8 pass.
+- test:oidc-signin 251 pass; test:tablet 110 pass; test:a11y 468 pass: 0 failed.
+- On the way (before the full run), `review.spec.ts` "0258 U5": 3 failed: the re-centring that undid a pan, the tests' click points outside the visible page, and the double-click while a press pans; fixed as above, then 5 pass; `screens0258.spec.ts` 12 pass.
+
+**Map:** `13a-frontend-cases.md` (Review 3: U5; field check page; Zoom feature; moved line references corrected). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+Frontend only; no schema change, no migration, no dependency. CPU only. No other product's name or behaviour in code.

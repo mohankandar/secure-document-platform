@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName,
-  adjustBox, boxChanged, markStateText, noValueHere, numberMarks, pageStepEyebrow, remainingLabel } from './reviewRules.ts';
+  adjustBox, anchorScroll, boxChanged, DOUBLE_CLICK_ZOOM, doubleClickZoom, markStateText, noValueHere, numberMarks, OPEN_ZOOM, openingZoom, pageStepEyebrow, remainingLabel } from './reviewRules.ts';
 import { foundSource, reviewReason } from './words.ts';
 
 const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBox = true, documentId = 'd1') =>
@@ -218,4 +218,17 @@ test('0258 U6: an edge or corner resizes, never past the other side; moving keep
   assert.equal(boxChanged(box, { ...box, left: 0.2003 }), false, 'less than a pixel is no change');
   assert.equal(boxChanged(box, { ...box, left: 0.21 }), true);
   assert.equal(boxChanged(null, box), true);
+});
+
+test('0258 U5: opens zoomed to a placed finding, at Fit without a place; double-click in and back; the point stays under the cursor', () => {
+  assert.equal(openingZoom(true), OPEN_ZOOM);
+  assert.equal(openingZoom(false), 'fit');
+  assert.equal(doubleClickZoom('fit', 100), DOUBLE_CLICK_ZOOM);
+  assert.equal(doubleClickZoom(150, 150), DOUBLE_CLICK_ZOOM);
+  assert.equal(doubleClickZoom(DOUBLE_CLICK_ZOOM, DOUBLE_CLICK_ZOOM), 'fit');
+  assert.equal(doubleClickZoom(300, 300), 'fit');
+  assert.equal(doubleClickZoom('fit', 250), 'fit', 'already larger at Fit: nothing to zoom into');
+  // A page 1000 px wide starting 24 px in; the point a quarter across, under a cursor 300 px into the viewer.
+  assert.deepEqual(anchorScroll({ pageX: 24, pageY: 24, width: 1000, height: 1300, fx: 0.25, fy: 0.5, cx: 300, cy: 200 }), { left: 0, top: 474 });
+  assert.deepEqual(anchorScroll({ pageX: 24, pageY: 24, width: 2000, height: 2600, fx: 0.25, fy: 0.5, cx: 300, cy: 200 }), { left: 224, top: 1124 });
 });

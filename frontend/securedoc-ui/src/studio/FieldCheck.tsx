@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Fragment, forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { apiClient } from '../api/client';
 import { Kbd, Notice, Spinner } from './atoms';
@@ -7,8 +7,8 @@ import { PageFailed, useObjectUrl } from './pageImage';
 import { useToast } from './toast';
 import { useUnsavedWork } from './unsavedWork';
 import { ConfirmDialog } from './admin/shared';
-import { PREVIEW_PIXELS_PER_CSS_PIXEL, fitWidth } from './reviewRules';
-import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
+import { openingZoom } from './reviewRules';
+import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import {
   FIELD_CHECK_WORDS, canUsePrinted, changedValues, changesPrimary, contractChangeQuestion, fieldChangeQuestion, fieldCheckTitle,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
@@ -179,16 +179,16 @@ function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; ch
  * Task 0156 (D20): the redacted page in the Review screen's viewer (zoom −/+, Fit), the value highlighted on it.
  * Task 0258 (U4 11): in Review's centre; the bar starts with the case header and names the file without the case number.
  */
-export function RedactedPage({ packageId, check, caseNumber, header }: {
+export function RedactedPage({ packageId, check, caseNumber, header, expanded, onExpand }: {
   packageId: string; check: Check; caseNumber?: string | null; header?: React.ReactNode;
+  /** Task 0258 (U5): Expand widens the viewer; Esc returns (Review's keys). */
+  expanded?: boolean; onExpand?: (expanded: boolean) => void;
 }) {
   const matches = useMemo(() => matchPlaces(check.fields), [check.fields]);
   const [place, setPlace] = useState<FieldCheckPlace | null>(() => firstPlace(check));
   useEffect(() => { setPlace(firstPlace(check)); }, [check]);
   const [zoom, setZoom] = useState<Zoom>('fit');
   const [naturalWidth, setNaturalWidth] = useState(0);
-  const [shownWidth, setShownWidth] = useState(0);
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const doc = check.documents.find((d) => d.documentId === place?.documentId);
   const { data: blob, error, isLoading, mutate } = useSWR(place ? ['field-check-page', packageId, place.documentId, place.page] : null,
     () => apiClient.getFieldCheckPage(packageId, place!.documentId, place!.page), { revalidateOnFocus: false, shouldRetryOnError: false });
@@ -199,21 +199,12 @@ export function RedactedPage({ packageId, check, caseNumber, header }: {
   const at = place ? matches.findIndex((m) => m.documentId === place.documentId && m.page === place.page) : -1;
   const counter = matchCounter(at, matches.length);
 
-  useEffect(() => {
-    const surface = surfaceRef.current;
-    if (!surface) return undefined;
-    const observer = new ResizeObserver(() => setShownWidth(surface.clientWidth));
-    observer.observe(surface);
-    return () => observer.disconnect();
-  }, [url]);
-  const actualWidth = naturalWidth / PREVIEW_PIXELS_PER_CSS_PIXEL;
-  const percent = zoom === 'fit'
-    ? (actualWidth > 0 && shownWidth > 0 ? Math.round((shownWidth / actualWidth) * 100) : null)
-    : zoom;
-  const fit = zoom === 'fit' ? fitWidth(actualWidth) : null;
-  const pageStyle: React.CSSProperties | undefined = zoom !== 'fit' && actualWidth > 0
-    ? { width: `${Math.round((actualWidth * zoom) / 100)}px`, maxWidth: 'none' }
-    : fit ? { width: fit } : undefined;
+  // Task 0258 (U5, U4 item 10): the page opens zoomed to the field's value; pan, wheel and double-click as on Review.
+  const shownMarks = Array.isArray(marks) ? marks : [];
+  const focus = shownMarks[0] ?? null;
+  const hasValue = focus !== null;
+  useEffect(() => { setZoom(openingZoom(hasValue)); }, [place, hasValue]);
+  const { surfaceRef, canvasProps, percent, pageStyle } = usePageViewer({ zoom, onZoom: setZoom, focus, naturalWidth, url });
   const caption = pageCaption(doc, place?.page ?? 1, caseNumber);
 
   return (
@@ -221,9 +212,9 @@ export function RedactedPage({ packageId, check, caseNumber, header }: {
       <div className="cf-viewer-bar">
         {header}
         <span className="cf-doc-meta cf-fc-caption" title={doc?.fileName}>{caption}</span>
-        <div className="cf-viewer-tools"><ZoomControls percent={percent} zoom={zoom} onZoom={setZoom} /></div>
+        <div className="cf-viewer-tools"><ZoomControls percent={percent} zoom={zoom} onZoom={setZoom} />{onExpand && <ExpandButton expanded={Boolean(expanded)} onExpand={onExpand} />}</div>
       </div>
-      <div className="cf-viewer-canvas" tabIndex={0} role="group" aria-label={`${caption}, scroll with the arrow keys`}>
+      <div className="cf-viewer-canvas" {...canvasProps} tabIndex={0} role="group" aria-label={`${caption}, scroll with the arrow keys`}>
         {!place && <p className="cf-muted">{FIELD_CHECK_WORDS.noPages}</p>}
         {place && isLoading && <div className="cf-center"><Spinner label="Loading the page" /></div>}
         {place && error && <PageFailed onRetry={() => void mutate()} />}
@@ -231,7 +222,7 @@ export function RedactedPage({ packageId, check, caseNumber, header }: {
           <div ref={surfaceRef} className="cf-page" style={pageStyle}>
             <img className="cf-fc-img" src={url} alt={caption} draggable={false}
               onLoad={(e) => setNaturalWidth(e.currentTarget.naturalWidth)} />
-            {(Array.isArray(marks) ? marks : []).map((box, n) => <span key={n} className="cf-box" data-kind="detected" style={boxStyle(box)} aria-hidden="true" />)}
+            {shownMarks.map((box, n) => <span key={n} className="cf-box" data-kind="detected" style={boxStyle(box)} aria-hidden="true" />)}
           </div>
         )}
       </div>

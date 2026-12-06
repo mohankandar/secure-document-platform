@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useSWR, { useSWRConfig } from 'swr';
 import { MousePointerSquareDashed } from 'lucide-react';
@@ -9,12 +9,12 @@ import FieldCheck, { RedactedPage, type FieldCheckActions } from './FieldCheck';
 import { FIELD_CHECK_WORDS, fieldCheckTitle } from './fieldCheckRules';
 import { CASE_TAGS, NAV, UNREAD_PAGE, UNREAD_PAGE_WORDS, foundSource, pageCheckLabel, reviewReason, secondCheckBanner, sensitiveTypeName } from './words';
 import {
-  PREVIEW_PIXELS_PER_CSS_PIXEL, alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishPlan, finishResultText,
-  finishTitle, fitWidth, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageGroups, pageHeading, pageKey, reviewHeadline, shortFileName,
-  adjustBox, boxChanged, markStateText, noValueHere, numberMarks, pageStepEyebrow, remainingLabel, type BoxHandle, type MarkState,
+  alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishPlan, finishResultText,
+  finishTitle, isAlreadyDecided, maskFoundText, NOTHING_ELSE_READABLE, pageGroups, pageHeading, pageKey, reviewHeadline, shortFileName,
+  adjustBox, boxChanged, markStateText, noValueHere, numberMarks, openingZoom, pageStepEyebrow, remainingLabel, type BoxHandle, type MarkState,
 } from './reviewRules';
 import { Kbd, Notice, Spinner } from './atoms';
-import { ZoomControls, boxStyle, type Zoom } from './pageViewer';
+import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import { PageFailed, sameImage, useObjectUrl } from './pageImage';
 import { ConfirmDialog } from './admin/shared';
 import { useToast } from './toast';
@@ -87,6 +87,8 @@ export default function Review({ caps }: { caps: string[] }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [zoom, setZoom] = useState<Zoom>('fit');
+  // Task 0258 (U5): the viewer widened, the left list folded away; Esc returns.
+  const [expanded, setExpanded] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [markHint, setMarkHint] = useState(false);
   const [finishedPage, setFinishedPage] = useState<string | null>(null);
@@ -115,6 +117,9 @@ export default function Review({ caps }: { caps: string[] }) {
       && !open.some((o) => o.findingId === d.findingId));
     return numberMarks([...open, ...done.map((d) => ({ findingId: d.findingId, entityType: d.entityType, box: d.box, state: d.state as MarkState, meta: d.meta }))]);
   }, [decided, onPage, selected]);
+  // Task 0258 (U5): a finding with a place opens zoomed to it; one with no place, and a page to check, open at Fit.
+  const opensPlaced = Boolean(selected && selected.entityType !== UNREAD_PAGE && selected.hasBoundingBox);
+  useEffect(() => { setZoom(openingZoom(opensPlaced)); }, [selected?.findingId, opensPlaced]);
   const nowMark = stepMarks.find((m) => m.state === 'now');
   const pageChecksOnPage = onPage.filter((i) => i.entityType === UNREAD_PAGE);
   const listKey = selectedKey === FIELD_CHECK ? FIELD_CHECK : selected ? pageKey(selected) : null;
@@ -295,10 +300,11 @@ export default function Review({ caps }: { caps: string[] }) {
       else if (key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); choose(order[index + 1]); }
       else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); choose(order[index - 1]); }
       else if (event.key === 'Escape' && draft) setDraft(null);
+      else if (event.key === 'Escape' && expanded) setExpanded(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choose, decide, draft, fieldCheckOpen, finishing, index, order, selected]);
+  }, [choose, decide, draft, expanded, fieldCheckOpen, finishing, index, order, selected]);
 
   // U027: Review opens with focus on the current item in the list, so the keys work straight away. Afterwards focus
   // follows the current item while it is in the list, or when it was lost (the decided item's button left the page).
@@ -385,7 +391,7 @@ export default function Review({ caps }: { caps: string[] }) {
       )}
 
       {selectedKey && (
-        <div className="cf-review-grid" data-item={selectedKey === FIELD_CHECK ? 'field-check' : 'finding'}>
+        <div className="cf-review-grid" data-item={selectedKey === FIELD_CHECK ? 'field-check' : 'finding'} data-expanded={expanded || undefined}>
           <nav className="cf-queue" aria-label="Cases in Review">
             {!openInList && openCaseBlock}
             {cases.map((c) => (c.packageId === openCase ? openCaseBlock : (
@@ -409,14 +415,14 @@ export default function Review({ caps }: { caps: string[] }) {
           {fieldCheckOpen && openCase && (
             <FieldCheckArea key={openCase} packageId={openCase} actions={fieldCheckActions} header={caseHeader} caseNumber={caseNumber}
               onDecided={() => { void mutateHeld(); void mutateGlobal(REVIEW_KEYS); }}
-              canEditFields={caps.includes(CAP.identifiers)} reject={reject} />
+              canEditFields={caps.includes(CAP.identifiers)} reject={reject} expanded={expanded} onExpand={setExpanded} />
           )}
 
           {selected && (
             <>
               <PageStage key={selected.findingId} item={selected} draft={pageCheck ? null : draft} header={caseHeader} caseNumber={caseNumber}
                 onDraft={pageCheck ? (box) => { if (box) setMarks({ ...pageMarks, boxes: [...pageMarks.boxes, box] }); } : setDraft}
-                boxes={pageCheck ? pageMarks.boxes : undefined} zoom={zoom} onZoom={setZoom}
+                boxes={pageCheck ? pageMarks.boxes : undefined} zoom={zoom} onZoom={setZoom} expanded={expanded} onExpand={setExpanded}
                 marks={pageCheck ? undefined : stepMarks} openOnPage={onPage.length} onChoose={choose}
                 onAlreadyDecided={() => void alreadyDecidedOnPreview(selected.findingId)} />
 
@@ -553,7 +559,7 @@ function queueMeta(item: FocusedReviewItem): string {
   return maskFoundText(item.foundText?.text) ?? '';
 }
 
-function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, zoom, onZoom, onAlreadyDecided, header, caseNumber }: {
+function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, zoom, onZoom, onAlreadyDecided, header, caseNumber, expanded, onExpand }: {
   item: FocusedReviewItem;
   /** Task 0258 (U3): the case header at the start of the viewer's bar; the file named without the case number. */
   header?: React.ReactNode;
@@ -572,6 +578,9 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
   zoom: Zoom;
   onZoom: (zoom: Zoom) => void;
   onAlreadyDecided: () => void;
+  /** Task 0258 (U5): the viewer widened, the left list folded away. */
+  expanded?: boolean;
+  onExpand?: (expanded: boolean) => void;
 }) {
   const { data, error, isValidating, mutate } = useSWR(['review-preview', item.findingId], () => apiClient.getReviewPagePreview(item.findingId), { revalidateOnFocus: false, compare: sameImage });
   const url = useObjectUrl(data?.blob);
@@ -589,14 +598,11 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
     }
   }, [error, onAlreadyDecided]);
 
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);
   // Task 0258 (U6): a drag that resizes or moves the proposed box (or the person's own), from where it started.
   const adjusting = useRef<{ handle: BoxHandle; from: { x: number; y: number }; box: ReviewBoundingBox } | null>(null);
   const [live, setLive] = useState<ReviewBoundingBox | null>(null);
   const [naturalWidth, setNaturalWidth] = useState(0);
-  const [shownWidth, setShownWidth] = useState(0);
 
   const point = (event: React.PointerEvent) => {
     const rect = surfaceRef.current!.getBoundingClientRect();
@@ -615,40 +621,8 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
   const shown = live ?? (boxes ? null : editable);
   const now = marks?.find((m) => m.state === 'now');
   const focus = draft ?? detected ?? null;
-
-  const actualWidth = naturalWidth / PREVIEW_PIXELS_PER_CSS_PIXEL;
-  const percent = zoom === 'fit'
-    ? (actualWidth > 0 && shownWidth > 0 ? Math.round((shownWidth / actualWidth) * 100) : null)
-    : zoom;
-  // "Fit" fills the viewer's width, up to 150% (U020); until the page has loaded, the stylesheet's width applies.
-  const fit = zoom === 'fit' ? fitWidth(actualWidth) : null;
-  const pageStyle: React.CSSProperties | undefined = zoom !== 'fit' && actualWidth > 0
-    ? { width: `${Math.round((actualWidth * zoom) / 100)}px`, maxWidth: 'none' }
-    : fit ? { width: fit } : undefined;
-
-  useEffect(() => {
-    const surface = surfaceRef.current;
-    if (!surface) return undefined;
-    const observer = new ResizeObserver(() => setShownWidth(surface.clientWidth));
-    observer.observe(surface);
-    return () => observer.disconnect();
-  }, [url]);
-
-  // Keep the finding in view whenever the page size changes. Depends on the numbers, not the object, so the
-  // queue's 5-second refresh does not pull the page back while the person scrolls.
-  const fx = focus ? focus.left + focus.width / 2 : null;
-  const fy = focus ? focus.top + focus.height / 2 : null;
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    const surface = surfaceRef.current;
-    if (!canvas || !surface || fx === null || fy === null || shownWidth === 0) return;
-    // The page's place inside the scrolling viewer (offsetTop would count from the document, not the viewer; U021).
-    const page = surface.getBoundingClientRect();
-    const view = canvas.getBoundingClientRect();
-    const x = page.left - view.left + canvas.scrollLeft + fx * surface.clientWidth;
-    const y = page.top - view.top + canvas.scrollTop + fy * surface.clientHeight;
-    canvas.scrollTo({ left: Math.max(0, x - canvas.clientWidth / 2), top: Math.max(0, y - canvas.clientHeight / 2) });
-  }, [fx, fy, shownWidth]);
+  // Task 0258 (U5): pan, wheel, Ctrl+wheel and double-click zoom; the finding kept in view (`pageViewer.tsx`).
+  const { surfaceRef, canvasProps, percent, pageStyle, pans } = usePageViewer({ zoom, onZoom, focus, naturalWidth, url });
 
   return (
     <section className="cf-viewer" aria-label={`Page ${item.pageNumber} of ${item.fileName}`}>
@@ -658,10 +632,11 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
         <div className="cf-viewer-tools">
           {draft && <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => onDraft(null)}>Clear mark</button>}
           <ZoomControls percent={percent} zoom={zoom} onZoom={onZoom} />
+          {onExpand && <ExpandButton expanded={Boolean(expanded)} onExpand={onExpand} />}
         </div>
       </div>
       {/* U026 (WCAG 2.1.1): the page can be scrolled by keyboard when zoomed in. */}
-      <div className="cf-viewer-canvas" ref={canvasRef} tabIndex={0} role="group" aria-label={`Page ${item.pageNumber}, scroll with the arrow keys`}>
+      <div className="cf-viewer-canvas" {...canvasProps} tabIndex={0} role="group" aria-label={`Page ${item.pageNumber}, scroll with the arrow keys`}>
         {failed && <PageFailed onRetry={retry} />}
         {!failed && (!url || broken) && <Spinner label="Rendering page" />}
         {url && !broken && !failed && (
@@ -672,6 +647,7 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
             data-needs-mark={!item.hasBoundingBox || undefined}
             onPointerCancel={() => { origin.current = null; adjusting.current = null; setLive(null); }}
             onPointerDown={(e) => {
+              if (pans(e)) return; // U5: the viewer pans the zoomed page
               e.currentTarget.setPointerCapture(e.pointerId);
               const handle = (e.target as HTMLElement).closest('[data-handle]')?.getAttribute('data-handle') as BoxHandle | null;
               if (handle && editable) { adjusting.current = { handle, from: point(e), box: editable }; origin.current = null; }
@@ -740,12 +716,15 @@ function PageStage({ item, draft, onDraft, boxes, marks, openOnPage, onChoose, z
  * Task 0107/0186: the case field check, the last item of its case; never a gate, the documents never move.
  * Task 0258 (U4, canvas 0ac6c1d0 Main): the document in the centre, the fields, Reason and buttons in the right panel.
  */
-function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, canEditFields, reject }: {
+function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, canEditFields, reject, expanded, onExpand }: {
   packageId: string; header: React.ReactNode; caseNumber: string | null; actions: React.RefObject<FieldCheckActions>;
   onDecided: () => void;
   /** Task 0132 (D1): may change case fields (Business Admin > Case fields), so the line links there. */
   canEditFields: boolean;
   reject: React.ReactNode;
+  /** Task 0258 (U5): Expand, as on the findings page. */
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
   const footer = (
@@ -763,7 +742,7 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
   );
   return (
     <>
-      {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} /> : (
+      {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} expanded={expanded} onExpand={onExpand} /> : (
         <section className="cf-viewer" aria-label={FIELD_CHECK_WORDS.eyebrow}>
           <div className="cf-viewer-bar">{header}</div>
           {isLoading && <div className="cf-center"><Spinner label="Reading the documents" /></div>}

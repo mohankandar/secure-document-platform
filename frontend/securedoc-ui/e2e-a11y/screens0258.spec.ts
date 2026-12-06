@@ -127,3 +127,17 @@ test('0258 U8: read from a scan, "Use printed number" stays off and says why on 
   await expect(panel.locator('.cf-fc-card').first()).toContainText('01-note.pdf · page 1 · scan');
   await expect(panel.getByRole('button', { name: /Keep case number/ })).toBeEnabled();
 });
+
+test('0258 U4 10 / U5: the field check opens zoomed to the value; Expand folds the list away and Esc returns', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
+  const viewer = page.locator('.cf-fc-page');
+  await expect(viewer.locator('.cf-zoom-value')).toHaveText('150%');
+  await expect(viewer.locator('.cf-box[data-kind="detected"]')).toBeInViewport();
+  const queue = page.getByRole('navigation', { name: 'Cases in Review' });
+  const expand = viewer.getByRole('button', { name: 'Expand' });
+  await expand.click();
+  await expect(queue).toBeHidden();
+  await expect(page.getByRole('complementary', { name: 'Decision' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(queue).toBeVisible();
+});
