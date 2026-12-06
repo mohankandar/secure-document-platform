@@ -98,6 +98,14 @@ The docTR engine reads a page with docTR (better on handwriting, skewed and nois
 
 A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
 
+## 6. The word labeller in shadow mode (optional, task 0259)
+
+For testing only. The trained labeller tags each page's words beside LexaVault's rules; LexaVault logs counts only (`LABELLER_SHADOW`) and **changes nothing**.
+
+1. **Packages** (once), in the same environment, after the docTR packages (torch): `python -m pip install -r requirements-labeller.txt`.
+2. **Start** with `--labeller <model folder>` (or set `READING_LABELLER`); the folder is what the trainer writes (`labeller.json`, the weights, `tokenizer`, `base-config`). `--labeller-device cpu` (default) or `cuda`. A model folder that is missing a file, or does not load, stops the start (`labeller not started reason=...`). The health answer then names `"labeller"` with its version.
+3. **Tell LexaVault** (only for a test): `securedoc.labeller.engine=SHADOW` and `securedoc.labeller.url=http://127.0.0.1:<port>`. OFF is the default; another value, or SHADOW with no URL, stops LexaVault's start. About 1 s a page on the CPU, added to the Find step.
+
 ## Stop or remove it
 
 Set `SECUREDOC_READING_ENGINE=STANDARD` (or remove it) and restart LexaVault, then stop the scheduled task. If the service stops while LexaVault still uses `PYTHON`, every page is read the standard way and logged.

@@ -60,6 +60,14 @@ Every error body is `{"contract":"1","error":"<CODE>"}`. It holds a code only, n
 | 503 | `ENGINE_NOT_READY` / `BUSY` | The engine is not installed or not ready, or a page waited longer than `--wait-seconds` (default 30) for a free slot while the service read as many pages as it may (`--max-reads`, default 4). A page over the limit waits; it is not refused at once |
 | 504 | `ENGINE_TIMEOUT` | The engine took longer than its own timeout |
 
+### `POST /v1/label` (task 0259, shadow mode; only when started with `--labeller MODEL_DIR`)
+
+Request: `Content-Type: application/json`, at most 2 MB, `{"words": [{"text", "left", "top", "width", "height", "confidence"}]}`: at most 5000 words, each text at most 200 characters, the box as fractions of the page (0 to 1), confidence 0 to 1 (optional, 1 when left out).
+
+Answer 200: `{"contract": "1", "labeller": "<model version: first 12 hex of the weights' SHA-256>", "labels": [{"tag": "O" | "B-<KIND>-VALUE" | "I-<KIND>-VALUE" | "B-<KIND>-LABEL" | "I-<KIND>-LABEL", "p": 0..1}]}`, one label per word in the words' order.
+
+Errors: 404 `LABELLER_OFF` (not started with a labeller), 400 `BAD_REQUEST` (not JSON, not a list of words as above, empty body), 413 `TOO_LARGE`. LexaVault (`securedoc.labeller.engine=SHADOW`) logs counts only and changes nothing; any error is `LABELLER_FALLBACK`.
+
 ## Timeouts and fallback (LexaVault side)
 
 - **Timeouts:** connecting waits `securedoc.reading.python.connect-timeout-ms` (default 2000). An answer waits as long as the standard reading may take (`securedoc.ocr.tesseract.timeout-seconds`, default 60).

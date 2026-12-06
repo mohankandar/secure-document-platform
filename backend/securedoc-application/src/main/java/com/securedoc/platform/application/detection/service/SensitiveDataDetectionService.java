@@ -257,8 +257,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Document document = loadDetecting(whole);
             TenantRedactionPolicy policy = policyOf(command.tenantId());
             Map<Integer, PageText> pages = extractPagePositions(document, command.tenantId(), command.batch().pages());
-            PageFindings found = findOnPages(whole, document, policy, pages,
-                    context == null ? KnownNames.NONE : context.ofBatch(document, policy));
+            PageFindings found = shadowed(document, pages, findOnPages(whole, document, policy, pages,
+                    context == null ? KnownNames.NONE : context.ofBatch(document, policy)));
             batchFiles().save(com.securedoc.platform.domain.artifact.ArtifactType.FINDINGS_BATCH, command, out ->
                     PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
                             found.unlocatedSemantic(),
@@ -393,8 +393,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Trusted positional text is the common normalization layer for both semantic discovery
         // and deterministic recognition. Unit 17 will feed OCR text/coordinates into the same shape.
         Map<Integer, PageText> pagesByNumber = extractPagePositions(document, command.tenantId(), null);
-        PageFindings found = findOnPages(command, document, tenantPolicy, pagesByNumber,
-                context == null ? KnownNames.NONE : context.of(document, tenantPolicy));
+        PageFindings found = shadowed(document, pagesByNumber, findOnPages(command, document, tenantPolicy, pagesByNumber,
+                context == null ? KnownNames.NONE : context.of(document, tenantPolicy)));
         AllFindings all = vision == null
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
@@ -1894,5 +1894,24 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         } catch (Exception ignored) {
             // best effort
         }
+    }
+
+    /** Task 0259: null where the labeller is off (the default); then nothing is labelled. */
+    private com.securedoc.platform.application.detection.labeller.LabellerShadow labellerShadow;
+
+    /** Task 0259 (shadow mode): the labeller labels each page beside the rules; only counts are logged. */
+    public SensitiveDataDetectionService withLabellerShadow(
+            com.securedoc.platform.application.detection.labeller.LabellerShadow shadow) {
+        this.labellerShadow = Objects.requireNonNull(shadow);
+        return this;
+    }
+
+    /**
+     * Task 0259: the rules' findings as they are; the labeller, when on, labels the same pages beside them and only
+     * counts are logged. {@link com.securedoc.platform.application.detection.labeller.LabellerShadow} never throws.
+     */
+    private PageFindings shadowed(Document document, Map<Integer, PageText> pages, PageFindings found) {
+        if (labellerShadow != null) labellerShadow.compare(document.id(), pages, found.findings());
+        return found;
     }
 }

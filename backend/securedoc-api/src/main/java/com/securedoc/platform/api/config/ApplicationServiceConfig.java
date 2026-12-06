@@ -1006,9 +1006,10 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage) {
+                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.labeller.engine:OFF}|${securedoc.labeller.url:}") String labeller) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
-        return new SensitiveDataDetectionService(
+        return withLabeller(labeller, new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
                 storagePort, semanticAnalysisPort, detectionPort, validationPort, tenantRedactionPolicyRepository, textExtractionPort, findingRepository,
                 eventPublisher, auditService, checksumPort,
@@ -1030,7 +1031,7 @@ public class ApplicationServiceConfig {
                                 .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
                                 .filter(java.util.Objects::nonNull)
                                 .toList())
-                        .orElse(java.util.List.of()));
+                        .orElse(java.util.List.of())));
     }
 
     /**
@@ -1873,4 +1874,33 @@ public class ApplicationServiceConfig {
         }
     }
 
+    /**
+     * Task 0259 (TRAINED-LABELLER.md section 7, design chat 6 Dec 15:07): the trained labeller in shadow mode,
+     * {@code securedoc.labeller.engine} (OFF by default) and the reading service's address {@code securedoc.labeller.url}.
+     * SHADOW labels each page beside the rules and logs counts only; no finding changes. Any other value, or SHADOW with
+     * no address, stops the start (fail closed). Logged once at start-up. The detection bean reads both settings as one
+     * value, {@code engine|url} (neither holds a '|').
+     */
+    static SensitiveDataDetectionService withLabeller(String setting, SensitiveDataDetectionService detection) {
+        int bar = setting.indexOf('|');
+        var shadow = labellerShadow(setting.substring(0, bar), setting.substring(bar + 1));
+        return shadow == null ? detection : detection.withLabellerShadow(shadow);
+    }
+
+    static com.securedoc.platform.application.detection.labeller.LabellerShadow labellerShadow(String engine,
+                                                                                               String url) {
+        var mode = com.securedoc.platform.application.detection.labeller.LabellerEngine.parse(engine);
+        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        if (mode == com.securedoc.platform.application.detection.labeller.LabellerEngine.OFF) {
+            log.info("LABELLER_ENGINE engine=OFF");
+            return null;
+        }
+        if (url == null || url.isBlank()) {
+            throw new IllegalStateException("securedoc.labeller.engine=SHADOW needs securedoc.labeller.url");
+        }
+        log.info("LABELLER_ENGINE engine=SHADOW service={}", url.strip());
+        return new com.securedoc.platform.application.detection.labeller.LabellerShadow(
+                new com.securedoc.platform.infrastructure.ocr.ReadingServiceLabellerClient(url, Duration.ofSeconds(2),
+                        Duration.ofSeconds(60)));
+    }
 }
