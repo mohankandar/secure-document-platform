@@ -140,9 +140,7 @@ final class KindLabels {
                 p("birthdate"), p("born"), p("birthday"), p("b-date"), p("b'date"), p("bdate"), p("fecha", "de", "nacimiento"), p("f.nac"),
                 p("nacido"), p("nacida"),
                 // Task 0168: "D/O/B", "D-O-B", "Birth Dt", "Dt. of Birth".
-                p("d/o/b"), p("d-o-b"), p("birth", "dt"), p("dt", "of", "birth"),
-                // Task 0244 (v6e-12's bank application): how the reading service read "Date of Birth".
-                p("date", "off", "birth")));
+                p("d/o/b"), p("d-o-b"), p("birth", "dt"), p("dt", "of", "birth")));
         m.put(EntityType.CREDIT_CARD_NUMBER, List.of(p("card", "number"), p("card", "no"), p("card"),
                 p("credit", "card"), p("debit", "card"), p("credit", "card", "number"), p("debit", "card", "number"),
                 p("payment", "card"), p("cc"), p("pan"), p("visa"), p("mastercard"), p("master", "card"), p("amex"),

@@ -35,6 +35,19 @@ class DateOffBirthContext0244Test {
         assertEquals("DOB_CONTEXT_NOT_BIRTH", result.reasonCode());
     }
 
+    /** Task 0244 part 2: generic, any one-letter misreading of a birth label. */
+    @Test
+    void anyOneLetterMisreadingOfABirthLabelIsTheBirthLabel() {
+        assertTrue(dob("05/06/1990", "Date of Bith: 05/06/1990").plausible());
+        assertTrue(dob("05/06/1990", "05/06/1990 (Birth Dat)").plausible());
+    }
+
+    @Test
+    void dateOfBookingOrBillIsNoBirthLabel() {
+        assertFalse(dob("05/06/2024", "Date of booking: 05/06/2024").plausible());
+        assertFalse(dob("05/06/2024", "Date of bill: 05/06/2024").plausible());
+    }
+
     @Test
     void dateOffAloneIsNoBirthLabel() {
         var result = dob("05/06/2024", "Signed 05/06/2024 (Date off)");
