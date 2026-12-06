@@ -695,4 +695,94 @@ public final class OcrLabelBinding {
         labels.put(EntityType.ITIN, List.copyOf(itin));
         return labels;
     }
+
+    // ------------------------------------------------------------------- task 0240: a passport number by its label
+
+    /** Task 0240: the words a passport label may hold besides "passport": a number word or mark. */
+    private static final Set<String> PASSPORT_FILLERS = Set.of("", "no", "number", "num", "nr", "#");
+    /** Task 0240: words that make a row a licence's: its own label words and a driver's. */
+    private static final Set<String> LICENCE_WORDS = licenceWords();
+
+    private static Set<String> licenceWords() {
+        Set<String> words = new java.util.HashSet<>();
+        LABELS.get(EntityType.DRIVERS_LICENSE_NUMBER).forEach(words::addAll);
+        words.addAll(List.of("driver", "drivers", "driver's", "operator", "licencia"));
+        return Set.copyOf(words);
+    }
+
+    /**
+     * Task 0240: the label words name a passport and nothing else: one word within one letter of "passport" (OCR's
+     * "Aassport"), the others only number words or marks ("No.", "Number", "#", or a two-letter word one letter off
+     * "no": OCR's "Ao."). Any other word (a licence's, an ID's, a card's): false.
+     */
+    static boolean namesOnlyAPassport(String labelWords) {
+        if (labelWords == null || labelWords.isBlank()) return false;
+        boolean named = false;
+        for (String raw : labelWords.trim().split("\\s+")) {
+            String n = norm(raw).replaceAll("#+$", "");
+            if (PASSPORT_FILLERS.contains(n) || (n.length() == 2 && oneLetterOff(n, "no"))) continue;
+            if (n.equals("passport") || oneLetterOff(n, "passport")) named = true;
+            else return false;
+        }
+        return named;
+    }
+
+    /** Task 0240: one letter changed, added or left out. */
+    static boolean oneLetterOff(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 1 || a.equals(b)) return false;
+        int i = 0;
+        while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) i++;
+        if (a.length() == b.length()) return a.substring(i + 1).equals(b.substring(i + 1));
+        String longer = a.length() > b.length() ? a : b;
+        String shorter = longer == a ? b : a;
+        return longer.substring(i + 1).equals(shorter.substring(i));
+    }
+
+    /**
+     * Task 0240: the page's own label for {@code box} names a passport only ({@link #namesOnlyAPassport}), and no licence
+     * word stands on the box's row or the label's row. The label is the words left of the box on its row
+     * ({@link #rowLabelLeftOf}) when they hold a word of two letters or more, else the row directly above it,
+     * left-aligned ({@link #labelAbove}). No label: false.
+     */
+    static boolean passportLabelFor(PageText page, BoundingBox box) {
+        List<Word> words = words(page);
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        String left = rowLabelLeftOf(page, box);
+        List<Word> labelRow;
+        String label;
+        if (java.util.Arrays.stream(left.split("\\s+")).anyMatch(w -> norm(w).replaceAll("[^a-z]", "").length() >= 2)) {
+            label = left;
+            labelRow = List.of(probe);
+        } else {
+            List<Word> above = labelAbove(words, box);
+            if (above.isEmpty()) return false;
+            label = above.stream().map(Word::raw).collect(java.util.stream.Collectors.joining(" "));
+            labelRow = List.of(probe, above.get(0));
+        }
+        if (!namesOnlyAPassport(label)) return false;
+        for (Word w : words) {
+            if (labelRow.stream().anyMatch(r -> sameRow(r, w)) && LICENCE_WORDS.contains(w.norm())) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Task 0240: the words of the row directly above {@code box} that start between a little left of it and its middle,
+     * then the rest of that row up to the box's right edge, left to right: a label printed over its value. The row is the
+     * nearest one whose word centres lie above the box, at most one row's height above it. None: empty.
+     */
+    static List<Word> labelAbove(List<Word> words, BoundingBox box) {
+        Word nearest = null;
+        for (Word w : words) {
+            double bottom = w.top() + w.height();
+            if (w.centre() >= box.top() || box.top() - bottom > Math.max(box.height(), w.height())) continue;
+            if (w.left() < box.left() - 0.03 || w.left() > box.left() + box.width() / 2) continue;
+            if (nearest == null || bottom > nearest.top() + nearest.height()) nearest = w;
+        }
+        if (nearest == null) return List.of();
+        Word row = nearest;
+        return words.stream().filter(w -> sameRow(row, w) && w.left() >= box.left() - 0.03
+                        && w.left() <= box.left() + box.width())
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
+    }
 }

@@ -443,13 +443,15 @@ public final class SecondCheck {
         }
         BufferedImage pixels = null;
         boolean notPlacedHeld = false;
+        boolean passportOff = !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER);
         for (VisionPageResult.Item given : items) {
             // Task 0228 (2): the item's characters nowhere on the standard reading's words but on the other reading's:
             // placed and decided on those. A failed other reading is the standard one again (its fallback): no change.
             com.securedoc.platform.application.port.out.TextExtractionPort.PageText onWords = words;
             String onText = text;
-            if (otherWords != null && words != null && VisionFindings.ownCharactersNowhere(given, words)
-                    && !VisionFindings.ownCharactersNowhere(given, otherWords)) {
+            // Task 0240: an MRZ row's start counts as found there (nowhereOn).
+            if (otherWords != null && words != null && nowhereOn(given, words, passportOff)
+                    && !nowhereOn(given, otherWords, passportOff)) {
                 onWords = otherWords;
                 onText = otherWords.text();
             }
@@ -461,6 +463,17 @@ public final class SecondCheck {
                         : given.withBox(VisionFindings.placedOnValue(given, given.box(), onWords));
                 EntityType type = CODES.containsKey(item.kind())
                         ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
+                // Task 0240 (P1, design chat 6 Dec 04:42; v6e-30): an ID item the model and the page both label a
+                // passport only, with a passport's shape and no licence word on its rows, is a passport number, not the
+                // licence that stands in for it (off: no finding, no hold).
+                if (type != null && onWords != null && VisionFindings.passportByLabel(item, item.box(), onWords)) {
+                    type = policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER) ? EntityType.PASSPORT_NUMBER
+                            : null;
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(number, "vision.passportByLabel",
+                                DebugTrace.data("kind", type == null ? "off" : type.name()));
+                    }
+                }
                 if (type == null || (item.kind() == Kind.CREDIT_SCORE && !scoreIn(onText))) break placed;
                 // Task 0225 (design chat 11:05, 11:40; C's trusted-box proposal): the model's own characters (a value)
                 // stand nowhere on the finished page's words and its box is on other readable words: the box is not
@@ -469,7 +482,7 @@ public final class SecondCheck {
                 // (in memory, read from the original) share a run with the model's; on a cover of another value, or of
                 // one without characters (a box a person drew, a value only the vision model read): held.
                 OnCover onCover = onWords == null ? OnCover.NONE : onACover(given, item.box(), targets, number);
-                if (onWords != null && VisionFindings.ownCharactersNowhere(given, onWords) && (onCover == OnCover.OTHER
+                if (onWords != null && nowhereOn(given, onWords, passportOff) && (onCover == OnCover.OTHER
                         || (onCover == OnCover.NONE && !VisionFindings.boxTrusted(given, item.box(), onWords, false)))) {
                     nowhere = true;
                     break placed;
@@ -545,7 +558,7 @@ public final class SecondCheck {
                             policy.maskSsnLastFour(), item);
                     // Task 0225 (design chat 11:05, 12:20 (b)): a trusted box whose words decide no value, the model's own
                     // characters nowhere on the finished page's words: never let go, the page is held.
-                    nowhere = decision == null && VisionFindings.ownCharactersNowhere(given, onWords)
+                    nowhere = decision == null && nowhereOn(given, onWords, passportOff)
                             && OcrLabelBinding.textIn(onWords, item.box()).text().chars().noneMatch(Character::isDigit);
                     if (decision == null) break placed;
                 }
@@ -597,6 +610,16 @@ public final class SecondCheck {
      * guard 5 is run with the covered finding's own value: it stands nowhere readable on the finished page.
      * Anything else: false, and the item goes on as before (held where it was held).
      */
+    /**
+     * Task 0225's "nowhere" for the final check. Task 0240 (P1, design chat 6 Dec 04:42; v6e-30): with passport numbers
+     * off, characters that are the start of a passport's second machine-readable row (its number field and country) stand
+     * inside the row OCR reads as one word: found, not nowhere; where the box lies decides as before (0199).
+     */
+    static boolean nowhereOn(VisionPageResult.Item given, TextExtractionPort.PageText words, boolean passportOff) {
+        if (!VisionFindings.ownCharactersNowhere(given, words)) return false;
+        return !(passportOff && VisionFindings.mrzSecondLineStartOn(given, words));
+    }
+
     static boolean onItsOwnCover(EntityType type, VisionPageResult.Item item, TextExtractionPort.PageText words,
                                  List<RedactionTarget> targets, int page) {
         BoundingBox box = item.box();

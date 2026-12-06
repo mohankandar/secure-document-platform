@@ -1097,6 +1097,61 @@ public final class VisionFindings {
         return field;
     }
 
+    /**
+     * Task 0240 (P1, design chat 6 Dec 04:42; v6e-30, v6e-05): the model's characters are the start of a passport's second
+     * machine-readable row, its number field and country, with or without the check digit between ("123456789USA"), and
+     * a row of the page's words (one reading's row, joined left to right) starts with exactly those places. OCR reads the
+     * row as one long word, so the characters stand inside it and were "nowhere": they are found. Where the box lies is
+     * then decided as before (0199: only the number field's digits in the box). False for anything else.
+     */
+    public static boolean mrzSecondLineStartOn(VisionPageResult.Item item, PageText page) {
+        if (page == null || item == null || item.text() == null || item.checkLine()) return false;
+        String own = characters(item.text());
+        if (own.length() < MIN_COVER_CHARACTERS) return false;
+        for (MrzRow row : readingRows(page.text(), OcrLabelBinding.words(page))) {
+            String joined = row.joined().replace('«', '<');
+            java.util.regex.Matcher start = MRZ_SECOND_LINE_START.matcher(joined);
+            if (!start.find() || joined.length() < 13) continue;
+            String number = joined.substring(0, 9);
+            String check = joined.substring(9, 10);
+            String country = joined.substring(10).replaceFirst("[<0-9].*$", "");
+            if (country.length() != 3) continue;
+            if (own.equals(characters(number + check + country)) || own.equals(characters(number + country))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Task 0240: a passport-number shape: up to 9 characters, letters only in front (a licence may have them later). */
+    private static final java.util.regex.Pattern PASSPORT_SHAPE =
+            java.util.regex.Pattern.compile("[A-Z]{0,2}[0-9]{6,9}");
+
+    /**
+     * Task 0240 (P1, A 6 Dec 01:44, design chat 04:42; v6e-30's over-redaction): a GOVERNMENT_ID item (the model does not
+     * tell a licence from a passport) is a passport number when all hold:
+     * <ol>
+     *   <li>the model's label words name a passport ("passport", within one letter, with "No."/"Number"/"#") and no
+     *   other word;</li>
+     *   <li>the page's own label for the box (the words left of it on its row, else the row directly above it,
+     *   left-aligned: {@link OcrLabelBinding#labelAbove}) names a passport in the same way;</li>
+     *   <li>the value (the model's characters, else the page's words in the box) has a passport's shape: 6 to 9
+     *   characters, at most two letters, in front;</li>
+     *   <li>no licence label word stands on the box's row or the label's row.</li>
+     * </ol>
+     * Anything else: false (a licence, as before; a person decides).
+     */
+    public static boolean passportByLabel(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        if (item == null || box == null || page == null || item.kind() != VisionPageResult.Kind.GOVERNMENT_ID) return false;
+        if (!OcrLabelBinding.namesOnlyAPassport(item.labelWords())) return false;
+        String value = item.text();
+        if (value == null || value.chars().noneMatch(Character::isDigit)) value = OcrLabelBinding.textIn(page, box).text();
+        if (value == null) return false;
+        String compact = value.toUpperCase(java.util.Locale.ROOT).replaceAll("[\\s\\-]", "");
+        if (compact.length() > 9 || !PASSPORT_SHAPE.matcher(compact).matches()) return false;
+        return OcrLabelBinding.passportLabelFor(page, box);
+    }
+
     /** Task 0206: places of a passport's machine-readable row (TD3), and of its number field with the check digit. */
     private static final int MRZ_PLACES = 44;
     private static final int MRZ_NUMBER_FIELD = 10;

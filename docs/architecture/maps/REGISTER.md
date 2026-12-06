@@ -3221,3 +3221,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: A's live replay of v6e-05's timeshare purchase p1 with licence numbers on (6 Dec 03:11): the final check held the ZIP code `LEFT_READABLE`; design chat 03:38 (P5 approved).
 - Cause and fix: "pl" is a misread-only licence label (0178), allowed before a value on its row. After a word ending in a comma, before a ZIP-shaped value (5 digits or 5-4), it is an address's state: no licence label (`OwnLabelRule.addressState`). A card's "PL 123456789", and a real "DL", still label a licence. It covers less, so it counts only after a full round.
 - Proof: report 0247 (`Task0247AddressStateNoLicenceLabelTest` 2, 1 red without the change).
+
+
+### LV-309
+
+**A passport number the model reported as an ID was typed a licence with passport numbers off; the MRZ row's start read inside one word was "nowhere"**
+
+- Severity: medium (over-redaction: the held passport number was covered when accepted; Review holds). Status: FIXED (0240). Area: 01 detection (final check).
+- Sources: B's rounds (v6e-30's passport number covered as a licence; `ITEMS_NOT_PLACED` on v6e-30); A's replays (6 Dec 01:44, 03:06, 04:50); design chat 04:42 (P1 approved).
+- Cause and fix: the model does not tell a licence from a passport (one kind, GOVERNMENT_ID), so with passport numbers off the final check typed the item a licence and held it. It is a passport number when the model's label and the page's label for the box (left on its row, else the row directly above) both name only a passport, the value has a passport's shape (6 to 9 characters, at most two letters, in front) and no licence word stands on those rows (`VisionFindings.passportByLabel`): off, no hold. And the model's "number + country" of the second machine-readable row stands inside the row OCR reads as one word: with passport numbers off it is found, not nowhere, also when only the other reading has the row (`VisionFindings.mrzSecondLineStartOn`, `SecondCheck.nowhereOn`); 0199 then decides as before. It holds less, so it counts only after a full round.
+- Proof: report 0240 (`Task0240PassportTypedByLabelTest` 5, 3 red without the change; `Task0240PassportLabelTest` 3).
