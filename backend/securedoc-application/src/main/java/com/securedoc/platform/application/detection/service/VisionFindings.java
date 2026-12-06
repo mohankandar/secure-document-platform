@@ -292,7 +292,10 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item)) {
             return null;
         }
-        return decideModelBox(type, box, page, checkLine, today, maskSsnLastFour);
+        Decision decision = decideModelBox(type, box, page, checkLine, today, maskSsnLastFour);
+        // Task 0229 (b): in the final check too, the model's own label over the page's label of something else: held.
+        return decision != null ? decision : ownLabelOverAnother(type, wide, page, checkLine, today,
+                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item);
     }
 
     /** As above, without the model's own reading of the item. */
@@ -383,6 +386,10 @@ public final class VisionFindings {
         if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
             dropped(type, page, "OTHER_LABEL_OWN_WORDS");
             decision = null;
+        }
+        if (decision == null && onPage == null) {
+            Decision twoLabels = ownLabelOverAnother(type, box, page, checkLine, today, lastFour, item);
+            if (twoLabels != null) decision = twoLabels;
         }
         if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
             DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
@@ -731,6 +738,39 @@ public final class VisionFindings {
      * Task 0184: the reasons the model's own reading of an item may settle: no label the page shows, unsure characters.
      * Task 0190: and SHAPE_NOT_VALID under the kind's own label when OCR misread one character ({@link #misreadOf}).
      */
+    /**
+     * Task 0229 (b) (design chat 5 Dec 19:04, the owner's v6e-16 leak): the page's words drop the item under the label of
+     * something else ({@code OTHER_LABEL}), but the vision model's own label words are the kind's own label and, with its
+     * characters, a valid value of the kind ({@link #ownWords} covers), and the page's characters in the box are the same
+     * characters. Two readers name two labels: a person decides ({@code TWO_LABELS_CLAIM}, with the page's other label),
+     * never dropped. Not where both readers drop it (0195), on a check line, for a picture, or for a date beside an issue
+     * or expiry word (0147). Null: as before.
+     */
+    static Decision ownLabelOverAnother(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                        OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
+        if (item == null || item.text() == null || item.labelWords() == null || page == null || checkLine
+                || PICTURES.contains(type)) {
+            return null;
+        }
+        if (type == EntityType.DATE_OF_BIRTH && OcrLabelBinding.otherDateLabelLeftOf(page, box)) return null;
+        if (noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
+                || otherLabelEither(type, box, page, checkLine, today, lastFour, item)) {
+            return null;
+        }
+        if (!ownWords(type, item, today, lastFour).covers()) return null;
+        if (!sameCharacters(OcrLabelBinding.valueIn(page, box), item.text())) return null;
+        PageWords words = PageWords.fromPageText(page);
+        ValuePlace place = ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height());
+        if (!"OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, words, place, today))) return null;
+        String other = OwnLabelRule.otherLabelWords(type, words, place, today);
+        if (other == null) return null;
+        if (DebugTrace.on()) {
+            DebugTrace.record(page.pageNumber(), "vision.twoLabels", DebugTrace.data("kind", type.name(), "other", other,
+                    "own", item.labelWords()));
+        }
+        return new Decision(ReasonCode.TWO_LABELS_CLAIM.name(), other);
+    }
+
     private static final Set<String> LIFTABLE = Set.of(ReasonCode.LABEL_NOT_RECOGNISED.name(),
             ReasonCode.CHARACTERS_UNSURE.name());
 

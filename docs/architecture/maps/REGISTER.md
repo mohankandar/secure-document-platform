@@ -3139,3 +3139,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: (0) 0218 runs the Redact step with the standard reading, and `readFoundValues` read the covered values again with it, while Find had taken each finding's offsets from the Python reading's text. (2) The final check reads the finished page with the standard reading only, so a vision item whose characters Tesseract misreads (handwriting) but docTR reads had nowhere to stand.
 - Fix: (0) the covered values are read with the reading Find used (`DocumentRedactionService.withFindReading`). (2) Under PYTHON the final check also reads its vision pages with it, and such an item is placed and decided on those words (a readable value is held as itself). The burn and the final check's own rules stay on the standard reading. (1') of the design chat (a cover's characters within one digit) is not built: wait for the replay.
 - Proof: report 0228 (`Task0228CoveredValuesReadingTest` 4, `Task0228FinalCheckOtherReadingTest` 8, each with its red side).
+
+
+### LV-298
+
+**A date of birth under a misread caption ("Dare of Hirth") was dropped under the label of something else on every path and delivered readable**
+
+- Severity: critical (a leak in the owner's v6e run on `next` `fbc50f62`, 5 Dec 18:00, no Review). Status: FIXED (0229). Area: 01 detection (own-label rule, vision, final check).
+- Sources: A's scoring of the owner's run and the replay (QUEUE-A 18:41, 18:44): v6e-16 `580889611070-01-auto-ric.pdf` p1, DATE_OF_BIRTH; fix (a)+(b) by the design chat (QUEUE-A 19:04).
+- Cause: the fax OCR (Tesseract and docTR alike) read the caption "Date of Birth (mm/dd/yyyy)" as "Dare of Hirth", so the value had no own label, and "VIN", the caption below it, claimed it: `OTHER_LABEL`, dropped. The AI's proposal and the vision item (the model's own label "Date of Birth") were dropped the same way, since the model's own words only lift a `LABEL_NOT_RECOGNISED` decision (0184), and the final check's rules dropped it too.
+- Fix: (a) `OwnLabelRule.nearMiss`: a near miss of the kind's own label at the value's own label place sends a valid value to a person (`LABEL_NOT_RECOGNISED`) instead of a drop, in the rules, the proposals and the final check. (b) `VisionFindings.ownLabelOverAnother`: the vision model's own label over the page's `OTHER_LABEL` drop sends the item to a person (`TWO_LABELS_CLAIM`), in detection and the final check.
+- Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).

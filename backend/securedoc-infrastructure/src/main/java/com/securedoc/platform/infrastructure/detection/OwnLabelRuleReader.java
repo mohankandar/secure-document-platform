@@ -512,7 +512,9 @@ final class OwnLabelRuleReader {
 
     private void decide(Page p, EntityType kind, int start, int end, ValueShape shape, boolean unsure, String detector) {
         var evidence = p.evidence(kind, shape, ValuePlace.ofText(start, end), unsure);
-        Outcome outcome = OwnLabelRule.decide(kind, evidence);
+        // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
+        Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
+                OwnLabelRule.decide(kind, evidence));
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
             DebugTrace.record(p.number(), "rules.evidence",
