@@ -246,8 +246,11 @@ public final class OwnLabelRule {
         return false;
     }
 
-    /** Task 0236: the one phrase a strong SSN shape is covered under on a near miss, its letters joined. */
-    private static final String SSN_CAPTION = "socialsecuritynumber";
+    /**
+     * Task 0236: the phrases a strong SSN shape is covered under on a near miss, their letters joined. Task 0251 (design
+     * chat P-C2; v6e-05's timeshare purchase read "Social Socurity # |"): "social security" too, as the words' end.
+     */
+    private static final List<String> SSN_CAPTIONS = List.of("socialsecuritynumber", "socialsecurity");
     private static final Pattern SSN_DASHED = Pattern.compile("\\d{3}-\\d{2}-\\d{4}");
 
     /**
@@ -281,13 +284,15 @@ public final class OwnLabelRule {
         return endsNearSsnCaption(cell) ? joined(cell) : null;
     }
 
-    /** Task 0236: the words' letters, joined, end with {@link #SSN_CAPTION} within one edit. */
+    /** Task 0236: the words' letters, joined, end with one of {@link #SSN_CAPTIONS} within one edit. */
     private static boolean endsNearSsnCaption(List<PageWord> words) {
         if (words.isEmpty()) return false;
         String letters = joined(words).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
-        for (int n = SSN_CAPTION.length() - 1; n <= SSN_CAPTION.length() + 1; n++) {
-            if (n > letters.length()) break;
-            if (withinOneEdit(letters.substring(letters.length() - n), SSN_CAPTION)) return true;
+        for (String caption : SSN_CAPTIONS) {
+            for (int n = caption.length() - 1; n <= caption.length() + 1; n++) {
+                if (n > letters.length()) break;
+                if (withinOneEdit(letters.substring(letters.length() - n), caption)) return true;
+            }
         }
         return false;
     }
