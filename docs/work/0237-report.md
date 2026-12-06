@@ -1,7 +1,7 @@
 # Report 0237: voided cheques' MICR line read by the reading service
 
 Date: 2026-12-06
-Branch: `feature/0237-cheque-lines`, stacked on `feature/0235-v6e-fixes` (`bb2dfac5`). Worktree `lv-c-base`. Not merged (owner 23:17: nothing into `next` tonight).
+Branch: `feature/0237-cheque-lines`, stacked on `feature/0236-review-causes` (`0449a8d4`, on `ad824512`; first built on 0235 `bb2dfac5`). Worktree `lv-c-base`. Not merged (owner 23:17: nothing into `next` tonight).
 Source: A's Review list, cause 3 (QUEUE-C 2026-12-05 23:52; design chat 23:20 overnight mandate). Branch name and number are C's; the design chat may renumber.
 
 ## Cause (no values)
@@ -20,6 +20,7 @@ Round `20261206-022230` (`next` `27dd2e7d`, docTR reading): on three cases a voi
 - Red runs: the fixed main file swapped for 0235's (`git show HEAD:<file>`), the test run, the fix copied back (no stash).
 - `mvn -o -B -Pdev-build test -pl securedoc-infrastructure -am` (below-normal priority): domain 176, application 955, infrastructure 380 (107 skipped: database tests without a Postgres), 0 failed.
 - `mvn -o -B -Pdev-build test -pl securedoc-api -am`: API 1263 (168 skipped: database tests without a Postgres), 0 failed.
+- **Stacked on 0236** (`0449a8d4`, = `ad824512` + docs), the same full run: domain 176, application 958, infrastructure 384 (107 skipped), API 1263 (168 skipped), 0 failed.
 - Replays (`PageReplayTool`, `REPLAY_AI=off`, `REPLAY_READING=python`, one page each; CPU, no GPU):
 
 | Cheque | Before (0235) | After |
