@@ -3296,3 +3296,11 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's final run (`105713`: v6e-05's passport ITEMS_NOT_PLACED); A's replay (6 Dec 03:0x); design chat 07:40 (P8 approved).
 - Cause and fix: the model reported the row's later part (check digit, sex, expiry: 9 characters) as an ID; OCR reads that part as one word with fillers, so the model's characters were only its start and stood "nowhere", the box partly on the row's covered date of birth (another value's cover): `ITEMS_NOT_PLACED`. With passport numbers off, an ID item's characters (at least six) that start one word of a passport's MRZ row 2, under its first row, are found (`VisionFindings.mrzSecondRowWordStartOn`, in `SecondCheck.nowhereOn`), as 0240 does for the row's start; the rules after decide as before. It holds less, so it counts only after a full round.
 - Proof: report 0255 (`Task0255MrzRowWordFoundTest` 2, 1 red without the change).
+
+### LV-317
+
+**The case-field check held a case whose contract number OCR read with a colon between its groups (owner's test, F1)**
+
+- Sources: the owner's test 6 Dec 10:00 (v6e-02 upgrade page, a scan: "Contract number doesn't match"); design chat 11:30 (F1) and 11:33 (value first); A's one-page reading, AI off, CPU docTR (11:5x).
+- Cause and fix: OCR read every digit of the new contract number, printed in groups of four, but put a colon after the second group. The value-first match joined pieces only across spaces, dashes, dots and slashes, so it failed; the own place under "Contract No." was then the traded-in contract's number (the first own place read decided at once), so DIFFERENT. Now any separator joins a value in the field check (`LooseValues.placesAcrossAnySeparator`), every own place is read before deciding with a DIFFERENT one winning, and a qualified label (Traded-In, Previous, ...) counts only when the document has no plain one: `dom/casefield/check/CaseFieldDocumentCheck.java`, `dom/casefield/check/LooseValues.java`.
+- Proof: report 0257 (`Task0257FieldCheckValueFirstTest` 9, 3 red without the change).

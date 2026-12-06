@@ -200,36 +200,57 @@ public final class CaseFieldDocumentCheck {
             if (!t.isEmpty()) targets.add(t);
         }
         if (targets.isEmpty()) return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
-        // Matches: the value anywhere in the document.
+        // Matches: the value anywhere in the document, whatever separates its pieces (task 0257, "value first").
         for (int p = 0; p < document.pages().size(); p++) {
             Page page = document.pages().get(p);
-            if (page.text() != null && LooseValues.places(page.text(), targets, 0).stream().anyMatch(x -> x.different() == 0)) {
+            if (page.text() != null && LooseValues.placesAcrossAnySeparator(page.text(), targets, 0).stream()
+                    .anyMatch(x -> x.different() == 0)) {
                 return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
             }
         }
-        // The field's own place: what stands after its label.
+        // The field's own place: what stands after its label. Task 0257: every own place of the document is read before
+        // deciding. A label with a qualifier naming another contract ("Traded-In Contract No.") counts only when the
+        // document has no own place under the plain label, as before (fail closed: a traded-in number alone still holds).
         Set<String> others = otherValues(field, all);
-        DocumentResult close = null;
-        DocumentResult same = null;
+        List<OwnRead> reads = new ArrayList<>();
         for (int p = 0; p < document.pages().size(); p++) {
-            Page page = document.pages().get(p);
-            for (String read : OwnPlace.values(field, page.text())) {
-                String normalized = LooseValues.normalized(read);
-                if (others.contains(LooseValues.folded(normalized))) continue; // another field's value
-                int distance = Integer.MAX_VALUE;
-                for (String t : targets) distance = Math.min(distance, LooseValues.distance(normalized, t));
-                if (distance == 0) {
-                    if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
-                } else if (distance == 1 && page.ocr()) {
-                    if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, Source.OCR, p + 1, read);
-                } else {
-                    return new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
-                }
+            for (OwnPlace.Read read : OwnPlace.reads(field, document.pages().get(p).text())) {
+                if (others.contains(LooseValues.folded(LooseValues.normalized(read.value())))) continue; // another field's
+                reads.add(new OwnRead(read, p));
             }
         }
+        boolean plainLabel = reads.stream().anyMatch(r -> !r.read().qualified());
+        DocumentResult close = null;
+        DocumentResult same = null;
+        DocumentResult different = null;
+        for (OwnRead r : reads) {
+            if (plainLabel && r.read().qualified()) continue;
+            Page page = document.pages().get(r.page());
+            String read = r.read().value();
+            String normalized = LooseValues.normalized(read);
+            int distance = Integer.MAX_VALUE;
+            for (String t : targets) distance = Math.min(distance, LooseValues.distance(normalized, t));
+            if (distance == 0) {
+                if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), r.page() + 1, null);
+            } else if (distance == 1 && page.ocr()) {
+                if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, Source.OCR, r.page() + 1, read);
+            } else if (different == null) {
+                different = new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), r.page() + 1, read);
+            }
+        }
+        // Another value in the field's own place holds, whatever else the document shows (fail closed).
+        if (different != null) return different;
         if (same != null) return same;
         if (close != null) return close;
         return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+    }
+
+    /** An own place's read value and the page it is on (0 first). */
+    private record OwnRead(OwnPlace.Read read, int page) {
+        @Override
+        public String toString() {
+            return "OwnRead[page " + (page + 1) + (read.qualified() ? ", qualified" : "") + "]";
+        }
     }
 
     private static Source source(Page page) {
@@ -294,8 +315,35 @@ public final class CaseFieldDocumentCheck {
             return m.groupCount() >= 1 && m.group(1) == null;
         }
 
+        /**
+         * Task 0257: words before a label that make it another contract's ("Traded-In Contract No.", "Previous Contract
+         * #"), on the label's line, ending at most one word before it; each starts a word ("Hold" is no "old").
+         */
+        private static final Pattern QUALIFIER = Pattern.compile(
+                "(?<![\\p{L}\\d])(?:traded[\\s\\-]*in|trade[\\s\\-]*in|previous|prior|old|former|original|co)[\\s\\-]*(?:\\S+\\s+)?$",
+                Pattern.CASE_INSENSITIVE);
+
+        /** A value read in an own place, and whether its label carries a qualifier (task 0257). */
+        record Read(String value, boolean qualified) {
+            @Override
+            public String toString() {
+                return "Read[" + (qualified ? "qualified" : "plain") + "]";
+            }
+        }
+
         static List<String> values(Field field, String text) {
-            List<String> out = new ArrayList<>();
+            return reads(field, text).stream().map(Read::value).toList();
+        }
+
+        /** Whether the label at {@code start} has a qualifier before it on its line. */
+        static boolean qualified(String text, int start) {
+            int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+            String before = text.substring(lineStart, start);
+            return QUALIFIER.matcher(before).find();
+        }
+
+        static List<Read> reads(Field field, String text) {
+            List<Read> out = new ArrayList<>();
             if (text == null || text.isBlank()) return out;
             Pattern label = label(field.label());
             if (label == null) return out;
@@ -323,7 +371,7 @@ public final class CaseFieldDocumentCheck {
                 }
                 if (!read.isEmpty() && shortLabel(m) && !read.matches(".*\\d.*")) continue;
                 if (!read.isEmpty() && Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK) {
-                    out.add(read);
+                    out.add(new Read(read, qualified(text, m.start())));
                 }
             }
             return out;
