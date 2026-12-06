@@ -82,7 +82,9 @@ Asked by: the design chat, QUEUE-A 23:18 (owner 23:16: OK for the v6e fixes toni
 - `python reading-service/test_reading_service.py`: 15 run, 0 failed.
 - `node --test` on the scorer's 8 test files: 50 run, 0 failed.
 - `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
-- Full verify: see the end of this report.
+- Full verify: `mvn -o -B -Pdev-build clean verify`, Postgres tests against a throwaway container (`lv-a-0235-pg`, removed afterwards): **BUILD SUCCESS** in 17:28.
+  - domain 176, application 955, scan bridge 149, infrastructure 370 (2 skipped), API 1267 (10 skipped);
+  - 0 failures, 0 errors.
 
 ## Checks
 - No schema change, no new dependency.
