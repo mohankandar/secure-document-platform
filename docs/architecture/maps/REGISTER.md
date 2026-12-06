@@ -3239,3 +3239,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's rounds (v6e-30's passport number covered as a licence; `ITEMS_NOT_PLACED` on v6e-30); A's replays (6 Dec 01:44, 03:06, 04:50); design chat 04:42 (P1 approved).
 - Cause and fix: the model does not tell a licence from a passport (one kind, GOVERNMENT_ID), so with passport numbers off the final check typed the item a licence and held it. It is a passport number when the model's label and the page's label for the box (left on its row, else the row directly above) both name only a passport, the value has a passport's shape (6 to 9 characters, at most two letters, in front) and no licence word stands on those rows (`VisionFindings.passportByLabel`): off, no hold. And the model's "number + country" of the second machine-readable row stands inside the row OCR reads as one word: with passport numbers off it is found, not nowhere, also when only the other reading has the row (`VisionFindings.mrzSecondLineStartOn`, `SecondCheck.nowhereOn`); 0199 then decides as before. It holds less, so it counts only after a full round.
 - Proof: report 0240 (`Task0240PassportTypedByLabelTest` 5, 3 red without the change; `Task0240PassportLabelTest` 3).
+
+
+### LV-310
+
+**A contract's sale date under "Sales Date" went to a person as a date of birth (the model took "DOB" from another row), and accepted it was covered**
+
+- Severity: medium (over-redaction when accepted). Status: FIXED (0250). Area: 01 detection (final check, vision).
+- Sources: B's rounds on `d262a151` and `9cdc31fc` (QUEUE-B 6 Dec 03:25, 04:21: v6e-09's timeshare purchase, `TWO_LABELS_CLAIM`, seen twice); design chat 04:42.
+- Cause and fix: the page reads "Sales Date" directly before the value (another label, OTHER_LABEL); the final check's model labels it "DOB", so 0229 (b) sent it to a person. 0235 (2) did not apply: that reading did not show "DOB" exactly on another row. Another date's label read exactly, directly before the value on its own row, with no date-of-birth label word on that row, now makes a date of birth's claim no claim (`OwnLabelRule.namedOtherDateBefore`). It covers less, so it counts only after a full round.
+- Proof: report 0250 (`Task0250SaleDateNoBirthClaimTest` 3, 1 red without the change).
