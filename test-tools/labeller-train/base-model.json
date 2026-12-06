@@ -1,0 +1,19 @@
+{
+ "_note": "Task 0256: the word labeller's base model, pinned (TRAINED-LABELLER.md section 4). Fetched once from the revision below and read offline from C:/dev/lexavault/labeller-models/ModernBERT-base. Confirmed by the design chat 6 Dec 09:49. Checked by A (session A) on 6 Dec: model card metadata 'license: apache-2.0'; LICENSE (Apache-2.0) from the makers' code repository.",
+ "name": "ModernBERT-base",
+ "maker": "Answer.AI (US) and LightOn (France)",
+ "licence": "Apache-2.0",
+ "source": "https://huggingface.co/answerdotai/ModernBERT-base",
+ "licence_source": "https://raw.githubusercontent.com/AnswerDotAI/ModernBERT/main/LICENSE",
+ "revision": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
+ "parameters": "149 M",
+ "files": {
+  "model.safetensors": {"size": 598635032, "sha256": "340ac08b74eef0d7bdec2d7981a6a3d4249bf0e6aab60634b72ad02c2b8023a9"},
+  "config.json": {"size": 1193, "sha256": "1609d59e627c33eaed524b4f01e546d42e84190a079a5a5ded84b212c41c324f"},
+  "tokenizer.json": {"size": 2132967, "sha256": "9fd55248d51d33976b324fc11592e28071da7d41e0e9401dfb7082e30574b7b1"},
+  "tokenizer_config.json": {"size": 20810, "sha256": "3cd2017ff46d0a527e5d39cae39272eccfa1f19bb9f89b05d166aab2e38354e2"},
+  "special_tokens_map.json": {"size": 694, "sha256": "ea97ecdbcc73713039d8d64dbb05e3689495c96657fbd9a18f5bed381be81049"},
+  "README.md": {"size": 8427, "sha256": "40539466fa1117be4693b8f1fdfdac81fac3c5db472ff57bc05d013d48eafa82"},
+  "LICENSE": {"size": 11355, "sha256": "6000cff1fc348ff57108619330c26d67d596bf44c68661c749a6c561cdc3fb4f"}
+ }
+}

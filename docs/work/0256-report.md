@@ -22,8 +22,16 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
   - torch 2.15.0+cu132, the reading service's pinned version as a CUDA build;
   - transformers 5.26.0, safetensors 0.8.0, accelerate 1.16.0, onnxruntime 1.32.0 (approved).
 
+- **Step (2), base model (design chat yes, 09:49):**
+  - **ModernBERT-base**, made by Answer.AI (US) and LightOn (France);
+  - licence **Apache-2.0**: the model card's metadata says `license: apache-2.0`. The model repository has no LICENSE file, so the Apache-2.0 LICENSE from the makers' code repository is kept beside it;
+  - revision `8949b909ec900327062f0ebf497f51aef5e6f0c8`, 149 M parameters;
+  - weights `model.safetensors`: 598,635,032 bytes, SHA-256 `340ac08b74eef0d7bdec2d7981a6a3d4249bf0e6aab60634b72ad02c2b8023a9`.
+  - Fetched once (weights, config, tokenizer, card) into `C:\dev\lexavault\labeller-models\ModernBERT-base`, outside the repo. Every file is pinned in `test-tools/labeller-train/base-model.json`;
+  - `train` checks each pinned file's size and SHA-256 first, and refuses on any difference (`BaseNotPinned`). It then loads offline: 151 M parameters with our layer, about 2.4 tokens per word.
+  - **Licence list (0231, C's branch, not in `next`):** asked C to read `base-model.json` into the list as a model row.
+
 ## Waiting
-- **Step (2):** the base model was posted for confirmation (QUEUE-A, 09:1x): ModernBERT-base, Answer.AI and LightOn, Apache-2.0, 149 M parameters. Nothing is downloaded before the design chat confirms.
 - **The GPU slot:** B's round is using it. Training must also stay off it during the owner's windows (11:50–13:00, 18:50–20:15).
 - **Step (4):** not wired into the product.
 
@@ -32,7 +40,7 @@ Asked by: the owner, 09:09 (design chat 09:11, QUEUE-A): start training the labe
 - Cover line, schema column, and where it sits in Find: not needed for training; left open.
 
 ## Commands run
-- `python -I test_labeller_train.py` (labeller venv, below-normal priority): 16 run, 0 failed. The first run had 1 failure: the cut-off of a long page stopped only the current line. Fixed in the encoder.
+- `python -I test_labeller_train.py` (labeller venv, below-normal priority): 18 run, 0 failed (with the base pin's 2). The first run had 1 failure: the cut-off of a long page stopped only the current line. Fixed in the encoder.
 - `python -I ../labeller-data/test_labeller_pages.py`: 13 run, 0 failed.
 - `python -I train_labeller.py prepare C:\dev\lexavault\labeller-work`: 6,000 / 1,000 / 1,000 pages, guard passed.
 - **CPU dry run** of the whole path, with a tiny untrained model and tokenizer built offline in the scratchpad (nothing downloaded):

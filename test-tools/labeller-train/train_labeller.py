@@ -188,6 +188,34 @@ def run_guard(work):
     vp.guard(load("check"), held)
 
 
+# ---------------------------------------------------------------------------------------------------- the pinned base
+
+BASE_PIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "base-model.json")
+
+
+class BaseNotPinned(Exception):
+    """A base model file is missing or differs from ``base-model.json``: training must not start."""
+
+
+def verify_base(base_dir, pin_path=BASE_PIN):
+    """Checks every pinned file in ``base_dir`` by size and SHA-256 (section 4); raises ``BaseNotPinned`` otherwise.
+    Returns the pin."""
+    import hashlib
+    with open(pin_path, encoding="utf-8") as f:
+        pin = json.load(f)
+    for name, want in pin["files"].items():
+        path = os.path.join(base_dir, name)
+        if not os.path.isfile(path) or os.path.getsize(path) != want["size"]:
+            raise BaseNotPinned(f"{name}: missing or not {want['size']} bytes")
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        if h.hexdigest() != want["sha256"]:
+            raise BaseNotPinned(f"{name}: SHA-256 differs from the pin")
+    return pin
+
+
 # ---------------------------------------------------------------------------------------------------- the model
 
 def build_model(base_dir, torch, nn, AutoModel, config_only=None):
@@ -277,13 +305,15 @@ def predict(torch, model, records, encoded, pad_id, device, budget):
 
 # ---------------------------------------------------------------------------------------------------- train
 
-def train(work, base_dir, epochs, resume, lr, budget, save_every, seed):
+def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path=BASE_PIN):
     import torch
     from torch import nn
     from transformers import AutoModel, AutoTokenizer
     from safetensors.torch import save_model
 
     run_guard(work)
+    pin = verify_base(base_dir, pin_path)
+    print(f"base {pin['name']} {pin['revision'][:12]} ({pin['licence']}): pinned files match")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer = AutoTokenizer.from_pretrained(base_dir, local_files_only=True)
     pad_id = tokenizer.pad_token_id
@@ -411,6 +441,7 @@ def main():
     t.add_argument("--tokens", type=int, default=16384, help="padded tokens per batch")
     t.add_argument("--save-every", type=int, default=200)
     t.add_argument("--seed", type=int, default=20261206)
+    t.add_argument("--pin", default=BASE_PIN, help="the base's pinned files (default: base-model.json)")
     s = sub.add_parser("score")
     s.add_argument("work")
     s.add_argument("--set", default="held-out", choices=["check", "held-out"])
@@ -420,7 +451,8 @@ def main():
         prepare(args.work, args.train, args.check, args.held_out)
         return 0
     if args.cmd == "train":
-        return train(args.work, args.base, args.epochs, args.resume, args.lr, args.tokens, args.save_every, args.seed)
+        return train(args.work, args.base, args.epochs, args.resume, args.lr, args.tokens, args.save_every, args.seed,
+                     args.pin)
     return score_set(args.work, args.set, args.tokens)
 
 

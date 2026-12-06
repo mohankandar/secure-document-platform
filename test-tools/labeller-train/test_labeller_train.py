@@ -168,6 +168,38 @@ class Scoring(unittest.TestCase):
         self.assertEqual(0.0, s["CARD-VALUE"]["precision"])
 
 
+class BasePin(unittest.TestCase):
+
+    def test_matching_files_pass_and_any_change_refuses(self):
+        import hashlib
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            data = b"weights"
+            with open(os.path.join(d, "model.safetensors"), "wb") as f:
+                f.write(data)
+            pin = os.path.join(d, "pin.json")
+            with open(pin, "w", encoding="utf-8") as f:
+                json.dump({"name": "x", "files": {"model.safetensors": {
+                    "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}}}, f)
+            self.assertEqual("x", tl.verify_base(d, pin)["name"])
+            with open(os.path.join(d, "model.safetensors"), "wb") as f:
+                f.write(b"weightz")
+            with self.assertRaises(tl.BaseNotPinned):
+                tl.verify_base(d, pin)
+            os.remove(os.path.join(d, "model.safetensors"))
+            with self.assertRaises(tl.BaseNotPinned):
+                tl.verify_base(d, pin)
+
+    def test_the_committed_pin_names_an_allowed_licence(self):
+        import json
+        with open(tl.BASE_PIN, encoding="utf-8") as f:
+            pin = json.load(f)
+        self.assertIn(pin["licence"], ("Apache-2.0", "MIT"))
+        self.assertIn("model.safetensors", pin["files"])
+        self.assertEqual(40, len(pin["revision"]))
+
+
 try:
     import torch
     from torch import nn
