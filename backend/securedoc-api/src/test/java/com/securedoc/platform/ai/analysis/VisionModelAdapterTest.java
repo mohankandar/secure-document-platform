@@ -622,6 +622,79 @@ class VisionModelAdapterTest {
         assertFalse(asked.get(0).contains("You have already listed these items"));
     }
 
+    /** Task 0249 (v6-18): the model reading a cover as "XXXX", again and again in one box. */
+    private static final String PLACEHOLDER = "{\"type\": \"CREDIT_SCORE\", \"label\": \"Credit Score\", "
+            + "\"text\": \"XXXX\", \"box\": [230, 317, 270, 337]}";
+
+    /**
+     * Task 0249 (design chat P-C1; v6-18): a loop of one placeholder item to the limit, the second asking complete: still
+     * read in part, and the looped item is named for the final check (which may clear it on its own cover).
+     */
+    @Test
+    void aLoopOfAPlaceholderNamesTheLoopedItem() {
+        answers.add("{\"items\": [" + (PLACEHOLDER + ", ").repeat(40) + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": []}");
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertEquals(VisionPageResult.READ_IN_PART, result.reason(), result.toString());
+        assertTrue(result.incomplete());
+        assertEquals(1, result.looped().size(), result.looped().toString());
+        assertEquals("XXXX", result.looped().get(0).text());
+        assertEquals(VisionPageResult.Kind.CREDIT_SCORE, result.looped().get(0).kind());
+    }
+
+    /** Task 0249: any other loop names no looped item (the page stays one page check, as before). */
+    @Test
+    void aLoopOfAValueOrWithAnIncompleteSecondAskingNamesNoLoopedItem() {
+        // The value loop of 0190 (v6d-09): digits.
+        answers.add("{\"items\": [" + (LOOPED + ", ").repeat(40) + LOOPED.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": []}");
+        VisionPageResult value = adapter().read(IMAGE, 1);
+        assertEquals(VisionPageResult.READ_IN_PART, value.reason());
+        assertTrue(value.looped().isEmpty(), "a value looped");
+
+        // A placeholder and a value both repeated.
+        answers.add("{\"items\": [" + (PLACEHOLDER + ", " + LOOPED + ", ").repeat(20) + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": []}");
+        assertTrue(adapter().read(IMAGE, 1).looped().isEmpty(), "a value among the repeats");
+
+        // The second asking repeats an item.
+        answers.add("{\"items\": [" + (PLACEHOLDER + ", ").repeat(40) + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 600, 300, 620]}, "
+                + "{\"type\": \"SSN\", \"box\": [100, 600, 300, 620]}]}");
+        VisionPageResult repeated = adapter().read(IMAGE, 1);
+        assertEquals(VisionPageResult.READ_IN_PART, repeated.reason());
+        assertTrue(repeated.looped().isEmpty(), "the second asking repeated");
+
+        // The second asking names an item it can't place.
+        answers.add("{\"items\": [" + (PLACEHOLDER + ", ").repeat(40) + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": [{\"type\": \"SSN\", \"box\": [100, 600, 300]}]}");
+        VisionPageResult unplaced = adapter().read(IMAGE, 1);
+        assertEquals(VisionPageResult.READ_IN_PART, unplaced.reason());
+        assertTrue(unplaced.looped().isEmpty(), "the second asking incomplete");
+
+        // The second asking cut short too.
+        answers.add("{\"items\": [" + (PLACEHOLDER + ", ").repeat(40) + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        answers.add("{\"items\": [" + PLACEHOLDER.substring(0, 30));
+        finishReasons.add("length");
+        assertTrue(adapter().read(IMAGE, 1).looped().isEmpty(), "the second asking cut short");
+    }
+
+    /** Task 0249: a placeholder repeated in a complete answer is no loop (as 0190): read in full, nothing named. */
+    @Test
+    void aPlaceholderRepeatedInACompleteAnswerIsReadAsBefore() {
+        answers.add("{\"items\": [" + PLACEHOLDER + ", " + PLACEHOLDER + "]}");
+        answers.add("{\"items\": []}");
+        VisionPageResult result = adapter().read(IMAGE, 1);
+        assertTrue(result.read() && !result.incomplete() && result.reason() == null, result.toString());
+        assertTrue(result.looped().isEmpty());
+    }
+
     /**
      * Task 0190: a complete answer listing one item twice is the model looping too: asked once more, items joined. It
      * finished, so the page is read as usual. A dense page cut short without a loop and then read in full stays read in

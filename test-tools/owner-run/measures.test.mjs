@@ -72,7 +72,7 @@ test('the measures per kind: leaks before and as proposed, covered automatically
   assert.equal(ein.on, false);
   assert.equal(ein.coveredWhileOff, 1, 'a kind turned off that was covered anyway');
   assert.equal(ein.leaksBefore, null, 'a kind that is off has no leaks to count');
-  assert.deepEqual(m.mustNot, { total: 2, wronglyCovered: 1 });
+  assert.deepEqual(m.mustNot, { total: 2, wronglyCovered: 1, readingDiffers: 0 });
   assert.equal(m.falsePageChecks, 1);
   assert.deepEqual(m.traps, { ok: 1, total: 2 });
   assert.equal(m.caseMedianSeconds, 50);

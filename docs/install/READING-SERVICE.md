@@ -71,7 +71,7 @@ At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine
 ## 4. Check it works
 
 - Process a case. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
-- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running), `HTTP_503_BUSY` (a page waited longer than `--wait-seconds` for a free slot: raise `--max-reads` if the machine has the cores, or `--wait-seconds`), `NOT_CONFIGURED` (no address set).
+- **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running, or the connection was refused; since task 0235 the line's `cause=` names the exception's class (since 0236 with its message, digits shown as `#`), and the service keeps up to 64 connections waiting instead of Python's default 5), `HTTP_503_BUSY` (a page waited longer than `--wait-seconds` for a free slot: raise `--max-reads` if the machine has the cores, or `--wait-seconds`), `NOT_CONFIGURED` (no address set).
 - To compare both paths on your own pages, see `ReadingServiceComparisonTest` (developers).
 
 ## 5. The docTR engine (optional)

@@ -188,9 +188,21 @@ public interface PdfRedactionPort {
      */
     final class CoveredCharacters {
         private final String characters;
+        private final com.securedoc.platform.domain.finding.EntityType kind;
 
         public CoveredCharacters(String characters) {
+            this(characters, null);
+        }
+
+        /** Task 0242: with the kind of the finding the cover removes (null: not known). */
+        public CoveredCharacters(String characters, com.securedoc.platform.domain.finding.EntityType kind) {
             this.characters = characters == null ? "" : characters;
+            this.kind = kind;
+        }
+
+        /** Task 0242: the kind of the value the cover removes, or null. */
+        public com.securedoc.platform.domain.finding.EntityType kind() {
+            return kind;
         }
 
         /** For comparing with what a vision model read, nothing else. */

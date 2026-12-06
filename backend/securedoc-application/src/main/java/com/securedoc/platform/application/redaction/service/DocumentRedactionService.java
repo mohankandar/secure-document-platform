@@ -777,7 +777,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         for (int n = 0; n < findings.size(); n++) {
             FoundValue value = values.get(findings.get(n));
             out.add(value == null ? targets.get(n)
-                    : targets.get(n).covering(new PdfRedactionPort.CoveredCharacters(value.raw())));
+                    : targets.get(n).covering(new PdfRedactionPort.CoveredCharacters(value.raw(),
+                            findings.get(n).entityType())));
         }
         return out;
     }
