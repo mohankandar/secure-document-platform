@@ -12,8 +12,8 @@ Source: B's check of `0feac40e` (QUEUE-B 02:10, report `benchmark-20261206-07102
   - The AI proposed the licence number; the own-label rule found no licence label at its place and dropped it (`OTHER_LABEL`).
 - The final check reads the page the standard way, reads the labels as printed, and found both: LEFT_READABLE.
 
-## Change (label data; covers more)
-- `KindLabels`: DATE_OF_BIRTH `date off birth`; DRIVERS_LICENSE_NUMBER `dli` (as "pl" / "d1" for "DL" and "cwv" for "CVV").
+## Change, part 1 (label data; covers more)
+- Part 1: `KindLabels`: DATE_OF_BIRTH `date off birth`; DRIVERS_LICENSE_NUMBER `dli` (as "pl" / "d1" for "DL" and "cwv" for "CVV").
 - `SensitiveCandidatePlausibilityPolicy.BIRTH_CONTEXT`: `date off? birth`.
 - Neither holds or covers less.
 
@@ -29,9 +29,25 @@ Source: B's check of `0feac40e` (QUEUE-B 02:10, report `benchmark-20261206-07102
 - Live AI, 0238's code: the AI proposed DOB (rejected, DOB_CONTEXT_NOT_BIRTH) and the licence (dropped, `OTHER_LABEL`).
 - Live AI, with 0244: Find covered SSN, EIN, the date of birth (label "Date off Birth") and the licence number (label "DLI"): 4 covered, 0 for a person; final check: 0 pages to check.
 
-## Next (design chat 02:36)
-Shipped as is (covers more). The generic version follows: a label within one stray, missing or doubled letter of the kind's own label (words joined, 8 letters or more; short codes only by exact entry, as "dli"), plus a valid value shape, before or after the value.
+Part 1 pushed as `cb7c55d9`.
 
-**Maps:** `01-detection/01-rules.md` (label phrases: 0244), `01-detection/02-ai-reader.md` (DOB plausibility: 0244). `python docs/architecture/maps/check-refs.py .`: 0 broken.
+## Part 2: generic, not one spelling (design chat 02:36)
+- `OwnLabelRule.ownLabelOneLetterOff`, from `nearMiss`: a value with a valid or strong shape and no own label is covered when its own label place reads as one of its kind's own phrases with **exactly one** letter stray, missing, doubled or changed. The words' letters are joined; only phrases of 8 letters or more. The places: before the value on its row, in brackets right after it, or the cell directly above (where the value starts its own cell).
+- Not taken: SSN and ITIN (0236's narrower rule, strong shape only); a label of another kind on the value's own row, or right before it (fillers trimmed); words that are exactly another kind's label; shorter phrases (only an exact entry counts, as "dli").
+- `SensitiveCandidatePlausibilityPolicy.withBirthLabelsOneLetterOff`: one to three words that read as "date of birth" or "birth date" with exactly one letter off are a birth label for the AI's date (read as "dob", the length kept).
+- Part 1's one spelling is removed: `date off birth` (label list) and `date off? birth` (birth context); the generic rule covers them. "dli" stays (a short code: exact entry).
+- **Covers more** (a one-letter miss plus a valid shape is covered instead of dropped or sent to a person). 0229's "never covered on a near miss alone" stands: this is a near miss plus a valid shape, as 0236.
+- Tests:
+  - New `OneLetterOffLabel0244Test` (11). Covered: a doubled letter before the date; in brackets after it; a missing letter in the caption above; a missing letter in "Passport Number"; a stray letter in "Driver's License". As before: "Date of booking", "Date of bill", two letters off ("Birht", a swap), a date that is no birth date (future), a short code one letter off ("DLM"), another kind's label right before the value ("Account No.").
+  - `DateOffBirthContext0244Test` +2 (5): any one-letter misreading ("Date of Bith", "Birth Dat") is a birth label; "Date of booking" / "Date of bill" are not.
+  - Red run on part 1's code (its three main files put back from `cb7c55d9`, run, the new files copied back): 4 red (the caption above, passport, licence; "Birth Dat" for the AI); the "Date off Birth" cases were green there by part 1's spelling.
+  - `LabelAfterInBrackets0244Test` (5) and `SensitiveCandidatePlausibilityPolicyTest` (25) unchanged and green.
+  - First full module run: **4 failed** in infrastructure. (1) `OptInPatternDetectorTest$Task0047` (2): my first matcher compared letters across word edges, so "Business license number" (exact "license number" plus the "s" before) read as one letter off, and "License number" spaced matched the glued entry "license-number" (task 0047: spaced, no licence label). Fixed: whole words only, as many as the phrase has, and words that are exactly one of the kind's own phrases are skipped. (2) `Task0236MrzDateAgreesTest` (2, A's): "Date ofl birth" plus a valid date is now covered under its caption, as the design chat asked; the test pinned the old outcome.
+  - **Changed test (A's `Task0236MrzDateAgreesTest`):** three assertions. `theMrzDateCoversThePrintedDateUnderAMisreadCaption`: the label is "Date ofl birth" (was "MRZ"), still covered. `noAgreementNoChange`: the printed date a day off, and the one under a failing MRZ check digit, are now covered under the caption (were dropped). Both cover more; the MRZ's own CHARACTERS_UNSURE item is unchanged.
+  - Full module run after the fix, `mvn -o -B -Pdev-build test -pl securedoc-api -am` (below-normal priority): domain 176, application 998, infrastructure 387 (107 skipped: database tests without a Postgres), API 1263 (168 skipped), 0 failed.
+  - Replay with part 2 (live Qwen, docTR, one page, after A's turn): the date of birth covered under "(Date off Birth" by the generic rule, the licence number under "DLI"; 4 covered, 0 for a person; final check: 0 pages to check.
+- Two test cases of mine were wrong at first and changed before the commit: "Birht" (a swap, two edits) was meant as one letter off; "Passport No." as another kind's label for a licence (one family, 0235). Now "Bith" and "Account No.".
+
+**Maps:** `01-detection/01-rules.md` (label phrases: 0244, part 2), `01-detection/02-ai-reader.md` (DOB plausibility: 0244, generic). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
