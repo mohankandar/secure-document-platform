@@ -131,12 +131,119 @@ public final class OwnLabelRule {
             String caption = ssnCaptionNearMiss(page, place);
             if (caption != null) return Outcome.cover(caption);
         }
+        // Task 0244 part 2 (design chat 6 Dec 02:36, v6e-12's bank application read "Date off Birth"): a valid or strong
+        // value whose own label place shows the kind's own label with one letter stray, missing, doubled or changed (the
+        // words' letters joined, a phrase of 8 letters or more) is covered. Both conditions, or as before. SSN and ITIN
+        // keep 0236's narrower rule (a strong shape only); another kind's label on the value's own row keeps the outcome.
+        if (!outcome.covers() && !evidence.hasOwnLabel() && kind != EntityType.SSN && kind != EntityType.ITIN
+                && (evidence.shape() == ValueShape.VALID || evidence.shape() == ValueShape.STRONG)) {
+            String label = ownLabelOneLetterOff(kind, page, place);
+            if (label != null && !otherLabelOnOwnRow(evidence, label)) return Outcome.cover(label);
+        }
         if (!outcome.dropped() || evidence.hasOwnLabel()
                 || (evidence.shape() != ValueShape.VALID && evidence.shape() != ValueShape.STRONG)) {
             return outcome;
         }
         String words = nearMissOwnLabel(kind, page, place);
         return words == null ? outcome : Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, words);
+    }
+
+    /** Task 0244 part 2: the shortest own phrase, letters joined, a one-letter miss may stand for. */
+    static final int ONE_LETTER_OFF_MIN = 8;
+    /** Task 0244 part 2: at most this many words in brackets after the value are read as its label. */
+    private static final int BRACKET_WORDS = 6;
+
+    /** Another label on the value's own row, not a word of the one-letter-off label itself ("Date" of "Date off Birth"). */
+    private static boolean otherLabelOnOwnRow(Evidence evidence, String label) {
+        if (!evidence.hasOtherLabel() || label.contains(evidence.otherLabel().words())) return false;
+        LabelPlace p = evidence.otherLabel().place();
+        return p == LabelPlace.SAME_ROW_BEFORE || p == LabelPlace.AFTER_IN_BRACKETS || p == LabelPlace.AFTER_ON_ROW
+                || p == LabelPlace.ID_FIELD_CODE;
+    }
+
+    /**
+     * Task 0244 part 2: the words at {@code kind}'s own label place that read as one of its own phrases with one letter
+     * off (see {@link #nearMiss}), or null. The places: the words right before the value on its row (their letters end
+     * with the phrase), the words in brackets right after it (their letters start with the phrase), and the cell of the
+     * row directly above where the value starts its own cell (as {@link #nearMissOwnLabel}). An exact phrase is the
+     * rule's own business and is not taken here; nor are words that are exactly another kind's label.
+     */
+    static String ownLabelOneLetterOff(EntityType kind, PageWords page, ValuePlace place) {
+        List<List<String>> phrases = KindLabels.OWN.get(kind);
+        List<PageWord> value = page.wordsAt(place);
+        if (phrases == null || value.isEmpty()) return null;
+        List<List<String>> targets = phrases.stream()
+                .filter(p -> String.join("", p).replaceAll("[^a-z]", "").length() >= ONE_LETTER_OFF_MIN).toList();
+        if (targets.isEmpty()) return null;
+        Set<String> exact = new HashSet<>();
+        for (List<String> p : phrases) exact.add(String.join("", p).replaceAll("[^a-z]", ""));
+        PageWord first = value.get(0);
+        PageWord last = value.get(value.size() - 1);
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<PageWord> left = rowLeftOf(page, first, inValue);
+        String found = oneLetterOff(left, targets, exact, true);
+        if (found != null && !otherKindsLabel(kind, left)) return found;
+        // Another kind's label right before the value ("Account No. <value> (...)") is its label: nothing further here.
+        List<PageWord> before = new ArrayList<>(left);
+        while (!before.isEmpty() && KindLabels.filler(before.getLast())) before.removeLast();
+        if (!before.isEmpty() && otherKindsLabel(kind, before)) return null;
+        List<PageWord> right = rowRightOf(page, last, inValue);
+        if (!right.isEmpty() && right.get(0).text().startsWith("(")) {
+            List<PageWord> bracket = right.subList(0, Math.min(BRACKET_WORDS, right.size()));
+            found = oneLetterOff(bracket, targets, exact, false);
+            if (found != null && !otherKindsLabel(kind, bracket)) return found;
+        }
+        if (!left.isEmpty() && !cellGap(page, left.getLast(), first)) return null;
+        List<PageWord> aboveWords = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top())
+                .sorted(Comparator.comparingDouble(PageWord::centre).reversed()).toList();
+        if (aboveWords.isEmpty()) return null;
+        PageWord anchor = aboveWords.get(0);
+        if (page.boxesKnown() && first.top() - anchor.centre() > first.height() * NEAR_MISS_ROWS_ABOVE) return null;
+        List<PageWord> row = aboveWords.stream().filter(w -> PageRows.sameRow(w, anchor))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
+        double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
+        double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
+        found = oneLetterOff(cell, targets, exact, true);
+        return found != null && !otherKindsLabel(kind, cell) ? found : null;
+    }
+
+    private static String letters(List<PageWord> words) {
+        return words.isEmpty() ? "" : joined(words).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+    }
+
+    /**
+     * The last ({@code atEnd}) or first words of {@code words}, as many as a target phrase has, whose letters joined are
+     * that phrase with exactly one letter off; or null. Whole words only (a letter of the word before is never taken in),
+     * and never words that are exactly one of the kind's own phrases (the rule's own business: "License number" spaced
+     * is no licence label, task 0047, though "license-number" glued is).
+     */
+    private static String oneLetterOff(List<PageWord> words, List<List<String>> targets, Set<String> exact,
+                                       boolean atEnd) {
+        for (List<String> t : targets) {
+            int n = t.size();
+            if (n > words.size()) continue;
+            List<PageWord> part = atEnd ? words.subList(words.size() - n, words.size()) : words.subList(0, n);
+            String got = letters(part);
+            if (got.isEmpty() || exact.contains(got)) continue;
+            if (withinOneEdit(got, String.join("", t).replaceAll("[^a-z]", ""))) return joined(part);
+        }
+        return null;
+    }
+
+    /** The words' letters, joined, are exactly a label phrase of another kind (that kind's label, not a misreading). */
+    private static boolean otherKindsLabel(EntityType kind, List<PageWord> words) {
+        String l = letters(words);
+        for (var e : KindLabels.OWN.entrySet()) {
+            if (e.getKey() == kind) continue;
+            for (List<String> p : e.getValue()) {
+                String t = String.join("", p).replaceAll("[^a-z]", "");
+                if (t.length() >= 3 && (l.endsWith(t) || l.startsWith(t))) return true;
+            }
+        }
+        return false;
     }
 
     /** Task 0236: the one phrase a strong SSN shape is covered under on a near miss, its letters joined. */

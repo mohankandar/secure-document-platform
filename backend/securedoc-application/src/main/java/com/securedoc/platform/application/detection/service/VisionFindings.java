@@ -33,6 +33,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -1383,6 +1384,14 @@ public final class VisionFindings {
 
     /** {@code text} first and in its order; a finding at the place of an earlier one is merged into it. */
     static List<Candidate> merge(List<Candidate> text, List<Candidate> others) {
+        return merge(text, others, Map.of());
+    }
+
+    /**
+     * As {@link #merge(List, List)}, with the pages' words (task 0238): a merged cover's margin stops short of another
+     * row's word ({@link #inReaderWordsBand(BoundingBox, Candidate, Candidate, PageText)}).
+     */
+    static List<Candidate> merge(List<Candidate> text, List<Candidate> others, Map<Integer, PageText> pages) {
         List<Candidate> merged = new ArrayList<>(text);
         for (Candidate other : others) {
             int best = -1;
@@ -1395,7 +1404,8 @@ public final class VisionFindings {
                 }
             }
             if (best < 0) merged.add(other);
-            else merged.set(best, union(merged.get(best), other));
+            else merged.set(best, union(merged.get(best), other,
+                    pages == null ? null : pages.get(other.location().pageNumber())));
         }
         return merged;
     }
@@ -1477,7 +1487,7 @@ public final class VisionFindings {
      * One finding that covers both places; the first one's kind, text place and detector are kept. Task 0131 (D8): when
      * one box is far larger than the other (a row-wide box around a value's own), the tighter box is kept.
      */
-    private static Candidate union(Candidate a, Candidate b) {
+    private static Candidate union(Candidate a, Candidate b, PageText page) {
         if (a.type() != b.type() && (MicrLine.placed(a) || MicrLine.placed(b))) {
             // Task 0178 (item 2): the MICR value keeps its kind, its place and its box; the other reading joins it.
             Candidate micr = MicrLine.placed(a) ? a : b;
@@ -1496,7 +1506,7 @@ public final class VisionFindings {
                 : box(Math.min(x.left(), y.left()), Math.min(x.top(), y.top()),
                 Math.max(x.left() + x.width(), y.left() + y.width()),
                 Math.max(x.top() + x.height(), y.top() + y.height()));
-        both = inReaderWordsBand(both, a, b);
+        both = inReaderWordsBand(both, a, b, page);
         double confidence = Math.max(a.confidence(), b.confidence());
         boolean agreement = a.type() == b.type()
                 && !a.origin().paths().containsAll(b.origin().paths());
@@ -1514,13 +1524,39 @@ public final class VisionFindings {
      * reader's words (both or neither placed that way) it is as before.
      */
     static BoundingBox inReaderWordsBand(BoundingBox both, Candidate a, Candidate b) {
+        return inReaderWordsBand(both, a, b, null);
+    }
+
+    /**
+     * Task 0238 (v6e-12 again, B's round on 0235: the margin above the licence number's words still lay over the bottom
+     * of the date in the row above, 15% of its height): with the page's words, the margin above and below the reader's
+     * words stops halfway to a word of another row that lies across the box. The reader's words themselves are always
+     * covered; a word whose centre lies within their height is the value's own row and stops nothing.
+     */
+    static BoundingBox inReaderWordsBand(BoundingBox both, Candidate a, Candidate b, PageText page) {
         boolean byA = readerWords(a);
         boolean byB = readerWords(b);
         if (byA == byB || both == null) return both;
         BoundingBox words = (byA ? a : b).location().boundingBox();
         if (words == null) return both;
-        double top = Math.max(both.top(), words.top() - MARGIN);
-        double bottom = Math.min(both.top() + both.height(), words.top() + words.height() + MARGIN);
+        double wordsTop = words.top();
+        double wordsBottom = words.top() + words.height();
+        double top = Math.max(both.top(), wordsTop - MARGIN);
+        double bottom = Math.min(both.top() + both.height(), wordsBottom + MARGIN);
+        if (page != null) {
+            double left = both.left();
+            double right = both.left() + both.width();
+            for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+                if (w.right() <= left || w.left() >= right) continue;
+                double centre = w.centre();
+                if (centre >= wordsTop && centre <= wordsBottom) continue;
+                double wBottom = w.top() + w.height();
+                if (centre < wordsTop && wBottom <= wordsTop) top = Math.max(top, (wBottom + wordsTop) / 2);
+                else if (centre > wordsBottom && w.top() >= wordsBottom) {
+                    bottom = Math.min(bottom, (w.top() + wordsBottom) / 2);
+                }
+            }
+        }
         if (top == both.top() && bottom == both.top() + both.height()) return both;
         return box(both.left(), top, both.left() + both.width(), bottom);
     }

@@ -185,7 +185,10 @@ final class KindLabels {
                 // Task 0237 (v6e-20): "4d LIC NO" on a licence card. "4d" is the card's field code for the licence
                 // number, so "LIC" counts right after it (also glued, "4dLIC"); "Lic. No." alone stays no licence
                 // label (task 0047).
-                p("4d", "lic"), p("4dlic")));
+                p("4d", "lic"), p("4dlic"),
+                // Task 0244 (v6e-12's bank application, "(DL No.)"): how the reading service read "DL" there, as "pl"
+                // and "d1" above.
+                p("dli")));
         m.put(EntityType.PASSPORT_NUMBER, List.of(p("passport"), p("passport", "number"), p("pasaporte"),
                 p("passport", "no"), p("pp"),
                 // Task 0168: "PPT No.", "Passport Card No." (whole, so "Card No." is not read as a card label).

@@ -75,7 +75,9 @@ class Task0236MrzDateAgreesTest {
         List<DetectedEntity> printed = at(found, text, "02 JUL 1969");
         assertEquals(1, printed.size(), "the printed date is found once");
         assertEquals(null, printed.get(0).reasonCode(), "covered, no person");
-        assertEquals("MRZ", printed.get(0).labelWords());
+        // Task 0244 part 2 (design chat 6 Dec 02:36): the caption one letter off ("Date ofl birth") with a valid date is
+        // the date of birth's own label now, before the MRZ agreement is asked (was "MRZ").
+        assertEquals("Date ofl birth", printed.get(0).labelWords());
         assertEquals(null, at(found, text, MRZ_44).get(0).reasonCode(), "the MRZ date is covered as before");
         assertTrue(at(found, text, "01 JAN 2031").isEmpty(), "the expiry date stays readable");
     }
@@ -105,10 +107,13 @@ class Task0236MrzDateAgreesTest {
     void noAgreementNoChange() {
         String dayOff = passport("Date ofl birth", "03 JUL 1969", MRZ_43);
         List<DetectedEntity> found = dates(dayOff);
-        assertTrue(at(found, dayOff, "03 JUL 1969").isEmpty(), "dropped, as before (no own label)");
+        // Task 0244 part 2: the printed date is covered under its caption one letter off (was dropped: no own label).
+        assertEquals(1, at(found, dayOff, "03 JUL 1969").size(), "covered under the caption one letter off");
+        assertEquals(null, at(found, dayOff, "03 JUL 1969").get(0).reasonCode());
         assertEquals("CHARACTERS_UNSURE", at(found, dayOff, MRZ_43).get(0).reasonCode());
 
         String badCheck = passport("Date ofl birth", "02 JUL 1969", MRZ_BAD_CHECK);
-        assertTrue(at(dates(badCheck), badCheck, "02 JUL 1969").isEmpty(), "no checked MRZ date, no agreement");
+        // Task 0244 part 2: no checked MRZ date, no agreement; the caption one letter off covers it (was: nothing).
+        assertEquals(1, at(dates(badCheck), badCheck, "02 JUL 1969").size(), "covered under the caption one letter off");
     }
 }

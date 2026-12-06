@@ -128,7 +128,8 @@ final class SensitiveCandidatePlausibilityPolicy {
         return name ? Evaluation.accept() : Evaluation.reject("NAME_NOT_A_NAME");
     }
 
-    private Evaluation evaluateDob(String value, String context) {
+    private Evaluation evaluateDob(String value, String rawContext) {
+        String context = withBirthLabelsOneLetterOff(rawContext);
         LocalDate parsed = parsePlausibleBirthDate(value);
         if (parsed == null) {
             return Evaluation.reject("DOB_VALUE_NOT_DATE");
@@ -156,6 +157,58 @@ final class SensitiveCandidatePlausibilityPolicy {
     }
 
     /** The context with every birth label blanked out (same length, so every place stays where it was). */
+    /** Task 0244 part 2: birth label phrases (letters joined) a one-letter misreading may stand for. */
+    private static final List<String> BIRTH_PHRASES = List.of("dateofbirth", "birthdate");
+    private static final Pattern WORD = Pattern.compile("\\p{L}+");
+
+    /**
+     * Task 0244 part 2 (design chat 6 Dec 02:36; v6e-12's bank application read "Date off Birth"): one to three words
+     * whose letters, joined, are a birth label with exactly one letter stray, missing, doubled or changed are read as
+     * "dob" (the length kept, so every gap stays as it was). The date's own checks are as before.
+     */
+    static String withBirthLabelsOneLetterOff(String context) {
+        if (context == null || context.isEmpty()) return context;
+        List<int[]> words = new java.util.ArrayList<>();
+        var m = WORD.matcher(context);
+        while (m.find()) words.add(new int[] {m.start(), m.end()});
+        StringBuilder out = new StringBuilder(context);
+        for (int i = 0; i < words.size(); i++) {
+            for (int n = 1; n <= 3 && i + n <= words.size(); n++) {
+                int start = words.get(i)[0];
+                int end = words.get(i + n - 1)[1];
+                String letters = context.substring(start, end).toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+                if (BIRTH_PHRASES.stream().noneMatch(p -> !p.equals(letters) && oneEdit(letters, p))) continue;
+                for (int k = start; k < end; k++) out.setCharAt(k, ' ');
+                out.replace(start, start + 3, "dob");
+                i += n - 1;
+                break;
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean oneEdit(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 1) return false;
+        int i = 0;
+        int j = 0;
+        int edits = 0;
+        while (i < a.length() && j < b.length()) {
+            if (a.charAt(i) == b.charAt(j)) {
+                i++;
+                j++;
+                continue;
+            }
+            if (++edits > 1) return false;
+            if (a.length() > b.length()) i++;
+            else if (a.length() < b.length()) j++;
+            else {
+                i++;
+                j++;
+            }
+        }
+        return edits + (a.length() - i) + (b.length() - j) <= 1;
+    }
+
     private static String withoutBirthLabels(String context) {
         StringBuilder out = new StringBuilder(context);
         var m = BIRTH_CONTEXT.matcher(context);
