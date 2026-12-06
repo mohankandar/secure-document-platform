@@ -150,7 +150,12 @@ public final class VisionModelAdapter implements VisionModelPort {
      * One answer: the page as read, and (task 0190) for an answer cut short the complete items it held before the limit
      * ({@code kept}, exact repeats dropped), and whether the model listed an item more than once ({@code repeats}).
      */
-    private record Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats, boolean marched) {
+    private record Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats, boolean marched,
+                          List<VisionPageResult.Item> repeated) {
+        Answer(VisionPageResult result, List<VisionPageResult.Item> kept, boolean repeats, boolean marched) {
+            this(result, kept, repeats, marched, List.of());
+        }
+
         boolean cutShort() {
             return !result.read() && "ANSWER_CUT_SHORT".equals(result.reason());
         }
@@ -190,6 +195,12 @@ public final class VisionModelAdapter implements VisionModelPort {
         Answer second = askReadable(image, page, LOOP_PENALTY, notAgain(items));
         if (second.result().read()) {
             for (VisionPageResult.Item item : second.result().items()) join(items, item);
+            if (looped && onlyPlaceholdersLooped(first, second)) {
+                // Task 0249 (v6-18): the loop was one placeholder item again and again; the next asking was complete.
+                // Still read in part; the final check may clear it where each looped item lies on its own cover.
+                log.info("VISION_LOOPED_ON_PLACEHOLDER page={} items={}", page, first.repeated().size());
+                return VisionPageResult.readInPart(page, second.result().model(), items, first.repeated());
+            }
             if (looped || second.marched()) return VisionPageResult.readInPart(page, second.result().model(), items);
             boolean incomplete = second.result().incomplete() || first.result().read() && first.result().incomplete();
             return VisionPageResult.read(page, second.result().model(), items, incomplete);
@@ -203,6 +214,20 @@ public final class VisionModelAdapter implements VisionModelPort {
         // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which share 10 %
         // of the page's height; the items are joined and their boxes put back on the whole page.
         return inHalves(image, page, items, looped || second.cutShort() && second.repeats() || second.marched());
+    }
+
+    /**
+     * Task 0249 (design chat P-C1; v6-18): the first answer looped until it was cut short only by listing again items
+     * whose characters are a placeholder (given, without a digit: "XXXX", the model reading a cover), none marching; and
+     * the next asking was read in full (not cut short, no repeat, no march, nothing it could not place).
+     */
+    static boolean onlyPlaceholdersLooped(Answer first, Answer second) {
+        if (!first.cutShort() || first.marched() || first.repeated().isEmpty()) return false;
+        for (VisionPageResult.Item item : first.repeated()) {
+            if (item.text() == null || item.text().chars().anyMatch(Character::isDigit)) return false;
+        }
+        return second.result().read() && !second.cutShort() && !second.repeats() && !second.marched()
+                && !second.result().incomplete();
     }
 
     /**
@@ -463,7 +488,7 @@ public final class VisionModelAdapter implements VisionModelPort {
                 Answer partial = reading(complete(choice.path("message").path("content").asString("")), page);
                 return new Answer(notRead(page, LvErrorCode.AI_005, "ANSWER_CUT_SHORT"),
                         partial.result().read() ? partial.result().items() : List.of(), partial.repeats(),
-                        partial.marched());
+                        partial.marched(), partial.repeated());
             }
             return reading(choice.path("message").path("content").asString(""), page);
         } catch (JacksonException | IllegalArgumentException notAnAnswer) {
@@ -531,6 +556,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
         if (items == null || !items.isArray()) return failed(notRead(page, LvErrorCode.AI_005, "ANSWER_NOT_READABLE"));
         List<VisionPageResult.Item> found = new ArrayList<>();
+        List<VisionPageResult.Item> repeated = new ArrayList<>();
         boolean repeats = false;
         boolean incomplete = false;
         int outOfScale = 0;
@@ -562,7 +588,10 @@ public final class VisionModelAdapter implements VisionModelPort {
                 incomplete = true;
                 notUsed.add(unusedType(node));
             } else if (!found.contains(item)) found.add(item);
-            else repeats = true;
+            else {
+                repeats = true;
+                if (!repeated.contains(item)) repeated.add(item); // task 0249: which items the model listed again
+            }
         }
         if (outOfScale > 0) {
             log.warn("VISION_BOX_OUT_OF_SCALE page={} items={} scale={}", page, outOfScale, (int) SCALE);
@@ -575,7 +604,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         boolean marched = kept.size() < found.size();
         if (marched) log.warn("VISION_ITEMS_MARCHED page={} items={} kept={}", page, found.size(), kept.size());
         return new Answer(VisionPageResult.read(page, used(), kept, incomplete), List.of(), repeats || marched,
-                marched);
+                marched, repeated);
     }
 
     /** Task 0195: this many items of one kind with the same characters and label words are the model looping. */

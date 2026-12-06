@@ -437,7 +437,19 @@ public final class SecondCheck {
             DebugTrace.record(number, "vision.covers", DebugTrace.data("boxes", covers.stream()
                     .map(c -> List.of(c.left(), c.top(), c.width(), c.height())).toList()));
         }
-        if (result.incomplete()) {
+        // Task 0249 (design chat P-C1, 6 Dec 04:42; v6-18): an answer that looped only on placeholders, each on its own
+        // cover (half the cover's area or more, and 0242's five guards with 0246's placeholder rule), every other item on
+        // a cover, the next asking complete: the page is read in full. The loop's allowance for items without characters
+        // (onlyTheLoop) goes with it; each item is still decided below.
+        boolean loopOnOwnCovers = looped && loopedOnOwnCovers(result.looped(), result.items(), words, policy, targets,
+                number);
+        if (loopOnOwnCovers) {
+            looped = false;
+            if (DebugTrace.on()) {
+                DebugTrace.record(number, "vision.loopOnOwnCovers", DebugTrace.data("items", result.looped().size()));
+            }
+        }
+        if (result.incomplete() && !loopOnOwnCovers) {
             found.add(VisionPageResult.READ_IN_PART.equals(result.reason()) ? Seen.readInPart()
                     : Seen.unread(ITEMS_NOT_PLACED));
         }
@@ -641,6 +653,59 @@ public final class SecondCheck {
             if (!on) continue;
             if (placeholder ? coveredValueNowhere(item, t.covered().toCompare(), words)
                     : VisionFindings.sameValueAs(item.text(), t.covered().toCompare())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Task 0249 (design chat 6 Dec 04:42): a looped item's box over at least this share of its cover's area. */
+    static final double LOOPED_COVER_SHARE = 0.5;
+
+    /**
+     * Task 0249 (design chat P-C1, 6 Dec 04:42): every item the answer looped on is a placeholder (characters given, no
+     * digit anywhere) whose box lies over at least {@link #LOOPED_COVER_SHARE} of a full cover of its own kind and that is
+     * on its own cover by {@link #onItsOwnCover} (the finished page's words known, the kind switched on); and every other
+     * item of the answer (the second asking's included) overlaps a full cover. None looped, or any one not: false (the
+     * page stays read in part and goes to a person).
+     */
+    static boolean loopedOnOwnCovers(List<VisionPageResult.Item> looped, List<VisionPageResult.Item> items,
+                                     TextExtractionPort.PageText words, TenantRedactionPolicy policy,
+                                     List<RedactionTarget> targets, int page) {
+        if (looped.isEmpty() || words == null) return false;
+        for (VisionPageResult.Item item : looped) {
+            if (item.text() == null || item.text().chars().anyMatch(Character::isDigit)) return false;
+            EntityType type = CODES.containsKey(item.kind())
+                    ? VisionFindings.type(item.kind(), policy.enabledEntityTypes()) : null;
+            if (type == null || !overHalfOfItsCover(type, item.box(), targets, page)
+                    || !onItsOwnCover(type, item, words, targets, page)) {
+                return false;
+            }
+        }
+        for (VisionPageResult.Item item : items) {
+            if (!onAnyCover(item.box(), targets, page)) return false;
+        }
+        return true;
+    }
+
+    /** Task 0249: the box lies over at least half the area of a full cover of {@code type} on the page. */
+    private static boolean overHalfOfItsCover(EntityType type, BoundingBox box, List<RedactionTarget> targets, int page) {
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            if (t.covered() == null || t.covered().kind() != type) continue;
+            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
+            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
+            if (w > 0 && h > 0 && w * h >= LOOPED_COVER_SHARE * t.width() * t.height()) return true;
+        }
+        return false;
+    }
+
+    /** Task 0249: the box overlaps a full cover on the page. */
+    private static boolean onAnyCover(BoundingBox box, List<RedactionTarget> targets, int page) {
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
+            if (box.left() < t.left() + t.width() && t.left() < box.left() + box.width()
+                    && box.top() < t.top() + t.height() && t.top() < box.top() + box.height()) {
                 return true;
             }
         }
