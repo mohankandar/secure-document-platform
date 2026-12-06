@@ -270,5 +270,81 @@ class TinyModel(unittest.TestCase):
                          tl.predict(torch, model, [record], enc, 0, device, 4096))
 
 
+class ReadPages(unittest.TestCase):
+    """read_pages.py: the tags move from the made-up words onto the words as read (no reading service needed)."""
+
+    @staticmethod
+    def as_read(record, angle, size=(1700, 2200), pieces=None):
+        """The made-up words as a reader would return them (pixels, 0-100 confidence), optionally split in two."""
+        import read_pages as rp
+        W, H = size
+        out = []
+        for i, w in enumerate(record["words"]):
+            b = rp.turned(w["box"], angle)
+            box = [b[0] * W, b[1] * H, b[2] * W, b[3] * H]
+            if pieces and i in pieces and len(w["text"]) > 1:
+                half = len(w["text"]) // 2
+                out.append({"text": w["text"][:half], "left": box[0], "top": box[1], "width": box[2] / 2 - 1,
+                            "height": box[3], "confidence": 90})
+                out.append({"text": w["text"][half:], "left": box[0] + box[2] / 2 + 1, "top": box[1],
+                            "width": box[2] / 2 - 1, "height": box[3], "confidence": 90})
+            else:
+                out.append({"text": w["text"], "left": box[0], "top": box[1], "width": box[2], "height": box[3],
+                            "confidence": 95})
+        return {"words": out}
+
+    def test_tags_come_back_unchanged_straight_and_turned(self):
+        import read_pages as rp
+        record = vp.varied_page("LVP301-001", 3_000_001, "v2")
+        for angle in (0.0, 2.3, -2.4):
+            out = rp.labelled(record, self.as_read(record, angle), (1700, 2200), angle)
+            self.assertEqual([w["tag"] for w in record["words"]], [w["tag"] for w in out], angle)
+            self.assertEqual([], lp.check_record({**record, "words": out}))
+
+    def test_a_word_read_in_two_pieces_continues_its_span(self):
+        import read_pages as rp
+        record = vp.varied_page("LVP301-002", 3_000_002, "v2")
+        first = next(i for i, w in enumerate(record["words"]) if w["tag"].startswith("B-") and "VALUE" in w["tag"]
+                     and len(w["text"]) > 1)
+        out = rp.labelled(record, self.as_read(record, 0.0, pieces={first}), (1700, 2200), 0.0)
+        tag = record["words"][first]["tag"]
+        self.assertEqual(tag, out[first]["tag"])
+        self.assertEqual("I-" + tag[2:], out[first + 1]["tag"])
+        self.assertEqual([], lp.check_record({**record, "words": out}))
+
+    def test_a_word_read_over_nothing_is_o_and_a_missing_confidence_is_unknown(self):
+        import read_pages as rp
+        record = vp.varied_page("LVP301-003", 3_000_003, "v2")
+        answer = {"words": [{"text": "smudge", "left": 1690, "top": 5, "width": 8, "height": 8, "confidence": -1}]}
+        out = rp.labelled(record, answer, (1700, 2200), 0.0)
+        self.assertEqual("O", out[0]["tag"])
+        self.assertEqual(1.0, out[0]["conf"])
+        self.assertEqual([], lp.check_record({**record, "words": out}))
+
+    def test_a_continuation_read_without_its_start_starts_its_own_span(self):
+        import read_pages as rp
+        record = {"words": [word("4923", "B-CARD-VALUE", 0.1, 0.1), word("5852", "I-CARD-VALUE", 0.15, 0.1)]}
+        answer = {"words": [{"text": "5852", "left": 150, "top": 100, "width": 40, "height": 15, "confidence": 80}]}
+        out = rp.labelled(record, answer, (1000, 1000), 0.0)
+        self.assertEqual("B-CARD-VALUE", out[0]["tag"])
+
+    def test_seeds_stay_apart_from_the_other_sets(self):
+        import read_pages as rp
+        self.assertLess(rp.OCR_SEED_BASE + 100_000, vp.CHECK_SEED_BASE)
+        self.assertGreater(rp.OCR_SEED_BASE, vp.TRAIN_SEED_BASE + 100_000)
+
+    def test_the_drawn_page_is_letter_size_at_200_dpi(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow not installed (the reading service's environment has it)")
+        import read_pages as rp
+        page = lp.Page("LVP301-004", "varied", 3_000_004)
+        page.words = rp._page_words("LVP301-004", 3_000_004)
+        img, angle = rp.draw(page, 3_000_004)
+        self.assertEqual((1700, 2200), img.size)
+        self.assertLessEqual(abs(angle), 2.5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

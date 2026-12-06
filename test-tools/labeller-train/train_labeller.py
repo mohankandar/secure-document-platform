@@ -194,6 +194,8 @@ def run_guard(work):
     held = load("held-out")
     vp.guard(load("train"), held)
     vp.guard(load("check"), held)
+    if os.path.exists(os.path.join(work, "ocr-manifest.json")):  # the pages read with real OCR (read_pages.py)
+        vp.guard(load("ocr"), held)
 
 
 # ---------------------------------------------------------------------------------------------------- the pinned base
@@ -326,6 +328,10 @@ def train(work, base_dir, epochs, resume, lr, budget, save_every, seed, pin_path
     tokenizer = AutoTokenizer.from_pretrained(base_dir, local_files_only=True)
     pad_id = tokenizer.pad_token_id
     _, train_enc = load_encoded(work, "train", tokenizer)
+    if os.path.exists(os.path.join(work, "ocr.jsonl.gz")):  # pages read with real OCR join the training pages
+        _, ocr_enc = load_encoded(work, "ocr", tokenizer)
+        train_enc += ocr_enc
+        print(f"training pages: {len(train_enc) - len(ocr_enc)} made-up, {len(ocr_enc)} read with real OCR")
     check_rec, check_enc = load_encoded(work, "check", tokenizer)
     torch.manual_seed(seed)
     model = build_model(base_dir, torch, nn, AutoModel).to(device)
