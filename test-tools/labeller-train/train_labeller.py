@@ -172,13 +172,15 @@ def score(pages):
 
 # ---------------------------------------------------------------------------------------------------- prepare
 
-def prepare(work, n_train, n_check, n_held):
+def prepare(work, n_train, n_check, n_held, mix="v1"):
     os.makedirs(work, exist_ok=True)
     sets = {"train": (vp.TRAIN_SEED_BASE, n_train, 101), "check": (vp.CHECK_SEED_BASE, n_check, 501),
             "held-out": (vp.HELD_OUT_SEED_BASE, n_held, 901)}
     manifests = {}
     for name, (base, count, pack) in sets.items():
-        manifests[name] = vp.write_set(os.path.join(work, f"{name}.jsonl.gz"), vp.make_set(base, count, pack))
+        # The training pages take the chosen layout mix; checking and held-out pages are always v1 (comparable).
+        pages = vp.make_set(base, count, pack, mix if name == "train" else "v1")
+        manifests[name] = vp.write_set(os.path.join(work, f"{name}.jsonl.gz"), pages)
         with open(os.path.join(work, f"{name}-manifest.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(manifests[name], f)
     run_guard(work)
@@ -438,6 +440,7 @@ def main():
     a.add_argument("--train", type=int, default=6000)
     a.add_argument("--check", type=int, default=1000)
     a.add_argument("--held-out", type=int, default=1000)
+    a.add_argument("--mix", default="v1", choices=sorted(vp.MIXES), help="the training pages' layout mix")
     t = sub.add_parser("train")
     t.add_argument("work")
     t.add_argument("--base", required=True)
@@ -454,7 +457,7 @@ def main():
     s.add_argument("--tokens", type=int, default=16384)
     args = p.parse_args()
     if args.cmd == "prepare":
-        prepare(args.work, args.train, args.check, args.held_out)
+        prepare(args.work, args.train, args.check, args.held_out, args.mix)
         return 0
     if args.cmd == "train":
         return train(args.work, args.base, args.epochs, args.resume, args.lr, args.tokens, args.save_every, args.seed,

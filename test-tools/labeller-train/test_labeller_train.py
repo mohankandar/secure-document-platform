@@ -46,6 +46,18 @@ class VariedPages(unittest.TestCase):
             for w in r["words"]:
                 self.assertTrue(0 <= w["conf"] <= 1)
 
+    def test_v1_is_unchanged_and_v2_draws_more_header_rows_and_tables(self):
+        v1 = [vp.page_hash(r) for r in vp.make_set(vp.TRAIN_SEED_BASE, 5, 101)]
+        again = [vp.page_hash(r) for r in vp.make_set(vp.TRAIN_SEED_BASE, 5, 101, "v1")]
+        self.assertEqual(v1, again)
+        self.assertEqual((0.35, 0.52, 0.70, 0.82, 0.90), vp.MIXES["v1"], "training 1's pages can be made again")
+        lo1, ab1, hd1, tb1, _ = vp.MIXES["v1"]
+        lo2, ab2, hd2, tb2, _ = vp.MIXES["v2"]
+        self.assertGreater(hd2 - ab2, hd1 - ab1, "more header rows")
+        self.assertGreater(tb2 - hd2, tb1 - hd1, "more tables")
+        for r in vp.make_set(vp.TRAIN_SEED_BASE, 20, 101, "v2"):
+            self.assertEqual([], lp.check_record(r))
+
     def test_every_class_and_layout_appears(self):
         pages = list(vp.make_set(vp.TRAIN_SEED_BASE, 200, 101))
         seen = {w["tag"][2:] for r in pages for w in r["words"] if w["tag"].startswith("B-")}

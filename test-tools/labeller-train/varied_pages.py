@@ -250,7 +250,13 @@ class Layout:
         return [left + i * step + self.r.uniform(-6, 6) for i in range(n)]
 
 
-def varied_page(code, seed):
+# How often each block layout is drawn: the upper bounds of label-left, label-above, header row, table and sentence (the
+# rest is prose). v1: training 1's pages. v2 (training 2, after training 1 missed most in tables and header rows): more of
+# both. Checking and held-out pages stay v1, so models are compared on the same pages.
+MIXES = {"v1": (0.35, 0.52, 0.70, 0.82, 0.90), "v2": (0.25, 0.37, 0.62, 0.87, 0.94)}
+
+
+def varied_page(code, seed, mix="v1"):
     """One varied page from ``seed``: a title, then blocks of fields in random layouts, prose, a footer."""
     v = VariedValues(seed)
     r = v.r
@@ -263,24 +269,25 @@ def varied_page(code, seed):
     while y < PAGE_H - 90:
         size = r.choice([8, 9, 9, 10, 10, 11])
         block = r.random()
-        if block < 0.35:  # two columns of label-left fields
+        left_to, above_to, header_to, table_to, sentence_to = MIXES[mix]
+        if block < left_to:  # two columns of label-left fields
             for _ in range(r.randint(1, 4)):
                 lay.left(36, y, _pick_field(r), size)
                 if r.random() < 0.6:
                     lay.left(PAGE_W / 2 + r.uniform(-20, 20), y, _pick_field(r), size)
                 y += size * r.uniform(2.0, 2.8)
-        elif block < 0.52:
+        elif block < above_to:
             for _ in range(r.randint(1, 3)):
                 lay.above(36, y, _pick_field(r), size)
                 if r.random() < 0.5:
                     lay.above(PAGE_W / 2, y, _pick_field(r), size)
                 y += size * 3.4
-        elif block < 0.70:
+        elif block < header_to:
             lay.header_row(y, [_pick_field(r) for _ in range(r.randint(2, 3))], size)
             y += size * 3.6
-        elif block < 0.82:
+        elif block < table_to:
             y = lay.table(y, [_pick_field(r) for _ in range(r.randint(2, 4))], r.randint(1, 4), size) + size
-        elif block < 0.90:
+        elif block < sentence_to:
             lay.sentence(36, y, r.choice(list(SENTENCE)), size)
             y += size * 2.2
         else:
@@ -385,12 +392,12 @@ def page_hash(record):
     return h.hexdigest()
 
 
-def make_set(base, count, pack):
+def make_set(base, count, pack, mix="v1"):
     """``count`` messed varied pages, seeds ``base + 1 ..``, page codes ``LVP<pack + n // 1000>-<n % 1000>``."""
     for n in range(1, count + 1):
         seed = base + n
         code = lp.page_code(pack + (n - 1) // 999, (n - 1) % 999 + 1)
-        record = mess(varied_page(code, seed), seed)
+        record = mess(varied_page(code, seed, mix), seed)
         problems = lp.check_record(record)
         if problems:
             raise ValueError(f"{code}: {problems}")
