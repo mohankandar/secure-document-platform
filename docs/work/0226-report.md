@@ -30,3 +30,25 @@ Six questions for the design chat (§14): base model, labels, where it sits, fou
   - each page has a page code that ties the scan back to its labels, and a "made-up data" footer;
   - scan and photo settings mixed on purpose;
   - the folder for the returned files, the rules, and about 2.5 h of the owner's time.
+
+## The page generator (5 Dec 22:40, design chat QUEUE-A 22:25: code only, not merged)
+Branch `feature/0226-labeller-data` (from `next` `27dd2e7d`, with the design branch merged in).
+- `test-tools/labeller-data/labeller_pages.py`, with `make_pages.py`, `test_labeller_pages.py` and a README. It makes made-up labelled pages:
+  - six generated form layouts of our own in the §12 families;
+  - values from a recorded seed;
+  - every word with its box and BIO tag (values and their label words; `OTHER_ID` / `OTHER_DATE` look-alikes value only);
+  - the page code `LVP<pack>-<nnn>` bottom right and the made-up-data footer on every page.
+- `make_pages.py` writes the print-pack PDF, one label file per page and the pack index.
+- **Standard library only.** reportlab and Pillow, which `v6bgen.py` uses, are not on this machine, and installing them would be a new dependency, so the text is set in Courier, where every word's box is exact. Proper fonts, handwriting and paper mess need Pillow or reportlab: that is a dependency question for round 10.
+- **Not yet:** handwriting, paper mess, reading the pages as the product does, and the held-out guard (the rest of §13 step 1).
+- **Tests:** `cd test-tools/labeller-data; python -I test_labeller_pages.py`: 13 run, 0 failed. They cover:
+  - the page code round trip, including OCR's O/I/l, and anything else refused;
+  - every form gives a clean record, with its values' label words tagged;
+  - the look-alikes are value only, and the footer and code are on every page;
+  - a label file round trips, and the same seed gives the same page;
+  - a broken record is reported;
+  - the boxes match Courier's advance;
+  - the values have their kinds' shapes;
+  - a pack writes its PDF, label files and index.
+- A 100-page pack made in the session's scratch folder: 100 label files, PDF 283 KB.
+- No other product's name or behaviour in code.
