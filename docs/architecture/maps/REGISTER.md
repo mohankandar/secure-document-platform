@@ -3201,3 +3201,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: OCR read the card number's "11" as "H". The model read all sixteen digits (checksum passes), but the page's words were no card, so the item was dropped `SHAPE_NOT_VALID`. 0190's misread lift needs the kind's own label on the page and the same length.
 - Fix (0243): an "H" where the model read "11", everything else the same, is the one misread (`VisionFindings.twoDigitsReadAsOneLetter`). The page's label stands **after** the value and is misread ("(Credit Carch #)"), so the lift still finds no own label: that half is C's generic label work (0244, design chat 02:36). Both are needed for v6e-16.
 - Proof: report 0243 (`Task0243TwoDigitsReadAsOneLetterTest` 3, 2 red without the change).
+
+
+### LV-305
+
+**0242 cleared a shifted box on its own cover only when the model re-read the covered value; it mostly writes a placeholder**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0246). Area: 01 detection (final check).
+- Sources: B's round on `d262a151` (QUEUE-B 6 Dec 03:16: v6d-19 and v6-16 still held with 0242 in); A's live replays (03:20-03:24).
+- Cause and fix: the final check's model gave no characters, or "XXXX-XX-XX", for the covered date of birth, so 0242's guard 4 (its characters are the covered value) refused it. Characters without a digit are a placeholder, no value: guards 4 and 5 pass, and guards 1-3 (same-kind cover, own label, no digit in the box but field codes) still decide. It holds less, so it counts only after a full round (0 leaks, 14 of 14 traps).
+- Proof: report 0246 (`Task0246PlaceholderOwnCoverTest` 5, 2 red without the change; two cases of `Task0242OwnCoverTest` changed on purpose).

@@ -100,8 +100,10 @@ class Task0242OwnCoverTest {
     @Test
     void anotherDateThanTheCoveredOneIsHeld() {
         assertFalse(own(item("08/12/1966", "D.O.B.", SHIFTED), finished(), COVER));
-        assertFalse(own(item("REDACTED", "D.O.B.", SHIFTED), finished(), COVER), "no real digit: no value");
-        assertFalse(own(item(null, "D.O.B.", SHIFTED), finished(), COVER), "no characters: held");
+        // Task 0246 (P2) changed these two on purpose: characters without a digit are a placeholder, no value; with
+        // guards 1-3 holding, the item is that covered value (Task0246PlaceholderOwnCoverTest).
+        assertTrue(own(item("REDACTED", "D.O.B.", SHIFTED), finished(), COVER), "a placeholder: the covered value");
+        assertTrue(own(item(null, "D.O.B.", SHIFTED), finished(), COVER), "no characters: the covered value");
     }
 
     @Test
