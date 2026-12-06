@@ -3152,6 +3152,17 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).
 
 
+### LV-299
+
+**With the Python reading on, the final check's rules searched only Tesseract's words on the finished page, so a value only docTR reads could be left readable without a hold**
+
+- Severity: high as a gap (fail open on a value Tesseract misreads but docTR reads; none seen in a scored leak yet). Status: FIXED (0232). Area: 01 detection (final check), 0218 reading.
+- Sources: design chat QUEUE-A 22:33 ("the final check reads with both readers when PYTHON is on").
+- Cause: 0228 (2) used the Python reading in the final check only to place vision items; the check's own rules ran on the standard reading alone.
+- Fix: under PYTHON, every page the final check reads again (before review and before keeping) is read with both readings and its rules run on each; a value is held when either reading finds it left readable, held once where both do. The standard reading's holds stand whatever the Python reading says; a failed Python reading leaves them as they are. The standard platform is unchanged (one reading).
+- Proof: report 0232 (`Task0232FinalCheckBothReadersTest` 6, 3 red without the change).
+
+
 ### LV-300
 
 **v6e over-redaction (B's overnight benchmark, 5 Dec): a cover cut the row above, an ID card's discriminator held under the model's label of another row, a passport number taken for a routing number and its MRZ line for a cheque line; and the scorer counted readings, not covers**
