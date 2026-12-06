@@ -293,8 +293,10 @@ public class TesseractOcrAdapter implements OcrPort {
                     "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
             return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (ReadingServiceClient.Unavailable unavailable) {
-            log.warn("READING_FALLBACK page={} reason={} reading=STANDARD", input.pageNumber(), unavailable.reason());
-            DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason()));
+            log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
+                    unavailable.reason(), unavailable.causeName());
+            DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason(),
+                    "cause", unavailable.causeName()));
             return null;
         }
     }
@@ -573,20 +575,47 @@ public class TesseractOcrAdapter implements OcrPort {
      * "same row" tolerance (task 0162, owner D4: {@code PageRows.CENTRE_TOLERANCE} of the taller height).
      */
     static double rowGap(VisualLine line, Piece piece) {
+        // Task 0237: a small mark (a bar or a colon read as its own word, alone or at a piece's end) does not make an
+        // overlap and is no end to measure from; the words that carry the row do. A reader that put the left bar of a
+        // check's MICR line over the transit symbols split the line in two, and the account number lost its routing
+        // number. Marks are measured against the tallest word of the row and the piece together. Where the row or the
+        // piece is marks only, every word counts, as before.
+        int tallest = piece.tallest();
+        for (Piece other : line.pieces()) tallest = Math.max(tallest, other.tallest());
+        List<WordRow> pieceWords = piece.body(tallest);
         Piece near = null;
+        List<WordRow> nearWords = null;
         int nearGap = Integer.MAX_VALUE;
+        boolean anyBody = false;
         for (Piece other : line.pieces()) {
-            int gap = Math.max(other.left(), piece.left()) - Math.min(other.right(), piece.right());
+            List<WordRow> otherWords = other.body(tallest);
+            if (otherWords.isEmpty() || pieceWords.isEmpty()) continue;
+            anyBody = true;
+            int gap = Math.max(left(otherWords), left(pieceWords)) - Math.min(right(otherWords), right(pieceWords));
             if (gap < 0) return Double.MAX_VALUE;
             if (gap < nearGap) {
                 near = other;
+                nearWords = otherWords;
                 nearGap = gap;
             }
         }
+        if (!anyBody) {
+            pieceWords = piece.words();
+            for (Piece other : line.pieces()) {
+                List<WordRow> otherWords = other.words();
+                int gap = Math.max(left(otherWords), left(pieceWords)) - Math.min(right(otherWords), right(pieceWords));
+                if (gap < 0) return Double.MAX_VALUE;
+                if (gap < nearGap) {
+                    near = other;
+                    nearWords = otherWords;
+                    nearGap = gap;
+                }
+            }
+        }
         if (near == null) return Double.MAX_VALUE;
-        boolean pieceIsRight = piece.left() >= near.right();
-        WordRow end = pieceIsRight ? near.last() : near.first();
-        WordRow start = pieceIsRight ? piece.first() : piece.last();
+        boolean pieceIsRight = left(pieceWords) >= right(nearWords);
+        WordRow end = pieceIsRight ? nearWords.get(nearWords.size() - 1) : nearWords.get(0);
+        WordRow start = pieceIsRight ? pieceWords.get(0) : pieceWords.get(pieceWords.size() - 1);
         double x = pieceIsRight ? start.left() : start.right();
         double xEnd = pieceIsRight ? end.right() : end.left();
         double byLine = end.verticalCenter() + near.slope() * (x - xEnd);
@@ -595,6 +624,18 @@ public class TesseractOcrAdapter implements OcrPort {
         double gap = Math.min(Math.abs(start.verticalCenter() - byLine), Math.abs(end.verticalCenter() - byPiece));
         return gap <= com.securedoc.platform.application.detection.ownlabel.PageRows.CENTRE_TOLERANCE * taller
                 ? gap / taller : Double.MAX_VALUE;
+    }
+
+    /** Task 0237: the left edge of words in left-to-right order. */
+    private static int left(List<WordRow> words) {
+        return words.get(0).left();
+    }
+
+    /** Task 0237: the right edge of words. */
+    private static int right(List<WordRow> words) {
+        int right = 0;
+        for (WordRow w : words) right = Math.max(right, w.right());
+        return right;
     }
 
     private static int parseInt(String value) {
@@ -681,6 +722,30 @@ public class TesseractOcrAdapter implements OcrPort {
 
         double leftCenter() {
             return first().verticalCenter();
+        }
+
+        /** Task 0237: the words, left to right. */
+        List<WordRow> words() {
+            return words;
+        }
+
+        /** Task 0237: the height of the tallest word. */
+        int tallest() {
+            int tallest = 0;
+            for (WordRow w : words) tallest = Math.max(tallest, w.height());
+            return tallest;
+        }
+
+        /**
+         * Task 0237: the words that carry the row, left to right: all but small marks, a word under half the height of
+         * {@code tallest} and no wider than it (a bar, a colon, a full stop read on their own). Empty: marks only.
+         */
+        List<WordRow> body(int tallest) {
+            List<WordRow> body = new ArrayList<>();
+            for (WordRow w : words) {
+                if (w.height() * 2 >= tallest || w.width() > tallest) body.add(w);
+            }
+            return body;
         }
 
         /** Rise per pixel along the line, from its first and last word; 0 for one word. */

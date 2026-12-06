@@ -4,12 +4,14 @@
 
 - Java 21
 - Node.js / npm
-- Ollama
+- a local AI server that speaks the OpenAI-compatible chat format, on port 11434 (the start script starts `ollama serve` when nothing listens there)
 - Tesseract
 - PostgreSQL on `localhost:5432`, or Docker so the start script can launch the repository PostgreSQL compose service
 - a previously built backend JAR and frontend dependencies/build prerequisites
 
-The repository LOCAL start script uses Ollama `qwen3.5:9b` (text, page batch size 2 unless `SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE` is set) and `qwen3-vl:8b-instruct` (vision, `SECUREDOC_AI_VISION_MODEL`) by default (task 0111). The product/provider architecture remains model configurable; `gemma3:12b` is optional for larger hardware.
+- `lexavault-ai.properties` at the repository root (ignored, never committed), naming the AI link and the text and vision models (README.md, "AI settings"; `LOCAL_AI_SETUP.md`)
+
+The product names no model (task 0139). The start script reads the model names from `lexavault-ai.properties` (or `-AiModel` / `SECUREDOC_AI_MODEL`) and refuses to start when no text model is named; `-AiOff` starts without the AI.
 
 ## Recommended workflow
 
@@ -30,10 +32,10 @@ Scanner mode can also be selected explicitly:
 
 The start script:
 
-1. verifies Java, Node/npm, Ollama, and Tesseract;
+1. verifies Java, Node/npm, the local AI server command, and Tesseract;
 2. reuses PostgreSQL on port 5432 or starts the repository Docker Compose PostgreSQL service;
-3. reuses Ollama on port 11434 or starts `ollama serve`;
-4. requires `qwen3.5:9b` and the vision model by default (or can pull them when `Start-LexaVault-Local.ps1 -PullModelIfMissing` is used);
+3. reuses the AI server on port 11434 or starts `ollama serve` (context length 8192, keep-alive 30m);
+4. requires the text and vision models named in `lexavault-ai.properties` (or pulls them when `Start-LexaVault-Local.ps1 -PullModelIfMissing` is used);
 5. brings the database up to date with the real install steps (task 0037, `scripts/Initialize-LexaVault-LocalDatabase.ps1`):
    the schema step every time; on a fresh database, setup with the demo input files (`install/demo/`); then the
    LexaVault demo step, which makes the demo entity "Local Demo Tenant" (UUID `30216241-b724-5a3a-aef3-3034fd546d17`,
@@ -51,7 +53,7 @@ The backend intentionally starts from the built executable JAR rather than `mvn 
 
 - UI: `http://localhost:5173`
 - Backend: `http://localhost:8080`
-- Ollama: `http://localhost:11434`
+- Local AI server: `http://localhost:11434`
 - Scanner Bridge: `http://127.0.0.1:10090`
 
 ## Stop application processes
@@ -66,7 +68,7 @@ or:
 .\Stop-LexaVault-Local.ps1
 ```
 
-This stops the backend/frontend process trees and the project-managed Scanner Bridge launched by the start script, while leaving pre-existing PostgreSQL/Ollama infrastructure alone unless explicitly requested.
+This stops the backend/frontend process trees and the project-managed Scanner Bridge launched by the start script, while leaving pre-existing PostgreSQL/AI server infrastructure alone unless explicitly requested.
 
 ## Stop infrastructure started by the script
 
@@ -74,7 +76,7 @@ This stops the backend/frontend process trees and the project-managed Scanner Br
 .\Stop-LexaVault-Local.ps1 -IncludeInfrastructure
 ```
 
-PostgreSQL/Ollama are stopped only when the start script recorded that it launched them.
+PostgreSQL/the AI server are stopped only when the start script recorded that it launched them.
 
 ## Scanner simulator workflow
 

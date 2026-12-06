@@ -50,7 +50,7 @@ class FakeEngine:
 class Running:
     def __init__(self, engine, max_reads=4, wait_seconds=30.0):
         self.service = rs.Service(engine, max_reads, wait_seconds)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), rs.handler_for(self.service))
+        self.server = rs.ReadingServer(("127.0.0.1", 0), rs.handler_for(self.service))
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -170,6 +170,83 @@ class BusyTest(unittest.TestCase):
         finally:
             gate.set()
             first.join(5)
+            running.close()
+
+
+class ConnectsTest(unittest.TestCase):
+    """Task 0235 (5): 32 connections opened at once all wait to be served; none is refused."""
+
+    def test_32_connects_at_once_are_all_answered(self):
+        import socket
+        server = rs.ReadingServer(("127.0.0.1", 0), rs.handler_for(rs.Service(FakeEngine(), 4, 30.0)))
+        port = server.server_address[1]
+        sockets, refused = [], 0
+        try:
+            # The server accepts nothing yet: every connection must wait in the listen queue.
+            for _ in range(32):
+                s = socket.socket()
+                s.settimeout(3)
+                try:
+                    s.connect(("127.0.0.1", port))
+                    sockets.append(s)
+                except OSError:
+                    refused += 1
+                    s.close()
+            self.assertEqual(0, refused, "connections refused")
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            answered = 0
+            for s in sockets:
+                s.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                if b" 200 " in s.recv(64).split(b"\r\n", 1)[0]:
+                    answered += 1
+            self.assertEqual(32, answered)
+        finally:
+            for s in sockets:
+                s.close()
+            server.shutdown()
+            server.server_close()
+
+    def test_the_queue_is_64(self):
+        self.assertGreaterEqual(rs.ReadingServer.request_queue_size, 64)
+
+
+class WholeAnswerTest(unittest.TestCase):
+    """Task 0245 (design chat 6 Dec 03:38; B 03:16): answers ended before their Content-Length ("fixed content-length: N,
+    bytes received: M"). On Windows a socket closed with bytes still unread in it is reset, and the reset can drop
+    answer bytes the client has not read yet. The service now closes gently: it ends its side, reads what is left for
+    a short while, then closes."""
+
+    class ManyWords(FakeEngine):
+        def read(self, image, language, psm):
+            return [{"block": 1, "paragraph": 1, "line": i // 10 + 1, "word": i % 10 + 1, "left": i, "top": 1,
+                     "width": 5, "height": 5, "confidence": 90.0, "text": "w%05d" % i} for i in range(40000)]
+
+    def test_the_whole_answer_arrives_when_the_client_sent_more_than_its_length(self):
+        import socket
+        import time
+        running = Running(self.ManyWords())
+        try:
+            port = running.server.server_address[1]
+            body = tiny_png(10, 10)
+            head = ("POST /v1/read?mode=page HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: image/png\r\n"
+                    "Content-Length: %d\r\n\r\n" % len(body)).encode("ascii")
+            with socket.create_connection(("127.0.0.1", port), timeout=20) as s:
+                s.sendall(head + body + b"\r\n" * 64)  # bytes past the length the server never reads
+                time.sleep(1.0)  # the client reads late, as a busy app does
+                data = b""
+                try:
+                    while True:
+                        part = s.recv(65536)
+                        if not part:
+                            break
+                        data += part
+                except ConnectionResetError:
+                    pass
+            header, _, answer = data.partition(b"\r\n\r\n")
+            length = int([line for line in header.decode("ascii").split("\r\n")
+                          if line.lower().startswith("content-length:")][0].split(":")[1])
+            self.assertEqual(length, len(answer), "the whole answer")
+        finally:
             running.close()
 
 

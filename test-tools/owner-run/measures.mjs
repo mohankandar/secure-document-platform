@@ -104,7 +104,8 @@ export function measures({ now, first, kindsOn, values, findings, firstFindings,
     expectedPerson: expectedPerson.length ? { total: expectedPerson.length, reached: count(expectedPerson, personHere),
       byReason: expectedPerson.reduce((o, e) => ({ ...o, [e.reason]: (o[e.reason] ?? 0) + 1 }), {}) } : null,
     expectedPageChecks: expectedPageChecks.length ? { total: expectedPageChecks.length, there: count(expectedPageChecks, checkHere) } : null,
-    mustNot: mustNot ? { total: mustNot.length, wronglyCovered: count(mustNot, (m) => m.state === 'wrongly covered') } : null,
+    mustNot: mustNot ? { total: mustNot.length, wronglyCovered: count(mustNot, (m) => m.state === 'wrongly covered'),
+      readingDiffers: count(mustNot, (m) => m.state === 'reading differs') } : null,
     falsePageChecks: falsePageChecks(beforeFindings, values, kindsOn, expectedPageChecks),
     pageChecks: count(beforeFindings, (f) => f.kind === 'UNREAD_PAGE'),
     traps: traps?.length ? { ok: count(traps, (t) => t.ok), total: traps.length } : null,
@@ -135,6 +136,8 @@ export function measuresMarkdown(m, setName) {
   }
   lines.push('', '| Set | |', '|---|---|',
     `| Must-not values wrongly covered | ${m.mustNot ? `${m.mustNot.wronglyCovered} of ${m.mustNot.total}` : '-'} |`,
+    // Task 0235: its own row, never counted as kept silently.
+    `| Must-not values kept, reading differs (placed nowhere, no cover, read only on the original) | ${m.mustNot ? `${m.mustNot.readingDiffers ?? 0} of ${m.mustNot.total}` : '-'} |`,
     `| False page checks (a page check on a page with no value of a kind turned on, none expected) | ${m.falsePageChecks} of ${m.pageChecks} page checks |`,
     ...(m.expectedPerson ? [`| Expected to reach a person (${reasonText(m.expectedPerson.byReason)}) | ${m.expectedPerson.reached} of ${m.expectedPerson.total} reached a person on their page |`] : []),
     ...(m.expectedPageChecks ? [`| Expected page checks | ${m.expectedPageChecks.there} of ${m.expectedPageChecks.total} there |`] : []),

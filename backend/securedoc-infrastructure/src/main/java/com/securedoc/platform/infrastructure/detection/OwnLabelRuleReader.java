@@ -277,12 +277,22 @@ final class OwnLabelRuleReader {
         // covered under its own label, is the same date, and the MRZ date lies in one OCR word: the date is covered with
         // its share of that word (FindingLocationMapper.resolveMrzWordBox), never the whole word, which holds the
         // passport number too. Anything else: a person, as before.
-        boolean agreed = unsure && dobShape == ValueShape.VALID && printedDateOfBirth(p, dob)
+        // Task 0236: the page's printed dates that are exactly the MRZ's checked date of birth also agree.
+        List<int[]> sameDates = dobShape == ValueShape.VALID ? printedDates(p, dob) : List.of();
+        boolean agreed = unsure && dobShape == ValueShape.VALID && (printedDateOfBirth(p, dob) || !sameDates.isEmpty())
                 && FindingLocationMapper.resolveMrzWordBox(
                         new PageText(p.number(), 0, 0, p.text(), p.spans()), dobStart, dobEnd).isPresent();
         add(p, EntityType.DATE_OF_BIRTH, dobStart, dobEnd,
                 OwnLabelRule.decide(new Evidence(dobLabel, dobShape, null, unsure && !agreed)),
                 agreed ? SensitiveDataDetectionPort.MRZ_WORD_DETECTOR : detector);
+        // Task 0236 (v6d-08/14/24): OCR misread the printed date's caption ("Date ofl birth"), so the rule found no own
+        // label and dropped it; the final check, reading the delivered file exactly, then held it. A printed date that is
+        // exactly the MRZ's date of birth, its check digit passing, is that date of birth: covered, whatever its caption.
+        for (int[] d : sameDates) {
+            if (dateOfBirthFound(p, d[0], d[1])) continue;
+            add(p, EntityType.DATE_OF_BIRTH, d[0], d[1],
+                    OwnLabelRule.decide(new Evidence(dobLabel, ValueShape.VALID, null, false)), DETECTOR_NAME);
+        }
         String number = m.group(1).replace("<", "");
         if (number.isEmpty()) return;
         FoundLabel passportLabel = new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, EntityType.PASSPORT_NUMBER);
@@ -291,15 +301,54 @@ final class OwnLabelRuleReader {
                 OwnLabelRule.decide(new Evidence(passportLabel, numberShape, null, unsure)), detector);
     }
 
+    /** Task 0236: the places [start, end) of the page's dates, look-alikes read as digits, that are {@code dob}. */
+    private static List<int[]> printedDates(Page p, LocalDate dob) {
+        List<int[]> out = new java.util.ArrayList<>();
+        if (dob == null) return out;
+        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+            Matcher d = pattern.matcher(p.text());
+            while (d.find()) {
+                if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
+            }
+        }
+        return out;
+    }
+
+    /** Task 0236: a date of birth is already found (covered or held) over [start, end) on this page. */
+    private static boolean dateOfBirthFound(Page p, int start, int end) {
+        return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
+                && x.pageNumber() == p.number() && x.startOffset() < end && x.endOffset() > start);
+    }
+
     /** Task 0179: the page's printed date of birth, covered under its own label (not an MRZ reading), is {@code dob}. */
     private static boolean printedDateOfBirth(Page p, LocalDate dob) {
         if (dob == null) return false;
         return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.DATE_OF_BIRTH.name())
                 && x.pageNumber() == p.number() && DETECTOR_NAME.equals(x.detectorName()) && x.reasonCode() == null
                 && x.labelWords() != null && !x.labelWords().isBlank()
-                && dob.equals(OwnLabelRule.date(p.text().substring(x.startOffset(), x.endOffset())
-                        .replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1'))));
+                && dob.equals(OwnLabelRule.date(lookAlikeDigits(p.text().substring(x.startOffset(), x.endOffset())))));
     }
+
+    /**
+     * Task 0241 (v6-14): a printed date with look-alikes read as digits (O and o as 0; I, l and | as 1), but only in a
+     * part made of digits and look-alikes alone ("1O", "lI"): a month word has other letters and stays a word ("OCT",
+     * "Jul"), so it still reads as a date.
+     */
+    static String lookAlikeDigits(String date) {
+        Matcher part = DATE_PART.matcher(date);
+        StringBuilder out = new StringBuilder(date.length());
+        while (part.find()) {
+            String text = part.group();
+            boolean number = text.matches("[0-9OoIl|]+");
+            part.appendReplacement(out, Matcher.quoteReplacement(!number ? text : text.replace('O', '0').replace('o', '0')
+                    .replace('I', '1').replace('l', '1').replace('|', '1')));
+        }
+        part.appendTail(out);
+        return out.toString();
+    }
+
+    /** Task 0241: a run of letters, digits and look-alike bars, between a date's separators. */
+    private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
         Matcher m = CARD_RUN.matcher(p.text());

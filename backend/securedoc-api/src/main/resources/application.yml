@@ -234,9 +234,11 @@ securedoc:
     # docs/install/READING-SERVICE.md). Logged at start-up (READING_ENGINE). The burn check and the final check always
     # read standard. Under PYTHON a page the service does not read is read the standard way (READING_FALLBACK); with no
     # url every page is. Waiting for a page is limited by the OCR timeout above.
-    engine: ${SECUREDOC_READING_ENGINE:STANDARD}
+    # Task 0230 (owner 5 Dec 22:25): PYTHON by default, at the service's own address on this machine; a page it does not
+    # read (not running, busy) is read the standard way. SECUREDOC_READING_ENGINE=STANDARD turns it off.
+    engine: ${SECUREDOC_READING_ENGINE:PYTHON}
     python:
-      url: ${SECUREDOC_READING_PYTHON_URL:}
+      url: ${SECUREDOC_READING_PYTHON_URL:http://127.0.0.1:8765}
       connect-timeout-ms: ${SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS:2000}
   delivery:
     # Unit 22: one active final-delivery provider per deployment. Business Admin owns

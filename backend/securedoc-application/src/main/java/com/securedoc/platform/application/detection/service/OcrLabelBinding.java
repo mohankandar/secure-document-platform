@@ -268,6 +268,35 @@ public final class OcrLabelBinding {
     }
 
     /**
+     * Task 0235 (4): the whole row {@code box} stands on: every word on a row with a word the box touches (its centre
+     * within the box's height, any part across its width), left to right. {@link #textIn} takes only words whose
+     * centre is in the box, so a box over part of a machine-readable line, which OCR reads as one long word, holds none.
+     */
+    static String rowThrough(PageText page, BoundingBox box) {
+        List<Word> all = words(page);
+        List<Word> touched = new ArrayList<>();
+        for (Word w : all) {
+            double cy = w.centre();
+            if (cy >= box.top() && cy <= box.top() + box.height() && w.right() >= box.left()
+                    && w.left() <= box.left() + box.width()) {
+                touched.add(w);
+            }
+        }
+        if (touched.isEmpty()) return "";
+        List<Word> row = new ArrayList<>();
+        for (Word w : all) {
+            if (touched.stream().anyMatch(t -> sameRow(t, w))) row.add(w);
+        }
+        row.sort(Comparator.comparingDouble(Word::left));
+        StringBuilder text = new StringBuilder();
+        for (Word w : row) {
+            if (!text.isEmpty()) text.append(' ');
+            text.append(w.raw());
+        }
+        return text.toString();
+    }
+
+    /**
      * Task 0195: the words inside {@code box} in reading order: row by row from the top, left to right in a row. (On a
      * sloping row {@link #textIn} orders by each word's centre and can put a row's words out of order.)
      */
@@ -528,16 +557,10 @@ public final class OcrLabelBinding {
     }
 
     /**
-     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
-     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
-     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
-     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
-     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
-     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
-     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     * Task 0212, shared by 0242: the model's label words name {@code type}'s own label: each word is one of its label
+     * words (or glued to one) or an ID card's field code, and at least one is a label word ("3 DOB", "D.O.B.").
      */
-    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
-                                         List<BoundingBox> covers) {
+    public static boolean namesOwnLabel(EntityType type, String modelLabel) {
         if (modelLabel == null || modelLabel.isBlank()) return false;
         Set<String> tokens = new java.util.HashSet<>();
         LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
@@ -548,7 +571,52 @@ public final class OcrLabelBinding {
             if (tokens.contains(n) || gluedToItsLabel(n, tokens)) named = true;
             else if (!FIELD_CODE.matcher(n).matches()) return false;
         }
-        if (!named) return false;
+        return named;
+    }
+
+    /**
+     * Task 0242: a word whose centre lies in {@code box} holds a digit and is no ID card's field code ("1", "4d"): what
+     * may be a value there.
+     */
+    public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box) {
+        return digitBesideFieldCodesIn(page, box, null);
+    }
+
+    /**
+     * As {@link #digitBesideFieldCodesIn(PageText, BoundingBox)}. Task 0254 (P7, design chat 6 Dec 07:40; v6d-19): with
+     * {@code type}, a word that is an ID card's field code glued to that kind's <b>own</b> label, as OCR reads a card's
+     * small caption ("3D0B": "3" and "DOB" read "d0b"; "4dDLN"), is that label, not a value's digit. Another kind's label
+     * glued to a code, or any other digit: still a digit.
+     */
+    public static boolean digitBesideFieldCodesIn(PageText page, BoundingBox box, EntityType type) {
+        Set<String> tokens = new java.util.HashSet<>();
+        if (type != null) LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        for (Word w : words(page)) {
+            double cx = w.left() + w.width() / 2;
+            double cy = w.top() + w.height() / 2;
+            boolean inside = cx >= box.left() && cx <= box.left() + box.width() && cy >= box.top()
+                    && cy <= box.top() + box.height();
+            if (!inside || !w.hasDigit() || FIELD_CODE.matcher(w.norm()).matches()) continue;
+            if (!tokens.isEmpty() && gluedToItsLabel(w.norm(), tokens)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0212 (R7, design chat 14:57): an item without characters whose box sits one row off its own label. True
+     * only when all hold: no word touching {@code box} has a digit; the model's own label words ({@code modelLabel})
+     * name {@code type} (its label words and field numbers only, at least one label word); a label of {@code type} on
+     * the page lies one row above or below the box (its gap to the box at most the box's height) and starts inside the
+     * box's left half (left-aligned, the box already carrying its margin); that label passes R2
+     * ({@link #whyNotBesideACover}: a cover beside it, no readable digit on its row); and the box's own row holds no
+     * readable digit outside a cover from the label's left edge to that cover's right edge. Anything else: false (held).
+     */
+    public static boolean labelOneRowOff(PageText page, EntityType type, BoundingBox box, String modelLabel,
+                                         List<BoundingBox> covers) {
+        if (!namesOwnLabel(type, modelLabel)) return false;
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
         List<Word> words = words(page);
         double right = box.left() + box.width();
         double bottom = box.top() + box.height();
@@ -640,5 +708,95 @@ public final class OcrLabelBinding {
         itin.addAll(List.of(List.of("itin"), List.of("individual", "taxpayer")));
         labels.put(EntityType.ITIN, List.copyOf(itin));
         return labels;
+    }
+
+    // ------------------------------------------------------------------- task 0240: a passport number by its label
+
+    /** Task 0240: the words a passport label may hold besides "passport": a number word or mark. */
+    private static final Set<String> PASSPORT_FILLERS = Set.of("", "no", "number", "num", "nr", "#");
+    /** Task 0240: words that make a row a licence's: its own label words and a driver's. */
+    private static final Set<String> LICENCE_WORDS = licenceWords();
+
+    private static Set<String> licenceWords() {
+        Set<String> words = new java.util.HashSet<>();
+        LABELS.get(EntityType.DRIVERS_LICENSE_NUMBER).forEach(words::addAll);
+        words.addAll(List.of("driver", "drivers", "driver's", "operator", "licencia"));
+        return Set.copyOf(words);
+    }
+
+    /**
+     * Task 0240: the label words name a passport and nothing else: one word within one letter of "passport" (OCR's
+     * "Aassport"), the others only number words or marks ("No.", "Number", "#", or a two-letter word one letter off
+     * "no": OCR's "Ao."). Any other word (a licence's, an ID's, a card's): false.
+     */
+    static boolean namesOnlyAPassport(String labelWords) {
+        if (labelWords == null || labelWords.isBlank()) return false;
+        boolean named = false;
+        for (String raw : labelWords.trim().split("\\s+")) {
+            String n = norm(raw).replaceAll("#+$", "");
+            if (PASSPORT_FILLERS.contains(n) || (n.length() == 2 && oneLetterOff(n, "no"))) continue;
+            if (n.equals("passport") || oneLetterOff(n, "passport")) named = true;
+            else return false;
+        }
+        return named;
+    }
+
+    /** Task 0240: one letter changed, added or left out. */
+    static boolean oneLetterOff(String a, String b) {
+        if (Math.abs(a.length() - b.length()) > 1 || a.equals(b)) return false;
+        int i = 0;
+        while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) i++;
+        if (a.length() == b.length()) return a.substring(i + 1).equals(b.substring(i + 1));
+        String longer = a.length() > b.length() ? a : b;
+        String shorter = longer == a ? b : a;
+        return longer.substring(i + 1).equals(shorter.substring(i));
+    }
+
+    /**
+     * Task 0240: the page's own label for {@code box} names a passport only ({@link #namesOnlyAPassport}), and no licence
+     * word stands on the box's row or the label's row. The label is the words left of the box on its row
+     * ({@link #rowLabelLeftOf}) when they hold a word of two letters or more, else the row directly above it,
+     * left-aligned ({@link #labelAbove}). No label: false.
+     */
+    static boolean passportLabelFor(PageText page, BoundingBox box) {
+        List<Word> words = words(page);
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        String left = rowLabelLeftOf(page, box);
+        List<Word> labelRow;
+        String label;
+        if (java.util.Arrays.stream(left.split("\\s+")).anyMatch(w -> norm(w).replaceAll("[^a-z]", "").length() >= 2)) {
+            label = left;
+            labelRow = List.of(probe);
+        } else {
+            List<Word> above = labelAbove(words, box);
+            if (above.isEmpty()) return false;
+            label = above.stream().map(Word::raw).collect(java.util.stream.Collectors.joining(" "));
+            labelRow = List.of(probe, above.get(0));
+        }
+        if (!namesOnlyAPassport(label)) return false;
+        for (Word w : words) {
+            if (labelRow.stream().anyMatch(r -> sameRow(r, w)) && LICENCE_WORDS.contains(w.norm())) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Task 0240: the words of the row directly above {@code box} that start between a little left of it and its middle,
+     * then the rest of that row up to the box's right edge, left to right: a label printed over its value. The row is the
+     * nearest one whose word centres lie above the box, at most one row's height above it. None: empty.
+     */
+    static List<Word> labelAbove(List<Word> words, BoundingBox box) {
+        Word nearest = null;
+        for (Word w : words) {
+            double bottom = w.top() + w.height();
+            if (w.centre() >= box.top() || box.top() - bottom > Math.max(box.height(), w.height())) continue;
+            if (w.left() < box.left() - 0.03 || w.left() > box.left() + box.width() / 2) continue;
+            if (nearest == null || bottom > nearest.top() + nearest.height()) nearest = w;
+        }
+        if (nearest == null) return List.of();
+        Word row = nearest;
+        return words.stream().filter(w -> sameRow(row, w) && w.left() >= box.left() - 0.03
+                        && w.left() <= box.left() + box.width())
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
     }
 }

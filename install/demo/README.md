@@ -14,7 +14,7 @@ The development private key was thrown away after signing. To make new files (a 
 
 ## How they are used
 
-The local start scripts (`Start-LexaVault-Local.ps1`, `Start-LexaVault-OIDC.ps1`, `Start-LexaVault-Local.sh`) call
+The local start scripts (`Start-LexaVault-Local.ps1`, `Start-LexaVault-OIDC.ps1`) call
 `scripts/Initialize-LexaVault-LocalDatabase.*`, which runs the real install steps in order (with a development build's
 jars only: `Build-LexaVault-All` without `-Production`, or `mvn -Pdev-build`):
 

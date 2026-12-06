@@ -2,14 +2,14 @@
 
 The reading service runs beside LexaVault on the same machine, as Ollama does. It takes one page image and returns its words, each with its place and confidence: the same shape LexaVault's own OCR (Tesseract) gives today. Detection rules, vision, the final check, Review, redaction and scoring are unchanged on both paths.
 
-- **Who uses it:** LexaVault, when its platform setting `securedoc.reading.engine` is `PYTHON` (environment `SECUREDOC_READING_ENGINE`; default `STANDARD`). It is read once at start-up and logged (`READING_ENGINE engine= service=`). The setting is ours, for every entity at once; customers never see it (owner, 4 Dec 20:40). The owner-run and benchmark tools set it per run.
+- **Who uses it:** LexaVault, when its platform setting `securedoc.reading.engine` is `PYTHON` (environment `SECUREDOC_READING_ENGINE`; default `PYTHON` since task 0230; `STANDARD` turns it off). It is read once at start-up and logged (`READING_ENGINE engine= service=`). The setting is ours, for every entity at once; customers never see it (owner, 4 Dec 20:40). The owner-run and benchmark tools set it per run.
 - **Which readings:** only the reading for finding values (the Text, Find and Vision steps, and the page router in the Text step).
 - **Never:** the burn check and the final check's re-read always read the standard way, whatever the setting. The safety net never depends on the new reader.
 - **The skeleton** (`reading-service/reading_service.py`) uses the Python standard library only. Its one engine, `tesseract-passthrough`, runs Tesseract exactly as LexaVault does, so both paths can be compared word for word (`ReadingServiceComparisonTest`).
 
 ## Endpoints
 
-Base URL: `securedoc.reading.python.url` (environment `SECUREDOC_READING_PYTHON_URL`), for example `http://127.0.0.1:8765`. Blank means there is no service. The service binds `127.0.0.1` by default.
+Base URL: `securedoc.reading.python.url` (environment `SECUREDOC_READING_PYTHON_URL`), default `http://127.0.0.1:8765` (task 0230). Blank means there is no service. The service binds `127.0.0.1` by default.
 
 ### `GET /v1/health`
 

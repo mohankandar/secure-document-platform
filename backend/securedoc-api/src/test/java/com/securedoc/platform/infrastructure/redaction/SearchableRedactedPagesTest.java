@@ -124,7 +124,10 @@ class SearchableRedactedPagesTest {
             assertNoValue("copied text", new PDFTextStripper().getText(doc));
             assertNoValue("decompressed page content", decompressedContent(doc));
         }
-        assertNoValue("raw PDF bytes", new String(output, StandardCharsets.ISO_8859_1));
+        // The trailer's random document id (two 32-character hex strings) is left out: by chance it can hold a value's
+        // last four digits (about 3 runs in 1,000; seen 6 Dec). It is no text of the page.
+        assertNoValue("raw PDF bytes", new String(output, StandardCharsets.ISO_8859_1)
+                .replaceAll("/ID \\[<[0-9A-F]+> <[0-9A-F]+>\\]", "/ID []"));
         VerificationResult result = verifyOutput(output, true);
         assertTrue(result.safe(), () -> "final check: " + result.failureCode());
     }

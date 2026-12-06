@@ -78,7 +78,7 @@ securedoc.ai.vision.model=<vision model name>
 #                                  and must offer the named model, or the start is refused)
 ```
 
-For local development, put the file at the repository root. `Start-LexaVault-Local.ps1`, `Start-LexaVault-OIDC.ps1` and `Start-LexaVault-Local.sh` read the model names from it (or from `-AiModel` / `SECUREDOC_AI_MODEL`), and pass the file to the app.
+For local development, put the file at the repository root. `Start-LexaVault-Local.ps1` and `Start-LexaVault-OIDC.ps1` read the model names from it (or from `-AiModel` / `SECUREDOC_AI_MODEL`), and pass the file to the app.
 
 **A model that thinks before it answers** (task 0149). Some models write a long "thinking" text before the answer. It uses the answer room, so the answer comes back empty or cut short, and the pages go to a person. The log then says `AI_ANSWER_CUT_SHORT` and names the two settings. `securedoc.ai.reasoning-effort` is sent as the standard `reasoning_effort` on every AI request when it is set (text, second check, summary, names, vision, warm-up); empty, nothing is sent. `none` turns thinking off on servers that support it (Ollama's OpenAI-compatible endpoint does, for models that can turn it off). Local runs (the `local` profile, the start scripts and the owner-run tool) use `none` unless the file or `SECUREDOC_AI_REASONING_EFFORT` says otherwise. A server that can't turn thinking off needs a larger `securedoc.ai.max-output-tokens` instead.
 

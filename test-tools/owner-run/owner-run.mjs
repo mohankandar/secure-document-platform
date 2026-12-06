@@ -50,6 +50,7 @@ import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPd
 import { countReadingFallbacks, readingFallbacksIn, readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
+import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { linesOfCases, setsDisagree } from './combined-round.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
@@ -778,22 +779,34 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
   if (!before) return;
   const originalMethods = [['text layer', () => before.text], ['OCR', () => ocr(before.image)]];
   if (imagePage) originalMethods.push(['vision model', () => vision(before.image)]);
+  // Task 0235: a must-not value is read with OCR's look-alikes folded (must-not only), and the k-th value with the same
+  // characters on the page is judged at the k-th place of them (must-not.mjs).
+  const readByFolded = async (v, list) => {
+    for (const [, read] of list) if (readable(v, await read()) || readableFolded(v.value, await read())) return true;
+    return false;
+  };
+  const occurrence = new Map();
   for (const m of mustNot.filter((x) => x.file === file && x.page === page.page)) {
-    const there = await readBy(m, originalMethods);
-    const still = await readBy(m, methods) || (there && !imagePage && await readBy(m, [['vision model', () => vision(page.image)]]));
-    let state = still ? 'kept' : there ? 'wrongly covered' : 'unknown';
+    const k = occurrence.get(condense(m.value)) ?? 0;
+    occurrence.set(condense(m.value), k + 1);
+    const there = await readByFolded(m, originalMethods);
+    const still = await readByFolded(m, methods)
+      || (there && !imagePage && await readByFolded(m, [['vision model', () => vision(page.image)]]));
     // Task 0203 (design chat 4 Dec 08:47; 0199 for a passport's machine-readable line): a must-not value with a place on
     // the original page is judged by that place: wrongly covered when a delivered cover (a redacted finding's box) lies
     // over at least COVER_SHARE of it, whatever a reader makes of the delivered copy; else kept. A stamp across a phone
     // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
     // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test.
-    const place = placeNear(ocrWords(before.image), m.value);
-    if (place) state = coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE) ? 'wrongly covered' : 'kept';
+    const place = placeOfOccurrence(ocrWords(before.image), m.value, k);
+    const unplaced = place ? null : placed(findings, file, page.page, null, m.value, before.image);
+    const state = mustNotState({ there, still, place,
+      coveredThere: place != null && coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE),
+      finding: unplaced?.finding ?? null });
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
     v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
       ...(state === 'wrongly covered' ? (place
         ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
-        : placed(findings, file, page.page, null, m.value, before.image)) : {}) });
+        : unplaced) : {}) });
   }
 }
 
@@ -825,7 +838,8 @@ function v6Totals(scored, cases, contracts) {
     hard: values.filter((v) => v.hard).length, hardMissed: values.filter((v) => v.hard && v.state === 'missed').length,
     byKind,
     mustNot: must.length, wronglyCovered: must.filter((m) => m.state === 'wrongly covered').length,
-    mustNotUnknown: must.filter((m) => m.state === 'unknown').length, mustNotNotDelivered: must.filter((m) => m.state === 'not delivered').length,
+    mustNotUnknown: must.filter((m) => m.state === 'unknown').length,
+    mustNotReadingDiffers: must.filter((m) => m.state === 'reading differs').length, mustNotNotDelivered: must.filter((m) => m.state === 'not delivered').length,
     wronglyCoveredWhat: Object.entries(must.filter((m) => m.state === 'wrongly covered').reduce((o, m) => ({ ...o, [m.what]: (o[m.what] ?? 0) + 1 }), {}))
       .sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', '),
     exported: cases.filter((c) => c.status === 'COMPLETED' && c.delivered > 0).length,
@@ -949,7 +963,7 @@ function markdown(s, before) {
     const v = s.v6;
     lines.push('', '## v6 score (task 0153)', '',
       `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
-      `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
+      `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; kept (reading differs: placed nowhere, no cover, read only on the original) ${v.mustNotReadingDiffers ?? 0}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
       ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
@@ -1048,7 +1062,7 @@ function consoleSummary(s, file) {
   if (s.v6) {
     const v = s.v6;
     say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
-    say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown})`);
+    say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown}, reading differs ${v.mustNotReadingDiffers ?? 0})`);
     say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
   }
   say(`Scorecard: ${file}`);

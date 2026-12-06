@@ -535,8 +535,14 @@ final class OptInPatternDetector {
             int[] group = groups.get(i);
             String token = line.substring(group[0], group[1]);
             MappedDigits mapped = mapMisreads(token);
-            if (mapped == null || mapped.substitutions() > 2 || mapped.digits().length() != 9
-                    || !isAbaValid(mapped.digits())) continue;
+            if (mapped == null || mapped.substitutions() > 2) continue;
+            // Task 0237: a reader may join the bar of the closing transit symbol to the routing number as a "1"
+            // ("...1:"). Ten digits whose first nine pass the check digit, with that "1" right before the symbol, are
+            // the routing number and the bar, covered together.
+            boolean barRead = mapped.digits().length() == 10 && token.charAt(token.length() - 1) == '1'
+                    && group[1] < line.length() && MICR_DELIMITERS.indexOf(line.charAt(group[1])) >= 0
+                    && isAbaValid(mapped.digits().substring(0, 9));
+            if (!barRead && (mapped.digits().length() != 9 || !isAbaValid(mapped.digits()))) continue;
             boolean transit = touchesSymbol(line, group[0], group[1]);
             // Without symbols, only the plain "routing account check-number" line counts.
             boolean plainTriple = micrLike && !anySymbol && groups.size() == 3 && i == 0;
