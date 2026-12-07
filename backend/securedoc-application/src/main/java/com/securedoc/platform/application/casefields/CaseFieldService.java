@@ -122,6 +122,35 @@ public final class CaseFieldService {
         return new CaseFieldSnapshot(id, claim.created(), List.of());
     }
 
+    /**
+     * Task 0268 part 5: the record whose primary value(s) are these, if any. Read only: never creates or claims a record
+     * (unlike {@link #resolveOrCreate}). Empty when a primary value is missing or invalid, or the key service does not
+     * answer: the warning that uses it is then not shown, and saving still checks as before.
+     */
+    public java.util.Optional<BusinessRecordId> findByPrimary(TenantId tenantId, Map<String, String> supplied) {
+        List<FieldDefinition> active = active(tenantId);
+        Map<String, List<FieldValue>> given;
+        try {
+            given = given(active, supplied);
+        } catch (IntakeValidationException invalid) {
+            return java.util.Optional.empty();
+        }
+        Map<String, FieldValue> primary = new LinkedHashMap<>();
+        for (FieldDefinition definition : active) {
+            if (!definition.spec().primary()) continue;
+            List<FieldValue> sent = given.get(definition.key().value());
+            if (sent == null || sent.size() != 1) return java.util.Optional.empty();
+            primary.put(definition.key().value(), sent.get(0));
+        }
+        if (primary.isEmpty()) return java.util.Optional.empty();
+        try {
+            return values.findByPrimary(scope(tenantId), RECORD_TYPE, primary)
+                    .map(ref -> BusinessRecordId.fromString(ref.recordId()));
+        } catch (CryptoException | FieldValuesException refused) {
+            return java.util.Optional.empty();
+        }
+    }
+
     /** Whether sensitive values can be kept: only with a key service. */
     public boolean sensitiveAvailable() {
         return fingerprinter != null;

@@ -6,6 +6,9 @@ import { ROLE_OPTIONS } from '../security/uiAuthorization';
 import { useThemePreference, type ThemePreference } from './theme';
 import { initials, secondNameLine } from './userName';
 import { HELP_PATH, HELP_WORDS } from './help/guideRules';
+import useSWR from 'swr';
+import { apiClient } from '../api/client';
+import { localEntity, setLocalEntity } from '../api/config';
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -17,7 +20,7 @@ const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 
 /**
  * The one account button at the top right (UI spec finding 1): the person, the theme, the local
- * test role (local security mode only) and sign out. A real menu: Enter, Space or ↓ opens it on the first item,
+ * test role and (task 0272, with two entities or more) the local test entity (local security mode only) and sign out. A real menu: Enter, Space or ↓ opens it on the first item,
  * ↑/↓/Home/End move, Esc closes and returns focus to the button, Tab closes.
  * Task 0058: the entity and its switch are in the top bar, next to this button (EntityMenu).
  */
@@ -35,6 +38,10 @@ export default function AccountMenu({ me, onSignOut, localMode, selectedRole, on
   const menuId = useId();
   const [theme, setTheme] = useThemePreference();
   const name = displayName(me.username);
+  // Task 0272: local test mode's entities (the server lists them only in LOCAL mode of a development build).
+  const { data: localEntities } = useSWR(localMode ? 'local-entities' : null, () => apiClient.getLocalEntities(),
+    { revalidateOnFocus: false });
+  const pickedEntity = localEntity();
 
   function close(returnFocus = true) {
     setOpen(false);
@@ -142,6 +149,25 @@ export default function AccountMenu({ me, onSignOut, localMode, selectedRole, on
                       <Item key={role.value} radio checked={selectedRole === role.value}
                         onSelect={() => { close(); if (role.value !== selectedRole) onRoleChange(role.value); }}>
                         {role.label}
+                      </Item>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              {localMode && localEntities && localEntities.length > 1 && (
+                <Section label="Test entity · local only">
+                  <div role="group" aria-label="Test entity">
+                    {localEntities.map((entity) => (
+                      <Item key={entity.id} radio checked={pickedEntity === entity.id}
+                        onSelect={() => {
+                          close();
+                          if (entity.id === pickedEntity) return;
+                          // A reload, so nothing of the other entity stays on screen or in a cache.
+                          setLocalEntity(entity.demo ? null : entity.id);
+                          window.location.reload();
+                        }}>
+                        {entity.name || entity.id}{entity.demo ? ' (demo)' : ''}
                       </Item>
                     ))}
                   </div>

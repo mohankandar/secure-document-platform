@@ -7,3 +7,6 @@
 torch==2.15.0
 torchvision==0.29.2
 python-doctr==1.2.0
+# Task 0266 (owner 6 Dec 23:19): the image clean-up (image_cleanup.py) uses OpenCV directly; pinned at the version
+# python-doctr already installs (Apache-2.0, in docs/release/THIRD-PARTY-LICENCES.md).
+opencv-python==5.1.0.95

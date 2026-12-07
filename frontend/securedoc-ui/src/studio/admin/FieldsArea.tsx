@@ -4,7 +4,7 @@ import type { BusinessAdminIdentifierDraft, BusinessIdentifierValidationType } f
 import { Notice } from '../atoms';
 import { SettingsCard, Toggle, Loading, useBusinessAdmin, Sheet, TextField, SelectField, OptionalInt } from './shared';
 import { useUnsavedWork } from '../unsavedWork';
-import { fieldKind, fieldRule, splitValueLines, valueLines } from './adminRules';
+import { checkedInDocuments, exportNote, fieldKind, fieldRule, notEnterableIssue, requiredAtExport, requiredAtExportIssue, splitValueLines, valueLines } from './adminRules';
 import { DIGITS_PATTERN, LETTERS_DIGITS_PATTERN } from '../identity';
 import { dashboardColumnName, fieldNameInSentence } from '../words';
 
@@ -65,6 +65,8 @@ export function identifierIssue(list: BusinessAdminIdentifierDraft[]): string | 
     if (i.validationType === 'CUSTOM_PATTERN' && !i.customPattern?.trim()) return `${name}: custom pattern is required.`;
     if (i.validationType === 'MONEY' && !/^[A-Za-z]{3}$/.test(i.currency?.trim() ?? '')) return `${name}: a three-letter currency is required.`;
     if (i.primary && i.multiValue) return `${name}: the main ID takes one value.`;
+    const atExport = requiredAtExportIssue(i) ?? notEnterableIssue(i);
+    if (atExport) return atExport;
   }
   return null;
 }
@@ -72,6 +74,8 @@ export function identifierIssue(list: BusinessAdminIdentifierDraft[]): string | 
 const toRequest = (list: BusinessAdminIdentifierDraft[]) => list.map((i) => ({
   ...i,
   label: i.label.trim(),
+  // Task 0268: always sent, so what the screen shows is what is saved (intake implies export).
+  requiredAtExport: requiredAtExport(i),
   // Task 0113 (U10): "000 = Club" lines to the codes and their names.
   ...splitValueLines(i.allowedValues),
   customPattern: i.customPattern?.trim() || null,
@@ -111,7 +115,14 @@ function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply
         <fieldset className="cf-ad-fieldset">
           <legend>Behavior</legend>
           <Toggle label="Main ID" checked={d.primary} disabled={locked} onChange={(primary) => set(primary ? { primary, required: true, displayable: true } : { primary })} hint="Names the case everywhere. Exactly one field is the main ID; it is always required and shown." />
-          <Toggle label="Required when a case is created" checked={d.required} disabled={d.primary} onChange={(required) => set({ required })} />
+          {/* Task 0268 (artboard AdminCaseFieldsR10): two settings; intake ticks and locks export. */}
+          <Toggle label="Required at intake" checked={d.required} disabled={d.primary} onChange={(required) => set({ required })}
+            hint="A case that arrives without it is refused at the door. Ticking it also ticks Required at export." />
+          <Toggle label="Required at export" checked={requiredAtExport(d)} disabled={d.primary || d.required}
+            onChange={(on) => set({ requiredAtExport: on })}
+            hint={exportNote(d) === 'always' ? 'The main ID is always required at intake and at export.'
+              : exportNote(d) === 'from intake' ? 'Required at intake, so required at export too.'
+              : 'The case is taken in without it. LexaVault reads it from the documents and a person confirms it in Review before the case is exported.'} />
           <Toggle label="Searchable" checked={d.searchable} onChange={(searchable) => set({ searchable })} hint="Staff can find cases by this value." />
           {d.searchable && (sensitive
             ? <p className="cf-ad-hint">A sensitive value is found by the whole value only.</p>
@@ -123,7 +134,7 @@ function IdentifierEditor({ value, isNew, canRemove, sensitiveAvailable, onApply
           {/* Task 0132 (D2): no "AI fills in" switch: nothing reads it yet (AI value suggestions are a V2 item). The stored
               value is kept and sent back unchanged. */}
           {/* Task 0107: before export, LexaVault checks the documents show this value. A list code is never printed. */}
-          <Toggle label="Printed in documents" checked={d.validationType !== 'DROPDOWN' && !d.notPrintedInDocuments} disabled={d.validationType === 'DROPDOWN'}
+          <Toggle label="Checked in documents" checked={checkedInDocuments(d)} disabled={d.validationType === 'DROPDOWN'}
             onChange={(on) => set({ notPrintedInDocuments: !on })}
             hint={d.validationType === 'DROPDOWN' ? 'A list code is never printed in documents: it is not checked.' : 'Before export, LexaVault checks that the documents show this value and asks a person when they do not. Switch off for a value that is never printed (a code, a status).'} />
         </fieldset>
@@ -210,11 +221,12 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
   const issue = identifierIssue(d);
   const off = switchedOff.filter((x) => !d.some((y) => y.id === x.id));
   return (
-    <>
+    <div className="cf-ad-fields">
+      <div className="cf-ad-fields-main">
       <div className="cf-ad-table-wrap">
         <table className="cf-ad-table">
           <thead>
-            <tr><th scope="col"><span className="cf-sr">Order</span></th><th scope="col" className="cf-ad-col-field">Field</th><th scope="col">Main ID</th><th scope="col">Required</th><th scope="col">Searchable</th><th scope="col">Shown</th><th scope="col"><span className="cf-sr">Edit</span></th></tr>
+            <tr><th scope="col"><span className="cf-sr">Order</span></th><th scope="col" className="cf-ad-col-field">Field</th><th scope="col">Main ID</th><th scope="col">Required at intake</th><th scope="col">Required at export</th><th scope="col">Checked in documents</th><th scope="col">Searchable</th><th scope="col"><span className="cf-sr">Edit</span></th></tr>
           </thead>
           <tbody>
             {d.map((idf, i) => (
@@ -228,9 +240,10 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
                   <span className="cf-ad-cell-sub">{rule(idf)}</span>
                 </th>
                 <td><input type="radio" name="primary-identifier" aria-label={`Make ${fieldNameInSentence(idf.label)} the main ID`} checked={idf.primary} disabled={idf.multiValue || idf.locked || d.some((x) => x.primary && x.locked)} onChange={() => set(d.map((x, j) => (j === i ? { ...x, primary: true, required: true, displayable: true } : { ...x, primary: false })))} /></td>
-                <td><input type="checkbox" aria-label={`${idf.label}: required`} checked={idf.required} disabled={idf.primary} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)))} /></td>
+                <td><span className="cf-ad-check"><input type="checkbox" aria-label={`${idf.label}: required at intake`} checked={idf.required} disabled={idf.primary} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)))} />{idf.primary && <span className="cf-ad-note">always</span>}</span></td>
+                <td><span className="cf-ad-check"><input type="checkbox" aria-label={`${idf.label}: required at export`} checked={requiredAtExport(idf)} disabled={exportNote(idf) !== null} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, requiredAtExport: e.target.checked } : x)))} />{exportNote(idf) && <span className="cf-ad-note">{exportNote(idf)}</span>}</span></td>
+                <td><span className="cf-ad-check"><input type="checkbox" aria-label={`${idf.label}: checked in documents`} checked={checkedInDocuments(idf)} disabled={idf.validationType === 'DROPDOWN'} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, notPrintedInDocuments: !e.target.checked } : x)))} />{idf.validationType === 'DROPDOWN' && <span className="cf-ad-note">list code</span>}</span></td>
                 <td><input type="checkbox" aria-label={`${idf.label}: searchable`} checked={idf.searchable} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, searchable: e.target.checked } : x)))} /></td>
-                <td><input type="checkbox" aria-label={`${idf.label}: shown`} checked={idf.displayable} disabled={idf.primary} onChange={(e) => set(d.map((x, j) => (j === i ? { ...x, displayable: e.target.checked } : x)))} /></td>
                 <td><button type="button" className="cf-btn" data-size="sm" onClick={() => setEditing(i)}>Edit<span className="sr-only"> {idf.label}</span></button></td>
               </tr>
             ))}
@@ -251,6 +264,16 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
           ))}
         </div>
       )}
+      </div>
+      {/* Task 0268 (artboard AdminCaseFieldsR10): what each choice means, beside the table. */}
+      <aside className="cf-ad-fields-help" aria-labelledby="cf-ad-fields-help-title">
+        <h3 id="cf-ad-fields-help-title">What each choice means</h3>
+        <div><strong>Required at intake</strong><span>A case that arrives without it is refused at the door. Ticking it also ticks Required at export.</span></div>
+        <div><strong>Required at export, not at intake</strong><span>The case is taken in without it. LexaVault reads it from the documents and a person confirms it in Review before the case is exported.</span></div>
+        <div><strong>Neither</strong><span>Optional: used when present, never asked for.</span></div>
+        <div><strong>Main ID</strong><span>Always required at intake and at export; can't be changed.</span></div>
+        <div><strong>Checked in documents</strong><span>Before export, LexaVault checks the documents show this value. A list code is never printed, so it isn't checked.</span></div>
+      </aside>
       {editing !== null && (
         <IdentifierEditor
           key={String(editing)}
@@ -263,7 +286,7 @@ function IdentifierList({ d, set, switchedOff, sensitiveAvailable }: {
           onClose={() => setEditing(null)}
         />
       )}
-    </>
+    </div>
   );
 }
 

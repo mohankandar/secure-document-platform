@@ -47,4 +47,9 @@ public final class WatchedFolderSettingsService {
                 "sensitivityLevel=" + before.name() + "->" + level.name());
         return level;
     }
+
+    /** Task 0274: the key of an entity's own watched folder (its Integrations connection). */
+    public static String connectionFolder(java.util.UUID connectionId) {
+        return "connection:" + java.util.Objects.requireNonNull(connectionId);
+    }
 }

@@ -19,6 +19,7 @@ import type {
   PackageDetail,
   CreatePackageRequest,
   WatchedFolderSettings,
+  EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
   AuditRecordResult,
@@ -148,6 +149,20 @@ class ApiClient {
 
   async getAvailableOidcTenants(): Promise<Array<{ tenantId: string; name: string; slug: string; roles: string[]; lastUsed?: boolean }>> {
     return this.request('/me/tenants');
+  }
+
+  /**
+   * Task 0272: the entities local test mode can pick (LOCAL mode of a development build only). Anywhere else the address
+   * does not exist (404): no entities, so no picker.
+   */
+  async getLocalEntities(): Promise<Array<{ id: string; name: string; demo: boolean }>> {
+    try {
+      const list = await this.request<Array<{ id: string; name: string; demo: boolean }>>('/local/entities');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      if ((e as { httpStatus?: number })?.httpStatus === 404) return [];
+      throw e;
+    }
   }
 
   async getCurrentUser(): Promise<CurrentUser> {
@@ -1095,6 +1110,23 @@ class ApiClient {
       throw error;
     }
     return response.blob();
+  }
+
+  /** Task 0274: this entity's own watched folders and how each was last read. */
+  async listEntityWatchedFolders(): Promise<EntityWatchedFolderStatus[]> {
+    return this.request('/platform-admin/watched-folders');
+  }
+
+  async scanEntityWatchedFolder(connectionId: string): Promise<{ discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null }> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/scan`, { method: 'POST' });
+  }
+
+  async getEntityWatchedFolderSettings(connectionId: string): Promise<WatchedFolderSettings> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`);
+  }
+
+  async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`, { method: 'PUT', body: JSON.stringify({ sensitivityLevel }) });
   }
 }
 

@@ -24,6 +24,7 @@ The body is the page image: `Content-Type: image/png` (or `image/jpeg`), at most
 | `mode` | `page`: a page reading (default). `sparse`: the second reading that finds small field codes beside a photo (task 0177). |
 | `language` | The OCR language, as `securedoc.ocr.tesseract.language` (letters, digits, `_` and `+`). |
 | `psm` | A hint for Tesseract-based engines: the page mode for `mode=page` (0 to 13). A sparse reading is always Tesseract's sparse-text mode (11). Other engines may ignore it. |
+| `cleanup` | Task 0266: `on` cleans the page image before it is read (straighten, flatten a photo, contrast, fade a pale watermark, remove fax specks; each only where the page needs it), `off` (default) reads it as sent. LexaVault sends `on` only with its internal switch `securedoc.reading.python.clean-up` (off by default). Another value is `400 BAD_REQUEST`. |
 
 `200` answer:
 
@@ -39,6 +40,7 @@ The body is the page image: `Content-Type: image/png` (or `image/jpeg`), at most
   - `left`, `top`, `width` and `height` are in pixels of the image sent, all whole numbers from 0.
   - `confidence` is on Tesseract's scale, 0 to 100 (`-1` = none).
   - `text` is one word, with no tab or line break.
+- Task 0266, with `cleanup=on`: the words are read from the cleaned image, and every box is given **on the image sent** (each word's four corners taken back through the clean-up's inverse matrix; the smallest upright box around them, rounded outwards, inside the page). `width` and `height` stay those of the image sent. The answer adds `"cleanup":"on"` and `"cleanupSteps"` (the steps that changed the page, possibly none). If the clean-up fails, the page is read as sent and the answer says `"cleanup":"failed"`. A service from before 0266 ignores the query and reads the page as sent (no `cleanup` in its answer), so the contract number stays 1.
 - LexaVault turns each word into a Tesseract TSV word row and builds the page from those rows exactly as from its own reading:
   - It rebuilds the reading order from the page's geometry.
   - It joins a sparse reading only where the page reading has no word.

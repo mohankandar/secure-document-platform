@@ -404,7 +404,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Email and phone detection (kinds not in the catalog; output dropped)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 rules.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:125-127`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:48-63`; `git grep -n '"PHONE_NUMBER"\|"EMAIL_ADDRESS"' -- 'backend/*/src/main/*'` -> `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:337-338`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:360` only. Side effect: blocks a CVV hit inside a phone number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:123-125`), so not purely dead; class comment `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:23-24` out of date.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:125-127`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:48-63`; `git grep -n '"PHONE_NUMBER"\|"EMAIL_ADDRESS"' -- 'backend/*/src/main/*'` -> `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:348-349`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:360` only. Side effect: blocks a CVV hit inside a phone number (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LockedItemDetector.java:123-125`), so not purely dead; class comment `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:23-24` out of date.
 - Review 2026-11-29: runs in main code (rules write PHONE_NUMBER/EMAIL_ADDRESS hits) but the output is dropped; one side effect (CVV inside a phone number). Removing is a code change.
 
 ### CL-025
@@ -412,14 +412,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment)
 - Label: CONTRACT (map kind: NOT CALLED). Sources: 01 rules.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:114-117`; `git grep -n "DetectionMethod.PATTERN"` -> none.
-- Review 2026-11-29: PATTERN is a possible value of the REST field `detectionMethod` (`BusinessAdminConfigurationResponse.java:83`); screen test fixtures send it (`states0089.ts:48`). The catalog comment keeps it on purpose. Not free to remove.
+- Review 2026-11-29: PATTERN is a possible value of the REST field `detectionMethod` (`BusinessAdminConfigurationResponse.java:86`); screen test fixtures send it (`states0089.ts:48`). The catalog comment keeps it on purpose. Not free to remove.
 
 ### CL-026
 
 - Candidate: `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 rules, 08 #4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:198-199`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:68`. Column and DTO field are contracts.
-- Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:68`). Needs a migration and an API change.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
+- Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:71`). Needs a migration and an API change.
 
 ### CL-027
 
@@ -433,7 +433,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`). **Task 0168: block, paragraph and line are now read (the row rebuild groups by Tesseract's own lines); only `word` is left.**
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:432-456`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:443-467`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029
@@ -442,7 +442,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
 - **Status 2026-11-30:** Removed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
-- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:213`, `HybridPdfTextExtractionAdapter.java:231`, `HybridPdfTextExtractionAdapter.java:236`, `TesseractOcrAdapter.java:298`); no subclass calls `super`.
+- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:213`, `HybridPdfTextExtractionAdapter.java:231`, `HybridPdfTextExtractionAdapter.java:236`, `TesseractOcrAdapter.java:309`); no subclass calls `super`.
 
 ### CL-030
 
@@ -666,7 +666,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `IntegrationHealthStatus.UNAVAILABLE`, `IntegrationAcknowledgementMode.HTTP_SUCCESS`
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 06.
 - Evidence: Never set or required (map 06 searches). Stored enums: check data.
-- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:239`) and accepted by the REST request (CONTRACT too).
+- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:240`) and accepted by the REST request (CONTRACT too).
 
 ### CL-061
 
@@ -709,8 +709,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:910`, `frontend/securedoc-ui/src/api/client.ts:926`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:910`, `client.ts:926`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:911`, `client.ts:927`).
 
 ### CL-067
 
@@ -778,7 +778,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Frontend helpers `canAccessSurface`/`hasCapability` (tests only), `getCurrentCapabilities`, `hasCurrentCapability`, `clearSelectedOidcTenant`, `browserTimeZone`
 - Label: TEST_ONLY (map kind: NOT CALLED). Sources: 13b #3, IR (checked).
-- Evidence: `frontend/securedoc-ui/src/security/uiAuthorization.ts:12-28`, `frontend/securedoc-ui/src/api/config.ts:15-16`, `frontend/securedoc-ui/src/api/tenantContext.ts:34`, `frontend/securedoc-ui/src/studio/compliance/complianceRules.ts:82`.
+- Evidence: `frontend/securedoc-ui/src/security/uiAuthorization.ts:12-28`, `frontend/securedoc-ui/src/api/config.ts:40-41`, `frontend/securedoc-ui/src/api/tenantContext.ts:34`, `frontend/securedoc-ui/src/studio/compliance/complianceRules.ts:82`.
 - Review 2026-11-29: `canAccessSurface`/`hasCapability` are called by `uiAuthorization.test.ts:15` and `uiAuthorization.test.ts:54`; `getCurrentCapabilities`, `hasCurrentCapability`, `clearSelectedOidcTenant`, `browserTimeZone` have no caller at all.
 
 ### CL-076
@@ -847,7 +847,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Older overloads: `BusinessAdminConfigurationService.updateSensitiveDataPolicy` (all but the 17-parameter form), `CaseFieldSettings.Input` 21/15-arg and `Field` 3-arg constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 08 #6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:105-226`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:72-97`; `git grep updateSensitiveDataPolicy(` -> five tests.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:120-241`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:77-110`; `git grep updateSensitiveDataPolicy(` -> five tests.
 
 ### CL-086
 
@@ -951,7 +951,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version")
 - Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q3 19:17; 02, 04, 13a S9, CODE-003.
-- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:216-218` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
+- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:275-277` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
 
 ### CL-103
 
@@ -975,7 +975,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `apiClient.extendTechnicalHold` (`PackageLifecycle.extendTechnicalHold` removed in 0141)
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:822`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:823`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
 
 ### CL-107
 
@@ -1191,7 +1191,7 @@ removed: see LV-206
 - Candidate: Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #9, 13b #6.
 - **Status 2026-11-30:** Fixed in 0143: the dead regex branch is gone (it never matched, so nothing changes) and the comment no longer names BusinessAdminPage.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:188`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:199`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
 
 ### CL-140
 
@@ -1226,7 +1226,7 @@ removed: see LV-206
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
 - **Status 2026-11-30:** Fixed in 0143: `caseRules.ts` header, `caseActionRunner`, `CaseDrawer`, `data.ts` (tiles, `tileOf`, `caseActions`), `exportRules.ts`, the `studio.css` action-column comments, and the `listPackages` doc moved onto `listPackages`.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:700`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:701`.
 
 ### CL-145
 
@@ -1347,7 +1347,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:868-870` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:869-871` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
 
 ### CL-164
 
@@ -1377,13 +1377,13 @@ removed: see LV-206
 
 - Candidate: Two generations of rules for SSN, DOB, card and score run side by side (`detectSsns` vs `detectSsnsByShape` etc.)
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 rules.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:541`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:615`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:753`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:821` vs `:874`, `:351`, `:917`, `:993`. Label rules can disagree; merging changes detection and needs the benchmark.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:552`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:626`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:764`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:832` vs `:885`, `:362`, `:928`, `:1004`. Label rules can disagree; merging changes detection and needs the benchmark.
 
 ### CL-169
 
 - Candidate: Four business-label lists with different contents, two Luhn, two ITIN checks, three OCR digit maps, several SSN/DOB label patterns (0130: one shared business-label list, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/BusinessIdentifierLabels.java`, for the rule readers and the AI-path check; `OptInPatternDetector`'s two lists remain: there a label competes as one kind among others.)
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 01 rules.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:87-89`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:422-426`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:100-103`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:341-345`, Luhn `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:1126` and `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:785`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:87-89`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:433-437`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:100-103`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:341-345`, Luhn `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:1137` and `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:785`.
 
 ### CL-170
 
@@ -1432,13 +1432,13 @@ removed: see LV-206
 
 - Candidate: Client copy of the sensitive-name rule
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 08 #10.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:41` vs `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:298`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:41` vs `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:359`.
 
 ### CL-178
 
 - Candidate: Frontend helpers: `humanize` x3, relative time x3, `everyText` x2, `durationText` x2 (different units), `isRecord` x2, month names x3, `STAGE_NAMES` two meanings, `ROLE_OPTIONS`/`ROLE_WORDS`, `BULK_WORDS` two meanings, capability tests spelled twice
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13a, 13b #7.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:33`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
 
 ### CL-179
 
@@ -1450,7 +1450,7 @@ removed: see LV-206
 
 - Candidate: `getOperationalReports` accepts an old `{source,outcome}` shape no caller sends
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13b #7.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:315`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:316`.
 
 ### CL-181
 
@@ -1474,13 +1474,13 @@ removed: see LV-206
 
 - Candidate: `tenant_lifecycle_policies.never_exported_hold_hours` with its check `ck_tenant_lifecycle_hold_hours` (72-168), `TenantLifecyclePolicy.neverExportedHoldHours` and `MIN_/DEFAULT_/MAX_NEVER_EXPORTED_HOLD_HOURS`, the entity and adapter mapping, and the `PolicyHistory` change line "Stopped cases kept for"
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07, 12 (task 0141).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:16,22-23,28,40-44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:401,418`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:146-151`). Removing it needs a migration (column and check) and the owner's OK.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:16,22-23,28,40-44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:416,433`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`). Removing it needs a migration (column and check) and the owner's OK.
 
 ### CL-185
 
 - Candidate: REST fields `neverExportedHoldHours` on `UpdateLifecyclePolicyRequest` (accepted, ignored) and `neverExportedHoldHours`, `minimumNeverExportedHoldHours`, `maximumNeverExportedHoldHours` on `BusinessAdminConfigurationResponse.LifecyclePolicyResponse`; the UI type fields
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 07, 13b #6 (task 0141).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateLifecyclePolicyRequest.java:7`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:94,100-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:202-206`, `frontend/securedoc-ui/src/types/index.ts:95,101-102`. No screen reads them since 0141 (`git grep -n neverExportedHoldHours -- frontend/securedoc-ui/src` -> only the type). REST contract: check outside callers.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateLifecyclePolicyRequest.java:7`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:97,103-104`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:210-214`, `frontend/securedoc-ui/src/types/index.ts:97,103-104`. No screen reads them since 0141 (`git grep -n neverExportedHoldHours -- frontend/securedoc-ui/src` -> only the type). REST contract: check outside callers.
 
 ### CL-186
 
@@ -1504,4 +1504,4 @@ removed: see LV-206
 
 - Candidate: the rule readers replaced by task 0162: `LocalRuleBasedDetectionAdapter` `detectSsns`, `detectSsnsByShape`, `detectDatesOfBirth`, `detectDatesByShape`, `detectCreditCards`, `detectCardsByShape`, `detectCreditScores`, `detectScoresByLabel` and their patterns; `OptInPatternDetector.detect` and its label binding (the MICR check-line part stays in use); `LockedItemDetector` (whole class).
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 (task 0162).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:331-341` (`detectInPage` calls only email, phone, `OptInPatternDetector.detectCheckLinesOnly` and `OwnLabelRuleReader.detect`); `git grep -n "lockedItems\|optInPatterns.detect(" -- backend/*/src/main` finds no caller. `LockedItemDetectorTest` still tests the class directly. `LRB.validate` and `LRB.ownLabelOnLine` (AI path, 0163) still use some of the old patterns.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:342-352` (`detectInPage` calls only email, phone, `OptInPatternDetector.detectCheckLinesOnly` and `OwnLabelRuleReader.detect`); `git grep -n "lockedItems\|optInPatterns.detect(" -- backend/*/src/main` finds no caller. `LockedItemDetectorTest` still tests the class directly. `LRB.validate` and `LRB.ownLabelOnLine` (AI path, 0163) still use some of the old patterns.

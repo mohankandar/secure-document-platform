@@ -86,6 +86,7 @@ PLATFORM_CRYPTO_VAULT_ADDRESS=https://vault.internal:8200               # the ke
 PLATFORM_CRYPTO_VAULT_ROLEID=...  PLATFORM_CRYPTO_VAULT_SECRETIDFILE=... # AppRole, policy platform-crypto-app (KEY_SERVICE.md)
 SECUREDOC_LOGGING_CONFIG=classpath:logback-json-rolling.xml             # the log file (task 0152); leave out for console only
 SECUREDOC_LOG_DIR=/var/log/lexavault                                    # where the log file goes
+SECUREDOC_NODE_ID=api-1                                                 # optional: this server's name (default host-port)
 java -jar lexavault.jar
 ```
 
@@ -102,11 +103,38 @@ app makes the folder readable by its own account only. Each server uses its own 
 older than 12 hours (`SECUREDOC_WORK_FOLDER_MAX_AGE_HOURS`) is deleted every 15 minutes. Upload and polling copies in it are
 encrypted with a key held only in memory. It needs no backup.
 
+**Stopping it (task 0275).** A stop waits for the requests in progress, up to 30 seconds
+(`SECUREDOC_SERVER_SHUTDOWN_TIMEOUT`), and takes no new one; work in the background (a case being read or redacted) is
+picked up again at the next start or by another server. `SECUREDOC_SERVER_SHUTDOWN=immediate` cuts requests in progress
+instead, as releases before 0275 did.
+
 The issuer, audience and provider ID must be the sign-in file's: a token of any other login system is refused. It is ready
 when `/actuator/health` answers 200 (UP: every required check is up, the login system and the database too;
-`/actuator/health/readiness` exists only on Kubernetes). Its own checks: `MONITORING.md`. Where files go, the delivery
+`/actuator/health/readiness` says only whether this server takes requests, for a load balancer: task 0273,
+`CLUSTER.md`). Several servers: `CLUSTER.md`. Its own checks: `MONITORING.md`. Where files go, the delivery
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
+
+### The screens and their sign-in settings (task 0277)
+
+The screens are the files in the package's `ui/` folder: serve them as static files from a web server of your choice,
+on the address people will use (the same address as the API, with `/api/` passed on to LexaVault).
+Their sign-in settings are set here, at install time, not when the package is built:
+
+1. Copy `install/ui/config.example.json` to `ui/config.json`.
+2. Set `oidcIssuer` to your login system (the same issuer as `SECUREDOC_SECURITY_OIDC_ISSUER_URI` above) and
+   `oidcClientId` to the screens' client in your login system (the sign-in file's browser client).
+3. Optional: `oidcScope` (scope words, with `openid`; default `openid profile email`) and `oidcRedirectUri` (where
+   the login system sends people back; default the screens' own address with `/`; it must be on that address).
+4. Serve `config.json` with the screens, not cached for long (it is read at every page load). With several UI servers,
+   put the same file on each.
+
+The file holds no secret: only the login system's address and the screens' public client id. Addresses use `https`
+(`http` only for `localhost`). Any other setting name, or a value that is not allowed, makes the sign-in screen say
+"Sign-in is not set up correctly for this installation" and nobody can sign in until the file is corrected; the reason
+is in the browser's console (`UI_SIGNIN_SETTINGS_INVALID`). A server that answers a missing `config.json` with the
+screens' page counts as no file. A build made with the old build-time values (`VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID`,
+`VITE_OIDC_SCOPE`, `VITE_OIDC_REDIRECT_URI`) still uses them when there is no `config.json`.
 
 ## 5. Where LexaVault keeps its documents (Platform Operations)
 
@@ -119,6 +147,23 @@ machine went down) still counts for up to 30 seconds: then the location can't be
 healthy on every active application node": test again), and a document sent in that time is asked to come again in a few
 seconds (LV-SYS-016; systems that send documents, and the watched folder, try again by themselves). The same through the API: `POST /api/v1/platform/processing-storage/providers`
 (`LOCAL_FILESYSTEM` and the folder), `.../providers/{id}/test`, `.../providers/{id}/activate-default`.
+
+### 5.1 Each entity's own watched folder (optional, off by default)
+
+Each entity's IT admin can set its own watched folder in Admin › Integrations (the Folder method), so its drops become that
+entity's cases. Two settings turn this on (environment variables, or `config/application-local.yml`):
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `securedoc.intake.watched-folder.per-entity` | `SECUREDOC_INTAKE_WATCHED_FOLDER_PER_ENTITY` | `true` reads each entity's own folder. Default `false`: only the folder set at installation is read. |
+| `securedoc.intake.watched-folder.allowed-roots` | `SECUREDOC_INTAKE_WATCHED_FOLDER_ALLOWED_ROOTS` | The base folders (comma-separated) an entity's folder must be inside, for example `D:\LexaVault\entities`. Empty: no entity may set a folder. |
+
+- An entity's folder must be a folder **inside** a base, never the base itself. It may not go through a link or junction, and
+  it may not overlap the installed folder or another entity's folder. This is checked when the IT admin saves and again before
+  every check of the folder.
+- Every server needs the same path to the folders (a share). In a cluster, each folder is read by one server at a time.
+- The folder set at installation keeps working as before, alongside.
+- The start-up line `STARTUP_SETTINGS … watchedFolderPerEntity=on|off` shows the switch.
 
 ## 6. Check it
 
@@ -138,6 +183,12 @@ The schema step's `status` reads the copy.
 4. Start the new build as in step 4, and check it (step 6): the cases from before are there.
 
 Setup and the first entity are not run again.
+
+**At start, each server checks that its build fits the database (task 0276).** A build whose schema step has not run
+does not start (`APP_SCHEMA_OLDER`), nor does an older build on a database a newer build has changed in a way it cannot
+work with (`APP_SCHEMA_NEWER`), nor one whose database user cannot read the changelog history
+(`APP_SCHEMA_UNREADABLE`: run step 3 with `--runtime-user`). `SCHEMA_STEP.md` explains the rule.
+`SECUREDOC_SCHEMA_APP_CHECK=false` turns the check off.
 
 ## The install proof
 

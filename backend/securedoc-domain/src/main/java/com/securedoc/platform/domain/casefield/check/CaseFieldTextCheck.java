@@ -33,6 +33,12 @@ public final class CaseFieldTextCheck {
         IDENTIFIER,
         /** Words (names, addresses): letter case, accents, order, punctuation and one-letter words are ignored. */
         WORDS,
+        /**
+         * Task 0268 part 6: a person's name, compared in its own place by {@link NameComparison} (switch
+         * {@code securedoc.casefields.name-comparison}; with it off a name is {@link #WORDS}). Anywhere else on a page,
+         * as WORDS.
+         */
+        NAME,
         /** A date, in any common written form (US month-first for numbers). */
         DATE,
         /** An amount, in any common form. */
@@ -55,12 +61,17 @@ public final class CaseFieldTextCheck {
         /** Task 0156: no document prints the field. Never a mismatch. */
         NOT_PRINTED,
         /** Task 0156: no document's text could be read: nothing was compared, so a person looks (fail closed). */
-        NOT_READ;
+        NOT_READ,
+        /**
+         * Task 0268: the field is required at export and the case has no value. Always holds: a person uses the value
+         * found in the documents or enters it; nothing is filled in on its own.
+         */
+        MISSING;
 
         /** Whether this outcome holds the case for a person. */
         public boolean holds() {
             return this == LOOKS_ALIKE || this == NOT_FOUND || this == DIFFERENT || this == CLOSE_UNCONFIRMED
-                    || this == NOT_READ;
+                    || this == NOT_READ || this == MISSING;
         }
     }
 
@@ -225,7 +236,7 @@ public final class CaseFieldTextCheck {
                     String a = alphanumeric(value);
                     yield a.isEmpty() ? null : new Characters(a, false, others);
                 }
-                case WORDS -> {
+                case WORDS, NAME -> {
                     List<String> w = words(value);
                     yield w.isEmpty() ? null : new Words(w, others);
                 }

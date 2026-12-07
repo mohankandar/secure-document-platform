@@ -197,7 +197,7 @@ test.describe('0061 Case fields', () => {
     await page.keyboard.press('Enter');
     await expect(open(page)).toHaveCount(1);
     await expectWalk(page);
-    await tabTo(page, /^Required when a case is created/, 30);
+    await tabTo(page, /^Required at intake/, 30); // task 0268: was "Required when a case is created"
     await page.keyboard.press('Space');
     await tabTo(page, /^Apply to list$/, 30); // task 0132 (D4): the button was "Apply"
     await page.keyboard.press('Enter');

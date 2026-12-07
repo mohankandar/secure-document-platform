@@ -34,7 +34,8 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    → `run` (`:111`) reads `LEXAVAULT_SCHEMA_DB_*` from the environment only (`InstallDb.fromEnvironment`, `install/InstallDb.java:26-45`)
    → `apply` (`SchemaStep.java:136`): fields Flyway run first (`:138`), `CaseFieldCarryOver.run` (`:139`), Liquibase app
    changelog (`:140`, `liquibaseUpdate` `:239`), the other four Flyway runs (`:142-144`, list `:62-70`), platform table
-   comments (`:145`, `:156`), and with `--runtime-user NAME` the runtime rights (`:146`, `grantRuntimeUser` `:257`).
+   comments (`:145`, `:156`), and with `--runtime-user NAME` the runtime rights (`:146`, `grantRuntimeUser` `:257`;
+   task 0276: read on four columns of `databasechangelog`, `:299`).
    Launched by `scripts/Invoke-LexaVault-SchemaStep.sh:19`, `.ps1:38`, `docs/install/INSTALL.md:40`, CI `.github/workflows/ci.yml:82`.
 3. Setup (platform-core, not LexaVault code): `com.documentplatform.setup.SetupCommand` from `securedoc-setup` jar
    (`backend/securedoc-setup/pom.xml` mainClass; `scripts/Setup-LexaVault.sh:25`), with `install/product-roles.json`.
@@ -55,7 +56,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 `install/demo/*` (`:163-172`, development roles file and `--no-customer-keys` unless `PLATFORM_SETUP_VAULT_ADDR`), then
 `DemoStep apply` (`:185`). The OIDC start also writes a sign-in file with the
 local Keycloak via `LocalOidcSignin` (`scripts/lib/LexaVaultTools.ps1:151`). The app then runs with profile `local`
-(`Start-LexaVault-Local.ps1:372`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
+(`Start-LexaVault-Local.ps1:393`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
 
 `DemoStep.apply` (`install/DemoStep.java:176`): loads `LicenceBuild` (refuses `LICENCE_BUILD_INVALID`, `:178-183`) →
 one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`) → activates slot via platform
@@ -63,7 +64,7 @@ one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`)
 (`DemoStep.java:209-216`, context `:269-301`, `install/DemoStepContext.java:1-24`).
 
 ### F3. Business Admin changes an entity (Admin > Entities)
-Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:598-618` →
+Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:599-619` →
 `EntitySlotController` (`api/identity/EntitySlotController.java:42-83`, all `TENANT_POLICY_MANAGE`) →
 `EntitySlotService.activate/rename/suspend/resume/setTimeZone` (`EntitySlotService.java:121-167`):
 1. `requireManaged` (`:251-266`): finds the person's customer, the slots they manage (`managed` `:268-275`: by verified
@@ -100,7 +101,7 @@ If the licence can't be read / entity not in licence / product not listed, the r
 `recordWaiting` (`:80-94`) retries every reading.
 
 ### F6. Admin > Licensing (read)
-`LicensingArea.tsx` → `client.ts:651` → `GET /api/v1/licensing` `LicensingController.licence`
+`LicensingArea.tsx` → `client.ts:652` → `GET /api/v1/licensing` `LicensingController.licence`
 (`api/controller/LicensingController.java:51-63`): intake allowed + stop code, licence view (`:65-72`), this month's
 use per allowance from the ledger (`:74-93`).
 
@@ -165,7 +166,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Secret references limited to approved names** — `IntegrationSecretsConfig` (`api/config/IntegrationSecretsConfig.java:17-25`) → `IntegrationSecrets.read` (`infrastructure/secrets/IntegrationSecrets.java:48-60`): missing/refused/no value, messages name the field only. IN USE (`HttpPollingSourceAdapter`, `DerivedDestinationDeliveryAdapter`). Test: SecretReferencesApprovedNamesTest, DerivedDestinationDeliveryAdapterTest.
 - **Case fields wiring** — `FieldSchema.verify` at start, keys only when files are encrypted, else `NoKeyService` and a development customer id. `api/config/CaseFieldConfig.java:42-56`. Task 0061. IN USE. Test: CaseFieldsAppPostgresTest.aLocalStartWithoutAKeyService…
 - **Destination delivery via published profiles** — beans only with `securedoc.delivery.type=document-store`. `api/config/DestinationDeliveryConfig.java:29-50`. Task 0087. IN USE.
-- **Case-field check before export wiring** — `api/config/CaseFieldCheckConfig.java:31-56`. Task 0107. IN USE.
+- **Case-field check before export wiring** — `api/config/CaseFieldCheckConfig.java:31-53`. Task 0107; task 0264 adds both readers for scan values (`CaseFieldReadersAgree`, built from the one `TextExtractionPort`); task 0269a shares one `CaseFieldPageReadings` between them and the either-reader rule, switched by `securedoc.casefields.either-reader` (default true, logged as `CASE_FIELD_CHECK_EITHER_READER_SETTING enabled=`). Task 0268 part 6: the owner's name rules behind `securedoc.casefields.name-comparison` (default false). IN USE.
 - **Cases-page settings / View menu wiring** — `api/config/CaseViewConfig.java:17-29`. Task 0108. IN USE.
 - **Product-name guard** — fails CI when another product's name appears in tracked code/config/scripts (not `docs/`, CLAUDE.md, changelog 017/046 and its test, the owner's container names). `scripts/ci/check-product-names.sh:17-51`, pattern `scripts/ci/product-names.txt:1`. Task 0042, 0045. IN USE (`.github/workflows/ci.yml`). Test: frontend `exportRules.test.ts`, `dailyRules.test.ts` read the same pattern file.
 - **Capability check at intake** — only `DOCUMENT_UPLOAD` is ever required (`CreatePackageService:102`, `SubmitPackageService:55`, `UploadDocumentService:96`) via `CapabilityEnforcementService.require` (wired `ApplicationServiceConfig.java:374-377`). IN USE (see clean-up for the other capabilities).
@@ -175,21 +176,23 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 | Endpoint / job / command | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:598`) | IN USE |
-| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:602` | IN USE |
-| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:606` | IN USE |
-| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:610` | IN USE |
-| `POST .../{slot}/resume` | `:71` | resume | `client.ts:614` | IN USE |
-| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:618` | IN USE |
-| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:651`) | IN USE, no backend test found |
+| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:599`) | IN USE |
+| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:603` | IN USE |
+| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:607` | IN USE |
+| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:611` | IN USE |
+| `POST .../{slot}/resume` | `:71` | resume | `client.ts:615` | IN USE |
+| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:619` | IN USE |
+| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:652`) | IN USE, no backend test found |
 | `GET /api/v1/platform-admin/overview` | `PlatformAdminController.java:39` (`TECHNICAL_ADMIN_VIEW`) | config state, no probes | `HealthArea.tsx`, `IntegrationsArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/health-check` | `:46` (`PLATFORM_OPERATIONS`) | probes + audit `PLATFORM_HEALTH_CHECKED` | `HealthArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/watched-folder/scan` | `:57` (`TENANT_INTEGRATION_MANAGE`) | manual scan, only for the configured folder tenant | `IntegrationsArea.tsx` (`scanPlatformWatchedFolder`) | IN USE |
 | `GET/PUT /api/v1/platform-admin/watched-folder/settings` | `:65`, `:76` | folder sensitivity level, exact names only | `IntegrationsArea.tsx` | IN USE |
+| `GET /api/v1/platform-admin/watched-folders`, `POST …/{id}/scan`, `GET/PUT …/{id}/settings` | `EntityWatchedFolderController.java:48`, `:54`, `:62`, `:71` (`TECHNICAL_ADMIN_VIEW` / `TENANT_INTEGRATION_MANAGE`) | an entity's own watched folders (task 0274) | `IntegrationsArea.tsx` | BUILT (switch off) |
 | `GET /api/v1/platform-admin/queue` | `PipelineQueueController.java:50` | stage queue + ETA (own entity, or all for Platform Ops) | `QueueSection.tsx`; `ReportTabsController.java:76` via `of(tenant)` `:59` | IN USE |
 | `GET/PUT /api/v1/platform-admin/capacity` | `ProcessingCapacityController.java:59`, `:73` | workers, AI servers, IT maximums (PUT `PLATFORM_OPERATIONS`, audited `PROCESSING_MAXIMUMS_CHANGED`) | `CapacitySection.tsx` | IN USE, no test found |
 | `GET /api/v1/platform/product-telemetry/status` | `ProductTelemetryController.java:23` | telemetry mode and allow-list | `TelemetrySection.tsx` | IN USE, no test found |
 | Scheduled watched-folder scan | `WatchedFolderScheduler.scheduledScan` `:64` (`fixedDelayString` `securedoc.platform-admin.watched-folder-scan-interval-ms`) | leases, safety stop, licence stop, slowdown, scan | Spring scheduler | IN USE when enabled (see intake map) |
+| Scheduled scan of each entity's own folder | `EntityWatchedFolderScheduler.scheduledScan` `:94` (same interval) | per-folder lease, path rule, safety stop, licence stop, scan | Spring scheduler | only with `securedoc.intake.watched-folder.per-entity=true` (task 0274) |
 | Licence reader thread | `PlatformLicence.start` `:92` | read licence every 10 s, then `recordWaiting` | `PlatformLicensingConfig.java:36-38` | IN USE |
 | `--activate-first-entity` | `FirstEntityCommand.java:29` | first entity | `scripts/Invoke-LexaVault-FirstEntity.*` | IN USE |
 | `SchemaStep apply/status/customer-installed` | `SchemaStep.java:111` | schema | scripts, CI, INSTALL.md | IN USE |
@@ -232,15 +235,18 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `platform.erase-log.backup-retention-days` | not in yml (default 35) | `ApplicationServiceConfig.java:623` | compliance report text | IN USE |
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
 | `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
-| `securedoc.logging.environment/node-id` | `application.yml:107-108`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
+| `server.shutdown` (`SECUREDOC_SERVER_SHUTDOWN`, graceful) and `spring.lifecycle.timeout-per-shutdown-phase` (`SECUREDOC_SERVER_SHUTDOWN_TIMEOUT`, 30s) | `application.yml:5-9`, `:14-16` | Spring | task 0275: a stop waits for requests in progress up to the timeout; `immediate` cuts them (task 0056's choice, the other position); another value: no start. Named on `STARTUP_SETTINGS` as `stop=` (`API/observability/OperationsLogLines.java:80-82`). Test: Task0275GracefulStopTest (both positions on an embedded Tomcat) | IN USE |
+| `securedoc.logging.environment/node-id` | `application.yml:110-111`, local `:25-27` | `logback-*.xml`, work folder, leases, per-server notices | log fields; task 0273: empty or `unknown` → host-port (`api/config/NodeIdentityDefaults.java:47-56`, registered in `META-INF/spring.factories`) | IN USE |
+| `securedoc.cluster.run-once` (true) | `application.yml:349` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
+| `securedoc.schema.app-check` (`SECUREDOC_SCHEMA_APP_CHECK`, true) | `application.yml:342` | `api/config/AppSchemaCheck.java:73-83`, rule `api/config/AppSchemaCompatibility.java`, STARTUP_SETTINGS `api/observability/OperationsLogLines.java:80` | task 0276: at start, refuse a database whose app changelog is older (`APP_SCHEMA_OLDER`), newer by a step not labelled `expand` (`APP_SCHEMA_NEWER`) or unreadable (`APP_SCHEMA_UNREADABLE`); the expand/contract rule is in `docs/install/SCHEMA_STEP.md`. Tests `AppSchemaCompatibilityTest`, `AppSchemaCheckTest`, `AppSchemaCheckPostgresTest` | IN USE |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
-| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
+| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:393`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
 | Profile `local-document-store` | `application-local-document-store.yml` | no script or test names it (search `local-document-store` outside the file: none) | delivery = document-store | NOT CALLED |
 | Profile `local-qwen` | removed in 0139 (owner, 30 Nov) | none | the file named a model; deleted with the owner's word |
 | Profile `local-demo` | `backend/securedoc-infrastructure/src/main/resources/application-local-demo.yml` | none (search `profiles.active=.*local-demo`: none) | dev DB + Liquibase | NOT CALLED |
 | Profile `demo` | `CorsConfig.java:15` `@Profile({"local","demo"})` | no `application-demo.yml`, no script activates `demo` | | DOES NOTHING for `demo` |
-| Kubernetes block | `application.yml:338-347` | Spring | liveness/readiness only on k8s | IN USE |
+| Health probes | `application.yml:63-64` (and the Kubernetes block) | Spring | task 0273: `/actuator/health/readiness` and `/liveness` on every install, status only, open (`SecurityConfig.PUBLIC_PATHS`); for a load balancer (`docs/install/CLUSTER.md`) | IN USE |
 | `-Pdev-build` / `licence.build` | `backend/pom.xml:34`, `:78-80` | api and setup poms | which licence keys the jar trusts | IN USE |
 
 ## Database tables used

@@ -119,6 +119,17 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     private final OptInPatternDetector optInPatterns = new OptInPatternDetector();
     private final OwnLabelRuleReader ownLabelRule = new OwnLabelRuleReader(java.time.Clock.systemDefaultZone());
 
+    /**
+     * Task 0279 (v6e-20 leak): a licence printed in spaced digit groups is a candidate for the own-label rule
+     * ({@code securedoc.detection.own-label.spaced-licence}, internal, default on; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void spacedLicence(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.own-label.spaced-licence:true}")
+            boolean on) {
+        ownLabelRule.withSpacedLicence(on);
+    }
+
     @Override
     public DetectionOutput detect(List<PageInput> pages) {
         List<DetectedEntity> entities = new ArrayList<>();

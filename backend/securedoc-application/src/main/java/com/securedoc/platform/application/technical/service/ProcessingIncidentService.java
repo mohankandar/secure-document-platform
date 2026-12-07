@@ -69,6 +69,20 @@ public final class ProcessingIncidentService {
     private java.util.function.BiFunction<com.securedoc.platform.domain.error.LvErrorCode, String, String> failureReferences =
             (code, technical) -> null;
 
+    /** Task 0271: records a failure for an entity and gives its reference. */
+    @FunctionalInterface
+    public interface EntityFailureReferences {
+        String record(TenantId tenantId, com.securedoc.platform.domain.error.LvErrorCode code, String technical);
+    }
+
+    private EntityFailureReferences entityFailureReferences;
+
+    /** Task 0271: as above, with the case's entity, so Support shows the failure only to that entity. */
+    public ProcessingIncidentService withEntityFailureReferences(EntityFailureReferences references) {
+        this.entityFailureReferences = Objects.requireNonNull(references);
+        return this;
+    }
+
     /**
      * Task 0150 (owner: "we need proper logging"): what the failure really was, for the failure line:
      * {@code type=<class> sqlState=<state> table=<table> correlation=<id>}; SQLSTATE and table only for a database
@@ -115,7 +129,9 @@ public final class ProcessingIncidentService {
         // Task 0025: the LexaVault code, which can be more precise than the reason code (for example DELIVERY_IO).
         metadata.put("lvCode", classification.lvCode().code());
         // Task 0057: one reference for the log line, the recent failures and the incident (nothing without a source of them).
-        String reference = failureReferences.apply(classification.lvCode(), technicalDetail(failure, correlationId));
+        String reference = entityFailureReferences != null
+                ? entityFailureReferences.record(tenantId, classification.lvCode(), technicalDetail(failure, correlationId))
+                : failureReferences.apply(classification.lvCode(), technicalDetail(failure, correlationId));
         if (reference != null) metadata.put("reference", reference);
         // Task 0039: the page a text-reading failure happened on, as a whole number only.
         TechnicalFailureClassifier.page(failure).ifPresent(page -> metadata.put("page", Integer.toString(page)));

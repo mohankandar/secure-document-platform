@@ -9,9 +9,10 @@ import { useUnsavedWork } from './unsavedWork';
 import { openingZoom } from './reviewRules';
 import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import {
-  FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, fieldCheckTitle,
+  FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, enterable, fieldCheckTitle,
+  missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
-  printedBlockedByScan, FIELD_CHECK_REASONS, OTHER_REASON, fieldCheckReasonText,
+  printedBlockedByScan, REASON_GROUPS, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace, type FieldCheckReason,
 } from './fieldCheckRules';
 
@@ -26,9 +27,16 @@ import {
  * Owner 6 Dec 18:06 (F-a, F-b): the reason is picked from four; 'Use printed value' asks nothing: 'Changed to <value>. Undo'
  * shows for UNDO_SECONDS and the change is sent when they pass (or at once when the panel closes: another case, leaving
  * Review). Undo in that time cancels it, so nothing was changed.
+ * Task 0268 (owner 20:57): a field required at export with no value is Missing: its card offers the printed value, or,
+ * when none can be used, a box to enter it from the documents (the field's own rules are checked when it is saved).
+ * Keep case value is refused while a field is missing.
+ * Task 0268 part 4 (owner 11:24): with several fields to decide, one is shown at a time ("Field 1 of 3", Previous and
+ * Next); Reason and the button stay pinned, and one decision is sent for all of them.
+ * Task 0268 part 5: when the Primary field's printed value belongs to another open case, that is said before the person
+ * decides (nothing moves; saving still refuses it as before).
  */
 /** Task 0186: Review's keys R and V drive the check through this. */
-export interface FieldCheckActions { usePrinted: () => void; keep: () => void }
+export interface FieldCheckActions { usePrinted: () => void; keep: () => void; /** 0269: Enter presses the one button. */ decide: () => void }
 
 const FieldCheck = forwardRef<FieldCheckActions, {
   packageId: string; check: Check; onDecided: () => void;
@@ -41,18 +49,34 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const toast = useToast();
   const { mutate } = useSWRConfig();
   // Owner 6 Dec 18:06 (F-a): the reason is picked from four; only Other asks for a short text.
-  const [picked, setPicked] = useState<FieldCheckReason | null>(null);
+  // Owner 23:03 (0269): the likely reason is pre-picked, with a hint; the audit says whether it was left as suggested.
+  const suggestion = useMemo(() => suggestedReason(check), [check]);
+  const [picked, setPicked] = useState<FieldCheckReason | null>(() => suggestion?.reason ?? null);
   const [other, setOther] = useState('');
-  const reason = fieldCheckReasonText(picked, other);
+  // Task 0268: what the reviewer typed for each missing field that can be entered.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const missing = missingLine(check);
+  const elsewhere = otherCaseLine(check);
+  // Part 4: the fields to decide, one at a time when there are two or more.
+  const steps = useMemo(() => decisionSteps(check.fields), [check]);
+  const [step, setStep] = useState(0);
+  const stepping = steps.length >= 2;
+  const at = Math.min(step, Math.max(steps.length - 1, 0));
+  const shownCards = stepping
+    ? [steps[at], ...check.fields.filter((f) => !steps.includes(f))]
+    : check.fields;
+  const reason = fieldCheckReasonText(picked, other, suggestion?.reason);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // F-b: the change waiting out its Undo time; the documents never move.
-  const [pending, setPending] = useState<{ values: Record<string, string>; reason: string; line: string } | null>(null);
+  // 0269 (owner 22:59): Keep waits out the same Undo time as a change.
+  const [pending, setPending] = useState<{ choice: 'SAVE' | 'KEEP'; values: Record<string, string>; reason: string; line: string } | null>(null);
   const pendingNow = useRef(pending);
   pendingNow.current = pending;
-  // A waiting change is decided (it is sent on close), so leaving does not ask about it.
-  useUnsavedWork(picked !== null && pending === null);
-  const hasReason = reason !== null;
+  // A waiting change is decided (it is sent on close), so leaving does not ask about it; a pre-pick alone is no work.
+  useUnsavedWork(((picked !== null && picked !== suggestion?.reason) || Object.values(typed).some((v) => v.trim() !== ''))
+    && pending === null);
+  const choice = reasonChoice(picked);
   const printedOk = canUsePrinted(check);
   const scanBlocked = printedBlockedByScan(check);
 
@@ -87,7 +111,7 @@ const FieldCheck = forwardRef<FieldCheckActions, {
         refuse('The answer could not be read. Nothing was changed — try again.');
         return;
       }
-      if (!closed) { setPicked(null); setOther(''); }
+      if (!closed) { setPicked(null); setOther(''); setTyped({}); }
       toast(result.resumed ? FIELD_CHECK_WORDS.decidedGoesOn : FIELD_CHECK_WORDS.decidedWaits, 'mark');
       mutate('field-checks-held');
       mutate('packages');
@@ -99,75 +123,128 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     }
   };
 
-  const send = (choice: 'SAVE' | 'KEEP') => {
+  /** `withReason`: the keys R and V decide with their group's first reason (owner 22:59). */
+  const send = (choice: 'SAVE' | 'KEEP', withReason?: string) => {
     if (busy || pending) return;
-    if (!reason) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
-    if (choice === 'KEEP') { void commit('KEEP', {}, reason); return; }
-    const values = printed();
+    const why = withReason ?? reason;
+    if (!why) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
+    if (choice === 'KEEP') {
+      // Task 0268: there is nothing to keep for a missing field.
+      if (missing) { setFailure(missing); return; }
+      setFailure(null);
+      setPending({ choice, values: {}, reason: why, line: FIELD_CHECK_WORDS.kept });
+      return;
+    }
+    // Task 0268: every missing field gets a value: the printed one, or the one typed in.
+    const filled = missingValues(check, typed);
+    if (missing && filled.empty) {
+      // Part 4: show the field still to be entered.
+      const empty = firstEmptyStep(check, typed);
+      if (empty !== null) setStep(empty);
+      setFailure(missing);
+      return;
+    }
+    // Never greyed (owner 22:57): with no value to use, it says why.
+    if (!printedOk && !missing) { setFailure(scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : FIELD_CHECK_WORDS.nothingCorrected); return; }
+    const values = { ...printed(), ...filled.values };
     if (Object.keys(values).length === 0) { setFailure(FIELD_CHECK_WORDS.nothingCorrected); return; }
     // F-b: no question; the change waits out its Undo time.
     setFailure(null);
-    setPending({ values, reason, line: changedToLine(check.fields, values) });
+    setPending({ choice, values, reason: why, line: changedToLine(check.fields, values) });
   };
+  const pick = (reasonPicked: typeof USE_REASONS[number] | typeof KEEP_REASONS[number]) => { setPicked(reasonPicked); setOther(''); };
 
   useEffect(() => {
     if (!pending) return undefined;
-    const timer = window.setTimeout(() => { setPending(null); void commit('SAVE', pending.values, pending.reason); }, UNDO_SECONDS * 1000);
+    const timer = window.setTimeout(() => { setPending(null); void commit(pending.choice, pending.values, pending.reason); }, UNDO_SECONDS * 1000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the timer belongs to this one pending change
   }, [pending]);
   // The panel closes (another case, leaving Review) with a change still waiting: it is sent now, never dropped.
   useEffect(() => () => {
     const left = pendingNow.current;
-    if (left) void commit('SAVE', left.values, left.reason, true);
+    if (left) void commit(left.choice, left.values, left.reason, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on close only
   }, []);
   const undo = () => { setPending(null); toast(FIELD_CHECK_WORDS.undone); };
 
-  useImperativeHandle(ref, () => ({ usePrinted: () => { if (printedOk) send('SAVE'); }, keep: () => send('KEEP') }));
+  useImperativeHandle(ref, () => ({
+    usePrinted: () => { if (busy || pending) return; pick(USE_REASONS[0]); send('SAVE', USE_REASONS[0]); },
+    keep: () => { if (busy || pending) return; pick(KEEP_REASONS[0]); send('KEEP', KEEP_REASONS[0]); },
+    decide: () => { if (choice) send(choice); },
+  }));
+  const enterDecides = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && choice) { e.preventDefault(); send(choice); } };
 
   return (
     <aside className="cf-decision cf-fc-panel" aria-label="Decision">
       <p className="cf-eyebrow">{FIELD_CHECK_WORDS.panelEyebrow}</p>
       <h2 className="cf-decision-entity" id="cf-fc-title">{fieldCheckTitle(check.fields)}</h2>
       {/* V2: the cards scroll above the pinned reason and buttons, so the list takes focus (WCAG 2.1.1, axe scrollable-region-focusable). */}
+      {stepping && (
+        <nav className="cf-fc-steps" aria-label="Fields to decide" data-testid="field-steps">
+          <button type="button" className="cf-btn" data-size="sm" disabled={at === 0}
+            onClick={() => setStep(at - 1)}>{FIELD_CHECK_WORDS.stepPrevious}</button>
+          <span className="cf-fc-step" aria-live="polite" data-testid="field-step">{stepCounter(at, steps.length)}</span>
+          <button type="button" className="cf-btn" data-size="sm" disabled={at === steps.length - 1}
+            onClick={() => setStep(at + 1)}>{FIELD_CHECK_WORDS.stepNext}</button>
+        </nav>
+      )}
       <ul className="cf-fc-cards" aria-labelledby="cf-fc-title" tabIndex={0}>
-        {check.fields.map((f) => <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber} />)}
+        {shownCards.map((f) => (
+          <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber}
+            typed={typed[f.key] ?? ''} disabled={busy || pending !== null} onKeyDown={enterDecides}
+            onType={(v) => { setFailure(null); setTyped((t) => ({ ...t, [f.key]: v })); }} />
+        ))}
       </ul>
 
-      <fieldset className="cf-fc-reason" disabled={busy || pending !== null}>
-        <legend>{FIELD_CHECK_WORDS.reasonLabel} <span className="cf-muted">{FIELD_CHECK_WORDS.reasonNote}</span></legend>
-        {FIELD_CHECK_REASONS.map((r) => (
-          <label key={r} className="cf-fc-reason-option">
-            <input type="radio" name="cf-fc-reason" value={r} checked={picked === r} required
-              onChange={() => { setFailure(null); setPicked(r); }} />
-            <span>{r}</span>
-          </label>
-        ))}
-        {picked === OTHER_REASON && (
+      {elsewhere && <div data-testid="other-case"><Notice>{elsewhere}</Notice></div>}
+      {/* Owner's test 22:56 (0269): the reason is one dropdown, every option on one line (the radio rows wrapped). */}
+      <div className="cf-fc-reason">
+        <label htmlFor="cf-fc-reason">{FIELD_CHECK_WORDS.reasonLabel} <span className="cf-muted">{FIELD_CHECK_WORDS.reasonNote}</span></label>
+        <select id="cf-fc-reason" className="cf-fc-select" required value={picked ?? ''} title={picked ?? undefined}
+          disabled={busy || pending !== null} onKeyDown={enterDecides} aria-describedby={suggestion && picked === suggestion.reason ? 'cf-fc-hint' : undefined}
+          onChange={(e) => { setFailure(null); setPicked((e.target.value || null) as FieldCheckReason | null); }}>
+          <option value="" disabled>{FIELD_CHECK_WORDS.reasonPick}</option>
+          {REASON_GROUPS.map((g) => (
+            <optgroup key={g.label} label={g.label}>{g.reasons.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+          ))}
+        </select>
+        {suggestion && picked === suggestion.reason && <span id="cf-fc-hint" className="cf-fc-hint" data-testid="reason-hint">{suggestion.hint}</span>}
+        {isOtherReason(picked) && (
           <input type="text" className="cf-fc-other" aria-label={FIELD_CHECK_WORDS.otherLabel} maxLength={200} autoFocus
+            disabled={busy || pending !== null} onKeyDown={enterDecides}
             placeholder={FIELD_CHECK_WORDS.otherPlaceholder} value={other} onChange={(e) => { setFailure(null); setOther(e.target.value); }} />
         )}
-      </fieldset>
+      </div>
 
       {/* V6: a refusal or failure shows here, between the reason and the buttons, in the pinned part of the panel (V2). */}
       {failure && <Notice tone="danger">{failure}</Notice>}
-      {pending && (
+      {/* Owner's test 22:56 (0269): while a change waits, the Undo line stands where the buttons were, so nothing looks greyed. */}
+      {pending ? (
         <div className="cf-fc-undo" data-testid="field-check-undo">
           <Notice tone="mark">
             <span className="cf-mono">{pending.line}</span>
             <button type="button" className="cf-btn" data-size="sm" onClick={undo}>{FIELD_CHECK_WORDS.undo}</button>
           </Notice>
         </div>
-      )}
+      ) : (
       <div className="cf-decision-actions" data-testid="decision-actions">
-        <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy || pending !== null || !hasReason || !printedOk}
-          title={scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : undefined} aria-describedby={scanBlocked ? 'cf-fc-scan' : undefined}
-          onClick={() => send('SAVE')}>{FIELD_CHECK_WORDS.save} <Kbd>R</Kbd></button>
+        {/* Owner 22:59 (0269): one button; its label follows the picked reason. Before a pick it is plain text, not a greyed button. */}
+        {choice ? (
+          <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy}
+            title={choice === 'SAVE' && scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : undefined}
+            aria-describedby={choice === 'SAVE' && scanBlocked ? 'cf-fc-scan' : undefined}
+            onClick={() => send(choice)}>
+            {choice === 'SAVE' ? FIELD_CHECK_WORDS.save : FIELD_CHECK_WORDS.keep} <Kbd>Enter</Kbd>
+          </button>
+        ) : (
+          <p className="cf-fc-pick" data-testid="pick-reason">{FIELD_CHECK_WORDS.reasonPick}</p>
+        )}
         {scanBlocked && <span id="cf-fc-scan" className="cf-decision-why" data-testid="scan-blocked">{FIELD_CHECK_WORDS.scanBlocked}</span>}
-        <button type="button" className="cf-btn cf-decide" data-variant="ghost" disabled={busy || pending !== null || !hasReason}
-          onClick={() => send('KEEP')}>{FIELD_CHECK_WORDS.keep} <Kbd>V</Kbd></button>
+        {missing && <span className="cf-decision-why" data-testid="missing-line">{missing}</span>}
+        <span className="cf-fc-hint">{FIELD_CHECK_WORDS.buttonNote}</span>
       </div>
+      )}
       {footer}
     </aside>
   );
@@ -176,10 +253,15 @@ const FieldCheck = forwardRef<FieldCheckActions, {
 export default FieldCheck;
 
 /** Task 0258 (U4 5–7, canvas Main): one case field as a card: its name and result, the values boxed, one place line. */
-function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; check: Check; caseNumber?: string | null }) {
-  const pill = outcomeLabel(f.outcome);
+function FieldCard({ field: f, check, caseNumber, typed, onType, disabled, onKeyDown }: {
+  field: FieldCheckField; check: Check; caseNumber?: string | null;
+  /** Task 0268: the box of a missing field that can be entered. */
+  typed: string; onType: (value: string) => void; disabled: boolean; onKeyDown: (e: React.KeyboardEvent) => void;
+}) {
+  const pill = outcomeLabel(f.outcome, f.hidden ? null : f.entered);
   const found = (f.values ?? []).filter((v) => !v.entered);
   const differs = needsPerson(f.outcome);
+  const isMissing = f.outcome === 'MISSING';
   const shown = (value: string | null) => (f.hidden ? FIELD_CHECK_WORDS.hiddenValue : value ?? '—');
   const note = f.outcome === 'MATCHES' ? null : differs && found.length > 0 ? null : foundLine(f);
   return (
@@ -189,7 +271,8 @@ function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; ch
         {differs ? (
           <>
             <dt>{FIELD_CHECK_WORDS.enteredByUser}</dt>
-            <dd><span className="cf-fc-box cf-mono">{shown(f.entered)}</span></dd>
+            <dd>{isMissing ? <span className="cf-fc-missing" data-testid="not-entered">{FIELD_CHECK_WORDS.notEntered}</span>
+              : <span className="cf-fc-box cf-mono">{shown(f.entered)}</span>}</dd>
             {!f.hidden && found.map((v) => (
               <Fragment key={v.value}>
                 <dt>{FIELD_CHECK_WORDS.inDocument}</dt>
@@ -198,6 +281,17 @@ function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; ch
                 <dd>{foundWhere(v, check.documents, caseNumber)}</dd>
               </Fragment>
             ))}
+            {enterable(f) && (
+              <>
+                <dt><label htmlFor={`cf-fc-enter-${f.key}`}>{FIELD_CHECK_WORDS.enterIt}</label></dt>
+                <dd>
+                  <input id={`cf-fc-enter-${f.key}`} type="text" className="cf-fc-enter cf-mono" maxLength={512} autoComplete="off"
+                    aria-label={`${f.label}: ${FIELD_CHECK_WORDS.enterIt.toLowerCase()} from the documents`}
+                    inputMode={f.type === 'NUMBER' ? 'numeric' : undefined} value={typed} disabled={disabled}
+                    onKeyDown={onKeyDown} onChange={(e) => onType(e.target.value)} />
+                </dd>
+              </>
+            )}
           </>
         ) : (
           <>

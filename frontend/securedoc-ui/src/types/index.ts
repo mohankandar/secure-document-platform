@@ -45,6 +45,8 @@ export interface IdentifierDefinition extends BusinessIdentifierValidationConfig
   extractable: boolean;
   displayable: boolean;
   displayOrder: number;
+  /** Task 0268: must have a value before export; always true for the main ID and fields required at intake. */
+  requiredAtExport?: boolean;
 }
 
 
@@ -163,6 +165,8 @@ export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidati
   locked?: boolean;
   notPrintedInDocuments?: boolean;
   neverPrinted?: boolean;
+  /** Task 0268: see BusinessAdminIdentifierDefinition. */
+  requiredAtExport?: boolean;
   label: string;
   required: boolean;
   primary: boolean;
@@ -1344,4 +1348,18 @@ export interface CasePageSettings {
   emptyCaseExpiryDays: number;
   /** The installation's default for an entity that has not set one. */
   defaultEmptyCaseExpiryDays: number;
+}
+
+/** Task 0274: one of this entity's own watched folders; refusal says why its path is not read (never the path). */
+export interface EntityWatchedFolderStatus {
+  connectionId: string;
+  folderKey: string;
+  perEntitySwitchOn: boolean;
+  enabled: boolean;
+  folderSet: boolean;
+  refusal?: string | null;
+  role?: string | null;
+  lastRunAt?: string | null;
+  lastOutcome: string;
+  lastResult?: { discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null } | null;
 }

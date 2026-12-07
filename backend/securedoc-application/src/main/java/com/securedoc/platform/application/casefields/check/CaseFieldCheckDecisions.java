@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.casefields.check;
 
 import com.documentplatform.fields.FieldDefinition;
-import com.documentplatform.fields.FieldType;
 import com.securedoc.platform.application.casefields.CaseFieldService;
 import com.securedoc.platform.application.casefields.CaseFieldSnapshot;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
@@ -128,10 +127,26 @@ public final class CaseFieldCheckDecisions {
         BusinessRecordId record = pkg.businessRecordId()
                 .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002, "The case has no case fields"));
 
+        // Task 0268 (owner 20:57): a field required at export with no value is filled by the printed value or entered by
+        // the reviewer; it is never kept empty. Reject stays the reviewer's own choice.
+        Set<String> missing = checks.missing(tenant, fields.forCheck(record, tenant));
+        if (!missing.isEmpty()) {
+            Set<String> left = new java.util.LinkedHashSet<>(missing);
+            if (choice == Choice.SAVE && corrected != null) {
+                corrected.forEach((key, value) -> { if (value != null && !value.isBlank()) left.remove(key); });
+            }
+            if (!left.isEmpty()) {
+                throw new ValidationException(LvErrorCode.REV_002, labels(tenant, left) + (left.size() == 1 ? " is" : " are")
+                        + " needed before export: use the printed value, enter it from the documents, or reject the case");
+            }
+        }
+
         Set<String> changedKeys = Set.of();
+        Set<String> enteredKeys = Set.of();
         if (choice == Choice.SAVE) {
             Correction correction = correction(tenant, record, corrected);
             changedKeys = correction.changed().keySet();
+            enteredKeys = new java.util.LinkedHashSet<>(missing);
             if (correction.changed().isEmpty()) {
                 throw new ValidationException(LvErrorCode.REV_002, "Nothing was corrected: choose Keep as entered");
             }
@@ -149,10 +164,17 @@ public final class CaseFieldCheckDecisions {
         audit.recordSuccess(tenant, principal.actorId(), AuditAction.CASE_FIELD_CHECK_DECIDED, "DocumentPackage",
                 packageId.toString(), correlationId, "Case field check decided: choice=" + choice + " batch=" + batch
                         + (changedKeys.isEmpty() ? "" : " corrected=" + String.join(",", changedKeys))
+                        + (enteredKeys.isEmpty() ? "" : " enteredByReviewer=" + String.join(",", enteredKeys))
                         + " reason=" + why);
         log.info("CASE_FIELD_CHECK_DECIDED package={} batch={} choice={} corrected={}", packageId, batch, choice,
                 changedKeys.size());
         return new Outcome(Kind.DECIDED, null, resume(pkg, principal, correlationId));
+    }
+
+    /** The fields' names, as the screen shows them, for a refusal (never a value). */
+    private String labels(TenantId tenant, Set<String> keys) {
+        return fields.active(tenant).stream().filter(d -> keys.contains(d.key().value())).map(d -> d.spec().label())
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     /** The values after the person's correction, and which keys changed. Lists and addresses are not corrected here. */
@@ -177,8 +199,7 @@ public final class CaseFieldCheckDecisions {
                 }
                 String value = e.getValue() == null ? "" : e.getValue().trim();
                 if (value.equals(Objects.toString(before.get(e.getKey()), ""))) continue;
-                FieldType type = definition.spec().type();
-                if (type == FieldType.ADDRESS || type == FieldType.DROPDOWN || definition.spec().multiValue()) {
+                if (!CaseFieldCheckKinds.enterableInReview(definition.spec())) {
                     throw new ValidationException(LvErrorCode.REV_002,
                             "Case field " + definition.spec().label() + " is corrected on the case, not here");
                 }
@@ -191,6 +212,42 @@ public final class CaseFieldCheckDecisions {
             }
         }
         return new Correction(before, after, changed);
+    }
+
+    /**
+     * Task 0268 part 5 (owner 11:24): the other open case of this entity that the Primary field's printed value belongs
+     * to, so Review warns before the person decides. The same lookup as saving ({@link #apply}), read only: it never
+     * creates or claims a record and never moves anything. Empty when the Primary field needs no person, is hidden, has no
+     * printed value that may be used, or the value belongs to no other open case.
+     */
+    public Optional<PackageId> otherCaseFor(TenantId tenant, PackageId packageId, BusinessRecordId record,
+                                            List<CaseFieldCheckService.FieldView> checked) {
+        CaseFieldCheckService.FieldView primary = checked.stream()
+                .filter(f -> f.primary() && !f.hidden()
+                        && com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome.valueOf(f.outcome()).holds())
+                .findFirst().orElse(null);
+        if (primary == null || primary.values() == null) return Optional.empty();
+        String printed = primary.values().stream().filter(CaseFieldCheckService.ValueView::offered)
+                .map(CaseFieldCheckService.ValueView::cleaned).filter(Objects::nonNull).findFirst().orElse(null);
+        if (printed == null) return Optional.empty();
+        Correction correction;
+        try {
+            correction = correction(tenant, record, Map.of(primary.key(), printed));
+        } catch (ValidationException notHere) {
+            return Optional.empty();
+        }
+        if (correction.changed().isEmpty()) return Optional.empty();
+        Optional<PackageId> other = fields.findByPrimary(tenant, correction.after())
+                .flatMap(target -> batchStore.openCaseFor(tenant, target.value()))
+                .filter(id -> !id.equals(packageId));
+        if (other.isEmpty()) {
+            List<String> keysBefore = fields.contractKeys(tenant, correction.before());
+            List<String> keysAfter = fields.contractKeys(tenant, correction.after());
+            if (!keysAfter.equals(keysBefore) && !keysAfter.isEmpty()) {
+                other = batchStore.openCaseForContract(tenant, keysAfter).filter(id -> !id.equals(packageId));
+            }
+        }
+        return other;
     }
 
     /**

@@ -119,4 +119,44 @@ class RequestContextResolverOncePerRequestTest {
         assertThrows(SecurityContextException.class, () -> resolver.resolvePrincipal(request));
         assertEquals(2, grantLookups.get(), "each refused call refuses again; nothing is stored");
     }
+
+    /**
+     * Task 0271: an error answer is recorded with the entity already resolved for the request; it never resolves one
+     * itself, so a request refused before sign-in belongs to no entity and is shown on no entity's Support page.
+     */
+    @Test
+    void aFailureIsRecordedWithTheEntityAlreadyResolvedAndNeverResolvesOne() {
+        signedIn(List.of("lv-a-staff"));
+        RequestContextResolver resolver = resolver(Map.of(A, Map.of("lv-a-staff", Set.of("DOCUMENT_SUPERVISOR"))));
+        com.securedoc.platform.api.error.EntityFailures failures = new com.securedoc.platform.api.error.EntityFailures();
+        com.securedoc.platform.api.error.FailureReferences advice =
+                new com.securedoc.platform.api.error.FailureReferences(failures, resolver);
+        MockHttpServletRequest before = new MockHttpServletRequest();
+        assertEquals(Optional.empty(), resolver.resolvedTenant(before));
+        assertEquals(Optional.empty(), resolver.resolvedTenant(null));
+        advice.beforeBodyWrite(failure(), null, null, null,
+                new org.springframework.http.server.ServletServerHttpRequest(before), null);
+        assertEquals(0, grantLookups.get(), "nothing was resolved for the error answer");
+
+        MockHttpServletRequest signedIn = new MockHttpServletRequest();
+        resolver.resolvePrincipal(signedIn);
+        assertEquals(Optional.of(A), resolver.resolvedTenant(signedIn));
+        // The app sets the request's reference before the answer is made (as MonitoringChecksTest does here).
+        com.documentplatform.errors.ReferenceId.setCurrent(com.documentplatform.errors.ReferenceId.next());
+        try {
+            var body = failure();
+            advice.beforeBodyWrite(body, null, null, null,
+                    new org.springframework.http.server.ServletServerHttpRequest(signedIn), null);
+            assertEquals(List.of(body.reference()),
+                    failures.recent(A, 20).stream().map(com.documentplatform.errors.PlatformError::reference).toList(),
+                    "only the failure after sign-in is A's");
+        } finally {
+            com.documentplatform.errors.ReferenceId.setCurrent(null);
+        }
+    }
+
+    private static com.securedoc.platform.api.dto.ApiErrorResponse failure() {
+        return com.securedoc.platform.api.dto.ApiErrorResponse.of("INTERNAL_ERROR",
+                com.securedoc.platform.domain.error.LvErrorCode.SYS_002, "corr");
+    }
 }

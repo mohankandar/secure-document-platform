@@ -700,6 +700,86 @@ class StagedPipelinePostgresTest {
         service.withAiOutage(AiServerOutage.never());
     }
 
+    /** Task 0270: the Python reading did not read a page, as the OCR adapter says it with the fallback off. */
+    private static RuntimeException pageNotRead() {
+        return new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                com.securedoc.platform.application.exception.TechnicalDependency.OCR,
+                com.securedoc.platform.application.exception.TechnicalFailureCode.READING_SERVICE_UNAVAILABLE, false,
+                "The reading service did not read the page");
+    }
+
+    @Test
+    void task0270_aReadingServiceOutageMakesTheWorkWait_restartIsAsked_andItGoesOnByItselfWhenTheServiceIsBack()
+            throws Exception {
+        // Task 0270 (owner 6 Dec 23:43, "Python reader only"): no page is read the standard way; the case waits.
+        java.util.concurrent.atomic.AtomicBoolean down = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicInteger restarts = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger backs = new java.util.concurrent.atomic.AtomicInteger();
+        service.withReadingOutage(new ReadingOutage(down::get, java.time.Clock.systemUTC(), Duration.ofMillis(1))
+                .withRestart(new ReadingOutage.Restart() {
+                    @Override public void whileDown() { restarts.incrementAndGet(); }
+                    @Override public void back() { backs.incrementAndGet(); }
+                }));
+        DocumentPackage pkg = submittedCase(2);
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        onFind = document -> {
+            reads.incrementAndGet();
+            if (down.get()) throw pageNotRead();
+        };
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        PipelineJob first = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1").orElseThrow();
+        assertEquals(StagedProcessingService.Outcome.DONE, service.run(first));
+
+        PipelineJob waiting = jobsOf(pkg).stream().filter(j -> j.id().equals(first.id())).findFirst().orElseThrow();
+        assertEquals(PipelineJobStatus.WAITING_RETRY, waiting.status(), "it waits");
+        assertEquals(ReadingOutage.WAITING_FOR_READING, waiting.lastDetail());
+        assertEquals(first.attempts(), waiting.attempts(), "no try is used");
+        assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .noneMatch(d -> d.status() == DocumentStatus.FAILED), "nothing failed");
+        assertEquals(PackageStatus.PROCESSING, status(pkg), "never Stopped");
+        verify(incidents, never()).recordFailure(any(), any(), any(), any(), any(), any(), any(), any());
+        assertTrue(service.readingWorkPausedSince().isPresent());
+        assertEquals(1, restarts.get(), "a restart is asked when the outage starts");
+        Thread.sleep(20);
+        int before = reads.get();
+        for (PipelineStage stage : List.of(PipelineStage.TEXT, PipelineStage.FIND, PipelineStage.VISION, PipelineStage.REDACT)) {
+            assertTrue(service.claimNext(stage, "server-a/" + stage + "-worker-1").isEmpty(),
+                    "no " + stage + " job is taken for any case while the service is down");
+        }
+        assertEquals(before, reads.get());
+        service.probeAiServers(); // the workers' maintenance probes the reading service too
+        assertEquals(2, restarts.get(), "asked again while it is down (it decides itself whether to try)");
+
+        Thread.sleep(5);
+        down.set(false);
+        service.probeAiServers();
+        assertTrue(service.readingWorkPausedSince().isEmpty(), "back");
+        assertEquals(1, backs.get());
+        runAll(PipelineStage.FIND);
+        runAll(PipelineStage.REDACT);
+        assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .allMatch(d -> d.status() == DocumentStatus.PROCESSED), "it went on by itself");
+        service.withReadingOutage(ReadingOutage.never());
+    }
+
+    @Test
+    void task0270_aPageNotReadWhileTheServiceAnswers_isThisDocumentsFailure_notAWait() throws Exception {
+        service.withReadingOutage(new ReadingOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        DocumentPackage pkg = submittedCase(1);
+        onFind = document -> {
+            throw pageNotRead();
+        };
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        PipelineJob first = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1").orElseThrow();
+        service.run(first);
+        PipelineJob after = jobsOf(pkg).stream().filter(j -> j.id().equals(first.id())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertNotEquals(ReadingOutage.WAITING_FOR_READING, after.lastDetail(), "not a wait: the service answers");
+        assertTrue(service.readingWorkPausedSince().isEmpty());
+        service.withReadingOutage(ReadingOutage.never());
+    }
+
     /** Task 0142: a storage refusal as the storage adapter gives it. */
     private static RuntimeException storageRefusal(com.securedoc.platform.application.exception.TechnicalFailureCode code,
                                                    boolean retryable) {

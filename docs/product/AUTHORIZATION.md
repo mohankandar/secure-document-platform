@@ -33,8 +33,9 @@ Any other name, `ADMIN` included, has no capability in this policy.
 | Business policy, entities, licensing, business notifications | N | N | Y | N | N | N |
 | Case fields and columns | N | N | Y | N | N | N |
 | Integrations, source priority, Bulk sources, mail account and technical notifications | N | N | N | N | Y | N |
-| Sign-in connection; diagnostic bundle | N | N | N | N | Y | N |
-| Support: problems, exports, status (read) | N | N | N | N | Y | Y |
+| Sign-in connection | N | N | N | N | Y | N |
+| Diagnostic bundle (installation-wide; our support only, task 0271) | N | N | N | N | N | Y |
+| Support: problems, exports, status (read; the last failures are the current entity's, task 0271) | N | N | N | N | Y | Y |
 | Technical retry; technical holds; destination checks | N | N | N | N | Y | N |
 | Platform operations overview and queue | N | N | N | N | Y | Y |
 | Storage, workers, branding, usage data, health checks | N | N | N | N | N | Y |

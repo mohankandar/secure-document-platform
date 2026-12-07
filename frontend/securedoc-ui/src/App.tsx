@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCurrentRoles, setCurrentRoles, setCurrentCapabilities } from './api/config';
+import { DEFAULT_TENANT_ID, getCurrentRoles, localEntity, localEntityGone, setCurrentRoles, setCurrentCapabilities, setLocalEntity } from './api/config';
 import { apiClient } from './api/client';
 import { selectedOidcTenant, setSelectedOidcTenant, TENANT_CONTEXT_CHANGED_EVENT } from './api/tenantContext';
-import { beginOidcLogin, clearOidcSession, endOidcSession, getAccessToken, handleOidcCallback, isLocalSecurityMode, OIDC_SESSION_EXPIRED_EVENT, signedInIdentity } from './api/auth';
+import { beginOidcLogin, clearOidcSession, endOidcSession, getAccessToken, handleOidcCallback, isLocalSecurityMode, OIDC_SESSION_EXPIRED_EVENT, SignInSettingsError, signedInIdentity } from './api/auth';
+import { SIGN_IN_SETTINGS_MESSAGE } from './api/runtimeSignIn';
 import type { CurrentUser, TenantChoice } from './types';
 import { BrandingProvider } from './branding/BrandingContext';
 import { BrandLoader } from './studio/BrandLoader';
@@ -161,6 +162,8 @@ export default function App() {
     setCurrentCapabilities([]);
     const loadLocalPrincipal = async () => {
       try {
+        // Task 0272: an entity picked in local test mode that can no longer be picked goes back to the demo entity.
+        if (localEntity() !== DEFAULT_TENANT_ID && localEntityGone(localEntity(), await apiClient.getLocalEntities())) setLocalEntity(null);
         const user = await apiClient.getCurrentUser();
         if (active) { setCurrentUser(user); setCurrentCapabilities(user.capabilities || []); }
       } catch { if (active) setCurrentUser(null); }
@@ -260,7 +263,9 @@ export default function App() {
     return (
       <Suspense fallback={<AuthScreen title={SIGN_IN_TITLE}><h1>{PRODUCT_NAME}</h1><p>Loading…</p></AuthScreen>}>
         <SignIn title={SIGN_IN_TITLE} message="Sign in with your organization identity to continue." error={authError || undefined}
-          action={{ label: authDenied ? 'Sign in with a different account' : 'Sign in', onClick: () => void beginOidcLogin(authDenied) }} />
+          action={{ label: authDenied ? 'Sign in with a different account' : 'Sign in', onClick: () => void beginOidcLogin(authDenied)
+            // Task 0277: wrong or missing sign-in settings are said on this screen; other failures as before.
+            .catch((failure: unknown) => { if (failure instanceof SignInSettingsError) setAuthError(SIGN_IN_SETTINGS_MESSAGE); else throw failure; }) }} />
       </Suspense>
     );
   }

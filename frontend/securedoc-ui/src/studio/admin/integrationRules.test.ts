@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_MAX_PDF_SIZE_BYTES, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS, advancedSummary, capToCaseLimits, ago, folderCheckResult, attentionLine, attentionTitle, connectionStatus, connectionTag, draftTestResult, everyText, failureReason,
-  hostList, methodOf, pagesText, ruleSentence, slashParts, statusText, watchedFolderStatus,
+  hostList, methodOf, pagesText, ruleSentence, slashParts, statusText, watchedFolderStatus, entityFolderStatus,
 } from './integrationRules.ts';
 
 const NOW = Date.parse('2026-11-18T12:00:00Z');
@@ -193,4 +193,17 @@ test('0110: the internal hosts allowed are names, as typed with commas or spaces
   assert.deepEqual(hostList('HTTP://Legacy.corp.local archive.corp.local'), ['http://legacy.corp.local', 'archive.corp.local']);
   assert.deepEqual(hostList(''), []);
   assert.deepEqual(hostList(undefined), []);
+});
+
+test("task 0274: an entity's own folder says whether it is read, why not, and what it found", () => {
+  const w = { connectionId: 'c', folderKey: 'connection:c', perEntitySwitchOn: true, enabled: true, folderSet: true, refusal: null,
+    role: 'ACTIVE', lastRunAt: minsAgo(1), lastOutcome: 'SUCCESS', lastResult: { discovered: 2, waitingForTrigger: 1, accepted: 1, rejected: 0, duplicates: 0 } };
+  assert.equal(statusText(entityFolderStatus(w, NOW)), 'Working · checked 1 min ago · 1 accepted, 1 waiting for its ready file');
+  assert.equal(statusText(entityFolderStatus({ ...w, perEntitySwitchOn: false }, NOW)), "Not read · an entity's own folder is switched off on this install");
+  assert.equal(statusText(entityFolderStatus({ ...w, refusal: 'the folder overlaps another watched folder' }, NOW)), 'Not read · the folder overlaps another watched folder');
+  assert.equal(entityFolderStatus({ ...w, refusal: 'x' }, NOW).tone, 'warn');
+  assert.equal(statusText(entityFolderStatus({ ...w, enabled: false }, NOW)), 'Switched off');
+  assert.equal(statusText(entityFolderStatus({ ...w, role: 'STANDBY', lastRunAt: null, lastOutcome: 'STANDBY', lastResult: null }, NOW)),
+    'Working · not checked since LexaVault started · read by another server');
+  assert.equal(entityFolderStatus({ ...w, lastOutcome: 'COORDINATION_DEGRADED', lastResult: null }, NOW).word, 'Having problems');
 });

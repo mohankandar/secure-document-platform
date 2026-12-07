@@ -333,11 +333,19 @@ class FreshDatabaseStartPostgresTest {
         }
         assertFalse(status.body().contains("\"name\":\"database\",\"group\":\"platform\",\"state\":\"DOWN\""), status.body());
         assertTrue(status.body().contains("LV-LIC-003"), "the refused case is among the last failures: " + status.body());
+        // Task 0271: our support, signed in to the same entity, sees the entity's failures too.
+        HttpResponse<String> support = callAs(port, "PLATFORM_OPERATIONS_ADMIN", "/api/v1/support/status");
+        assertEquals(200, support.statusCode(), support.body());
+        assertTrue(support.body().contains("LV-LIC-003"), support.body());
         assertEquals(403, callAs(port, "BUSINESS_ADMIN", "/api/v1/support/status").statusCode());
 
         HttpResponse<String> refused = callAs(port, "BUSINESS_ADMIN", "/api/v1/support/diagnostic-bundle");
         assertEquals(403, refused.statusCode(), refused.body());
-        assertEquals(403, callAs(port, "PLATFORM_OPERATIONS_ADMIN", "/api/v1/support/diagnostic-bundle").statusCode());
+        // Task 0271 (owner 01:11): the bundle is our support's only; an entity's IT admin is refused (and audited).
+        assertEquals(403, callAs(port, "TENANT_IT_ADMIN", "/api/v1/support/diagnostic-bundle").statusCode());
+        assertEquals("2", one("select count(*) from audit_records where action = 'AUTHORIZATION_FAILED'"
+                + " and outcome = 'DENIED' and resource_id = '/api/v1/support/diagnostic-bundle'"),
+                "both refusals of the bundle (business admin, IT admin) are audited");
         String reference = refused.headers().firstValue("X-Request-Id").orElseThrow();
         assertTrue(refused.body().contains("\"reference\":\"" + reference + "\""), refused.body());
         assertTrue(refused.body().contains("\"whatToDo\":\""), refused.body());
@@ -345,7 +353,7 @@ class FreshDatabaseStartPostgresTest {
         HttpResponse<byte[]> bundle = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
                 URI.create("http://localhost:" + port + "/api/v1/support/diagnostic-bundle"))
                 .header("X-Tenant-Id", DEMO_ENTITY.toString()).header("X-Actor-Id", "00000000-0000-0000-0000-000000000099")
-                .header("X-Actor-Roles", "TENANT_IT_ADMIN").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                .header("X-Actor-Roles", "PLATFORM_OPERATIONS_ADMIN").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, bundle.statusCode());
         StringBuilder all = new StringBuilder();
         java.util.Set<String> entries = new java.util.TreeSet<>();

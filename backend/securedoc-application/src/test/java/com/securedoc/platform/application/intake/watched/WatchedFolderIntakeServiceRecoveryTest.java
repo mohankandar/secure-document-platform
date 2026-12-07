@@ -631,4 +631,46 @@ class WatchedFolderIntakeServiceRecoveryTest {
         private int submits() { return submitsRef[0]; }
         private int triggers() { return triggersRef[0]; }
     }
+
+    // ------------------------------------------------------------------ task 0274: an entity's own folder
+
+    @Test
+    void task0274_anEntitysFolderReadsItsOwnFilesUnderItsOwnKey_theInstalledServiceIsUnchanged() {
+        var harness = harness(new MemoryPackageRepository(null), candidate("installed-drop", doc("one.pdf", "x")), false);
+        var refused = new WatchedFolderCandidate("entity-drop", true, false,
+                com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER, Map.of(), Map.of(), List.of());
+        SourceStub own = new SourceStub(refused);
+        WatchedFolderIntakeService entity = harness.service.forFolder("connection:abc", own, tenant -> SensitivityLevel.CONFIDENTIAL);
+
+        assertEquals("connection:abc", entity.folderKey());
+        assertEquals(WatchedFolderSettingsService.INSTALLED_FOLDER, harness.service.folderKey());
+        assertEquals(1, entity.scan(principal, correlationId).rejected());
+        assertEquals(WatchedFolderDropReference.of("connection:abc", "entity-drop"), harness.observations.latest.sourceReference(),
+                "the drop is named under the entity's folder, never by its folder name");
+        assertEquals(IntakeDisposition.REJECTED, own.disposition);
+        assertNull(harness.source.disposition, "the installed folder's files are not touched");
+    }
+
+    @Test
+    void task0274_theCopyKeepsEverySettingButItsFolder() throws Exception {
+        var harness = harness(new MemoryPackageRepository(null), candidate("d", doc("one.pdf", "x")), false);
+        WatchedFolderIntakeService installed = harness.service
+                .withDuplicateSetting(t -> true).withRepeatedNameSetting(t -> true);
+        WatchedFolderIntakeService copy = installed.forFolder("connection:x", new SourceStub(null), t -> SensitivityLevel.STANDARD);
+        java.util.Set<String> own = java.util.Set.of("sourcePort", "folderSensitivityLevel", "folderKey");
+        for (var field : WatchedFolderIntakeService.class.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            if (own.contains(field.getName())) {
+                assertNotSame(field.get(installed), field.get(copy), field.getName() + " is the folder's own");
+            } else {
+                assertSame(field.get(installed), field.get(copy), field.getName() + " must be copied (a new setting added to the"
+                        + " service must be added to forFolder too)");
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> installed.forFolder("a/b", new SourceStub(null), t -> SensitivityLevel.STANDARD));
+        assertThrows(IllegalArgumentException.class, () -> installed.forFolder(" ", new SourceStub(null), t -> SensitivityLevel.STANDARD));
+        assertEquals("folder:installed", WatchedFolderIntakeService.prioritySource(WatchedFolderSettingsService.INSTALLED_FOLDER));
+        assertEquals("abc", WatchedFolderIntakeService.prioritySource("connection:abc"), "an entity's folder is its connection");
+    }
 }

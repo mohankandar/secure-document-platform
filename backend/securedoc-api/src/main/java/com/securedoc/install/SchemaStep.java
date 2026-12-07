@@ -293,6 +293,10 @@ public final class SchemaStep {
             }
             // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
             s.execute("grant usage, select on all sequences in schema " + currentSchema(c) + " to \"" + runtimeUser + "\""); // nosemgrep
+            // Task 0276 (design chat 7 Dec 03:52; a change to task 0114, which gave Liquibase's tables nothing): the app reads
+            // which changesets have run, to check at start that its release fits (AppSchemaCheck). Four columns, read only.
+            // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+            s.execute("grant select (id, author, filename, labels) on databasechangelog to \"" + runtimeUser + "\""); // nosemgrep
             c.commit();
             out.println("  runtime user     rights set on " + granted + " platform tables and " + app + " LexaVault tables");
         } catch (SQLException e) {

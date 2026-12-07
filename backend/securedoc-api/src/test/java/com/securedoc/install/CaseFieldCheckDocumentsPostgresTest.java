@@ -94,6 +94,25 @@ class CaseFieldCheckDocumentsPostgresTest {
     }
 
     @Test
+    void task0268_aClearOrDecidedCheckIsHeldAgainWithMissingAndAHeldOneIsNotTouched() throws Exception {
+        PackageId pkg = PackageId.of(UUID.randomUUID());
+        caseWithDocuments(pkg, UUID.randomUUID());
+        store.record(tenant, pkg, 1, State.HELD, Map.of("contract_number", Outcome.DIFFERENT), Instant.now());
+        assertTrue(store.decide(tenant, pkg, 1, State.KEPT, com.securedoc.platform.domain.identity.ActorId.generate(),
+                Instant.now()));
+        Map<String, Outcome> again = new LinkedHashMap<>();
+        again.put("contract_number", Outcome.MATCHES);
+        again.put("loan_reference", Outcome.MISSING);
+        assertTrue(store.holdAgain(tenant, pkg, 1, again, Instant.now()));
+        var stored = store.find(tenant, pkg, 1).orElseThrow();
+        assertEquals(State.HELD, stored.state());
+        assertEquals(again, stored.outcomes(), "MISSING is stored and read back like the other outcomes");
+        assertTrue(store.held(tenant).contains(pkg));
+        assertFalse(store.holdAgain(tenant, pkg, 1, again, Instant.now()), "already held: nothing changes");
+        assertFalse(store.holdAgain(tenant, pkg, 2, again, Instant.now()), "no check for that batch");
+    }
+
+    @Test
     void anOldCheckWithoutDocumentRowsStillReads() throws Exception {
         PackageId pkg = PackageId.of(UUID.randomUUID());
         caseWithDocuments(pkg, UUID.randomUUID());
