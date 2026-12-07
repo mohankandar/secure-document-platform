@@ -99,6 +99,9 @@ NEGATIVE_LABELS = {
 # Mix v3 only: a header row of two or three columns, the first plain (a name, an amount), then a sensitive kind whose
 # value may be printed in digit groups (v6e-20's "Buyer | DL No." over the name and the licence), then maybe a plain one.
 PAIR_KINDS = ["DL", "PASSPORT", "ACCOUNT", "SSN", "ITIN", "EIN", "CVV", "PIN", "ROUTING", "DOB", "CARD"]
+# Only kinds really printed in digit groups are spaced. Training 4 spaced every kind and so made dates of birth like
+# "052 619 55"; its shadow run tagged four times as many DOBs the rules did not see (37 -> 145).
+SPACED_KINDS = ("DL", "PASSPORT", "ACCOUNT", "CARD", "ROUTING")
 
 
 # ---------------------------------------------------------------------------------------------------- values
@@ -251,7 +254,7 @@ class Layout:
     def value(self, x, y, cls, size, spaced=False):
         tag_cls = _value_tag_class(cls)
         text = self.v.value(cls) if tag_cls else self.v.plain(cls)
-        if spaced and tag_cls in lp.KINDS:
+        if spaced and tag_cls in SPACED_KINDS:
             text = self.v.spaced(text)
         return self.page.text(x, y, text, size, tag_cls, "VALUE" if tag_cls else None)
 

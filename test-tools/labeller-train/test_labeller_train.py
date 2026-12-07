@@ -85,6 +85,13 @@ class VariedPages(unittest.TestCase):
                   if a["tag"].startswith("B-") and a["tag"].endswith("-VALUE") and b["tag"] == "I-" + a["tag"][2:]
                   and a["text"].isdigit() and b["text"].isdigit() and a["tag"][2:-6] in ("DL", "PASSPORT", "ACCOUNT")]
         self.assertTrue(spaced, "a licence, passport or account in digit groups")
+        # never a date of birth cut into digit groups by the pair row (training 4's fault); pages before the mess,
+        # which may split any word
+        for seed in range(vp.TRAIN_SEED_BASE, vp.TRAIN_SEED_BASE + 300):
+            ws = vp.varied_page("LVP101-001", seed, "v3")["words"]
+            for a, b in zip(ws, ws[1:]):
+                if a["text"].isdigit() and b["text"].isdigit() and b["tag"] == "I-DOB-VALUE":
+                    self.fail((seed, a["text"], b["text"]))
 
     def test_negative_values_take_the_shapes_of_the_kinds_they_imitate(self):
         v = vp.VariedValues(7)
