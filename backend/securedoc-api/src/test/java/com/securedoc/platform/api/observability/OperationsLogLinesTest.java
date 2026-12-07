@@ -118,6 +118,13 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0270_theRemovedReadingFallbackSwitchIsNotNamed() {
+        // Owner 7 Dec 07:13: the standard fallback is removed; the line names no switch for it.
+        assertFalse(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains("readingStandardFallback"));
+    }
+
+    @Test
     void hostsAndWords() {
         assertEquals("none", OperationsLogLines.host(""));
         assertEquals("not-a-link", OperationsLogLines.host("not a link"));

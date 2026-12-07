@@ -433,7 +433,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`). **Task 0168: block, paragraph and line are now read (the row rebuild groups by Tesseract's own lines); only `word` is left.**
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:432-456`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:443-467`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029
@@ -442,7 +442,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 01 OCR.
 - **Status 2026-11-30:** Removed in 0143.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/OcrProcessingException.java`; `git grep -n "new OcrProcessingException(" -- 'backend/*/src/main/*'` -> other forms only. **Removed in 0143.**
-- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:213`, `HybridPdfTextExtractionAdapter.java:231`, `HybridPdfTextExtractionAdapter.java:236`, `TesseractOcrAdapter.java:298`); no subclass calls `super`.
+- Review 2026-11-29: kept DEAD. `git grep -n 'new OcrProcessingException('` (main and tests) -> four calls, all the lvCode or page forms (`HybridPdfTextExtractionAdapter.java:213`, `HybridPdfTextExtractionAdapter.java:231`, `HybridPdfTextExtractionAdapter.java:236`, `TesseractOcrAdapter.java:309`); no subclass calls `super`.
 
 ### CL-030
 

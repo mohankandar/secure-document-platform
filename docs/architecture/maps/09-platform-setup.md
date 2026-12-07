@@ -56,7 +56,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 `install/demo/*` (`:163-172`, development roles file and `--no-customer-keys` unless `PLATFORM_SETUP_VAULT_ADDR`), then
 `DemoStep apply` (`:185`). The OIDC start also writes a sign-in file with the
 local Keycloak via `LocalOidcSignin` (`scripts/lib/LexaVaultTools.ps1:151`). The app then runs with profile `local`
-(`Start-LexaVault-Local.ps1:372`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
+(`Start-LexaVault-Local.ps1:393`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
 
 `DemoStep.apply` (`install/DemoStep.java:176`): loads `LicenceBuild` (refuses `LICENCE_BUILD_INVALID`, `:178-183`) →
 one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`) → activates slot via platform
@@ -240,7 +240,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.cluster.run-once` (true) | `application.yml:349` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
 | `securedoc.schema.app-check` (`SECUREDOC_SCHEMA_APP_CHECK`, true) | `application.yml:342` | `api/config/AppSchemaCheck.java:73-83`, rule `api/config/AppSchemaCompatibility.java`, STARTUP_SETTINGS `api/observability/OperationsLogLines.java:80` | task 0276: at start, refuse a database whose app changelog is older (`APP_SCHEMA_OLDER`), newer by a step not labelled `expand` (`APP_SCHEMA_NEWER`) or unreadable (`APP_SCHEMA_UNREADABLE`); the expand/contract rule is in `docs/install/SCHEMA_STEP.md`. Tests `AppSchemaCompatibilityTest`, `AppSchemaCheckTest`, `AppSchemaCheckPostgresTest` | IN USE |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
-| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
+| Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:393`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
 | Profile `local-document-store` | `application-local-document-store.yml` | no script or test names it (search `local-document-store` outside the file: none) | delivery = document-store | NOT CALLED |
 | Profile `local-qwen` | removed in 0139 (owner, 30 Nov) | none | the file named a model; deleted with the owner's word |

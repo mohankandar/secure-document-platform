@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Task 0218: where the reading service runs (docs/architecture/READING-SERVICE-CONTRACT.md). Blank url: there is none,
- * and with securedoc.reading.engine=PYTHON every page is read the standard way (each logs READING_FALLBACK NOT_CONFIGURED).
+ * and with securedoc.reading.engine=PYTHON the app does not start (task 0270: no page is read the standard way instead).
  * Waiting for an answer is limited by the standard reading's own timeout ({@code securedoc.ocr.tesseract.timeout-seconds}).
  */
 @ConfigurationProperties(prefix = "securedoc.reading.python")

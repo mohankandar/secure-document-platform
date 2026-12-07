@@ -114,9 +114,9 @@ public final class ReadingScope {
     }
 
     /**
-     * The OCR adapter: the reading service did not read a page, so it was read the standard way (its own fallback, logged
-     * READING_FALLBACK). Counted for the document (task 0263 part 2), and marked for {@link #tracked} (task 0264);
-     * outside both nothing happens.
+     * A page meant for the reading service was read the standard way instead. Counted for the document (task 0263 part 2),
+     * and marked for {@link #tracked} (task 0264); outside both nothing happens. Since task 0270 the OCR adapter never
+     * does this (a page the service does not read is not read), so nothing calls it there; kept for the counts' meaning.
      */
     public static void fellBack() {
         boolean[] flag = FELL_BACK.get();
