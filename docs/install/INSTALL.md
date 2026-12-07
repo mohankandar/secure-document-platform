@@ -198,3 +198,12 @@ and a stand-in AI server (the runners have no GPU), and checks that no secret is
 one finding the AI is not sure of, decided in review. It upgrades from the previous build: the previous package installed in
 a database of its own with a case, then steps 8.2 to 8.4 with this package. It runs on every release tag and once a month; a
 failure opens an issue labelled `install-proof`. Results and guide fixes: `docs/work/0114-report.md`.
+
+Since task 0282 it proves both builds. The development build installs with the demo licence, and its delivered file
+carries the test mark. The production build (no `-Pdev-build`) trusts one throwaway key, made for the run and put where a
+release puts its production keys; its private key signs the proof's PRODUCTION licences and is then thrown away. That
+install uses its own sign-in file and a login system on `https` (a production licence takes no `http` one), named to
+LexaVault as a private certificate authority (`platform.outbound.private-ca-file`, `SETUP.md`). It checks that the
+delivered file has no test mark, that LexaVault starts on a valid licence, that the renewal in `LICENSING.md` shows the
+licence as expiring, in its grace (new work still taken) and valid again, and that the licence's second entity slot can
+be activated while a slot no licence lists cannot. Results: `docs/work/0282-report.md`.
