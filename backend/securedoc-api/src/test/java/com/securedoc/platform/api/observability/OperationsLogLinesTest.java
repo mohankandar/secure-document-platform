@@ -18,6 +18,16 @@ import static org.mockito.Mockito.mock;
 /** Task 0152: STARTUP_SETTINGS and PIPELINE_STATUS: their shape, and nothing secret or idle. */
 class OperationsLogLinesTest {
 
+    /** Task 0276: the start check of the app tables, in both positions. */
+    @Test
+    void theSettingsLineNamesTheAppSchemaCheck() {
+        String on = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.endsWith(" appSchemaCheck=on"), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.schema.app-check", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.endsWith(" appSchemaCheck=off"), off);
+    }
+
     @Test
     void anIdleServerWritesNoStatusLine() {
         assertNull(OperationsLogLines.pipelineStatusLine(Map.of(), 0, OptionalLong.empty(), OptionalLong.empty()));

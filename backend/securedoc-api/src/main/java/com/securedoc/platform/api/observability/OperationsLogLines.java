@@ -85,6 +85,9 @@ public class OperationsLogLines {
                 // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
                 + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
                 + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s")
+                // Task 0276: whether the start checks that this release fits the database's app tables.
+                + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
+                        ? "on" : "off")
                 + switches(); // 0269a and the reading switches, last
     }
 

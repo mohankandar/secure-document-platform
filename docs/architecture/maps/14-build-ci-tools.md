@@ -132,7 +132,7 @@ This area has no product screens or endpoints. Its "jobs" are workflow jobs and 
 | `Start-LexaVault-OIDC.ps1` | root | local start in OIDC mode with a dev Keycloak + Vault | README, `docs/install/KEY_SERVICE.md`, `install/demo/README.md` | OUT OF DATE (see suspects) |
 | `scripts/Initialize-LexaVault-LocalDatabase.ps1` | scripts | install steps on a local DB | Local and OIDC starts | IN USE |
 | `scripts/lib/LexaVaultTools.ps1` | scripts | shared install-command helpers | 10 scripts + 11 test tools (search for `LexaVaultTools`) + `ExistingDatabaseStartPostgresTest` comment | IN USE |
-| `scripts/Invoke-LexaVault-SchemaStep.ps1/.sh` | scripts | `SchemaStep apply|status|customer-installed [--runtime-user]` | IT per `docs/install/SCHEMA_STEP.md`; `restore-rehearsal.mjs:167` | IN USE |
+| `scripts/Invoke-LexaVault-SchemaStep.ps1/.sh` | scripts | `SchemaStep apply|status|customer-installed [--runtime-user]` | IT per `docs/install/SCHEMA_STEP.md` (which also holds the expand/contract rule for new changesets, task 0276); `restore-rehearsal.mjs:167` | IN USE |
 | `scripts/Setup-LexaVault.ps1/.sh` | scripts | platform-core `SetupCommand` with product LEXAVAULT and `install/product-roles.json` | IT per `docs/install/SETUP.md` | IN USE (doc-driven); comment block "Not wired yet" (`.ps1:25-30`) OUT OF DATE (tasks 0038-0040 done long ago) |
 | `scripts/Invoke-LexaVault-FirstEntity.ps1/.sh` | scripts | `--activate-first-entity` | `docs/install/SETUP.md`, `first-entity.mjs` | IN USE |
 | `scripts/Invoke-LexaVault-IdentityMigration.ps1/.sh` | scripts | `IdentityMigration plan|apply` | `docs/install/IDENTITY_MIGRATION.md` | IN USE (doc only; one-off for pre-0037 installs) |

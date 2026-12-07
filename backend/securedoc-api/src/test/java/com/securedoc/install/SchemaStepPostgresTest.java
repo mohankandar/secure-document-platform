@@ -161,7 +161,8 @@ class SchemaStepPostgresTest {
 
     /**
      * Task 0114 (install proof): the app runs with an everyday account, so it has the rights it needs on LexaVault's own
-     * tables: the audit trail added to and read only, nothing on Liquibase's tables, no table of its own.
+     * tables: the audit trail added to and read only, on Liquibase's tables only four columns read (task 0276), no table
+     * of its own.
      */
     @Test
     @Order(2)
@@ -176,7 +177,13 @@ class SchemaStepPostgresTest {
             s.execute("select count(*) from audit_records");
             assertThrows(SQLException.class, () -> s.execute("update audit_records set detail = detail"));
             assertThrows(SQLException.class, () -> s.execute("delete from audit_records"));
-            assertThrows(SQLException.class, () -> s.execute("select count(*) from databasechangelog"));
+            // Task 0276 (a change to 0114's "nothing on Liquibase's tables"): the four columns the start check reads, and
+            // no other column, no change and nothing on the lock table.
+            s.execute("select id, author, filename, labels from databasechangelog");
+            assertThrows(SQLException.class, () -> s.execute("select md5sum from databasechangelog"));
+            assertThrows(SQLException.class, () -> s.execute("update databasechangelog set labels = labels"));
+            assertThrows(SQLException.class, () -> s.execute("delete from databasechangelog"));
+            assertThrows(SQLException.class, () -> s.execute("select count(*) from databasechangeloglock"));
             assertThrows(SQLException.class, () -> s.execute("create table lv_not_allowed (id int)"));
         }
     }
