@@ -66,12 +66,15 @@ SECUREDOC_READING_PYTHON_URL=http://127.0.0.1:8765   (the default; another addre
 
 Optional: `SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS` (default 2000). Waiting for a page is limited by the OCR timeout, `SECUREDOC_OCR_TESSERACT_TIMEOUT_SECONDS` (default 60).
 
-At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine=PYTHON service=http://127.0.0.1:8765`. With `PYTHON` and no address it warns `READING_ENGINE engine=PYTHON service=NOT_CONFIGURED`. Any value other than `STANDARD` or `PYTHON` stops the start.
+At start-up the LexaVault log says which reading it uses: `READING_ENGINE engine=PYTHON service=http://127.0.0.1:8765`. Since task 0263 it then asks the service's health once and says `READING_SERVICE state=UP`, or warns loudly (a starred block) `READING_SERVICE state=DOWN`: LexaVault starts either way and reads the standard way until the service answers. With `PYTHON` and no address it warns `READING_ENGINE engine=PYTHON service=NOT_CONFIGURED`. Any value other than `STANDARD` or `PYTHON` stops the start.
 
 ## 4. Check it works
 
 - Process a case. Pages the service read show `READING_SERVICE` lines in the LexaVault log, at debug level.
 - **`READING_FALLBACK` warnings** mean pages were read the standard way. The reason code says why: `CONNECT_FAILED` (not running, or the connection was refused; since task 0235 the line's `cause=` names the exception's class (since 0236 with its message, digits shown as `#`), and the service keeps up to 64 connections waiting instead of Python's default 5), `HTTP_503_BUSY` (a page waited longer than `--wait-seconds` for a free slot: raise `--max-reads` if the machine has the cores, or `--wait-seconds`), `NOT_CONFIGURED` (no address set).
+- **The service down (task 0263).** A refused connection is not retried: the first page logs `READING_FALLBACK reason=CONNECT_FAILED` and `READING_SERVICE_DOWN reason=CONNECT_FAILED recheckSeconds=30`, and the next pages fall back at once with `reason=SERVICE_DOWN`, without a connection. LexaVault asks the service's health every 30 seconds; when it answers, the log says `READING_SERVICE_BACK durationSeconds=N` and the next page is read by the service again, by itself. A connection that times out does not: a busy service can be slow to take a connection, so only that page falls back. A refused connection marks the service down only when its health is refused too.
+- **Which reading read each document (task 0263 part 2, for us only).** Each Text, Find and Vision step logs `DOCUMENT_READING document=... stage=... reading=PYTHON|STANDARD|MIXED pythonPages= standardPages= fallbackPages=`, and the database keeps it per document (`documents.reading`, `documents.reading_fallback_pages`) and per entity and day (`reading_fallback_days`, UTC). No customer screen, report or summary shows it.
+- **IT is told.** The status check `service-reading` (Support, the checks every 30 seconds) is DOWN while the service does not answer. Down for more than 2 minutes, the condition "Python reader down" is raised once (critical: mail to IT at once, by the notification settings), and "Recovered" is sent when the service answers again. Support > Status says, in plain words: "The reading service is not answering. Documents kept being processed, checked and redacted; nothing is waiting." and "Restart the LexaVault reading service. Contact support if it keeps happening."
 - To compare both paths on your own pages, see `ReadingServiceComparisonTest` (developers).
 
 ## 5. The docTR engine (optional)
@@ -97,6 +100,19 @@ The docTR engine reads a page with docTR (better on handwriting, skewed and nois
 | `--max-reads` (`READING_MAX_READS`) | `16` with `doctr` | Pages taken at once. docTR reads one page at a time and the others wait in line; LexaVault reads several pages in parallel; a page over the limit waits up to `--wait-seconds` |
 
 A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
+
+## 6. On a developer machine: Start-LexaVault-Local.ps1 (task 0263)
+
+With the reading `PYTHON` (the default), `Start-LexaVault-Local.ps1` asks the service's health before it starts the app. It answers: nothing to do (`Reading service: UP`). It does not answer and its address is on this machine: the script starts it as its own process without a window, which keeps running when the script's window or the session ends. Its log is `.run\logs\reading-service.log` (and `.log.out`); the script waits up to 2 minutes for its health, then starts the app either way. `Stop-LexaVault-Local.ps1` stops the service only when the start script started it (marker `.run\reading-service-started-by-script`, its process number in `.run\reading-service.pid`); a service started another way keeps running.
+
+Which Python and which options, in `lexavault-ai.properties` (or the environment variable in brackets):
+
+```
+reading-service.python=C:\path\to\python.exe          (LEXAVAULT_READING_PYTHON; default: python on the PATH)
+reading-service.args=--engine doctr --max-reads 16     (LEXAVAULT_READING_ARGS; the options of section 1 and 5)
+```
+
+The port is taken from the address (`SECUREDOC_READING_PYTHON_URL` or `securedoc.reading.python.url`, default 8765). An address on another machine is not started: the script only warns.
 
 ## Stop or remove it
 

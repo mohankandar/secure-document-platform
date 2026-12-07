@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,7 +13,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -25,6 +28,14 @@ import org.slf4j.LoggerFactory;
  * and gives them as Tesseract's TSV word rows, so {@link TesseractOcrAdapter} builds the page from them exactly as from
  * its own reading. Any answer that is not a whole, well-formed reading is {@link Unavailable} with a reason code; the
  * caller then reads the page the standard way. Nothing about the page is logged here.
+ *
+ * <p>Task 0263 (owner 6 Dec 18:13, 18:14: his whole test ran with the service not running): a refused connection whose
+ * health check right after is refused too means the service is down; a connect that times out does not (a busy service
+ * is slow to take a connection: only that page falls back). Down, it is not asked again for each page: every page is read the
+ * standard way at once ({@code SERVICE_DOWN}, no connect and no wait), and its health ({@code GET /v1/health}) is asked at
+ * most once per {@code recheck}, from the next page read; when it answers, the service is used again by itself
+ * ({@code READING_SERVICE_DOWN} once, {@code READING_SERVICE_BACK} once). A refused connection is not retried (0245's
+ * retry is for an answer cut short).
  */
 public class ReadingServiceClient {
 
@@ -79,14 +90,94 @@ public class ReadingServiceClient {
     public record Reading(List<String> tsv, String engine, String engineVersion, int words) {
     }
 
+    /** Task 0263: how often a service found down is asked for its health, at most. */
+    public static final Duration RECHECK = Duration.ofSeconds(30);
+
     private final URI base;
     private final HttpClient http;
     private final Duration answerTimeout;
+    private final Duration connectTimeout;
+    private final Clock clock;
+    private final Duration recheck;
+    /** Task 0263: since when the service is down (null while it is used), and when its health was last asked. */
+    private Instant downSince;
+    private Instant lastHealth;
 
     public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout) {
+        this(url, connectTimeout, answerTimeout, Clock.systemUTC(), RECHECK);
+    }
+
+    ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, Clock clock, Duration recheck) {
         this.base = url == null || url.isBlank() ? null : URI.create(url.strip().replaceAll("/+$", "") + "/");
         this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).version(HttpClient.Version.HTTP_1_1).build();
         this.answerTimeout = answerTimeout;
+        this.connectTimeout = connectTimeout;
+        this.clock = clock;
+        this.recheck = recheck;
+    }
+
+    /** Task 0263: whether the service is taken as down now (its pages are read the standard way at once). */
+    public synchronized boolean down() {
+        return downSince != null;
+    }
+
+    /**
+     * Task 0263: false while the service is down and its health was asked less than {@code recheck} ago, or is asked now
+     * and it still does not answer; true when it is up, or answers again (then it is used again from this page on).
+     */
+    private synchronized boolean usable() {
+        if (downSince == null) return true;
+        Instant now = clock.instant();
+        if (lastHealth != null && now.isBefore(lastHealth.plus(recheck))) return false;
+        lastHealth = now;
+        if (!healthy()) return false;
+        log.info("READING_SERVICE_BACK durationSeconds={}", Duration.between(downSince, now).toSeconds());
+        downSince = null;
+        return true;
+    }
+
+    /** Task 0263: the service refused the connection and its health: it is down from now (logged once). */
+    private synchronized void markDown(String reason) {
+        if (downSince != null) return;
+        downSince = clock.instant();
+        lastHealth = downSince;
+        log.warn("READING_SERVICE_DOWN reason={} recheckSeconds={}: pages are read the standard way until it answers",
+                reason, recheck.toSeconds());
+    }
+
+    /** Task 0263: the service's health answers 200 with this contract. */
+    private boolean healthy() {
+        try {
+            HttpResponse<byte[]> answer = http.send(HttpRequest.newBuilder(base.resolve("v1/health"))
+                    .timeout(connectTimeout.plusSeconds(2)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (answer.statusCode() != 200) return false;
+            return CONTRACT.equals(JSON.readTree(answer.body()).path("contract").asString());
+        } catch (IOException | RuntimeException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Task 0263: the service's health is refused: nothing takes connections at its address. A timeout is not. */
+    private boolean healthRefused() {
+        try {
+            http.send(HttpRequest.newBuilder(base.resolve("v1/health")).timeout(connectTimeout.plusSeconds(2)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            return false;
+        } catch (IOException e) {
+            return refused(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** A refused connection, here or as the cause. */
+    private static boolean refused(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) if (t instanceof ConnectException) return true;
+        return false;
     }
 
     public boolean configured() {
@@ -100,6 +191,7 @@ public class ReadingServiceClient {
     public Reading read(byte[] image, String mimeType, int width, int height, String language, int psm, boolean sparse)
             throws Unavailable {
         if (base == null) throw new Unavailable("NOT_CONFIGURED");
+        if (!usable()) throw new Unavailable("SERVICE_DOWN");
         String query = "v1/read?mode=" + (sparse ? "sparse" : "page") + "&language="
                 + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm;
         HttpRequest request = HttpRequest.newBuilder(base.resolve(query))
@@ -111,6 +203,8 @@ public class ReadingServiceClient {
         try {
             response = sendWithOneRetry(request);
         } catch (HttpConnectTimeoutException e) {
+            // A busy service can be slow to take a connection: this page falls back, the next asks again (B's 0263
+            // proof 19:15: two connect timeouts under load had marked a running service down for 30 s each).
             throw new Unavailable("CONNECT_TIMEOUT");
         } catch (HttpTimeoutException e) {
             throw new Unavailable("TIMEOUT");
@@ -120,6 +214,9 @@ public class ReadingServiceClient {
             // places tells nothing): its message too, made safe ({@link #safeMessage}).
             Throwable inner = e.getCause();
             String message = safeMessage(inner != null && inner.getMessage() != null ? inner : e);
+            // A refused page connection marks the service down only when its health is refused too: a busy service's
+            // full queue of connections can refuse one connection while it runs (0263 proof, 19:15).
+            if (refused(e) && healthRefused()) markDown("CONNECT_REFUSED");
             throw new Unavailable("CONNECT_FAILED", e.getClass().getSimpleName()
                     + (inner == null ? "" : "/" + inner.getClass().getSimpleName())
                     + (message.isEmpty() ? "" : ":" + message));
@@ -158,7 +255,7 @@ public class ReadingServiceClient {
      * Task 0245 (design chat 6 Dec 03:38; B 03:16: the fallbacks are answers that end early, "fixed content-length: N,
      * bytes received: M"): a read that fails with an IOException (an answer cut short, a reset) is sent once more before
      * the page falls back; a read is idempotent. The retry is logged with the safe cause. A timeout is not retried: the
-     * page already waited its time.
+     * page already waited its time. Task 0263: nor is a refused connection: the service is not running.
      */
     private HttpResponse<byte[]> sendWithOneRetry(HttpRequest request) throws IOException, InterruptedException {
         try {
@@ -166,6 +263,7 @@ public class ReadingServiceClient {
         } catch (HttpTimeoutException e) {
             throw e;
         } catch (IOException e) {
+            if (refused(e)) throw e;
             Throwable inner = e.getCause();
             String message = safeMessage(inner != null && inner.getMessage() != null ? inner : e);
             log.info("READING_SERVICE_RETRY cause={}{}{}", e.getClass().getSimpleName(),

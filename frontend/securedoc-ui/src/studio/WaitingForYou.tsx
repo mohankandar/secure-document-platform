@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { caseTitle, errorMessage, useCaseBrief, useWaitingForYou } from './data';
-import { CodeLabel, Notice, Spinner } from './atoms';
+import { CodeLabel, Notice, PageLoader, Spinner } from './atoms';
 import { LoadErrorCard } from './failure';
 import { Sheet } from './admin/shared';
 import { useToast } from './toast';
@@ -35,7 +35,7 @@ export default function WaitingForYou() {
       </header>
 
       {error && !data && <LoadErrorCard title="The refused cases couldn't be loaded" error={error} request="GET /export-jobs/waiting-for-you" onRetry={() => void mutate()} />}
-      {isLoading && <div className="cf-center"><Spinner label="Loading refused cases" /></div>}
+      {isLoading && <PageLoader label="Loading refused cases" />}
       {data && groups.length === 0 && (
         <div className="cf-empty">
           <p className="cf-empty-title">{WAITING_WORDS.empty}</p>

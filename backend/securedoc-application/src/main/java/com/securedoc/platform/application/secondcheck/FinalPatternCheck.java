@@ -119,19 +119,13 @@ public final class FinalPatternCheck {
     }
 
     /**
-     * Task 0228 (2): the vision pages of the finished file as the platform's other reading reads them; none with the
+     * Task 0228 (2), 0232: the pages of the finished file read again, as the platform's other reading reads them; none with the
      * standard reading or when that reading fails (then each item is decided on the standard words alone, as before:
      * never "placed" for it). A page the reading service did not read is read the standard way (its own fallback,
      * logged READING_FALLBACK): the same words again, so nothing more is placed.
      */
-    private Map<Integer, TextExtractionPort.PageText> otherReading(SecondCheck.Finished finished,
-                                                                   List<TextExtractionPort.PageText> read,
-                                                                   Set<Integer> pictures) {
+    private Map<Integer, TextExtractionPort.PageText> otherReading(SecondCheck.Finished finished, Set<Integer> pages) {
         if (platformReading == com.securedoc.platform.application.reading.ReadingEngine.STANDARD) return Map.of();
-        Set<Integer> pages = new java.util.TreeSet<>();
-        for (TextExtractionPort.PageText page : read) {
-            if (pictures.contains(page.pageNumber())) pages.add(page.pageNumber());
-        }
         if (pages.isEmpty()) return Map.of();
         try (InputStream in = finished.open()) {
             Map<Integer, TextExtractionPort.PageText> out = new java.util.HashMap<>();
@@ -314,8 +308,21 @@ public final class FinalPatternCheck {
             }
             found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
             boolean vision = this.vision != null && policy.vision().enabled();
-            Map<Integer, TextExtractionPort.PageText> other = vision ? otherReading(finished, read, pictures)
-                    : Map.of();
+            // Task 0232 (design chat 5 Dec 22:33): with the Python reading on, every page read again is read with it too,
+            // and its rules hold what either reading finds left readable (a value held twice at one place is held once).
+            // Never fewer holds than the standard reading alone: its holds above stand whatever this reading says.
+            Map<Integer, TextExtractionPort.PageText> other = otherReading(finished, reread);
+            if (!other.isEmpty()) {
+                List<Held> byOther = search(new ArrayList<>(other.values()), policy, targets, dismissed, kept, own,
+                        Reader.OCR_RULES);
+                if (DebugTrace.on()) {
+                    for (Held h : byOther) {
+                        DebugTrace.record(h.page(), "otherReading.held", DebugTrace.data("kind", h.code(),
+                                "reason", h.reason()));
+                    }
+                }
+                found.addAll(byOther);
+            }
             for (TextExtractionPort.PageText page : read) {
                 if (!vision || !pictures.contains(page.pageNumber())) continue;
                 visionPages++;

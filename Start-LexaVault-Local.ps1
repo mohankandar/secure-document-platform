@@ -138,6 +138,66 @@ function Test-TcpPort {
     return $false
 }
 
+# Task 0263 (owner 6 Dec 18:13): the reading service's health, GET <url>/v1/health: 200 with contract 1.
+function Test-ReadingService {
+    param([string]$Url, [int]$TimeoutSeconds = 3)
+    try {
+        $answer = Invoke-WebRequest -UseBasicParsing -Uri ($Url.TrimEnd("/") + "/v1/health") -TimeoutSec $TimeoutSeconds
+        return ($answer.StatusCode -eq 200) -and ((ConvertFrom-Json $answer.Content).contract -eq "1")
+    }
+    catch { return $false }
+}
+
+# Task 0263 (owner 6 Dec 18:13): with the Python reading, the reading service must run. When it does not answer at its
+# address on this machine, it is started as its own window-less process (it outlives this window and any session),
+# its log in .run\logs, and a marker so Stop-LexaVault-Local.ps1 stops only a service this script started. The app
+# starts either way: without the service every page is read the standard way (and the app says so loudly).
+function Start-ReadingServiceIfNeeded {
+    param([string]$Engine, [string]$Url, [hashtable]$Settings)
+    if ($Engine.ToUpperInvariant() -ne "PYTHON" -or -not $Url) { return }
+    if (Test-ReadingService -Url $Url) {
+        Write-Host "Reading service: UP at $Url" -ForegroundColor Green
+        return
+    }
+    $address = [Uri]$Url
+    if ($address.Host -notin @("127.0.0.1", "localhost", "::1")) {
+        Write-Host "READING SERVICE DOWN at $Url (not on this machine: start it there). Pages are read the standard way until it answers." -ForegroundColor Yellow
+        return
+    }
+    $serviceDir = Join-Path $ProjectRoot "reading-service"
+    $python = if ($env:LEXAVAULT_READING_PYTHON) { $env:LEXAVAULT_READING_PYTHON } elseif ($Settings["reading-service.python"]) { $Settings["reading-service.python"] } else { "python" }
+    $extra = if ($env:LEXAVAULT_READING_ARGS) { $env:LEXAVAULT_READING_ARGS } elseif ($Settings["reading-service.args"]) { $Settings["reading-service.args"] } else { "" }
+    $arguments = @("reading_service.py", "--port", [string]$address.Port) + @($extra -split '\s+' | Where-Object { $_ })
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $log = Join-Path $LogDir "reading-service.log"
+    Write-Host "Reading service not answering at $Url; starting it ($python $($arguments -join ' '))..."
+    try {
+        $service = Start-Process -FilePath $python -ArgumentList $arguments -WorkingDirectory $serviceDir `
+            -WindowStyle Hidden -RedirectStandardError $log -RedirectStandardOutput "$log.out" -PassThru
+    }
+    catch {
+        Write-Host "READING SERVICE NOT STARTED: $($_.Exception.Message). Pages are read the standard way." -ForegroundColor Yellow
+        return
+    }
+    Set-Content -Path (Join-Path $RunDir "reading-service.pid") -Value $service.Id
+    Set-Content -Path (Join-Path $RunDir "reading-service-started-by-script") -Value $service.Id
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-ReadingService -Url $Url) {
+            Write-Host "Reading service: UP at $Url (started by this script, PID $($service.Id))" -ForegroundColor Green
+            return
+        }
+        if ($service.HasExited) { break }
+        Start-Sleep -Seconds 2
+    }
+    Write-Host ""
+    Write-Host "************************************************************************" -ForegroundColor Yellow
+    Write-Host "READING SERVICE DOWN at ${Url}: it did not answer (log: $log)." -ForegroundColor Yellow
+    Write-Host "LexaVault starts anyway and reads every page the standard way until it answers." -ForegroundColor Yellow
+    Write-Host "************************************************************************" -ForegroundColor Yellow
+    Write-Host ""
+}
+
 function Wait-ForPort {
     param([string]$Name, [string]$HostName, [int]$Port, [int]$MaxSeconds)
 
@@ -347,6 +407,11 @@ else {
     }
 
     Write-Host "Using backend JAR: $($apiJar.FullName)" -ForegroundColor DarkGray
+
+    # Task 0263: the reading service, before the app (which reports it UP or DOWN at start).
+    $readingEngine = if ($env:SECUREDOC_READING_ENGINE) { $env:SECUREDOC_READING_ENGINE } elseif ($AiSettings["securedoc.reading.engine"]) { $AiSettings["securedoc.reading.engine"] } else { "PYTHON" }
+    $readingUrl = if ($env:SECUREDOC_READING_PYTHON_URL) { $env:SECUREDOC_READING_PYTHON_URL } elseif ($AiSettings["securedoc.reading.python.url"]) { $AiSettings["securedoc.reading.python.url"] } else { "http://127.0.0.1:8765" }
+    Start-ReadingServiceIfNeeded -Engine $readingEngine -Url $readingUrl -Settings $AiSettings
 
     # Task 0037: the schema step, and on a fresh database setup and the demo step, before the backend starts.
     & (Join-Path $ProjectRoot "scripts\Initialize-LexaVault-LocalDatabase.ps1") -JarPath $apiJar.FullName

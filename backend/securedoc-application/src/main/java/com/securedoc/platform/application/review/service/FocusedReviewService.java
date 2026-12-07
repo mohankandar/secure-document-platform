@@ -243,12 +243,23 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 command.left(), command.top(), command.width(), command.height()), command.actorId(), java.time.Instant.now());
 
         String safeReason = ReviewTextSanitizer.sanitizeReason(command.reason());
+        // Task 0258 (owner 6 Dec 09:06): a finding with no place is never kept visible in one click. The reviewer draws
+        // a box, or ticks "I checked, there is no <kind> here"; without either it is refused (fail closed).
+        boolean checkedNoValue = false;
         if (command.resolution() == ReviewResolution.CONFIRM) {
             if (!finding.location().hasBoundingBox()) {
                 throw new ValidationException(LvErrorCode.REV_006, "Finding location must be adjusted before confirmation");
             }
             finding.confirm(command.actorId(), safeReason);
         } else {
+            if (!finding.location().hasBoundingBox()) {
+                if (!command.checkedNoValue()) {
+                    throw new ValidationException(LvErrorCode.REV_004,
+                            "Draw a box, or confirm that you checked and there is no such value on the page");
+                }
+                checkedNoValue = true;
+                safeReason = NO_VALUE_HERE;
+            }
             finding.dismiss(command.actorId(), safeReason);
         }
         // Task 0023 (D5): the decision is saved before it is audited, so a refused (already decided) decision
@@ -258,7 +269,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         if (moved) {
             auditService.recordSuccess(command.tenantId(), command.actorId(),
                     AuditAction.FINDING_BOUNDING_BOX_UPDATED, "Finding", finding.id().toString(), pkg.id(),
-                    command.correlationId(), "Finding location adjusted during focused review");
+                    command.correlationId(), "Box adjusted during focused review: " + boxPosition(finding));
         }
         if (command.resolution() == ReviewResolution.CONFIRM) {
             auditService.recordSuccess(command.tenantId(), command.actorId(),
@@ -267,11 +278,28 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         } else {
             auditService.recordSuccess(command.tenantId(), command.actorId(),
                     AuditAction.FINDING_DISMISSED, "Finding", finding.id().toString(), pkg.id(),
-                    command.correlationId(), "Focused review dismissed finding: type=" + finding.entityType());
+                    command.correlationId(), checkedNoValue
+                            ? "Focused review: checked, no value of this type on the page: type=" + finding.entityType()
+                            : "Focused review dismissed finding: type=" + finding.entityType());
         }
 
         return new ResolveReviewItemResult(finding.id(), pkg.id(), finding.status(),
                 resumeWhenDecided(pkg, command.tenantId(), command.actorId(), command.correlationId()));
+    }
+
+    /** Task 0258: the reason kept with a finding the reviewer checked and found no value for. Never a value. */
+    static final String NO_VALUE_HERE = "Checked: no value of this type on the page";
+
+    /**
+     * Task 0258 (U6): where the box now is, as fractions of the page (page number, left, top, width, height). The
+     * position only: never the value or any text under it.
+     */
+    static String boxPosition(Finding finding) {
+        FindingLocation location = finding.location();
+        FindingLocation.BoundingBox box = location.boundingBox();
+        if (box == null) return "page=" + location.pageNumber();
+        return String.format(java.util.Locale.ROOT, "page=%d, left=%.4f, top=%.4f, width=%.4f, height=%.4f",
+                location.pageNumber(), box.left(), box.top(), box.width(), box.height());
     }
 
     /** The boxes one page check may draw. */

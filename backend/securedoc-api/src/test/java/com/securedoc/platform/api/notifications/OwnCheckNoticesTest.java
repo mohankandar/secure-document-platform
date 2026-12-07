@@ -60,4 +60,24 @@ class OwnCheckNoticesTest {
             assertTrue(LexaVaultEvents.OPERATIONAL.contains(type));
         }
     }
+
+    /**
+     * Task 0263 (owner 6 Dec 18:14): the Python reader down is told by the server that sees it, like the AI model down:
+     * critical, after 2 minutes, again every 4 hours, and once when it ends.
+     */
+    @Test
+    void aReadingServiceDownIsToldAfterTwoMinutesAndEndsWithRecovered() {
+        assertEquals(List.of("system.reading-service-down|server-1"), told("service-reading", CheckState.DOWN));
+        assertEquals(List.of(), told("service-reading", CheckState.WORKING));
+        StoredNotices notices = notices(mock(DependencyStatus.class));
+        assertFalse(notices.mine(LexaVaultEvents.READING_SERVICE_DOWN,
+                com.documentplatform.notifications.RecordIdentifier.of("server-2")), "each server clears its own");
+        assertTrue(LexaVaultEvents.OPERATIONAL.contains(LexaVaultEvents.READING_SERVICE_DOWN), "raised and Recovered");
+        var type = LexaVaultEvents.catalogue().require(LexaVaultEvents.READING_SERVICE_DOWN);
+        assertTrue(type.critical(), "can't be switched off");
+        assertTrue(type.continuous());
+        assertEquals("Python reader down", type.name());
+        assertEquals(2, type.defaults().conditionTiming().alertAfter().toMinutes());
+        assertEquals(240, type.defaults().conditionTiming().repeatEvery().toMinutes());
+    }
 }

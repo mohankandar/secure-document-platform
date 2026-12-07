@@ -7,6 +7,8 @@
  * contract number changes, and "Match 1 of N" only with two matches or more.
  */
 
+import { shortFileName } from './reviewRules.ts';
+
 export interface FieldCheckPlace { documentId: string; page: number; fieldKey?: string }
 
 /** Task 0156: one document's result for a field. */
@@ -29,6 +31,12 @@ export interface FieldCheckValue {
   offered: boolean;
   firstDocumentId: string | null;
   firstPage: number | null;
+  /**
+   * Design chat 18:06 (F-c), task 0264's shape: for a value only scans show, whether both readings read exactly the same
+   * characters there (null for typed and entered values). The server then sets `offered`; a missing answer counts as
+   * false (fail closed).
+   */
+  readersAgree?: boolean | null;
 }
 
 /** Task 0156: a highlight on the page, as fractions of it. */
@@ -66,17 +74,11 @@ export interface FieldCheck {
 
 export const FIELD_CHECK_WORDS = {
   eyebrow: 'Case field check',
-  /** Task 0186 (mock-up): under the field check's two buttons. */
-  documentsStay: 'The documents stay in this case whatever you choose.',
-  lead: 'Checked before export. Use the number printed in the documents, or keep the case number; either way the case then moves on to its next step. Nothing changes on its own, and the documents stay in this case.',
-  columns: ['Case field', 'Entered', 'Found in the documents', 'Check'] as const,
-  useFound: 'Use this value',
-  reason: 'Reason (required for either choice · goes to the audit trail)',
-  // Task 0186 (owner design 1 Dec): the two choices, as the Review item names them.
-  save: 'Use printed number',
-  keep: 'Keep case number',
-  needsReason: 'Write a reason first: it goes to the audit trail with your choice.',
-  nothingCorrected: 'No printed number to use. Change a field, or choose Keep case number.',
+  // Owner 6 Dec 18:06 (F-b): the two choices, generic (no number), so they fit names too.
+  save: 'Use printed value',
+  keep: 'Keep case value',
+  needsReason: 'Pick a reason first: it goes to the audit trail with your choice.',
+  nothingCorrected: 'No printed value to use. Change a field, or choose Keep case value.',
   // Task 0186: documents never move from Review; a number that belongs to another open case is refused.
   belongsElsewhere: 'That number belongs to another open case, and documents never move from Review. Keep the case number, or reject this case.',
   hiddenValue: 'Sensitive · hidden',
@@ -94,13 +96,61 @@ export const FIELD_CHECK_WORDS = {
   rowStage: 'Field check',
   panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
   panelAfterFindings: 'Then the case field check:',
-  // Task 0156 (D20).
-  documentsHeading: 'Each document',
-  scanOnlyNotOffered: 'Read only from a scan: not offered as a correction.',
-  notOfferedFormat: "Doesn't fit the field's format: not offered.",
-  confirmChangeConsequence: 'The case number changes; the documents stay in this case. The change and your reason go to the audit trail.',
-  confirmChangeLabel: 'Change it',
+  // Owner 6 Dec 18:06 (F-b): no confirm panel; 'Changed to <value>. Undo' for UNDO_SECONDS, then the change is sent.
+  undo: 'Undo',
+  undone: 'Undone. Nothing was changed.',
+  // Task 0258 (U4, canvas 0ac6c1d0 Main): the right panel of the field check.
+  panelEyebrow: 'Field check · before export',
+  enteredByUser: 'Entered by the user',
+  inDocument: 'In document',
+  where: 'Where',
+  value: 'Value',
+  reasonLabel: 'Reason',
+  reasonNote: '(required · goes to the audit trail)',
+  // Owner 6 Dec 18:06 (F-a): the reason is picked; only Other asks for a short text.
+  otherLabel: 'Other reason',
+  otherPlaceholder: 'A few words',
+  // Owner 6 Dec 18:06 (F-c): a scan value is used only when both readings read the same characters; else this.
+  scanBlocked: 'The readers disagree on this value. Check the page, or keep the case value.',
 } as const;
+
+/**
+ * Task 0258 (U4, canvas 0ac6c1d0 Main): the field check's title in the right panel and its row in the left list:
+ * "Contract number doesn't match", "Contract number and member number don't match", "3 case fields don't match".
+ */
+export function fieldCheckTitle(fields: Pick<FieldCheckField, 'label' | 'outcome'>[]): string {
+  const open = fields.filter((f) => needsPerson(f.outcome)).map((f) => f.label.trim()).filter(Boolean);
+  if (open.length === 0) return fieldCheckHeading(fields);
+  if (open.length > 2) return `${open.length} case fields don't match`;
+  const names = open.map((n, i) => (i === 0 ? sentenceStart(n) : inSentence(n)));
+  return open.length === 1 ? `${names[0]} doesn't match` : `${names[0]} and ${names[1]} don't match`;
+}
+
+/** Task 0258 (U4 5): where a value was found, on one line: "note.pdf · page 1 · typed". */
+export function foundWhere(value: Pick<FieldCheckValue, 'firstDocumentId' | 'firstPage' | 'typed' | 'documents'>,
+                           documents: FieldCheckDocument[], caseNumber?: string | null): string {
+  const doc = documents.find((d) => d.documentId === value.firstDocumentId);
+  const parts = [doc ? shortFileName(doc.fileName, caseNumber) : 'A document'];
+  if (value.firstPage) parts.push(`page ${value.firstPage}`);
+  parts.push(value.typed > 0 ? 'typed' : 'scan');
+  if (value.documents > 1) parts.push(`${value.documents} documents`);
+  return parts.join(' · ');
+}
+
+/**
+ * Task 0258 (U8), F-c: "Use printed value" is off because the only printed value was read from a scan and the readings
+ * do not agree on it (or have not said so); the button says so.
+ */
+export function printedBlockedByScan(check: Pick<FieldCheck, 'fields'>): boolean {
+  const open = check.fields.filter((f) => needsPerson(f.outcome) && !f.hidden && f.correctable);
+  if (open.some((f) => offeredValues(f).length > 0)) return false;
+  return open.some((f) => (f.values ?? []).some((v) => !v.entered && v.typed === 0 && v.scanned > 0 && v.readersAgree !== true));
+}
+
+/** "Use printed number" can fill in a value: a field that needs a person shows a typed value that fits its format. */
+export function canUsePrinted(check: Pick<FieldCheck, 'fields'>): boolean {
+  return check.fields.some((f) => needsPerson(f.outcome) && offeredValues(f).length > 0);
+}
 
 /**
  * Task 0132 (D1): the case panel's heading for a case whose field check waits: the fields concerned by name
@@ -145,74 +195,50 @@ export function outcomeLabel(outcome: string): { text: string; tone: 'stopped' |
   }
 }
 
-/** Task 0156: one document's result in words, with where it was read: "Different · typed text", "Close · scan". */
-export function resultLabel(result: Pick<FieldCheckResult, 'result' | 'source'>): string {
-  const from = result.source === 'TYPED' ? ' · typed text' : result.source === 'OCR' ? ' · scan' : '';
-  switch (result.result) {
-    case 'MATCHES': return `Matches${from}`;
-    case 'CLOSE': return `Close${from}`;
-    case 'DIFFERENT': return `Different${from}`;
-    case 'NOT_READ': return 'Not read';
-    default: return 'Not printed';
-  }
-}
-
-/** Task 0156: how many documents show a value, and how they were read: "2 documents · 1 typed, 1 scan". */
-export function agreementLine(value: Pick<FieldCheckValue, 'documents' | 'typed' | 'scanned'>): string {
-  if (value.documents === 0) return 'No document';
-  const parts = [value.typed > 0 ? `${value.typed} typed` : '', value.scanned > 0 ? `${value.scanned} scan${value.scanned === 1 ? '' : 's'}` : '']
-    .filter(Boolean);
-  return `${value.documents} document${value.documents === 1 ? '' : 's'}${parts.length ? ` · ${parts.join(', ')}` : ''}`;
-}
-
-/** Task 0156 (D20): the values "Use this value" may fill in: cleaned to the field's format, shown by a typed document. */
+/**
+ * Task 0156 (D20): the values "Use printed value" may fill in: offered by the server and cleaned to the field's format.
+ * F-c (owner 6 Dec 18:06, task 0264): a value only scans show is offered only when both readings agree on it.
+ */
 export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' | 'correctable'>): FieldCheckValue[] {
   if (field.hidden || !field.correctable) return [];
-  return (field.values ?? []).filter((v) => !v.entered && v.offered && !!v.cleaned);
-}
-
-/** Task 0156 (D20): why a found value is not offered, or null when it is. */
-export function notOfferedWhy(value: FieldCheckValue): string | null {
-  if (value.entered || value.offered) return null;
-  if (!value.cleaned) return FIELD_CHECK_WORDS.notOfferedFormat;
-  if (value.typed === 0) return FIELD_CHECK_WORDS.scanOnlyNotOffered;
-  return null;
-}
-
-/** Task 0156 (D20): the reason "Use this value" fills in: "Corrected to the number printed in note.pdf, page 2". */
-export function correctedReason(value: Pick<FieldCheckValue, 'firstDocumentId' | 'firstPage'>, documents: FieldCheckDocument[]): string {
-  const doc = documents.find((d) => d.documentId === value.firstDocumentId);
-  if (!doc) return 'Corrected to the number printed in the documents';
-  return `Corrected to the number printed in ${doc.fileName}${value.firstPage ? `, page ${value.firstPage}` : ''}`;
+  return (field.values ?? []).filter((v) => !v.entered && !!v.cleaned && v.offered);
 }
 
 /**
- * Task 0156 (D20): the reason "Keep as entered" fills in when a document supports what was entered: "Kept as entered:
- * matches note.pdf (typed); the scanned page was read differently". Empty when no document supports it: the person
- * writes why (an override of the documents).
+ * Owner's test 17:59 (V6): the number tried belongs to another open case. Said in view with the number, never silent.
+ * Documents never move from Review (task 0186).
  */
-export function keptReason(fields: FieldCheckField[], documents: FieldCheckDocument[]): string {
-  const parts: string[] = [];
-  for (const field of fields) {
-    if (!needsPerson(field.outcome)) continue;
-    const entered = (field.values ?? []).find((v) => v.entered);
-    if (!entered || entered.documents === 0) return '';
-    const doc = documents.find((d) => d.documentId === entered.firstDocumentId);
-    const how = entered.typed > 0 ? 'typed' : 'scan';
-    const scansDiffer = (field.results ?? []).some((r) => r.source === 'OCR' && (r.result === 'CLOSE' || r.result === 'DIFFERENT'));
-    parts.push(`matches ${doc ? doc.fileName : 'a document'} (${how})${scansDiffer ? '; the scanned page was read differently' : ''}`);
-  }
-  return parts.length ? `Kept as entered: ${parts.join('; ')}` : '';
+export function belongsElsewhereLine(value: string | null): string {
+  return value ? `${value} already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.`
+    : FIELD_CHECK_WORDS.belongsElsewhere;
 }
 
-/** Task 0156 (D20): the question before a contract number changes: "Change contract 610050223890 to 610050223891?". */
-export function contractChangeQuestion(from: string | null, to: string): string {
-  return from ? `Change contract ${from} to ${to}?` : `Change the contract number to ${to}?`;
+/** Owner 6 Dec 18:06 (F-a): the reasons to pick from, in this order. Only the last asks for a short text. */
+export const FIELD_CHECK_REASONS = [
+  'Case was entered with a typo',
+  'Document shows the right value',
+  'Case value is right; the document shows an older or related value',
+  'Other…',
+] as const;
+export type FieldCheckReason = typeof FIELD_CHECK_REASONS[number];
+export const OTHER_REASON: FieldCheckReason = 'Other…';
+
+/** F-a: the reason as it goes to the audit trail, or null while it is incomplete (nothing picked, or Other with no text). */
+export function fieldCheckReasonText(picked: FieldCheckReason | null, other: string): string | null {
+  if (!picked) return null;
+  if (picked !== OTHER_REASON) return picked;
+  const text = other.trim();
+  return text ? `Other: ${text}` : null;
 }
 
-/** Task 0186: the confirmation before a case field other than the contract number changes. */
-export function fieldChangeQuestion(count: number): string {
-  return count === 1 ? 'Change this case field?' : `Change these ${count} case fields?`;
+/** Owner 6 Dec 18:06 (F-b): how long 'Changed to <value>. Undo' stays before the change is sent. */
+export const UNDO_SECONDS = 10;
+
+/** F-b: "Changed to 610050223891." (the Primary field first, then the others in the check's order). */
+export function changedToLine(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): string {
+  const ordered = [...fields.filter((f) => f.primary), ...fields.filter((f) => !f.primary)];
+  const values = ordered.filter((f) => changed[f.key] !== undefined).map((f) => changed[f.key]);
+  return `Changed to ${values.join(', ')}.`;
 }
 
 /** Task 0156 (D20): the Primary field (the contract number) is about to change. */
@@ -224,17 +250,6 @@ export function changesPrimary(fields: Pick<FieldCheckField, 'key' | 'primary'>[
 export function matchCounter(at: number, count: number): string | null {
   if (count < 2) return null;
   return `Match ${Math.max(0, at) + 1} of ${count}`;
-}
-
-/** The small line under a field's name: "Required · 12 characters", "Optional", "Required · list". */
-export function fieldHint(field: Pick<FieldCheckField, 'required' | 'primary' | 'type' | 'entered'>): string {
-  const need = field.required || field.primary ? 'Required' : 'Optional';
-  if (field.type === 'DROPDOWN') return `${need} · list`;
-  const length = field.entered?.replace(/\s/g, '').length ?? 0;
-  if ((field.type === 'TEXT' || field.type === 'NUMBER' || field.type === 'CUSTOM_PATTERN') && length > 0 && /\d/.test(field.entered ?? '')) {
-    return `${need} · ${length} character${length === 1 ? '' : 's'}`;
-  }
-  return need;
 }
 
 /** The line under what was found: "2 of 4 documents · page 1, page 3" or "Not printed in documents · not checked". */
@@ -251,11 +266,6 @@ export function foundLine(field: FieldCheckField): string {
     return `${docs} of ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}${pages ? ` · ${pages}` : ''}`;
   }
   return `${field.documentsWithValue} of ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}`;
-}
-
-/** "Next: export" or "Next: approval", beside the buttons. */
-export function nextStepLine(nextStep: string): string {
-  return nextStep === 'APPROVAL' ? 'Next: approval before export' : 'Next: export';
 }
 
 /** The values to send with Save: only those changed from what was entered. */
@@ -294,35 +304,10 @@ export function matchPlaces(fields: Pick<FieldCheckField, 'key' | 'outcome' | 'p
   return out;
 }
 
-/** The line above the page: "Redacted copy · 01-loan-application.pdf · page 1 of 2". */
-export function pageCaption(doc: FieldCheckDocument | undefined, page: number): string {
+/** Task 0258 (U4 11): the line above the page: "01-note.pdf · page 1 of 2" (the full name on hover). */
+export function pageCaption(doc: FieldCheckDocument | undefined, page: number, caseNumber?: string | null): string {
   if (!doc) return FIELD_CHECK_WORDS.redactedCopy;
-  return `${FIELD_CHECK_WORDS.redactedCopy} · ${doc.fileName} · page ${page}${doc.pageCount > 0 ? ` of ${doc.pageCount}` : ''}`;
+  return `${shortFileName(doc.fileName, caseNumber)} · page ${page}${doc.pageCount > 0 ? ` of ${doc.pageCount}` : ''}`;
 }
 
-/**
- * Task 0186 (owner mock-up ReviewByPage): the case field check as a Review item: its name, the "Found" line and the
- * reason, from the first field that needs a person. A hidden field names no value.
- */
-export interface FieldCheckItem { kind: string; found: string; why: string; canUsePrinted: boolean }
 
-export function fieldCheckItem(check: Pick<FieldCheck, 'fields' | 'documents'>): FieldCheckItem {
-  const field = check.fields.find((f) => needsPerson(f.outcome)) ?? check.fields[0];
-  const canUsePrinted = check.fields.some((f) => needsPerson(f.outcome) && offeredValues(f).length > 0);
-  if (!field) return { kind: FIELD_CHECK_WORDS.eyebrow, found: '—', why: 'Decide once for the case.', canUsePrinted };
-  const kind = `${FIELD_CHECK_WORDS.eyebrow}: ${field.label.charAt(0).toLowerCase()}${field.label.slice(1)}`;
-  const printed = offeredValues(field)[0] ?? (field.values ?? []).find((v) => !v.entered);
-  const doc = printed?.firstDocumentId ? check.documents.find((d) => d.documentId === printed.firstDocumentId)?.fileName : undefined;
-  if (field.hidden || !printed) {
-    return { kind, found: field.hidden ? FIELD_CHECK_WORDS.hiddenValue : 'not printed in the documents',
-      why: field.hidden ? 'A sensitive case field differs from the documents. Decide once for the case.'
-        : `No document prints the ${field.label.toLowerCase()} the case has. Decide once for the case.`, canUsePrinted };
-  }
-  const where = doc ?? 'A document';
-  return {
-    kind,
-    found: `${where} prints ${printed.value}`,
-    why: `${where} prints ${printed.value}; the case has ${field.entered ?? 'nothing'}. Decide once for the case.`,
-    canUsePrinted,
-  };
-}

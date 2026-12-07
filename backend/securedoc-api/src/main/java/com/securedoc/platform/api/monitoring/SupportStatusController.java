@@ -87,9 +87,18 @@ public class SupportStatusController {
                             boolean required, Instant checkedAt) {
         static CheckView of(CheckResult r) {
             boolean working = r.state() == CheckState.WORKING;
-            return new CheckView(r.name(), r.group(), r.state().name(), r.code().code(), working ? null : r.cause(),
-                    working ? null : r.fix(), r.requiredAtStartup(), r.checkedAt());
+            // Task 0263 (owner 6 Dec 18:46): the reading service in plain business words, what it means and what to
+            // do; no engine name, no page counts (those are internal).
+            boolean reading = ReadingServiceCheck.NAME.equals(r.name());
+            return new CheckView(r.name(), r.group(), r.state().name(), r.code().code(),
+                    working ? null : reading ? READING_DOWN_MEANS : r.cause(),
+                    working ? null : reading ? READING_DOWN_TO_DO : r.fix(), r.requiredAtStartup(), r.checkedAt());
         }
+
+        static final String READING_DOWN_MEANS = "The reading service is not answering. Documents kept being processed,"
+                + " checked and redacted; nothing is waiting.";
+        static final String READING_DOWN_TO_DO = "Restart the LexaVault reading service. Contact support if it keeps"
+                + " happening.";
     }
 
     public record FailureView(Instant at, String code, String reference, String cause, String whatToDo) {

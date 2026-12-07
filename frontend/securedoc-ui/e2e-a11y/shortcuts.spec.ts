@@ -27,24 +27,30 @@ async function openReview(page: Page) {
 /** Moves focus to the page body (body.focus() does nothing while a button has focus). */
 const toBody = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 const activeId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '');
+/** Task 0258 (U2): the left list has one row per page; the current page's row holds the focus. */
+const pageRow = (page: Page) => page.locator('.cf-queue-page-title[aria-current="true"]');
+const decisionPanel = (page: Page) => page.getByRole('complementary', { name: 'Decision' });
 
 test.describe('Review shortcuts (A2)', () => {
-  test('Review opens with focus on the current finding in the queue', async ({ page }) => {
+  test('Review opens with focus on the current page in the queue', async ({ page }) => {
     await openReview(page);
-    await expect(page.locator('#cf-q-f1')).toBeFocused();
-    await expect(page.locator('#cf-q-f1')).toHaveAttribute('aria-current', 'true');
+    await expect(pageRow(page)).toHaveCount(1);
+    await expect(pageRow(page)).toBeFocused();
   });
 
   test('the keys work straight away from the queue, and focus follows the current finding', async ({ page }) => {
     const decisions = await openReview(page);
     await page.keyboard.press('j');
-    await expect(page.locator('#cf-q-f2')).toBeFocused();
+    await expect(decisionPanel(page)).toContainText('••••7741');
+    await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('k');
-    await expect(page.locator('#cf-q-f1')).toBeFocused();
+    await expect(decisionPanel(page)).toContainText('••••0193');
+    await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
-    // The decided finding left the queue; focus is on the next one, so the next key still works.
-    await expect(page.locator('#cf-q-f2')).toBeFocused();
+    // The decided finding is marked kept; focus stays on the page's row, so the next key still works.
+    await expect(decisionPanel(page)).toContainText('••••7741');
+    await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('r');
     await expect.poll(() => decisions).toEqual(['f1:dismiss', 'f2:confirm']);
   });
@@ -97,20 +103,14 @@ test.describe('Review shortcuts (A2)', () => {
     await expect(panel).toContainText('••••0193');
   });
 
-  test('F (Finish this page) asks first, only from inside the zone; Shift R does nothing (0186)', async ({ page }) => {
-    await openReview(page);
-    await toBody(page);
-    await page.keyboard.press('f');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.locator('#cf-q-f1').focus();
+  test('F and Shift R do nothing, even inside the zone (0186; 0258: no Finish key, nothing defaults to Keep)', async ({ page }) => {
+    const decisions = await openReview(page);
+    await pageRow(page).focus();
     await page.keyboard.press('Shift+R');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('f');
-    await expect(page.getByRole('dialog', { name: /^Finish .* page \d+/ })).toBeVisible();
-    // Inside the dialog the keys do nothing more.
-    await page.keyboard.press('r');
-    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(decisions).toEqual([]);
   });
 });
 

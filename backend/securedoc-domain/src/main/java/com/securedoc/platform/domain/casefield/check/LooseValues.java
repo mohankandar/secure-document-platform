@@ -23,6 +23,13 @@ public final class LooseValues {
     /** Task 0147: one character off is allowed from this length on; a shorter value is matched exactly only. */
     public static final int LOOSE_FROM = 6;
     private static final String JOINERS = " \t\r\n-./";
+    /**
+     * Task 0257 (owner 6 Dec 11:33, the case-field check's "value first"): every separator printed or read between a
+     * value's pieces, for the case-field check only. Besides {@link #JOINERS}: colon, semicolon, comma, underscore, the
+     * dashes and the middle dot ("7357 4528: 2161" as OCR read the owner's v6e-02 page). Detection's case-value cover keeps
+     * {@link #JOINERS}.
+     */
+    private static final String ALL_SEPARATORS = JOINERS + ":;,_‐‑‒–—·";
     private static final char BREAK = '\u0000';
 
     private LooseValues() {
@@ -58,9 +65,21 @@ public final class LooseValues {
 
     /** The places where one of the values stands with at most {@code maxDifferent} characters off. */
     public static List<Place> places(String text, Set<String> values, int maxDifferent) {
+        return places(text, values, maxDifferent, JOINERS);
+    }
+
+    /**
+     * Task 0257: as {@link #places(String, Set, int)}, with every separator joining a value's pieces (the case-field
+     * check's "value first": "7357 4528 2161", "7357-4528-2161", "7357 4528: 2161" and "735745282161" are one value).
+     */
+    public static List<Place> placesAcrossAnySeparator(String text, Set<String> values, int maxDifferent) {
+        return places(text, values, maxDifferent, ALL_SEPARATORS);
+    }
+
+    private static List<Place> places(String text, Set<String> values, int maxDifferent, String joiners) {
         List<Place> places = new ArrayList<>();
         if (text == null || text.isEmpty() || values == null || values.isEmpty()) return places;
-        Chars chars = Chars.of(text);
+        Chars chars = Chars.of(text, joiners);
         String page = chars.text();
         for (String value : values) {
             String target = value.toUpperCase(Locale.ROOT);
@@ -132,7 +151,7 @@ public final class LooseValues {
 
     /** The text's letters and digits, upper case, each with its place, and whether a gap comes before it. */
     private record Chars(String text, List<Integer> places, List<Boolean> gaps) {
-        static Chars of(String text) {
+        static Chars of(String text, String joiners) {
             StringBuilder chars = new StringBuilder(text.length());
             List<Integer> at = new ArrayList<>(text.length());
             List<Boolean> gapBefore = new ArrayList<>(text.length());
@@ -147,7 +166,7 @@ public final class LooseValues {
                 } else {
                     // Only spaces, line breaks and the usual separators keep a value together; anything else ends it.
                     gap = true;
-                    if (JOINERS.indexOf(c) < 0) {
+                    if (joiners.indexOf(c) < 0) {
                         chars.append(BREAK);
                         at.add(i);
                         gapBefore.add(true);

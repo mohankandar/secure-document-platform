@@ -13,7 +13,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 ## What this area does (plain English, 5-15 lines)
 When LexaVault is not sure about something it found (a low score, no place on the page, a page it could not read, or the entity says "send everything to a person"), the item waits in **Review**. A case waiting there has status PENDING_REVIEW (or IN_REVIEW).
 The Review screen (Task 0186, the owner's design of 1 Dec) lists the cases in Review, 50 a page; the open case shows its items under a heading per page, the others are one line with their counts. It shows each item's page as a picture (things already decided blacked out, the page's other open values dashed), the value found masked to its last 4, how it was read, and a reason built from the item's reason code and label words (never a percentage).
-For each item a person chooses **Redact** (confirm, possibly after moving the box) or **Keep visible** (dismiss); the buttons never move. **Finish this page** (F) covers a page's open values in one server step, one audit row per value. "Redact all like this" and the session meter are gone (0186).
+For each item a person chooses **Redact** (confirm, possibly after moving the box) or **Keep visible** (dismiss); the buttons never move. **Finish this page** covers a page's open values in one server step, one audit row per value; since 0258 the screen calls it "Redact the remaining N on this page" (no F key). "Redact all like this" and the session meter are gone (0186).
 A **page to check** (an unreadable page, or a page the second/final check sent back) is decided only with "I have reviewed this page", and the person can draw any number of boxes on it. Each box becomes its own redaction.
 When the last waiting item of the case is decided, the case goes back to processing by itself (redaction, checks, export). There is no "Submit review" button in the product flow.
 Two people deciding the same item: the first wins; the second gets one fixed answer (409 REVIEW_ALREADY_DECIDED) and the screen moves on.
@@ -34,7 +34,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 8. DTO mapping `FocusedReviewController.java:149-213` flattens ids to strings; `toString()` never prints found text (lines 157-160, 180-185, 206-210).
 
 ### Flow B: show the page picture of an item
-1. Screen: `UI/studio/Review.tsx:460` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
+1. Screen: `UI/studio/Review.tsx:467` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
 2. `FocusedReviewController.java:78-95` (MANUAL_REVIEW) → `RPPS.execute` (`APP/review/service/ReviewPagePreviewService.java:70-160`).
 3. `RPPS:79-83` item must still be DETECTED, else REVIEW_ALREADY_DECIDED (Task 0023); `RPPS:89-93` case must be in review, else IllegalStateException (409 INVALID_STATE via `API/exception/GlobalExceptionHandler.java:313-319`).
 4. `RPPS:95-104` uses the stored ORIGINAL artifact; `RPPS:107-129` blacks out every CONFIRMED/REDACTED finding of that page; if one of them has no box, the preview is refused (fail closed, `RPPS:115-125`).
@@ -42,13 +42,14 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 
 ### Flow C: Redact (confirm) or Keep visible (dismiss) one item
 1. Screen: `UI/studio/Review.tsx:160` `decide` (keys R and V, `:217`). "Redact all like this" was removed in 0186; Finish this page (Flow K) replaces it.
-2. `FocusedReviewController.java:97-115` (FINDING_DECISION) → `resolve` (lines 117-141) builds `ResolveReviewItemCommand` (`APP/review/command/ResolveReviewItemCommand.java:12-40`; a box must have all four numbers, line 32).
+2. `FocusedReviewController.java:97-115` (FINDING_DECISION; the dismiss body is `DismissRequest(reason, checkedNoValue)`, `:226`) → `resolve` (lines 117-141) builds `ResolveReviewItemCommand` (`APP/review/command/ResolveReviewItemCommand.java:12-40`; a box must have all four numbers, line 32).
 3. `FRS.execute(ResolveReviewItemCommand)` `FRS:210-268`:
    - not DETECTED → REVIEW_ALREADY_DECIDED (`FRS:215-218`);
    - case not in review → REV_002 (`FRS:224-226`);
    - a "page to check" (UNREAD_PAGE) is refused here, REV_004 (`FRS:228-231`, Task 0074);
    - a box that differs from the stored one is recorded as placed by a person (`FRS:235-236`, `Finding.placeByPerson` `DOM/finding/Finding.java:145-155`, Task 0105);
    - Redact without a box → REV_006 (`FRS:240-242`); Keep visible needs no box;
+   - **0258 (owner 6 Dec 09:06):** Keep visible on a finding with no place is refused (REV_004) unless the request carries `checkedNoValue: true`, the tick "I checked, there is no <kind> here"; then the reason is `NO_VALUE_HERE` and the `FINDING_DISMISSED` row says "checked, no value of this type on the page" with the kind, under the person's name (`FRS:248-261`, `:281`, `:291`). A moved box is audited by its position only, never the value: "Box adjusted during focused review: page=…, left=…, top=…, width=…, height=…" (`FRS:272`, `boxPosition` `FRS:297`). The older task route refuses the same dismiss (`FindingReviewService.java:86`). Test: `Task0258ReviewSafetyTest`, `UnplacedFindingHoldsTheCaseTest`;
    - **0168 part 3a:** after a Redact is saved, an item with reason `LABEL_NOT_RECOGNISED` or `LABELS_NOT_RECOGNISED_ON_PAGE` and label words counts its document once for the label's normalised spelling (`FRS:98-119`, called at `FRS:250`; `LabelSpelling.normalise`; store `INF/persistence/adapter/JdbcLabelSpellingStore.java:31-55`, its own transaction, a failure is logged as `LABEL_SPELLING_NOT_COUNTED type=` and never fails the decision). Keep visible does not count. Test: `LabelSpellingCountOnRedactTest`;
    - decision saved with `saveDecisionIfPending` (`FRS:205-207`, `INF/persistence/adapter/JpaFindingRepositoryAdapter.java:48-60`) BEFORE any audit (`FRS:247-249`, Task 0023);
    - audits `FINDING_BOUNDING_BOX_UPDATED` (if moved), `FINDING_CONFIRMED` / `FINDING_DISMISSED` with the case id (`FRS:251-264`);
@@ -87,7 +88,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 5. Answer `{packageId, covered, alreadyDecided, pagesChecked, processingResumed}`.
 
 ### Flow G: reject the case from Review (Task 0071)
-1. Screen: `UI/studio/Review.tsx:281`, `:603` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
+1. Screen: `UI/studio/Review.tsx:281`, `:610` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
 2. `API/controller/RejectCaseController.java:34-41` (MANUAL_REVIEW, `@Transactional`) → `APP/review/service/RejectCaseService.java:58-77`.
 3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:72`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
 
@@ -140,7 +141,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | Endpoint | Class:line | What it does | Who calls it | Label |
 |---|---|---|---|---|
 | `GET /api/v1/review-items?limit&packageId` | `FocusedReviewController.java:61` | Queue (MANUAL_REVIEW) | `UI/studio/data.ts:234` (Review screen, top bar count `UI/studio/CaseFileApp.tsx:83`) | IN USE; `packageId` NOT CALLED |
-| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:460` | IN USE |
+| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:467` | IN USE |
 | `POST /api/v1/review-items/{findingId}/confirm` | `FocusedReviewController.java:97` | Redact, optional moved box (FINDING_DECISION) | `Review.tsx:139`, `:177` | IN USE |
 | `POST /api/v1/review-items/{findingId}/dismiss` | `FocusedReviewController.java:107` | Keep visible (FINDING_DECISION) | `Review.tsx:140` | IN USE |
 | `POST /api/v1/review-items/{findingId}/page-checked` | `ReviewPageCheckController.java:43` | Page check with boxes (FINDING_DECISION) | `Review.tsx:137` | IN USE |
@@ -162,7 +163,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:47` | Confirm under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:68` | Dismiss under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:89` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
-| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:581-608`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
+| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:588-615`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
 
 Search for the "NOT CALLED" rows: `git grep -n -E "createReviewTask|assignReviewTask|startReviewTask|completeReviewTask|confirmFinding|dismissFinding|updateFindingBoundingBox" frontend/securedoc-ui/src` → only the definitions in `UI/api/client.ts`; also none in `frontend/securedoc-ui/e2e*`, `scripts`, `test-tools`. **Removed in 0143.**
 

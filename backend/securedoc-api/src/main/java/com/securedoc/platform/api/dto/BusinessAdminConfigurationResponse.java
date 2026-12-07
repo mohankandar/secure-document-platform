@@ -18,8 +18,12 @@ public record BusinessAdminConfigurationResponse(
         /* Task 0223: how documents are taken in (Accept duplicate documents). */
         IntakeSettingsResponse intakeSettings
 ) {
-    /** Task 0223: on (the default) takes a file received before in again as a new arrival; off refuses it. */
-    public record IntakeSettingsResponse(boolean acceptDuplicateDocuments) {}
+    /**
+     * Task 0223: on (the default) takes a file received before in again as a new arrival; off refuses it. Task 0227:
+     * {@code acceptRepeatedDropNames} (on by default) takes a drop folder name used before as a new case once its earlier
+     * drop was moved away.
+     */
+    public record IntakeSettingsResponse(boolean acceptDuplicateDocuments, boolean acceptRepeatedDropNames) {}
 
     public record BusinessIdentifierAdminResponse(
             UUID id,

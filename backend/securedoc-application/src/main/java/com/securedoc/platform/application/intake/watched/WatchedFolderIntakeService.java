@@ -172,18 +172,44 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         return this;
     }
 
+    /** Task 0227: without the setting, a drop seen again under its name is a duplicate, as before 0227. */
+    private java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsRepeatedNames = tenant -> false;
+
+    /**
+     * Task 0227 (owner 5 Dec): the entity's "Accept a drop folder name used before". On, with Accept duplicate documents
+     * on too: a drop with the same name and files as the latest record for that name is a new case when that record was
+     * accepted and its folder was moved out of the incoming root. Anything else (left, copied, a failed or unknown move,
+     * a duplicate record, either setting off) is a duplicate, as before 0227: a folder still in the root never makes a
+     * case on every scan.
+     */
+    public WatchedFolderIntakeService withRepeatedNameSetting(
+            java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsRepeatedNames) {
+        this.acceptsRepeatedNames = Objects.requireNonNull(acceptsRepeatedNames);
+        return this;
+    }
+
+    /** Task 0227: the drop is the same name and files dropped again on purpose, after its earlier drop moved away. */
+    private boolean repeatedArrival(com.securedoc.platform.domain.identity.TenantId tenant, IntakeObservation prior) {
+        return prior.status() == IntakeObservationStatus.ACCEPTED
+                && prior.folderDisposition() == FolderDisposition.MOVED
+                && acceptsDuplicates.test(tenant) && acceptsRepeatedNames.test(tenant);
+    }
+
     /**
      * Task 0223: the case's intake fingerprint. Off: the drop's content fingerprint, as before. On: that and the drop's
      * reference, so the same files in another drop make another case (the fingerprint is unique per entity), while the
      * same drop, retried after a crash, still finds its own half-made case.
      */
     private String caseFingerprint(com.securedoc.platform.domain.identity.TenantId tenant, WatchedFolderCandidate candidate,
-                                   String fingerprint) {
+                                   String fingerprint, IntakeObservation repeatOf) {
         if (fingerprint == null || !acceptsDuplicates.test(tenant)) return fingerprint;
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             update(digest, fingerprint);
             update(digest, "drop=" + dropReference(candidate));
+            // Task 0227: a repeated drop is its own case, apart from the earlier drop's; a retry after a crash finds it
+            // again, as the earlier record stays the latest until this drop's own is written.
+            if (repeatOf != null) update(digest, "after=" + repeatOf.id());
             return HexFormat.of().formatHex(digest.digest());
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);
@@ -263,25 +289,31 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             }
 
             Optional<IntakeObservation> prior = priorObservation(principal, candidate);
-            if (prior.isPresent() && fingerprint.equals(prior.get().fingerprint())
+            boolean sameDrop = prior.isPresent() && fingerprint.equals(prior.get().fingerprint());
+            IntakeObservation repeatOf = sameDrop && repeatedArrival(principal.tenantId(), prior.get()) ? prior.get() : null;
+            if (repeatOf != null) {
+                log.info("WATCHED_FOLDER_DROP_REPEATED_NAME drop={}", dropReference(candidate));
+            } else if (sameDrop
                     && (prior.get().status() == IntakeObservationStatus.ACCEPTED
                         || prior.get().status() == IntakeObservationStatus.DUPLICATE)) {
                 if (!leaseStillCurrent(scanLease)) continue;
                 duplicates++;
                 // Task 0023 C2/#41: the same content was taken in before. Record it once (a drop left in place is
                 // seen again on every scan, and is not recorded again while its latest record is this duplicate).
+                IntakeObservation recorded = null;
                 if (prior.get().status() == IntakeObservationStatus.ACCEPTED) {
-                    record(principal,candidate,IntakeObservationStatus.DUPLICATE,IntakeRejectionCode.DUPLICATE_INTAKE,
-                            fingerprint,prior.get().packageId(),correlationId,null);
+                    recorded = record(principal,candidate,IntakeObservationStatus.DUPLICATE,
+                            IntakeRejectionCode.DUPLICATE_INTAKE,fingerprint,prior.get().packageId(),correlationId,null);
                 }
-                applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.DUPLICATE, scanLease);
+                applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.DUPLICATE, scanLease, recorded);
                 continue;
             }
 
             PackageId packageId;
-            String caseFingerprint = caseFingerprint(principal.tenantId(), candidate, fingerprint);
+            String caseFingerprint = caseFingerprint(principal.tenantId(), candidate, fingerprint, repeatOf);
             try {
-                packageId = resolveCreateOrResume(principal, candidate, fingerprint, caseFingerprint, correlationId, scanLease);
+                packageId = resolveCreateOrResume(principal, candidate, fingerprint, caseFingerprint, repeatOf != null,
+                        correlationId, scanLease);
                 requireCurrentLease(scanLease);
             } catch (CaseBusyException busy) {
                 // Task 0104: the contract's case is processing or in Review: the drop goes back to wait for its turn,
@@ -298,9 +330,9 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             } catch (DuplicateCandidateException duplicate) {
                 if (!leaseStillCurrent(scanLease)) continue;
                 duplicates++;
-                record(principal,candidate,IntakeObservationStatus.DUPLICATE,IntakeRejectionCode.DUPLICATE_INTAKE,
-                        fingerprint,duplicate.caseId,correlationId,null);
-                applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.DUPLICATE, scanLease);
+                IntakeObservation recorded = record(principal,candidate,IntakeObservationStatus.DUPLICATE,
+                        IntakeRejectionCode.DUPLICATE_INTAKE,fingerprint,duplicate.caseId,correlationId,null);
+                applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.DUPLICATE, scanLease, recorded);
                 continue;
             } catch (LicenseEnforcementException stoppedMeanwhile) {
                 // Task 0057: the licence stopped intake while this drop was being taken in. It is not refused: the claim
@@ -341,9 +373,10 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 continue;
             }
 
-            record(principal,candidate,IntakeObservationStatus.ACCEPTED,null,fingerprint,packageId,correlationId,null);
+            IntakeObservation recorded =
+                    record(principal,candidate,IntakeObservationStatus.ACCEPTED,null,fingerprint,packageId,correlationId,null);
             accepted++;
-            applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.ACCEPTED, scanLease);
+            applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.ACCEPTED, scanLease, recorded);
             triggerProcessingIfSubmitted(packageId, principal, correlationId);
         }
         return new ScanWatchedFolderResult(candidates.size(),waiting,accepted,rejected,duplicates);
@@ -353,13 +386,15 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                                             WatchedFolderCandidate candidate,
                                             String contentFingerprint,
                                             String fingerprint,
+                                            boolean repeatedName,
                                             CorrelationId correlationId,
                                             WatchedFolderScanLease scanLease) {
         Optional<DocumentPackage> existing = packageRepository.findByTenantIdAndIntakeFingerprint(
                 principal.tenantId(), fingerprint);
         boolean newArrival = !fingerprint.equals(contentFingerprint);
-        if (newArrival && existing.isEmpty()) {
-            // Task 0223: a case this drop half-made before the setting was switched on is still its own.
+        if (newArrival && existing.isEmpty() && !repeatedName) {
+            // Task 0223: a case this drop half-made before the setting was switched on is still its own. Task 0227: not
+            // for a drop repeated under its name, whose earlier case (found by the same files) is never its own.
             existing = packageRepository.findByTenantIdAndIntakeFingerprint(principal.tenantId(), contentFingerprint)
                     .filter(p -> sameWatchedSource(p, candidate));
         }
@@ -737,11 +772,11 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         // Logged with the drop reference, the code and the exception type only (task 0023 C2, B3).
         log.warn("WATCHED_FOLDER_DROP_REJECTED drop={} reasonCode={}{}", dropReference(candidate), code,
                 cause == null ? "" : " causeCode=" + cause.code() + " exceptionType=" + cause.exceptionType());
-        record(principal,candidate,IntakeObservationStatus.REJECTED,code,fingerprint,null,cid,cause);
-        applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.REJECTED, scanLease);
+        IntakeObservation recorded = record(principal,candidate,IntakeObservationStatus.REJECTED,code,fingerprint,null,cid,cause);
+        applyDispositionBestEffort(candidate.sourceReference(), IntakeDisposition.REJECTED, scanLease, recorded);
     }
 
-    private void record(AuthenticatedPrincipal principal, WatchedFolderCandidate candidate, IntakeObservationStatus status,
+    private IntakeObservation record(AuthenticatedPrincipal principal, WatchedFolderCandidate candidate, IntakeObservationStatus status,
                         IntakeRejectionCode code, String fingerprint, PackageId packageId, CorrelationId cid,
                         IntakeFailure cause) {
         Instant now=Instant.now();
@@ -750,8 +785,9 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         Instant first=waiting.map(IntakeObservation::firstSeenAt).orElse(now);
         Instant visible=waiting.map(IntakeObservation::visibleAfter).orElse(now);
         UUID id=waiting.map(IntakeObservation::id).orElse(UUID.randomUUID());
-        observationRepository.save(new IntakeObservation(id,principal.tenantId(),dropReference(candidate),
-                status,code,fingerprint,packageId,first,visible,now));
+        IntakeObservation saved = new IntakeObservation(id,principal.tenantId(),dropReference(candidate),
+                status,code,fingerprint,packageId,first,visible,now);
+        observationRepository.save(saved);
         AuditAction action=switch(status){
             case ACCEPTED->AuditAction.INTAKE_ACCEPTED;
             case REJECTED->AuditAction.INTAKE_REJECTED;
@@ -769,18 +805,34 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 +", drop="+dropReference(candidate);
         auditService.recordSuccess(principal.tenantId(),principal.actorId(),action,
                 "WatchedFolderIntake",id.toString(),cid,detail);
+        return saved;
     }
 
+    /**
+     * Task 0227: the folder's disposition is stored on the record just written ({@code recorded}; null when none was).
+     * A crash between the record and this leaves it unknown, which never counts as moved (fail closed).
+     */
     private void applyDispositionBestEffort(String sourceReference,
                                             IntakeDisposition disposition,
-                                            WatchedFolderScanLease scanLease) {
+                                            WatchedFolderScanLease scanLease,
+                                            IntakeObservation recorded) {
+        FolderDisposition where;
         try {
-            sourcePort.applyDisposition(sourceReference, disposition, scanLease);
+            where = sourcePort.applyDispositionReporting(sourceReference, disposition, scanLease);
         } catch (RuntimeException dispositionFailure) {
+            where = FolderDisposition.FAILED;
             // Acceptance/rejection/duplicate is already durably recorded. Source post-processing failure must not
             // rewrite the business intake outcome; operational health exposes source/storage failures separately.
             log.warn("WATCHED_FOLDER_DISPOSITION_FAILED drop={} disposition={} reasonCode=DISPOSITION_FAILED exceptionType={}",
                     WatchedFolderDropReference.of(sourceReference), disposition, dispositionFailure.getClass().getSimpleName());
+        }
+        if (recorded == null || where == null) return;
+        try {
+            observationRepository.save(recorded.withFolderDisposition(where));
+        } catch (RuntimeException saveFailure) {
+            // The record stays without a disposition: unknown, so the drop seen again is a duplicate (fail closed).
+            log.warn("WATCHED_FOLDER_DISPOSITION_NOT_RECORDED drop={} exceptionType={}",
+                    WatchedFolderDropReference.of(sourceReference), saveFailure.getClass().getSimpleName());
         }
     }
 

@@ -54,8 +54,9 @@ class Task0223IntakeSettingsTest {
         assertEquals(before + 1, policies.saves);
         List<AuditRecord> changed = audits.stream().filter(r -> r.action() == AuditAction.INTAKE_SETTINGS_CHANGED).toList();
         assertEquals(1, changed.size());
-        assertEquals("Intake settings changed: acceptDuplicateDocuments=false, previous=[acceptDuplicateDocuments=true]",
-                changed.get(0).detail());
+        // Task 0227: the line names both intake settings now.
+        assertEquals("Intake settings changed: acceptDuplicateDocuments=false, acceptRepeatedDropNames=true, "
+                + "previous=[acceptDuplicateDocuments=true, acceptRepeatedDropNames=true]", changed.get(0).detail());
     }
 
     @Test
@@ -103,6 +104,44 @@ class Task0223IntakeSettingsTest {
         ValidationException refused = assertThrows(ValidationException.class,
                 () -> service.updateIntakeSettings(tenant, ActorId.generate(), CorrelationId.generate(), null));
         assertTrue(refused.getMessage().contains("on or off"));
+    }
+
+    /** Task 0227 (owner 5 Dec): Accept a drop folder name used before, on by default. */
+    @Test
+    void task0227RepeatedDropNamesOnByDefault() {
+        assertTrue(TenantRedactionPolicy.defaults(tenant).acceptRepeatedDropNames());
+        assertTrue(TenantRedactionPolicy.defaultsBeforeCatalog(tenant).acceptRepeatedDropNames());
+        assertTrue(service.getConfiguration(tenant).sensitiveDataPolicy().acceptRepeatedDropNames(), "no row: the default");
+    }
+
+    /** Task 0227: switching it off is saved and audited with both values; duplicates stay as they were. */
+    @Test
+    void task0227SwitchingRepeatedNamesOffIsSavedAndAudited() {
+        saveSensitive();
+        service.updateIntakeSettings(tenant, ActorId.generate(), CorrelationId.generate(), true, false);
+
+        assertFalse(policies.saved.acceptRepeatedDropNames());
+        assertTrue(policies.saved.acceptDuplicateDocuments());
+        List<AuditRecord> changed = audits.stream().filter(r -> r.action() == AuditAction.INTAKE_SETTINGS_CHANGED).toList();
+        assertEquals(1, changed.size());
+        assertEquals("Intake settings changed: acceptDuplicateDocuments=true, acceptRepeatedDropNames=false, "
+                + "previous=[acceptDuplicateDocuments=true, acceptRepeatedDropNames=true]", changed.get(0).detail());
+    }
+
+    /** Task 0227: a caller from before 0227 (no value) keeps the stored value; the Sensitive data card never undoes it. */
+    @Test
+    void task0227NoValueKeepsItAndOtherSavesNeverUndoIt() {
+        saveSensitive();
+        service.updateIntakeSettings(tenant, ActorId.generate(), CorrelationId.generate(), true, false);
+        service.updateIntakeSettings(tenant, ActorId.generate(), CorrelationId.generate(), false);
+        assertFalse(policies.saved.acceptRepeatedDropNames(), "kept by a save without it");
+        assertFalse(policies.saved.acceptDuplicateDocuments());
+        service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
+                EnumSet.of(EntityType.SSN), 0.85, ReviewMode.UNCERTAIN_ONLY, true);
+        assertFalse(policies.saved.acceptRepeatedDropNames(), "kept by the Sensitive data card");
+        int before = policies.saves;
+        service.updateIntakeSettings(tenant, ActorId.generate(), CorrelationId.generate(), false, false);
+        assertEquals(before, policies.saves, "no change: nothing written");
     }
 
     private void saveSensitive() {

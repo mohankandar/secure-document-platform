@@ -18,22 +18,22 @@ Nothing here decides security: every screen only hides what the server would ref
 ### F1. Page load, sign-in and entering an entity (OIDC mode)
 1. `UI/src/main.tsx:12` `takeApprovalLinkFromAddress()` moves an approval-link token out of the address into sessionStorage (`UI/src/studio/approvalLinkStore.ts:25-30`), so it is never a referrer to the login system.
 2. `UI/src/main.tsx:17` if the address is `/help/error-codes…` and there is no token and not local mode, render `HelpAlone` (static guide, no API call) instead of `App`.
-3. `UI/src/App.tsx:71-155` (effect): `handleOidcCallback()` (`UI/src/api/auth.ts:72`) exchanges `?code` once (single-flight, StrictMode safe, `auth.ts:81-89`), checks `state` and PKCE verifier (`auth.ts:105-108`), stores tokens in **sessionStorage** (`auth.ts:224-236`), strips the query (`auth.ts:146`).
-4. `App.tsx:88` `apiClient.getAvailableOidcTenants()` → `GET /api/v1/me/tenants`. 0 choices → NoOrganizationError → NoAccess. 1 choice → selected. Several → the one with `lastUsed` (task 0058, `App.tsx:101-110`) else the chooser (`EntityChooser`).
-5. `App.tsx:121` `getCurrentUser()` → `GET /api/v1/me`; a 403 on the "last used" entity falls back to the chooser (`App.tsx:122-128`). On success roles and capabilities are stored in module memory (`UI/src/api/config.ts:7-16`).
-6. Errors: 403 → `NoAccess` with the server's LV code, else LV-AUT-002 (`App.tsx:140-146`, `UI/src/studio/lvCodes.ts:75-80`); 401 → session cleared, "expired" message; other → "Sign-in could not be completed".
-7. Choosing in the chooser / switching later: `enterTenant` (`App.tsx:188-216`): `GET /me` with `X-Selected-Tenant-Id` (asks without changing), then `POST /me/entity` (records the switch, task 0058) — only then `setSelectedOidcTenant` (bumps a revision and fires `lexavault:tenant-context-changed`, `tenantContext.ts:20-32`), re-reads `/me`, navigates to `/`. A refused/unrecordable switch changes nothing.
-8. `App.tsx:276-288` renders `BrandingProvider` → `CaseFileApp`, both **keyed by tenant**, so a switch unmounts the whole workspace and its private SWR cache (`CaseFileApp.tsx:40,48`).
+3. `UI/src/App.tsx:72-156` (effect): `handleOidcCallback()` (`UI/src/api/auth.ts:72`) exchanges `?code` once (single-flight, StrictMode safe, `auth.ts:81-89`), checks `state` and PKCE verifier (`auth.ts:105-108`), stores tokens in **sessionStorage** (`auth.ts:224-236`), strips the query (`auth.ts:146`).
+4. `App.tsx:89` `apiClient.getAvailableOidcTenants()` → `GET /api/v1/me/tenants`. 0 choices → NoOrganizationError → NoAccess. 1 choice → selected. Several → the one with `lastUsed` (task 0058, `App.tsx:102-111`) else the chooser (`EntityChooser`).
+5. `App.tsx:122` `getCurrentUser()` → `GET /api/v1/me`; a 403 on the "last used" entity falls back to the chooser (`App.tsx:123-129`). On success roles and capabilities are stored in module memory (`UI/src/api/config.ts:7-16`).
+6. Errors: 403 → `NoAccess` with the server's LV code, else LV-AUT-002 (`App.tsx:141-147`, `UI/src/studio/lvCodes.ts:75-80`); 401 → session cleared, "expired" message; other → "Sign-in could not be completed".
+7. Choosing in the chooser / switching later: `enterTenant` (`App.tsx:189-217`): `GET /me` with `X-Selected-Tenant-Id` (asks without changing), then `POST /me/entity` (records the switch, task 0058) — only then `setSelectedOidcTenant` (bumps a revision and fires `lexavault:tenant-context-changed`, `tenantContext.ts:20-32`), re-reads `/me`, navigates to `/`. A refused/unrecordable switch changes nothing.
+8. `App.tsx:277-289` renders `BrandingProvider` → `CaseFileApp`, both **keyed by tenant**, so a switch unmounts the whole workspace and its private SWR cache (`CaseFileApp.tsx:40,48`).
 
 ### F2. Local security mode (developer / test)
 - `UI/src/api/auth.ts:1`: mode = `VITE_SECURITY_MODE`, else **LOCAL in `vite dev`**, OIDC in a build.
-- `UI/src/api/config.ts:19-26`: LOCAL sends `X-Tenant-Id` (fixed `30216241-…`), `X-Actor-Id` (fixed), `X-Actor-Roles` = the role chosen in the account menu's "Test role · local only" (`AccountMenu.tsx:138-149`). `App.tsx:157-173` re-reads `/me` when the role changes (`handleRoleChange`, `App.tsx:171`). The server decides whether header identity is accepted.
+- `UI/src/api/config.ts:19-26`: LOCAL sends `X-Tenant-Id` (fixed `30216241-…`), `X-Actor-Id` (fixed), `X-Actor-Roles` = the role chosen in the account menu's "Test role · local only" (`AccountMenu.tsx:138-149`). `App.tsx:158-174` re-reads `/me` when the role changes (`handleRoleChange`, `App.tsx:172`). The server decides whether header identity is accepted.
 
 ### F3. Every API request (`UI/src/api/client.ts:94-144`)
 1. Non-GET requests are counted as "writes in flight" (`client.ts:95-99`, `pendingWork.ts:13-22`).
 2. Headers: JSON, identity (Bearer token after a refresh when within 60 s of expiry, `auth.ts:157-178`; `X-Selected-Tenant-Id`), new `X-Correlation-Id` (`config.ts:24-40`).
 3. If the tenant selection or its revision changed while the token was refreshed, the request is aborted before send, and its answer is dropped if it changed during the request or the body read (`client.ts:104-116,139-141`).
-4. 401 in OIDC → `expireOidcSession()` → App shows "Your organization session has expired" (`client.ts:120-122`, `App.tsx:59-69`).
+4. 401 in OIDC → `expireOidcSession()` → App shows "Your organization session has expired" (`client.ts:120-122`, `App.tsx:60-70`).
 5. Errors are thrown as `{...body, httpStatus, httpStatusText}`; JSON is returned parsed; anything else returns the raw `Response` (used for blobs).
 6. Six methods call `fetch` directly and skip steps 1(partly), 3 and 4: `getFieldCheckPage` 455, `uploadDocument` 839 (counts the write itself), `getReviewPagePreview` 887, `getManualFallbackPagePreview` 956, `downloadRedactedArtifact` 1063, `exportAuditRecords` 1119.
 
@@ -47,7 +47,7 @@ Nothing here decides security: every screen only hides what the server would ref
 7. One `ErrorBoundary` per route (`failure.tsx:166-170`): a broken screen shows a "couldn't be loaded" card with reference; top bar keeps working.
 
 ### F5. Entity switch in the top bar (`EntityMenu.tsx`, `EntitySwitch.tsx`)
-1. On mount `actions.list()` (App's `listSwitchableTenants`, `App.tsx:176-180`): fewer than 2 entities → plain name.
+1. On mount `actions.list()` (App's `listSwitchableTenants`, `App.tsx:177-181`): fewer than 2 entities → plain name.
 2. Opening the menu re-reads the list. Choosing: if `hasPendingWork()` (a write in flight, or a screen registered unsaved work through `useUnsavedWork`) → "Stay / Switch anyway" alertdialog (`EntityMenu.tsx:97-106`); else `enter()` (F1 step 7). Refused → "Could not switch to X. You are still in Y."
 
 ### F6. Admin settings card save (`UI/src/studio/admin/shared.tsx:33-114` `SettingsCard`)
@@ -87,13 +87,14 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 (Labels: IN USE / NOT CALLED / DOES NOTHING / DUPLICATE / OUT OF DATE / SUSPECT.)
 
 **Sign-in and session**
-- **OIDC Authorization Code + PKCE (S256)** — `UI/src/api/auth.ts:280-299`; `prompt=login&max_age=0` when "Sign in with a different account" after a refusal (`App.tsx:262`). IN USE. Test: `e2e-oidc/signinRace.spec.ts` (StrictMode, one/two/no entity, refused /me), `e2e-oidc/idpErrorConsole.spec.ts`.
+- **Branded loader on Reports and Admin** — `Reports.tsx:171` and every Admin area's `Loading` (`admin/shared.tsx:30`) use `PageLoader` (map 13a, "Branded loader"); nothing before 300 ms. Sign-in, chooser and switching screens keep their text. Task 0262 (U9). IN USE. Test: `e2e-oidc/brandLoader.spec.ts`.
+- **OIDC Authorization Code + PKCE (S256)** — `UI/src/api/auth.ts:280-299`; `prompt=login&max_age=0` when "Sign in with a different account" after a refusal (`App.tsx:263`). IN USE. Test: `e2e-oidc/signinRace.spec.ts` (StrictMode, one/two/no entity, refused /me), `e2e-oidc/idpErrorConsole.spec.ts`.
 - **IdP error body never logged** — only an OAuth `error` word matching `^[a-z_]{1,64}$`, else "unknown". `auth.ts:23-30`. Task 0023 B6. IN USE. Test: `idpErrorConsole.spec.ts` (3 tests: exchange refused JSON/non-JSON, refresh refused).
 - **Token refresh 60 s before expiry, single-flight; network failure keeps the session; 400/401 ends it** — `auth.ts:157-222`. IN USE. No unit test; covered in e2e only indirectly (`idpErrorConsole.spec.ts` refresh case).
 - **Tokens kept in sessionStorage** (`securedoc.oidc.*` keys) — `auth.ts:2-8,224-236`. IN USE. See S9.
 - **Signed-in name on NoAccess, display only** — `auth.ts:346-358`, `NoAccess.tsx:26`. Task 0026. IN USE. Test: `e2e-oidc/errorStates.spec.ts` ("shown to the person only: never in the console or sent").
-- **Land on the entity used last** — `App.tsx:101-110`. Task 0058. IN USE. Test: `e2e-oidc/entitySwitch.spec.ts` (lands on last, refused last → chooser, not-in-choices never entered).
-- **Switch is recorded first; unrecordable switch not made** — `App.tsx:188-196`. Task 0058. IN USE. Test: `entitySwitch.spec.ts` ("every choice and switch is recorded first").
+- **Land on the entity used last** — `App.tsx:102-111`. Task 0058. IN USE. Test: `e2e-oidc/entitySwitch.spec.ts` (lands on last, refused last → chooser, not-in-choices never entered).
+- **Switch is recorded first; unrecordable switch not made** — `App.tsx:189-197`. Task 0058. IN USE. Test: `entitySwitch.spec.ts` ("every choice and switch is recorded first").
 - **Stale tenant answers dropped** — `client.ts:104-116,139-141`; revision `tenantContext.ts:6-7,26-31`. IN USE. Test: `entitySwitch.spec.ts` ("a request still in flight during the switch is discarded").
 - **Unsaved work asks before a switch or leaving a screen** — `pendingWork.ts`, `unsavedWork.ts`, `EntitySwitch.tsx:89`, `LeaveGuard.tsx` (F6a, task 0132). IN USE. Test: `entitySwitch.spec.ts`; `e2e-a11y/screens0132.spec.ts` "0132 D4" (Stay, Save and leave, Discard, a failed save, another card's save keeps the draft). The role-switch path has no browser test (that menu exists only in local mode).
 - **Local test-role picker only in LOCAL mode** — `AccountMenu.tsx:138`. IN USE. Test: `entitySwitch.spec.ts` ("no test-role picker outside local security mode"); `src/security/uiAuthorization.test.ts` (role list = backend roles).
@@ -133,6 +134,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Report targets + minutes per page + breakdown dimensions (only fields with 1–100 values, not sensitive, single value)** — `PolicyArea.tsx:460-566`, `timeSavedRules.ts:14-91`. Task 0020, U024. IN USE. Test: `timeSavedRules.test.ts`, `adminBusiness.spec.ts` (U024).
 - **"New" pill on Time saved estimate** — `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW = true`, "one-release marker". OUT OF DATE candidate (comment asks to remove next release).
 - **Taking in documents: Accept duplicate documents (default on)** — `PolicyArea.tsx:582,592-613` (`IntakeCard`, `data-testid="intake-settings"`); `PUT /business-admin/intake-settings` (`client.ts:273`). Saved on its own card, so the Sensitive data card's draft can't undo it. Task 0223. IN USE. Test: backend Task0223IntakeSettingsTest; no browser test.
+- **Taking in documents: Accept a drop folder with a name used before (default on)** — second toggle in `IntakeCard` (`PolicyArea.tsx:611`), switched off (disabled) while duplicates are refused; sent as `acceptRepeatedDropNames` (`types/index.ts` `IntakeSettings`). Task 0227 (owner OK for this toggle in the frozen studio area). IN USE. Test: backend Task0223IntakeSettingsTest; no browser test.
 - **Cases page settings (amber/red wait, empty-case expiry)** — `PolicyArea.tsx:590-625`; `GET/PUT /business-admin/case-page-settings`. Task 0108/0111. IN USE. Test: `e2e-a11y/cases0108*.spec.ts` (13a border).
 
 **Admin — Case fields (`FieldsArea.tsx`)**
@@ -204,7 +206,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 ### Screens (route → component → who sees it)
 | Route | Component | Gate | Label |
 |---|---|---|---|
-| (before session) sign-in / verifying / switching | `UI/src/studio/SignIn.tsx` via `App.tsx:218-265` | none | IN USE |
+| (before session) sign-in / verifying / switching | `UI/src/studio/SignIn.tsx` via `App.tsx:219-266` | none | IN USE |
 | entity chooser | `UI/src/studio/EntityChooser.tsx` | OIDC, ≥2 entities, none last used | IN USE |
 | no access | `UI/src/studio/NoAccess.tsx` (App 403 / CaseFileApp no capability) | — | IN USE |
 | `/help/error-codes[/:code]` | `help/ErrorCodes.tsx` (in shell) or `help/HelpAlone.tsx` (no session) | every signed-in role | IN USE |

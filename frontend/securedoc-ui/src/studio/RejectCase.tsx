@@ -8,8 +8,10 @@ import { useToast } from './toast';
 import './admin/admin.css';
 
 /** Task 0071: the "Reject case" button and its confirmation, the same in the case panel and in Review. */
-export function RejectCase({ packageId, caseName, step, onRejected, small }: {
+export function RejectCase({ packageId, caseName, step, onRejected, small, link }: {
   packageId: string; caseName: string; step: 'review' | 'approval'; onRejected?: () => Promise<unknown> | void; small?: boolean;
+  /** Task 0258 (U4 15): in Review's right panel, a small text link under the buttons; the confirmation stays. */
+  link?: boolean;
 }) {
   const { mutate } = useSWRConfig();
   const toast = useToast();
@@ -36,8 +38,12 @@ export function RejectCase({ packageId, caseName, step, onRejected, small }: {
 
   return (
     <>
-      <button type="button" className="cf-btn" data-variant="ghost" data-size={small ? 'sm' : undefined}
-        onClick={() => { setReason(''); setError(null); setOpen(true); }}>{REJECT_WORDS.action}</button>
+      {link ? (
+        <button type="button" className="cf-plain-link cf-reject-link" onClick={() => { setReason(''); setError(null); setOpen(true); }}>{REJECT_WORDS.action}</button>
+      ) : (
+        <button type="button" className="cf-btn" data-variant="ghost" data-size={small ? 'sm' : undefined}
+          onClick={() => { setReason(''); setError(null); setOpen(true); }}>{REJECT_WORDS.action}</button>
+      )}
       <ConfirmDialog open={open} title={`Reject case ${caseName}?`} danger busy={busy} error={error}
         facts={[['Case', caseName], [REJECT_WORDS.reason, reason ? rejectionName(reason) : REJECT_WORDS.choose]]}
         consequence={<>

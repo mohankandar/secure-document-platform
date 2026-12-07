@@ -44,3 +44,6 @@ export function CodeLabel({ code, plain }: { code: string | null | undefined; pl
   const cut = label.lastIndexOf(' · ');
   return <>{label.slice(0, cut)} · {plain ? <code className="cf-code">{label.slice(cut + 3)}</code> : <LvCodeLink code={label.slice(cut + 3)} />}</>;
 }
+
+/** Task 0262 (U9): the branded loader, for page and viewer waits (BrandLoader.tsx). */
+export { BrandLoader, PageLoader } from './BrandLoader';

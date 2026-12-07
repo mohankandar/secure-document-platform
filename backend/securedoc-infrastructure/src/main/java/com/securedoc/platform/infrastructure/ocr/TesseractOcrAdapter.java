@@ -238,7 +238,14 @@ public class TesseractOcrAdapter implements OcrPort {
     OcrPageOutput read(OcrPageInput input, boolean sparseToo) {
         if (ReadingScope.current() == ReadingEngine.PYTHON) {
             OcrPageOutput byService = readByService(input, sparseToo);
-            if (byService != null) return byService;
+            // Task 0263 part 2: counted for the document's reading (documents.reading; internal only).
+            if (byService != null) {
+                ReadingScope.readByService();
+                return byService;
+            }
+            ReadingScope.fellBack();
+        } else {
+            ReadingScope.readStandard();
         }
         Path tempDir = null;
         try {

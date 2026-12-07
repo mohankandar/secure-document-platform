@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0263 part 2 (owner 6 Dec 2026 18:43, schema change approved; internal only): which reading read each
+        document's pages, and how many page readings fell back to the standard way because the reading service did not
+        read them, per document and per entity and day. For our logs, scorecards and support investigations; no customer
+        report, summary line or screen shows it. Readings and counts only, never page text.
+
+        Included right after 106 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="107-01-document-reading" author="lexavault">
+        <addColumn tableName="documents">
+            <column name="reading" type="VARCHAR(16)"
+                    remarks="Which reading read the document's pages in the steps that find values (task 0263 part 2, internal only): PYTHON (the reading service), STANDARD (the standard way: the platform's reading is standard, or every page fell back), MIXED (some pages each way). Empty until a page is read, and for documents read before task 0263."/>
+            <column name="reading_fallback_pages" type="INT" defaultValueNumeric="0"
+                    remarks="Page readings of this document read the standard way because the reading service did not read them (not running, busy, a failed answer; task 0263 part 2, internal only). A page read again in a later step counts again.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createTable tableName="reading_fallback_days"
+                     remarks="Per entity and day (UTC), the page readings read the standard way because the reading service did not read them (task 0263 part 2, owner 6 Dec 2026 18:43). Internal only: for our logs, scorecards and support investigations, never shown to a customer. Counts only.">
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the pages belong to.">
+                <constraints nullable="false" foreignKeyName="fk_reading_fallback_days_tenant"
+                             referencedTableName="tenants" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="day" type="DATE" remarks="The day (UTC) the pages were read.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pages" type="INT" remarks="Page readings that fell back to the standard way that day; a page read again in a later step counts again.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="reading_fallback_days" columnNames="tenant_id, day"
+                       constraintName="pk_reading_fallback_days"/>
+        <rollback>
+            <dropTable tableName="reading_fallback_days"/>
+            <dropColumn tableName="documents" columnName="reading_fallback_pages"/>
+            <dropColumn tableName="documents" columnName="reading"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

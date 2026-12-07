@@ -83,6 +83,8 @@ export const PROCESSING_STEP_LINE = {
 /** The groups on the Cases page. */
 export const CASE_GROUPS = {
   needsYou: 'Needs you',
+  /** Task 0258 (U1): the one line Needs you shows when nothing waits. */
+  needsYouClear: 'Needs you: 0, all clear',
   inProgress: 'In progress',
   inProgressNote: 'LexaVault or a colleague has these',
   stopped: STAGE_NAMES.stopped,

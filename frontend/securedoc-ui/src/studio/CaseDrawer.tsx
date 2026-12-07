@@ -21,7 +21,7 @@ import {
 import { useToast } from './toast';
 import { RejectCase } from './RejectCase';
 import { isRejectionCode, rejectStep, rejectionName } from './rejectRules';
-import { CodeLabel, Notice, Spinner, StageChip } from './atoms';
+import { CodeLabel, Notice, PageLoader, Spinner, StageChip } from './atoms';
 import { useEntityZone } from './EntityZoneContext';
 import { CONFIRM_COPY, useCaseActionRunner } from './caseActionRunner';
 import { TechnicalDetails } from './failure';
@@ -97,7 +97,7 @@ export default function CaseDrawer({ packageId, caps, onClose }: {
       </div>
 
       {error && <Notice tone="danger">This case could not be loaded. It may have been removed or you may no longer have access.</Notice>}
-      {(!pkg || !exportKnown) && !error && <div className="cf-center"><Spinner label="Opening case" /></div>}
+      {(!pkg || !exportKnown) && !error && <PageLoader label="Opening case" />}
 
       {pkg && stage && exportKnown && (
         <div className="cf-drawer-body">

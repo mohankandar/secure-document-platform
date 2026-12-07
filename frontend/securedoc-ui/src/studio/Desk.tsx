@@ -9,7 +9,7 @@ import {
 import { caseGridTemplates, extraColumnKeys, fontMeasure, measureColumns } from './caseColumns';
 import { FIELD_CHECK_WORDS } from './fieldCheckRules';
 import { CASE_GROUPS, CASE_TAGS, NAV, STAGE_HELP, caseSearchPlaceholders, firstThatFits, priorityName, processingPauseBanner } from './words';
-import { ExportChip, Kbd, Notice, Spinner, StageChip } from './atoms';
+import { ExportChip, Kbd, Notice, PageLoader, StageChip } from './atoms';
 import { isLvCode, lvLabel } from './lvCodes';
 import { clockTime, exportStateOf, exportStatusLabel, isExporting } from './exportRules';
 import CaseDrawer from './CaseDrawer';
@@ -181,9 +181,11 @@ export default function Desk({ caps }: { caps: string[] }) {
     ];
   }, [all, caps, code, compare, filter, now, query, sensitiveMatches]);
 
-  // In progress and Exported today start as one line each; a filter text opens every group so a match is never hidden.
+  // In progress and Exported today start as one line each; Needs you starts open and can be folded (task 0258, U1).
+  // A filter text opens every group so a match is never hidden.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
-  const isOpen = (key: string) => key === 'you' || key === 'stage' || key === 'code' || Boolean(query.trim()) || Boolean(opened[key]);
+  const isOpen = (key: string) => key === 'stage' || key === 'code' || Boolean(query.trim())
+    || (key === 'you' ? opened.you !== false : Boolean(opened[key]));
 
   // Task 0076: bulk approval, only in the Approval stage.
   const approvable = useMemo(() => (filter === 'approval' ? groups.flatMap((g) => g.cases) : []).filter((p) => p.status === 'PENDING_FINAL_APPROVAL' && !isExporting(exportStateOf(p.exportState))), [filter, groups]);
@@ -316,8 +318,17 @@ export default function Desk({ caps }: { caps: string[] }) {
               </>
             ) : (
               <>
-                <b className="cf-mark-text" id="cf-group-you">{CASE_GROUPS.needsYou}</b>{' '}
-                <span className="cf-group-count" data-testid="needs-you-count">{(youGroup?.cases.length ?? 0).toLocaleString()}</span>{' '}
+                {/* Task 0258 (U1): Needs you opens by default and folds; folded, it keeps its count; empty, one line. */}
+                {(youGroup?.cases.length ?? 0) === 0 && !query.trim() ? (
+                  <b className="cf-mark-text" id="cf-group-you" data-testid="needs-you-clear">{CASE_GROUPS.needsYouClear}</b>
+                ) : (
+                  <button type="button" className="cf-group-line cf-group-line-you" aria-expanded={isOpen('you')} aria-controls="cf-group-list-you"
+                    onClick={() => setOpened((o) => ({ ...o, you: !isOpen('you') }))} data-testid="group-you">
+                    <ChevronRight size={14} aria-hidden="true" className="cf-group-chevron" />
+                    <b className="cf-mark-text" id="cf-group-you">{CASE_GROUPS.needsYou}</b>{' '}
+                    <span className="cf-group-count" data-testid="needs-you-count">{(youGroup?.cases.length ?? 0).toLocaleString()}</span>
+                  </button>
+                )}{' '}
                 <small className="cf-group-sort" data-testid="sorted-you">sorted by {sortText}</small>
               </>
             )}
@@ -335,7 +346,7 @@ export default function Desk({ caps }: { caps: string[] }) {
 
         {error && !packages && <LoadErrorCard title="Your cases couldn't be loaded" error={error} request="GET /packages" onRetry={() => void mutate()} />}
         {error && packages && <Notice tone="danger">Cases couldn&apos;t be refreshed. They&apos;ll refresh automatically.</Notice>}
-        {isLoading && <div className="cf-center"><Spinner label="Loading cases" /></div>}
+        {isLoading && <PageLoader label="Loading cases" />}
 
         {waitingNew.length > 0 && (
           <div className="cf-pill-row">
@@ -364,7 +375,7 @@ export default function Desk({ caps }: { caps: string[] }) {
               )}
               {!collapsible && group.key !== 'you' && <h2 id={`cf-group-${group.key}`} className="cf-sr">{group.title}</h2>}
               {group.key === 'you' && <h2 className="cf-sr">{CASE_GROUPS.needsYou}</h2>}
-              {open && group.rows.length === 0 && group.known.length === 0 && !collapsible && (
+              {open && group.rows.length === 0 && group.known.length === 0 && !collapsible && (group.key !== 'you' || query.trim()) && (
                 <div className="cf-empty">
                   <span className="cf-empty-bars" aria-hidden="true"><span /><span /><span /></span>
                   <p className="cf-empty-title">{query ? `No case matches “${query}”` : group.key === 'you' ? 'Nothing needs you right now' : 'No cases here yet'}</p>

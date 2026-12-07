@@ -16,7 +16,7 @@ const ownItem = (page: Page) => page.locator('#cf-q-field-check');
 
 test('0148 D17: opened for one case, another case\'s waiting field check is not one of its items', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, held([APPROVAL_CASE.packageId]));
-  await expect(page.getByText(/4 findings and 1 case field check need a decision/)).toBeVisible();
+  await expect(page.getByText(/4 findings · 1 field check need a decision/)).toBeVisible();
   await expect(ownItem(page)).toHaveCount(0);
   await expect(page.getByText(/Case field checks waiting/)).toHaveCount(0);
 });
@@ -25,8 +25,9 @@ test('0148: opened for one case, its own field check is its last item, after its
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`,
     held([APPROVAL_CASE.packageId, REVIEW_CASE.packageId]));
   await expect(ownItem(page)).toBeVisible();
+  // Task 0258 (U2): the open case lists one row per page, then its field check.
   const items = page.locator('.cf-queue-case[data-open="true"] .cf-queue-item');
-  await expect(items).toHaveCount(5);
+  await expect(page.locator('.cf-queue-case[data-open="true"] .cf-queue-item:not(.cf-queue-page-title)')).toHaveCount(1);
   await expect(items.last()).toHaveId('cf-q-field-check');
   await expect(page.getByText(/This case also has a case field check/)).toHaveCount(0);
 });
