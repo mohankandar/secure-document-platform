@@ -91,3 +91,32 @@ No other product's name or behaviour in code.
 - **check-refs:** 7056 references, 0 broken. Map: `01-detection/03-orchestration.md` (the line and the new references).
 
 No other product's name or behaviour in code.
+
+### Per-kind rerun (7 Dec 05:50-06:45)
+`queue/docs/check-0259-kinds.sh`, folder `queue/docs/check-0259-kinds-20261207-0550`.
+- **Set-up:** next `1a03eca6` + 0259 with the breakdown (`cc3a34c2`); v6d + v6 + v6e, Python reading (docTR, CPU), `--fresh-db`; labeller training 3 (`555b01973f35`) in SHADOW on the CPU.
+- **Shadow:** 313 documents, 0 skipped, 0 fallbacks. Agree 554, kind differs 11, labeller only 665, rules only 52, look-alike over a finding 36 (as the first run: 553 / 12 / 665 / 52 / 36).
+
+| Kind | Agree | Labeller only | Rules only |
+|---|---|---|---|
+| ACCOUNT | 83 | 23 | 8 |
+| CARD | 16 | 52 | 1 |
+| CVV | 17 | 206 | 0 |
+| DL | 61 | 50 | 8 |
+| DOB | 172 | 37 | 14 |
+| EIN | 0 | 58 | 0 |
+| ITIN | 0 | 10 | 0 |
+| PASSPORT | 0 | 17 | 0 |
+| PIN | 0 | 60 | 0 |
+| ROUTING | 34 | 38 | 19 |
+| SCORE | 17 | 48 | 0 |
+| SSN | 154 | 66 | 2 |
+
+- **Reading the table:**
+  - "Labeller only" is mostly CVV (206), PIN, EIN, ITIN and PASSPORT. The rules find none of PIN, EIN, ITIN or PASSPORT on these sets, which carry none of those values to cover. So these are most likely the labeller's over-tagging, not misses.
+  - "Rules only" is mostly ROUTING (19), DOB (14), ACCOUNT and DL (8 each).
+- **Product (the shadow changes nothing):** leaks 1 / 1, over-redaction 0 / 0, Review 3 of 90, 3894 s (first shadow run 4028 s).
+  - **The leak:** v6e-20, the auto-ric file, page 1, DRIVERS_LICENSE_NUMBER, no finding there.
+  - In the first shadow run, the AI alone (`ai:qwen3.5:9b`) found it. This time it did not, and no rule covers it: the AI varies from run to run.
+  - The labeller tagged a DL value on that document (`DL:0/1/0`), the only kind the rules missed there. The count alone cannot show it is the same place.
+  - Report `test-tools/owner-run/results/benchmark-20261207-114530.md` (in `lv-a-0259`).
