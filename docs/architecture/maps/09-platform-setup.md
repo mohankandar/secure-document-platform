@@ -235,7 +235,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
 | `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
 | `securedoc.logging.environment/node-id` | `application.yml:110-111`, local `:25-27` | `logback-*.xml`, work folder, leases, per-server notices | log fields; task 0273: empty or `unknown` → host-port (`api/config/NodeIdentityDefaults.java:47-56`, registered in `META-INF/spring.factories`) | IN USE |
-| `securedoc.cluster.run-once` (true) | `application.yml:348` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
+| `securedoc.cluster.run-once` (true) | `application.yml:349` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
 | Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
