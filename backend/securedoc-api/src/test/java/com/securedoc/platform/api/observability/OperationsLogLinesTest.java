@@ -22,10 +22,10 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheAppSchemaCheck() {
         String on = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
-        assertTrue(on.endsWith(" appSchemaCheck=on"), on);
+        assertTrue(on.contains(" appSchemaCheck=on "), on);
         String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.schema.app-check", "false"),
                 mock(PipelineJobRepository.class)).startupSettingsLine();
-        assertTrue(off.endsWith(" appSchemaCheck=off"), off);
+        assertTrue(off.contains(" appSchemaCheck=off "), off);
     }
 
     @Test
