@@ -90,7 +90,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 4. `tellApprovedOnTheCase` tells the requester once when the case was approved on the case itself (`DeliveryApprovals.java:173-193`).
 
 ### F9. Start-up failure
-`StartupFailureLogger` (added at `API/SecureDocumentPlatformApplication.java:21`) logs one line `LV_STARTUP_FAILED code= type= origin= platformCode=`: licence → LIC-001/003, database → SYS-003, AI warm-up (`AiModelWarmup`, was the model preloader; task 0139) → AI-007, else SYS-005 (`API/config/StartupFailureLogger.java:28-73`).
+`StartupFailureLogger` (added at `API/SecureDocumentPlatformApplication.java:30`) logs one line `LV_STARTUP_FAILED code= type= origin= platformCode=`: licence → LIC-001/003, database → SYS-003, AI warm-up (`AiModelWarmup`, was the model preloader; task 0139) → AI-007, else SYS-005 (`API/config/StartupFailureLogger.java:28-73`).
 
 ## Features and rules (one entry each)
 
@@ -231,7 +231,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 | Job: notification clean-up | `DeliveryApprovals.java:226` | daily, 10 min after start | scheduler | IN USE |
 | Filters | `RequestCorrelationFilter` (order HIGHEST+20), `RequestActorDisplayNameFilter` (HIGHEST+21) | — | servlet chain | IN USE |
 | Advice | `GlobalExceptionHandler`, `FailureReferences` | — | Spring MVC | IN USE |
-| Start-up listener | `StartupFailureLogger` | — | `SecureDocumentPlatformApplication.java:21` | IN USE |
+| Start-up listener | `StartupFailureLogger` | — | `SecureDocumentPlatformApplication.java:30` | IN USE |
 
 ## Settings and switches
 | Name | Stored | Read | Effect | Label |

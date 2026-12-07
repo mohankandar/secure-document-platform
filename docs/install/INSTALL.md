@@ -108,6 +108,58 @@ when `/actuator/health` answers 200 (UP: every required check is up, the login s
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 
+### Run LexaVault as a Windows service (task 0278)
+
+On Windows, LexaVault runs as a service: it starts with Windows, without a window, and stops gracefully (work in hand
+finishes first, up to 30 seconds). Windows restarts it when it fails: after 1 minute, again after 1 minute, then after 5
+minutes; the count starts again after a day without a failure. The scripts are in the package's `install\windows-service\`
+folder.
+
+1. **Download procrun.** The service runs through Apache Commons Daemon's procrun (`prunsrv.exe`, Apache License 2.0;
+   listed in `THIRD-PARTY-LICENCES.md` as a download). It is not in the package. Download the Windows binaries from
+   https://commons.apache.org/proper/commons-daemon/download_daemon.cgi, check the download against the checksum and
+   signature on that page, and copy `amd64\prunsrv.exe` to `<install>\service\prunsrv.exe` (or give `-Prunsrv`). The
+   scripts take only a `prunsrv.exe` signed by The Apache Software Foundation.
+2. **The settings.** Copy `install\windows-service\service-settings.example.env` to `<install>\config\service-settings.env`
+   and fill in step 4's settings, one `KEY=VALUE` per line. **No password, token or secret goes there**: Windows keeps a
+   service's settings in the registry, so the script refuses them. The database password goes in
+   `<install>\config\application.properties` as `spring.datasource.password=...` (`application.properties.example`). The
+   script lets only the service's account, SYSTEM and Administrators read `config\`. The key service's secret id stays in
+   its own file (`PLATFORM_CRYPTO_VAULT_SECRETIDFILE`). Left out, the log settings point to `<install>\logs` and setup's
+   file to `<install>\platform-tenant.properties`.
+3. **Check, then install.** In PowerShell as an administrator, from `<install>\install\windows-service`:
+
+   ```
+   .\Install-LexaVaultService.ps1 -JavaHome "C:\Program Files\Eclipse Adoptium\jdk-21..." -WhatIf
+   .\Install-LexaVaultService.ps1 -JavaHome "C:\Program Files\Eclipse Adoptium\jdk-21..." -Start
+   ```
+
+   `-WhatIf` checks everything and prints each step without changing anything: read it first. Every check is made before
+   the first change. Anything wrong (a secret in the settings, no `lexavault.jar`, no Java, an unsigned `prunsrv.exe`, a
+   service of that name already there) refuses the install with `SERVICE_INSTALL_REFUSED` and changes nothing. The
+   script never prints a setting's value.
+   - The service is called `LexaVault` (`-ServiceName`) and runs as its own account, `NT SERVICE\LexaVault`, which has no
+     password. Give that account the rights LexaVault needs: change rights on the storage, work and erase-log folders,
+     read rights on the key service's secret-id file. A group managed service account (`-Account DOMAIN\name$`) works
+     too. An account with a password is not set by the script (set it afterwards in Services).
+   - `-Startup delayed` starts it a little after boot (useful when the database runs on the same machine); `-MaxHeapMB`
+     sets Java's largest heap.
+   - Tesseract must be on the machine's PATH, not only on the installing person's.
+4. **Logs.** LexaVault's log file goes to `<install>\logs\securedoc-platform.json` (the log file of step 4, unless the
+   settings say otherwise). procrun's own log (`lexavault-service.<date>.log`) and the console output files are beside
+   it. The console output says `SERVICE_STARTED`, `SERVICE_STOPPED`, or `SERVICE_ENDED_BY_ITSELF` when the server ended
+   without being asked; then it ends with an error code, so that Windows restarts it.
+5. **Stop, start, remove.** `Stop-Service LexaVault` stops it gracefully (procrun waits up to 60 seconds, then ends the
+   process). `.\Remove-LexaVaultService.ps1` stops and removes the services (`-WhatIf` first). It keeps the package,
+   `config\` and `logs\`. For an upgrade (step 8), stop the service, replace `lexavault.jar`, run the schema step, and
+   start the service again.
+6. **The reading service as a service too.** Give `-ReaderFolder` (the folder with `reading_service.py`) and, if
+   `python.exe` is not on the PATH, `-Python`. It becomes the service `LexaVaultReader`, running as
+   `NT SERVICE\LexaVaultReader`, restarted the same way, with its log in `<install>\logs\reader`. Its options go in
+   `-ReaderArguments` (for example `"--max-reads 2"`, `READING-SERVICE.md`). It replaces the Task Scheduler task of
+   `READING-SERVICE.md` section 2: use one or the other. It holds nothing between pages, so procrun ends it within 10
+   seconds at a stop.
+
 ## 5. Where LexaVault keeps its documents (Platform Operations)
 
 A person of your platform operations group (the `*` row of your role mapping) signs in and sets the processing storage once:
