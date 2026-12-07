@@ -3327,3 +3327,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check's model reported the row's part after the date of birth (check digit, sex, expiry, check digit) as an ID. 0255 finds it on the platform reading, where it is one long word, but that word's centre lies outside the model's box, so the box held no words and the licence standing in for the ID (passport numbers off) was held CHARACTERS_UNSURE. With passport numbers off that exact part is no value (`VisionFindings.mrzSecondRowTail`). It holds less, so it counts only after a full round.
 - Proof: report 0261 (`Task0261MrzRowTailTest` 2, 1 red on the old code).
 
+### LV-320
+
+**A held vision item's box reached a label or another value, so confirming it covered them (v7x 739905100172 p1 loan number; D2 v7x 739905100430 p1 label)**
+
+- Severity: medium (over-redaction after a person confirms; no leak). Status: FIXED (0265). Area: 01 detection (final check).
+- Sources: B's score of the owner's 17:12 run (18:27: the loan number 60 % covered by the held SSN's vision box); design chat 18:42 (1); A's replay 19:04 (430, standard reading: the label "SSN;" inside the held box); design chat 19:12 (yes, with the placeholder guard).
+- Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
+- Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
+
