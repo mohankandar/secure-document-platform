@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,10 +67,14 @@ class Task0259LabellerShadowTest {
                 finding(EntityType.PERSON_NAME, page, 2));           // a kind the labeller does not know: ignored
         Optional<LabellerShadow.Counts> counts = new LabellerShadow(labeller)
                 .compare(DOCUMENT, Map.of(1, page), findings);
-        assertEquals(new LabellerShadow.Counts(1, 0, 1, 1, 0, 1, 1), counts.orElseThrow());
-        // rulesOnly 1: the PIN finding has no labeller value of a sensitive kind over it.
+        // rulesOnly 1: the PIN finding has no labeller value of a sensitive kind over it. Per kind: the SSN agrees, the
+        // PIN is the rules' only; a kind that differs is not counted per kind.
+        assertEquals(new LabellerShadow.Counts(1, 0, 1, 1, 0, 1, 1, new TreeMap<>(Map.of(
+                "SSN", new LabellerShadow.KindCounts(1, 0, 0),
+                "PIN", new LabellerShadow.KindCounts(0, 0, 1)))), counts.orElseThrow());
         String line = only("LABELLER_SHADOW");
-        assertTrue(line.contains("agree=1 kindDiffers=1 labellerOnly=0 rulesOnly=1 lookAlikeOverFinding=1"), line);
+        assertTrue(line.contains("agree=1 kindDiffers=1 labellerOnly=0 rulesOnly=1 lookAlikeOverFinding=1"
+                + " byKind=PIN:0/0/1,SSN:1/0/0 "), line);
         assertTrue(line.contains("labeller=v1"), line);
     }
 
@@ -82,8 +87,38 @@ class Task0259LabellerShadowTest {
                 .orElseThrow();
         assertEquals(2, counts.labellerOnly());
         for (ILoggingEvent e : logs.list) {
-            for (String w : WORDS) assertFalse(e.getFormattedMessage().contains(w), "page text in the log");
+            // The labeller's kind names (byKind=SSN:...) are logged by design; every other word of the page is not.
+            for (String w : WORDS) {
+                if (LabellerShadow.KINDS.containsKey(w)) continue;
+                assertFalse(e.getFormattedMessage().contains(w), "page text in the log");
+            }
         }
+    }
+
+    @Test
+    @DisplayName("per kind (7 Dec 03:20): counts add up over pages under the labeller's kind names; none gives byKind=-")
+    void perKindOverPages() {
+        PageText one = page(WORDS);
+        PageText two = new PageText(2, one.width(), one.height(), one.text(), one.spans());
+        WordLabellerPort labeller = tags("O", "B-SSN-VALUE", "O", "O", "O", "O", "B-ACCOUNT-VALUE");
+        List<Finding> findings = List.of(finding(EntityType.SSN, one, 1),
+                finding(EntityType.DATE_OF_BIRTH, two, 2));
+        LabellerShadow.Counts counts = new LabellerShadow(labeller)
+                .compare(DOCUMENT, Map.of(1, one, 2, two), findings).orElseThrow();
+        // Page 1: SSN agrees, account labeller only. Page 2: SSN and account labeller only, the date the rules' only.
+        assertEquals(Map.of("ACCOUNT", new LabellerShadow.KindCounts(0, 2, 0),
+                "DOB", new LabellerShadow.KindCounts(0, 0, 1),
+                "SSN", new LabellerShadow.KindCounts(1, 1, 0)), counts.byKind());
+        assertEquals(counts.agree(), counts.byKind().values().stream().mapToInt(LabellerShadow.KindCounts::agree).sum());
+        assertEquals(counts.labellerOnly(),
+                counts.byKind().values().stream().mapToInt(LabellerShadow.KindCounts::labellerOnly).sum());
+        assertEquals(counts.rulesOnly(),
+                counts.byKind().values().stream().mapToInt(LabellerShadow.KindCounts::rulesOnly).sum());
+        assertTrue(only("LABELLER_SHADOW").contains(" byKind=ACCOUNT:0/2/0,DOB:0/0/1,SSN:1/1/0 "));
+
+        logs.list.clear();
+        new LabellerShadow(tags("O", "O", "O", "O", "O", "O", "O")).compare(DOCUMENT, Map.of(1, one), List.of());
+        assertTrue(only("LABELLER_SHADOW").contains(" byKind=- "));
     }
 
     @Test
@@ -179,7 +214,7 @@ class Task0259LabellerShadowTest {
     /** A finding over the page's word number {@code word}. */
     private static Finding finding(EntityType kind, PageText page, int word) {
         TextSpan s = page.spans().get(word);
-        return Finding.create(TENANT, DOCUMENT, kind, FindingLocation.textOnly(1, s.startOffset(), s.endOffset()),
+        return Finding.create(TENANT, DOCUMENT, kind, FindingLocation.textOnly(page.pageNumber(), s.startOffset(), s.endOffset()),
                 Confidence.of(0.9), DetectorSource.of("test", "1"));
     }
 

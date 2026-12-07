@@ -76,3 +76,18 @@ Asked by: design chat 6 Dec 15:07 ("shadow mode (step 4) yes, as a separate bran
 **No REGISTER entry:** this is not a defect.
 
 No other product's name or behaviour in code.
+
+## Per-kind breakdown (design chat 7 Dec 03:20)
+- **What:** the `LABELLER_SHADOW` line now ends with `byKind=SSN:1/0/2,DOB:0/1/0,…` (agree/labellerOnly/rulesOnly, per labeller kind) before `labeller=`.
+  - Kind names and counts only, in name order; only kinds with a count; `byKind=-` when none.
+  - A rules-only finding is counted under the labeller's name for its kind.
+  - Kind differs and look-alikes stay totals only.
+  - Totals unchanged. Shadow only, behind the same switch; no finding changes.
+- **Tests:** `Task0259LabellerShadowTest`:
+  - `counts` now also checks the per-kind map and the line;
+  - new `perKindOverPages`: two pages add up under kind names, the per-kind sums equal the totals, and none gives `-`.
+- **A test changed on purpose:** `labellerOnlyAndNoPageText` checked that no page word reaches the log. The page's label word "SSN" is also a kind name, which is now logged by design. The check skips the labeller's own kind names; every other word is still checked.
+- **Command:** from the scratchpad, `MODS=securedoc-application TESTS='Task0259*,OperationsLogLinesTest'` (`mvn -o -B -Pdev-build -pl securedoc-application -am test`): `Task0259LabellerShadowTest` 9 run, **0 failed**. The first run failed only on the "SSN" check above.
+- **check-refs:** 7056 references, 0 broken. Map: `01-detection/03-orchestration.md` (the line and the new references).
+
+No other product's name or behaviour in code.

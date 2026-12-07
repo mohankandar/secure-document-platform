@@ -12,10 +12,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -36,6 +38,10 @@ import java.util.TreeMap;
  *   overlaps.</li>
  * </ul>
  * A page without word boxes, or one the labeller cannot take (too many words, a word too long), is counted as skipped.
+ *
+ * <p>Per kind (design chat 7 Dec 03:20): {@code byKind=SSN:agree/labellerOnly/rulesOnly,...}, the labeller's kind
+ * names only, in name order, kinds with a count only; {@code byKind=-} when none. A rules-only finding is counted under
+ * the labeller's name for its kind.
  */
 public final class LabellerShadow {
 
@@ -69,14 +75,42 @@ public final class LabellerShadow {
         this.labeller = Objects.requireNonNull(labeller);
     }
 
-    /** The counts of one comparison (all pages given). */
+    /** One labeller kind's counts. */
+    public record KindCounts(int agree, int labellerOnly, int rulesOnly) {
+        KindCounts plus(KindCounts o) {
+            return new KindCounts(agree + o.agree, labellerOnly + o.labellerOnly, rulesOnly + o.rulesOnly);
+        }
+    }
+
+    /** The counts of one comparison (all pages given), and per labeller kind ({@code byKind}, sorted by name). */
     public record Counts(int pages, int skipped, int agree, int kindDiffers, int labellerOnly, int rulesOnly,
-                         int lookAlikeOverFinding) {
+                         int lookAlikeOverFinding, SortedMap<String, KindCounts> byKind) {
         static final Counts NONE = new Counts(0, 0, 0, 0, 0, 0, 0);
 
+        public Counts {
+            byKind = Collections.unmodifiableSortedMap(new TreeMap<>(byKind));
+        }
+
+        public Counts(int pages, int skipped, int agree, int kindDiffers, int labellerOnly, int rulesOnly,
+                      int lookAlikeOverFinding) {
+            this(pages, skipped, agree, kindDiffers, labellerOnly, rulesOnly, lookAlikeOverFinding, new TreeMap<>());
+        }
+
         Counts plus(Counts o) {
+            SortedMap<String, KindCounts> kinds = new TreeMap<>(byKind);
+            o.byKind.forEach((k, v) -> kinds.merge(k, v, KindCounts::plus));
             return new Counts(pages + o.pages, skipped + o.skipped, agree + o.agree, kindDiffers + o.kindDiffers,
-                    labellerOnly + o.labellerOnly, rulesOnly + o.rulesOnly, lookAlikeOverFinding + o.lookAlikeOverFinding);
+                    labellerOnly + o.labellerOnly, rulesOnly + o.rulesOnly, lookAlikeOverFinding + o.lookAlikeOverFinding,
+                    kinds);
+        }
+
+        /** {@code SSN:1/0/2,DOB:0/1/0} (agree/labellerOnly/rulesOnly), or {@code -} when no kind has a count. */
+        String byKindLine() {
+            if (byKind.isEmpty()) return "-";
+            StringBuilder b = new StringBuilder();
+            byKind.forEach((k, v) -> b.append(b.isEmpty() ? "" : ",").append(k).append(':').append(v.agree())
+                    .append('/').append(v.labellerOnly()).append('/').append(v.rulesOnly()));
+            return b.toString();
         }
     }
 
@@ -116,9 +150,10 @@ public final class LabellerShadow {
                 total = total.plus(count(spans(words.words(), labels.labels()), onPage));
             }
             log.info("LABELLER_SHADOW document={} pages={} skipped={} agree={} kindDiffers={} labellerOnly={} "
-                            + "rulesOnly={} lookAlikeOverFinding={} labeller={} ms={}", document, total.pages(),
-                    total.skipped(), total.agree(), total.kindDiffers(), total.labellerOnly(), total.rulesOnly(),
-                    total.lookAlikeOverFinding(), safe(version), (System.nanoTime() - started) / 1_000_000);
+                            + "rulesOnly={} lookAlikeOverFinding={} byKind={} labeller={} ms={}", document,
+                    total.pages(), total.skipped(), total.agree(), total.kindDiffers(), total.labellerOnly(),
+                    total.rulesOnly(), total.lookAlikeOverFinding(), total.byKindLine(), safe(version),
+                    (System.nanoTime() - started) / 1_000_000);
             return Optional.of(total);
         } catch (WordLabellerPort.Unavailable e) {
             log.info("LABELLER_FALLBACK document={} reason={}", document, safe(e.reason()));
@@ -183,6 +218,7 @@ public final class LabellerShadow {
         int kindDiffers = 0;
         int labellerOnly = 0;
         int lookAlike = 0;
+        SortedMap<String, KindCounts> byKind = new TreeMap<>();
         for (Span s : spans) {
             List<Finding> over = known.stream()
                     .filter(f -> s.overlaps(f.location().startOffset(), f.location().endOffset())).toList();
@@ -191,17 +227,28 @@ public final class LabellerShadow {
                 if (!over.isEmpty()) lookAlike++;
             } else if (over.isEmpty()) {
                 labellerOnly++;
+                byKind.merge(s.kind(), new KindCounts(0, 1, 0), KindCounts::plus);
             } else if (over.stream().anyMatch(f -> f.entityType() == kind)) {
                 agree++;
+                byKind.merge(s.kind(), new KindCounts(1, 0, 0), KindCounts::plus);
             } else {
                 kindDiffers++;
             }
         }
-        int rulesOnly = (int) known.stream()
+        List<Finding> rulesOnly = known.stream()
                 .filter(f -> spans.stream().noneMatch(s -> KINDS.containsKey(s.kind())
                         && s.overlaps(f.location().startOffset(), f.location().endOffset())))
-                .count();
-        return new Counts(1, 0, agree, kindDiffers, labellerOnly, rulesOnly, lookAlike);
+                .toList();
+        for (Finding f : rulesOnly) {
+            byKind.merge(labellerKind(f.entityType()), new KindCounts(0, 0, 1), KindCounts::plus);
+        }
+        return new Counts(1, 0, agree, kindDiffers, labellerOnly, rulesOnly.size(), lookAlike, byKind);
+    }
+
+    /** The labeller's name for a rules kind it knows ({@link #KINDS} is one to one). */
+    static String labellerKind(EntityType type) {
+        return KINDS.entrySet().stream().filter(e -> e.getValue() == type).map(Map.Entry::getKey).findFirst()
+                .orElseThrow();
     }
 
     /** A version or reason code as logged: letters, digits, '_', '-', '.', at most 40. */
