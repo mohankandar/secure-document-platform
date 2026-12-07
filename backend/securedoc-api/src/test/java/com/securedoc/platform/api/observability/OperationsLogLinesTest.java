@@ -60,6 +60,20 @@ class OperationsLogLinesTest {
         }
     }
 
+    /** Owner's standing rule 6 Dec 19:17: each technique switch is named in the settings line, in both positions. */
+    @Test
+    void theSettingsLineNamesTheTechniqueSwitches() {
+        OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true"),
+                unset.startupSettingsLine());
+        OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.reading.engine", "python")
+                .withProperty("securedoc.labeller.engine", " shadow ")
+                .withProperty("securedoc.casefields.either-reader", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false"),
+                set.startupSettingsLine());
+    }
+
     @Test
     void hostsAndWords() {
         assertEquals("none", OperationsLogLines.host(""));

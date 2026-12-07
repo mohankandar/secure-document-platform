@@ -138,12 +138,12 @@ public final class CaseFieldDocumentCheck {
     }
 
     /** Task 0257 (owner 6 Dec 13:45, Q1): how a Close is treated is D19's fixed rule; there is no setting. */
-    public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+    public static Checked check(List<Field> fields, List<DocumentPages> documents, Map<UUID, List<DocumentPages>> other) {
         Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
         for (Field field : fields) {
             if (!field.checked()) continue;
             List<DocumentResult> results = new ArrayList<>();
-            for (DocumentPages document : documents) results.add(read(field, fields, document));
+            for (DocumentPages document : documents) results.add(eitherReader(field, fields, document, other)); // 0269a
             perField.put(field.key(), results);
         }
         List<FieldOutcome> outcomes = new ArrayList<>();
@@ -423,5 +423,34 @@ public final class CaseFieldDocumentCheck {
             }
             return read.toString().trim();
         }
+    }
+
+    // ---- Task 0269a (owner 6 Dec 22:30; design chat 22:36) ---------------------------------------------------------------
+
+    /** As {@link #check(List, List, Map)} with no other reading: the document as LexaVault read it. */
+    public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+        return check(fields, documents, Map.of());
+    }
+
+    /**
+     * Task 0269a: one document's result for one field, and when it does not Match, the same document as each other reader
+     * read it ({@code other}, by document id): the first of those that Matches the field (the exact value, by the same
+     * value-first rule) stands instead, since a misread can't make the exact case value by chance. Otherwise the first
+     * result stands as it was: another reading never makes a result Close or Different.
+     */
+    static DocumentResult eitherReader(Field field, List<Field> all, DocumentPages document,
+                                       Map<UUID, List<DocumentPages>> other) {
+        DocumentResult first = read(field, all, document);
+        if (first.result() == Result.MATCHES || other == null) return first;
+        for (DocumentPages reading : other.getOrDefault(document.documentId(), List.of())) {
+            DocumentResult again = read(field, all, reading);
+            if (again.result() == Result.MATCHES) return again;
+        }
+        return first;
+    }
+
+    /** Task 0269a: one document's result for one field as {@code document} reads it (for the screen's reads). */
+    public static DocumentResult readOne(Field field, List<Field> all, DocumentPages document) {
+        return read(field, all, document);
     }
 }

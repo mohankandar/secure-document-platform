@@ -377,6 +377,86 @@ class CaseFieldCheckServiceTest {
         assertFalse(values.get(1).offered());
     }
 
+    // ---- task 0269a: either reader matching the case value is a match (owner 6 Dec 22:30) -----------------------------
+
+    /** The owner's case: a scan read "58088961 E070" for 580889611070, no member number printed: Close, unconfirmed. */
+    private static final String MISREAD = "Contract number: 58088961 E070";
+
+    @Test
+    void task0269a_eitherReaderWithTheExactCaseValueIsAMatch() {
+        DocumentPackage pkg = caseWith(record("580889611070", "79001127009", null), MISREAD);
+        Map<String, String> python = new HashMap<>(Map.of(pkg.documents().getFirst().id() + "/1",
+                "Contract number: 580889611070"));
+        Map<String, String> standard = new HashMap<>(Map.of(pkg.documents().getFirst().id() + "/1", MISREAD));
+        assertTrue(service().withEitherReader(readings(python, standard)).mayGoOn(pkg, CorrelationId.generate()),
+                "the Python reading has the exact case value: no field check");
+        assertEquals(Outcome.MATCHES, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+    }
+
+    @Test
+    void task0269a_switchedOffOrNoReaderExact_heldAsBefore_withBothReadsShown() {
+        DocumentPackage off = caseWith(record("580889611070", "79001127009", null), MISREAD);
+        assertFalse(service().mayGoOn(off, CorrelationId.generate()), "switch off: held as before (red before 0269a)");
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, checks.get(key(off, 0)).outcomes.get("contract_number"));
+
+        DocumentPackage pkg = caseWith(record("580889611070", "79001127009", null), MISREAD);
+        String page = pkg.documents().getFirst().id() + "/1";
+        CaseFieldCheckService service = service().withEitherReader(readings(
+                new HashMap<>(Map.of(page, "Contract number: 58088961 E07O")),
+                new HashMap<>(Map.of(page, "Contract number: 58088961 8070"))));
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()), "neither reader has the exact value: held");
+        pkg.completeProcessing();
+        var view = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow();
+        var contract = view.fields().stream().filter(f -> f.key().equals("contract_number")).findFirst().orElseThrow();
+        var result = contract.results().getFirst();
+        assertEquals("CLOSE", result.result());
+        assertEquals("58088961 E07O", result.read1(), "read 1: the Python reading");
+        assertEquals("58088961 8070", result.read2(), "read 2: the standard reading");
+    }
+
+    @Test
+    void task0269a_aTypedDifferenceIsNeverReadAgain_andAReadingNeverMakesItWorse() {
+        DocumentPackage typed = caseWith(record("580889611070", "79001127009", null), "Contract number: 580889611079");
+        typed(typed, 1, 1);
+        List<String> asked = new ArrayList<>();
+        CaseFieldPageReadings counting = new CaseFieldPageReadings(artifacts(), storage(), (in, mime) -> {
+            throw new AssertionError("not read");
+        }) {
+            @Override
+            public Optional<com.securedoc.platform.application.port.out.TextExtractionPort.PageText> read(
+                    Document document, int page, com.securedoc.platform.application.reading.ReadingEngine engine) {
+                asked.add(document.id() + "/" + page);
+                return Optional.empty();
+            }
+        };
+        assertFalse(service().withEitherReader(counting).mayGoOn(typed, CorrelationId.generate()));
+        assertTrue(asked.isEmpty(), "a typed page is what it is: " + asked);
+
+        DocumentPackage pkg = caseWith(record("580889611070", "79001127009", null), MISREAD);
+        String page = pkg.documents().getFirst().id() + "/1";
+        CaseFieldCheckService service = service().withEitherReader(readings(
+                new HashMap<>(Map.of(page, "Contract number: 999999999999")), new HashMap<>()));
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, checks.get(key(pkg, 0)).outcomes.get("contract_number"),
+                "another reading's other value never turns a Close into a Different");
+    }
+
+    /** Page readings from maps ("documentId/page" to text); a missing page was not read. */
+    private CaseFieldPageReadings readings(Map<String, String> python, Map<String, String> standard) {
+        return new CaseFieldPageReadings(artifacts(), storage(), (in, mime) -> {
+            throw new AssertionError("not read");
+        }) {
+            @Override
+            public Optional<com.securedoc.platform.application.port.out.TextExtractionPort.PageText> read(
+                    Document document, int page, com.securedoc.platform.application.reading.ReadingEngine engine) {
+                String text = (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON ? python
+                        : standard).get(document.id() + "/" + page);
+                return text == null ? Optional.empty() : Optional.of(
+                        new com.securedoc.platform.application.port.out.TextExtractionPort.PageText(page, 1000, 1400, text));
+            }
+        };
+    }
+
     // ---- set-up ------------------------------------------------------------------------------------------------------
 
     private DocumentPackage heldCase() {

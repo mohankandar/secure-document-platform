@@ -156,8 +156,8 @@ public final class CaseFieldCheckService implements CaseFieldGate {
 
     public record DocumentView(String documentId, String fileName, int pageCount) { }
 
-    /** Task 0156: one document's result for a field: MATCHES, CLOSE, DIFFERENT, NOT_PRINTED or NOT_READ. */
-    public record DocumentResultView(String documentId, String result, String source, Integer page, String found) {
+    /** Task 0156: one document's result for a field: MATCHES, CLOSE, ... 0269a: read1/read2 as Python/standard read it. */
+    public record DocumentResultView(String documentId, String result, String source, Integer page, String found, String read1, String read2) {
         @Override
         public String toString() {
             return "DocumentResultView[" + documentId + ", " + result + "]";
@@ -208,7 +208,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                     hidden ? null : String.join("; ", e.values()), hidden ? null : found, with, checked.documents().size(),
                     places,
                     results.stream().map(d -> new DocumentResultView(d.documentId().toString(), d.result().name(),
-                            d.source() == null ? null : d.source().name(), d.page(), hidden ? null : d.found())).toList(),
+                            d.source() == null ? null : d.source().name(), d.page(), hidden ? null : d.found(), hidden ? null : read(checked, field, d, 0), hidden ? null : read(checked, field, d, 1))).toList(),
                     hidden ? List.of() : values(spec, field.kind(), e.values(), results, correctable, agree(checked))));
         }
         List<DocumentView> docs = checked.documents().stream()
@@ -287,8 +287,8 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                 .filter(d -> d.status() != DocumentStatus.FAILED)
                 .toList();
         List<DocumentPages> pages = read.stream().map(this::pages).toList();
-        CaseFieldDocumentCheck.Checked result = CaseFieldDocumentCheck.check(checked, pages);
-        return new Checked(entered, checked, read, result);
+        Either either = eitherReader(checked, read, pages); CaseFieldDocumentCheck.Checked result = either.result(); // 0269a
+        return new Checked(entered, checked, read, result, either.other());
     }
 
     /** A document's pages with how each was read: OCR when its route says so, or when it has no route (fail closed). */
@@ -311,7 +311,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
     }
 
     record Checked(List<CaseFieldService.Entered> entered, List<Field> fields, List<Document> documents,
-                   CaseFieldDocumentCheck.Checked result) {
+                   CaseFieldDocumentCheck.Checked result, Map<java.util.UUID, List<DocumentPages>> other) {
         @Override
         public String toString() {
             return "Checked[" + fields.size() + " field(s), " + documents.size() + " document(s)]";
@@ -377,5 +377,78 @@ public final class CaseFieldCheckService implements CaseFieldGate {
 
     private static boolean notEntered(Kind kind, List<String> entered, String cleaned) {
         return entered.stream().noneMatch(e -> cleaned(kind, e).equals(cleaned));
+    }
+
+    // ---- Task 0269a (owner 6 Dec 22:30; design chat 22:36) ---------------------------------------------------------------
+
+    /** A scan document read again for the either-reader rule: at most this many of its scan pages, else only its results' pages. */
+    static final int OTHER_PAGES = 6;
+    private CaseFieldPageReadings pageReadings;
+
+    /**
+     * Task 0269a (internal switch {@code securedoc.casefields.either-reader}, on by default): a scan document whose result
+     * for a field is Close or Different is read again with the Python and the standard reading; if either reads the case
+     * value exactly, the document Matches ({@link CaseFieldDocumentCheck#eitherReader}). Without it (switch off): as before.
+     */
+    public CaseFieldCheckService withEitherReader(CaseFieldPageReadings pageReadings) {
+        this.pageReadings = Objects.requireNonNull(pageReadings);
+        return this;
+    }
+
+    /** The check's result, and the documents as each other reader read them (Python first, then standard), by id. */
+    record Either(CaseFieldDocumentCheck.Checked result, Map<java.util.UUID, List<DocumentPages>> other) { }
+
+    private Either eitherReader(List<Field> fields, List<Document> documents, List<DocumentPages> pages) {
+        CaseFieldDocumentCheck.Checked first = CaseFieldDocumentCheck.check(fields, pages);
+        if (pageReadings == null) return new Either(first, Map.of());
+        Map<java.util.UUID, List<DocumentPages>> other = new LinkedHashMap<>();
+        for (int i = 0; i < documents.size() && i < pages.size(); i++) {
+            Document document = documents.get(i);
+            DocumentPages read = pages.get(i);
+            Set<Integer> held = first.documents().stream()
+                    .filter(r -> r.documentId().equals(read.documentId()) && r.source() == Source.OCR && r.page() != null
+                            && (r.result() == Result.CLOSE || r.result() == Result.DIFFERENT))
+                    .map(DocumentResult::page).collect(Collectors.toSet());
+            if (held.isEmpty()) continue;
+            // A match counts anywhere in the document: every scan page, unless there are many (then the results' pages).
+            Set<Integer> scans = new java.util.TreeSet<>();
+            for (int p = 0; p < read.pages().size(); p++) if (read.pages().get(p).ocr()) scans.add(p + 1);
+            Set<Integer> again = scans.size() <= OTHER_PAGES ? scans : held;
+            List<DocumentPages> readings = new ArrayList<>();
+            for (com.securedoc.platform.application.reading.ReadingEngine engine : List.of(
+                    com.securedoc.platform.application.reading.ReadingEngine.PYTHON,
+                    com.securedoc.platform.application.reading.ReadingEngine.STANDARD)) {
+                List<CaseFieldDocumentCheck.Page> out = new ArrayList<>();
+                for (int p = 1; p <= read.pages().size(); p++) {
+                    String text = again.contains(p)
+                            ? pageReadings.read(document, p, engine).map(t -> t.text()).orElse("") : "";
+                    out.add(new CaseFieldDocumentCheck.Page(text, true));
+                }
+                readings.add(new DocumentPages(read.documentId(), out));
+            }
+            other.put(read.documentId(), readings);
+        }
+        if (other.isEmpty()) return new Either(first, other);
+        CaseFieldDocumentCheck.Checked second = CaseFieldDocumentCheck.check(fields, pages, other);
+        long matched = second.documents().stream().filter(r -> r.result() == Result.MATCHES).count()
+                - first.documents().stream().filter(r -> r.result() == Result.MATCHES).count();
+        log.info("CASE_FIELD_CHECK_EITHER_READER documents={} nowMatching={}", other.size(), matched);
+        return new Either(second, other);
+    }
+
+    /**
+     * Task 0269a: what reader {@code which} (0 Python, 1 standard) read for one held document result: the value in the
+     * field's place (Close or Different), the case value when it Matches, else null. Null when the document was not read
+     * again, or its result Matches (then nothing waits for a person).
+     */
+    private static String read(Checked checked, Field field, DocumentResult d, int which) {
+        List<DocumentPages> readings = checked.other().get(d.documentId());
+        if (readings == null || readings.size() <= which || d.result() == Result.MATCHES) return null;
+        DocumentResult r = CaseFieldDocumentCheck.readOne(field, checked.fields(), readings.get(which));
+        return switch (r.result()) {
+            case MATCHES -> String.join("; ", field.values());
+            case CLOSE, DIFFERENT -> r.found();
+            default -> null;
+        };
     }
 }

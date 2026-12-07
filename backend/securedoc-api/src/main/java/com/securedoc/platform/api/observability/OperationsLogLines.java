@@ -75,7 +75,7 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel() + switches();
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
@@ -155,5 +155,20 @@ public class OperationsLogLines {
     private static String logLevel() {
         if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
         return String.valueOf(context.getLogger("com.securedoc.platform").getEffectiveLevel());
+    }
+
+    /**
+     * Owner's standing rule (6 Dec 19:17): every internal technique switch is named in this line, in both positions. Ours,
+     * never a customer setting: {@code reading} is {@code securedoc.reading.engine} (task 0218; blank is STANDARD),
+     * {@code labeller} is {@code securedoc.labeller.engine} (task 0259; OFF unless set) and {@code eitherReader} is
+     * {@code securedoc.casefields.either-reader} (task 0269a; on unless set to false).
+     */
+    String switches() {
+        return " reading=" + word(environment.getProperty("securedoc.reading.engine", "").strip()
+                .toUpperCase(java.util.Locale.ROOT), "STANDARD")
+                + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
+                .toUpperCase(java.util.Locale.ROOT), "OFF")
+                + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
+                "true").strip());
     }
 }

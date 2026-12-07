@@ -71,12 +71,12 @@ class Task0264ReadersAgreeTest {
     void capture() {
         logs = new ListAppender<>();
         logs.start();
-        ((Logger) LoggerFactory.getLogger(CaseFieldReadersAgree.class)).addAppender(logs);
+        ((Logger) LoggerFactory.getLogger(CaseFieldReadersAgree.class)).addAppender(logs); ((Logger) LoggerFactory.getLogger(CaseFieldPageReadings.class)).addAppender(logs); // 0269a: the unread lines
     }
 
     @AfterEach
     void release() {
-        ((Logger) LoggerFactory.getLogger(CaseFieldReadersAgree.class)).detachAppender(logs);
+        ((Logger) LoggerFactory.getLogger(CaseFieldReadersAgree.class)).detachAppender(logs); ((Logger) LoggerFactory.getLogger(CaseFieldPageReadings.class)).detachAppender(logs);
     }
 
     @Test
