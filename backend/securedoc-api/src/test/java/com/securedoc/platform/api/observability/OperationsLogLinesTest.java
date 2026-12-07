@@ -49,6 +49,17 @@ class OperationsLogLinesTest {
         assertTrue(off.contains(" nodeId=api-2 watchedFolderCoordination=off runOnce=off "), off);
     }
 
+    /** Task 0275: how this server stops, in both positions. */
+    @Test
+    void theSettingsLineNamesHowTheServerStops() {
+        String graceful = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(graceful.contains(" stop=graceful/30s "), graceful);
+        String immediate = new OperationsLogLines(new MockEnvironment().withProperty("server.shutdown", "immediate")
+                .withProperty("spring.lifecycle.timeout-per-shutdown-phase", "10s"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(immediate.contains(" stop=immediate/10s "), immediate);
+    }
+
     @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
