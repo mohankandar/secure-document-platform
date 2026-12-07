@@ -10,7 +10,8 @@ decisions, 12:55-13:11) and 13:25 (the owner's back link, 13:19). Task number 02
    Review lists only that case and its header counts only it. From the Review tab it lists every waiting case.
 2. **Saved at once** (2, 6). The case field check no longer waits 10 s with Undo before it is sent: Use printed value
    and Keep case value are sent when pressed. That wait was the delay the owner saw after Keep case value (6).
-   `UNDO_SECONDS` is removed; the Undo words and `changedToLine` stay for the server Undo (see "Not done").
+   `UNDO_SECONDS` is removed. There is no Undo (owner 7 Dec 15:01, task 0281 cancelled): the Undo words and
+   `changedToLine` are removed, and the note under the button says "Saved when pressed." (was "Undo after saving.").
 3. **Done card** (4). After the last decision of a case opened from that case, the page area becomes its Done card:
    "Case <contract>: decision saved.", a status line that follows the case live (Moving on → Redacting → Waiting for
    approval / Exporting when it goes there → Exported ✓; a stopped case shows its status), Follow this case (the case on
@@ -76,15 +77,14 @@ All suites, `LV_E2E_PORT_BASE=15375`, below-normal priority:
 - `test:a11y` 526 passed, **2 failed**: `screens0148.spec.ts:17` light and dark (the header expectation the owner's
   entry-point decision replaces; see "Tests changed"). Rerun `screens0148.spec.ts`: 6 passed.
 - Only those two test files changed after the full run. Typecheck after them: 0 errors.
+- After the Undo was cancelled (second commit): the words and helper removed. Typecheck 0 errors;
+  `fieldCheckRules.test.ts` 28 passed; `test:vocabulary` 317 passed; `screens0258` + `screens0280` 72 passed.
+  Test changed: `fieldCheckRules.test.ts` F-b now checks there is no Undo word and the note names no Undo.
 
 ## Not done
-- **Undo until the case is exported** (owner 13:13, 3) needs the server: today no decision can be undone there. C asked
-  the design chat (QUEUE-C 13:12): which decisions, what Undo does once the case has moved on (redaction started,
-  copies made), the field value put back, endpoints and audit lines; proposed as task 0281. Until then the Done card
-  shows no Undo. Answered 13:55; it is task 0281.
-- **The 'NOT FOR PRODUCTION' mark in the field-check viewer** (design chat 13:55, "0280 if small"): not small. The mark
-  is drawn into the redacted copy when it is made and the viewer shows that copy; removing it there changes the
-  redaction path (V1 processing, frozen). Moved to 0281 or its own task (QUEUE-C).
+- **Undo** (owner 13:13, 3): dropped. It needed a schema change (the old field value is not kept anywhere); the owner
+  cancelled it (15:01, task 0281 cancelled): decisions save at once and stand; the Done card has no Undo.
+- **The 'NOT FOR PRODUCTION' mark in the field-check viewer**: left as it is (owner 15:01; test licences only).
 
 ## Maps
 - `13a-frontend-cases.md`: Review's entry point, Done card, way back and `casesView.ts`; the field check saved at once;

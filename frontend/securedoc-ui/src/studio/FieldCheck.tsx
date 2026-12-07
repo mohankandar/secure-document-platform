@@ -25,7 +25,7 @@ import {
  * Task 0258 (U4, canvas 0ac6c1d0 Main): this is Review's right panel: the field cards, the Reason, then the two buttons,
  * which unlock once a reason is picked; the redacted page is in the centre ({@link RedactedPage}).
  * Owner 6 Dec 18:06 (F-a): the reason is picked from four; 'Use printed value' asks nothing. Task 0280 (owner 7 Dec 13:13):
- * no wait and no confirm, the decision is saved at once (F-b's 10 s Undo time is gone; Undo comes back from the server).
+ * no wait and no confirm, the decision is saved at once (F-b's 10 s Undo time is gone; there is no Undo, owner 7 Dec 15:01).
  * Task 0268 (owner 20:57): a field required at export with no value is Missing: its card offers the printed value, or,
  * when none can be used, a box to enter it from the documents (the field's own rules are checked when it is saved).
  * Keep case value is refused while a field is missing.

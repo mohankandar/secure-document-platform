@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, matchCounter, needsPerson, offeredValues, changedValues,
+  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan, enterable, missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   type FieldCheckField, type FieldCheckValue,
@@ -114,13 +114,11 @@ test('task 0156 D20: Use this value is offered only for a cleaned value that a t
   assert.equal(offeredValues({ ...f, correctable: false }).length, 0);
 });
 
-test('F-b (owner 6 Dec 18:06): no question; "Changed to <value>." with Undo for 10 s, the Primary field first', () => {
+test('F-b (owner 6 Dec 18:06; 0280/0281: no Undo, owner 7 Dec 15:01): no question, the Primary field is named', () => {
   const fields = [field({ key: 'member_number', primary: false }), field({})];
   assert.equal(changesPrimary(fields, { contract_number: '610050223891' }), 'contract_number');
   assert.equal(changesPrimary(fields, { member_number: '14893822130' }), null);
-  assert.equal(changedToLine(fields, { contract_number: '610050223891' }), 'Changed to 610050223891.');
-  assert.equal(changedToLine(fields, { member_number: '14893822130', contract_number: '610050223891' }), 'Changed to 610050223891, 14893822130.');
-  assert.equal(FIELD_CHECK_WORDS.undo, 'Undo');
+  assert.ok(!('undo' in FIELD_CHECK_WORDS) && !/Undo/.test(FIELD_CHECK_WORDS.buttonNote), 'no Undo (owner 7 Dec 15:01)');
   assert.ok(!('confirmChangeLabel' in FIELD_CHECK_WORDS), 'the confirm panel is gone');
 });
 
@@ -136,7 +134,7 @@ test('task 0156 D20: Previous / Next match only with two matches or more, labell
 });
 
 test('task 0156: the words name no value', () => {
-  for (const words of [FIELD_CHECK_WORDS.scanBlocked, FIELD_CHECK_WORDS.needsReason, FIELD_CHECK_WORDS.undone, ...FIELD_CHECK_REASONS]) {
+  for (const words of [FIELD_CHECK_WORDS.scanBlocked, FIELD_CHECK_WORDS.needsReason, ...FIELD_CHECK_REASONS]) {
     assert.ok(!/\d{4}/.test(words), words);
   }
 });

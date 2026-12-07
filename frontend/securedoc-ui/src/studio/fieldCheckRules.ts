@@ -98,9 +98,6 @@ export const FIELD_CHECK_WORDS = {
   rowStage: 'Field check',
   panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
   panelAfterFindings: 'Then the case field check:',
-  // Task 0280 (owner 7 Dec 13:13): decisions are saved at once; these words come back with the server's Undo.
-  undo: 'Undo',
-  undone: 'Undone. Nothing was changed.',
   // Task 0258 (U4, canvas 0ac6c1d0 Main): the right panel of the field check.
   panelEyebrow: 'Field check · before export',
   enteredByUser: 'Entered by the user',
@@ -112,7 +109,7 @@ export const FIELD_CHECK_WORDS = {
   reasonPick: 'Pick a reason',
   kept: 'Case value kept.',
   // 0269 (artboard ReviewR10FieldCheck): the note under the one button.
-  buttonNote: 'Its label follows the reason. Undo after saving. The documents stay in this case either way.',
+  buttonNote: 'Its label follows the reason. Saved when pressed. The documents stay in this case either way.',
   // Owner 6 Dec 18:06 (F-a): the reason is picked; only Other asks for a short text.
   otherLabel: 'Other reason',
   otherPlaceholder: 'A few words',
@@ -345,13 +342,6 @@ export function suggestedReason(check: Pick<FieldCheck, 'fields'>): { reason: Fi
     }
   }
   return null;
-}
-
-/** F-b: "Changed to 610050223891." (the Primary field first, then the others in the check's order). */
-export function changedToLine(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): string {
-  const ordered = [...fields.filter((f) => f.primary), ...fields.filter((f) => !f.primary)];
-  const values = ordered.filter((f) => changed[f.key] !== undefined).map((f) => changed[f.key]);
-  return `Changed to ${values.join(', ')}.`;
 }
 
 /** Task 0156 (D20): the Primary field (the contract number) is about to change. */
