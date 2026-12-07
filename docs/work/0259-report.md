@@ -58,7 +58,15 @@ Asked by: design chat 6 Dec 15:07 ("shadow mode (step 4) yes, as a separate bran
 - `python -I docs/architecture/maps/check-refs.py C:/dev/lexavault/lv-a-0259`: 7055 references, 0 broken.
 - The hook adds no line before the end of `SensitiveDataDetectionService` and one line in `ApplicationServiceConfig`'s detection bean (`Cfg:1010`), so the maps' line references there hold.
 
+**Switch, by the owner's standing rule of 6 Dec 19:17:**
+- `securedoc.labeller.engine`: OFF (default) or SHADOW. It is internal, never a customer setting.
+- It is named at start-up in `STARTUP_SETTINGS … reading=<engine> labeller=<OFF|SHADOW>` (added afterwards, with the reading switch beside it), and in its own `LABELLER_ENGINE` line.
+- It is tested in both positions: `Task0259LabellerSettingTest` and `OperationsLogLinesTest.theSettingsLineNamesTheTechniqueSwitches`.
+- The existing path (the rules alone) is unchanged and stays the default.
+- From the scratchpad, `MODS=securedoc-api TESTS=OperationsLogLinesTest,Task0259*`: application 8, infrastructure 4, API 9, 0 failed.
+
 **Maps:**
+- `11-operations.md` (the settings line);
 - `01-detection/03-orchestration.md` (settings table: the switch and the shadow);
 - `01-detection/04-ocr-vision.md` (`/v1/label` and the client);
 - `14-build-ci-tools.md` (the trainer's model code is shared);
