@@ -342,9 +342,10 @@ securedoc:
     # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
     directory: ${SECUREDOC_SECRETS_DIRECTORY:}
   cluster:
-    # Task 0273: the retention purge, the empty-case and external-intake expiry and the approvals clean-up run on one
-    # server at a time: each takes its own lease in the database (watched_folder_leases, by job name), held for three
-    # of its rounds and renewed every round; when its server stops, another takes it over. Off: every server runs them.
+    # Task 0273: the retention purge and the empty-case and external-intake expiry run on one server at a time: each
+    # round takes a PostgreSQL session lock named after its job (RunOnce), on a connection of its own, and gives it back
+    # at the end; a server that finds it taken skips that round, and a stopped server's lock goes with its session. The
+    # approvals clean-up still runs on every server (it only deletes old rows). Off: every server runs every job.
     run-once: ${SECUREDOC_CLUSTER_RUN_ONCE:true}
   platform-admin:
     # Unit 24. Provider credentials remain deployment-managed and are never returned by the admin API.

@@ -88,6 +88,10 @@ Asked by: the owner 7 Dec 01:02 through the design chat (01:03, round 11, R11-3)
   **15 run, 0 failed** (RunOnce 2, OperationalContinuity 13, which starts the app's context with the new defaults).
 - `node --test *.test.mjs` in `test-tools/owner-run`: 68 run, 0 failed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- Follow-up (7 Dec 03:4x): the `securedoc.cluster.run-once` comment in `application.yml` described a lease in
+  `watched_folder_leases` and the approvals clean-up; it now says what the code does (a session lock per job; the
+  approvals clean-up still on every server). Two map line numbers moved by one. Comment only:
+  `Task0273ClusterSettingsTest` 3 and `OperationsLogLinesTest` 5, 0 failed; check-refs 0 broken.
 - Not run: a live start of three servers behind nginx (the GPU slot is A's; no frontend change).
 
 ## Maps
