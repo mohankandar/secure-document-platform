@@ -85,6 +85,22 @@ SENTENCE = {  # a label inside a sentence: (before, label, after); the value fol
 }
 
 
+# Training 4 (owner 7 Dec 07:22), mix v3 only: values shaped like a CVV, PIN, EIN, ITIN or passport under labels that are
+# not sensitive. The shadow run (0259) found the labeller tagging these kinds where the rules saw nothing; these pages
+# teach that the label decides. Their values are look-alikes (OTHER_ID), never to be covered.
+NEGATIVE_LABELS = {
+    "NEG_SHORT": ["Unit", "Apt", "Suite", "Ext.", "Qty", "Store #", "Branch", "Lot", "Page", "Check No.", "Seq",
+                  "Year", "Branch Code", "Promo Code", "Reason Code", "Tax Code", "Room", "Model", "Term (months)",
+                  "Units", "Code", "Item", "Dept.", "Floor", "Gate"],
+    "NEG_NINE": ["Loan No.", "Reference No.", "Control number", "Member ID", "Policy No.", "Tracking #", "NMLS ID",
+                 "Case Number", "Order No.", "Invoice #", "Claim No.", "Permit No.", "Certificate No.", "Serial No.",
+                 "Group No.", "Vehicle ID", "Lease No."],
+}
+# Mix v3 only: a header row of two or three columns, the first plain (a name, an amount), then a sensitive kind whose
+# value may be printed in digit groups (v6e-20's "Buyer | DL No." over the name and the licence), then maybe a plain one.
+PAIR_KINDS = ["DL", "PASSPORT", "ACCOUNT", "SSN", "ITIN", "EIN", "CVV", "PIN", "ROUTING", "DOB", "CARD"]
+
+
 # ---------------------------------------------------------------------------------------------------- values
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -164,7 +180,31 @@ class VariedValues(lp.Values):
             return f"${self.r.randint(10, 250000):,}.{self.r.randint(0, 99):02d}"
         return self.r.choice(["Visa", "Mastercard", "American Express", "Checking", "Savings", "Fixed", "Active"])
 
+    def negative(self, cls):
+        """A look-alike for a training-4 negative label: a short code, or a nine-character id in a sensitive shape."""
+        if cls == "NEG_SHORT":
+            return self.digits(self.r.choice([3, 3, 4, 4, 4]))
+        form = self.r.random()
+        if form < 0.3:
+            return f"{self.r.randint(10, 99)}-{self.digits(7)}"  # EIN-shaped
+        if form < 0.5:
+            return f"9{self.digits(2)}-{self.r.randint(50, 99)}-{self.digits(4)}"  # ITIN-shaped
+        if form < 0.75:
+            return self.digits(9)  # passport-shaped
+        return self.r.choice("ACEFGHJKLMNPRTXZ") + self.digits(8)
+
+    def spaced(self, text):
+        """A value printed in digit groups with single spaces (v6e-20's licence): 3-3-3 or 4-4-1 runs."""
+        digits = "".join(c for c in text if c.isdigit())
+        if len(digits) < 7:
+            return text
+        head = "".join(c for c in text[:3] if c.isalpha())
+        step = self.r.choice([3, 3, 4])
+        return head + " ".join(digits[i:i + step] for i in range(0, len(digits), step))
+
     def value(self, cls):
+        if cls in NEGATIVE_LABELS:
+            return self.negative(cls)
         return {"SSN": self.ssn, "ITIN": self.itin, "EIN": self.ein, "DOB": self.dob, "CARD": self.card,
                 "CVV": self.cvv, "PIN": self.pin, "ROUTING": self.routing, "ACCOUNT": self.account, "DL": self.dl,
                 "PASSPORT": self.passport, "SCORE": self.score, "OTHER_ID": self.other_id,
@@ -173,8 +213,13 @@ class VariedValues(lp.Values):
 
 # ---------------------------------------------------------------------------------------------------- fields
 
-def _pick_field(r):
-    """(class or plain kind, label words, label class or None): a sensitive kind, a look-alike, or a plain field."""
+def _pick_field(r, negatives=0.0):
+    """(class or plain kind, label words, label class or None): a sensitive kind, a look-alike, or a plain field.
+    ``negatives`` (mix v3 only) is the share of training-4 look-alikes; at 0 no extra number is drawn, so v1 and v2 pages
+    are the same as before."""
+    if negatives and r.random() < negatives:
+        cls = r.choice(list(NEGATIVE_LABELS))
+        return cls, r.choice(NEGATIVE_LABELS[cls]), None
     roll = r.random()
     if roll < 0.55:
         cls = r.choice(lp.KINDS)
@@ -188,6 +233,8 @@ def _pick_field(r):
 
 
 def _value_tag_class(cls):
+    if cls in NEGATIVE_LABELS:
+        return "OTHER_ID"
     return cls if cls in lp.CLASSES else None
 
 
@@ -201,9 +248,11 @@ class Layout:
         text = words + (":" if colon and not words.endswith((":", "#", ".")) else "")
         return self.page.text(x, y, text, size, label_cls, "LABEL" if label_cls else None)
 
-    def value(self, x, y, cls, size):
+    def value(self, x, y, cls, size, spaced=False):
         tag_cls = _value_tag_class(cls)
         text = self.v.value(cls) if tag_cls else self.v.plain(cls)
+        if spaced and tag_cls in lp.KINDS:
+            text = self.v.spaced(text)
         return self.page.text(x, y, text, size, tag_cls, "VALUE" if tag_cls else None)
 
     def left(self, x, y, field, size):
@@ -235,6 +284,25 @@ class Layout:
                 self.value(x, y + (i + 1) * size * 1.6, cls, size)
         return y + (rows + 1) * size * 1.6
 
+    def pair_row(self, y, size):
+        """Mix v3: a plain column, a sensitive column, maybe a plain one; labels on one row, values on the next, the
+        columns close together, the sensitive value spaced in digit groups half the time (v6e-20)."""
+        first = self.r.choice(["name", "name", "amount", "type"])
+        cls = self.r.choice(PAIR_KINDS)
+        fields = [(first, self.r.choice(PLAIN[first]), None), (cls, self.r.choice(LABELS[cls]), cls)]
+        if self.r.random() < 0.5:
+            last = self.r.choice(["phone", "amount", "zip", "NEG_NINE", "OTHER_DATE"])
+            words = self.r.choice(NEGATIVE_LABELS[last] if last in NEGATIVE_LABELS
+                                  else OTHER_DATE_LABELS if last == "OTHER_DATE" else PLAIN[last])
+            fields.append((last, words, None))
+        left, step = 36, self.r.uniform(150, 230)
+        xs = [left + i * step + self.r.uniform(-4, 4) for i in range(len(fields))]
+        for x, (_, words, label_cls) in zip(xs, fields):
+            self.label(x, y, words, label_cls, size - self.r.choice([0, 1]), False)
+        spaced = self.r.random() < 0.5
+        for i, (x, (c, _, _)) in enumerate(zip(xs, fields)):
+            self.value(x, y + size * 1.5, c, size, spaced and i == 1)
+
     def sentence(self, x, y, cls, size):
         before, label, after = SENTENCE[cls]
         end = self.page.text(x, y, before, size)
@@ -253,7 +321,11 @@ class Layout:
 # How often each block layout is drawn: the upper bounds of label-left, label-above, header row, table and sentence (the
 # rest is prose). v1: training 1's pages. v2 (training 2, after training 1 missed most in tables and header rows): more of
 # both. Checking and held-out pages stay v1, so models are compared on the same pages.
-MIXES = {"v1": (0.35, 0.52, 0.70, 0.82, 0.90), "v2": (0.25, 0.37, 0.62, 0.87, 0.94)}
+MIXES = {"v1": (0.35, 0.52, 0.70, 0.82, 0.90), "v2": (0.25, 0.37, 0.62, 0.87, 0.94),
+         "v3": (0.25, 0.37, 0.62, 0.87, 0.94)}
+# Mix v3 (training 4): v2's layouts, plus a share of pair rows (drawn first) and of look-alike fields.
+PAIR_SHARE = {"v3": 0.18}
+NEGATIVE_SHARE = {"v3": 0.15}
 
 
 def varied_page(code, seed, mix="v1"):
@@ -262,6 +334,8 @@ def varied_page(code, seed, mix="v1"):
     r = v.r
     page = lp.Page(code, "varied", seed)
     lay = Layout(page, v)
+    pair_share, negatives = PAIR_SHARE.get(mix, 0.0), NEGATIVE_SHARE.get(mix, 0.0)
+    pick = (lambda rr: _pick_field(rr, negatives)) if negatives else _pick_field
     page.text(36, 54, r.choice(TITLES), r.choice([12, 14, 16]))
     if r.random() < 0.5:
         page.text(36, 72, "Made-up form for training and tests. Reference copy.", 8)
@@ -270,23 +344,26 @@ def varied_page(code, seed, mix="v1"):
         size = r.choice([8, 9, 9, 10, 10, 11])
         block = r.random()
         left_to, above_to, header_to, table_to, sentence_to = MIXES[mix]
-        if block < left_to:  # two columns of label-left fields
+        if pair_share and r.random() < pair_share:
+            lay.pair_row(y, size)
+            y += size * 3.6
+        elif block < left_to:  # two columns of label-left fields
             for _ in range(r.randint(1, 4)):
-                lay.left(36, y, _pick_field(r), size)
+                lay.left(36, y, pick(r), size)
                 if r.random() < 0.6:
-                    lay.left(PAGE_W / 2 + r.uniform(-20, 20), y, _pick_field(r), size)
+                    lay.left(PAGE_W / 2 + r.uniform(-20, 20), y, pick(r), size)
                 y += size * r.uniform(2.0, 2.8)
         elif block < above_to:
             for _ in range(r.randint(1, 3)):
-                lay.above(36, y, _pick_field(r), size)
+                lay.above(36, y, pick(r), size)
                 if r.random() < 0.5:
-                    lay.above(PAGE_W / 2, y, _pick_field(r), size)
+                    lay.above(PAGE_W / 2, y, pick(r), size)
                 y += size * 3.4
         elif block < header_to:
-            lay.header_row(y, [_pick_field(r) for _ in range(r.randint(2, 3))], size)
+            lay.header_row(y, [pick(r) for _ in range(r.randint(2, 3))], size)
             y += size * 3.6
         elif block < table_to:
-            y = lay.table(y, [_pick_field(r) for _ in range(r.randint(2, 4))], r.randint(1, 4), size) + size
+            y = lay.table(y, [pick(r) for _ in range(r.randint(2, 4))], r.randint(1, 4), size) + size
         elif block < sentence_to:
             lay.sentence(36, y, r.choice(list(SENTENCE)), size)
             y += size * 2.2

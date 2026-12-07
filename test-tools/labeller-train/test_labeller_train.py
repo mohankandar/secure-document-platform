@@ -58,6 +58,46 @@ class VariedPages(unittest.TestCase):
         for r in vp.make_set(vp.TRAIN_SEED_BASE, 20, 101, "v2"):
             self.assertEqual([], lp.check_record(r))
 
+    def test_training_4_leaves_v1_and_v2_pages_as_they_were(self):
+        # Hashes taken before mix v3 was added (7 Dec): held-out and checking pages (v1) and training 2-3's (v2) are the
+        # same pages, so scores stay comparable.
+        before = {("v1", 13): "199cf83969dbb639", ("v1", 1_000_003): "1f77a739ea6bff0f",
+                  ("v1", 9_000_007): "445eeca79fd0877b", ("v2", 13): "c814250039915ecf",
+                  ("v2", 1_000_003): "51e4f07488112b89", ("v2", 9_000_007): "a2dbeb893305ed89"}
+        for (mix, seed), h in before.items():
+            self.assertEqual(h, vp.page_hash(vp.mess(vp.varied_page("LVP101-007", seed, mix), seed))[:16], (mix, seed))
+
+    def test_v3_adds_look_alikes_under_other_labels_and_pair_rows(self):
+        pages = list(vp.make_set(vp.TRAIN_SEED_BASE, 120, 101, "v3"))
+        for r in pages:
+            self.assertEqual([], lp.check_record(r), r["code"])
+        look = sum(1 for r in pages for w in r["words"] if w["tag"].endswith("OTHER_ID-VALUE"))
+        v2 = sum(1 for r in vp.make_set(vp.TRAIN_SEED_BASE, 120, 101, "v2") for w in r["words"]
+                 if w["tag"].endswith("OTHER_ID-VALUE"))
+        self.assertGreater(look, v2 * 1.2, "more look-alike values than v2")
+        # a look-alike label's words are O: no sensitive LABEL tag on a training-4 label word that no kind uses
+        for r in pages:
+            for w in r["words"]:
+                if w["text"] in ("Promo", "Claim", "Permit", "Suite", "Qty"):
+                    self.assertEqual("O", w["tag"], w["text"])
+        # a spaced sensitive value: a B- then I- digit group of the same kind
+        spaced = [a for r in pages for a, b in zip(r["words"], r["words"][1:])
+                  if a["tag"].startswith("B-") and a["tag"].endswith("-VALUE") and b["tag"] == "I-" + a["tag"][2:]
+                  and a["text"].isdigit() and b["text"].isdigit() and a["tag"][2:-6] in ("DL", "PASSPORT", "ACCOUNT")]
+        self.assertTrue(spaced, "a licence, passport or account in digit groups")
+
+    def test_negative_values_take_the_shapes_of_the_kinds_they_imitate(self):
+        v = vp.VariedValues(7)
+        self.assertEqual({3, 4}, {len(v.negative("NEG_SHORT")) for _ in range(200)}, "CVV and PIN shaped")
+        nines = [v.negative("NEG_NINE") for _ in range(400)]
+        self.assertTrue(any(len(n) == 10 and n[2] == "-" for n in nines), "EIN shaped")
+        self.assertTrue(any(n.startswith("9") and n.count("-") == 2 for n in nines), "ITIN shaped")
+        self.assertTrue(any(n.isdigit() and len(n) == 9 for n in nines), "passport shaped")
+        grouped = v.spaced("D12345678")
+        self.assertTrue(grouped.startswith("D") and " " in grouped and grouped.replace(" ", "") == "D12345678")
+        self.assertEqual("1234", v.spaced("1234"), "too short to group")
+        self.assertEqual("OTHER_ID", vp._value_tag_class("NEG_SHORT"))
+
     def test_every_class_and_layout_appears(self):
         pages = list(vp.make_set(vp.TRAIN_SEED_BASE, 200, 101))
         seen = {w["tag"][2:] for r in pages for w in r["words"] if w["tag"].startswith("B-")}
