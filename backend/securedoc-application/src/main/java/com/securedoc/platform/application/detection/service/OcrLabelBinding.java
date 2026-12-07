@@ -812,4 +812,90 @@ public final class OcrLabelBinding {
                         && w.left() <= box.left() + box.width())
                 .sorted(Comparator.comparingDouble(Word::left)).toList();
     }
+
+    // ---- Task 0265 (design chat 6 Dec 18:42 (1), 19:12; v7x 739905100172 p1, D2 v7x 739905100430 p1) ----------------
+
+    /** A word read at least this sure may be cut off a held box as another value; a label word at any confidence. */
+    static final double CUT_CONFIDENCE = 0.8;
+    /** A word sharing a run of this many characters with the item's own (look-alikes folded) may be the value. */
+    static final int SHARED_RUN = 3;
+
+    /**
+     * Task 0265: a held vision item's box, cut back so that it does not reach words that are not its value. Only the
+     * left and right edges move; its height stays. The words on the box's rows that reach into it are taken from each
+     * edge inward, and the edge moves past each one while it is either
+     * <ul>
+     *   <li>a label word of {@code type} ({@link #LABELS}, or a field number right before one), or</li>
+     *   <li>only when the item's own characters hold a digit: a word read at least {@link #CUT_CONFIDENCE} sure that
+     *       shares no run of {@link #SHARED_RUN} characters with them (another value, such as a loan number).</li>
+     * </ul>
+     * It stops at the first other word, and never cuts into it. With a placeholder or no characters (XXXX, empty),
+     * only label words are cut, since what the value is can't be told. Words without a letter or digit (a scribble)
+     * are never cut. When every word would go, or the box would be left with no width, the box is returned unchanged
+     * (fail closed: never smaller than the value).
+     */
+    public static BoundingBox heldBoxCut(PageText page, EntityType type, BoundingBox box, String itemText) {
+        if (page == null || box == null) return box;
+        double boxRight = box.left() + box.width();
+        double boxBottom = box.top() + box.height();
+        List<Word> row = words(page).stream()
+                .filter(w -> w.centre() >= box.top() && w.centre() <= boxBottom)
+                .filter(w -> w.right() > box.left() && w.left() < boxRight)
+                .sorted(Comparator.comparingDouble(Word::left)).toList();
+        if (row.isEmpty()) return box;
+        Set<String> tokens = new java.util.HashSet<>();
+        LABELS.getOrDefault(type, List.of()).forEach(tokens::addAll);
+        String own = folded(itemText);
+        boolean real = itemText != null && itemText.chars().anyMatch(Character::isDigit);
+        int first = 0;
+        int last = row.size() - 1;
+        double left = box.left();
+        double right = boxRight;
+        while (first <= last && notTheValue(row, first, tokens, own, real)) {
+            left = Math.max(left, row.get(first).right());
+            first++;
+        }
+        while (last >= first && notTheValue(row, last, tokens, own, real)) {
+            right = Math.min(right, row.get(last).left());
+            last--;
+        }
+        if (first > last) return box;
+        left = Math.min(left, row.get(first).left());
+        right = Math.max(right, row.get(last).right());
+        if (right - left <= 0 || (left <= box.left() && right >= boxRight)) return box;
+        return BoundingBox.of(left, box.top(), right - left, box.height());
+    }
+
+    private static boolean notTheValue(List<Word> row, int i, Set<String> tokens, String own, boolean real) {
+        Word w = row.get(i);
+        if (tokens.contains(w.norm())) return true;
+        if (FIELD_CODE.matcher(w.norm()).matches() && i + 1 < row.size() && tokens.contains(row.get(i + 1).norm())) {
+            return true;
+        }
+        if (!real || w.confidence() < CUT_CONFIDENCE) return false;
+        String mine = folded(w.raw());
+        if (mine.isEmpty()) return false;
+        for (int a = 0; a + SHARED_RUN <= mine.length(); a++) {
+            if (own.contains(mine.substring(a, a + SHARED_RUN))) return false;
+        }
+        return mine.length() >= SHARED_RUN || !own.contains(mine);
+    }
+
+    /** Letters and digits, upper case, with look-alikes folded (O 0, I L 1, S 5, B 8, Z 2): a misread value stays itself. */
+    private static String folded(String text) {
+        if (text == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (char c : text.toUpperCase(Locale.ROOT).toCharArray()) {
+            if (!Character.isLetterOrDigit(c)) continue;
+            out.append(switch (c) {
+                case 'O' -> '0';
+                case 'I', 'L' -> '1';
+                case 'S' -> '5';
+                case 'B' -> '8';
+                case 'Z' -> '2';
+                default -> c;
+            });
+        }
+        return out.toString();
+    }
 }

@@ -597,7 +597,7 @@ public final class SecondCheck {
                             .FindingPlacement.KIND_UNSURE : decision.reason() == null ? com.securedoc.platform.domain
                             .finding.FindingPlacement.LEFT_READABLE : decision.reason();
                 }
-                found.add(new Seen(CODES.get(item.kind()), type, item.box(), reason,
+                found.add(new Seen(CODES.get(item.kind()), type, heldBox(item, type, onWords, number), reason,
                         decision == null ? null : decision.labelWords()));
             }
             if (nowhere && !notPlacedHeld) {
@@ -1068,5 +1068,19 @@ public final class SecondCheck {
         codes.put(Kind.FACE_PHOTO, "FACE");
         codes.put(Kind.CVV, "CVV"); // task 0217
         return codes;
+    }
+
+    /**
+     * Task 0265 (design chat 6 Dec 19:12): the box a held vision item waits with, cut back past label words and other
+     * values on its rows ({@link OcrLabelBinding#heldBoxCut}); the model's box when the page has no words.
+     */
+    static BoundingBox heldBox(VisionPageResult.Item item, EntityType type, TextExtractionPort.PageText onWords, int number) {
+        if (onWords == null) return item.box();
+        BoundingBox cut = OcrLabelBinding.heldBoxCut(onWords, type, item.box(), item.text());
+        if (DebugTrace.on() && !cut.equals(item.box())) {
+            DebugTrace.record(number, "vision.heldBoxCut", DebugTrace.data("kind", type == null ? null : type.name(),
+                    "from", List.of(item.box().left(), item.box().width()), "to", List.of(cut.left(), cut.width())));
+        }
+        return cut;
     }
 }

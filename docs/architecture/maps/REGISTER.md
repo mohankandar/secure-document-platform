@@ -3348,3 +3348,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Fix: the local start script starts the service when it is not running and stops it only when it started it; the app logs UP or a loud DOWN at start; a refused connection is not retried and marks the service down, pages then fall back at once, its health is asked every 30 s and it is used again by itself; the status check `service-reading` and the critical condition "Python reader down" (told after 2 minutes, then Recovered).
 - Part 2 (owner 18:43, 18:46: internal only): which reading read each document (`documents.reading`, `reading_fallback_pages`) and the fallback page readings per entity and day (`reading_fallback_days`, migration 107), logged `DOCUMENT_READING`; no customer screen shows them. Support > Status shows the outage in plain words (what it means, what to do).
 - Proof: report 0263 (`Task0263ReadingServiceDownTest` 5, `Task0263ReadingServiceCheckTest` 3, `OwnCheckNoticesTest` 2).
+
+### LV-321
+
+**A held vision item's box reached a label or another value, so confirming it covered them (v7x 739905100172 p1 loan number; D2 v7x 739905100430 p1 label)**
+
+- Severity: medium (over-redaction after a person confirms; no leak). Status: FIXED (0265). Area: 01 detection (final check).
+- Sources: B's score of the owner's 17:12 run (18:27: the loan number 60 % covered by the held SSN's vision box); design chat 18:42 (1); A's replay 19:04 (430, standard reading: the label "SSN;" inside the held box); design chat 19:12 (yes, with the placeholder guard).
+- Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
+- Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
+
