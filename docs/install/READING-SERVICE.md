@@ -98,6 +98,7 @@ The docTR engine reads a page with docTR (better on handwriting, skewed and nois
 | `--models` (`READING_MODELS`) | `reading-service\models` | Folder of the pinned model files |
 | `--device` (`READING_DEVICE`) | `cpu` | `cuda` to run docTR on the GPU. Beside LexaVault's two AI models the 16 GB card has only about 370 MB to spare, so `cpu` is the default |
 | `--max-reads` (`READING_MAX_READS`) | `16` with `doctr` | Pages taken at once. docTR reads one page at a time and the others wait in line; LexaVault reads several pages in parallel; a page over the limit waits up to `--wait-seconds` |
+| `--clean-up-steps` (`READING_CLEAN_UP_STEPS`) | all five | Task 0266: the clean-up steps a page gets when LexaVault asks for the clean-up (comma-separated from `perspective,deskew,contrast,watermark,despeckle`). The clean-up runs only when LexaVault's internal switch `securedoc.reading.python.clean-up` is `true` (off by default); it needs OpenCV, installed with `requirements-doctr.txt` |
 
 A model missing or not the pinned file, or `cuda` asked for where there is none, makes the service answer `503 ENGINE_NOT_READY`: LexaVault then reads every page the standard way and logs `READING_FALLBACK`. docTR reads one page at a time; a page over `--timeout` answers `504` and LexaVault reads it the standard way.
 

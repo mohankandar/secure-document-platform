@@ -29,7 +29,8 @@ import java.util.OptionalLong;
  * settings and times only: never a document value, a key, a password or a path of the AI link.
  * <ul>
  *   <li>{@code STARTUP_SETTINGS} once, when the app is ready: the AI link's host (no path, no key), the text and vision
- *   model names, reasoning effort, parallelism, page batch, work folder, log file, log level.</li>
+ *   model names, reasoning effort, parallelism, page batch, the reading clean-up switch (task 0266), work folder, log
+ *   file, log level.</li>
  *   <li>{@code PIPELINE_STATUS} every 2 minutes, only while there is work: per stage the jobs waiting and running, AI
  *   requests in flight on this server, and the average AI answer time over the last 2 minutes, text and vision apart.</li>
  * </ul>
@@ -73,6 +74,8 @@ public class OperationsLogLines {
                 + " requestsAtOnce=" + word(environment.getProperty("securedoc.ai.requests-at-once", ""), "learned")
                 + " pageBatch=" + word(environment.getProperty("securedoc.ai.page-batch-size", ""), "default")
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
+                + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
                 + " logLevel=" + logLevel()

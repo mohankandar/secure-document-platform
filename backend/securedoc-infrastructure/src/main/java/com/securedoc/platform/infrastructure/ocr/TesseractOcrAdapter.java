@@ -61,7 +61,7 @@ public class TesseractOcrAdapter implements OcrPort {
     public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading) {
         this(properties, reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
                 java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
-                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()))));
+                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds())), reading.isCleanUp()));
     }
 
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {

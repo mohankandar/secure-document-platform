@@ -80,6 +80,11 @@ if (!['STANDARD', 'PYTHON'].includes(reading)) throw new Error('--reading must b
 const readingUrl = option('--reading-url', 'http://127.0.0.1:8765');
 // Task 0269a: given with --reading standard, the URL is passed too: the pipeline reads the standard way and the field
 // check's second reading (Python) uses the service there (a replay of the owner's 6 Dec 22:30 case).
+// Task 0266: --reading-clean-up on|off sets the app's internal switch securedoc.reading.python.clean-up (the service
+// cleans each page image before reading it); off by default. The scorecard's reading names it.
+const readingCleanUp = option('--reading-clean-up', 'off');
+if (!['on', 'off'].includes(readingCleanUp)) throw new Error('--reading-clean-up must be on or off');
+if (readingCleanUp === 'on' && reading !== 'PYTHON') throw new Error('--reading-clean-up on needs --reading python');
 // Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
 // into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
@@ -433,7 +438,8 @@ function startApp(password, run) {
       SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '2000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
       SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),
       SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
-      SECUREDOC_READING_ENGINE: reading, SECUREDOC_READING_PYTHON_URL: reading === 'PYTHON' || args.includes('--reading-url') ? readingUrl : '' },
+      SECUREDOC_READING_ENGINE: reading, SECUREDOC_READING_PYTHON_URL: reading === 'PYTHON' || args.includes('--reading-url') ? readingUrl : '',
+      SECUREDOC_READING_PYTHON_CLEANUP: readingCleanUp === 'on' ? 'true' : 'false' },
   });
   if (mode === 'review') app.unref();
   return app;
@@ -1099,7 +1105,7 @@ async function aiServer() {
     if (health?.status !== 'ok') throw new Error(`--reading python: the reading service at ${readingUrl} does not answer /v1/health`);
   }
   return { textModel: AI.model, visionModel: AI.visionModel, scorerVisionModel: scorerVisionModel(), reasoningEffort: AI.reasoningEffort,
-    reading: reading === 'PYTHON' ? `python (${readingUrl})` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
+    reading: reading === 'PYTHON' ? `python (${readingUrl}), clean-up ${readingCleanUp}` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 /**
  * Task 0171: one scoring pass in the way asked for. The proof scores the old way first (its result makes the scorecard,

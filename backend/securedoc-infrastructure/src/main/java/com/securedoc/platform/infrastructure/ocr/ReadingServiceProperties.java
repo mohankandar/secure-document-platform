@@ -12,6 +12,12 @@ public class ReadingServiceProperties {
 
     private String url = "";
     private int connectTimeoutMs = 2000;
+    /**
+     * Task 0266 (owner 6 Dec 19:14 and 23:19): ask the service to clean each page image before reading it (deskew,
+     * perspective, contrast, watermark, despeckle; boxes come back on the page sent). Internal switch, off by default
+     * until the measurements choose; named in STARTUP_SETTINGS as readingCleanUp.
+     */
+    private boolean cleanUp = false;
 
     public String getUrl() {
         return url;
@@ -27,5 +33,13 @@ public class ReadingServiceProperties {
 
     public void setConnectTimeoutMs(int connectTimeoutMs) {
         this.connectTimeoutMs = connectTimeoutMs;
+    }
+
+    public boolean isCleanUp() {
+        return cleanUp;
+    }
+
+    public void setCleanUp(boolean cleanUp) {
+        this.cleanUp = cleanUp;
     }
 }
