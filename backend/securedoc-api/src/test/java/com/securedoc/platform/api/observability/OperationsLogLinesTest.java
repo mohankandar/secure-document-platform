@@ -37,6 +37,17 @@ class OperationsLogLinesTest {
                 .contains("aiInFlight=1"), "AI work in flight is work");
     }
 
+    /** Task 0275: how this server stops, in both positions. */
+    @Test
+    void theSettingsLineNamesHowTheServerStops() {
+        String graceful = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(graceful.endsWith(" stop=graceful/30s"), graceful);
+        String immediate = new OperationsLogLines(new MockEnvironment().withProperty("server.shutdown", "immediate")
+                .withProperty("spring.lifecycle.timeout-per-shutdown-phase", "10s"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(immediate.endsWith(" stop=immediate/10s"), immediate);
+    }
+
     @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()

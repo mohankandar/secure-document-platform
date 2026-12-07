@@ -75,7 +75,10 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel()
+                // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
+                + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
+                + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s");
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",

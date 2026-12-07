@@ -2,12 +2,18 @@ server:
   port: 8080
   # Task 0055: this machine only, unless an installation says which address it serves (behind its own TLS proxy).
   address: ${SECUREDOC_SERVER_ADDRESS:127.0.0.1}
-  # Task 0056: as with Spring Boot 3.3; Spring Boot 4 would wait for running requests at a stop.
-  shutdown: immediate
+  # Task 0275 (design chat 7 Dec 03:20): a stop waits for the requests in progress, at most the time in
+  # spring.lifecycle.timeout-per-shutdown-phase (30 s), so a server taken out of a load balancer drops none;
+  # the readiness address (task 0273) says OUT_OF_SERVICE from the start of the stop. immediate: as task 0056 kept it (Spring
+  # Boot 3.3's behaviour), requests in progress are cut. Any other value: the app does not start.
+  shutdown: ${SECUREDOC_SERVER_SHUTDOWN:graceful}
 
 spring:
   application:
     name: securedoc-platform
+  lifecycle:
+    # Task 0275: the longest a graceful stop waits for requests in progress.
+    timeout-per-shutdown-phase: ${SECUREDOC_SERVER_SHUTDOWN_TIMEOUT:30s}
   config:
     # Task 0057: setup's platform-tenant.properties (platform.licensing.tenant-id), beside the app unless named.
     # Task 0139: the AI settings (link, model names, key), beside the app unless named: set at install, changed by IT.
