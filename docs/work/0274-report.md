@@ -53,3 +53,10 @@ Asked by: design chat 01:03 (owner 01:02); plan posted by A at 01:07 and approve
 **Install guide:** `docs/install/INSTALL.md` 5.1.
 
 No other product's name or behaviour in code.
+
+## B's 0273 merged in (B's offer, 7 Dec 02:40)
+- **Merged:** `feature/0273-cluster-small-fixes` (`225aade9`), as merge commit `06caa25c`. With it the node id is never empty and watched-folder coordination is on by default, so each folder's lease has a real owner with no extra setting.
+- **One conflict:** the STARTUP_SETTINGS line, which both branches extended. B's fields (`nodeId`, `watchedFolderCoordination`, `runOnce`) come first, then `watchedFolderPerEntity`. B's `onOff` helper is kept; mine, the same signature, is dropped.
+- **B's two line tests adjusted:** they checked that the line *ends* with `runOnce=…`, and now check that it *contains* it.
+- **Tests:** `TESTS=Task0274*,OperationsLogLinesTest,WatchedFolder*,NodeIdentity*,RunOnce*,Task0273*,ProtectionRulesTest,LocalWatchedFolder*`: 16 classes, **0 failed** (skipped: RunOncePostgresTest 2, with no database set; the link test 1; LocalWatchedFolderSourceAdapterTest 3, as before).
+- **check-refs:** 7199 references, 0 broken.
