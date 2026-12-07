@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, OTHER_REASON, belongsElsewhereLine, fieldCheckReasonText, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
+  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan,
   type FieldCheckField, type FieldCheckValue,
@@ -188,19 +188,50 @@ test('0258 U8 / F-c: Use printed value is off for a scan-read value the readings
   assert.equal(FIELD_CHECK_WORDS.enteredByUser, 'Entered by the user');
 });
 
+test('0269 (owner 22:59): the group of the reason decides what the one button does; nothing picked: no button', () => {
+  assert.equal(reasonChoice(null), null);
+  for (const r of USE_REASONS) assert.equal(reasonChoice(r), 'SAVE', r);
+  for (const r of KEEP_REASONS) assert.equal(reasonChoice(r), 'KEEP', r);
+  assert.deepEqual(REASON_GROUPS.map((g) => [g.label, g.choice]), [['Use the printed value', 'SAVE'], ['Keep the case value', 'KEEP']]);
+  assert.deepEqual(FIELD_CHECK_REASONS.filter(isOtherReason), ['Other… (use the printed value)', 'Other… (keep the case value)']);
+  assert.equal(FIELD_CHECK_WORDS.reasonPick, 'Pick a reason');
+});
+
+test('0269 (owner 23:03): the likely reason is pre-picked, with a hint; the audit says "(suggested)" when it was left as it was', () => {
+  assert.equal(charactersApart('729904100074', '729904100075'), 1);
+  assert.equal(charactersApart('7299-0410-0074', '729904100074'), 0, 'separators are not characters');
+  assert.equal(charactersApart('729904100074', '729904100175'), 2);
+  assert.equal(charactersApart('729904100074', '72990410'), Infinity);
+  const typo = field({ outcome: 'DIFFERENT', entered: '729904100074', values: [value({ entered: true, value: '729904100074', cleaned: '729904100074' }),
+    value({ value: '729904100075', cleaned: '729904100075', typed: 1, scanned: 0, offered: true })] });
+  assert.deepEqual(suggestedReason({ fields: [typo] }), { reason: 'Case was entered with a typo', hint: 'Suggested: one digit differs on a typed page.' });
+  const far = { ...typo, values: [typo.values![0], { ...typo.values![1], value: '729904199999', cleaned: '729904199999' }] };
+  assert.equal(suggestedReason({ fields: [far] }), null, 'more than two characters apart: nothing pre-picked');
+  const scan = { ...typo, values: [typo.values![0], { ...typo.values![1], typed: 0, scanned: 1, offered: false, readersAgree: false }] };
+  assert.equal(suggestedReason({ fields: [scan] })?.reason, 'Page was misread');
+  assert.equal(suggestedReason({ fields: [{ ...far, outcome: 'CLOSE_UNCONFIRMED' }] })?.reason, 'Page was misread');
+  assert.equal(suggestedReason({ fields: [{ ...typo, hidden: true }] }), null, 'a hidden field suggests nothing');
+  assert.equal(suggestedReason({ fields: [{ ...typo, outcome: 'MATCHES' }] }), null);
+  assert.equal(fieldCheckReasonText('Case was entered with a typo', '', 'Case was entered with a typo'), 'Case was entered with a typo (suggested)');
+  assert.equal(fieldCheckReasonText('Document shows the right value', '', 'Case was entered with a typo'), 'Document shows the right value');
+  assert.equal(fieldCheckReasonText(USE_REASONS[2], ' note ', USE_REASONS[2]), 'Other: note');
+});
+
 test("0258 V6: a number that belongs to another open case is named in the refusal, never silent", () => {
   assert.equal(belongsElsewhereLine('729904100075'),
     '729904100075 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
   assert.equal(belongsElsewhereLine(null), FIELD_CHECK_WORDS.belongsElsewhere);
 });
 
-test('0258 F-a: the reason is picked from four; only Other asks for words, and it is sent as "Other: …"', () => {
-  assert.deepEqual([...FIELD_CHECK_REASONS], ['Case was entered with a typo', 'Document shows the right value',
-    'Case value is right; the document shows an older or related value', 'Other…']);
+test('0269 (owner 22:59): six reasons in two groups; each Other asks for a note, sent as "Other: …"', () => {
+  assert.deepEqual([...USE_REASONS], ['Case was entered with a typo', 'Document shows the right value', 'Other… (use the printed value)']);
+  assert.deepEqual([...KEEP_REASONS], ['Document shows an older or related value', 'Page was misread', 'Other… (keep the case value)']);
   assert.equal(fieldCheckReasonText(null, ''), null);
   assert.equal(fieldCheckReasonText('Document shows the right value', 'ignored'), 'Document shows the right value');
-  assert.equal(fieldCheckReasonText(OTHER_REASON, '   '), null, 'Other with no words is not a reason yet');
-  assert.equal(fieldCheckReasonText(OTHER_REASON, '  checked with the lender '), 'Other: checked with the lender');
+  for (const other of [USE_REASONS[2], KEEP_REASONS[2]]) {
+    assert.equal(fieldCheckReasonText(other, '   '), null, 'Other with no note is not a reason yet');
+    assert.equal(fieldCheckReasonText(other, '  checked with the lender '), 'Other: checked with the lender');
+  }
   assert.equal(FIELD_CHECK_WORDS.save, 'Use printed value');
   assert.equal(FIELD_CHECK_WORDS.keep, 'Keep case value');
 });

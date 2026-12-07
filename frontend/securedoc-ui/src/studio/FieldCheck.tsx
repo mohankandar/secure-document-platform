@@ -11,7 +11,7 @@ import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from '
 import {
   FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, fieldCheckTitle,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
-  printedBlockedByScan, FIELD_CHECK_REASONS, OTHER_REASON, fieldCheckReasonText,
+  printedBlockedByScan, REASON_GROUPS, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace, type FieldCheckReason,
 } from './fieldCheckRules';
 
@@ -28,7 +28,7 @@ import {
  * Review). Undo in that time cancels it, so nothing was changed.
  */
 /** Task 0186: Review's keys R and V drive the check through this. */
-export interface FieldCheckActions { usePrinted: () => void; keep: () => void }
+export interface FieldCheckActions { usePrinted: () => void; keep: () => void; /** 0269: Enter presses the one button. */ decide: () => void }
 
 const FieldCheck = forwardRef<FieldCheckActions, {
   packageId: string; check: Check; onDecided: () => void;
@@ -41,18 +41,21 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const toast = useToast();
   const { mutate } = useSWRConfig();
   // Owner 6 Dec 18:06 (F-a): the reason is picked from four; only Other asks for a short text.
-  const [picked, setPicked] = useState<FieldCheckReason | null>(null);
+  // Owner 23:03 (0269): the likely reason is pre-picked, with a hint; the audit says whether it was left as suggested.
+  const suggestion = useMemo(() => suggestedReason(check), [check]);
+  const [picked, setPicked] = useState<FieldCheckReason | null>(() => suggestion?.reason ?? null);
   const [other, setOther] = useState('');
-  const reason = fieldCheckReasonText(picked, other);
+  const reason = fieldCheckReasonText(picked, other, suggestion?.reason);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // F-b: the change waiting out its Undo time; the documents never move.
-  const [pending, setPending] = useState<{ values: Record<string, string>; reason: string; line: string } | null>(null);
+  // 0269 (owner 22:59): Keep waits out the same Undo time as a change.
+  const [pending, setPending] = useState<{ choice: 'SAVE' | 'KEEP'; values: Record<string, string>; reason: string; line: string } | null>(null);
   const pendingNow = useRef(pending);
   pendingNow.current = pending;
-  // A waiting change is decided (it is sent on close), so leaving does not ask about it.
-  useUnsavedWork(picked !== null && pending === null);
-  const hasReason = reason !== null;
+  // A waiting change is decided (it is sent on close), so leaving does not ask about it; a pre-pick alone is no work.
+  useUnsavedWork(picked !== null && picked !== suggestion?.reason && pending === null);
+  const choice = reasonChoice(picked);
   const printedOk = canUsePrinted(check);
   const scanBlocked = printedBlockedByScan(check);
 
@@ -99,32 +102,46 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     }
   };
 
-  const send = (choice: 'SAVE' | 'KEEP') => {
+  /** `withReason`: the keys R and V decide with their group's first reason (owner 22:59). */
+  const send = (choice: 'SAVE' | 'KEEP', withReason?: string) => {
     if (busy || pending) return;
-    if (!reason) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
-    if (choice === 'KEEP') { void commit('KEEP', {}, reason); return; }
+    const why = withReason ?? reason;
+    if (!why) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
+    if (choice === 'KEEP') {
+      setFailure(null);
+      setPending({ choice, values: {}, reason: why, line: FIELD_CHECK_WORDS.kept });
+      return;
+    }
+    // Never greyed (owner 22:57): with no value to use, it says why.
+    if (!printedOk) { setFailure(scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : FIELD_CHECK_WORDS.nothingCorrected); return; }
     const values = printed();
     if (Object.keys(values).length === 0) { setFailure(FIELD_CHECK_WORDS.nothingCorrected); return; }
     // F-b: no question; the change waits out its Undo time.
     setFailure(null);
-    setPending({ values, reason, line: changedToLine(check.fields, values) });
+    setPending({ choice, values, reason: why, line: changedToLine(check.fields, values) });
   };
+  const pick = (reasonPicked: typeof USE_REASONS[number] | typeof KEEP_REASONS[number]) => { setPicked(reasonPicked); setOther(''); };
 
   useEffect(() => {
     if (!pending) return undefined;
-    const timer = window.setTimeout(() => { setPending(null); void commit('SAVE', pending.values, pending.reason); }, UNDO_SECONDS * 1000);
+    const timer = window.setTimeout(() => { setPending(null); void commit(pending.choice, pending.values, pending.reason); }, UNDO_SECONDS * 1000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the timer belongs to this one pending change
   }, [pending]);
   // The panel closes (another case, leaving Review) with a change still waiting: it is sent now, never dropped.
   useEffect(() => () => {
     const left = pendingNow.current;
-    if (left) void commit('SAVE', left.values, left.reason, true);
+    if (left) void commit(left.choice, left.values, left.reason, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on close only
   }, []);
   const undo = () => { setPending(null); toast(FIELD_CHECK_WORDS.undone); };
 
-  useImperativeHandle(ref, () => ({ usePrinted: () => { if (printedOk) send('SAVE'); }, keep: () => send('KEEP') }));
+  useImperativeHandle(ref, () => ({
+    usePrinted: () => { if (busy || pending) return; pick(USE_REASONS[0]); send('SAVE', USE_REASONS[0]); },
+    keep: () => { if (busy || pending) return; pick(KEEP_REASONS[0]); send('KEEP', KEEP_REASONS[0]); },
+    decide: () => { if (choice) send(choice); },
+  }));
+  const enterDecides = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && choice) { e.preventDefault(); send(choice); } };
 
   return (
     <aside className="cf-decision cf-fc-panel" aria-label="Decision">
@@ -135,39 +152,52 @@ const FieldCheck = forwardRef<FieldCheckActions, {
         {check.fields.map((f) => <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber} />)}
       </ul>
 
-      <fieldset className="cf-fc-reason" disabled={busy || pending !== null}>
-        <legend>{FIELD_CHECK_WORDS.reasonLabel} <span className="cf-muted">{FIELD_CHECK_WORDS.reasonNote}</span></legend>
-        {FIELD_CHECK_REASONS.map((r) => (
-          <label key={r} className="cf-fc-reason-option">
-            <input type="radio" name="cf-fc-reason" value={r} checked={picked === r} required
-              onChange={() => { setFailure(null); setPicked(r); }} />
-            <span>{r}</span>
-          </label>
-        ))}
-        {picked === OTHER_REASON && (
+      {/* Owner's test 22:56 (0269): the reason is one dropdown, every option on one line (the radio rows wrapped). */}
+      <div className="cf-fc-reason">
+        <label htmlFor="cf-fc-reason">{FIELD_CHECK_WORDS.reasonLabel} <span className="cf-muted">{FIELD_CHECK_WORDS.reasonNote}</span></label>
+        <select id="cf-fc-reason" className="cf-fc-select" required value={picked ?? ''} title={picked ?? undefined}
+          disabled={busy || pending !== null} onKeyDown={enterDecides} aria-describedby={suggestion && picked === suggestion.reason ? 'cf-fc-hint' : undefined}
+          onChange={(e) => { setFailure(null); setPicked((e.target.value || null) as FieldCheckReason | null); }}>
+          <option value="" disabled>{FIELD_CHECK_WORDS.reasonPick}</option>
+          {REASON_GROUPS.map((g) => (
+            <optgroup key={g.label} label={g.label}>{g.reasons.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+          ))}
+        </select>
+        {suggestion && picked === suggestion.reason && <span id="cf-fc-hint" className="cf-fc-hint" data-testid="reason-hint">{suggestion.hint}</span>}
+        {isOtherReason(picked) && (
           <input type="text" className="cf-fc-other" aria-label={FIELD_CHECK_WORDS.otherLabel} maxLength={200} autoFocus
+            disabled={busy || pending !== null} onKeyDown={enterDecides}
             placeholder={FIELD_CHECK_WORDS.otherPlaceholder} value={other} onChange={(e) => { setFailure(null); setOther(e.target.value); }} />
         )}
-      </fieldset>
+      </div>
 
       {/* V6: a refusal or failure shows here, between the reason and the buttons, in the pinned part of the panel (V2). */}
       {failure && <Notice tone="danger">{failure}</Notice>}
-      {pending && (
+      {/* Owner's test 22:56 (0269): while a change waits, the Undo line stands where the buttons were, so nothing looks greyed. */}
+      {pending ? (
         <div className="cf-fc-undo" data-testid="field-check-undo">
           <Notice tone="mark">
             <span className="cf-mono">{pending.line}</span>
             <button type="button" className="cf-btn" data-size="sm" onClick={undo}>{FIELD_CHECK_WORDS.undo}</button>
           </Notice>
         </div>
-      )}
+      ) : (
       <div className="cf-decision-actions" data-testid="decision-actions">
-        <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy || pending !== null || !hasReason || !printedOk}
-          title={scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : undefined} aria-describedby={scanBlocked ? 'cf-fc-scan' : undefined}
-          onClick={() => send('SAVE')}>{FIELD_CHECK_WORDS.save} <Kbd>R</Kbd></button>
+        {/* Owner 22:59 (0269): one button; its label follows the picked reason. Before a pick it is plain text, not a greyed button. */}
+        {choice ? (
+          <button type="button" className="cf-btn cf-decide" data-variant="redact" disabled={busy}
+            title={choice === 'SAVE' && scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : undefined}
+            aria-describedby={choice === 'SAVE' && scanBlocked ? 'cf-fc-scan' : undefined}
+            onClick={() => send(choice)}>
+            {choice === 'SAVE' ? FIELD_CHECK_WORDS.save : FIELD_CHECK_WORDS.keep} <Kbd>Enter</Kbd>
+          </button>
+        ) : (
+          <p className="cf-fc-pick" data-testid="pick-reason">{FIELD_CHECK_WORDS.reasonPick}</p>
+        )}
         {scanBlocked && <span id="cf-fc-scan" className="cf-decision-why" data-testid="scan-blocked">{FIELD_CHECK_WORDS.scanBlocked}</span>}
-        <button type="button" className="cf-btn cf-decide" data-variant="ghost" disabled={busy || pending !== null || !hasReason}
-          onClick={() => send('KEEP')}>{FIELD_CHECK_WORDS.keep} <Kbd>V</Kbd></button>
+        <span className="cf-fc-hint">{FIELD_CHECK_WORDS.buttonNote}</span>
       </div>
+      )}
       {footer}
     </aside>
   );

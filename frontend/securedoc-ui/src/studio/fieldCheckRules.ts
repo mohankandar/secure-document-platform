@@ -107,6 +107,10 @@ export const FIELD_CHECK_WORDS = {
   value: 'Value',
   reasonLabel: 'Reason',
   reasonNote: '(required · goes to the audit trail)',
+  reasonPick: 'Pick a reason',
+  kept: 'Case value kept.',
+  // 0269 (artboard ReviewR10FieldCheck): the note under the one button.
+  buttonNote: 'Its label follows the reason. Undo after saving. The documents stay in this case either way.',
   // Owner 6 Dec 18:06 (F-a): the reason is picked; only Other asks for a short text.
   otherLabel: 'Other reason',
   otherPlaceholder: 'A few words',
@@ -213,22 +217,83 @@ export function belongsElsewhereLine(value: string | null): string {
     : FIELD_CHECK_WORDS.belongsElsewhere;
 }
 
-/** Owner 6 Dec 18:06 (F-a): the reasons to pick from, in this order. Only the last asks for a short text. */
-export const FIELD_CHECK_REASONS = [
-  'Case was entered with a typo',
-  'Document shows the right value',
-  'Case value is right; the document shows an older or related value',
-  'Other…',
-] as const;
+/**
+ * Owner 22:59 (0269, replaces F-a's four): the reasons in two groups; the group decides what the one button does.
+ * Each "Other…" asks for a short note.
+ */
+export const USE_REASONS = ['Case was entered with a typo', 'Document shows the right value', 'Other… (use the printed value)'] as const;
+export const KEEP_REASONS = ['Document shows an older or related value', 'Page was misread', 'Other… (keep the case value)'] as const;
+export const FIELD_CHECK_REASONS = [...USE_REASONS, ...KEEP_REASONS] as const;
 export type FieldCheckReason = typeof FIELD_CHECK_REASONS[number];
-export const OTHER_REASON: FieldCheckReason = 'Other…';
+export const REASON_GROUPS = [
+  { label: 'Use the printed value', choice: 'SAVE', reasons: USE_REASONS },
+  { label: 'Keep the case value', choice: 'KEEP', reasons: KEEP_REASONS },
+] as const;
 
-/** F-a: the reason as it goes to the audit trail, or null while it is incomplete (nothing picked, or Other with no text). */
-export function fieldCheckReasonText(picked: FieldCheckReason | null, other: string): string | null {
+/** 0269: what the one button does for the picked reason; null before a pick. */
+export function reasonChoice(picked: FieldCheckReason | null): 'SAVE' | 'KEEP' | null {
   if (!picked) return null;
-  if (picked !== OTHER_REASON) return picked;
+  return (USE_REASONS as readonly string[]).includes(picked) ? 'SAVE' : 'KEEP';
+}
+
+/** 0269: either group's "Other…", which asks for a short note. */
+export function isOtherReason(picked: FieldCheckReason | null): boolean {
+  return picked === USE_REASONS[2] || picked === KEEP_REASONS[2];
+}
+
+/**
+ * The reason as it goes to the audit trail, or null while it is incomplete (nothing picked, or Other with no note).
+ * Owner 23:03: a pre-picked reason the reviewer left as it was is marked "(suggested)"; one they changed is as picked.
+ */
+export function fieldCheckReasonText(picked: FieldCheckReason | null, other: string, suggested?: FieldCheckReason | null): string | null {
+  if (!picked) return null;
+  if (!isOtherReason(picked)) return picked === suggested ? `${picked} (suggested)` : picked;
   const text = other.trim();
   return text ? `Other: ${text}` : null;
+}
+
+/** Characters that differ between two values (letters and digits only, capitals ignored); Infinity when far apart. */
+export function charactersApart(a: string, b: string): number {
+  const x = a.replace(/[^0-9a-z]/gi, '').toUpperCase();
+  const y = b.replace(/[^0-9a-z]/gi, '').toUpperCase();
+  if (Math.abs(x.length - y.length) > 2) return Infinity;
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[y.length];
+}
+
+/**
+ * Owner 23:03 (0269): the likely reason, pre-picked, with a one-line hint under the dropdown.
+ * - A typed page shows a value one or two characters from the case value: "Case was entered with a typo".
+ * - The value was read from a scan only and the readers did not both agree, or a scan one character off that nothing
+ *   confirms: "Page was misread".
+ * - Otherwise nothing is pre-picked. Hidden (sensitive) fields never suggest anything.
+ */
+export function suggestedReason(check: Pick<FieldCheck, 'fields'>): { reason: FieldCheckReason; hint: string } | null {
+  const open = check.fields.filter((f) => needsPerson(f.outcome) && !f.hidden);
+  for (const f of open) {
+    if (!f.entered) continue;
+    for (const v of f.values ?? []) {
+      if (v.entered || v.typed === 0) continue;
+      const apart = charactersApart(v.cleaned ?? v.value, f.entered);
+      if (apart === 1 || apart === 2) {
+        const digits = /^[\d\s-]+$/.test(f.entered) && /^[\d\s-]+$/.test(v.value);
+        const what = digits ? (apart === 1 ? 'one digit differs' : 'two digits differ') : (apart === 1 ? 'one character differs' : 'two characters differ');
+        return { reason: USE_REASONS[0], hint: `Suggested: ${what} on a typed page.` };
+      }
+    }
+  }
+  for (const f of open) {
+    const scanOnly = (f.values ?? []).some((v) => !v.entered && v.typed === 0 && v.scanned > 0 && v.readersAgree !== true);
+    if (f.outcome === 'CLOSE_UNCONFIRMED' || scanOnly) {
+      return { reason: KEEP_REASONS[1], hint: 'Suggested: the value was read from a scan, and the readers were not sure of it.' };
+    }
+  }
+  return null;
 }
 
 /** Owner 6 Dec 18:06 (F-b): how long 'Changed to <value>. Undo' stays before the change is sent. */
