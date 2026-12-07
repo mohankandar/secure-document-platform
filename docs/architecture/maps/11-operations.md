@@ -205,18 +205,18 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Screens, API endpoints and jobs
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1031` (Admin › Audit) | IN USE |
-| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1062` | IN USE |
-| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1057` | IN USE |
-| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1039` | IN USE |
+| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1045` (Admin › Audit) | IN USE |
+| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1076` | IN USE |
+| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1071` | IN USE |
+| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1053` | IN USE |
 | GET /api/v1/operations/dashboard | `API/controller/OperationsController.java:59` | old shared dashboard page | only `UI/studio/data.ts:258` (sensitive-value search); Cases list uses other endpoints (border) | IN USE (narrow) |
 | GET /api/v1/operations/reports | `OperationsController.java:101` | Overview JSON, REPORT_EXECUTIVE_VIEW | `UI/studio/reports/Reports.tsx:62` | IN USE |
 | GET /api/v1/operations/reports/export | `OperationsController.java:120` | old one-tab CSV | not called by `UI/`; only tests and `test-tools/compliance-report/` (the old `integration-reference` copy was removed in 0143) | NOT CALLED (by product screens) |
-| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:338` | IN USE |
+| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:352` | IN USE |
 | GET /api/v1/operations/reports/{overview,daily,operations}/export | `ReportTabsController.java:80,93,106` | tab CSV, REPORT_EXPORT (+ REPORT_OPERATIONAL_VIEW for operations) | `Reports.tsx:78` | IN USE |
 | GET /api/v1/operations/reports/automation | `API/reports/AutomationReportController.java:27` | Automation card | `UI/studio/reports/AutomationCard.tsx:14` | IN USE |
-| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:685,693` | IN USE |
-| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:695`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-491`) | IN USE (RELEASE_HOLD and PRESERVE_FOR_INVESTIGATION removed in 0141) |
+| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:699,707` | IN USE |
+| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:709`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-491`) | IN USE (RELEASE_HOLD and PRESERVE_FOR_INVESTIGATION removed in 0141) |
 | GET /api/v1/technical-exceptions/{packageId} | `API/controller/TechnicalExceptionController.java:48` | problem detail | `UI/studio/support/ProblemDetail.tsx:42`, `UI/studio/data.ts:228` | IN USE |
 | POST /api/v1/technical-exceptions/{packageId}/retry | `TechnicalExceptionController.java:65` | retry | `UI/studio/caseActionRunner.ts:38`, `ProblemDetail.tsx:73` | IN USE |
 | GET /api/v1/support/status | `API/monitoring/SupportStatusController.java:53` | checks + last 20 failures | `UI/studio/support/SupportStatus.tsx:24` | IN USE |
@@ -224,7 +224,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 | GET /api/v1/platform/product-telemetry/status | `API/platform/ProductTelemetryController.java:23` | telemetry contract | `UI/studio/admin/TelemetrySection.tsx:11` | IN USE |
 | GET/PUT/POST /api/v1/admin/notifications/it, /it/mail, /it/test, /it/events/{id} | `API/notifications/NotificationSettingsController.java:36-61` | IT settings, TENANT_INTEGRATION_MANAGE | `UI/studio/admin/NotificationsArea.tsx` | IN USE |
 | GET/PUT /api/v1/admin/notifications/business, /business/events/{id} | `NotificationSettingsController.java:63-74` | business settings, TENANT_POLICY_MANAGE | `NotificationsArea.tsx` | IN USE |
-| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:643,650` (`UI/studio/ApprovalLink.tsx`) | IN USE |
+| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:657,664` (`UI/studio/ApprovalLink.tsx`) | IN USE |
 | GET /api/v1/platform-admin/overview (Admin › Health) | `PlatformAdminController` → `API/platform/PlatformHealthService.java:107` | health + open problems | `UI/studio/admin/HealthArea.tsx:53`, `IntegrationsArea.tsx:139` | IN USE (controller in platform area) |
 | Job: notification check | `API/notifications/OperationalNotices.java:118` | every 60 s | Spring scheduler | IN USE |
 | Job: ask for approvals / tell approved | `DeliveryApprovals.java:150,173` | every 60 s | scheduler | IN USE |

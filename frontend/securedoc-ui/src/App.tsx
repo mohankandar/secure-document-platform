@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCurrentRoles, setCurrentRoles, setCurrentCapabilities } from './api/config';
+import { DEFAULT_TENANT_ID, getCurrentRoles, localEntity, localEntityGone, setCurrentRoles, setCurrentCapabilities, setLocalEntity } from './api/config';
 import { apiClient } from './api/client';
 import { selectedOidcTenant, setSelectedOidcTenant, TENANT_CONTEXT_CHANGED_EVENT } from './api/tenantContext';
 import { beginOidcLogin, clearOidcSession, endOidcSession, getAccessToken, handleOidcCallback, isLocalSecurityMode, OIDC_SESSION_EXPIRED_EVENT, signedInIdentity } from './api/auth';
@@ -161,6 +161,8 @@ export default function App() {
     setCurrentCapabilities([]);
     const loadLocalPrincipal = async () => {
       try {
+        // Task 0272: an entity picked in local test mode that can no longer be picked goes back to the demo entity.
+        if (localEntity() !== DEFAULT_TENANT_ID && localEntityGone(localEntity(), await apiClient.getLocalEntities())) setLocalEntity(null);
         const user = await apiClient.getCurrentUser();
         if (active) { setCurrentUser(user); setCurrentCapabilities(user.capabilities || []); }
       } catch { if (active) setCurrentUser(null); }

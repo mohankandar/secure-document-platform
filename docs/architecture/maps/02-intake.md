@@ -125,7 +125,7 @@ TO BUILD: bridge mode `real` by default, simulator only on request; only the loc
 - **Accept duplicate documents (default on)** — on: watched folder and external push/scanner make a new case for every arrival (no 0104 join, hold, copy skip or LV-INT-017); the watched folder's per-drop duplicate record stays. `WatchedFolderIntakeService.java:161-190,360-372`, `ExternalIntakeService.java:807-818`. Task 0223 (owner 5 Dec, design chat 01:32). IN USE. Test: WatchedFolderBatchTest.withDuplicatesAccepted* (4), WatchedFolderBatchTest.withDuplicatesRefusedTheSamePackageResentIsStillAlreadyReceived, ExternalIntakeServiceTest.withDuplicatesAcceptedARevisionWithEveryFileReceivedBeforeIsANewCaseNeitherRefusedNorHeld.
 - **Accept a drop folder with a name used before (default on)** — watched folder only; needs Accept duplicate documents on; new case only after the earlier drop was accepted and its folder MOVED. `WatchedFolderIntakeService.java:176-198,292-300`. Task 0227 (owner 5 Dec 19:18). IN USE. Test: WatchedFolderBatchTest.repeatedName* (4), aRetryOfARepeatedDropAfterACrashFindsItsOwnCase; LocalWatchedFolderSourceAdapterTest.task0227* (2).
 - **Version recognition order** — identical → `replaces` → source document id → PDF `/ID` → XMP DocumentID → incremental update (prefix bytes) → same name = POSSIBLE_VERSION → new document. `DocumentVersionRecognition.java:94-136`. Task 0104. IN USE. Test: DocumentVersionRecognitionTest (12 tests).
-- **Link as new version** — a person links a POSSIBLE_VERSION as the next version (rule PERSON); not on rejected/cancelled cases. `APP/intake/batch/CaseVersionLinks.java:34-46`, `JdbcCaseBatchStore.java:185-214`; endpoint `POST /api/v1/packages/{id}/documents/{docId}/link-as-version` (`API/controller/CaseBatchHistoryController.java:61-62`, border). Task 0124. IN USE (frontend `api/client.ts:436`). Test: CaseVersionLinksTest, JdbcCaseBatchStorePostgresTest.aPossibleVersionIsLinkedAsTheNextVersionOnce.
+- **Link as new version** — a person links a POSSIBLE_VERSION as the next version (rule PERSON); not on rejected/cancelled cases. `APP/intake/batch/CaseVersionLinks.java:34-46`, `JdbcCaseBatchStore.java:185-214`; endpoint `POST /api/v1/packages/{id}/documents/{docId}/link-as-version` (`API/controller/CaseBatchHistoryController.java:61-62`, border). Task 0124. IN USE (frontend `api/client.ts:450`). Test: CaseVersionLinksTest, JdbcCaseBatchStorePostgresTest.aPossibleVersionIsLinkedAsTheNextVersionOnce.
   - TO BUILD: no versions, so "Link as new version" goes with the 0124 removal task, done only with the owner's OK (owner Q3, Q10)
 - **Contract found after its values were erased** — keyed contract fingerprint stored per case (`case_contract_keys`). `CreatePackageService.java:123-126`, `JdbcCaseBatchStore.java:61-99`. Owner 2026-11-28 decision (a); no longer needed, cases are never joined (owner, 29 Nov). IN USE. Test: JdbcCaseBatchStorePostgresTest.aContractIsFoundByItsKeyedFingerprint..., WatchedFolderBatchTest.aResendAMonthAfterTheFilesWereDeleted...
 - **Files per case: 50** — `DOM/document/CaseLimits.java:11`; checked at `UploadDocumentService.java:123-130` (a later batch counts only its own unprocessed files), `WatchedFolderIntakeService.java:324-328`, `:371-375`, `ExternalIntakeService.java:746-751`. Task 0038/0104. IN USE. Test: WatchedFolderIntakeServiceRecoveryTest.aDropOfMoreThanFiftyFilesIsRefusedBeforeACaseIsMade, ExternalIntakeServiceTest.aManifestOfMoreThanFiftyFilesIsRefusedBeforeTheCaseIsMade, UploadCaseLockPostgresTest.
@@ -168,10 +168,10 @@ Search used for callers: `git grep -n "<path>"` over frontend/securedoc-ui/src, 
 
 | Endpoint / job | Class:line | What | Callers | Label |
 |---|---|---|---|---|
-| POST /api/v1/packages | PackageController.java:99 | create manual case (DOCUMENT_INTAKE) | `frontend/.../api/client.ts:830`, UploadCapture.tsx:97 | IN USE |
-| POST /api/v1/packages/{id}/documents | PackageController.java:129 | upload one PDF | client.ts:840 | IN USE |
-| POST /api/v1/packages/{id}/submit | PackageController.java:159 | submit + dispatch | client.ts:865 | IN USE |
-| GET /api/v1/intake/identifier-definitions | IntakeConfigurationController.java:24 | case-field definitions for the New case form (DOCUMENT_INTAKE) | client.ts:229 | IN USE |
+| POST /api/v1/packages | PackageController.java:99 | create manual case (DOCUMENT_INTAKE) | `frontend/.../api/client.ts:844`, UploadCapture.tsx:97 | IN USE |
+| POST /api/v1/packages/{id}/documents | PackageController.java:129 | upload one PDF | client.ts:854 | IN USE |
+| POST /api/v1/packages/{id}/submit | PackageController.java:159 | submit + dispatch | client.ts:879 | IN USE |
+| GET /api/v1/intake/identifier-definitions | IntakeConfigurationController.java:24 | case-field definitions for the New case form (DOCUMENT_INTAKE) | client.ts:243 | IN USE |
 | POST /api/v1/external-intakes | ExternalIntakeController.java:33 | push create (machine) | customer systems; test-tools/intake-paths | IN USE |
 | POST /api/v1/external-intakes/{pkg}/documents/{doc} | ExternalIntakeController.java:45 | push document (+password) | customer systems | IN USE |
 | GET /api/v1/external-intakes/{pkg} | ExternalIntakeController.java:74 | push status | customer systems | IN USE |
@@ -179,11 +179,11 @@ Search used for callers: `git grep -n "<path>"` over frontend/securedoc-ui/src, 
 | POST /api/v1/scanner-intakes/{pkg}/documents/{doc} | ScannerIntakeController.java:73 | scanner PDF (raw body) | bridge `LexaVaultScannerDeliveryClient.java:108` | IN USE |
 | GET /api/v1/scanner-intakes/{pkg} | ScannerIntakeController.java:94 | scanner status | bridge `LexaVaultScannerDeliveryClient.java:101` | IN USE |
 | POST /api/v1/scanner-intakes/attention-summary | ScannerIntakeController.java:49 | scans waiting for IT: count and oldest (task 0154) | bridge `LexaVaultScannerDeliveryClient.java:132` | IN USE |
-| GET /api/v1/integrations/{id}/polling | PollingIntegrationController.java:21 | status + 20 runs (TENANT_INTEGRATION_MANAGE) | client.ts:366 | IN USE |
-| POST .../polling/test-connection | PollingIntegrationController.java:28 | discovery with limit 1 | client.ts:370 | IN USE |
-| POST .../polling/run-now | PollingIntegrationController.java:35 | manual run; 409 LV-INT-044 if running | client.ts:374 | IN USE |
-| POST /api/v1/platform-admin/watched-folder/scan | PlatformAdminController.java:57 | manual scan | client.ts:551 | IN USE |
-| GET/PUT /api/v1/platform-admin/watched-folder/settings | PlatformAdminController.java:65, :76 | folder sensitivity level | client.ts:542, :547 | IN USE |
+| GET /api/v1/integrations/{id}/polling | PollingIntegrationController.java:21 | status + 20 runs (TENANT_INTEGRATION_MANAGE) | client.ts:380 | IN USE |
+| POST .../polling/test-connection | PollingIntegrationController.java:28 | discovery with limit 1 | client.ts:384 | IN USE |
+| POST .../polling/run-now | PollingIntegrationController.java:35 | manual run; 409 LV-INT-044 if running | client.ts:388 | IN USE |
+| POST /api/v1/platform-admin/watched-folder/scan | PlatformAdminController.java:57 | manual scan | client.ts:565 | IN USE |
+| GET/PUT /api/v1/platform-admin/watched-folder/settings | PlatformAdminController.java:65, :76 | folder sensitivity level | client.ts:556, :547 | IN USE |
 | POST /api/v1/intake/watched-folder/scan | WatchedFolderIntakeController.java:32 | manual scan (same as above) | only test-tools/intake-paths/intake-paths.mjs:639 | DUPLICATE of PlatformAdminController.java:57 |
 | GET /api/v1/intake/watched-folder/observations | WatchedFolderIntakeController.java:39 | list observations | no caller in frontend, test-tools or scripts (only docs/work/0022-failure-inventory.md) | NOT CALLED |
 | Watched folder status in platform overview | WatchedFolderScheduler.status :98 via PlatformHealthService.java:171 | lease, last scan, settings | overview endpoint | IN USE |

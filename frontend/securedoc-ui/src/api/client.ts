@@ -150,6 +150,20 @@ class ApiClient {
     return this.request('/me/tenants');
   }
 
+  /**
+   * Task 0272: the entities local test mode can pick (LOCAL mode of a development build only). Anywhere else the address
+   * does not exist (404): no entities, so no picker.
+   */
+  async getLocalEntities(): Promise<Array<{ id: string; name: string; demo: boolean }>> {
+    try {
+      const list = await this.request<Array<{ id: string; name: string; demo: boolean }>>('/local/entities');
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      if ((e as { httpStatus?: number })?.httpStatus === 404) return [];
+      throw e;
+    }
+  }
+
   async getCurrentUser(): Promise<CurrentUser> {
     return this.request('/me');
   }
