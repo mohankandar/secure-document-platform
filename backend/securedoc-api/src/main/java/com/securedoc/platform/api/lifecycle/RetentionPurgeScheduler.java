@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.lifecycle;
 
+import com.securedoc.platform.api.platform.RunOnce;
 import com.securedoc.platform.application.lifecycle.command.PurgeDueRetentionCommand;
 import com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService;
 import com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService;
@@ -9,6 +10,7 @@ import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -19,7 +21,8 @@ import java.util.UUID;
 /**
  * Minimal in-process V1 retention maintenance. Durable scheduling can replace this later. Task 0034: after the purge,
  * the same run removes finished jobs past their keep time, and (task 0049) stored files without a record, and (task 0097) what a
- * killed server left of a delivery to a folder (a failure of one never stops the other).
+ * killed server left of a delivery to a folder (a failure of one never stops the other). Task 0273: one server at a time
+ * runs it ({@link RunOnce}, job {@code retention-purge}).
  */
 @Component
 @ConditionalOnProperty(name = "securedoc.lifecycle.purge-scheduler-enabled", havingValue = "true", matchIfMissing = true)
@@ -31,9 +34,18 @@ public class RetentionPurgeScheduler {
     private final FinishedJobCleanupService jobCleanup;
     private final UnrecordedFileSweepService fileSweep;
     private final DeliveryLeftoverService deliveryLeftovers;
+    private final RunOnce runOnce;
 
     public RetentionPurgeScheduler(PurgeDueRetentionUseCase purgeUseCase, FinishedJobCleanupService jobCleanup,
                                    UnrecordedFileSweepService fileSweep, DeliveryLeftoverService deliveryLeftovers) {
+        this(purgeUseCase, jobCleanup, fileSweep, deliveryLeftovers, RunOnce.everyServer());
+    }
+
+    @Autowired
+    public RetentionPurgeScheduler(PurgeDueRetentionUseCase purgeUseCase, FinishedJobCleanupService jobCleanup,
+                                   UnrecordedFileSweepService fileSweep, DeliveryLeftoverService deliveryLeftovers,
+                                   RunOnce runOnce) {
+        this.runOnce = runOnce;
         this.deliveryLeftovers = deliveryLeftovers;
         this.fileSweep = fileSweep;
         this.purgeUseCase = purgeUseCase;
@@ -42,6 +54,10 @@ public class RetentionPurgeScheduler {
 
     @Scheduled(fixedDelayString = "${securedoc.lifecycle.purge-interval-ms:900000}")
     public void purgeDueArtifacts() {
+        runOnce.run("retention-purge", this::purgeRound);
+    }
+
+    private void purgeRound() {
         Instant now = Instant.now();
         CorrelationId correlationId = CorrelationId.generate();
         try {

@@ -1345,3 +1345,17 @@ export interface CasePageSettings {
   /** The installation's default for an entity that has not set one. */
   defaultEmptyCaseExpiryDays: number;
 }
+
+/** Task 0274: one of this entity's own watched folders; refusal says why its path is not read (never the path). */
+export interface EntityWatchedFolderStatus {
+  connectionId: string;
+  folderKey: string;
+  perEntitySwitchOn: boolean;
+  enabled: boolean;
+  folderSet: boolean;
+  refusal?: string | null;
+  role?: string | null;
+  lastRunAt?: string | null;
+  lastOutcome: string;
+  lastResult?: { discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null } | null;
+}

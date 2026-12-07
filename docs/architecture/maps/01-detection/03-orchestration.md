@@ -74,7 +74,7 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
 9. **Case gate** (`SPS:850-925`). After every job, if no document is still UPLOADED, EXTRACTING or DETECTING:
    - if any finding is DETECTED (`TPPS:164-168`, `SPS:888-889`), REDACT is first run on every document (a trial run for documents with open items, task 0119, `SPS:937-955`, `740-747`). Then `completeStagedPackageIfReady` moves the case PROCESSING → PENDING_REVIEW (`TPPS:203-213`).
    - otherwise each REDACTING document gets its REDACT job (`SPS:899-920`).
-10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:914,929,936`, used in `src/studio/Review.tsx`).
+10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:915,930,937`, used in `src/studio/Review.tsx`).
     - Confirm needs a box (`FocRS:210-213`).
     - An UNREAD_PAGE can only be decided by "page checked" (`FocRS:198-201`, `245-283`, via `ReviewPageCheckController:156-177`). Each box drawn becomes a CONFIRMED finding (confidence 1.0). The page item is DISMISSED.
     - When nothing is left DETECTED, the case resumes (`FocRS:289-`). Then `SPS.continueAfterReview` queues REDACT (`SPS:374-393`).
@@ -214,7 +214,7 @@ Main code (read in full unless noted):
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FindingReviewController.java` (113)
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/ReviewPageCheckController.java` (83)
 - `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/`: Finding.java (279), FindingLocation.java (93), FindingOrigin.java (69), FindingPlacement.java (108), FindingStatus.java (22), DetectionPath.java (13), DetectorSource.java (33), EvidenceRecord.java (34), AiModel.java (53)
-- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:966-995,1773-1799`, `application.yml:239-254,318-323`, `DocumentRedactionService.java:521-541`, `frontend/securedoc-ui/src/api/client.ts:908-933,1030-1060`
+- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:67-107`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `ApplicationServiceConfig.java:966-995,1773-1799`, `application.yml:239-254,318-323`, `DocumentRedactionService.java:521-541`, `frontend/securedoc-ui/src/api/client.ts:909-934,1031-1061`
 
 Tests (class name and what each asserts, read at that level):
 - `VisionFindingsTest` (220): box merge rules, area-ratio guard, unlocated never merged, vision-only below threshold, unread pages, group incomplete, file round trip

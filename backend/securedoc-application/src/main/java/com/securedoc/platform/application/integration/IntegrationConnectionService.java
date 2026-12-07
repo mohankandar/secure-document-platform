@@ -90,7 +90,7 @@ public final class IntegrationConnectionService {
     public IntegrationConnection create(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
                                         ConnectionInput input) {
         IntegrationConnection connection = prepareCreate(tenantId, input, true);
-        repository.save(connection);
+        repository.save(folderChecked(connection));
         auditService.recordSuccess(tenantId, actorId, AuditAction.INTEGRATION_CONNECTION_CREATED,
                 "IntegrationConnection", connection.id().toString(), correlationId,
                 safeAuditDetail(connection));
@@ -100,7 +100,7 @@ public final class IntegrationConnectionService {
     public IntegrationConnection update(TenantId tenantId, IntegrationConnectionId id,
                                         ActorId actorId, CorrelationId correlationId, ConnectionInput input) {
         IntegrationConnection updated = prepareUpdate(tenantId, id, input, true);
-        repository.save(updated);
+        repository.save(folderChecked(updated));
         auditService.recordSuccess(tenantId, actorId, AuditAction.INTEGRATION_CONNECTION_UPDATED,
                 "IntegrationConnection", updated.id().toString(), correlationId,
                 safeAuditDetail(updated));
@@ -377,5 +377,30 @@ public final class IntegrationConnectionService {
                     secretReference, preserveSecretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                     maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, null, null, null, null, null, acknowledgementMode, enabled);
         }
+    }
+
+    /** Task 0274: every entity's enabled watched folder source, for the per-entity scheduler. */
+    public List<IntegrationConnection> listEnabledWatchedFolders() {
+        return repository.findEnabledWatchedFolders();
+    }
+
+    private com.securedoc.platform.application.port.out.WatchedFolderPathRule folderPaths =
+            com.securedoc.platform.application.port.out.WatchedFolderPathRule.REFUSE_ALL;
+
+    /** Task 0274: where an entity's own watched folder may be (allowed bases, no links, no other folder's). */
+    public IntegrationConnectionService withWatchedFolderPaths(
+            com.securedoc.platform.application.port.out.WatchedFolderPathRule rule) {
+        this.folderPaths = Objects.requireNonNull(rule);
+        return this;
+    }
+
+    /** Task 0274: a watched folder's path is checked on save; the error gives the reason, never the path. */
+    private IntegrationConnection folderChecked(IntegrationConnection connection) {
+        if (connection.providerType() != com.securedoc.platform.domain.integration.IntegrationProviderType.WATCHED_FOLDER
+                || connection.fileShareRoot() == null || connection.fileShareRoot().isBlank()) return connection;
+        folderPaths.refusal(connection.tenantId(), connection.id(), connection.fileShareRoot()).ifPresent(reason -> {
+            throw new ValidationException(LvErrorCode.CFG_003, "fileShareRoot: " + reason);
+        });
+        return connection;
     }
 }

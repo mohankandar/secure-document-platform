@@ -86,6 +86,7 @@ PLATFORM_CRYPTO_VAULT_ADDRESS=https://vault.internal:8200               # the ke
 PLATFORM_CRYPTO_VAULT_ROLEID=...  PLATFORM_CRYPTO_VAULT_SECRETIDFILE=... # AppRole, policy platform-crypto-app (KEY_SERVICE.md)
 SECUREDOC_LOGGING_CONFIG=classpath:logback-json-rolling.xml             # the log file (task 0152); leave out for console only
 SECUREDOC_LOG_DIR=/var/log/lexavault                                    # where the log file goes
+SECUREDOC_NODE_ID=api-1                                                 # optional: this server's name (default host-port)
 java -jar lexavault.jar
 ```
 
@@ -104,7 +105,8 @@ encrypted with a key held only in memory. It needs no backup.
 
 The issuer, audience and provider ID must be the sign-in file's: a token of any other login system is refused. It is ready
 when `/actuator/health` answers 200 (UP: every required check is up, the login system and the database too;
-`/actuator/health/readiness` exists only on Kubernetes). Its own checks: `MONITORING.md`. Where files go, the delivery
+`/actuator/health/readiness` says only whether this server takes requests, for a load balancer: task 0273,
+`CLUSTER.md`). Several servers: `CLUSTER.md`. Its own checks: `MONITORING.md`. Where files go, the delivery
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 
@@ -119,6 +121,23 @@ machine went down) still counts for up to 30 seconds: then the location can't be
 healthy on every active application node": test again), and a document sent in that time is asked to come again in a few
 seconds (LV-SYS-016; systems that send documents, and the watched folder, try again by themselves). The same through the API: `POST /api/v1/platform/processing-storage/providers`
 (`LOCAL_FILESYSTEM` and the folder), `.../providers/{id}/test`, `.../providers/{id}/activate-default`.
+
+### 5.1 Each entity's own watched folder (optional, off by default)
+
+Each entity's IT admin can set its own watched folder in Admin › Integrations (the Folder method), so its drops become that
+entity's cases. Two settings turn this on (environment variables, or `config/application-local.yml`):
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `securedoc.intake.watched-folder.per-entity` | `SECUREDOC_INTAKE_WATCHED_FOLDER_PER_ENTITY` | `true` reads each entity's own folder. Default `false`: only the folder set at installation is read. |
+| `securedoc.intake.watched-folder.allowed-roots` | `SECUREDOC_INTAKE_WATCHED_FOLDER_ALLOWED_ROOTS` | The base folders (comma-separated) an entity's folder must be inside, for example `D:\LexaVault\entities`. Empty: no entity may set a folder. |
+
+- An entity's folder must be a folder **inside** a base, never the base itself. It may not go through a link or junction, and
+  it may not overlap the installed folder or another entity's folder. This is checked when the IT admin saves and again before
+  every check of the folder.
+- Every server needs the same path to the folders (a share). In a cluster, each folder is read by one server at a time.
+- The folder set at installation keeps working as before, alongside.
+- The start-up line `STARTUP_SETTINGS … watchedFolderPerEntity=on|off` shows the switch.
 
 ## 6. Check it
 

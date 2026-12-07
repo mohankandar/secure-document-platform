@@ -271,8 +271,8 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
             com.securedoc.platform.application.port.out.DestinationProfilePort destinationProfiles,
-            com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences) {
-        return new IntegrationConnectionService(integrationConnectionRepository, auditService)
+            com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences, com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths) {
+        return new IntegrationConnectionService(integrationConnectionRepository, auditService).withWatchedFolderPaths(watchedFolderPaths)
                 .withEntityTimeZones(entityTimeZones)
                 .withDestinationProfiles(destinationProfiles)
                 .withSecretReferences(secretReferences);
@@ -1913,4 +1913,11 @@ public class ApplicationServiceConfig {
         }
     }
 
+
+    /** Task 0274: where an entity's own watched folder may be (checked on save and before every scan). */
+    @Bean
+    public com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths(WatchedFolderProperties properties,
+            IntegrationConnectionRepository integrationConnectionRepository) {
+        return new com.securedoc.platform.infrastructure.intake.WatchedFolderPaths(properties, integrationConnectionRepository);
+    }
 }

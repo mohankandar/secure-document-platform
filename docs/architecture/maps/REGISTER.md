@@ -32,7 +32,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
 | [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:322-333` |
-| [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
+| [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | FIXED (0273, by default) | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | FIXED (0140) | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:67` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:693` |
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:30-34` |
@@ -78,7 +78,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
-| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:714-740` |
+| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:701-727` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:135-141` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:235` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
@@ -139,7 +139,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
-| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:924` |
+| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:911` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
@@ -192,7 +192,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-165](#lv-165) | "Apply" closes the sheet and looks like saving (owner defect D2) | low | FIXED (0132) | 13b frontend-admin | 13b S2 | `FieldsArea.tsx:181-192` |
 | [LV-166](#lv-166) | Sign-in admin ignores load errors and shows an empty card | low | OPEN | 13b frontend-admin | 13b S4 | `IdentityArea.tsx:22` |
 | [LV-167](#lv-167) | Branding changes do not show until reload | low | OPEN | 13b frontend-admin | 13b S5 | `BrandingContext.tsx:1` |
-| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:468` |
+| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:455` |
 | [LV-169](#lv-169) | Audit trail shows only 50 rows with no paging | low | OPEN | 13b frontend-admin | 13b S8 | `AuditArea.tsx:156-158` |
 | [LV-170](#lv-170) | Sign-in address check allows `http://` while its message says https | low | OPEN | 13b frontend-admin | 13b S10 | `signInRules.ts:18` |
 | [LV-171](#lv-171) | Manual case reloads the big page image after every mark and does not register drawn boxes as unsaved work | low | OPEN | 13b frontend-admin | 13b S13 | `ManualCase.tsx:184` |
@@ -376,10 +376,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever**
 
-- Severity: high. Status: OPEN. Area: 02 intake.
+- Severity: high. Status: FIXED (0273, by default). Area: 02 intake.
 - Sources: 02 S3, IR-9, CODE-006.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:74-106`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:15`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:258-262`.
 - `recoverStaleClaims` returns 0 when the fencing token is 0, which is what single-node mode (the default) uses; `discover()` never looks in `_processing`. After a crash or a licence stop mid-drop the PDFs stay there, unseen and outside retention. Fix: allow stale-claim recovery in single-node mode by claim-file age; crash test.
+- **Fixed by default in 0273:** watched-folder coordination is on by default (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:16`, `backend/securedoc-api/src/main/resources/application.yml:359`), with a node id that is never empty (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/NodeIdentityDefaults.java:47-56`), so every scan has a fencing token above 0 and a later lease generation recovers a stranded claim. Still as before when coordination is turned off (one server only); the single-node fix by claim age stays open for that case.
 
 ### LV-009
 
@@ -817,7 +818,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S5, 13b S15.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:714-740`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:701-727`.
 - The comment says it fetches all pages "so the counts are true". The command palette loads the same list on open. Fix: server-side counts.
 
 ### LV-055
@@ -826,7 +827,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:730-736`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:717-723`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -1386,7 +1387,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #14.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:924`, `frontend/securedoc-ui/src/api/client.ts:940`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`.
 - Unsure whether the product promises them in the audit.
 
 ### LV-116
@@ -1842,7 +1843,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 13b frontend-admin.
 - Sources: 13b S6.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:468`, `frontend/securedoc-ui/src/api/client.ts:863-870`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:455`, `frontend/securedoc-ui/src/api/client.ts:850-857`.
 
 ### LV-169
 
@@ -2180,7 +2181,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q14 19:26: Business Admin owns routing rules, choosing only active IT-made connections). Area: 06 export.
 - Sources: IR-29, 06 cleanup (routing rules ownership).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/RoutingRuleController.java:25-27`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/ProductAuthorizationPolicy.java:45-54`, `frontend/securedoc-ui/src/studio/admin/IntegrationsArea.tsx:478`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/RoutingRuleController.java:25-27`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/ProductAuthorizationPolicy.java:45-54`, `frontend/securedoc-ui/src/studio/admin/IntegrationsArea.tsx:486`.
 - Give rules a Business Admin permission, list only active connections in the picker, and flag rules that use a switched-off destination.
 
 ### LV-207

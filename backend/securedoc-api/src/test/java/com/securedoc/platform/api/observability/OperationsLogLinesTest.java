@@ -37,6 +37,18 @@ class OperationsLogLinesTest {
                 .contains("aiInFlight=1"), "AI work in flight is work");
     }
 
+    /** Task 0273: the server's name and the two cluster switches, in both positions. */
+    @Test
+    void theSettingsLineNamesTheServerAndTheClusterSwitches() {
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "myhost-8081"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" nodeId=myhost-8081 watchedFolderCoordination=on runOnce=on "), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "api-2")
+                .withProperty("securedoc.platform-admin.watched-folder-coordination-enabled", "false")
+                .withProperty("securedoc.cluster.run-once", "false"), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" nodeId=api-2 watchedFolderCoordination=off runOnce=off "), off);
+    }
+
     @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
@@ -81,5 +93,14 @@ class OperationsLogLinesTest {
         assertEquals("127.0.0.1:11434", OperationsLogLines.host("http://127.0.0.1:11434/v1"));
         assertEquals("not-set", OperationsLogLines.word(" ", "not-set"));
         assertEquals("set", OperationsLogLines.word("a b", "x"));
+    }
+
+    @Test
+    void task0274_theStartUpLineNamesThePerEntityFolderSwitch() {
+        String off = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" watchedFolderPerEntity=off "), off);
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.intake.watched-folder.per-entity", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" watchedFolderPerEntity=on "), on);
     }
 }

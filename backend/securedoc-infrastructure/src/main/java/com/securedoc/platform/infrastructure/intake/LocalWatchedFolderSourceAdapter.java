@@ -28,7 +28,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
 
     @Override
     public List<WatchedFolderCandidate> discover() {
-        if (!properties.isEnabled()) return List.of();
+        if (!enabled()) return List.of();
         Path root = requireAccessibleRoot();
         try {
             try (var stream = Files.list(root)) {
@@ -45,7 +45,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
 
     @Override
     public Optional<WatchedFolderCandidate> claim(String sourceReference, WatchedFolderScanLease lease, Instant claimedAt) {
-        if (!properties.isEnabled()) return Optional.empty();
+        if (!enabled()) return Optional.empty();
         Objects.requireNonNull(claimedAt, "claimedAt");
         Path verifiedRoot = requireAccessibleRoot();
         Path source = resolveIncomingSource(sourceReference);
@@ -73,7 +73,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
 
     @Override
     public int recoverStaleClaims(WatchedFolderScanLease lease, Duration staleAfter, Instant currentTime) {
-        if (!properties.isEnabled() || lease.fencingToken() <= 0) return 0;
+        if (!enabled() || lease.fencingToken() <= 0) return 0;
         Objects.requireNonNull(currentTime, "currentTime");
         Path verifiedRoot = requireAccessibleRoot();
         Path processingRoot = verifiedRoot.resolve(properties.getProcessingDirectory()).normalize();
@@ -120,7 +120,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     @Override
     public FolderDisposition applyDispositionReporting(String sourceReference, IntakeDisposition disposition,
                                                        WatchedFolderScanLease lease) {
-        if (!properties.isEnabled()) return FolderDisposition.NOT_APPLIED;
+        if (!enabled()) return FolderDisposition.NOT_APPLIED;
         Path verifiedRoot = requireAccessibleRoot();
         Path source = resolveClaimedSource(sourceReference);
         if (!Files.exists(source)) return FolderDisposition.NOT_APPLIED;
@@ -177,7 +177,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
 
     @Override
     public void release(String sourceReference, WatchedFolderScanLease lease) {
-        if (!properties.isEnabled()) return;
+        if (!enabled()) return;
         Path source = resolveClaimedSource(sourceReference);
         if (!Files.exists(source) || !source.startsWith(processingRoot())) return;
         Optional<ClaimMarker> marker = readClaim(source);
@@ -421,7 +421,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
         return p;
     }
 
-    private Path root() { return Paths.get(properties.getRootPath()).toAbsolutePath().normalize(); }
+    private Path root() { return rootOverride != null ? rootOverride : Paths.get(properties.getRootPath()).toAbsolutePath().normalize(); }
     private Path processingRoot() { return root().resolve(properties.getProcessingDirectory()).normalize(); }
 
     private Path resolveIncomingSource(String ref) {
@@ -508,5 +508,20 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             try { return Files.size(path); }
             catch(IOException e){ throw new UncheckedIOException(e); }
         }
+    }
+
+    /** Task 0274: an entity's own folder (null: the installed folder from the settings). */
+    private Path rootOverride;
+
+    /** Task 0274: the same engine on an entity's own folder: trigger name, sub-folders and drop handling as installed. */
+    public static LocalWatchedFolderSourceAdapter forRoot(WatchedFolderProperties properties, Path root) {
+        LocalWatchedFolderSourceAdapter adapter = new LocalWatchedFolderSourceAdapter(properties);
+        adapter.rootOverride = root.toAbsolutePath().normalize();
+        return adapter;
+    }
+
+    /** The installed folder follows its own switch; an entity's folder is read only when the per-entity switch is on. */
+    private boolean enabled() {
+        return rootOverride != null || properties.isEnabled();
     }
 }

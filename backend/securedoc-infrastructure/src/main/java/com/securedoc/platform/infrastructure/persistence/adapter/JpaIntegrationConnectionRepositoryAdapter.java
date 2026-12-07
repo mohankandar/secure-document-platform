@@ -138,4 +138,12 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 entity.getAllowedHosts() == null ? java.util.Set.of()
                         : java.util.Set.of(entity.getAllowedHosts().split(",")));
     }
+
+    /** Task 0274: every entity's enabled watched folder source. */
+    @Override
+    public List<IntegrationConnection> findEnabledWatchedFolders() {
+        return repository.findByPurposeAndDirectionAndProviderTypeAndEnabledTrueOrderByNameAsc(
+                IntegrationPurpose.INGESTION_SOURCE.name(), IntegrationDirection.INBOUND.name(),
+                IntegrationProviderType.WATCHED_FOLDER.name()).stream().map(this::toDomain).toList();
+    }
 }

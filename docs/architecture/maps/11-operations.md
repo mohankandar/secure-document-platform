@@ -41,7 +41,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 8. **0151:** `latestReference` (`ProcessingIncidentService.java:159`) gives the latest incident's `reference` for a case; the manual-fallback eligibility answer carries it, and the case panel says "IT has been told (reference R-…)" to Processors and Supervisors. Nobody has to send a stopped case to IT: the incident is already there (owner rule).
 
 ### F2b. Operational log lines (task 0152)
-1. `STARTUP_SETTINGS` once at `ApplicationReadyEvent` (`API/observability/OperationsLogLines.java:57`): AI host (no path, user or key), model names, reasoning effort, parallelism, requests at once, page batch, work folder, log file (read from the logback set-up), log level, and the internal technique switches (`switches` `:166`: `reading=`, `labeller=`, `eitherReader=`, tasks 0259 and 0269a).
+1. `STARTUP_SETTINGS` once at `ApplicationReadyEvent` (`API/observability/OperationsLogLines.java:57`): AI host (no path, user or key), model names, reasoning effort, parallelism, requests at once, page batch, work folder, log file (read from the logback set-up), log level; then this server's name and the cluster switches (task 0273: `nodeId=`, `watchedFolderCoordination=on|off`, `runOnce=on|off`; task 0274: `watchedFolderPerEntity=on|off`; `API/observability/OperationsLogLines.java:80-84`), and last the internal technique switches (`switches` `:177`: `reading=`, `labeller=`, `eitherReader=`, tasks 0259 and 0269a). Tests: OperationsLogLinesTest.theSettingsLineNamesTheServerAndTheClusterSwitches and the switches tests.
 2. `PIPELINE_STATUS` every 2 minutes (`OperationsLogLines.java:83`, `securedoc.logging.pipeline-status-interval-ms`), only while there is work: open jobs per stage and status of every entity (`JdbcPipelineJobRepository.countOpenByStage` `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcPipelineJobRepository.java:726`), AI requests in flight and the 2-minute average answer time, text and vision apart (`AiRequestLog`, `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/AiRequestLog.java`). The whole component can be switched off with `securedoc.logging.operations-lines-enabled=false`. The timer is held by the work gate like every scheduled task (`ProtectionRulesTest`, 14 tasks).
 3. `AI_REQUEST` (DEBUG) per AI request and `AI_REQUEST_SLOW` (WARN, more than 3x the running average of its kind over the last 50 answers, after 5): written by `AiRequestLog.done`, called by the text connector and the vision adapter around each request.
 4. `CASE_FINISHED` when a case leaves processing (pipeline map, Flow C).
@@ -195,7 +195,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 - **Event settings** — enabled, frequency (critical: immediately/hourly only; approval: immediately only), alert-after/repeat ≤24 h (critical alert-after max 60), thresholds; audited. `NotificationSettingsService.java:207-285`. IN USE. Test: NotificationsAppPostgresTest.
 - **Store joins the running transaction** — `JoiningDataSource`. `API/notifications/JoiningDataSource.java:33-49`. Task 0059. IN USE. Test: none found by name.
 - **Told once across servers** — `notification_published` insert-on-conflict in one transaction; rows older than 3 days removed. `API/notifications/StoredNotices.java:218-227`. IN USE.
-- **Own-server checks cleared only by that server** — `StoredNotices.mine`. `StoredNotices.java:195-200`. Task 0060. IN USE. Test: OwnCheckNoticesTest.
+- **Own-server checks cleared only by that server** — `StoredNotices.mine`. `StoredNotices.java:195-200`. Task 0060. IN USE. Test: OwnCheckNoticesTest. A server's own checks are told apart by its node id (`StoredNotices.java:58-64`); before task 0273 every server without `SECUREDOC_NODE_ID` was `unknown`, so a healthy server took another's AI/disk/reading condition as its own and cleared it. Since 0273 the node id is never empty or `unknown` (host-port, `API/config/NodeIdentityDefaults.java:47-56`).
 - **Approval links** — see F8. Decline reasons are fixed texts. `API/notifications/DeliveryApprovals.java:68-77`. Task 0059. IN USE. Test: NotificationsAppPostgresTest (`approvingThroughTheLinkIsTheNormalApprovalOnceAndOnlyForThatPerson`).
 - **Switch off all notifications** — `platform.notifications.enabled=false`. `API/notifications/NotificationsOn.java:13-15`. IN USE.
 
@@ -206,18 +206,18 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Screens, API endpoints and jobs
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1045` (Admin › Audit) | IN USE |
-| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1076` | IN USE |
-| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1071` | IN USE |
-| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1053` | IN USE |
+| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1032` (Admin › Audit) | IN USE |
+| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1063` | IN USE |
+| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1058` | IN USE |
+| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1040` | IN USE |
 | GET /api/v1/operations/dashboard | `API/controller/OperationsController.java:59` | old shared dashboard page | only `UI/studio/data.ts:258` (sensitive-value search); Cases list uses other endpoints (border) | IN USE (narrow) |
 | GET /api/v1/operations/reports | `OperationsController.java:101` | Overview JSON, REPORT_EXECUTIVE_VIEW | `UI/studio/reports/Reports.tsx:62` | IN USE |
 | GET /api/v1/operations/reports/export | `OperationsController.java:120` | old one-tab CSV | not called by `UI/`; only tests and `test-tools/compliance-report/` (the old `integration-reference` copy was removed in 0143) | NOT CALLED (by product screens) |
-| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:352` | IN USE |
+| GET /api/v1/operations/reports/sources, /daily, /queue | `API/reports/ReportTabsController.java:57,64,74` | filter list, daily tab, stage view | `Reports.tsx:59,67`; `client.ts:339` | IN USE |
 | GET /api/v1/operations/reports/{overview,daily,operations}/export | `ReportTabsController.java:80,93,106` | tab CSV, REPORT_EXPORT (+ REPORT_OPERATIONAL_VIEW for operations) | `Reports.tsx:78` | IN USE |
 | GET /api/v1/operations/reports/automation | `API/reports/AutomationReportController.java:27` | Automation card | `UI/studio/reports/AutomationCard.tsx:14` | IN USE |
-| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:699,707` | IN USE |
-| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:709`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-491`) | IN USE (RELEASE_HOLD and PRESERVE_FOR_INVESTIGATION removed in 0141) |
+| GET /api/v1/support/incidents, /{id} | `API/controller/SupportIncidentController.java:52,80` | search, detail, TECHNICAL_EXCEPTION_VIEW | `UI/api/client.ts:686,694` | IN USE |
+| POST /api/v1/support/incidents/{id}/actions | `SupportIncidentController.java:91` | REPROCESS / close actions | `UI/studio/support/ProblemDetail.tsx` via `client.ts:696`; screen offers REPROCESS, RESOLVE_NO_REPROCESS, SUPERSEDED, DUPLICATE (`UI/studio/support/supportRules.ts:487-491`) | IN USE (RELEASE_HOLD and PRESERVE_FOR_INVESTIGATION removed in 0141) |
 | GET /api/v1/technical-exceptions/{packageId} | `API/controller/TechnicalExceptionController.java:48` | problem detail | `UI/studio/support/ProblemDetail.tsx:42`, `UI/studio/data.ts:228` | IN USE |
 | POST /api/v1/technical-exceptions/{packageId}/retry | `TechnicalExceptionController.java:65` | retry | `UI/studio/caseActionRunner.ts:38`, `ProblemDetail.tsx:73` | IN USE |
 | GET /api/v1/support/status | `API/monitoring/SupportStatusController.java:59-69` | checks + the current entity's last 20 failures (0271) | `UI/studio/support/SupportStatus.tsx:24` | IN USE |
@@ -225,8 +225,8 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 | GET /api/v1/platform/product-telemetry/status | `API/platform/ProductTelemetryController.java:23` | telemetry contract | `UI/studio/admin/TelemetrySection.tsx:11` | IN USE |
 | GET/PUT/POST /api/v1/admin/notifications/it, /it/mail, /it/test, /it/events/{id} | `API/notifications/NotificationSettingsController.java:36-61` | IT settings, TENANT_INTEGRATION_MANAGE | `UI/studio/admin/NotificationsArea.tsx` | IN USE |
 | GET/PUT /api/v1/admin/notifications/business, /business/events/{id} | `NotificationSettingsController.java:63-74` | business settings, TENANT_POLICY_MANAGE | `NotificationsArea.tsx` | IN USE |
-| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:657,664` (`UI/studio/ApprovalLink.tsx`) | IN USE |
-| GET /api/v1/platform-admin/overview (Admin › Health) | `PlatformAdminController` → `API/platform/PlatformHealthService.java:107` | health + open problems | `UI/studio/admin/HealthArea.tsx:53`, `IntegrationsArea.tsx:139` | IN USE (controller in platform area) |
+| POST /api/v1/approvals/link/open, /decide | `API/notifications/ApprovalLinkController.java:47,53` | approval link | `UI/api/client.ts:644,651` (`UI/studio/ApprovalLink.tsx`) | IN USE |
+| GET /api/v1/platform-admin/overview (Admin › Health) | `PlatformAdminController` → `API/platform/PlatformHealthService.java:107` | health + open problems | `UI/studio/admin/HealthArea.tsx:53`, `IntegrationsArea.tsx:140` | IN USE (controller in platform area) |
 | Job: notification check | `API/notifications/OperationalNotices.java:118` | every 60 s | Spring scheduler | IN USE |
 | Job: ask for approvals / tell approved | `DeliveryApprovals.java:150,173` | every 60 s | scheduler | IN USE |
 | Job: notification clean-up | `DeliveryApprovals.java:226` | daily, 10 min after start | scheduler | IN USE |

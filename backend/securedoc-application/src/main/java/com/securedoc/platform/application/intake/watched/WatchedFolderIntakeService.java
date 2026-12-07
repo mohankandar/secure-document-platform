@@ -426,8 +426,8 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                             dropReference(candidate), correlationId,
                             com.securedoc.platform.domain.document.SensitivityLevel.Received.of(
                                     folderSensitivityLevel.apply(principal.tenantId())))
-                            .withPriority(candidate.priority(), com.securedoc.platform.application.intake.CasePriorityService.folder(
-                                    WatchedFolderSettingsService.INSTALLED_FOLDER)), principal).packageId();
+                            .withPriority(candidate.priority(), prioritySource(
+                                    folderKey)), principal).packageId();
         } catch (RuntimeException createFailure) {
             // A competing transaction may have won the unique fingerprint insert after our pre-check.
             // Re-read and classify the winner rather than translating the race to SOURCE_IO_ERROR.
@@ -599,8 +599,8 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     }
 
     /** Task 0023 B3: the folder key plus a short hash of the drop folder name; the name itself is never stored. */
-    private static String dropReference(WatchedFolderCandidate candidate) {
-        return WatchedFolderDropReference.of(candidate.sourceReference());
+    private String dropReference(WatchedFolderCandidate candidate) {
+        return WatchedFolderDropReference.of(folderKey, candidate.sourceReference()); // 0274: the folder's own key
     }
 
     /** The drop's latest observation; one recorded before task 0023 is found under the drop folder's own name. */
@@ -899,4 +899,50 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         private RecoveryConflictException(String message) { super(message); }
         private RecoveryConflictException(String message, Throwable cause) { super(message, cause); }
     }
+
+    /** Task 0274: the folder this service reads: {@code installed}, or an entity's own folder (connection:<id>). */
+    private String folderKey = WatchedFolderSettingsService.INSTALLED_FOLDER;
+
+    public String folderKey() {
+        return folderKey;
+    }
+
+    /**
+     * Task 0274: the same service for another folder (an entity's own watched folder): its key, its files and its level.
+     * Every other setting (licence, gate, checks, batches, duplicate settings) is the same. The installed folder's service
+     * is unchanged.
+     */
+    public WatchedFolderIntakeService forFolder(String folderKey, WatchedFolderSourcePort source,
+            java.util.function.Function<com.securedoc.platform.domain.identity.TenantId,
+                    com.securedoc.platform.domain.document.SensitivityLevel> level) {
+        if (folderKey == null || folderKey.isBlank() || folderKey.contains("/")) {
+            throw new IllegalArgumentException("A folder key is required and has no '/'");
+        }
+        WatchedFolderIntakeService copy = new WatchedFolderIntakeService(source, leasePort, observationRepository,
+                packageRepository, createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, processingDispatcher,
+                auditService, incompleteVisibility, staleClaimAfter, level);
+        copy.licence = licence;
+        copy.gate = gate;
+        copy.fileCheck = fileCheck;
+        copy.dashboardVisibility = dashboardVisibility;
+        copy.cancelledCases = cancelledCases;
+        copy.batches = batches;
+        copy.recordFor = recordFor;
+        copy.contractKeys = contractKeys;
+        copy.acceptsDuplicates = acceptsDuplicates;
+        copy.acceptsRepeatedNames = acceptsRepeatedNames;
+        copy.folderKey = folderKey;
+        return copy;
+    }
+
+    /**
+     * Task 0274: the source a case's priority and bulk setting are read under: {@code folder:installed} for the installed
+     * folder; an entity's own folder is its connection, like every other connection.
+     */
+    public static String prioritySource(String folderKey) {
+        return folderKey.startsWith(CONNECTION_PREFIX) ? folderKey.substring(CONNECTION_PREFIX.length())
+                : com.securedoc.platform.application.intake.CasePriorityService.folder(folderKey);
+    }
+
+    private static final String CONNECTION_PREFIX = "connection:";
 }

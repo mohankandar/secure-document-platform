@@ -75,7 +75,18 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel() + switches();
+                + " logLevel=" + logLevel()
+                // Task 0273: this server's name and the two cluster switches.
+                + " nodeId=" + word(environment.getProperty("securedoc.logging.node-id", ""), "none")
+                + " watchedFolderCoordination=" + onOff(environment.getProperty(
+                        "securedoc.platform-admin.watched-folder-coordination-enabled", "true"))
+                + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"))
+                + " watchedFolderPerEntity=" + onOff(environment.getProperty("securedoc.intake.watched-folder.per-entity", "false")) // 0274
+                + switches(); // 0269a and the reading switches, last
+    }
+
+    private static String onOff(String value) {
+        return Boolean.parseBoolean(value == null ? "" : value.strip()) ? "on" : "off";
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",

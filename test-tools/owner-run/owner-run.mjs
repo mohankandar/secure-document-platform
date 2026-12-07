@@ -51,6 +51,7 @@ import { countReadingFallbacks, documentReadings, documentReadingsIn, documentRe
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
+import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { linesOfCases, setsDisagree } from './combined-round.mjs';
@@ -828,7 +829,8 @@ function v6Totals(scored, cases, contracts) {
   const trapList = SET.traps === 'all' ? (contracts ?? []).map((c) => c.folder) : (SET.traps ?? []);
   const traps = trapList.map((prefix) => {
     const drop = scored.drops.find((d) => d.name.startsWith(prefix));
-    const contract = contracts?.find((c) => c.folder === drop?.name);
+    // Task 0273: the answer of a folder renamed by the drops too (v6e-02-...-2-2-2-2-3-4 was "?").
+    const contract = contractFor(contracts, drop?.name);
     // Task 0156: pass = the check let the case go on (CLEAR), hold = it waits for a person (HELD).
     const state = drop?.fieldCheck?.state;
     const as = state === 'HELD' ? 'hold' : state ? 'pass' : null;

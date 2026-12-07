@@ -12,7 +12,8 @@ public class PlatformAdminProperties {
     private String watchedFolderTenantId;
     private String watchedFolderActorId;
     private String watchedFolderActorUsername = "watched-folder-service";
-    private boolean watchedFolderCoordinationEnabled = false;
+    /** Task 0273: on by default (one scanning server at a time, also with one server); off for one server only. */
+    private boolean watchedFolderCoordinationEnabled = true;
     private String watchedFolderNodeId;
     private String watchedFolderLeaseName = "watched-folder-intake";
     private long watchedFolderLeaseDurationMs = 30000L;

@@ -15,6 +15,7 @@ import type {
   RoutingMarkerType,
   RoutingScanRegion,
   WatchedFolderAdminStatus,
+  EntityWatchedFolderStatus,
 } from '../../types';
 
 export type View = IntegrationPurpose | 'ALL';
@@ -286,4 +287,25 @@ export function slashParts(address: string): string[] {
 /** Task 0110 (hardening: outbound addresses limited): the allowed host names as typed, commas or spaces between them. */
 export function hostList(text: string | undefined): string[] {
   return [...new Set((text ?? '').split(/[\s,;]+/).map((h) => h.trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Task 0274: the status line of an entity's own watched folder. */
+export function entityFolderStatus(w: EntityWatchedFolderStatus, now: number): StatusLine {
+  if (!w.perEntitySwitchOn) return { tone: 'off', word: 'Not read', rest: ["an entity's own folder is switched off on this install"] };
+  if (!w.enabled) return { tone: 'off', word: 'Switched off', rest: [] };
+  if (w.refusal) return { tone: 'warn', word: 'Not read', rest: [w.refusal] };
+  const rest: string[] = [];
+  rest.push(w.lastRunAt ? `checked ${ago(w.lastRunAt, now)}` : 'not checked since LexaVault started');
+  const r = w.lastResult;
+  if (r && (w.lastOutcome ?? '').toUpperCase() === 'SUCCESS') {
+    const counts = [`${r.accepted} accepted`];
+    if (r.waitingForTrigger) counts.push(`${r.waitingForTrigger} waiting for ${r.waitingForTrigger === 1 ? 'its' : 'their'} ready file`);
+    if (r.rejected) counts.push(`${r.rejected} refused`);
+    if (r.duplicates) counts.push(`${r.duplicates} already received`);
+    rest.push(counts.join(', '));
+  }
+  if ((w.role ?? '').toUpperCase() === 'STANDBY') rest.push('read by another server');
+  const outcome = (w.lastOutcome ?? '').toUpperCase();
+  const failed = outcome.includes('FAIL') || outcome.includes('ERROR') || outcome.includes('DEGRADED');
+  return { tone: failed ? 'warn' : 'ok', word: failed ? 'Having problems' : 'Working', rest };
 }
