@@ -167,11 +167,11 @@ public final class CaseFieldCheckService implements CaseFieldGate {
     /**
      * Task 0156 (D20): a value the documents show for a field. {@code cleaned} is the value in the field's own format
      * (null when it fails the field's rules); {@code offered} is whether "Use this value" may fill it in: it is not the
-     * entered one, it passes the field's rules, and a typed document shows it (a value read only from a scan is never
-     * offered). {@code firstDocumentId} and {@code firstPage} name where it is printed, typed text first, for the reason.
+     * entered one, it passes the field's rules, and a typed document shows it, or (0264) both readers read it the same
+     * on the scans ({@code readersAgree}, null unless only scans show it). {@code firstDocumentId} and {@code firstPage} name where it is printed, typed text first, for the reason.
      */
     public record ValueView(String value, String cleaned, boolean entered, int documents, int typed, int scanned,
-                            boolean offered, String firstDocumentId, Integer firstPage) {
+                            boolean offered, String firstDocumentId, Integer firstPage, Boolean readersAgree) { // 0264
         @Override
         public String toString() {
             return "ValueView[" + (entered ? "entered" : "found") + ", " + documents + " document(s), offered=" + offered + "]";
@@ -209,7 +209,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                     places,
                     results.stream().map(d -> new DocumentResultView(d.documentId().toString(), d.result().name(),
                             d.source() == null ? null : d.source().name(), d.page(), hidden ? null : d.found())).toList(),
-                    hidden ? List.of() : values(spec, field.kind(), e.values(), results, correctable)));
+                    hidden ? List.of() : values(spec, field.kind(), e.values(), results, correctable, agree(checked))));
         }
         List<DocumentView> docs = checked.documents().stream()
                 .map(d -> new DocumentView(d.id().value().toString(), d.fileName().value(), d.pageCount())).toList();
@@ -219,10 +219,10 @@ public final class CaseFieldCheckService implements CaseFieldGate {
     /**
      * Task 0156 (D20): the values the documents show for one field, the entered one first, each with how many documents
      * show it and where it was read; a found value is cleaned to the field's format and offered only when it passes the
-     * field's rules and a typed document shows it.
+     * field's rules and a typed document shows it, or (0264) both readers read it alike on the scans ({@link #readersAgree}).
      */
     static List<ValueView> values(FieldSpec spec, Kind kind, List<String> entered, List<DocumentResult> results,
-                                  boolean correctable) {
+                                  boolean correctable, java.util.function.Predicate<DocumentResult> readersAgree) {
         List<ValueView> out = new ArrayList<>();
         List<DocumentResult> matching = results.stream().filter(d -> d.result() == Result.MATCHES).toList();
         String enteredValue = String.join("; ", entered);
@@ -230,7 +230,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                 (int) matching.stream().filter(d -> d.source() == Source.TYPED).count(),
                 (int) matching.stream().filter(d -> d.source() == Source.OCR).count(), false,
                 first(matching).map(d -> d.documentId().toString()).orElse(null), first(matching).map(DocumentResult::page)
-                .orElse(null)));
+                .orElse(null), null));
         Map<String, List<DocumentResult>> byValue = new LinkedHashMap<>();
         for (DocumentResult d : results) {
             if (d.found() == null || (d.result() != Result.DIFFERENT && d.result() != Result.CLOSE)) continue;
@@ -241,11 +241,11 @@ public final class CaseFieldCheckService implements CaseFieldGate {
             String cleaned = v.getKey();
             boolean valid = !cleaned.isEmpty() && FieldValidator.check(spec, FieldValue.text(cleaned)).ok();
             int typed = (int) showing.stream().filter(d -> d.source() == Source.TYPED).count();
-            boolean offered = correctable && valid && typed > 0
-                    && entered.stream().noneMatch(e -> cleaned(kind, e).equals(cleaned));
+            Boolean agree = readersAgree(correctable && valid && notEntered(kind, entered, cleaned), typed, showing, readersAgree);
+            boolean offered = correctable && valid && notEntered(kind, entered, cleaned) && (typed > 0 || Boolean.TRUE.equals(agree));
             DocumentResult where = first(showing).orElseThrow();
             out.add(new ValueView(showing.getFirst().found(), valid ? cleaned : null, false, showing.size(), typed,
-                    showing.size() - typed, offered, where.documentId().toString(), where.page()));
+                    showing.size() - typed, offered, where.documentId().toString(), where.page(), agree));
         }
         return out;
     }
@@ -338,5 +338,44 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         }
         return counts.isEmpty() ? "none" : counts.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue())
                 .collect(Collectors.joining(","));
+    }
+    // ---- Task 0264 (owner 6 Dec 18:06, F-c; design chat 18:42) ----------------------------------------------------------
+
+    /** The scan places of a found value asked of both readers, at most. */
+    static final int READERS_PLACES = 3;
+    private CaseFieldReadersAgree readersAgree;
+
+    /** Both readers asked for a value only scans show. Without it no such value agrees (fail closed). */
+    public CaseFieldCheckService withReadersAgree(CaseFieldReadersAgree readersAgree) {
+        this.readersAgree = Objects.requireNonNull(readersAgree);
+        return this;
+    }
+
+    /** As {@link #values(FieldSpec, Kind, List, List, boolean, java.util.function.Predicate)}, with no reader agreeing. */
+    static List<ValueView> values(FieldSpec spec, Kind kind, List<String> entered, List<DocumentResult> results,
+                                  boolean correctable) {
+        return values(spec, kind, entered, results, correctable, d -> false);
+    }
+
+    /** One scan place of a found value: both readers read it there (the case's documents, read again). */
+    private java.util.function.Predicate<DocumentResult> agree(Checked checked) {
+        Map<java.util.UUID, Document> byId = new LinkedHashMap<>();
+        checked.documents().forEach(d -> byId.put(d.id().value(), d));
+        return d -> readersAgree != null && readersAgree.agree(byId.get(d.documentId()), d.page(), d.found());
+    }
+
+    /**
+     * {@link ValueView#readersAgree()}: null for a value a typed document shows; else true only when it could be offered
+     * and both readers read exactly its characters at each of its first {@link #READERS_PLACES} scan places. Such a value
+     * is then offered as a typed one is.
+     */
+    static Boolean readersAgree(boolean offerable, int typed, List<DocumentResult> showing,
+                                java.util.function.Predicate<DocumentResult> readersAgree) {
+        if (typed > 0) return null;
+        return offerable && showing.stream().limit(READERS_PLACES).allMatch(readersAgree);
+    }
+
+    private static boolean notEntered(Kind kind, List<String> entered, String cleaned) {
+        return entered.stream().noneMatch(e -> cleaned(kind, e).equals(cleaned));
     }
 }

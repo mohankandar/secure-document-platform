@@ -33,10 +33,14 @@ public class CaseFieldCheckConfig {
                                                        DocumentRepository documents, ArtifactRepository artifacts,
                                                        StoragePort storage, CaseBatchStore batches,
                                                        CaseFieldCheckStore store, AuditService audit,
-                                                       com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes) {
+                                                       com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes,
+                                                       com.securedoc.platform.application.port.out.TextExtractionPort extraction) {
         // Task 0156: each page's reading (typed text or OCR) decides how strictly it is compared.
+        // Task 0264: a value only scans show is read again by both readers when a person opens the check.
         return new CaseFieldCheckService(fields, settings, documents, new CaseDocumentTexts(artifacts, storage), batches,
-                store, audit, Clock.systemUTC()).withPageRoutes(pageRoutes);
+                store, audit, Clock.systemUTC()).withPageRoutes(pageRoutes)
+                .withReadersAgree(new com.securedoc.platform.application.casefields.check.CaseFieldReadersAgree(
+                        artifacts, storage, extraction));
     }
 
     @Bean
