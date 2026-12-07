@@ -4,7 +4,7 @@ import type { BusinessAdminIdentifierDraft, BusinessIdentifierValidationType } f
 import { Notice } from '../atoms';
 import { SettingsCard, Toggle, Loading, useBusinessAdmin, Sheet, TextField, SelectField, OptionalInt } from './shared';
 import { useUnsavedWork } from '../unsavedWork';
-import { checkedInDocuments, exportNote, fieldKind, fieldRule, requiredAtExport, requiredAtExportIssue, splitValueLines, valueLines } from './adminRules';
+import { checkedInDocuments, exportNote, fieldKind, fieldRule, notEnterableIssue, requiredAtExport, requiredAtExportIssue, splitValueLines, valueLines } from './adminRules';
 import { DIGITS_PATTERN, LETTERS_DIGITS_PATTERN } from '../identity';
 import { dashboardColumnName, fieldNameInSentence } from '../words';
 
@@ -65,7 +65,7 @@ export function identifierIssue(list: BusinessAdminIdentifierDraft[]): string | 
     if (i.validationType === 'CUSTOM_PATTERN' && !i.customPattern?.trim()) return `${name}: custom pattern is required.`;
     if (i.validationType === 'MONEY' && !/^[A-Za-z]{3}$/.test(i.currency?.trim() ?? '')) return `${name}: a three-letter currency is required.`;
     if (i.primary && i.multiValue) return `${name}: the main ID takes one value.`;
-    const atExport = requiredAtExportIssue(i);
+    const atExport = requiredAtExportIssue(i) ?? notEnterableIssue(i);
     if (atExport) return atExport;
   }
   return null;

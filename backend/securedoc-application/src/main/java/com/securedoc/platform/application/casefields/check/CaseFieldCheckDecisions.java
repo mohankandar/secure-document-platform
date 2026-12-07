@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.casefields.check;
 
 import com.documentplatform.fields.FieldDefinition;
-import com.documentplatform.fields.FieldType;
 import com.securedoc.platform.application.casefields.CaseFieldService;
 import com.securedoc.platform.application.casefields.CaseFieldSnapshot;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
@@ -200,8 +199,7 @@ public final class CaseFieldCheckDecisions {
                 }
                 String value = e.getValue() == null ? "" : e.getValue().trim();
                 if (value.equals(Objects.toString(before.get(e.getKey()), ""))) continue;
-                FieldType type = definition.spec().type();
-                if (type == FieldType.ADDRESS || type == FieldType.DROPDOWN || definition.spec().multiValue()) {
+                if (!CaseFieldCheckKinds.enterableInReview(definition.spec())) {
                     throw new ValidationException(LvErrorCode.REV_002,
                             "Case field " + definition.spec().label() + " is corrected on the case, not here");
                 }

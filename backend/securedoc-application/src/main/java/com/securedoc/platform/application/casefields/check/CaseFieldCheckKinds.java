@@ -45,6 +45,15 @@ public final class CaseFieldCheckKinds {
         return spec.type() == FieldType.DROPDOWN;
     }
 
+    /**
+     * Whether a person can enter or correct the field's value in Review's field check: not an address, a list code or a
+     * field with several values (those are corrected on the case). Task 0268: also the Admin rule for "required at
+     * export" only (design chat 2026-12-07 01:12, Q3).
+     */
+    public static boolean enterableInReview(FieldSpec spec) {
+        return spec.type() != FieldType.ADDRESS && spec.type() != FieldType.DROPDOWN && !spec.multiValue();
+    }
+
     private static Kind text(FieldSpec spec, List<String> values) {
         Normalisation n = spec.normalisation();
         if (n != null && n.strip() == Normalisation.Strip.NON_DIGITS) return Kind.DIGITS;

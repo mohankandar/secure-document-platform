@@ -142,6 +142,7 @@ export interface RequiredInput {
   requiredAtExport?: boolean;
   validationType: string;
   notPrintedInDocuments?: boolean;
+  multiValue?: boolean;
 }
 
 /** Required at export: the main ID and every field required at intake always are. */
@@ -164,4 +165,15 @@ export function exportNote(i: RequiredInput): 'always' | 'from intake' | null {
 export function requiredAtExportIssue(i: RequiredInput & { label: string }): string | null {
   if (!requiredAtExport(i) || i.primary || i.required || checkedInDocuments(i)) return null;
   return `${i.label || 'Case field'}: required at export needs Checked in documents. LexaVault can only fill it from the documents. Make it required at intake instead, or tick Checked in documents.`;
+}
+
+/** Task 0268 (design chat 2026-12-07 01:12, Q3): Review can't take an address, a list or several values; as the server. */
+export function enterableInReview(i: RequiredInput): boolean {
+  return i.validationType !== 'ADDRESS' && i.validationType !== 'DROPDOWN' && !i.multiValue;
+}
+
+/** The second refusal, after requiredAtExportIssue: required at export only, for a field Review can't take. */
+export function notEnterableIssue(i: RequiredInput & { label: string }): string | null {
+  if (!requiredAtExport(i) || i.primary || i.required || enterableInReview(i)) return null;
+  return `${i.label || 'Case field'}: can't be required at export only. An address, a list or a field with several values can't be entered in Review. Make it required at intake instead.`;
 }

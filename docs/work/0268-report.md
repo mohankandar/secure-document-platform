@@ -84,6 +84,19 @@ Frontend, from `frontend/securedoc-ui`, with `LV_E2E_PORT_BASE=15375`, below-nor
 
 `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## Follow-ups (design chat 01:12), second commit
+
+- **0269 merged in** (`feature/0269-field-check-panel` into this branch; own branches only). Clean merge.
+- **The `case_field_checks.outcomes` remark names MISSING.** Edited in `102-02-comments` (`102-case-field-check-documents.xml`), which already runs on change (0156 updated the same remark that way), so no new change set: the roll-back tests that count change sets from the end are unchanged. Remarks only, no column change. Data dictionary regenerated.
+- **Admin refuses "required at export" only for an address, a list or a field with several values** (CFG_001, "… can't be entered in Review. Make it required at intake instead."), on the server and on the screen. One rule, `CaseFieldCheckKinds.enterableInReview`, now also used by Review's field check and decision (same behaviour as before). Review taking them is in the backlog.
+- Tests: `CaseFieldSettingsTest` +1 (address and several values refused at export only, fine at intake); `adminRules.test.ts` +1. On the first run the new backend test failed: its in-memory store has no transaction, so the first refusal's stored setting made the second call refuse the first field again. The test now uses a fresh store per field (in the app, the refusal is undone by the caller's transaction). A test fix, not a product change.
+
+Proof of the second commit (with 0269 merged in), below-normal priority:
+- `cd backend; mvn -o -B -Pdev-build package` (all tests, builds the jar; no install): BUILD SUCCESS. Domain 179, application 1070, scan bridge 149, infrastructure 393 (107 skipped), API 1277 (169 skipped); 0 failures, 0 errors.
+- `bash scripts/Update-LexaVault-DataDictionary.sh` (its own throwaway container, removed by the script): "every table and column has a comment"; `docs/data/DATA-DICTIONARY.md` changed only in the `outcomes` row.
+- Frontend, `LV_E2E_PORT_BASE=15375`: test:auth 10, test:vocabulary 308, test:ui-framework 8 (`tsc --noEmit` clean), test:oidc-signin 258, test:tablet 110, test:a11y 494; 0 failed.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
 ## Questions (answered by the design chat at 01:12, QUEUE-C)
 
 Answers: 1 yes (feature into feature), 2 yes (remarks-only changeset and dictionary), 3 refuse in Admin for now (Review taking them goes to the backlog). These come in the next commits on this branch.

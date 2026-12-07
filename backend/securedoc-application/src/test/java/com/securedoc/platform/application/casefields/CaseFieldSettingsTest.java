@@ -265,6 +265,35 @@ class CaseFieldSettingsTest {
         assertTrue(other.list(entity).stream().allMatch(CaseFieldSettings.Field::requiredAtExport));
     }
 
+    /** Design chat 2026-12-07 01:12 (Q3): Review can't take an address or several values, so export only is refused. */
+    @Test
+    void task0268_anAddressOrSeveralValuesRequiredAtExportOnlyIsRefusedAtIntakeItIsFine() {
+        Input several = new Input(null, "Borrower", false, false, true, false, true, "TEXT", null, null, null, "UPPER", false,
+                Set.of(), null, "EXACT", false, true, null, null, null);
+        // One store per field: this in-memory store has no transaction, and in the app the refusal undoes the save.
+        for (String label : List.of("Property", "Borrower")) {
+            var each = new TestCaseFields().settings();
+            TenantId entity = TenantId.generate();
+            each.save(entity, admin, List.of(primary(null), field(null, "Property", false, "ADDRESS"), several),
+                    () -> redacted);
+            var refusal = assertThrows(ValidationException.class,
+                    () -> each.markRequiredAtExport(entity, Map.of(label, true)));
+            assertEquals(LvErrorCode.CFG_001, refusal.lvCode());
+            assertTrue(refusal.getMessage().startsWith(label + " can't be required at export only"), refusal.getMessage());
+            assertTrue(refusal.getMessage().contains("can't be entered in Review"), refusal.getMessage());
+        }
+
+        var other = new TestCaseFields().settings();
+        TenantId entity = TenantId.generate();
+        Input severalAtIntake = new Input(null, "Borrower", true, false, true, false, true, "TEXT", null, null, null, "UPPER",
+                false, Set.of(), null, "EXACT", false, true, null, null, null);
+        other.save(entity, admin, List.of(primary(null), new Input(null, "Property", true, false, true, false, true, "ADDRESS",
+                null, null, null, "UPPER", false, Set.of(), null), severalAtIntake), () -> redacted);
+        other.markRequiredAtExport(entity, Map.of("Property", true, "Borrower", true));
+        assertTrue(other.list(entity).stream().allMatch(CaseFieldSettings.Field::requiredAtExport),
+                "required at intake: the value comes with the case");
+    }
+
     @Test
     void aFieldOfAnotherEntityIsRefused() {
         UUID other = settings.save(TenantId.generate(), admin, List.of(primary(null)), () -> redacted).getFirst().id();

@@ -209,8 +209,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
             boolean sensitive = e.sensitive() || (missing && spec.sensitive());
             boolean hidden = sensitive && !seesSensitive;
             boolean notPrinted = field.kind() == Kind.NOT_CHECKED;
-            boolean correctable = spec.type() != com.documentplatform.fields.FieldType.ADDRESS
-                    && spec.type() != com.documentplatform.fields.FieldType.DROPDOWN && !spec.multiValue();
+            boolean correctable = CaseFieldCheckKinds.enterableInReview(spec);
             List<DocumentResult> results = r.documents();
             List<PlaceView> places = results.stream()
                     .filter(d -> d.result() == Result.DIFFERENT || d.result() == Result.CLOSE)

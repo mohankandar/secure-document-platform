@@ -179,7 +179,8 @@ public final class CaseFieldSettings {
      * Task 0268: the admin marks fields "required at export" (by label, as on the screen); a field not named keeps its
      * setting. A field required at intake is stored as required at export too (a request saying otherwise is corrected,
      * never refused), so unticking intake later leaves export ticked. Then every active field is checked: one required
-     * at export only, that is not checked in documents, is refused (LexaVault could only fill it from the documents).
+     * at export only, that is not checked in documents, is refused (LexaVault could only fill it from the documents),
+     * and so is an address, a list or a field with several values (Review can't take their value; design chat 01:12).
      * Called in the caller's transaction, after the list and "not printed" are saved, so a refusal undoes all of it.
      *
      * @return how many fields changed (for the audit, which names the setting and never a value)
@@ -207,6 +208,13 @@ public final class CaseFieldSettings {
                 throw new ValidationException(LvErrorCode.CFG_001, d.spec().label() + " can't be required at export "
                         + "without being checked in documents: LexaVault can only fill it from the documents. Make it "
                         + "required at intake, or tick Checked in documents");
+            }
+            // Design chat 2026-12-07 01:12 (Q3): Review can't take an address, a list or several values, so a case
+            // missing one could only be rejected. Refused for now; Review taking them is in the backlog.
+            if (!com.securedoc.platform.application.casefields.check.CaseFieldCheckKinds.enterableInReview(d.spec())) {
+                throw new ValidationException(LvErrorCode.CFG_001, d.spec().label() + " can't be required at export "
+                        + "only: an address, a list or a field with several values can't be entered in Review. Make it "
+                        + "required at intake instead");
             }
         }
         return changed;

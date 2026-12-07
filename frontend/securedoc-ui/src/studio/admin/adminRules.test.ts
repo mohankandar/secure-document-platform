@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, checkedInDocuments, durationText, exportNote, fieldRule, keepPeriodError, pickUnit, requiredAtExport, requiredAtExportIssue, splitValueLines, toBase, valueLines } from './adminRules.ts';
+import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, checkedInDocuments, durationText, enterableInReview, exportNote, fieldRule, keepPeriodError, notEnterableIssue, pickUnit, requiredAtExport, requiredAtExportIssue, splitValueLines, toBase, valueLines } from './adminRules.ts';
 
 test('a stored duration shows in the largest unit it is a whole number of', () => {
   assert.equal(pickUnit(168, HOUR_UNITS).name, 'days');
@@ -94,4 +94,15 @@ test('0268: required at export only, but not checked in documents, is refused wi
   assert.equal(requiredAtExportIssue(f({ required: true, validationType: 'DROPDOWN' })), null, 'required at intake: the value comes with the case');
   assert.equal(requiredAtExportIssue(f({ requiredAtExport: true })), null);
   assert.equal(requiredAtExportIssue(f({ notPrintedInDocuments: true })), null);
+});
+
+test('0268 Q3: an address, a list or several values required at export only is refused, as the server refuses it', () => {
+  assert.equal(enterableInReview(f()), true);
+  for (const kind of [{ validationType: 'ADDRESS' }, { validationType: 'DROPDOWN' }, { multiValue: true }]) {
+    assert.equal(enterableInReview(f(kind)), false, JSON.stringify(kind));
+    assert.match(notEnterableIssue(f({ ...kind, requiredAtExport: true }))!, /^Loan reference: can't be required at export only\. An address, a list or a field with several values can't be entered in Review\. Make it required at intake instead\.$/);
+    assert.equal(notEnterableIssue(f({ ...kind, required: true })), null, 'required at intake: the value comes with the case');
+    assert.equal(notEnterableIssue(f(kind)), null, 'not required at all');
+  }
+  assert.equal(notEnterableIssue(f({ requiredAtExport: true })), null, 'a plain text field is fine');
 });
