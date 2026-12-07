@@ -79,6 +79,12 @@ final class OwnLabelRuleReader {
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9])(?![A-Za-z0-9-])");
+    /**
+     * Task 0279 (v6e-20 leak, 7 Dec): a licence number printed in digit groups with single spaces ("123 456 789",
+     * "D12 345 678"), the groups 2-4 digits; never part of a longer run of groups.
+     */
+    private static final Pattern SPACED_LICENCE = Pattern.compile(
+            "(?<![A-Za-z0-9-])(?<!\\d )([A-Z]{0,3}\\d{1,4}(?: \\d{2,4}){1,4})(?![A-Za-z0-9-]| \\d)");
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
     private static final Pattern SHORT_NUMBER = Pattern.compile("(?<![\\w$.,/:(-])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
     /** A code OCR split with one stray space ("7 34", "82 64"). */
@@ -113,6 +119,11 @@ final class OwnLabelRuleReader {
     private static final Pattern EIN_DASHED = Pattern.compile("\\d{2}-\\d{7}");
 
     private final Clock clock;
+    /**
+     * Task 0279: a licence printed in spaced digit groups is a candidate too ({@code
+     * securedoc.detection.own-label.spaced-licence}, internal; default on). Off: only an unbroken licence, as before.
+     */
+    private boolean spacedLicence = true;
 
     OwnLabelRuleReader(Clock clock) {
         this.clock = clock;
@@ -450,6 +461,21 @@ final class OwnLabelRuleReader {
             if (!OptInPatternDetector.plausibleLicense(m.group(1))) continue;
             decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
         }
+        if (!spacedLicence) return;
+        Matcher spaced = SPACED_LICENCE.matcher(p.text());
+        while (spaced.find()) {
+            // The same checks as an unbroken licence, its spaces read as dashes: a spaced date, SSN, phone or ZIP+4
+            // shape is never a licence.
+            if (!OptInPatternDetector.plausibleLicense(spaced.group(1).replace(' ', '-'))) continue;
+            decide(p, EntityType.DRIVERS_LICENSE_NUMBER, spaced.start(1), spaced.end(1), ValueShape.VALID, false,
+                    DETECTOR_NAME);
+        }
+    }
+
+    /** Task 0279: whether a licence printed in spaced digit groups is a candidate (default on). */
+    OwnLabelRuleReader withSpacedLicence(boolean on) {
+        this.spacedLicence = on;
+        return this;
     }
 
     private void passports(Page p) {

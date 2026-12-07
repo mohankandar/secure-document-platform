@@ -38,6 +38,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0279_theSettingsLineNamesTheSpacedLicenceSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" spacedLicence=on"), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.own-label.spaced-licence", "false"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(off.contains(" spacedLicence=off"), off);
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")
