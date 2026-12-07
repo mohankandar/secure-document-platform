@@ -1,6 +1,5 @@
 package com.securedoc.platform.api.monitoring;
 
-import com.documentplatform.errors.FailureLog;
 import com.documentplatform.errors.PlatformError;
 import com.documentplatform.monitoring.CheckResult;
 import com.documentplatform.monitoring.CheckState;
@@ -28,7 +27,9 @@ import java.util.List;
 
 /**
  * Task 0057: Support, Status: every dependency check with its code, cause and what to do, and the last failures with their
- * references. The diagnostic bundle is for the IT Admin only and its download is audited. Codes, causes, results and
+ * references. Task 0271 (owner 01:11): the failures are the caller's current entity's only (our support also sees those
+ * that belong to no entity), and the diagnostic bundle is for our support only (the platform-operations role); its
+ * download is audited, and a refusal is audited by the capability check. Codes, causes, results and
  * settings without secrets; never document content, field values or secrets.
  */
 @RestController
@@ -41,26 +42,35 @@ public class SupportStatusController {
     private final DiagnosticBundles bundles;
     private final AuditService audit;
     private final RequestContextResolver context;
+    private final com.securedoc.platform.api.error.EntityFailures failures;
+    private final com.securedoc.platform.api.security.ProductAuthorizationPolicy authorization;
 
     public SupportStatusController(DependencyStatus status, DiagnosticBundles bundles, AuditService audit,
-                                   RequestContextResolver context) {
+                                   RequestContextResolver context, com.securedoc.platform.api.error.EntityFailures failures,
+                                   com.securedoc.platform.api.security.ProductAuthorizationPolicy authorization) {
+        this.authorization = authorization;
         this.status = status;
         this.bundles = bundles;
         this.audit = audit;
         this.context = context;
+        this.failures = failures;
     }
 
     @GetMapping("/status")
     @RequireCapability(UserCapability.TECHNICAL_EXCEPTION_VIEW)
     public ResponseEntity<StatusResponse> status(HttpServletRequest request) {
-        context.resolvePrincipal(request);
+        AuthenticatedPrincipal principal = context.resolvePrincipal(request);
         List<CheckResult> results = status.results();
+        // Task 0271 (owner 01:02, design chat 01:12): the last failures of the caller's current entity (was install-wide);
+        // those that belong to no entity are shown to our support only.
+        boolean support = authorization.has(principal, UserCapability.PLATFORM_OPERATIONS);
         return ResponseEntity.ok(new StatusResponse(overall(results).name(), results.stream().map(CheckView::of).toList(),
-                FailureLog.recent(FAILURES).stream().map(FailureView::of).toList()));
+                failures.recent(principal.tenantId(), support, FAILURES).stream().map(FailureView::of).toList()));
     }
 
     @GetMapping("/diagnostic-bundle")
-    @RequireCapability(UserCapability.TENANT_AUTH_MANAGE)
+    // Task 0271 (owner 01:11): our support only. The bundle is installation-wide, so an entity's IT admin is refused.
+    @RequireCapability(UserCapability.PLATFORM_OPERATIONS)
     public ResponseEntity<byte[]> bundle(HttpServletRequest request) throws IOException {
         AuthenticatedPrincipal principal = context.resolvePrincipal(request);
         ByteArrayOutputStream zip = new ByteArrayOutputStream();

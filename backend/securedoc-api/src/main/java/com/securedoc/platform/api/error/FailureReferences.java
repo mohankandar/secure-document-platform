@@ -1,6 +1,5 @@
 package com.securedoc.platform.api.error;
 
-import com.documentplatform.errors.FailureLog;
 import com.securedoc.platform.api.dto.ApiErrorResponse;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import org.springframework.core.MethodParameter;
@@ -20,6 +19,21 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @RestControllerAdvice
 public class FailureReferences implements ResponseBodyAdvice<Object> {
 
+    private final EntityFailures failures;
+    private final com.securedoc.platform.api.context.RequestContextResolver context;
+
+    /** Without entities: every failure is recorded as belonging to no entity (tests of the log line). */
+    public FailureReferences() {
+        this(new EntityFailures(), null);
+    }
+
+    /** Task 0271: a failure is recorded with the entity of the caller already resolved for the request, if any. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public FailureReferences(EntityFailures failures, com.securedoc.platform.api.context.RequestContextResolver context) {
+        this.failures = java.util.Objects.requireNonNull(failures);
+        this.context = context;
+    }
+
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
         return true;
@@ -31,9 +45,16 @@ public class FailureReferences implements ResponseBodyAdvice<Object> {
                                   ServerHttpResponse response) {
         if (body instanceof ApiErrorResponse error) {
             LvErrorCode.fromCode(error.code()).filter(FailureReferences::isFailure)
-                    .ifPresent(code -> FailureLog.record(new LvPlatformCode(code)));
+                    .ifPresent(code -> failures.record(new LvPlatformCode(code), entity(request)));
         }
         return body;
+    }
+
+    private com.securedoc.platform.domain.identity.TenantId entity(ServerHttpRequest request) {
+        if (context == null || !(request instanceof org.springframework.http.server.ServletServerHttpRequest servlet)) {
+            return null;
+        }
+        return context.resolvedTenant(servlet.getServletRequest()).orElse(null);
     }
 
     static boolean isFailure(LvErrorCode code) {

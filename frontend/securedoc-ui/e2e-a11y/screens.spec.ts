@@ -295,17 +295,21 @@ test.describe('Entities (Business Admin, task 0058)', () => {
 });
 
 test.describe('Support status (task 0057)', () => {
-  test('IT Admin: checks, what to do, failures and the bundle', async ({ page }) => {
+  // Task 0271 (owner 2026-12-07 01:11): the bundle is our support's (Platform Operations) only, no longer the IT Admin's.
+  test("IT Admin: checks, what to do, this entity's failures, no bundle", async ({ page }) => {
     await signInAs(page, 'it', '/support/status');
     await expect(page.getByRole('heading', { name: '2 of 4 need attention' })).toBeVisible();
     await expect(page.getByText('R-0J5K2Q7M9X4D')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download diagnostic bundle' })).toBeVisible();
+    await expect(page.getByText('Since this server started, for this entity.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download diagnostic bundle' })).toHaveCount(0);
     await scan(page, 'Support: status');
   });
-  test('Platform Operations: no bundle', async ({ page }) => {
+  test('Platform Operations: the bundle', async ({ page }) => {
     await signInAs(page, 'ops', '/support/status');
     await expect(page.getByRole('heading', { name: '2 of 4 need attention' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download diagnostic bundle' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Download diagnostic bundle' })).toBeVisible();
+    await expect(page.getByText('The bundle holds versions', { exact: false })).toBeVisible();
+    await scan(page, 'Support: status (Platform Operations)');
   });
 });
 

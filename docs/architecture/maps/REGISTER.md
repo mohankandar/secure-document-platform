@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 36 | 88 |
-| low | 110 | 7 | 10 | 0 | 1 | 10 | 10 | 148 |
-| **total** | 161 | 10 | 10 | 3 | 2 | 16 | 66 | **268** |
+| medium | 46 | 2 | 0 | 0 | 0 | 3 | 37 | 88 |
+| low | 110 | 7 | 9 | 0 | 1 | 11 | 10 | 148 |
+| **total** | 160 | 10 | 9 | 3 | 2 | 17 | 67 | **268** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -61,7 +61,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-034](#lv-034) | Case panel hides a waiting case-field check: no Review action, "No open findings", badge counts findings only (owner defect D1) | medium | FIXED (0132, panel and Cases row; the Review badge still counts findings only) | 13a frontend-cases / 08 | 13a S1, 08 S10, 04 S12 | `CaseDrawer.tsx:422-424` |
 | [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
 | [LV-036](#lv-036) | Reports trend chart calls a hook after an early return and crashes when the trend goes from empty to filled | medium | OPEN | 13b frontend-admin | 13b S3, IR-16 | `Reports.tsx:340` |
-| [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | OPEN | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
+| [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | FIXED (0271) | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
 | [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-127` |
 | [LV-039](#lv-039) | "Accepted, check later" from a destination is treated as rate-limited: a worker is taken away and "asked to slow down" is audited each time | medium | OPEN | 06 export | 06 S5 | `ProfileDestinationDeliveryAdapter.java:328-334` |
 | [LV-040](#lv-040) | Direct split sends (`/derived-deliveries/{id}/send`, `/technical-retry`) bypass the export job and can race a SPLIT_EXPORT job | medium | OPEN | 06 export | 06 S6, CODE-012 | `DerivedDeliveryController.java:25-30` |
@@ -243,7 +243,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-216](#lv-216) | A manual-fallback case shares IN_REVIEW with Review; deciding a stray DETECTED finding could resume it without the fallback attestation | low | UNVERIFIED | 05 review | 05 #11 | `DocumentPackage.java:303` |
 | [LV-217](#lv-217) | Policy estimate counts every finding, not only waiting ones | low | UNVERIFIED | 08 casefields-admin | 08 S9 | `JpaPolicyEstimateReadAdapter.java:37-57` |
 | [LV-218](#lv-218) | Compliance section 4 counts only CSV audit exports, not JSON | low | UNVERIFIED | 11 operations | 11 #17 | `ComplianceReportService.java:397-399` |
-| [LV-219](#lv-219) | Diagnostic bundle button needs TENANT_AUTH_MANAGE while the comment says "for the IT Admin" | low | UNVERIFIED | 13b frontend-admin | 13b S14 | `SupportStatus.tsx:63` |
+| [LV-219](#lv-219) | Diagnostic bundle button needs TENANT_AUTH_MANAGE while the comment says "for the IT Admin" | low | MOOT (0271) | 13b frontend-admin | 13b S14 | `SupportStatus.tsx:63` |
 | [LV-220](#lv-220) | `tools/vision-benchmark` probably no longer builds (Spring Boot 3 / Jackson 2 BOMs) and is not built in CI | low | UNVERIFIED | 14 / 15 | 14 #9, 15 #4 | `tools/vision-benchmark/pom.xml:27-44` |
 | [LV-221](#lv-221) | The OAuth token address of a destination is never passed to the outbound address rule | low | UNVERIFIED | 06 export | 06 S3 (part) | `DestinationProfiles.java:196` |
 | [LV-222](#lv-222) | Confirmed case move is untested and its erasure may not roll back with the transaction | low | MOOT after LV-081 (live until built) | 08 casefields-admin | 08 S5 | `CaseFieldCheckDecisions.java:238-276` |
@@ -658,10 +658,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide**
 
-- Severity: medium. Status: OPEN. Area: 11 operations.
+- Severity: medium. Status: **FIXED in 0271**. Area: 11 operations.
 - Sources: 11 #6, IR-12.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/monitoring/SupportStatusController.java:59`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/monitoring/SupportStatusController.java:62-75`.
 - `FailureLog.recent(20)` has no entity filter. Harmless with one customer per installation, a leak with several. Fix: filter by entity or limit to Platform Operations.
+- **Fixed in 0271** (owner 2026-12-07 01:02 and 01:11): Status shows the caller's current entity's failures (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/error/EntityFailures.java`); failures with no entity only to Platform Operations. The bundle stays installation-wide and needs `PLATFORM_OPERATIONS` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/monitoring/SupportStatusController.java:73-75`); the Support screen shows its button only with that capability. Test: `EntityFailuresTest`, `FreshDatabaseStartPostgresTest` (IT admin refused and audited, support allowed).
 
 ### LV-038
 
@@ -2295,10 +2296,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Diagnostic bundle button needs TENANT_AUTH_MANAGE while the comment says "for the IT Admin"**
 
-- Severity: low. Status: UNVERIFIED. Area: 13b frontend-admin.
+- Severity: low. Status: **MOOT** (owner 2026-12-07 01:11, task 0271: the bundle is for our support only). Area: 13b frontend-admin.
 - Sources: 13b S14.
 - Evidence: `frontend/securedoc-ui/src/studio/support/SupportStatus.tsx:63`.
 - Holds if IT Admin is the only role with it.
+- **0271:** the button and the endpoint now both need PLATFORM_OPERATIONS (`frontend/securedoc-ui/src/studio/support/SupportStatus.tsx:64-66`), and the comment says so.
 
 ### LV-220
 
