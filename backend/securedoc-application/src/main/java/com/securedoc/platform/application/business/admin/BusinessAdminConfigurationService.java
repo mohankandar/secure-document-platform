@@ -94,6 +94,21 @@ public final class BusinessAdminConfigurationService {
         if (!byLabel.isEmpty()) caseFields.markNotPrinted(tenantId, byLabel);
     }
 
+    /**
+     * Task 0268: fields marked "required at export" (by label); always run after the list is saved, so a field required at
+     * export only that is not checked in documents is refused in the same transaction. The audit names the setting and
+     * the count, never a value.
+     */
+    public void markRequiredAtExport(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
+                                     java.util.Map<String, Boolean> byLabel) {
+        int changed = caseFields.markRequiredAtExport(tenantId, byLabel);
+        if (changed > 0) {
+            auditService.recordSuccess(tenantId, actorId, AuditAction.BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED,
+                    "BusinessIdentifierConfiguration", tenantId.toString(), correlationId,
+                    "Case field setting changed: setting=" + CaseFieldSettings.REQUIRED_AT_EXPORT + ", fields=" + changed);
+        }
+    }
+
     public boolean sensitiveFieldsAvailable() {
         return caseFields.sensitiveAvailable();
     }

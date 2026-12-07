@@ -269,6 +269,59 @@ class CaseFieldCheckServiceTest {
         assertTrue(dispatched.isEmpty());
     }
 
+    /** Task 0268 part 5: the Primary field as the field check shows it, with one printed value. */
+    private static CaseFieldCheckService.FieldView primaryShown(String printed, boolean offered, boolean hidden, String outcome) {
+        return new CaseFieldCheckService.FieldView("contract_number", "Contract number", "TEXT", true, true, false, hidden,
+                false, true, outcome, "779001127009", printed, 1, 1, List.of(), List.of(),
+                List.of(new CaseFieldCheckService.ValueView(printed, printed, false, 1, offered ? 1 : 0, offered ? 0 : 1,
+                        offered, "doc-1", 1)));
+    }
+
+    @Test
+    void part5ThePrintedPrimaryValueOfAnotherOpenCaseIsNamedBeforeTheDecisionAndNothingChanges() {
+        record("779001127090", "79001127009", null);
+        PackageId other = PackageId.generate();
+        DocumentPackage pkg = heldCase();
+        openCase = Optional.of(other);
+        BusinessRecordId before = pkg.businessRecordId().orElseThrow();
+        assertEquals(Optional.of(other), decisions().otherCaseFor(tenant, pkg.id(), before,
+                List.of(primaryShown("779001127090", true, false, "DIFFERENT"))));
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state, "a warning only: nothing decided");
+        assertEquals(before, pkg.businessRecordId().orElseThrow());
+        assertEquals("779001127009", fields.supplied(before, tenant).get("contract_number"));
+        assertTrue(dispatched.isEmpty());
+    }
+
+    @Test
+    void part5AValueOfNoRecordNamesNoCaseAndCreatesNoRecord() {
+        DocumentPackage pkg = heldCase();
+        openCase = Optional.of(PackageId.generate()); // would answer for any record: the lookup must not reach it
+        BusinessRecordId record = pkg.businessRecordId().orElseThrow();
+        assertEquals(Optional.empty(), decisions().otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127091", true, false, "DIFFERENT"))));
+        assertEquals(Optional.empty(), fields.findByPrimary(tenant, Map.of("contract_number", "779001127091",
+                "member_number", "79001127009")), "read only: no record was made for the printed value");
+    }
+
+    @Test
+    void part5NoWarningWithoutAUsablePrintedValueForAHiddenOrMatchingPrimaryOrForThisSameCase() {
+        record("779001127090", "79001127009", null);
+        DocumentPackage pkg = heldCase();
+        BusinessRecordId record = pkg.businessRecordId().orElseThrow();
+        openCase = Optional.of(PackageId.generate());
+        var lookup = decisions();
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", false, false, "DIFFERENT"))), "read from a scan only: never offered");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, true, "DIFFERENT"))), "hidden from this person");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, false, "MATCHES"))), "nothing to decide");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record, List.of()), "no Primary field shown");
+        openCase = Optional.of(pkg.id());
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, false, "DIFFERENT"))), "this case is not another case");
+    }
+
     @Test
     void aCorrectedContractWithoutAnotherCaseMovesThisCaseToItsRecord() {
         DocumentPackage pkg = heldCase();
@@ -459,6 +512,95 @@ class CaseFieldCheckServiceTest {
 
     // ---- set-up ------------------------------------------------------------------------------------------------------
 
+    // ---- task 0268: required at export -------------------------------------------------------------------------------
+
+    /** A number field required at export only, eight digits, with no value on the case. */
+    private void loanReferenceRequiredAtExport() {
+        kit.add(tenant, FieldSpec.builder("loan_reference", "Loan reference", FieldType.NUMBER).exactLength(8)
+                .displayOrder(5));
+        settings.markRequiredAtExport(tenant, Map.of("Loan reference", true));
+    }
+
+    @Test
+    void task0268_aFieldRequiredAtExportWithNoValueHoldsTheCaseAndItsPrintedValueIsOffered() {
+        loanReferenceRequiredAtExport();
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract number: 779001127009\nLoan reference: 4402-7731");
+        typed(pkg, 1, 1);
+        CaseFieldCheckService service = service();
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()), "never exported without it");
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state);
+        assertEquals(Outcome.MISSING, checks.get(key(pkg, 0)).outcomes.get("loan_reference"));
+        assertEquals(Outcome.MATCHES, checks.get(key(pkg, 0)).outcomes.get("contract_number"));
+        assertFalse(audit.getLast().detail().contains("4402"), "the audit line names no value");
+
+        var view = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow();
+        var loan = view.fields().stream().filter(f -> f.key().equals("loan_reference")).findFirst().orElseThrow();
+        assertEquals("MISSING", loan.outcome());
+        assertEquals("", loan.entered());
+        assertEquals(1, loan.values().size(), "no entered value is listed: only what the documents show");
+        assertEquals("44027731", loan.values().getFirst().cleaned());
+        assertTrue(loan.values().getFirst().offered(), "typed, passes the field's rules");
+    }
+
+    @Test
+    void task0268_aMissingValueReadOnlyFromAScanIsShownButNotOffered() {
+        loanReferenceRequiredAtExport();
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract number: 779001127009\nLoan reference: 4402-7731");
+        CaseFieldCheckService service = service();
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        var loan = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow().fields()
+                .stream().filter(f -> f.key().equals("loan_reference")).findFirst().orElseThrow();
+        assertFalse(loan.values().getFirst().offered(), "a value read only from a scan is never offered");
+    }
+
+    @Test
+    void task0268_aNameRequiredAtExportIsNotLookedForAndThePersonEntersIt() {
+        settings.markRequiredAtExport(tenant, Map.of("First name", true));
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
+                "Contract number: 779001127009\nFirst name: Marisol");
+        typed(pkg, 1, 1);
+        CaseFieldCheckService service = service();
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()));
+        var first = service.view(tenant, pkg.id(), pkg.businessRecordId().orElseThrow(), true).orElseThrow().fields()
+                .stream().filter(f -> f.key().equals("first_name")).findFirst().orElseThrow();
+        assertEquals("MISSING", first.outcome());
+        assertTrue(first.values().isEmpty(), "never part of a name taken from a page");
+        pkg.completeProcessing();
+
+        CaseFieldCheckDecisions decisions = decisions();
+        var keep = assertThrows(ValidationException.class, () -> decisions.decide(principal, pkg.id(),
+                CaseFieldCheckDecisions.Choice.KEEP, Map.of(), "Looks fine", false, CorrelationId.generate()));
+        assertTrue(keep.getMessage().contains("First name is needed before export"), keep.getMessage());
+        assertThrows(ValidationException.class, () -> decisions.decide(principal, pkg.id(),
+                CaseFieldCheckDecisions.Choice.SAVE, Map.of("first_name", " "), "Entered", false, CorrelationId.generate()));
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state, "nothing changed");
+
+        var outcome = decisions.decide(principal, pkg.id(), CaseFieldCheckDecisions.Choice.SAVE,
+                Map.of("first_name", "Marisol"), "Document shows the right value", false, CorrelationId.generate());
+        assertEquals(CaseFieldCheckDecisions.Kind.DECIDED, outcome.kind());
+        assertEquals(State.CORRECTED, checks.get(key(pkg, 0)).state);
+        assertEquals("Marisol", fields.supplied(pkg.businessRecordId().orElseThrow(), tenant).get("first_name"));
+        assertTrue(audit.stream().anyMatch(a -> a.action() == AuditAction.CASE_FIELD_CHECK_DECIDED
+                && a.detail().contains("enteredByReviewer=first_name") && !a.detail().contains("Marisol")));
+        assertTrue(service().mayGoOn(pkg, CorrelationId.generate()), "the value is there: the case goes on");
+    }
+
+    @Test
+    void task0268_aCaseAlreadyClearIsHeldAgainAtItsNextExportWhenAFieldBecomesRequired() {
+        DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null), "Contract number: 779001127009");
+        CaseFieldCheckService service = service();
+        assertTrue(service.mayGoOn(pkg, CorrelationId.generate()));
+        assertEquals(State.CLEAR, checks.get(key(pkg, 0)).state);
+
+        settings.markRequiredAtExport(tenant, Map.of("First name", true));
+        assertFalse(service.mayGoOn(pkg, CorrelationId.generate()), "checked at its next export (answer 3)");
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state);
+        assertEquals(Outcome.MISSING, checks.get(key(pkg, 0)).outcomes.get("first_name"));
+        assertTrue(audit.getLast().detail().contains("held again"));
+    }
+
     private DocumentPackage heldCase() {
         DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
                 "Contract number: 779001127090 member 79001127009");
@@ -633,7 +775,7 @@ class CaseFieldCheckServiceTest {
     private final class Store implements CaseFieldCheckStore {
         final class Row {
             State state;
-            final Map<String, Outcome> outcomes;
+            Map<String, Outcome> outcomes;
             final int batchNumber;
 
             Row(State state, Map<String, Outcome> outcomes, int batchNumber) {
@@ -662,6 +804,14 @@ class CaseFieldCheckServiceTest {
             Row r = checks.get(p + "/" + b);
             if (r == null || r.state != State.HELD) return false;
             r.state = decided;
+            return true;
+        }
+
+        @Override public boolean holdAgain(TenantId t, PackageId p, int b, Map<String, Outcome> outcomes, Instant at) {
+            Row r = checks.get(p + "/" + b);
+            if (r == null || r.state == State.HELD) return false;
+            r.state = State.HELD;
+            r.outcomes = Map.copyOf(outcomes);
             return true;
         }
 

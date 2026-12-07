@@ -26,7 +26,8 @@ public class IntakeConfigurationController {
     public ResponseEntity<List<IdentifierDefinitionResponse>> definitions(HttpServletRequest request){
         var principal=contextResolver.resolvePrincipal(request);
         var result=caseFields.definitions(principal.tenantId()).stream()
-                .map(d->IdentifierDefinitionResponse.of(d, settings.extractable(principal.tenantId(), d)))
+                .map(d->IdentifierDefinitionResponse.of(d, settings.extractable(principal.tenantId(), d),
+                        settings.requiredAtExport(principal.tenantId(), d)))
                 .toList();
         return ResponseEntity.ok(result);
     }

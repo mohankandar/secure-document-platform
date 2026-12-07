@@ -77,6 +77,7 @@ public class OperationsLogLines {
                 + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
+                + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
                 + " logLevel=" + logLevel()
                 // Task 0273: this server's name and the two cluster switches.

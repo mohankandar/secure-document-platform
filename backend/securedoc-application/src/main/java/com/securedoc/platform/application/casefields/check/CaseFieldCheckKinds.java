@@ -45,6 +45,28 @@ public final class CaseFieldCheckKinds {
         return spec.type() == FieldType.DROPDOWN;
     }
 
+    /**
+     * Whether a person can enter or correct the field's value in Review's field check: not an address, a list code or a
+     * field with several values (those are corrected on the case). Task 0268: also the Admin rule for "required at
+     * export" only (design chat 2026-12-07 01:12, Q3).
+     */
+    public static boolean enterableInReview(FieldSpec spec) {
+        return spec.type() != FieldType.ADDRESS && spec.type() != FieldType.DROPDOWN && !spec.multiValue();
+    }
+
+    private static final Pattern NAME_LABEL = Pattern.compile("(?<![\\p{L}])name(?![\\p{L}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * Task 0268 part 6: with the name comparison on, a person's name: plain text of words (no digit) whose display name
+     * holds the word "name" ("Borrower name", "Owner name"). An address, an e-mail or other text stays WORDS, so the name
+     * rules never hold a case for, say, a branch or a product type.
+     */
+    public static Kind withNames(Kind kind, FieldSpec spec) {
+        boolean text = spec.type() == FieldType.TEXT || spec.type() == FieldType.CUSTOM_PATTERN;
+        return kind == Kind.WORDS && text && spec.label() != null && NAME_LABEL.matcher(spec.label()).find() ? Kind.NAME : kind;
+    }
+
     private static Kind text(FieldSpec spec, List<String> values) {
         Normalisation n = spec.normalisation();
         if (n != null && n.strip() == Normalisation.Strip.NON_DIGITS) return Kind.DIGITS;

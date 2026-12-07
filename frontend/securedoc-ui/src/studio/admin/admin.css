@@ -549,3 +549,13 @@ details.cf-sp-section { display: block; }
 .cf-approval { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .cf-approval h2 { margin: 0; font-size: 17px; }
 .cf-approval p { margin: 0; }
+
+/* Task 0268 (artboard AdminCaseFieldsR10): the case fields table with "What each choice means" beside it. */
+.cf-ad-fields { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.cf-ad-fields-main { flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.cf-ad-fields-help { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--cf-line); border-radius: var(--cf-radius); font-size: 14px; }
+.cf-ad-fields-help h3 { margin: 0; font-size: 16px; }
+.cf-ad-fields-help strong { display: block; }
+.cf-ad-fields-help span { color: var(--cf-muted); }
+.cf-ad-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cf-ad-note { font-size: 12px; color: var(--cf-muted); }
