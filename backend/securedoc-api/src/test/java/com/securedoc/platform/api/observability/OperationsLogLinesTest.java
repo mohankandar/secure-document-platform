@@ -42,11 +42,22 @@ class OperationsLogLinesTest {
     void theSettingsLineNamesTheServerAndTheClusterSwitches() {
         String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "myhost-8081"),
                 mock(PipelineJobRepository.class)).startupSettingsLine();
-        assertTrue(on.endsWith(" nodeId=myhost-8081 watchedFolderCoordination=on runOnce=on"), on);
+        assertTrue(on.contains(" nodeId=myhost-8081 watchedFolderCoordination=on runOnce=on "), on);
         String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "api-2")
                 .withProperty("securedoc.platform-admin.watched-folder-coordination-enabled", "false")
                 .withProperty("securedoc.cluster.run-once", "false"), mock(PipelineJobRepository.class)).startupSettingsLine();
-        assertTrue(off.endsWith(" nodeId=api-2 watchedFolderCoordination=off runOnce=off"), off);
+        assertTrue(off.contains(" nodeId=api-2 watchedFolderCoordination=off runOnce=off "), off);
+    }
+
+    /** Task 0275: how this server stops, in both positions. */
+    @Test
+    void theSettingsLineNamesHowTheServerStops() {
+        String graceful = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(graceful.endsWith(" stop=graceful/30s"), graceful);
+        String immediate = new OperationsLogLines(new MockEnvironment().withProperty("server.shutdown", "immediate")
+                .withProperty("spring.lifecycle.timeout-per-shutdown-phase", "10s"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(immediate.endsWith(" stop=immediate/10s"), immediate);
     }
 
     @Test

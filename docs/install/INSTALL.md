@@ -103,6 +103,11 @@ app makes the folder readable by its own account only. Each server uses its own 
 older than 12 hours (`SECUREDOC_WORK_FOLDER_MAX_AGE_HOURS`) is deleted every 15 minutes. Upload and polling copies in it are
 encrypted with a key held only in memory. It needs no backup.
 
+**Stopping it (task 0275).** A stop waits for the requests in progress, up to 30 seconds
+(`SECUREDOC_SERVER_SHUTDOWN_TIMEOUT`), and takes no new one; work in the background (a case being read or redacted) is
+picked up again at the next start or by another server. `SECUREDOC_SERVER_SHUTDOWN=immediate` cuts requests in progress
+instead, as releases before 0275 did.
+
 The issuer, audience and provider ID must be the sign-in file's: a token of any other login system is refused. It is ready
 when `/actuator/health` answers 200 (UP: every required check is up, the login system and the database too;
 `/actuator/health/readiness` says only whether this server takes requests, for a load balancer: task 0273,

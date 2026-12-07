@@ -80,7 +80,10 @@ public class OperationsLogLines {
                 + " nodeId=" + word(environment.getProperty("securedoc.logging.node-id", ""), "none")
                 + " watchedFolderCoordination=" + onOff(environment.getProperty(
                         "securedoc.platform-admin.watched-folder-coordination-enabled", "true"))
-                + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"));
+                + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"))
+                // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
+                + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
+                + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s");
     }
 
     private static String onOff(String value) {
