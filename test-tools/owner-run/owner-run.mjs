@@ -47,7 +47,8 @@ import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
 import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPdf, readingWay, visionReader } from './readings.mjs';
-import { countReadingFallbacks, readingFallbacksIn, readingFallbacksMarkdown } from './reading-fallbacks.mjs';
+import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
+  readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { quickCheck } from './quick.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
@@ -939,7 +940,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
@@ -1321,7 +1322,8 @@ async function round() {
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
-    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run) };
+    const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run),
+      documentReadings: documentReadingsIn(run) };
     write(s);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
@@ -1329,7 +1331,8 @@ async function round() {
       say('Accepting every proposal as it stands (a stand-in for a person who changes nothing), then scoring the delivered files...');
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
-      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed', s)), accepted, readingFallbacks: readingFallbacksIn(run) };
+      const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed', s)), accepted, readingFallbacks: readingFallbacksIn(run),
+        documentReadings: documentReadingsIn(run) };
       say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
     }
@@ -1359,6 +1362,12 @@ function setFallbacks(run, drops) {
   let log;
   try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { return null; }
   return countReadingFallbacks(linesOfCases(log, drops.map((d) => d.packageId)));
+}
+/** Task 0263 part 2: a set's documents by reading in a round of several sets (its own cases' lines); null with none. */
+function setDocumentReadings(run, drops) {
+  let log;
+  try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { return null; }
+  return documentReadings(linesOfCases(log, drops.map((d) => d.packageId)));
 }
 async function combinedRound() {
   if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');
@@ -1422,7 +1431,8 @@ async function combinedRound() {
       useSet(b.name);
       mkdirSync(join(run, 'sets', b.name), { recursive: true });
       say(`Set ${b.name}:`);
-      b.before = card(b, { ...(await scorePass(run, b.drops, 'before-review')), readingFallbacks: setFallbacks(run, b.drops) });
+      b.before = card(b, { ...(await scorePass(run, b.drops, 'before-review')), readingFallbacks: setFallbacks(run, b.drops),
+        documentReadings: setDocumentReadings(run, b.drops) });
       write(b.before);
       writeFileSync(join(run, 'sets', b.name, 'drops.json'), JSON.stringify(b.drops, null, 2));
     }
@@ -1436,7 +1446,8 @@ async function combinedRound() {
         useSet(b.name);
         say(`Set ${b.name}:`);
         const mine = Object.fromEntries(b.drops.filter((d) => accepted[d.name]).map((d) => [d.name, accepted[d.name]]));
-        const s2 = card(b, { ...(await scorePass(run, b.drops, 'as-proposed', b.before)), accepted: mine, readingFallbacks: setFallbacks(run, b.drops) });
+        const s2 = card(b, { ...(await scorePass(run, b.drops, 'as-proposed', b.before)), accepted: mine, readingFallbacks: setFallbacks(run, b.drops),
+          documentReadings: setDocumentReadings(run, b.drops) });
         say(`As proposed (${b.name}): ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
         write(s2, b.before);
       }

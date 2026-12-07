@@ -29,3 +29,35 @@ export function readingFallbacksMarkdown(reading, count) {
   }
   return ` · reading fallbacks ${count}`;
 }
+
+/**
+ * Task 0263 part 2: which reading read each document, from the app's DOCUMENT_READING lines (one per Text, Find and
+ * Vision step): a document read one way in one step and another way in another is MIXED. Null when the log has none
+ * (an app from before 0263).
+ */
+export function documentReadings(logText) {
+  const per = new Map();
+  for (const m of logText.matchAll(/DOCUMENT_READING document=(\S+) stage=\S+ reading=(PYTHON|STANDARD|MIXED)\b/g)) {
+    const before = per.get(m[1]);
+    per.set(m[1], !before || before === m[2] ? m[2] : 'MIXED');
+  }
+  if (per.size === 0) return null;
+  const counts = { PYTHON: 0, MIXED: 0, STANDARD: 0 };
+  for (const reading of per.values()) counts[reading]++;
+  return counts;
+}
+
+/** The counts from a run folder's logs\app.log; null when there is no log or no line. */
+export function documentReadingsIn(run) {
+  try {
+    return documentReadings(readFileSync(join(run, 'logs', 'app.log'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** The scorecard's words for the counts; nothing when there are none. */
+export function documentReadingsMarkdown(counts) {
+  if (!counts) return '';
+  return ` · documents read: python ${counts.PYTHON}, mixed ${counts.MIXED}, standard ${counts.STANDARD}`;
+}

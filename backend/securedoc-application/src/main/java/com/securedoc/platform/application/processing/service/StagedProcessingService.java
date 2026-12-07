@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.processing.service;
 
 import com.securedoc.platform.application.reading.ReadingScope;
+import com.securedoc.platform.application.port.out.DocumentReadingStore;
 import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
@@ -437,6 +438,35 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private ReadingEngine reading = ReadingEngine.STANDARD;
 
     /** Task 0218: the platform's reading, read at start-up. */
+    /** Task 0263 part 2: where a step's reading is recorded (internal only). */
+    private DocumentReadingStore readingRecord = DocumentReadingStore.NONE;
+
+    public StagedProcessingService withReadingRecord(DocumentReadingStore store) {
+        this.readingRecord = Objects.requireNonNull(store);
+        return this;
+    }
+
+    /** The steps whose pages are read with the platform's reading (see {@link #readingFor}). */
+    static boolean readsPages(PipelineStage stage) {
+        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION;
+    }
+
+    /**
+     * Task 0263 part 2: the step's tally, logged and recorded. Never fails the step: a failure to record is logged and
+     * the work goes on.
+     */
+    private void recordReading(PipelineJob job, ReadingScope.Tally tally) {
+        if (tally.none()) return;
+        log.info("DOCUMENT_READING document={} stage={} reading={} pythonPages={} standardPages={} fallbackPages={}",
+                job.documentId(), job.stage(), tally.reading(), tally.python(), tally.standard(), tally.fallback());
+        try {
+            readingRecord.record(job.tenantId(), job.documentId(), tally, java.time.Instant.now());
+        } catch (RuntimeException e) {
+            log.warn("DOCUMENT_READING_NOT_RECORDED document={} failureType={}", job.documentId(),
+                    e.getClass().getSimpleName());
+        }
+    }
+
     public StagedProcessingService withReading(ReadingEngine engine) {
         this.reading = Objects.requireNonNull(engine);
         return this;
@@ -447,8 +477,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
      * Find, Vision); standard for every other step, whose burn check and final check are the safety net.
      */
     static ReadingEngine readingFor(PipelineStage stage, ReadingEngine platform) {
-        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION
-                ? platform : ReadingEngine.STANDARD;
+        return readsPages(stage) ? platform : ReadingEngine.STANDARD;
     }
 
     /** Task 0142: whether the storage is out, and since when (every staged stage waits while it is). */
@@ -533,7 +562,12 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         java.time.Instant startedAt = java.time.Instant.now();
         PackageStatus before = caseStatus(job);
         try (var trace = openDebugTrace(job)) {
-            return ReadingScope.using(readingFor(job.stage(), reading), () -> runTimed(job, correlationId));
+            ReadingEngine stepReading = readingFor(job.stage(), reading);
+            if (!readsPages(job.stage()) || job.documentId() == null) {
+                return ReadingScope.using(stepReading, () -> runTimed(job, correlationId));
+            }
+            // Task 0263 part 2: which reading read the step's pages (documents.reading; internal only).
+            return ReadingScope.counting(stepReading, () -> runTimed(job, correlationId), tally -> recordReading(job, tally));
         } finally {
             timings.record(job.packageId(), job.stage(), job.createdAt(), startedAt, java.time.Instant.now());
             PackageStatus after = caseStatus(job);

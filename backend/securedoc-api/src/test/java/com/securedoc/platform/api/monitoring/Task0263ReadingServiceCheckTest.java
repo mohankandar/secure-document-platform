@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.monitoring;
 
+import com.documentplatform.monitoring.CheckResult;
 import com.documentplatform.monitoring.MonitoringCode;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Task 0263 (owner 6 Dec 18:13): the reading service's health in the checks (Support status, start-up): working when
@@ -58,6 +61,34 @@ class Task0263ReadingServiceCheckTest {
         assertEquals(MonitoringCode.MON_HTTP_UNREACHABLE, check.check().code());
         assertFalse(check.requiredAtStartup());
         assertEquals("service-reading", check.name());
+    }
+
+    @Test
+    void supportShowsItInPlainBusinessWordsWithoutEngineOrCounts() throws Exception {
+        int port;
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = s.getLocalPort();
+        }
+        ReadingServiceCheck check = new ReadingServiceCheck("http://127.0.0.1:" + port);
+        SupportStatusController.CheckView shown = SupportStatusController.CheckView.of(
+                CheckResult.of(check, check.check(), java.time.Instant.now(), java.time.Duration.ofMillis(5)));
+        assertEquals("DOWN", shown.state());
+        assertEquals("The reading service is not answering. Documents kept being processed, checked and redacted;"
+                + " nothing is waiting.", shown.cause());
+        assertEquals("Restart the LexaVault reading service. Contact support if it keeps happening.", shown.whatToDo());
+        String all = (shown.name() + shown.cause() + shown.whatToDo()).toLowerCase();
+        for (String internal : new String[] {"python", "doctr", "tesseract", "page", "fallback"}) {
+            assertFalse(all.contains(internal), internal);
+        }
+
+        String url = serve(200, "{\"status\":\"ok\",\"contract\":\"1\"}");
+        ReadingServiceCheck up = new ReadingServiceCheck(url);
+        SupportStatusController.CheckView working = SupportStatusController.CheckView.of(
+                CheckResult.of(up, up.check(), java.time.Instant.now(), java.time.Duration.ofMillis(5)));
+        assertEquals("WORKING", working.state());
+        assertNull(working.cause());
+        assertNull(working.whatToDo());
+        assertTrue(working.name().startsWith("service-"));
     }
 
     @Test

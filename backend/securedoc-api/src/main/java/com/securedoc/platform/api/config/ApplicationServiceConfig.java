@@ -1468,7 +1468,9 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
+                    documentReadingStore) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1497,6 +1499,9 @@ public class ApplicationServiceConfig {
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
                 .withReading(readingEngine(readingEngine, readingServiceUrl))
+                // Task 0263 part 2: which reading read each document's pages (internal only).
+                .withReadingRecord(documentReadingStore.getIfAvailable(
+                        () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
