@@ -168,9 +168,18 @@ function Get-SkipCount([int] $Port, [string] $Job) {
 # Holds lexavault.run-once:<job> from a session of this script for $Seconds, then lets it go (the session ends).
 function Test-RunOnceHeld([string] $Label, [int[]] $Live, [string] $Job = 'retention-purge', [int] $Seconds = 15) {
     $before = @{}; foreach ($p in $Live) { $before[$p] = Get-SkipCount $p $Job }
+    # Start-Process joins its arguments with spaces and quotes none of them: the SQL goes in double quotes, or psql gets
+    # it in pieces, fails at once and the lock is never held.
+    $sql = "select pg_advisory_lock(hashtextextended('lexavault.run-once:$Job', 0)); select pg_sleep($Seconds);"
+    $holdStarted = Get-Date
     $holder = Start-Process -FilePath 'docker' -PassThru -WindowStyle Hidden -ArgumentList @('exec', $Container, 'psql', '-U', 'securedoc',
-        '-d', 'securedoc', '-tA', '-c', "select pg_advisory_lock(hashtextextended('lexavault.run-once:$Job', 0)); select pg_sleep($Seconds);")
+        '-d', 'securedoc', '-tA', '-c', "`"$sql`"")
+    $null = $holder.Handle   # keeps the exit code readable after the wait (Windows PowerShell 5.1)
     $holder.WaitForExit(($Seconds + 30) * 1000) | Out-Null
+    $heldFor = ((Get-Date) - $holdStarted).TotalSeconds
+    if ($holder.ExitCode -ne 0 -or $heldFor -lt $Seconds) {
+        Add-Check $Label $false ("the lock was not held: psql exit {0} after {1:N0} s" -f $holder.ExitCode, $heldFor); return
+    }
     Start-Sleep -Seconds 2
     $skipped = foreach ($p in $Live) { [pscustomobject]@{ port = $p; skips = (Get-SkipCount $p $Job) - $before[$p] } }
     $detail = ($skipped | ForEach-Object { "$($_.port):$($_.skips)" }) -join ' '
@@ -313,7 +322,7 @@ $holderPort = @($Ports | Where-Object { $nodeIds[$_] -eq $holderId.Split('/')[0]
     while ((Get-Date) -lt $deadline) {
         $taken = [int](Invoke-Sql "select count(distinct source_reference) from intake_observations where source_reference in ($refs) and package_id is not null")
         $open = [int](Invoke-Sql ("select count(*) from document_packages p join intake_observations o on o.package_id = p.id " +
-            "where o.source_reference in ($refs) and p.status <> 'COMPLETED'"))
+            "where o.source_reference in ($refs) and p.status not in ('COMPLETED', 'PENDING_REVIEW')"))
         if ($taken -eq $Drops -and $open -eq 0) { break }
         Start-Sleep -Seconds 5
     }
@@ -326,7 +335,20 @@ $holderPort = @($Ports | Where-Object { $nodeIds[$_] -eq $holderId.Split('/')[0]
         "$taken of $Drops drops taken; $cases cases made since the drops; drops seen with other than one case: $perDrop"
     $statuses = Invoke-Sql ("select string_agg(status || '=' || n, ' ') from (select p.status, count(*) n from document_packages p " +
         "join intake_observations o on o.package_id = p.id where o.source_reference in ($refs) group by p.status) x")
-    Add-Check 'finished' ($statuses -eq "COMPLETED=$Drops") "cases by status: $statuses ($([int]((Get-Date) - $killedAt).TotalSeconds) s after the kill)"
+    # A case ends COMPLETED or waiting in Review: with the stand-in AI the final check's vision reading of the scanned
+    # page is unsure, so it holds the case for a person (fail closed). Either is an end; PROCESSING is not.
+    $ended = [int](Invoke-Sql ("select count(*) from document_packages p join intake_observations o on o.package_id = p.id " +
+        "where o.source_reference in ($refs) and p.status in ('COMPLETED', 'PENDING_REVIEW')"))
+    Add-Check 'finished' ($ended -eq $Drops) "cases by status: $statuses ($([int]((Get-Date) - $killedAt).TotalSeconds) s after the kill)"
+    # Each case finished once, on whichever server: CASE_FINISHED lines in all three servers' logs, the killed one's too.
+    # Only the JSON log: the console log carries the same lines.
+    $finishedLines = foreach ($p in $Ports) {
+        $json = (Get-ChildItem -LiteralPath (Join-Path $runDir "logs-$p") -File -Filter '*.json' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
+        ([regex]'CASE_FINISHED case=([0-9a-f-]+)').Matches($json) | ForEach-Object { $_.Groups[1].Value }
+    }
+    $finishedCases = @($finishedLines | Group-Object)
+    $twice = @($finishedCases | Where-Object { $_.Count -ne 1 }).Count
+    Add-Check 'finished-once' ($finishedCases.Count -eq $Drops -and $twice -eq 0) "$($finishedCases.Count) cases finished across the servers; finished more than once: $twice"
 
     Test-RunOnceHeld 'run-once-after-kill' $live
 
@@ -335,11 +357,18 @@ $holderPort = @($Ports | Where-Object { $nodeIds[$_] -eq $holderId.Split('/')[0]
     New-Item -ItemType Directory -Force -Path $tls | Out-Null
     $openssl = (Get-Command openssl -ErrorAction SilentlyContinue).Source
     if (-not $openssl) { $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe' }
+    # openssl and nginx -t write to stderr when all is well; under 'Stop' Windows PowerShell 5.1 makes that an error.
+    # Their exit codes decide instead.
+    $ErrorActionPreference = 'Continue'
     & $openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=lexavault.example.internal' `
         -keyout (Join-Path $tls 'lexavault.key') -out (Join-Path $tls 'lexavault.crt') 2>$null
+    $opensslExit = $LASTEXITCODE
     $sample = Join-Path $repoRoot 'install\cluster\nginx-lexavault.conf'
     $syntax = docker run --rm -v "${sample}:/etc/nginx/conf.d/default.conf:ro" -v "${tls}:/etc/nginx/tls:ro" nginx:1.27-alpine nginx -t 2>&1
-    Add-Check 'nginx-sample' ($LASTEXITCODE -eq 0) ((($syntax | Out-String).Trim() -split "`n" | Select-Object -Last 1))
+    $syntaxExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($opensslExit -ne 0) { throw "openssl exited ${opensslExit}: no test certificate" }
+    Add-Check 'nginx-sample' ($syntaxExit -eq 0) ((($syntax | Out-String).Trim() -split "`n" | Select-Object -Last 1))
 
     $conf = (Get-Content -Raw $sample)
     for ($i = 0; $i -lt 3; $i++) { $conf = $conf.Replace("127.0.0.1:808$($i + 1)", "host.docker.internal:$($Ports[$i])") }
