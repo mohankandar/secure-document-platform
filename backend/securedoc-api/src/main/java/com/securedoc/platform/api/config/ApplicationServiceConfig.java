@@ -1906,27 +1906,31 @@ public class ApplicationServiceConfig {
     }
 
     /**
-     * Task 0270 (owner 6 Dec 23:43, "Python reader only"): with the Python reading, a page it does not read is not read the
-     * standard way (unless {@code securedoc.reading.standard-fallback}, support only, default off): the work waits while
-     * the service is down ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the
-     * one IT monitoring uses), and the app starts the service again where it can
-     * ({@link com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart}). PYTHON with no address and no fallback
-     * stops the start (fail closed). Logged once: {@code READING_OUTAGE_SETTING standardFallback= probeSeconds= restart=}.
+     * Task 0270 (owner 6 Dec 23:43, "Python reader only"; 7 Dec 07:13, the standard fallback removed): with the Python
+     * reading, a page it does not read is never read the standard way: the work waits while the service is down
+     * ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the one IT monitoring
+     * uses), and the app starts the service again where it can
+     * ({@link com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart}). PYTHON with no address stops the start
+     * (fail closed), and so does the removed {@code securedoc.reading.standard-fallback=true}: a setting that no longer
+     * does anything is never taken silently. Logged once: {@code READING_OUTAGE_SETTING probeSeconds= restart=}.
      */
     static com.securedoc.platform.application.processing.service.ReadingOutage readingOutage(String engineName,
             String serviceUrl, org.springframework.core.env.Environment settings) {
         var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
-        boolean fallback = settings.getProperty("securedoc.reading.standard-fallback", Boolean.class, false);
+        if (Boolean.parseBoolean(settings.getProperty("securedoc.reading.standard-fallback", "false").strip())) {
+            throw new IllegalStateException("securedoc.reading.standard-fallback was removed (task 0270, owner 7 Dec): "
+                    + "a page the reading service does not read is never read the standard way; remove the setting");
+        }
         var engine = com.securedoc.platform.application.reading.ReadingEngine.of(engineName);
         boolean python = engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON;
         boolean service = serviceUrl != null && !serviceUrl.isBlank();
-        if (python && !service && !fallback) {
+        if (python && !service) {
             throw new IllegalStateException("securedoc.reading.engine=PYTHON needs securedoc.reading.python.url "
                     + "(task 0270: no page is read the standard way instead)");
         }
         long probeSeconds = Math.max(5, settings.getProperty("securedoc.reading.outage.probe-seconds", Long.class, 15L));
-        if (!python || fallback) {
-            log.info("READING_OUTAGE_SETTING standardFallback={} probeSeconds={} restart=off", fallback, probeSeconds);
+        if (!python) {
+            log.info("READING_OUTAGE_SETTING probeSeconds={} restart=off", probeSeconds);
             return com.securedoc.platform.application.processing.service.ReadingOutage.never();
         }
         String prefix = "securedoc.reading.python.restart.";
@@ -1937,7 +1941,7 @@ public class ApplicationServiceConfig {
                         settings.getProperty(prefix + "pid-file", ""), settings.getProperty(prefix + "marker-file", ""),
                         settings.getProperty(prefix + "max-tries", Integer.class, 3),
                         settings.getProperty(prefix + "min-seconds", Integer.class, 60)), serviceUrl);
-        log.info("READING_OUTAGE_SETTING standardFallback=false probeSeconds={} restart={}", probeSeconds,
+        log.info("READING_OUTAGE_SETTING probeSeconds={} restart={}", probeSeconds,
                 restart.describe());
         String url = serviceUrl.strip();
         return new com.securedoc.platform.application.processing.service.ReadingOutage(

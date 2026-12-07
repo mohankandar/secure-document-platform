@@ -16,7 +16,7 @@ import java.util.function.BooleanSupplier;
 /**
  * Task 0270 (owner 6 Dec 23:43, "Python reader only"): a reading service outage makes the work wait, like an AI server
  * outage ({@link AiServerOutage}) or a storage outage ({@link StorageOutage}); it never stops a case, and no page is read
- * the standard way instead (unless {@code securedoc.reading.standard-fallback} is on: then this failure never comes).
+ * the standard way instead (owner 7 Dec 07:13: that fallback is removed).
  *
  * <p>When a step fails because the Python reading did not read a page ({@code READING_SERVICE_UNAVAILABLE}), the
  * service's own check is asked. Down (no answer, or not its contract): the outage starts, the step's work is not kept, its

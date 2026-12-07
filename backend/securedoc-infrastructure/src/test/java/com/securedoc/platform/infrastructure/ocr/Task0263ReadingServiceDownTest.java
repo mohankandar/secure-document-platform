@@ -183,11 +183,11 @@ class Task0263ReadingServiceDownTest {
     }
 
     @Test
-    void task0270_withNoStandardFallbackAServiceBackIsUsedAtTheNextPage() throws Exception {
+    void task0270_aServiceBackIsUsedAtTheNextPage() throws Exception {
         // Task 0270: the outage's own check found the service back; the next page must not be refused as SERVICE_DOWN.
         int port = freePort();
         ReadingServiceClient client = new ReadingServiceClient("http://127.0.0.1:" + port, Duration.ofSeconds(2),
-                Duration.ofSeconds(5), clock, TesseractOcrAdapter.recheck(false));
+                Duration.ofSeconds(5), clock, TesseractOcrAdapter.RECHECK_WHILE_DOWN);
         assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client));
         assertTrue(client.down());
         assertEquals("SERVICE_DOWN", assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client)).reason());
@@ -199,12 +199,6 @@ class Task0263ReadingServiceDownTest {
         assertFalse(client.down());
         assertEquals(1, read(client).words());
         assertEquals(2, reads.get(), "both pages read by the service");
-    }
-
-    @Test
-    void task0270_theRecheckIsThe0263OneOnlyWithTheStandardFallback() {
-        assertEquals(RECHECK, TesseractOcrAdapter.recheck(true));
-        assertEquals(Duration.ZERO, TesseractOcrAdapter.recheck(false));
     }
 
     @Test

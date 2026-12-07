@@ -156,21 +156,23 @@ class Task0218ReadingServiceTest {
     }
 
     @Test
-    void aPageTheServiceDoesNotReadIsReadTheStandardWay_andLogged() throws Exception {
+    void aPageTheServiceDoesNotReadIsNotRead_andLogged() throws Exception {
+        // Task 0270 (owner 7 Dec 07:13): no longer read the standard way instead.
         TesseractOcrAdapter adapter = adapter(serve(q -> answer(503, "{\"contract\":\"1\",\"error\":\"BUSY\"}")));
         ListAppender<ILoggingEvent> logs = capture();
         try {
-            OcrProcessingException standard = assertThrows(OcrProcessingException.class,
+            OcrProcessingException notRead = assertThrows(OcrProcessingException.class,
                     () -> ReadingScope.using(ReadingEngine.PYTHON, () -> adapter.recognize(page(7))));
-            assertEquals(TechnicalFailureCode.OCR_UNAVAILABLE, standard.failureCode(), "the command was used");
+            assertEquals(TechnicalFailureCode.READING_SERVICE_UNAVAILABLE, notRead.failureCode(), "the command was not used");
         } finally {
             release(logs);
         }
-        assertTrue(messages(logs).contains("READING_FALLBACK page=7 reason=HTTP_503_BUSY cause=- reading=STANDARD"), messages(logs).toString());
+        assertTrue(messages(logs).contains("READING_NOT_READ page=7 reason=HTTP_503_BUSY cause=- reading=NONE"), messages(logs).toString());
     }
 
     @Test
-    void pythonWithNoServiceSetUpIsReadTheStandardWay_andLogged() {
+    void pythonWithNoServiceSetUpIsNotRead_andLogged() {
+        // Task 0270 (owner 7 Dec 07:13): no longer read the standard way instead (and the app does not start so).
         TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties(), new ReadingServiceProperties());
         ListAppender<ILoggingEvent> logs = capture();
         try {
@@ -179,11 +181,11 @@ class Task0218ReadingServiceTest {
         } finally {
             release(logs);
         }
-        assertTrue(messages(logs).contains("READING_FALLBACK page=2 reason=NOT_CONFIGURED cause=- reading=STANDARD"));
+        assertTrue(messages(logs).contains("READING_NOT_READ page=2 reason=NOT_CONFIGURED cause=- reading=NONE"));
     }
 
     @Test
-    void theSparseReadingComesFromTheServiceToo_andIfItFailsThePageIsStandardWhole() throws Exception {
+    void theSparseReadingComesFromTheServiceToo_andIfItFailsThePageIsNotRead() throws Exception {
         String sparseWord = WORDS.replace("\"mode\":\"page\"", "\"mode\":\"sparse\"");
         TesseractOcrAdapter adapter = adapter(serve(q -> answer(200, q.contains("mode=sparse") ? sparseWord : WORDS)));
         OcrPort.OcrPageOutput both = ReadingScope.using(ReadingEngine.PYTHON, () -> adapter.recognizeWithSparseText(page(1)));
@@ -193,9 +195,11 @@ class Task0218ReadingServiceTest {
         asked.clear();
         TesseractOcrAdapter half = adapter(serve(q -> q.contains("mode=sparse") ? answer(504, "{\"error\":\"ENGINE_TIMEOUT\"}")
                 : answer(200, WORDS)));
-        assertThrows(OcrProcessingException.class,
+        OcrProcessingException notRead = assertThrows(OcrProcessingException.class,
                 () -> ReadingScope.using(ReadingEngine.PYTHON, () -> half.recognizeWithSparseText(page(1))));
-        assertEquals(2, asked.size(), "a page never mixes the two readings: the command read it whole");
+        // Task 0270 (owner 7 Dec 07:13): the page is not read at all; never half by the service, half by the command.
+        assertEquals(TechnicalFailureCode.READING_SERVICE_UNAVAILABLE, notRead.failureCode());
+        assertEquals(2, asked.size());
     }
 
     // ------------------------------------------------------------------------------------------------ the safety net

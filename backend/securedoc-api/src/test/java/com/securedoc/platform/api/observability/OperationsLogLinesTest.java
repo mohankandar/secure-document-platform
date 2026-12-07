@@ -61,11 +61,10 @@ class OperationsLogLinesTest {
     }
 
     @Test
-    void task0270_theSettingsLineNamesTheReadingFallbackSwitch_offByDefault() {
-        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
-                .endsWith(" readingStandardFallback=off"));
-        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.standard-fallback", "true"),
-                mock(PipelineJobRepository.class)).startupSettingsLine().endsWith(" readingStandardFallback=on"));
+    void task0270_theRemovedReadingFallbackSwitchIsNotNamed() {
+        // Owner 7 Dec 07:13: the standard fallback is removed; the line names no switch for it.
+        assertFalse(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains("readingStandardFallback"));
     }
 
     @Test

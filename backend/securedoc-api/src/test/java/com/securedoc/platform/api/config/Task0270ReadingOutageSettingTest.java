@@ -14,27 +14,30 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Task 0270 (owner 6 Dec 23:43): the switch {@code securedoc.reading.standard-fallback} (off by default) and the restart
- * settings, read and logged once at start-up; PYTHON with no address and no fallback stops the start.
+ * Task 0270 (owner 6 Dec 23:43; 7 Dec 07:13, the standard fallback removed): the restart settings, read and logged once at
+ * start-up; PYTHON with no address stops the start, and so does the removed {@code securedoc.reading.standard-fallback=true}.
  */
 class Task0270ReadingOutageSettingTest {
 
     @Test
-    void python_fallbackOffByDefault_casesWaitForTheService_andTheStartUpLineSaysSo() {
+    void python_casesWaitForTheService_andTheStartUpLineSaysSo() {
         List<String> lines = new ArrayList<>();
         ReadingOutage outage = logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON",
                 "http://127.0.0.1:1", new MockEnvironment()));
-        assertEquals(List.of("READING_OUTAGE_SETTING standardFallback=false probeSeconds=15 restart=off"), lines);
+        assertEquals(List.of("READING_OUTAGE_SETTING probeSeconds=15 restart=off"), lines);
         assertTrue(outage.confirms(), "nothing answers at that address: the outage starts (its check is monitoring's)");
     }
 
     @Test
-    void fallbackOn_isTheOldPath_nothingWaits() {
-        List<String> lines = new ArrayList<>();
-        ReadingOutage outage = logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON", "http://127.0.0.1:1",
-                new MockEnvironment().withProperty("securedoc.reading.standard-fallback", "true")));
-        assertEquals(List.of("READING_OUTAGE_SETTING standardFallback=true probeSeconds=15 restart=off"), lines);
-        assertFalse(outage.confirms());
+    void theRemovedFallbackSetting_stopsTheStart_whateverTheReading() {
+        for (String engine : new String[]{"PYTHON", "STANDARD"}) {
+            IllegalStateException refused = assertThrows(IllegalStateException.class,
+                    () -> ApplicationServiceConfig.readingOutage(engine, "http://127.0.0.1:1",
+                            new MockEnvironment().withProperty("securedoc.reading.standard-fallback", "true")));
+            assertTrue(refused.getMessage().contains("removed"), refused.getMessage());
+        }
+        assertFalse(ApplicationServiceConfig.readingOutage("STANDARD", "", new MockEnvironment()
+                .withProperty("securedoc.reading.standard-fallback", "false")).confirms(), "false is what it always did");
     }
 
     @Test
@@ -43,12 +46,10 @@ class Task0270ReadingOutageSettingTest {
     }
 
     @Test
-    void pythonWithNoAddress_andNoFallback_stopsTheStart() {
+    void pythonWithNoAddress_stopsTheStart() {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> ApplicationServiceConfig.readingOutage("PYTHON", " ", new MockEnvironment()));
         assertTrue(refused.getMessage().contains("securedoc.reading.python.url"));
-        assertFalse(ApplicationServiceConfig.readingOutage("PYTHON", " ", new MockEnvironment()
-                .withProperty("securedoc.reading.standard-fallback", "true")).confirms(), "with the fallback it starts");
     }
 
     @Test
@@ -58,7 +59,7 @@ class Task0270ReadingOutageSettingTest {
                 .withProperty("securedoc.reading.python.restart.python", "python")
                 .withProperty("securedoc.reading.python.restart.directory", ".")
                 .withProperty("securedoc.reading.outage.probe-seconds", "20")));
-        assertEquals(List.of("READING_OUTAGE_SETTING standardFallback=false probeSeconds=20 restart=on(tries=3,minSeconds=60)"),
+        assertEquals(List.of("READING_OUTAGE_SETTING probeSeconds=20 restart=on(tries=3,minSeconds=60)"),
                 lines);
     }
 
@@ -77,7 +78,7 @@ class Task0270ReadingOutageSettingTest {
         assertEquals("rs-started", env.getProperty("securedoc.reading.python.restart.marker-file"));
         List<String> lines = new ArrayList<>();
         logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON", "http://localhost:1", env));
-        assertEquals(List.of("READING_OUTAGE_SETTING standardFallback=false probeSeconds=15 restart=on(tries=3,minSeconds=60)"),
+        assertEquals(List.of("READING_OUTAGE_SETTING probeSeconds=15 restart=on(tries=3,minSeconds=60)"),
                 lines);
     }
 

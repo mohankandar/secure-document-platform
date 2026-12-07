@@ -88,3 +88,28 @@ Asked by: owner 6 Dec 23:43 (approving A's 23:21 list of where the standard read
 **No REGISTER entry:** this is a new rule, not a defect.
 
 No other product's name or behaviour in code.
+
+## The standard fallback removed (owner 7 Dec 07:13, design chat 07:15)
+The "on" position of the proof round leaked once, so the support switch is gone: an outage always waits.
+
+**What changed:**
+- **Removed:** `securedoc.reading.standard-fallback` and its code path. In the Python reading, a page the service does not read fails as `READING_SERVICE_UNAVAILABLE` (`READING_NOT_READ … reading=NONE`) and is never read the standard way. Spring's adapter constructor is the two-argument one again, with no switch.
+- **Fail closed:** `securedoc.reading.standard-fallback=true` stops the start, with a message to remove it, whatever the reading. A setting that no longer does anything is never taken silently.
+- **The client** always asks the service's health at every page while it is down (`RECHECK_WHILE_DOWN`, the earlier fix, now with no other position).
+- **Logs:** `READING_OUTAGE_SETTING` and STARTUP_SETTINGS no longer name the switch. The startup line is `next`'s again.
+- **Unchanged:** the standard reading stays only as the burn's and the final check's second reader, the orientation check and the health check. `ReadingScope.fellBack` stays for the 0263 tally, now never counted by the adapter.
+
+**Tests changed on purpose:**
+- `Task0218ReadingServiceTest`: three tests expected a page the service did not read to be read the standard way. They now expect `READING_SERVICE_UNAVAILABLE` and `READING_NOT_READ`.
+- `Task0270PythonReaderOnlyTest`: the "fallback on" test is gone; the others use the only adapter. New: no constructor takes a fallback switch, and health is asked at every page while down.
+- `Task0270ReadingOutageSettingTest`: new, the removed setting stops the start for both readings. The no-address test has no fallback exception left.
+- `Task0263ReadingServiceDownTest`: the recheck-by-switch test is gone.
+- `OperationsLogLinesTest`: the line no longer names the switch.
+
+**Commands:**
+- `MODS=securedoc-api TESTS='Task0270*,Task0263*,Task0218*,Task0245*,ReadingRetry*,*Reading*,*Ocr*,Tesseract*,OperationsLogLinesTest,ReadingOutageTest,StagedProcessing*'`: first run 2 failed (the two 0218 fallback tests, above); after the change 60 run, **0 failed** (5 skipped).
+- Full build: `cd backend; mvn -o -B -Pdev-build clean verify`: BUILD SUCCESS. Domain 193, application 1093, scan bridge 149, infrastructure 404 (107 skipped), API 1299 (173 skipped), **0 failed**. One test fewer in infrastructure and in the API than with the client fix: the tests of the removed recheck and fallback switches are gone (named above).
+
+**Docs:**
+- Maps `01-detection/04-ocr-vision.md` and `03-pipeline.md`; 51 references remapped; check-refs 7176, 0 broken.
+- Install guide `docs/install/READING-SERVICE.md`: the start-up rule, the `READING_NOT_READ` warnings, the service-down part and section 7.
