@@ -259,7 +259,8 @@ try {
     $lease = Invoke-Sql "select owner_id || '|' || fencing_token from watched_folder_leases where lease_expires_at > clock_timestamp()"
     $leaseRows = @($lease -split "`n" | Where-Object { $_ })
     $holderId = if ($leaseRows.Count -eq 1) { $leaseRows[0].Split('|')[0] } else { '' }
-    $holderPort = @($Ports | Where-Object { $nodeIds[$_] -eq $holderId }) | Select-Object -First 1
+    # The lease owner is <node name>/<process instance> (WatchedFolderScheduler): the server is found by the name part.
+$holderPort = @($Ports | Where-Object { $nodeIds[$_] -eq $holderId.Split('/')[0] }) | Select-Object -First 1
     Add-Check 'one-scanner' ($leaseRows.Count -eq 1 -and $holderPort) "lease rows $($leaseRows.Count), holder $holderId"
     if (-not $holderPort) { throw "no single watched-folder lease holder among the three servers" }
     $tokenBefore = [long]$leaseRows[0].Split('|')[1]
@@ -303,7 +304,7 @@ try {
         if ($row) { $newHolder = $row.Split('|')[0]; $tokenAfter = [long]$row.Split('|')[1]; break }
         Start-Sleep -Seconds 1
     }
-    Add-Check 'takeover' ($newHolder -and ($live | Where-Object { $nodeIds[$_] -eq $newHolder }) -and $tokenAfter -gt $tokenBefore) `
+    Add-Check 'takeover' ($newHolder -and ($live | Where-Object { $nodeIds[$_] -eq $newHolder.Split('/')[0] }) -and $tokenAfter -gt $tokenBefore) `
         ("new holder {0} after {1:N0} s, fencing token {2} -> {3}" -f $newHolder, ((Get-Date) - $killedAt).TotalSeconds, $tokenBefore, $tokenAfter)
 
     # every drop once, every case finished
