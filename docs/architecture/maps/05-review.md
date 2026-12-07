@@ -34,7 +34,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 8. DTO mapping `FocusedReviewController.java:149-213` flattens ids to strings; `toString()` never prints found text (lines 157-160, 180-185, 206-210).
 
 ### Flow B: show the page picture of an item
-1. Screen: `UI/studio/Review.tsx:467` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
+1. Screen: `UI/studio/Review.tsx:467` → `UI/api/client.ts:881-906` `GET /review-items/{findingId}/page-preview`.
 2. `FocusedReviewController.java:78-95` (MANUAL_REVIEW) → `RPPS.execute` (`APP/review/service/ReviewPagePreviewService.java:70-160`).
 3. `RPPS:79-83` item must still be DETECTED, else REVIEW_ALREADY_DECIDED (Task 0023); `RPPS:89-93` case must be in review, else IllegalStateException (409 INVALID_STATE via `API/exception/GlobalExceptionHandler.java:313-319`).
 4. `RPPS:95-104` uses the stored ORIGINAL artifact; `RPPS:107-129` blacks out every CONFIRMED/REDACTED finding of that page; if one of them has no box, the preview is refused (fail closed, `RPPS:115-125`).
@@ -57,7 +57,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 4. Answer: `{findingId, packageId, status, processingResumed}` (`FocusedReviewController.java:136-140`).
 
 ### Flow D: "I have reviewed this page" (page check, drawn boxes)
-1. Screen: `UI/studio/Review.tsx:173` ("Nothing readable" / "Redact N marks"; "Mark a value" shows how to draw) → `UI/api/client.ts:920-923` `POST /review-items/{id}/page-checked` with `{reviewed:true, boxes:[...]}`.
+1. Screen: `UI/studio/Review.tsx:173` ("Nothing readable" / "Redact N marks"; "Mark a value" shows how to draw) → `UI/api/client.ts:921-924` `POST /review-items/{id}/page-checked` with `{reviewed:true, boxes:[...]}`.
 2. `API/controller/ReviewPageCheckController.java:43-64` (FINDING_DECISION, line 44). Boxes are validated (`:66-76`: width/height > 0 and inside the page, else REV_006). The whole step runs in one transaction (`:53-54`); an optimistic-lock clash becomes REVIEW_ALREADY_DECIDED (`:55-58`).
 3. `FRS.checkPage` `FRS:279-319`: `reviewed` must be true (REV_004, `:282`); at most 200 boxes (`:271`, `:283-285`); item must be DETECTED (`:288`) and UNREAD_PAGE (`:289-291`); case in review (`:296-298`).
 4. Each box → a new finding of type UNREAD_PAGE, confidence 1, detector `review-page-check`, path PAGE_CHECK, placement "drawn by" the person, status CONFIRMED (`FRS:300-310`), saved with `saveAll` (`:311`).
@@ -88,7 +88,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 5. Answer `{packageId, covered, alreadyDecided, pagesChecked, processingResumed}`.
 
 ### Flow G: reject the case from Review (Task 0071)
-1. Screen: `UI/studio/Review.tsx:281`, `:610` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
+1. Screen: `UI/studio/Review.tsx:281`, `:610` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:814-816` `POST /packages/{id}/review/reject {reasonCode}`.
 2. `API/controller/RejectCaseController.java:34-41` (MANUAL_REVIEW, `@Transactional`) → `APP/review/service/RejectCaseService.java:58-77`.
 3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:72`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
 
@@ -177,7 +177,7 @@ Capabilities (`API/security/ProductAuthorizationPolicy.java:15-23`, `:40-44`): M
 - **Enabled sensitive types** — same table; limits manual-fallback box types (`MFS:194-198`) and is sent to the workbench (`MFS:305-306`). IN USE.
 - **`reason` in confirm/dismiss body** (`ConfirmRequest`, `DismissRequest`, `FocusedReviewController.java:215-216`) — sanitized (`FRS:238`) and passed to `Finding.confirm/dismiss`, which put it only in the in-memory evidence history (`Finding.java:178`, `:189`). Evidence history is not stored (`JpaFindingRepositoryAdapter.java:184` "evidence history not persisted"), and audit detail does not include it (`FRS:257-263`). DOES NOTHING. Search: `git grep -n evidenceHistory backend/*/src/main`.
 - **`comment` on complete review task** — sanitized (`ReviewWorkflowService.java:152`) into `FeedbackRecord`, which is never stored (`JpaReviewTaskRepositoryAdapter.java:91`). DOES NOTHING (and the whole endpoint is NOT CALLED).
-- **`reviewed` flag in page check** — must be true (`FRS:282`). IN USE (screen always sends true, `UI/api/client.ts:922`).
+- **`reviewed` flag in page check** — must be true (`FRS:282`). IN USE (screen always sends true, `UI/api/client.ts:923`).
 - **`reviewAttested` in manual submit** — must be true (`MFS:247`). IN USE.
 - Fixed numbers in code (no setting): queue 100 items (`FRS:125`; the 250-case cut-off is gone since Task 0135), 200 boxes (`FRS:271`), found text 200/40 chars and 20 MB (`ReviewFoundTextReader.java:37-39`), preview 144 DPI, 2 px mask padding (`PdfBoxReviewPageRenderAdapter.java:32-33`), 20,000 person decisions (`JpaAuditQueryPortAdapter.java:46`), 10 audit rows for "fallback started" (`MFS:336`).
 
@@ -212,7 +212,7 @@ Capabilities (`API/security/ProductAuthorizationPolicy.java:15-23`, `:40-44`): M
 - **`FindingReviewCommand`** — `APP/review/command/FindingReviewCommand.java`. NOT CALLED (`git grep -n "FindingReviewCommand\b"` → only its own file). DUPLICATE of `ConfirmFindingCommand`/`DismissFindingCommand` (same fields). **Removed in 0143.**
 - **`ListReviewItemsQuery.execute(TenantId, int)` default** — `APP/port/in/ListReviewItemsQuery.java:12-14`. NOT CALLED (the controller uses the 3-argument form, `FocusedReviewController.java:71`).
 - **`ReviewQueueResult(items, totalItems)` 2-arg constructor and `ReviewItemSummary` 11-arg constructor** — kept for older callers; unsure whether only tests use them (not searched exhaustively in tests; main code uses the full forms at `FRS:177`, `:364-369`).
-- **Confirm/dismiss `reason` and task `comment`** — DOES NOTHING (see Settings). Either store them or stop sending/sanitizing them. The frontend always sends fixed strings (`UI/api/client.ts:910`, `:926`).
+- **Confirm/dismiss `reason` and task `comment`** — DOES NOTHING (see Settings). Either store them or stop sending/sanitizing them. The frontend always sends fixed strings (`UI/api/client.ts:911`, `:927`).
 - **`packageId` filter of `GET /review-items`** — NOT CALLED by screens; either use it from `Review.tsx` (`?case=`) or drop it (prefer using it; see Suspects).
 - **`findings.person_reason`** — DOES NOTHING for behaviour (see Tables). Keep for queries or show it as the held reason.
 - **`ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks** — `APP/port/out/ReviewPageRenderPort.java:18-19`. The only adapter overrides it (`PdfBoxReviewPageRenderAdapter.java:40`), so the default is NOT CALLED in main code; it is a trap for a future adapter (masks silently dropped). **Fixed in 0143:** the default is gone; the 3-argument `render` is abstract.

@@ -666,7 +666,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `IntegrationHealthStatus.UNAVAILABLE`, `IntegrationAcknowledgementMode.HTTP_SUCCESS`
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 06.
 - Evidence: Never set or required (map 06 searches). Stored enums: check data.
-- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:239`) and accepted by the REST request (CONTRACT too).
+- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:240`) and accepted by the REST request (CONTRACT too).
 
 ### CL-061
 
@@ -709,8 +709,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:910`, `frontend/securedoc-ui/src/api/client.ts:926`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:910`, `client.ts:926`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:911`, `client.ts:927`).
 
 ### CL-067
 
@@ -975,7 +975,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `apiClient.extendTechnicalHold` (`PackageLifecycle.extendTechnicalHold` removed in 0141)
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:822`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:823`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
 
 ### CL-107
 
@@ -1226,7 +1226,7 @@ removed: see LV-206
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
 - **Status 2026-11-30:** Fixed in 0143: `caseRules.ts` header, `caseActionRunner`, `CaseDrawer`, `data.ts` (tiles, `tileOf`, `caseActions`), `exportRules.ts`, the `studio.css` action-column comments, and the `listPackages` doc moved onto `listPackages`.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:700`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:701`.
 
 ### CL-145
 
@@ -1347,7 +1347,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:868-870` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:869-871` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
 
 ### CL-164
 
@@ -1438,7 +1438,7 @@ removed: see LV-206
 
 - Candidate: Frontend helpers: `humanize` x3, relative time x3, `everyText` x2, `durationText` x2 (different units), `isRecord` x2, month names x3, `STAGE_NAMES` two meanings, `ROLE_OPTIONS`/`ROLE_WORDS`, `BULK_WORDS` two meanings, capability tests spelled twice
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13a, 13b #7.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:32`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:33`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
 
 ### CL-179
 
@@ -1450,7 +1450,7 @@ removed: see LV-206
 
 - Candidate: `getOperationalReports` accepts an old `{source,outcome}` shape no caller sends
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13b #7.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:315`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:316`.
 
 ### CL-181
 

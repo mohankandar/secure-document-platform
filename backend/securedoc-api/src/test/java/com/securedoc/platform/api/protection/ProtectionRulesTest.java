@@ -209,7 +209,8 @@ class ProtectionRulesTest {
         // Task 0144: WorkFolderConfig.sweep (13th) only deletes old working copies, so it always runs (ALWAYS).
         // Task 0152: OperationsLogLines.pipelineStatus (14th) only reads job counts and logs them; it is gated like the
         // work it reports on (while the gate is closed no work runs, so there is nothing to report).
-        assertEquals(14, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
+        // Task 0274: EntityWatchedFolderScheduler.scheduledScan (15th) takes in documents, so it is gated like the installed folder's.
+        assertEquals(15, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
 
         AtomicInteger ran = new AtomicInteger();
         AtomicBoolean open = new AtomicBoolean();

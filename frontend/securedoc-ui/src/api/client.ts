@@ -19,6 +19,7 @@ import type {
   PackageDetail,
   CreatePackageRequest,
   WatchedFolderSettings,
+  EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
   AuditRecordResult,
@@ -1095,6 +1096,23 @@ class ApiClient {
       throw error;
     }
     return response.blob();
+  }
+
+  /** Task 0274: this entity's own watched folders and how each was last read. */
+  async listEntityWatchedFolders(): Promise<EntityWatchedFolderStatus[]> {
+    return this.request('/platform-admin/watched-folders');
+  }
+
+  async scanEntityWatchedFolder(connectionId: string): Promise<{ discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null }> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/scan`, { method: 'POST' });
+  }
+
+  async getEntityWatchedFolderSettings(connectionId: string): Promise<WatchedFolderSettings> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`);
+  }
+
+  async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`, { method: 'PUT', body: JSON.stringify({ sensitivityLevel }) });
   }
 }
 

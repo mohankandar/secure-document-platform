@@ -12,6 +12,7 @@ import type {
   PlatformAdminOverview,
   WatchedFolderAdminStatus,
   WatchedFolderSettings,
+  EntityWatchedFolderStatus,
 } from '../../types';
 import { errorMessage } from '../data';
 import SourceBulk from './SourceBulk';
@@ -23,7 +24,7 @@ import { MINUTE_UNITS } from './adminRules';
 import {
   ACK_NAMES, AUTH_NAMES, DEFAULT_MAX_PDF_SIZE_BYTES, RECEIVE_METHODS, SEND_METHODS, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS,
   advancedSummary, attentionLine, attentionTitle, authName, capToCaseLimits,
-  connectionStatus, connectionTag, draftTestResult, failureReason, folderCheckResult, hostList, isPolling, methodOf, slashParts, watchedFolderStatus,
+  connectionStatus, connectionTag, draftTestResult, entityFolderStatus, failureReason, folderCheckResult, hostList, isPolling, methodOf, slashParts, watchedFolderStatus,
   type Method, type StatusLine, type View,
 } from './integrationRules';
 import RoutingRules from './RoutingRules';
@@ -103,7 +104,7 @@ function toPayload(d: Draft, profile?: DestinationProfile): IntegrationConnectio
     clientPrincipal: d.providerType === 'PUSH_API' || scanner ? d.clientPrincipal || undefined : undefined,
     endpoint: d.providerType === 'HTTP_API' ? d.endpoint || undefined : undefined,
     allowedHosts: d.providerType === 'HTTP_API' ? hostList(d.allowedHostsText) : undefined,
-    fileShareRoot: d.providerType === 'FILE_SHARE' ? d.fileShareRoot || undefined : undefined,
+    fileShareRoot: d.providerType === 'FILE_SHARE' || d.providerType === 'WATCHED_FOLDER' ? d.fileShareRoot || undefined : undefined, // 0274: an entity's own folder
     secretReference: d.secretReference || undefined,
     timeoutSeconds: d.timeoutSeconds,
     retryMaxAttempts: d.retryMaxAttempts,
@@ -147,7 +148,7 @@ export default function IntegrationsArea() {
 
   // The watched folder appears once (finding 16): on its connection when there is exactly one, else as its own row.
   const folder = overview.data?.watchedFolder;
-  const folderConnections = all.filter((c) => c.providerType === 'WATCHED_FOLDER');
+  const folderConnections = all.filter((c) => c.providerType === 'WATCHED_FOLDER' && !c.fileShareRoot); // 0274: one with its own folder is not the installed one
   const folderOn = folderConnections.length === 1 ? folderConnections[0].connectionId : null;
   const folderRow = !!folder?.rootPath && folderOn === null;
 
@@ -231,8 +232,13 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
   const polls = isPolling(c);
   const pollStatus = useSWR<PollingConnectionStatus | null>(polls ? ['polling', c.connectionId] : null,
     () => apiClient.getPollingConnectionStatus(c.connectionId).catch(() => null), { revalidateOnFocus: false });
+  // Task 0274: a folder connection with its own folder is this entity's own watched folder.
+  const own = c.providerType === 'WATCHED_FOLDER' && !!c.fileShareRoot;
+  const ownStatus = useSWR<EntityWatchedFolderStatus[] | null>(own ? 'entity-watched-folders' : null,
+    () => apiClient.listEntityWatchedFolders().catch(() => null), { revalidateOnFocus: false });
+  const mine = ownStatus.data?.find((s) => s.connectionId === c.connectionId);
   const now = Date.now();
-  const status = folder && c.enabled ? watchedFolderStatus(folder, now) : connectionStatus(c, now);
+  const status = folder && c.enabled ? watchedFolderStatus(folder, now) : own && mine ? entityFolderStatus(mine, now) : connectionStatus(c, now);
   const address = c.endpoint || c.fileShareRoot || (folder ? folder.rootPath : null);
 
   async function collect() {
@@ -252,10 +258,10 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
   async function check() {
     setBusy('check');
     try {
-      const r = await apiClient.scanPlatformWatchedFolder();
+      const r = own ? await apiClient.scanEntityWatchedFolder(c.connectionId) : await apiClient.scanPlatformWatchedFolder();
       const result = folderCheckResult(r);
       toast(result.text, result.tone);
-      await onChanged();
+      await Promise.all([onChanged(), own ? ownStatus.mutate() : Promise.resolve()]);
     } catch (e) {
       toast(errorMessage(e, "The folder couldn't be checked."), 'danger');
     } finally {
@@ -274,7 +280,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
         </div>
         <StatusText s={status} />
         {address && <div className="cf-ad-conn-endpoint cf-mono">{address}</div>}
-        {folder && <FolderSensitivity />}
+        {(folder || own) && <FolderSensitivity connectionId={own ? c.connectionId : undefined} />}
         {folder ? <><SourcePriority source="folder:installed" /><SourceBulk source="folder:installed" name={c.name} /></>
           : c.purpose === 'INGESTION_SOURCE' && <><SourcePriority source={c.connectionId} /><SourceBulk source={c.connectionId} name={c.name} /></>}
         <details className="cf-disclosure">
@@ -296,7 +302,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
       </div>
       <div className="cf-ad-conn-actions">
         {polls && <button type="button" className="cf-btn" data-size="sm" disabled={!c.enabled || !!busy} onClick={() => void collect()}>{busy === 'collect' && <Spinner label="Collecting" />}Collect now</button>}
-        {folder && <button type="button" className="cf-btn" data-size="sm" disabled={!folder.enabled || !!busy} onClick={() => void check()}>{busy === 'check' && <Spinner label="Checking" />}Check now</button>}
+        {(folder || own) && <button type="button" className="cf-btn" data-size="sm" disabled={(folder ? !folder.enabled : !c.enabled || !mine?.perEntitySwitchOn || !!mine?.refusal) || !!busy} onClick={() => void check()}>{busy === 'check' && <Spinner label="Checking" />}Check now</button>}
         <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={onToggle}>{c.enabled ? 'Switch off' : 'Switch on'}</button>
         <button type="button" className="cf-btn" data-size="sm" onClick={onEdit}>Edit</button>
       </div>
@@ -308,9 +314,11 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
  * Task 0021: the level every file picked up from the watched folder gets (Tenant IT; default Standard). A default:
  * a later trigger-file mapping may give a drop its own level. Files already picked up keep theirs.
  */
-function FolderSensitivity() {
+function FolderSensitivity({ connectionId }: { connectionId?: string } = {}) {
   const toast = useToast();
-  const settings = useSWR<WatchedFolderSettings>('watched-folder-settings', () => apiClient.getWatchedFolderSettings(), { revalidateOnFocus: false });
+  // Task 0274: an entity's own folder has its own level; without an id, the installed folder's.
+  const settings = useSWR<WatchedFolderSettings>(connectionId ? ['watched-folder-settings', connectionId] : 'watched-folder-settings',
+    () => (connectionId ? apiClient.getEntityWatchedFolderSettings(connectionId) : apiClient.getWatchedFolderSettings()), { revalidateOnFocus: false });
   const [draft, setDraft] = useState<SensitivityLevelCode | null>(null);
   const [saving, setSaving] = useState(false);
   if (!settings.data) return null;
@@ -321,7 +329,7 @@ function FolderSensitivity() {
     if (draft === null || draft === saved) return;
     setSaving(true);
     try {
-      await settings.mutate(await apiClient.updateWatchedFolderSettings(draft), { revalidate: false });
+      await settings.mutate(await (connectionId ? apiClient.updateEntityWatchedFolderSettings(connectionId, draft) : apiClient.updateWatchedFolderSettings(draft)), { revalidate: false });
       setDraft(null);
       toast(`Files from this folder will be ${sensitivityName(draft)}.`);
     } catch (e) {
@@ -658,6 +666,16 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                 options={receive ? RECEIVE_METHODS : SEND_METHODS} onChange={(m) => { setTested(null); onChange(applyMethod(d, m)); }} /></div>
             </div>
           </fieldset>
+
+          {method === 'FOLDER' && (
+            <fieldset className="cf-ad-fieldset">
+              <legend>Folder</legend>
+              <div className="cf-ad-grid">
+                <div className="cf-ad-span"><TextField label="This entity's own folder" mono value={d.fileShareRoot || ''} placeholder="\\server\share\entity" onChange={(v) => set('fileShareRoot', v)}
+                  hint="Files dropped here become this entity's cases. It must be inside a folder set up for entities when LexaVault was installed. Leave empty to use the folder set at installation." /></div>
+              </div>
+            </fieldset>
+          )}
 
           {method !== 'FOLDER' && (
             <fieldset className="cf-ad-fieldset">

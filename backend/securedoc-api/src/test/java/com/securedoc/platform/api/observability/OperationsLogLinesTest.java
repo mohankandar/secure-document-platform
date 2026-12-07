@@ -68,4 +68,13 @@ class OperationsLogLinesTest {
         assertEquals("not-set", OperationsLogLines.word(" ", "not-set"));
         assertEquals("set", OperationsLogLines.word("a b", "x"));
     }
+
+    @Test
+    void task0274_theStartUpLineNamesThePerEntityFolderSwitch() {
+        String off = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.endsWith(" watchedFolderPerEntity=off"), off);
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.intake.watched-folder.per-entity", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.endsWith(" watchedFolderPerEntity=on"), on);
+    }
 }

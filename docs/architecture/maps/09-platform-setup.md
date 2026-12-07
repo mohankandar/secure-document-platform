@@ -63,7 +63,7 @@ one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`)
 (`DemoStep.java:209-216`, context `:269-301`, `install/DemoStepContext.java:1-24`).
 
 ### F3. Business Admin changes an entity (Admin > Entities)
-Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:598-618` →
+Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:599-619` →
 `EntitySlotController` (`api/identity/EntitySlotController.java:42-83`, all `TENANT_POLICY_MANAGE`) →
 `EntitySlotService.activate/rename/suspend/resume/setTimeZone` (`EntitySlotService.java:121-167`):
 1. `requireManaged` (`:251-266`): finds the person's customer, the slots they manage (`managed` `:268-275`: by verified
@@ -100,7 +100,7 @@ If the licence can't be read / entity not in licence / product not listed, the r
 `recordWaiting` (`:80-94`) retries every reading.
 
 ### F6. Admin > Licensing (read)
-`LicensingArea.tsx` → `client.ts:651` → `GET /api/v1/licensing` `LicensingController.licence`
+`LicensingArea.tsx` → `client.ts:652` → `GET /api/v1/licensing` `LicensingController.licence`
 (`api/controller/LicensingController.java:51-63`): intake allowed + stop code, licence view (`:65-72`), this month's
 use per allowance from the ledger (`:74-93`).
 
@@ -175,21 +175,23 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 | Endpoint / job / command | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:598`) | IN USE |
-| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:602` | IN USE |
-| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:606` | IN USE |
-| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:610` | IN USE |
-| `POST .../{slot}/resume` | `:71` | resume | `client.ts:614` | IN USE |
-| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:618` | IN USE |
-| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:651`) | IN USE, no backend test found |
+| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:599`) | IN USE |
+| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:603` | IN USE |
+| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:607` | IN USE |
+| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:611` | IN USE |
+| `POST .../{slot}/resume` | `:71` | resume | `client.ts:615` | IN USE |
+| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:619` | IN USE |
+| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:652`) | IN USE, no backend test found |
 | `GET /api/v1/platform-admin/overview` | `PlatformAdminController.java:39` (`TECHNICAL_ADMIN_VIEW`) | config state, no probes | `HealthArea.tsx`, `IntegrationsArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/health-check` | `:46` (`PLATFORM_OPERATIONS`) | probes + audit `PLATFORM_HEALTH_CHECKED` | `HealthArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/watched-folder/scan` | `:57` (`TENANT_INTEGRATION_MANAGE`) | manual scan, only for the configured folder tenant | `IntegrationsArea.tsx` (`scanPlatformWatchedFolder`) | IN USE |
 | `GET/PUT /api/v1/platform-admin/watched-folder/settings` | `:65`, `:76` | folder sensitivity level, exact names only | `IntegrationsArea.tsx` | IN USE |
+| `GET /api/v1/platform-admin/watched-folders`, `POST …/{id}/scan`, `GET/PUT …/{id}/settings` | `EntityWatchedFolderController.java:48`, `:54`, `:62`, `:71` (`TECHNICAL_ADMIN_VIEW` / `TENANT_INTEGRATION_MANAGE`) | an entity's own watched folders (task 0274) | `IntegrationsArea.tsx` | BUILT (switch off) |
 | `GET /api/v1/platform-admin/queue` | `PipelineQueueController.java:50` | stage queue + ETA (own entity, or all for Platform Ops) | `QueueSection.tsx`; `ReportTabsController.java:76` via `of(tenant)` `:59` | IN USE |
 | `GET/PUT /api/v1/platform-admin/capacity` | `ProcessingCapacityController.java:59`, `:73` | workers, AI servers, IT maximums (PUT `PLATFORM_OPERATIONS`, audited `PROCESSING_MAXIMUMS_CHANGED`) | `CapacitySection.tsx` | IN USE, no test found |
 | `GET /api/v1/platform/product-telemetry/status` | `ProductTelemetryController.java:23` | telemetry mode and allow-list | `TelemetrySection.tsx` | IN USE, no test found |
 | Scheduled watched-folder scan | `WatchedFolderScheduler.scheduledScan` `:64` (`fixedDelayString` `securedoc.platform-admin.watched-folder-scan-interval-ms`) | leases, safety stop, licence stop, slowdown, scan | Spring scheduler | IN USE when enabled (see intake map) |
+| Scheduled scan of each entity's own folder | `EntityWatchedFolderScheduler.scheduledScan` `:94` (same interval) | per-folder lease, path rule, safety stop, licence stop, scan | Spring scheduler | only with `securedoc.intake.watched-folder.per-entity=true` (task 0274) |
 | Licence reader thread | `PlatformLicence.start` `:92` | read licence every 10 s, then `recordWaiting` | `PlatformLicensingConfig.java:36-38` | IN USE |
 | `--activate-first-entity` | `FirstEntityCommand.java:29` | first entity | `scripts/Invoke-LexaVault-FirstEntity.*` | IN USE |
 | `SchemaStep apply/status/customer-installed` | `SchemaStep.java:111` | schema | scripts, CI, INSTALL.md | IN USE |

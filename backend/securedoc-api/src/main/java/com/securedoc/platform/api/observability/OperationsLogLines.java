@@ -75,7 +75,7 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel() + " watchedFolderPerEntity=" + onOff("securedoc.intake.watched-folder.per-entity"); // 0274
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
@@ -155,5 +155,10 @@ public class OperationsLogLines {
     private static String logLevel() {
         if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
         return String.valueOf(context.getLogger("com.securedoc.platform").getEffectiveLevel());
+    }
+
+    /** A switch's position as on/off (task 0274); anything but "true" is off. */
+    private String onOff(String name) {
+        return "true".equalsIgnoreCase(environment.getProperty(name, "false").trim()) ? "on" : "off";
     }
 }

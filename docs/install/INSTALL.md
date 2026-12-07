@@ -120,6 +120,23 @@ healthy on every active application node": test again), and a document sent in t
 seconds (LV-SYS-016; systems that send documents, and the watched folder, try again by themselves). The same through the API: `POST /api/v1/platform/processing-storage/providers`
 (`LOCAL_FILESYSTEM` and the folder), `.../providers/{id}/test`, `.../providers/{id}/activate-default`.
 
+### 5.1 Each entity's own watched folder (optional, off by default)
+
+Each entity's IT admin can set its own watched folder in Admin › Integrations (the Folder method), so its drops become that
+entity's cases. Two settings turn this on (environment variables, or `config/application-local.yml`):
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `securedoc.intake.watched-folder.per-entity` | `SECUREDOC_INTAKE_WATCHED_FOLDER_PER_ENTITY` | `true` reads each entity's own folder. Default `false`: only the folder set at installation is read. |
+| `securedoc.intake.watched-folder.allowed-roots` | `SECUREDOC_INTAKE_WATCHED_FOLDER_ALLOWED_ROOTS` | The base folders (comma-separated) an entity's folder must be inside, for example `D:\LexaVault\entities`. Empty: no entity may set a folder. |
+
+- An entity's folder must be a folder **inside** a base, never the base itself. It may not go through a link or junction, and
+  it may not overlap the installed folder or another entity's folder. This is checked when the IT admin saves and again before
+  every check of the folder.
+- Every server needs the same path to the folders (a share). In a cluster, each folder is read by one server at a time.
+- The folder set at installation keeps working as before, alongside.
+- The start-up line `STARTUP_SETTINGS … watchedFolderPerEntity=on|off` shows the switch.
+
 ## 6. Check it
 
 Sign in as a person of the entity, create a case with one document and follow it to its delivery (Cases, or the API),
