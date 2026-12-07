@@ -32,7 +32,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
 | [LV-007](#lv-007) | Review decision and resume are separate commits and two last decisions race; a case can sit in Review with nothing left to decide, and nothing finds it | high | OPEN | 05 review | 05 #6, 05 #7, IR-2, IR-22 | `FocusedReviewService.java:322-333` |
-| [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | OPEN | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
+| [LV-008](#lv-008) | Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever | high | FIXED (0273, by default) | 02 intake | 02 S3, IR-9, CODE-006 | `LocalWatchedFolderSourceAdapter.java:74-106` |
 | [LV-009](#lv-009) | Page text goes into the AI prompt without being marked as data; a page can tell the model to report nothing (prompt injection) | high | FIXED (0140) | 01 detection | IR-14, 01 AI reader (prompts) | `SensitiveContentPromptBuilder.java:67` |
 | [LV-010](#lv-010) | Dashed all-digit driver's licence numbers (4-2-4, 3-2-3 ...) are rejected as dates by the rule reader and the final check (D12) | high | FIXED (0130) | 01 detection | 01 rules S1 | `OptInPatternDetector.java:693` |
 | [LV-011](#lv-011) | A "Birth Date" label makes the AI path reject a real date of birth (also when the next field label is a date label) | high | FIXED (0130) | 01 detection | 01 AI reader S1, 01 DETECTION-MAP #7 | `SensitiveCandidatePlausibilityPolicy.java:30-34` |
@@ -376,10 +376,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **Single-node watched folder never recovers a stranded claim; the drop sits in `_processing` for ever**
 
-- Severity: high. Status: OPEN. Area: 02 intake.
+- Severity: high. Status: FIXED (0273, by default). Area: 02 intake.
 - Sources: 02 S3, IR-9, CODE-006.
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:74-106`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:15`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:258-262`.
 - `recoverStaleClaims` returns 0 when the fencing token is 0, which is what single-node mode (the default) uses; `discover()` never looks in `_processing`. After a crash or a licence stop mid-drop the PDFs stay there, unseen and outside retention. Fix: allow stale-claim recovery in single-node mode by claim-file age; crash test.
+- **Fixed by default in 0273:** watched-folder coordination is on by default (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:16`, `backend/securedoc-api/src/main/resources/application.yml:358`), with a node id that is never empty (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/NodeIdentityDefaults.java:47-56`), so every scan has a fencing token above 0 and a later lease generation recovers a stranded claim. Still as before when coordination is turned off (one server only); the single-node fix by claim age stays open for that case.
 
 ### LV-009
 

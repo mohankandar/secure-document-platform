@@ -40,6 +40,8 @@ class WatchedFolderSchedulerFailureTest {
         when(intake.gate()).thenReturn(com.securedoc.platform.application.intake.IntakeGate.OPEN);
         folder.setEnabled(true);
         admin.setWatchedFolderSchedulingEnabled(true);
+        // Task 0273: coordination is on by default now; these tests are about one server scanning on its own.
+        admin.setWatchedFolderCoordinationEnabled(false);
         admin.setWatchedFolderTenantId(UUID.randomUUID().toString());
         admin.setWatchedFolderActorId(UUID.randomUUID().toString());
         logs.start();

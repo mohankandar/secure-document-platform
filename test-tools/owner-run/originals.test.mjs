@@ -36,3 +36,15 @@ test('no folder holds the file: none', () => {
   assert.equal(originalFile(root, 'v7-01-a', 'x.pdf'), null);
   assert.equal(originalFile(join(root, 'missing'), 'v7-01-a', 'x.pdf'), null);
 });
+
+test('a field-check answer is found for a folder renamed by the drops', async () => {
+  const { contractFor } = await import('./originals.mjs');
+  const contracts = [{ folder: 'v6e-02-timeshare-haddad', field_check_expected: 'pass' },
+    { folder: 'v6e-15-bank-kirkland', field_check_expected: 'pass' }];
+  assert.equal(contractFor(contracts, 'v6e-02-timeshare-haddad').field_check_expected, 'pass');
+  assert.equal(contractFor(contracts, 'v6e-02-timeshare-haddad-2-2-2-2-3-4'), contracts[0]);
+  assert.equal(contractFor(contracts, 'v6e-02-timeshare-haddad-other'), null);
+  assert.equal(contractFor(contracts, 'v6e-02-timeshare'), null);
+  assert.equal(contractFor(contracts, undefined), null);
+  assert.equal(contractFor([{ folder: 'v7-01-a' }, { folder: 'v7-01-a-2' }], 'v7-01-a-2-3'), null, 'two answers: none');
+});

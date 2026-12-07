@@ -234,7 +234,8 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `platform.erase-log.backup-retention-days` | not in yml (default 35) | `ApplicationServiceConfig.java:623` | compliance report text | IN USE |
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
 | `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
-| `securedoc.logging.environment/node-id` | `application.yml:107-108`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
+| `securedoc.logging.environment/node-id` | `application.yml:110-111`, local `:25-27` | `logback-*.xml`, work folder, leases, per-server notices | log fields; task 0273: empty or `unknown` → host-port (`api/config/NodeIdentityDefaults.java:47-56`, registered in `META-INF/spring.factories`) | IN USE |
+| `securedoc.cluster.run-once` (true) | `application.yml:348` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
 | Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
@@ -242,7 +243,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Profile `local-qwen` | removed in 0139 (owner, 30 Nov) | none | the file named a model; deleted with the owner's word |
 | Profile `local-demo` | `backend/securedoc-infrastructure/src/main/resources/application-local-demo.yml` | none (search `profiles.active=.*local-demo`: none) | dev DB + Liquibase | NOT CALLED |
 | Profile `demo` | `CorsConfig.java:15` `@Profile({"local","demo"})` | no `application-demo.yml`, no script activates `demo` | | DOES NOTHING for `demo` |
-| Kubernetes block | `application.yml:338-347` | Spring | liveness/readiness only on k8s | IN USE |
+| Health probes | `application.yml:63-64` (and the Kubernetes block) | Spring | task 0273: `/actuator/health/readiness` and `/liveness` on every install, status only, open (`SecurityConfig.PUBLIC_PATHS`); for a load balancer (`docs/install/CLUSTER.md`) | IN USE |
 | `-Pdev-build` / `licence.build` | `backend/pom.xml:34`, `:78-80` | api and setup poms | which licence keys the jar trusts | IN USE |
 
 ## Database tables used

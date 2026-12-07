@@ -1,2 +1,3 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-com.securedoc.platform.api.protection.LocalProtectionDefaults
+com.securedoc.platform.api.protection.LocalProtectionDefaults,\
+com.securedoc.platform.api.config.NodeIdentityDefaults

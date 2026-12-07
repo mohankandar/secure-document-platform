@@ -8,8 +8,9 @@ import com.zaxxer.hikari.HikariDataSource;
  * minutes, and a heavy class (StagedPipelinePostgresTest) used up the machine's local ports, so two sessions running
  * such classes at once failed each other with "address already in use". A pool reuses a handful of connections.
  *
- * <p>Pooling carries no state from one use to the next here: the product takes only transaction-scoped advisory locks
- * ({@code pg_advisory_xact_lock}) and sets no session settings. Close it (a Spring context closes a bean of this type
+ * <p>Pooling carries no state from one use to the next here: the product takes transaction-scoped advisory locks
+ * ({@code pg_advisory_xact_lock}), and (task 0273, {@code RunOnce}) session locks it gives back before the connection
+ * goes back to the pool (or takes the connection out of the pool when it cannot), and sets no session settings. Close it (a Spring context closes a bean of this type
  * itself) before dropping the database.
  */
 public final class TestDatabasePool {

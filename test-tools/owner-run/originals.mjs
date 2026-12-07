@@ -22,3 +22,17 @@ export function originalFile(originals, folder, file) {
     .filter((path) => existsSync(path));
   return found.length === 1 ? found[0] : null;
 }
+
+/**
+ * Task 0273: the expected entry (a field-check answer) of a dropped folder. The drop's folder name is the expected folder
+ * name as built, or that name with the suffixes the drops and the watched folder's renames add ("-2", "-3", one or more:
+ * "v6e-02-timeshare-haddad-2-2-2-2-3-4"). Exact name first; else the one entry it matches; none or more than one: null
+ * (scored as "?" and never as right).
+ */
+export function contractFor(contracts, dropName) {
+  if (!dropName || !contracts) return null;
+  const exact = contracts.find((c) => c.folder === dropName);
+  if (exact) return exact;
+  const found = contracts.filter((c) => c.folder && new RegExp(`^${escape(c.folder)}(-[0-9]+)+$`).test(dropName));
+  return found.length === 1 ? found[0] : null;
+}
