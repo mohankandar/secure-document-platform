@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
-  printedBlockedByScan, enterable, missingLine, missingValues,
+  printedBlockedByScan, enterable, missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   type FieldCheckField, type FieldCheckValue,
 } from './fieldCheckRules.ts';
 
@@ -280,3 +280,48 @@ test('0268: Save sends the printed value or the typed one for each missing field
   assert.equal(printedBlockedByScan({ fields: [missing({ values: [value({ value: 'N', cleaned: 'N', offered: false, typed: 0, scanned: 1 })] })] }), false,
     'a missing field has its own line, not the scan line');
 });
+
+/* ---------- Task 0268 part 4 (owner 11:24): several fields to decide, one at a time ---------- */
+
+test('0268 part 4: the fields a person decides are the steps, in order; fields that need nobody are not steps', () => {
+  const fields = [field({ key: 'a', outcome: 'DIFFERENT' }), field({ key: 'b', outcome: 'MATCHES' }), missing({ key: 'c' }),
+    field({ key: 'd', outcome: 'NOT_CHECKED' }), field({ key: 'e', outcome: 'NOT_FOUND' })];
+  assert.deepEqual(decisionSteps(fields).map((f) => f.key), ['a', 'c', 'e']);
+  assert.equal(stepCounter(0, 3), 'Field 1 of 3');
+  assert.equal(stepCounter(2, 3), 'Field 3 of 3');
+  assert.equal(stepCounter(7, 3), 'Field 3 of 3', 'never past the last field');
+  assert.equal(stepCounter(0, 1), null, 'one field to decide: no step-through');
+  assert.equal(stepCounter(0, 0), null);
+});
+
+test('0268 part 4: Save refused for an empty missing field shows that field', () => {
+  const check = { fields: [field({ key: 'a', outcome: 'DIFFERENT' }), missing({ key: 'c' }), missing({ key: 'd', values: [offered] })] };
+  assert.equal(firstEmptyStep(check, {}), 1);
+  assert.equal(firstEmptyStep(check, { c: '  ' }), 1, 'blank is empty');
+  assert.equal(firstEmptyStep(check, { c: 'NE-1' }), null, 'entered; the other one has a printed value');
+  assert.equal(firstEmptyStep({ fields: [field({ outcome: 'DIFFERENT' })] }, {}), null);
+});
+
+/* ---------- Task 0268 part 5 (owner 11:24): another open case, said before the decision ---------- */
+
+test('0268 part 5: the printed value of another open case is named before the decision; else nothing is said', () => {
+  const primary = field({ outcome: 'DIFFERENT', values: [value({ value: 'LN-3002', cleaned: 'LN-3002', offered: true, typed: 1 })] });
+  assert.equal(otherCaseLine({ fields: [primary], otherCase: 'case-2' }),
+    'LN-3002 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
+  assert.equal(otherCaseLine({ fields: [primary], otherCase: null }), null);
+  assert.equal(otherCaseLine({ fields: [primary] }), null, 'an older server sends no otherCase');
+  assert.equal(otherCaseLine({ fields: [{ ...primary, hidden: true }], otherCase: 'case-2' }), FIELD_CHECK_WORDS.belongsElsewhere,
+    'a hidden value is never named');
+});
+
+/* ---------- Task 0268 part 6 (owner): names ---------- */
+
+test('0268 part 6: a name one or two letters off says "Close match"; a number keeps "Close · check"', () => {
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED', 'Maria Alvarez'), { text: 'Close match', tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED', 'María Álvarez'), { text: 'Close match', tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED', '610050223890'), { text: 'Close · check', tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED', 'LN-3002'), { text: 'Close · check', tone: 'stopped' });
+  assert.deepEqual(outcomeLabel('CLOSE_UNCONFIRMED', null), { text: 'Close · check', tone: 'stopped' }, 'hidden: never guessed');
+  assert.deepEqual(outcomeLabel('DIFFERENT', 'Maria Alvarez'), { text: "Doesn't match", tone: 'stopped' });
+});
+

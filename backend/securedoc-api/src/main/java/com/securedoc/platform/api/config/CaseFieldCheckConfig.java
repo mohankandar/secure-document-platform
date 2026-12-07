@@ -33,10 +33,13 @@ public class CaseFieldCheckConfig {
                                                        DocumentRepository documents, ArtifactRepository artifacts,
                                                        StoragePort storage, CaseBatchStore batches,
                                                        CaseFieldCheckStore store, AuditService audit,
-                                                       com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes) {
+                                                       com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes,
+                                                       @org.springframework.beans.factory.annotation.Value("${securedoc.casefields.name-comparison:false}")
+                                                       boolean nameComparison) {
         // Task 0156: each page's reading (typed text or OCR) decides how strictly it is compared.
+        // Task 0268 part 6: the owner's name rules, behind an internal switch (off: names as before).
         return new CaseFieldCheckService(fields, settings, documents, new CaseDocumentTexts(artifacts, storage), batches,
-                store, audit, Clock.systemUTC()).withPageRoutes(pageRoutes);
+                store, audit, Clock.systemUTC()).withPageRoutes(pageRoutes).withNameComparison(nameComparison);
     }
 
     @Bean

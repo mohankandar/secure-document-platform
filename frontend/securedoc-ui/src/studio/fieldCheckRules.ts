@@ -70,6 +70,8 @@ export interface FieldCheck {
   nextStep: 'APPROVAL' | 'EXPORT' | string;
   fields: FieldCheckField[];
   documents: FieldCheckDocument[];
+  /** Task 0268 part 5: the other open case the Primary field's printed value belongs to (read only), else null. */
+  otherCase?: string | null;
 }
 
 export const FIELD_CHECK_WORDS = {
@@ -124,6 +126,9 @@ export const FIELD_CHECK_WORDS = {
   missingUsePrinted: 'This field is needed before export: use the printed value, or reject the case.',
   missingEnter: 'This field is needed before export: enter it from the documents, or reject the case.',
   missingHidden: 'This field is sensitive: a person who may see sensitive values enters it. Or reject the case.',
+  // Task 0268 part 4 (owner 11:24): several fields to decide are shown one at a time.
+  stepPrevious: '‹ Previous field',
+  stepNext: 'Next field ›',
 } as const;
 
 /**
@@ -217,7 +222,11 @@ export function needsPerson(outcome: string): boolean {
 }
 
 /** The status pill of one row; tone follows the case colours (stopped red, delivered green). */
-export function outcomeLabel(outcome: string): { text: string; tone: 'stopped' | 'delivered' | 'muted' } {
+export function outcomeLabel(outcome: string, entered?: string | null): { text: string; tone: 'stopped' | 'delivered' | 'muted' } {
+  // Task 0268 part 6 (owner): a name one or two letters off is a "Close match"; a person decides.
+  if (outcome === 'CLOSE_UNCONFIRMED' && entered && /\p{L}/u.test(entered) && !/\d/.test(entered)) {
+    return { text: 'Close match', tone: 'stopped' };
+  }
   switch (outcome) {
     case 'DIFFERENT': return { text: "Doesn't match", tone: 'stopped' };
     case 'CLOSE_UNCONFIRMED': return { text: 'Close · check', tone: 'stopped' };
@@ -247,6 +256,16 @@ export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' |
 export function belongsElsewhereLine(value: string | null): string {
   return value ? `${value} already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.`
     : FIELD_CHECK_WORDS.belongsElsewhere;
+}
+
+/**
+ * Task 0268 part 5 (owner 11:24): said before the person decides, when the Primary field's printed value belongs to
+ * another open case: the same words as the refusal after saving. Null when it belongs to none.
+ */
+export function otherCaseLine(check: Pick<FieldCheck, 'fields' | 'otherCase'>): string | null {
+  if (!check.otherCase) return null;
+  const primary = check.fields.find((f) => f.primary && !f.hidden);
+  return belongsElsewhereLine(primary ? offeredValues(primary)[0]?.cleaned ?? null : null);
 }
 
 /**
@@ -416,6 +435,29 @@ export function missingValues(check: Pick<FieldCheck, 'fields'>, typed: Record<s
     else return { values: {}, empty: f.label };
   }
   return { values, empty: null };
+}
+
+/**
+ * Task 0268 part 4 (owner 11:24, step-through): the fields a person decides, in order. With two or more, the panel shows
+ * one at a time; the fields that need nobody stay listed under it. One decision is still sent for all of them.
+ */
+export function decisionSteps<T extends Pick<FieldCheckField, 'key' | 'outcome'>>(fields: T[]): T[] {
+  return fields.filter((f) => needsPerson(f.outcome));
+}
+
+/** "Field 1 of 3"; null with fewer than two fields to decide (no step-through then). */
+export function stepCounter(step: number, steps: number): string | null {
+  if (steps < 2) return null;
+  const at = Math.min(Math.max(step, 0), steps - 1);
+  return `Field ${at + 1} of ${steps}`;
+}
+
+/** Task 0268 part 4: the step of the first missing field Save can't fill yet, so the panel shows it; else null. */
+export function firstEmptyStep(check: Pick<FieldCheck, 'fields'>, typed: Record<string, string>): number | null {
+  const steps = decisionSteps(check.fields);
+  const at = steps.findIndex((f) => f.outcome === 'MISSING' && !offeredValues(f as FieldCheckField)[0]?.cleaned
+    && (typed[f.key] ?? '').trim() === '');
+  return at < 0 ? null : at;
 }
 
 /** Where the page viewer starts: the first difference's page, else the first document's first page. */

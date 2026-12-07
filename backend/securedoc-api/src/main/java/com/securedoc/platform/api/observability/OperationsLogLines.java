@@ -74,6 +74,7 @@ public class OperationsLogLines {
                 + " pageBatch=" + word(environment.getProperty("securedoc.ai.page-batch-size", ""), "default")
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
+                + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
                 + " logLevel=" + logLevel();
     }

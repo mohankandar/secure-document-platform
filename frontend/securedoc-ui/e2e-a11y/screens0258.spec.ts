@@ -472,3 +472,86 @@ test('0268: a hidden (sensitive) missing field has no box; it is left to a perso
   await expect(panel.getByTestId('missing-line')).toHaveText('This field is sensitive: a person who may see sensitive values enters it. Or reject the case.');
 });
 
+/* ---------- Task 0268 part 4 (owner 11:24): several fields to decide, one at a time ---------- */
+
+const twoToDecide = () => {
+  const base = check({});
+  return { ...base, fields: [base.fields[0], missingCheck([]).fields[1], base.fields[1], base.fields[2]] };
+};
+
+test('0268 part 4: two fields to decide: "Field 1 of 2", Next and Previous; Reason and the button stay in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(twoToDecide()));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  const steps = panel.getByRole('navigation', { name: 'Fields to decide' });
+  await expect(steps.getByTestId('field-step')).toHaveText('Field 1 of 2');
+  // One field to decide at a time; the fields that need nobody stay listed under it.
+  await expect(panel.locator('.cf-fc-card[data-outcome="DIFFERENT"]')).toBeVisible();
+  await expect(panel.locator('.cf-fc-card[data-outcome="MISSING"]')).toHaveCount(0);
+  await expect(panel.locator('.cf-fc-card[data-outcome="MATCHES"]')).toBeVisible();
+  await expect(steps.getByRole('button', { name: /Previous field/ })).toBeDisabled();
+  await scan(page, '0268 part 4, field 1 of 2');
+  await steps.getByRole('button', { name: /Next field/ }).click();
+  await expect(steps.getByTestId('field-step')).toHaveText('Field 2 of 2');
+  await expect(panel.locator('.cf-fc-card[data-outcome="MISSING"]')).toBeVisible();
+  await expect(panel.locator('.cf-fc-card[data-outcome="DIFFERENT"]')).toHaveCount(0);
+  await expect(steps.getByRole('button', { name: /Next field/ })).toBeDisabled();
+  await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
+  for (const control of [panel.getByRole('combobox', { name: /^Reason/ }), panel.getByRole('button', { name: /Use printed value/ })]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  await steps.getByRole('button', { name: /Previous field/ }).click();
+  await expect(steps.getByTestId('field-step')).toHaveText('Field 1 of 2');
+});
+
+test('0268 part 4: one decision for all fields; a refused Save shows the field still to enter, and what was typed stays', async ({ page }) => {
+  test.slow();
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(twoToDecide()));
+  const sent = await decisions(page);
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  const steps = panel.getByRole('navigation', { name: 'Fields to decide' });
+  await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
+  await panel.getByRole('button', { name: /Use printed value/ }).click();
+  // Refused: the missing field is shown, nothing sent.
+  await expect(steps.getByTestId('field-step')).toHaveText('Field 2 of 2');
+  await expect(panel.getByRole('alert')).toContainText('enter it from the documents');
+  await panel.getByRole('textbox', { name: 'Branch: enter it from the documents' }).fill('NE-0042');
+  await steps.getByRole('button', { name: /Previous field/ }).click();
+  await steps.getByRole('button', { name: /Next field/ }).click();
+  await expect(panel.getByRole('textbox', { name: 'Branch: enter it from the documents' })).toHaveValue('NE-0042');
+  await panel.getByRole('button', { name: /Use printed value/ }).click();
+  await expect(panel.getByTestId('field-check-undo')).toBeVisible();
+  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002', branch: 'NE-0042' }, reason: 'Document shows the right value' });
+});
+
+test('0268 part 4: one field to decide: no step-through', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.locator('.cf-fc-card')).toHaveCount(3);
+  await expect(panel.getByTestId('field-steps')).toHaveCount(0);
+});
+
+/* ---------- Task 0268 part 5 (owner 11:24): another open case, said before the decision ---------- */
+
+test('0268 part 5: the printed number of another open case is said before the decision; nothing is sent', async ({ page }) => {
+  const sent = await decisions(page);
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck({ ...check({}), otherCase: 'case-other' }));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.getByTestId('other-case')).toHaveText(
+    'LN-3002 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
+  // Before the reason and the button, in the pinned part.
+  const warn = (await panel.getByTestId('other-case').boundingBox())!;
+  const reason = (await panel.getByRole('combobox', { name: /^Reason/ }).boundingBox())!;
+  expect(warn.y).toBeLessThan(reason.y);
+  await scan(page, '0268 part 5, another open case');
+  expect(sent).toHaveLength(0);
+});
+
+test('0268 part 5: with no other open case nothing is said', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck({ ...check({}), otherCase: null }));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.locator('.cf-fc-card')).toHaveCount(3);
+  await expect(panel.getByTestId('other-case')).toHaveCount(0);
+});
+

@@ -10,7 +10,7 @@ import { openingZoom } from './reviewRules';
 import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import {
   FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, enterable, fieldCheckTitle,
-  missingLine, missingValues,
+  missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
   printedBlockedByScan, REASON_GROUPS, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace, type FieldCheckReason,
@@ -30,6 +30,10 @@ import {
  * Task 0268 (owner 20:57): a field required at export with no value is Missing: its card offers the printed value, or,
  * when none can be used, a box to enter it from the documents (the field's own rules are checked when it is saved).
  * Keep case value is refused while a field is missing.
+ * Task 0268 part 4 (owner 11:24): with several fields to decide, one is shown at a time ("Field 1 of 3", Previous and
+ * Next); Reason and the button stay pinned, and one decision is sent for all of them.
+ * Task 0268 part 5: when the Primary field's printed value belongs to another open case, that is said before the person
+ * decides (nothing moves; saving still refuses it as before).
  */
 /** Task 0186: Review's keys R and V drive the check through this. */
 export interface FieldCheckActions { usePrinted: () => void; keep: () => void; /** 0269: Enter presses the one button. */ decide: () => void }
@@ -52,6 +56,15 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   // Task 0268: what the reviewer typed for each missing field that can be entered.
   const [typed, setTyped] = useState<Record<string, string>>({});
   const missing = missingLine(check);
+  const elsewhere = otherCaseLine(check);
+  // Part 4: the fields to decide, one at a time when there are two or more.
+  const steps = useMemo(() => decisionSteps(check.fields), [check]);
+  const [step, setStep] = useState(0);
+  const stepping = steps.length >= 2;
+  const at = Math.min(step, Math.max(steps.length - 1, 0));
+  const shownCards = stepping
+    ? [steps[at], ...check.fields.filter((f) => !steps.includes(f))]
+    : check.fields;
   const reason = fieldCheckReasonText(picked, other, suggestion?.reason);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -124,7 +137,13 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     }
     // Task 0268: every missing field gets a value: the printed one, or the one typed in.
     const filled = missingValues(check, typed);
-    if (missing && filled.empty) { setFailure(missing); return; }
+    if (missing && filled.empty) {
+      // Part 4: show the field still to be entered.
+      const empty = firstEmptyStep(check, typed);
+      if (empty !== null) setStep(empty);
+      setFailure(missing);
+      return;
+    }
     // Never greyed (owner 22:57): with no value to use, it says why.
     if (!printedOk && !missing) { setFailure(scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : FIELD_CHECK_WORDS.nothingCorrected); return; }
     const values = { ...printed(), ...filled.values };
@@ -161,14 +180,24 @@ const FieldCheck = forwardRef<FieldCheckActions, {
       <p className="cf-eyebrow">{FIELD_CHECK_WORDS.panelEyebrow}</p>
       <h2 className="cf-decision-entity" id="cf-fc-title">{fieldCheckTitle(check.fields)}</h2>
       {/* V2: the cards scroll above the pinned reason and buttons, so the list takes focus (WCAG 2.1.1, axe scrollable-region-focusable). */}
+      {stepping && (
+        <nav className="cf-fc-steps" aria-label="Fields to decide" data-testid="field-steps">
+          <button type="button" className="cf-btn" data-size="sm" disabled={at === 0}
+            onClick={() => setStep(at - 1)}>{FIELD_CHECK_WORDS.stepPrevious}</button>
+          <span className="cf-fc-step" aria-live="polite" data-testid="field-step">{stepCounter(at, steps.length)}</span>
+          <button type="button" className="cf-btn" data-size="sm" disabled={at === steps.length - 1}
+            onClick={() => setStep(at + 1)}>{FIELD_CHECK_WORDS.stepNext}</button>
+        </nav>
+      )}
       <ul className="cf-fc-cards" aria-labelledby="cf-fc-title" tabIndex={0}>
-        {check.fields.map((f) => (
+        {shownCards.map((f) => (
           <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber}
             typed={typed[f.key] ?? ''} disabled={busy || pending !== null} onKeyDown={enterDecides}
             onType={(v) => { setFailure(null); setTyped((t) => ({ ...t, [f.key]: v })); }} />
         ))}
       </ul>
 
+      {elsewhere && <div data-testid="other-case"><Notice>{elsewhere}</Notice></div>}
       {/* Owner's test 22:56 (0269): the reason is one dropdown, every option on one line (the radio rows wrapped). */}
       <div className="cf-fc-reason">
         <label htmlFor="cf-fc-reason">{FIELD_CHECK_WORDS.reasonLabel} <span className="cf-muted">{FIELD_CHECK_WORDS.reasonNote}</span></label>
@@ -229,7 +258,7 @@ function FieldCard({ field: f, check, caseNumber, typed, onType, disabled, onKey
   /** Task 0268: the box of a missing field that can be entered. */
   typed: string; onType: (value: string) => void; disabled: boolean; onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
-  const pill = outcomeLabel(f.outcome);
+  const pill = outcomeLabel(f.outcome, f.hidden ? null : f.entered);
   const found = (f.values ?? []).filter((v) => !v.entered);
   const differs = needsPerson(f.outcome);
   const isMissing = f.outcome === 'MISSING';

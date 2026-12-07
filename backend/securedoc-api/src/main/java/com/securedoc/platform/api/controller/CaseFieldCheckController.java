@@ -70,8 +70,9 @@ public class CaseFieldCheckController {
     }
 
     /** @param nextStep APPROVAL when the entity approves before delivery, else EXPORT */
+    /** Task 0268 part 5: {@code otherCase}, the other open case the Primary field's printed value belongs to, else null. */
     public record CheckResponse(String state, int batchNumber, String nextStep, List<CaseFieldCheckService.FieldView> fields,
-                                List<CaseFieldCheckService.DocumentView> documents) { }
+                                List<CaseFieldCheckService.DocumentView> documents, String otherCase) { }
 
     public record DecisionRequest(String choice, Map<String, String> values, String reason, Boolean confirmMove) { }
 
@@ -99,7 +100,9 @@ public class CaseFieldCheckController {
         return checks.view(principal.tenantId(), id, pkg.businessRecordId().get(), seesSensitive)
                 .map(v -> ResponseEntity.ok(new CheckResponse(v.state(), v.batchNumber(),
                         lifecycle.requiresFinalApproval(id, principal.tenantId()) ? "APPROVAL" : "EXPORT",
-                        v.fields(), v.documents())))
+                        v.fields(), v.documents(),
+                        decisions.otherCaseFor(principal.tenantId(), id, pkg.businessRecordId().get(), v.fields())
+                                .map(PackageId::toString).orElse(null))))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

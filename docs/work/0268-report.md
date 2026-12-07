@@ -4,7 +4,7 @@ Date: 2026-12-07
 Task: `docs/work/0268-task.md`, with the design chat's answers (20:47) and the owner's 20:57 decision. Design chat 23:20: "then start 0268 parts 1-3. CPU only, no merges."
 Branch: `feature/0268-case-fields` (from `fb034a10`, 0258 part 5).
 
-**Part 3 is done** (third commit: the field check card for a missing field in Review, on 0269's panel). Parts 4 to 6 come after.
+**Parts 1 to 6 are done.** Part 3's Review card is the third commit; parts 4 to 6 (scope confirmed by the design chat at 05:55) the fourth.
 
 ## What changed
 
@@ -108,6 +108,30 @@ Proof of the second commit (with 0269 merged in), below-normal priority:
 - Map 13a: the Missing state.
 
 Proof of the third commit (frontend only; no backend file changed), `LV_E2E_PORT_BASE=15375`, below-normal priority: test:auth 10, test:vocabulary 312, test:ui-framework 8 (`tsc --noEmit` clean), test:oidc-signin 258, test:tablet 110, test:a11y 500; 0 failed. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+## Parts 4 to 6, fourth commit (design chat 05:55)
+
+**Part 4, step-through** (frontend only). With two or more fields to decide, the field check panel shows one at a time: "Field 1 of 3", Previous field and Next field. The fields that need nobody stay listed under it. Reason and the button stay pinned, and one decision is sent for all fields (the server call is unchanged). A Save refused for an empty missing field shows that field; what was typed stays when stepping.
+
+**Part 5, another open case before the decision.** The field check's GET answers `otherCase`: the other open case of the same entity that the Primary field's printed value belongs to, else null. It runs saving's lookup read only (`CaseFieldCheckDecisions.otherCaseFor`; a new `CaseFieldService.findByPrimary` uses platform-core's existing `FieldValues.findByPrimary`, which never creates a record). The panel says "<value> already belongs to another open case. …" above the Reason. Nothing moves; saving still answers MOVE_NEEDED as before. A hidden value is never named.
+
+**Part 6, name comparison**, behind the internal switch **`securedoc.casefields.name-comparison`, default false** (named on `STARTUP_SETTINGS` as `nameComparison=`).
+- On: a plain-text field of words whose label holds the word "name" ("Borrower name") is read in its own place (after its label, up to the next column) and compared by the owner's rules (`NameComparison`): the primary owner only unless the case gives more; case, spacing, punctuation and accents ignored; "Last, First" turned round; a middle name on one side only matches; 1 or 2 letters off is Close, which always holds the case for a person ("Close match" on the card); more is Different. With no own place on a page, the name is looked for anywhere as before. Nothing is ever changed.
+- Off: names are compared as before (anywhere on a page, never held for a near miss).
+- Default off: the rule can hold more cases for Review, so the default is for the owner to choose from a measured run (the standing rule). Which fields count as names (the label word "name") is C's choice; an admin flag per field would be the alternative.
+
+Tests:
+- Backend: `NameComparisonTest` (4, new); `CaseFieldDocumentCheckTest` +4 (on and off on the same pages); `CaseFieldCheckKindsTest` (2, new); `CaseFieldCheckServiceTest` +3 (part 5: another case named and nothing changed; a value of no record names none and creates no record; no warning when hidden, not offered, matching, or this same case); `OperationsLogLinesTest` (the switch on the line, off and on).
+- Frontend: `fieldCheckRules.test.ts` +4 (steps, the step of an empty missing field, the other-case line, "Close match"); `screens0258.spec.ts` +5 (two fields stepped with Reason and button in view; one decision for all and the refused Save shows the missing field; one field: no steps; another case said before the decision; none when there is none).
+- First runs: `CaseFieldCheckKindsTest` needed a pattern for its custom-pattern field (the platform requires one); a test fix.
+
+Proof of the fourth commit, below-normal priority:
+- `cd backend; mvn -o -B -Pdev-build test`: BUILD SUCCESS. Domain 187, application 1075, scan bridge 149, infrastructure 393 (107 skipped), API 1277 (169 skipped); 0 failures, 0 errors.
+- Frontend, from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`: test:auth 10, test:vocabulary 316, test:ui-framework 8 (`tsc --noEmit` clean), test:oidc-signin 258, test:tablet 110, test:a11y 510; 0 failed.
+
+Maps: 08 (names; another open case), 11 (`nameComparison=`), 13a (step-through, another case, Close match); line references moved in 11, 13a, CLEANUP and REGISTER. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+No schema change, no dependency. No other product's name or behaviour in code.
 
 ## Questions (answered by the design chat at 01:12, QUEUE-C)
 

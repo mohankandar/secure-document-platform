@@ -188,6 +188,10 @@ public final class CaseFieldDocumentCheck {
     private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
                                   long checkedFields) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
+        // Task 0268 part 6: a name one or two letters off goes to a person (typed or scanned), never matched on its own.
+        if (field.kind() == Kind.NAME && results.stream().anyMatch(r -> r.result() == Result.CLOSE)) {
+            return Outcome.CLOSE_UNCONFIRMED;
+        }
         boolean needsConfirming = field.primary() || checkedFields == 1;
         boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
         for (DocumentResult close : results) {
@@ -212,6 +216,7 @@ public final class CaseFieldDocumentCheck {
         if (document.pages().stream().allMatch(p -> p.text() == null || p.text().isBlank())) {
             return new DocumentResult(id, field.key(), Result.NOT_READ, null, null, null);
         }
+        if (field.kind() == Kind.NAME) return readName(field, document);
         if (!field.identifier()) {
             for (int p = 0; p < document.pages().size(); p++) {
                 Page page = document.pages().get(p);
@@ -259,6 +264,45 @@ public final class CaseFieldDocumentCheck {
         }
         if (same != null) return same;
         if (close != null) return close;
+        return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+    }
+
+    /**
+     * Task 0268 part 6: a name is read in its own place (after its label) and compared by {@link NameComparison}: the
+     * same name is MATCHES, one or two letters off CLOSE (with what was read), else DIFFERENT. Several entered values are
+     * several owners, in order. With no own place on any page, the name is looked for anywhere as before (WORDS).
+     */
+    static DocumentResult readName(Field field, DocumentPages document) {
+        UUID id = document.documentId();
+        String entered = String.join(" and ", field.values());
+        DocumentResult close = null;
+        DocumentResult same = null;
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            for (String read : OwnPlace.names(field, page.text())) {
+                switch (NameComparison.compare(entered, read)) {
+                    case MATCHES -> {
+                        if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+                    }
+                    case CLOSE -> {
+                        if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, source(page), p + 1, read);
+                    }
+                    case DIFFERENT -> {
+                        return new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+                    }
+                }
+            }
+        }
+        if (same != null) return same;
+        if (close != null) return close;
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            for (String value : field.values()) {
+                if (Boolean.TRUE.equals(CaseFieldTextCheck.appears(Kind.WORDS, value, page.text()))) {
+                    return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+                }
+            }
+        }
         return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
     }
 
@@ -363,6 +407,50 @@ public final class CaseFieldDocumentCheck {
                 }
             }
             return out;
+        }
+
+        /**
+         * Task 0268 part 6: the names printed in a name field's own place: after its label, the rest of the line (or the
+         * next line with something on it), up to a tab, a "|" or a wider gap (the next column). Letters only: a value with
+         * a digit is not a name.
+         */
+        static List<String> names(Field field, String text) {
+            List<String> out = new ArrayList<>();
+            if (text == null || text.isBlank()) return out;
+            Pattern label = label(field.label());
+            if (label == null) return out;
+            Matcher m = label.matcher(text);
+            while (m.find()) {
+                int lineEnd = text.indexOf('\n', m.end());
+                String read = name(text.substring(m.end(), lineEnd < 0 ? text.length() : lineEnd));
+                if (read.isEmpty() && lineEnd >= 0 && text.substring(m.end(), lineEnd).isBlank()) {
+                    int start = lineEnd + 1;
+                    while (start < text.length()) {
+                        int end = text.indexOf('\n', start);
+                        String line = text.substring(start, end < 0 ? text.length() : end);
+                        if (!line.isBlank()) {
+                            read = name(line);
+                            break;
+                        }
+                        if (end < 0) break;
+                        start = end + 1;
+                    }
+                }
+                if (!read.isEmpty() && read.chars().anyMatch(Character::isLetter) && read.chars().noneMatch(Character::isDigit)) {
+                    out.add(read);
+                }
+            }
+            return out;
+        }
+
+        private static final Pattern COLUMN_GAP = Pattern.compile("\\t|\\||\\s{3,}");
+
+        static String name(String rest) {
+            int i = 0;
+            while (i < rest.length() && (Character.isWhitespace(rest.charAt(i)) || ":#=-–.".indexOf(rest.charAt(i)) >= 0)) i++;
+            String line = rest.substring(i);
+            Matcher gap = COLUMN_GAP.matcher(line);
+            return (gap.find() ? line.substring(0, gap.start()) : line).strip();
         }
 
         /**

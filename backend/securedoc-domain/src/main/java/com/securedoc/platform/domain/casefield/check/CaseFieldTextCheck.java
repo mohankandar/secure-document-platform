@@ -33,6 +33,12 @@ public final class CaseFieldTextCheck {
         IDENTIFIER,
         /** Words (names, addresses): letter case, accents, order, punctuation and one-letter words are ignored. */
         WORDS,
+        /**
+         * Task 0268 part 6: a person's name, compared in its own place by {@link NameComparison} (switch
+         * {@code securedoc.casefields.name-comparison}; with it off a name is {@link #WORDS}). Anywhere else on a page,
+         * as WORDS.
+         */
+        NAME,
         /** A date, in any common written form (US month-first for numbers). */
         DATE,
         /** An amount, in any common form. */
@@ -230,7 +236,7 @@ public final class CaseFieldTextCheck {
                     String a = alphanumeric(value);
                     yield a.isEmpty() ? null : new Characters(a, false, others);
                 }
-                case WORDS -> {
+                case WORDS, NAME -> {
                     List<String> w = words(value);
                     yield w.isEmpty() ? null : new Words(w, others);
                 }

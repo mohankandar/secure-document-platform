@@ -167,7 +167,7 @@ Observations on the table:
 - `ArtifactAccessRequestController.requestAccess/listRequests/getRequest` (`api/controller/ArtifactAccessRequestController.java:57,79,86`) have **no rule**. The controller exists only in LOCAL mode (`@ConditionalOnProperty(... "LOCAL")`, `:5-6`), which is why `EveryEndpointHasARuleTest` (it evaluates the condition with an empty environment) does not see it. In LOCAL mode the interceptor refuses them with NO_RULE, so a vault access request can never be made while `approve`/`deny` (`:97,117`) are reachable. SUSPECT/DOES NOTHING (vault area).
 - `TENANT_INTEGRATION_MANAGE` (IT Admin) guards `PUT /api/v1/platform-admin/watched-folder/settings` and `POST /api/v1/platform-admin/watched-folder/scan` although the path says platform-admin. Test `PlatformOperationsAuthorizationContractTest.tenantItOnlyMayTriggerWatchedFolderScan` asserts this on purpose. IN USE (naming only).
 - `TENANT_AUTH_MANAGE` also guards `GET /api/v1/support/diagnostic-bundle` (`SupportStatusController.bundle`), matching AUTHORIZATION.md row "Sign-in connection; diagnostic bundle".
-- `COMPLIANCE_REPORT_FULL` guards `GET /api/v1/audit-records/count`. `COMPLIANCE_REPORT_SUMMARY` and `CASE_FIELD_SENSITIVE_VIEW` and `PLATFORM_DIAGNOSTICS` are checked inside code (`ComplianceReportController.java:94-98`, `CaseFieldCheckController.java:98,122`, `ApplicationServiceConfig.java:570`, `TechnicalExceptionController.java:55`).
+- `COMPLIANCE_REPORT_FULL` guards `GET /api/v1/audit-records/count`. `COMPLIANCE_REPORT_SUMMARY` and `CASE_FIELD_SENSITIVE_VIEW` and `PLATFORM_DIAGNOSTICS` are checked inside code (`ComplianceReportController.java:94-98`, `CaseFieldCheckController.java:99,125`, `ApplicationServiceConfig.java:570`, `TechnicalExceptionController.java:55`).
 
 Jobs: none in this area. `ScheduledWorkGate` wraps every scheduled job (`ScheduledWorkGate.java:36-89`).
 
@@ -214,7 +214,7 @@ Screens: sign-in / chooser / no-access (`src/App.tsx`), account menu test-role (
 - **Install/setup**: `install/IdentityMigration.java` (254 lines; one-off copy of old tables to `idn_`) and `install/LocalOidcSignin.java` (read). `IdentityMigration` read only to line 80 — belongs to the install area.
 - **Scan bridge (separate app)**: `backend/securedoc-scan-bridge/.../config/BridgeRequestSecurityFilter.java` and its own endpoints (`ScanBridgeController`) have their own guard; not mapped here.
 - **Vault**: `ArtifactAccessRequestController` (LOCAL only) — see Suspects.
-- **Case fields**: `CASE_FIELD_SENSITIVE_VIEW` checked in `CaseFieldCheckController.java:98,122` and `ApplicationServiceConfig.java:570`.
+- **Case fields**: `CASE_FIELD_SENSITIVE_VIEW` checked in `CaseFieldCheckController.java:99,125` and `ApplicationServiceConfig.java:570`.
 
 ## Delete / clean-up candidates (NOT CALLED, DOES NOTHING, DUPLICATE, OUT OF DATE, each with evidence)
 - **`RequireRole` + `RoleAuthorizationInterceptor`** (`security/RequireRole.java`, `security/RoleAuthorizationInterceptor.java`) — NOT CALLED. Interceptor not registered (`WebMvcConfig.java:29-37`); `git grep -n "RequireRole\|RoleAuthorizationInterceptor"` → only the two files and docs (`docs/work/0022-failure-inventory.md:354`, `docs/work/0110-report.md:9` already call it dead).

@@ -150,8 +150,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-123](#lv-123) | Reprocess, technical retry and interrupted processing erase split copies inside their own retention | low | OPEN | 07 retention | 07 #9 | `ReprocessPackageService.java:93-97` |
 | [LV-124](#lv-124) | Erasure deletes `stored_files` by key only, ignoring the storage provider part of the key | low | OPEN | 07 / 12 | 07 #10, 12 (erase by key) | `StoredFileErasure.java:121` |
 | [LV-125](#lv-125) | Retiring a storage provider that still holds files is allowed; unmounting it later blocks the erase log | low | OPEN | 07 retention | 07 #13 | `ProcessingStorageConfigurationService.java:103-112` |
-| [LV-126](#lv-126) | Field check is re-run on every view and twice per decision (re-reads every document's text) | low | OPEN | 08 casefields-admin | 08 S3 | `CaseFieldCheckService.java:143` |
-| [LV-127](#lv-127) | A MOVE_NEEDED answer can leave a new, unused business record; a plain Main-ID change leaves old values | low | OPEN | 08 casefields-admin | 08 S4 | `CaseFieldCheckDecisions.java:234-249` |
+| [LV-126](#lv-126) | Field check is re-run on every view and twice per decision (re-reads every document's text) | low | OPEN | 08 casefields-admin | 08 S3 | `CaseFieldCheckService.java:154` |
+| [LV-127](#lv-127) | A MOVE_NEEDED answer can leave a new, unused business record; a plain Main-ID change leaves old values | low | OPEN | 08 casefields-admin | 08 S4 | `CaseFieldCheckDecisions.java:270-285` |
 | [LV-128](#lv-128) | Lifecycle, reporting and columns saves are not one transaction with their audit | low | OPEN | 08 casefields-admin | 08 S6 | `BusinessAdminController.java:98` |
 | [LV-129](#lv-129) | No optimistic check on the sensitive-data policy: last admin write wins | low | OPEN | 08 casefields-admin | 08 S7 | `JpaTenantRedactionPolicyRepositoryAdapter.java:37-57` |
 | [LV-130](#lv-130) | `markNotPrinted` matches by label, also on switched-off fields | low | OPEN | 08 casefields-admin | 08 S8 | `CaseFieldSettings.java:153-160` |
@@ -246,7 +246,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-219](#lv-219) | Diagnostic bundle button needs TENANT_AUTH_MANAGE while the comment says "for the IT Admin" | low | UNVERIFIED | 13b frontend-admin | 13b S14 | `SupportStatus.tsx:63` |
 | [LV-220](#lv-220) | `tools/vision-benchmark` probably no longer builds (Spring Boot 3 / Jackson 2 BOMs) and is not built in CI | low | UNVERIFIED | 14 / 15 | 14 #9, 15 #4 | `tools/vision-benchmark/pom.xml:27-44` |
 | [LV-221](#lv-221) | The OAuth token address of a destination is never passed to the outbound address rule | low | UNVERIFIED | 06 export | 06 S3 (part) | `DestinationProfiles.java:196` |
-| [LV-222](#lv-222) | Confirmed case move is untested and its erasure may not roll back with the transaction | low | MOOT after LV-081 (live until built) | 08 casefields-admin | 08 S5 | `CaseFieldCheckDecisions.java:261-299` |
+| [LV-222](#lv-222) | Confirmed case move is untested and its erasure may not roll back with the transaction | low | MOOT after LV-081 (live until built) | 08 casefields-admin | 08 S5 | `CaseFieldCheckDecisions.java:297-335` |
 | [LV-223](#lv-223) | Case-field record written before a drop or push is accepted (join path) | low | MOOT (owner Q3 19:17) | 02 intake | 02 S5 | `WatchedFolderIntakeService.java:366` |
 | [LV-224](#lv-224) | Version recognition on a source id skips every other rule, so a rescan never becomes a possible version | low | MOOT (owner Q3 19:17) | 02 intake | 02 S6 | `DocumentVersionRecognition.java:111-115` |
 | [LV-225](#lv-225) | Reject can throw a server error when the batch's export cycles are used up | low | MOOT (owner Q3 19:17) | 04 cases | 04 S7 | `RejectCaseService.java:66` |
@@ -1297,7 +1297,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 04 cases.
 - Sources: 04 S4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:43`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:283`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:62-66`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:29`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataDocumentPackageRepository.java:43`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:319`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:62-66`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:29`.
 - The post-purge reconciliation skips CANCELLED. Unsure whether the screen filters them.
 
 ### LV-106
@@ -1480,7 +1480,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 08 casefields-admin.
 - Sources: 08 S3.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:143`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/CaseFieldCheckController.java:124-128`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:154`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/CaseFieldCheckController.java:127-131`.
 - Performance only.
 
 ### LV-127
@@ -1489,7 +1489,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 08 casefields-admin.
 - Sources: 08 S4.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:234-249`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:270-285`.
 - Cleaned by `CaseFieldErasure` later. The MOVE_NEEDED part goes with case joining (owner Q3 19:17); the plain Main-ID part stays.
 
 ### LV-128
@@ -2324,7 +2324,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: MOOT after LV-081 (live until built). Area: 08 casefields-admin.
 - Sources: 08 S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:261-299`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:297-335`.
 - Cases are never joined, so the move goes.
 - Review 2 (29 Nov): the current code still does this until the Q3 removal (LV-081) is built. Keep it tracked, and test it in that task.
 
@@ -2590,7 +2590,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: medium. Status: FIXED (0152). Area: 11 operations / 14 build-ci-tools / 03 pipeline.
 - Sources: owner 30 Nov 2026 21:33-21:34 (a 600-line console paste, two thirds one scan line repeated 199 times) and 1 Dec 00:12 ("proper logging"; the v6 log of 1,826 lines searched by hand for the stopped cases). Task 0152.
 - Cause: the local start wrote no file unless `-EnableRollingFileLog`, ran the app at DEBUG, and the scheduled watched-folder scan logged at INFO whenever a file sat waiting for its trigger; nothing said per case how it ended, or per stage what was waiting.
-- Evidence (the fix): a rolling file by default in `.run\logs` (daily, 50 MB, 7 days, 1 GB) and INFO by default (`Start-LexaVault-Local.ps1:8-12`, `:86-102`; `backend/securedoc-api/src/main/resources/logback-json-rolling.xml:126-128`, new `logback-local-rolling.xml`); installs: `docs/install/INSTALL.md`, "The log file". New lines: `STARTUP_SETTINGS`, `PIPELINE_STATUS` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/observability/OperationsLogLines.java:57`, `:83`), `CASE_FINISHED` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940`), `AI_REQUEST` and `AI_REQUEST_SLOW` (`AiRequestLog`). Quieter scan and scan-bridge wait lines.
+- Evidence (the fix): a rolling file by default in `.run\logs` (daily, 50 MB, 7 days, 1 GB) and INFO by default (`Start-LexaVault-Local.ps1:8-12`, `:86-102`; `backend/securedoc-api/src/main/resources/logback-json-rolling.xml:126-128`, new `logback-local-rolling.xml`); installs: `docs/install/INSTALL.md`, "The log file". New lines: `STARTUP_SETTINGS`, `PIPELINE_STATUS` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/observability/OperationsLogLines.java:57`, `:84`), `CASE_FINISHED` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940`), `AI_REQUEST` and `AI_REQUEST_SLOW` (`AiRequestLog`). Quieter scan and scan-bridge wait lines.
 - Tests: `OperationsLogLinesTest` (4), `AiRequestLogTest` (5), `CaseFinishedLineTest` (4), `WatchedFolderQuietScanTest` (4), `OperationalContinuityPostgresTest.aCaseLeavingProcessingWritesOneCaseFinishedLine`, `AiOnlySsnSavedPostgresTest` (no value in any DEBUG line of a real detection run).
 - Limits: the per-stage times are per server (the job rows keep no start time); a case stopped by lost claims outside a job's run writes no `CASE_FINISHED`.
 
@@ -2605,8 +2605,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
   - a look-alike anywhere held the case, so a typed note that matches did not outweigh a scan read one digit off (D19, v6-15);
   - a value no document printed held the case (v6-25, v6-28).
 - Evidence (the fix): a result per document and field: Matches, Close (OCR only, one character off in the field's own place), Different (the own place shows another value: typed any difference, OCR two or more) or Not printed.
-  - The domain rule is in `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/CaseFieldDocumentCheck.java:136-275`, with the own place at `:289-395` and the safeguard for Close at `:188-207`.
-  - Typed or OCR comes from the page routes (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:351-368`).
+  - The domain rule is in `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/casefield/check/CaseFieldDocumentCheck.java:136-319`, with the own place at `:333-483` and the safeguard for Close at `:188-211`.
+  - Typed or OCR comes from the page routes (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:363-380`).
   - Each document's result is stored in `case_field_check_documents` (migration 102).
   - 0147's loose matcher is shared from the domain (`LooseValues`).
   - `CASE_FINISHED` gives `FIELD_CHECK:DIFFERENT` and `FIELD_CHECK:CLOSE_UNCONFIRMED`.
@@ -2632,7 +2632,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
   - Previous and Next were always shown;
   - the reason was always typed by hand;
   - a contract number changed without a question.
-- Evidence (the fix): the view gives each document's result and source, and each value with how many documents agree; a found value is cleaned to the field's format and offered only when it passes the field's rules and a typed document shows it (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:241-296`). The screen (`frontend/securedoc-ui/src/studio/FieldCheck.tsx`, words `frontend/securedoc-ui/src/studio/fieldCheckRules.ts`):
+- Evidence (the fix): the view gives each document's result and source, and each value with how many documents agree; a found value is cleaned to the field's format and offered only when it passes the field's rules and a typed document shows it (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckService.java:252-307`). The screen (`frontend/securedoc-ui/src/studio/FieldCheck.tsx`, words `frontend/securedoc-ui/src/studio/fieldCheckRules.ts`):
   - both buttons fill in the reason;
   - "Change contract X to Y?" before the contract number changes;
   - the Review viewer's zoom (`frontend/securedoc-ui/src/studio/pageViewer.tsx`, shared, not copied);

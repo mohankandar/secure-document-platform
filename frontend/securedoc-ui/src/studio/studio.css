@@ -1072,6 +1072,8 @@
 
 /* Task 0107: Review · case-field check. Task 0258 (U4, canvas 0ac6c1d0 Main): the document in the centre, the field
    cards, Reason and buttons in the right panel; the values boxed, each place on one line. */
+.cf-fc-steps { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cf-fc-step { font-size: 13px; font-weight: 600; }
 .cf-fc-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .cf-fc-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--cf-line); border-radius: var(--cf-radius); font-size: 14px; }
 .cf-fc-card[data-tone='stopped'] { border-color: color-mix(in srgb, var(--cf-stage-stopped) 40%, var(--cf-line)); background: color-mix(in srgb, var(--cf-stage-stopped) 6%, var(--cf-surface)); }

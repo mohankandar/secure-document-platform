@@ -55,6 +55,9 @@ class OperationsLogLinesTest {
                 + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
                 + " pageBatch=1/14000 workFolder="), line);
         assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
+        assertTrue(line.contains(" nameComparison=false "), "task 0268 part 6: the switch, off unless set: " + line);
+        assertTrue(new OperationsLogLines(env.withProperty("securedoc.casefields.name-comparison", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" nameComparison=true "));
         for (String secret : new String[]{"secret", "sk-should", "private-path", "token", "user:"}) {
             assertFalse(line.contains(secret), secret + " in " + line);
         }

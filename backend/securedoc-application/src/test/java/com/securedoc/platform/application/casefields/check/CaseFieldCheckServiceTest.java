@@ -269,6 +269,59 @@ class CaseFieldCheckServiceTest {
         assertTrue(dispatched.isEmpty());
     }
 
+    /** Task 0268 part 5: the Primary field as the field check shows it, with one printed value. */
+    private static CaseFieldCheckService.FieldView primaryShown(String printed, boolean offered, boolean hidden, String outcome) {
+        return new CaseFieldCheckService.FieldView("contract_number", "Contract number", "TEXT", true, true, false, hidden,
+                false, true, outcome, "779001127009", printed, 1, 1, List.of(), List.of(),
+                List.of(new CaseFieldCheckService.ValueView(printed, printed, false, 1, offered ? 1 : 0, offered ? 0 : 1,
+                        offered, "doc-1", 1)));
+    }
+
+    @Test
+    void part5ThePrintedPrimaryValueOfAnotherOpenCaseIsNamedBeforeTheDecisionAndNothingChanges() {
+        record("779001127090", "79001127009", null);
+        PackageId other = PackageId.generate();
+        DocumentPackage pkg = heldCase();
+        openCase = Optional.of(other);
+        BusinessRecordId before = pkg.businessRecordId().orElseThrow();
+        assertEquals(Optional.of(other), decisions().otherCaseFor(tenant, pkg.id(), before,
+                List.of(primaryShown("779001127090", true, false, "DIFFERENT"))));
+        assertEquals(State.HELD, checks.get(key(pkg, 0)).state, "a warning only: nothing decided");
+        assertEquals(before, pkg.businessRecordId().orElseThrow());
+        assertEquals("779001127009", fields.supplied(before, tenant).get("contract_number"));
+        assertTrue(dispatched.isEmpty());
+    }
+
+    @Test
+    void part5AValueOfNoRecordNamesNoCaseAndCreatesNoRecord() {
+        DocumentPackage pkg = heldCase();
+        openCase = Optional.of(PackageId.generate()); // would answer for any record: the lookup must not reach it
+        BusinessRecordId record = pkg.businessRecordId().orElseThrow();
+        assertEquals(Optional.empty(), decisions().otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127091", true, false, "DIFFERENT"))));
+        assertEquals(Optional.empty(), fields.findByPrimary(tenant, Map.of("contract_number", "779001127091",
+                "member_number", "79001127009")), "read only: no record was made for the printed value");
+    }
+
+    @Test
+    void part5NoWarningWithoutAUsablePrintedValueForAHiddenOrMatchingPrimaryOrForThisSameCase() {
+        record("779001127090", "79001127009", null);
+        DocumentPackage pkg = heldCase();
+        BusinessRecordId record = pkg.businessRecordId().orElseThrow();
+        openCase = Optional.of(PackageId.generate());
+        var lookup = decisions();
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", false, false, "DIFFERENT"))), "read from a scan only: never offered");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, true, "DIFFERENT"))), "hidden from this person");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, false, "MATCHES"))), "nothing to decide");
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record, List.of()), "no Primary field shown");
+        openCase = Optional.of(pkg.id());
+        assertEquals(Optional.empty(), lookup.otherCaseFor(tenant, pkg.id(), record,
+                List.of(primaryShown("779001127090", true, false, "DIFFERENT"))), "this case is not another case");
+    }
+
     @Test
     void aCorrectedContractWithoutAnotherCaseMovesThisCaseToItsRecord() {
         DocumentPackage pkg = heldCase();

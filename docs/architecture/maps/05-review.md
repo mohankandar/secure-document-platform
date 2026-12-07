@@ -163,7 +163,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:47` | Confirm under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:68` | Dismiss under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:89` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
-| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:590-617`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
+| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:82`, `:90`, `:109` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:590-617`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
 
 Search for the "NOT CALLED" rows: `git grep -n -E "createReviewTask|assignReviewTask|startReviewTask|completeReviewTask|confirmFinding|dismissFinding|updateFindingBoundingBox" frontend/securedoc-ui/src` → only the definitions in `UI/api/client.ts`; also none in `frontend/securedoc-ui/e2e*`, `scripts`, `test-tools`. **Removed in 0143.**
 

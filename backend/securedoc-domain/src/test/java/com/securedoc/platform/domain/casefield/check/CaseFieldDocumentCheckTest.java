@@ -376,4 +376,49 @@ class CaseFieldDocumentCheckTest {
         assertEquals(Result.NOT_PRINTED, lookFor(name, -1, doc(typed("Borrower: Jane Example"))).documents().getFirst()
                 .result(), "a name is entered by a person, never taken in part from a page");
     }
+
+    // ---- Task 0268 part 6: names, switch securedoc.casefields.name-comparison (on = NAME, off = WORDS) ----------------
+
+    private static Outcome nameOutcome(Kind kind, String entered, String text) {
+        Field name = new Field("borrower_name", "Borrower name", kind, List.of(entered), false);
+        Field number = contract(CONTRACT);
+        Checked checked = CaseFieldDocumentCheck.check(List.of(number, name),
+                List.of(new DocumentPages(UUID.randomUUID(), List.of(typed("Contract Number: " + CONTRACT + "\n" + text)))));
+        return checked.fields().stream().filter(f -> f.key().equals("borrower_name")).findFirst().orElseThrow().outcome();
+    }
+
+    @Test
+    void part6OnANameInItsPlaceOneOrTwoLettersOffGoesToAPersonOffItWasNotLookedAt() {
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name: Maria Alvares"));
+        assertEquals(Outcome.NOT_PRINTED, nameOutcome(Kind.WORDS, "Maria Alvarez", "Borrower name: Maria Alvares"),
+                "switch off: as before, a name not found is not printed, never held");
+    }
+
+    @Test
+    void part6OnAnotherNameInItsPlaceIsDifferent() {
+        assertEquals(Outcome.DIFFERENT, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name: John Alvarez"));
+        assertEquals(Outcome.NOT_PRINTED, nameOutcome(Kind.WORDS, "Maria Alvarez", "Borrower name: John Alvarez"));
+    }
+
+    @Test
+    void part6BothWaysTheSameNameWithAMiddleNameOrACoOwnerMatches() {
+        for (Kind kind : List.of(Kind.NAME, Kind.WORDS)) {
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Borrower name: MARIA JOSE ALVAREZ"), kind.name());
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Borrower name: Maria Alvarez and John Alvarez"), kind.name());
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Signed by Maria Alvarez"), kind.name() + ": no place, anywhere");
+        }
+        assertEquals(Outcome.MATCHES, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name:\nAlvarez, Maria     Loan type: Fixed"),
+                "under the label; the next column is not read");
+    }
+
+    @Test
+    void part6OnTheReadNameIsKeptForTheReviewScreenAndAValueWithADigitIsNoName() {
+        DocumentPages doc = new DocumentPages(UUID.randomUUID(), List.of(typed("Borrower name: Maria Alvares")));
+        Field name = new Field("borrower_name", "Borrower name", Kind.NAME, List.of("Maria Alvarez"), false);
+        var result = CaseFieldDocumentCheck.read(name, List.of(name), doc);
+        assertEquals(Result.CLOSE, result.result());
+        assertEquals(Source.TYPED, result.source());
+        assertEquals("Maria Alvares", result.found());
+        assertEquals(List.of(), CaseFieldDocumentCheck.OwnPlace.names(name, "Borrower name: 1234 Main St"));
+    }
 }

@@ -215,6 +215,42 @@ public final class CaseFieldCheckDecisions {
     }
 
     /**
+     * Task 0268 part 5 (owner 11:24): the other open case of this entity that the Primary field's printed value belongs
+     * to, so Review warns before the person decides. The same lookup as saving ({@link #apply}), read only: it never
+     * creates or claims a record and never moves anything. Empty when the Primary field needs no person, is hidden, has no
+     * printed value that may be used, or the value belongs to no other open case.
+     */
+    public Optional<PackageId> otherCaseFor(TenantId tenant, PackageId packageId, BusinessRecordId record,
+                                            List<CaseFieldCheckService.FieldView> checked) {
+        CaseFieldCheckService.FieldView primary = checked.stream()
+                .filter(f -> f.primary() && !f.hidden()
+                        && com.securedoc.platform.domain.casefield.check.CaseFieldTextCheck.Outcome.valueOf(f.outcome()).holds())
+                .findFirst().orElse(null);
+        if (primary == null || primary.values() == null) return Optional.empty();
+        String printed = primary.values().stream().filter(CaseFieldCheckService.ValueView::offered)
+                .map(CaseFieldCheckService.ValueView::cleaned).filter(Objects::nonNull).findFirst().orElse(null);
+        if (printed == null) return Optional.empty();
+        Correction correction;
+        try {
+            correction = correction(tenant, record, Map.of(primary.key(), printed));
+        } catch (ValidationException notHere) {
+            return Optional.empty();
+        }
+        if (correction.changed().isEmpty()) return Optional.empty();
+        Optional<PackageId> other = fields.findByPrimary(tenant, correction.after())
+                .flatMap(target -> batchStore.openCaseFor(tenant, target.value()))
+                .filter(id -> !id.equals(packageId));
+        if (other.isEmpty()) {
+            List<String> keysBefore = fields.contractKeys(tenant, correction.before());
+            List<String> keysAfter = fields.contractKeys(tenant, correction.after());
+            if (!keysAfter.equals(keysBefore) && !keysAfter.isEmpty()) {
+                other = batchStore.openCaseForContract(tenant, keysAfter).filter(id -> !id.equals(packageId));
+            }
+        }
+        return other;
+    }
+
+    /**
      * Applies a correction. Returns the other open case when the corrected values belong to it (and, when confirmed, the
      * documents joined it); empty when this case keeps them.
      */

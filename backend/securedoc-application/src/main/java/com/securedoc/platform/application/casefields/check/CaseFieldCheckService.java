@@ -81,6 +81,17 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         this.clock = Objects.requireNonNull(clock);
     }
 
+    /**
+     * Task 0268 part 6: the owner's name rules ({@code securedoc.casefields.name-comparison}). Off: a name is looked for
+     * anywhere on a page, as before.
+     */
+    private boolean nameComparison;
+
+    public CaseFieldCheckService withNameComparison(boolean on) {
+        this.nameComparison = on;
+        return this;
+    }
+
     /** Task 0156: how each page was read (typed text or OCR). Without it every page counts as OCR (fail closed). */
     public CaseFieldCheckService withPageRoutes(PageRouteRepository pageRoutes) {
         this.pageRoutes = Objects.requireNonNull(pageRoutes);
@@ -305,6 +316,7 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         for (CaseFieldService.Entered e : entered) {
             FieldSpec spec = e.definition().spec();
             Kind kind = CaseFieldCheckKinds.kind(spec, settings.notPrinted(tenantId, e.definition()), e.values());
+            if (nameComparison) kind = CaseFieldCheckKinds.withNames(kind, spec);
             checked.add(new Field(e.key(), spec.label(), kind, CaseFieldCheckKinds.comparable(spec, e.values()),
                     spec.primary()));
         }
