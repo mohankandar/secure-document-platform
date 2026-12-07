@@ -173,6 +173,29 @@ class ProcessingIncidentServiceTest {
         assertFalse(lines.get(0).contains("123-45-6789") || lines.get(0).contains("insert"), "never the message");
     }
 
+    /** Task 0271: with the entity hook, the failure is recorded for the case's entity, and the old hook is not used. */
+    @Test
+    void aFailureIsRecordedForTheCasesEntity() {
+        InMemoryRepository repository = new InMemoryRepository();
+        List<String> lines = new ArrayList<>();
+        TenantId tenant = TenantId.generate();
+        ProcessingIncidentService service = new ProcessingIncidentService(repository, (tenantId, packageId) -> Map.of())
+                .withFailureReferences((code, technical) -> {
+                    lines.add("old hook");
+                    return "R-OLD";
+                })
+                .withEntityFailureReferences((tenantId, code, technical) -> {
+                    lines.add(tenantId.value() + " " + code.code());
+                    return "R-ENTITY";
+                });
+
+        service.recordFailure(tenant, PackageId.generate(), DocumentId.generate(), ProcessingStage.SENSITIVE_DETECTION,
+                new IllegalStateException("x"), CorrelationId.generate(), "Document processing failed", Map.of());
+
+        assertEquals(List.of(tenant.value() + " " + repository.latest.orElseThrow().safeMetadata().get("lvCode")), lines);
+        assertEquals("R-ENTITY", repository.latest.orElseThrow().safeMetadata().get("reference"));
+    }
+
     @Test
     void anyOtherFailureLineNamesItsTypeAndCorrelationOnly() {
         CorrelationId correlation = CorrelationId.generate();

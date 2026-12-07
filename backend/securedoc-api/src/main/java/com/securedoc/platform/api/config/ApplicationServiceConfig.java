@@ -218,12 +218,20 @@ public class ApplicationServiceConfig {
     @Bean
     public ProcessingIncidentService processingIncidentService(ProcessingIncidentRepository processingIncidentRepository,
                                                                ProcessingFingerprintProvider processingFingerprintProvider,
-                                                               ProductTelemetryService productTelemetryService) {
+                                                               ProductTelemetryService productTelemetryService,
+                                                               com.securedoc.platform.api.error.EntityFailures entityFailures) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
                 productTelemetryService)
                 // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
-                .withFailureReferences((code, technical) -> com.documentplatform.errors.FailureLog.record(
-                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical)));
+                // Task 0271: recorded with the case's entity, for that entity's Support page only.
+                .withEntityFailureReferences((tenant, code, technical) -> entityFailures.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical), tenant));
+    }
+
+    /** Task 0271: which entity each recorded failure belongs to (one per server, like the failure log). */
+    @Bean
+    public com.securedoc.platform.api.error.EntityFailures entityFailures() {
+        return new com.securedoc.platform.api.error.EntityFailures();
     }
 
 
