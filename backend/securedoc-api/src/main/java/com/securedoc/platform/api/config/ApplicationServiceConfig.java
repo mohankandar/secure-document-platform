@@ -371,6 +371,13 @@ public class ApplicationServiceConfig {
      * Task 0223: the entity's "Accept duplicate documents", read at each arrival (a Business Admin change applies to the
      * next drop or request). No stored policy: the default, on.
      */
+    /** Task 0227: the entity's "Accept a drop folder name used before", read at each drop. No stored policy: on. */
+    static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsRepeatedDropNames(
+            TenantRedactionPolicyRepository policies) {
+        return tenant -> policies.findByTenantId(tenant)
+                .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::acceptRepeatedDropNames).orElse(true);
+    }
+
     static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates(
             TenantRedactionPolicyRepository policies) {
         return tenant -> policies.findByTenantId(tenant)
@@ -521,7 +528,8 @@ public class ApplicationServiceConfig {
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
                         caseFields::contractKeys)
-                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates));
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates))
+                .withRepeatedNameSetting(acceptsRepeatedDropNames(tenantRedactionPolicyRepositoryForDuplicates));
     }
 
     /** Task 0104: an arrival for a contract with an open case joins it as the next batch. */
@@ -1460,7 +1468,9 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
+                    documentReadingStore) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1489,6 +1499,9 @@ public class ApplicationServiceConfig {
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
                 .withReading(readingEngine(readingEngine, readingServiceUrl))
+                // Task 0263 part 2: which reading read each document's pages (internal only).
+                .withReadingRecord(documentReadingStore.getIfAvailable(
+                        () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
@@ -1508,6 +1521,25 @@ public class ApplicationServiceConfig {
                     + "(securedoc.reading.python.url)");
         } else {
             log.info("READING_ENGINE engine={} service={}", engine, service ? serviceUrl.strip() : "none");
+            // Task 0263 (owner 6 Dec 18:13): whether the service answers now, UP or DOWN; DOWN is a loud warning. The
+            // app starts either way: every page is then read the standard way until the service answers.
+            if (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON && service) {
+                boolean up = new com.securedoc.platform.api.monitoring.ReadingServiceCheck(serviceUrl).check().code()
+                        == com.documentplatform.monitoring.MonitoringCode.MON_WORKING;
+                if (up) {
+                    log.info("READING_SERVICE state=UP service={}", serviceUrl.strip());
+                } else {
+                    log.warn("""
+
+                            ************************************************************************
+                            READING_SERVICE state=DOWN service={}
+                            The Python reading service does not answer. Every page is read the
+                            standard way until it does; the app uses it again by itself.
+                            Start it (Start-LexaVault-Local.ps1 does) or see docs/install/READING-SERVICE.md.
+                            ************************************************************************""",
+                            serviceUrl.strip());
+                }
+            }
         }
         return engine;
     }

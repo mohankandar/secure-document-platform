@@ -591,11 +591,13 @@ export default function PolicyArea({ entityName }: { entityName: string }) {
  */
 function IntakeCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown }) {
   const accept = data.intakeSettings?.acceptDuplicateDocuments ?? true;
+  // Task 0227 (owner 5 Dec, on by default): a drop folder name used before; works only with duplicates accepted.
+  const repeated = data.intakeSettings?.acceptRepeatedDropNames ?? true;
   return (
     <SettingsCard
       title="Taking in documents"
       description="What happens when a document arrives that LexaVault has received before."
-      value={{ acceptDuplicateDocuments: accept }}
+      value={{ acceptDuplicateDocuments: accept, acceptRepeatedDropNames: repeated }}
       savedMessage="Taking in documents saved."
       onSave={async (d) => mutate(await apiClient.updateIntakeSettings(d))}
     >
@@ -606,6 +608,14 @@ function IntakeCard({ data, mutate }: { data: BusinessAdminConfiguration; mutate
               ? 'A document received before is taken in again and processed. Default: on.'
               : 'A document received before is refused as already received.'}
             onChange={(v) => set({ ...d, acceptDuplicateDocuments: v })} />
+          <Toggle label="Accept a drop folder with a name used before" checked={d.acceptRepeatedDropNames}
+            disabled={!d.acceptDuplicateDocuments}
+            hint={!d.acceptDuplicateDocuments
+              ? 'Works only when duplicate documents are accepted.'
+              : d.acceptRepeatedDropNames
+                ? 'A folder dropped again under the same name is a new case once the earlier one was moved to the archive. Default: on.'
+                : 'A folder dropped again under the same name with the same files is recorded as already received.'}
+            onChange={(v) => set({ ...d, acceptRepeatedDropNames: v })} />
         </div>
       )}
     </SettingsCard>

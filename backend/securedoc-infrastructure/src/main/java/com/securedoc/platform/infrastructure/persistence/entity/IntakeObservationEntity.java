@@ -17,6 +17,8 @@ public class IntakeObservationEntity {
     @Column(name="first_seen_at", nullable=false) private Instant firstSeenAt;
     @Column(name="visible_after", nullable=false) private Instant visibleAfter;
     @Column(name="updated_at", nullable=false) private Instant updatedAt;
+    /** Migration 106 (task 0227): where the drop's folder went after this record (null: not known). */
+    @Column(name="folder_disposition") private String folderDisposition;
     public UUID getId(){return id;} public void setId(UUID v){id=v;}
     public UUID getTenantId(){return tenantId;} public void setTenantId(UUID v){tenantId=v;}
     public String getSourceReference(){return sourceReference;} public void setSourceReference(String v){sourceReference=v;}
@@ -27,4 +29,5 @@ public class IntakeObservationEntity {
     public Instant getFirstSeenAt(){return firstSeenAt;} public void setFirstSeenAt(Instant v){firstSeenAt=v;}
     public Instant getVisibleAfter(){return visibleAfter;} public void setVisibleAfter(Instant v){visibleAfter=v;}
     public Instant getUpdatedAt(){return updatedAt;} public void setUpdatedAt(Instant v){updatedAt=v;}
+    public String getFolderDisposition(){return folderDisposition;} public void setFolderDisposition(String v){folderDisposition=v;}
 }

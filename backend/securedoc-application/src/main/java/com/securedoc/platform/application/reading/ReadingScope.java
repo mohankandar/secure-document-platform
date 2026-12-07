@@ -38,4 +38,71 @@ public final class ReadingScope {
     public static <T> T standard(Supplier<T> work) {
         return using(ReadingEngine.STANDARD, work);
     }
+
+    /**
+     * Task 0263 part 2 (owner 18:43, internal only): how one step's page readings were read. Counted only for the reading
+     * the step chose ({@link #counting}); a standard reading nested in it (a safety-net re-read) is not counted.
+     *
+     * @param python   pages the reading service read
+     * @param standard pages read the standard way because the step's reading is standard
+     * @param fallback pages read the standard way because the reading service did not read them
+     */
+    public record Tally(int python, int standard, int fallback) {
+        public static final Tally NONE = new Tally(0, 0, 0);
+
+        public boolean none() {
+            return python == 0 && standard == 0 && fallback == 0;
+        }
+
+        /** PYTHON, STANDARD or MIXED (read both ways); empty when nothing was counted. */
+        public String reading() {
+            boolean py = python > 0, std = standard + fallback > 0;
+            return py && std ? "MIXED" : py ? "PYTHON" : std ? "STANDARD" : "";
+        }
+    }
+
+    private static final class Counter {
+        final ReadingEngine engine;
+        int python, standard, fallback;
+
+        Counter(ReadingEngine engine) {
+            this.engine = engine;
+        }
+    }
+
+    private static final ThreadLocal<Counter> COUNTER = new ThreadLocal<>();
+
+    /**
+     * Runs {@code work} with {@code engine} as this thread's reading and counts its page readings; {@code counted}
+     * gets the tally, also when the work fails.
+     */
+    public static <T> T counting(ReadingEngine engine, Supplier<T> work, java.util.function.Consumer<Tally> counted) {
+        Counter previous = COUNTER.get();
+        Counter counter = new Counter(Objects.requireNonNull(engine, "engine must not be null"));
+        COUNTER.set(counter);
+        try {
+            return using(engine, work);
+        } finally {
+            if (previous == null) COUNTER.remove(); else COUNTER.set(previous);
+            counted.accept(new Tally(counter.python, counter.standard, counter.fallback));
+        }
+    }
+
+    /** The OCR adapter: the reading service read a page. */
+    public static void readByService() {
+        Counter c = COUNTER.get();
+        if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.python++;
+    }
+
+    /** The OCR adapter: the reading service did not read a page, so it was read the standard way. */
+    public static void fellBack() {
+        Counter c = COUNTER.get();
+        if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.fallback++;
+    }
+
+    /** The OCR adapter: a page was read the standard way because this thread's reading is standard. */
+    public static void readStandard() {
+        Counter c = COUNTER.get();
+        if (c != null && c.engine == ReadingEngine.STANDARD && current() == ReadingEngine.STANDARD) c.standard++;
+    }
 }

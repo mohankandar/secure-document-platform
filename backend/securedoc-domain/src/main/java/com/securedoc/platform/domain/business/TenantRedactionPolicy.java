@@ -33,6 +33,10 @@ import java.util.Set;
  *
  * <p>Task 0223 (owner 5 Dec): {@code acceptDuplicateDocuments} (on by default, for every entity) takes a file received
  * before as a new arrival; off refuses it as "already received", as before 0223.
+ *
+ * <p>Task 0227 (owner 5 Dec, on by default): {@code acceptRepeatedDropNames} takes a watched-folder drop whose name and
+ * files were taken in before as a new case, when that earlier drop was accepted and its folder moved away. It works only
+ * with {@code acceptDuplicateDocuments} on (the same files are otherwise "already received").
  */
 public record TenantRedactionPolicy(
         TenantId tenantId,
@@ -50,8 +54,21 @@ public record TenantRedactionPolicy(
         boolean secondCheck,
         boolean documentContext,
         boolean finalCheckReread,
-        boolean acceptDuplicateDocuments
+        boolean acceptDuplicateDocuments,
+        boolean acceptRepeatedDropNames
 ) {
+    /** The policy as it was before task 0227: a drop folder name used before is taken in again (on, the owner's default). */
+    public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
+                                 ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
+                                 boolean searchableRedactedPages, PageBatchSettings pageBatches,
+                                 Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
+                                 VisionSettings vision, boolean secondCheck, boolean documentContext,
+                                 boolean finalCheckReread, boolean acceptDuplicateDocuments) {
+        this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
+                searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
+                documentContext, finalCheckReread, acceptDuplicateDocuments, true);
+    }
+
     /** The policy as it was before task 0223: a file received before is taken in as a new arrival (on). */
     public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,

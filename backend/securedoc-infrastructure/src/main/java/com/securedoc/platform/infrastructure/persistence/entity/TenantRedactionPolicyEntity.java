@@ -57,6 +57,10 @@ public class TenantRedactionPolicyEntity {
     @Column(name = "accept_duplicate_documents", nullable = false)
     private boolean acceptDuplicateDocuments = true;
 
+    /** Migration 106 (task 0227): Accept a drop folder name used before, on by default. */
+    @Column(name = "accept_repeated_drop_names", nullable = false)
+    private boolean acceptRepeatedDropNames = true;
+
     /** Migration 070 (task 0062): off only for an entity from before the catalog, until its policy is saved. */
     @Column(name = "locked_items_on", nullable = false)
     private boolean lockedItemsOn = true;
@@ -76,6 +80,8 @@ public class TenantRedactionPolicyEntity {
     public void setFinalCheckRereadEnabled(boolean enabled) { this.finalCheckRereadEnabled = enabled; }
     public boolean isAcceptDuplicateDocuments() { return acceptDuplicateDocuments; }
     public void setAcceptDuplicateDocuments(boolean accept) { this.acceptDuplicateDocuments = accept; }
+    public boolean isAcceptRepeatedDropNames() { return acceptRepeatedDropNames; }
+    public void setAcceptRepeatedDropNames(boolean accept) { this.acceptRepeatedDropNames = accept; }
     public boolean isLockedItemsOn() { return lockedItemsOn; }
     public void setLockedItemsOn(boolean lockedItemsOn) { this.lockedItemsOn = lockedItemsOn; }
     public int getPageBatchSize() { return pageBatchSize; }

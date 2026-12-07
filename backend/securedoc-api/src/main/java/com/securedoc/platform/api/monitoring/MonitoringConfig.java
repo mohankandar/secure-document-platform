@@ -70,6 +70,22 @@ public class MonitoringConfig {
                 model, apiKey == null ? "" : apiKey);
     }
 
+    /** Task 0263: the reading service is checked when it is the platform's reading and has an address. */
+    static final class UsesReadingService implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var env = context.getEnvironment();
+            return "PYTHON".equalsIgnoreCase(env.getProperty("securedoc.reading.engine", "").trim())
+                    && !env.getProperty("securedoc.reading.python.url", "").isBlank();
+        }
+    }
+
+    @Bean
+    @Conditional(UsesReadingService.class)
+    DependencyCheck readingServiceCheck(@Value("${securedoc.reading.python.url}") String url) {
+        return new ReadingServiceCheck(url);
+    }
+
     @Bean
     DependencyCheck processingStorageCheck(ProcessingStorageConfigurationRepository repository,
                                            @Value("${securedoc.monitoring.storage-required:true}") boolean required) {

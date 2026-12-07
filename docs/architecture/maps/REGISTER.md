@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
 | medium | 47 | 2 | 0 | 0 | 0 | 3 | 36 | 88 |
-| low | 111 | 7 | 10 | 0 | 1 | 9 | 10 | 148 |
-| **total** | 162 | 10 | 10 | 3 | 2 | 15 | 66 | **268** |
+| low | 110 | 7 | 10 | 0 | 1 | 10 | 10 | 148 |
+| **total** | 161 | 10 | 10 | 3 | 2 | 16 | 66 | **268** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -199,7 +199,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-172](#lv-172) | `Start-LexaVault-OIDC.ps1` would not start a working app (model digest mismatch, IPv4-only port test) | low | OPEN | 14 build-ci-tools | 14 #2 | `Start-LexaVault-OIDC.ps1:101-113` |
 | [LV-173](#lv-173) | Packaged customer bundle carries development material (demo licence, trusted dev keys, internal CI notes) | low | OPEN | 14 build-ci-tools | 14 #4 | `make-package.sh:27-28` |
 | [LV-174](#lv-174) | Data-dictionary update script carries on after the container never became ready | low | OPEN | 14 build-ci-tools | 14 #10 | `Update-LexaVault-DataDictionary.sh:25-29` |
-| [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | OPEN | 14 build-ci-tools | 14 #11 | `Initialize-LexaVault-LocalDatabase.sh:1` |
+| [LV-175](#lv-175) | `Initialize-LexaVault-LocalDatabase.sh` has no development-build check | low | MOOT (script deleted in 0234) | 14 build-ci-tools | 14 #11 | Initialize-LexaVault-LocalDatabase.sh (deleted in 0234) |
 | [LV-176](#lv-176) | ROUND-PROCESS names queue files that are not in the repository | low | OPEN | 14 build-ci-tools | 14 #13 | `docs/process/ROUND-PROCESS.md:11` |
 | [LV-177](#lv-177) | Vision benchmark default prompt is v1; the product uses vision-prompt-v2 | low | OPEN | 15 leftovers | 15 #2 | `VisionClient.java:39` |
 | [LV-178](#lv-178) | The "24-contract benchmark" is not in the repository | low | FIXED (0133) | 15 leftovers | 15 #3 | `test-tools/owner-run/owner-run.mjs:316-321` |
@@ -1900,9 +1900,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 **`Initialize-LexaVault-LocalDatabase.sh` has no development-build check**
 
-- Severity: low. Status: OPEN. Area: 14 build-ci-tools.
+- Severity: low. Status: MOOT (script deleted in 0234; owner yes 30 Nov 12:14). Area: 14 build-ci-tools.
 - Sources: 14 #11.
-- Evidence: `scripts/Initialize-LexaVault-LocalDatabase.sh:1`.
+- Evidence: scripts/Initialize-LexaVault-LocalDatabase.sh (deleted in 0234).
 - Relies on setup refusing a production jar.
 
 ### LV-176
@@ -3152,6 +3152,17 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Proof: report 0229 (`Task0229LabelNearMissTest` 13, 4 red with the rules switched off; the v6e-16 page replayed).
 
 
+### LV-299
+
+**With the Python reading on, the final check's rules searched only Tesseract's words on the finished page, so a value only docTR reads could be left readable without a hold**
+
+- Severity: high as a gap (fail open on a value Tesseract misreads but docTR reads; none seen in a scored leak yet). Status: FIXED (0232). Area: 01 detection (final check), 0218 reading.
+- Sources: design chat QUEUE-A 22:33 ("the final check reads with both readers when PYTHON is on").
+- Cause: 0228 (2) used the Python reading in the final check only to place vision items; the check's own rules ran on the standard reading alone.
+- Fix: under PYTHON, every page the final check reads again (before review and before keeping) is read with both readings and its rules run on each; a value is held when either reading finds it left readable, held once where both do. The standard reading's holds stand whatever the Python reading says; a failed Python reading leaves them as they are. The standard platform is unchanged (one reading).
+- Proof: report 0232 (`Task0232FinalCheckBothReadersTest` 6, 3 red without the change).
+
+
 ### LV-300
 
 **v6e over-redaction (B's overnight benchmark, 5 Dec): a cover cut the row above, an ID card's discriminator held under the model's label of another row, a passport number taken for a routing number and its MRZ line for a cheque line; and the scorer counted readings, not covers**
@@ -3296,3 +3307,41 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's final run (`105713`: v6e-05's passport ITEMS_NOT_PLACED); A's replay (6 Dec 03:0x); design chat 07:40 (P8 approved).
 - Cause and fix: the model reported the row's later part (check digit, sex, expiry: 9 characters) as an ID; OCR reads that part as one word with fillers, so the model's characters were only its start and stood "nowhere", the box partly on the row's covered date of birth (another value's cover): `ITEMS_NOT_PLACED`. With passport numbers off, an ID item's characters (at least six) that start one word of a passport's MRZ row 2, under its first row, are found (`VisionFindings.mrzSecondRowWordStartOn`, in `SecondCheck.nowhereOn`), as 0240 does for the row's start; the rules after decide as before. It holds less, so it counts only after a full round.
 - Proof: report 0255 (`Task0255MrzRowWordFoundTest` 2, 1 red without the change).
+
+### LV-317
+
+**The case-field check held a case whose contract number OCR read with a colon between its groups (owner's test, F1)**
+
+- Sources: the owner's test 6 Dec 10:00 (v6e-02 upgrade page, a scan: "Contract number doesn't match"); design chat 11:30 (F1) and 11:33 (value first); A's one-page reading, AI off, CPU docTR (11:5x).
+- Cause and fix: OCR read every digit of the new contract number, printed in groups of four, but put a colon after the second group. The value-first match joined pieces only across spaces, dashes, dots and slashes, so it failed; the own place under "Contract No." was then the traded-in contract's number (the first own place read decided at once), so DIFFERENT. Now any separator joins a value in the field check (`LooseValues.placesAcrossAnySeparator`), every own place is read before deciding with a DIFFERENT one winning, and a qualified label (Traded-In, Previous, ...) counts only when the document has no plain one: `dom/casefield/check/CaseFieldDocumentCheck.java`, `dom/casefield/check/LooseValues.java`.
+- Also (owner 11:33 step 2; design chat 12:27): a value of the same length 1 or 2 characters off anywhere is Close when no own place decides; how a Close is treated is a fixed rule (owner 13:45, Q1 = A; the setting of 12:47 is removed): a Close of any field passes only when another field matches on the same document or a typed document of the case matches it (design chat 14:38; before, a Close of a field other than the Primary passed unconfirmed).
+- Proof: report 0257 (`Task0257FieldCheckValueFirstTest` 16; 3 red on the old code, 2 more red without Close anywhere; `CaseFieldDocumentCheckTest.aMemberNumberCloseWithNothingToConfirmItHolds` replaces the test that expected an unconfirmed Close to pass).
+
+
+### LV-318
+
+**A covered SSN last four reported by the final check's model as "XXXX" over its label was held (v6e-05's upgrade page)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0260). Area: 01 detection (final check).
+- Sources: B's evening round on `test/r10-evening` (v6e-05 final-check CHARACTERS_UNSURE, 2 items); A's replay on `57056166` (6 Dec 17:07); A 03:10 (P3), design chat 04:42 (P3 yes).
+- Cause and fix: the last four were covered in Find. The final check's model reported them as "XXXX", its box over the label "Social Security No. on file, last 4 digits:" and the cover; OCR read the cover as an unsure word, so CHARACTERS_UNSURE. R2 (a label beside a cover is that covered value's label) was not tried, because "XXXX" counted as characters, and would have said no to "No.", "on file" and the "4" of "last 4 digits". Now characters with no digit are none for R2 and R7 (as 0246 reads a placeholder), and R2 takes a label's phrase words (number word, "on file", "last N digits") as no value. It holds less, so it counts only after a full round.
+- Proof: report 0260 (`Task0260PlaceholderOwnLabelTest` 7, 2 red on the old code); replayed twice on the page: no hold, the last four covered.
+
+
+### LV-319
+
+**The tail of a passport's second MRZ row, reported as an ID, was held with passport numbers off (v6e-05's passport)**
+
+- Severity: low (Review, no leak, no over-redaction). Status: FIXED (0261). Area: 01 detection (final check).
+- Sources: B's evening round on `test/r10-evening` (v6e-05 final-check CHARACTERS_UNSURE); A's replay on `57056166` (6 Dec 17:07); A 17:20 (P11).
+- Cause and fix: the final check's model reported the row's part after the date of birth (check digit, sex, expiry, check digit) as an ID. 0255 finds it on the platform reading, where it is one long word, but that word's centre lies outside the model's box, so the box held no words and the licence standing in for the ID (passport numbers off) was held CHARACTERS_UNSURE. With passport numbers off that exact part is no value (`VisionFindings.mrzSecondRowTail`). It holds less, so it counts only after a full round.
+- Proof: report 0261 (`Task0261MrzRowTailTest` 2, 1 red on the old code).
+
+### LV-320
+
+**The owner's test ran with the reading service not running, every page read the standard way, and nothing said so (owner's test 6 Dec 17:12)**
+
+- Sources: the owner's test 6 Dec 17:12-18:07 (120 `READING_FALLBACK` with `CONNECT_FAILED`, 17:39-17:40); B's cause 18:0x (the service was a background job of a session that restarted); owner 18:13 (start it, show UP/DOWN, fail fast) and 18:15 (alert, auto-recovery, reporting).
+- Fix: the local start script starts the service when it is not running and stops it only when it started it; the app logs UP or a loud DOWN at start; a refused connection is not retried and marks the service down, pages then fall back at once, its health is asked every 30 s and it is used again by itself; the status check `service-reading` and the critical condition "Python reader down" (told after 2 minutes, then Recovered).
+- Part 2 (owner 18:43, 18:46: internal only): which reading read each document (`documents.reading`, `reading_fallback_pages`) and the fallback page readings per entity and day (`reading_fallback_days`, migration 107), logged `DOCUMENT_READING`; no customer screen shows them. Support > Status shows the outage in plain words (what it means, what to do).
+- Proof: report 0263 (`Task0263ReadingServiceDownTest` 5, `Task0263ReadingServiceCheckTest` 3, `OwnCheckNoticesTest` 2).

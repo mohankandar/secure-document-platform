@@ -113,21 +113,28 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
 
     @Override
     public void applyDisposition(String sourceReference, IntakeDisposition disposition, WatchedFolderScanLease lease) {
-        if (!properties.isEnabled()) return;
+        applyDispositionReporting(sourceReference, disposition, lease);
+    }
+
+    /** Task 0227: as before, saying where the folder went (only {@code MOVED} takes it out of the incoming root). */
+    @Override
+    public FolderDisposition applyDispositionReporting(String sourceReference, IntakeDisposition disposition,
+                                                       WatchedFolderScanLease lease) {
+        if (!properties.isEnabled()) return FolderDisposition.NOT_APPLIED;
         Path verifiedRoot = requireAccessibleRoot();
         Path source = resolveClaimedSource(sourceReference);
-        if (!Files.exists(source)) return;
+        if (!Files.exists(source)) return FolderDisposition.NOT_APPLIED;
 
         Optional<ClaimMarker> marker = readClaim(source);
         if (source.startsWith(processingRoot())) {
             if (marker.isEmpty()) {
                 // Fail closed for a claimed location with missing/corrupt fencing metadata. Stale recovery
                 // will return it to incoming after the configured timeout.
-                return;
+                return FolderDisposition.NOT_APPLIED;
             }
             if (!marker.get().matches(lease)) {
                 // Fencing: a stale node must never move a candidate that has been reclaimed by a newer owner.
-                return;
+                return FolderDisposition.NOT_APPLIED;
             }
         }
 
@@ -145,7 +152,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             } catch (IOException e) {
                 throw new IllegalStateException("Unable to restore watched-folder source after LEAVE disposition", e);
             }
-            return;
+            return FolderDisposition.LEFT;
         }
 
         Path destinationRoot = verifiedRoot.resolve(archive ? properties.getArchiveDirectory() : properties.getProblemDirectory()).normalize();
@@ -153,11 +160,16 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             ensureDirectChildDirectory(destinationRoot);
             Path destination = uniqueDestination(destinationRoot, source.getFileName().toString());
             String normalized = behavior.trim().toUpperCase(Locale.ROOT);
-            if (normalized.startsWith("MOVE_")) Files.move(source, destination);
-            else if (normalized.startsWith("COPY_")) {
+            if (normalized.startsWith("MOVE_")) {
+                Files.move(source, destination);
+                return FolderDisposition.MOVED;
+            }
+            if (normalized.startsWith("COPY_")) {
                 copyRecursively(source, destination);
                 restoreToIncoming(source, sourceReference);
+                return FolderDisposition.COPIED;
             }
+            return FolderDisposition.NOT_APPLIED;
         } catch (IOException e) {
             throw new IllegalStateException("Unable to apply watched-folder disposition", e);
         }

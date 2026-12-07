@@ -50,9 +50,10 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    test `FreshDatabaseStartPostgresTest.theAppRefusesToStartWithoutAValidLicence`).
 
 ### F2. Local developer start (development build only)
-`scripts/Initialize-LexaVault-LocalDatabase.sh` (called by the start scripts): schema step (`:40`), `DemoStep installed`
-(`:48`; exit 4 = not yet), setup with `install/demo/*` (`:57-62`, development roles file and `--no-customer-keys`
-unless `PLATFORM_SETUP_VAULT_ADDR`), then `DemoStep apply` (`:70`). The OIDC start also writes a sign-in file with the
+`scripts/Initialize-LexaVault-LocalDatabase.ps1` (called by the start scripts) runs `Initialize-LexaVaultDatabase`
+(`scripts/lib/LexaVaultTools.ps1:111`): schema step (`:134`), `DemoStep installed` (`:138`; exit 4 = not yet), setup with
+`install/demo/*` (`:163-172`, development roles file and `--no-customer-keys` unless `PLATFORM_SETUP_VAULT_ADDR`), then
+`DemoStep apply` (`:185`). The OIDC start also writes a sign-in file with the
 local Keycloak via `LocalOidcSignin` (`scripts/lib/LexaVaultTools.ps1:151`). The app then runs with profile `local`
 (`Start-LexaVault-Local.ps1:372`), which turns Liquibase on at start (`application-local.yml:15-17`) and LOCAL security mode (`:35`).
 
@@ -135,7 +136,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Demo step finishes a half-done earlier run** — renames an activation made by `lexavault-demo-step` when no entity row yet. `DemoStep.java:232-246`. Task 0037 fix 1. IN USE. Test: ExistingDatabaseStartPostgresTest.afterTheOwnersHalfFailedRunTheNextStartFinishes.
 - **Demo naming avoids the old fixed demo tenant** — slug/name taken → `<slug>-<slot>` / `<name> (<slot>)`, both taken → refused. `install/DemoNaming.java:38-73`. Task 0037 fix 1. IN USE. Test: ExistingDatabaseStartPostgresTest.
 - **Demo records** — entity row + 7 capabilities, 3 reference fields (Contract Number primary 12 digits, Member Number 11, Service Entity 000-005), default policy, "Local Scanner Bridge" source; only when missing; never rebinds a principal bound elsewhere. `install/DemoAppRecords.java:77-153`. Task 0037. IN USE. Test: FreshDatabaseStartPostgresTest.setupThenTheDemoStep…
-- **`demo-step installed`** — exit 0 when the demo entity's `tenants` row exists, else 4. `DemoStep.java:139-158`. Task 0037 fix 1. IN USE (`Initialize-LexaVault-LocalDatabase.sh:48`). Test: ExistingDatabaseStartPostgresTest.theOldDemoTenantDoesNotCount…
+- **`demo-step installed`** — exit 0 when the demo entity's `tenants` row exists, else 4. `DemoStep.java:139-158`. Task 0037 fix 1. IN USE (`scripts/lib/LexaVaultTools.ps1:138`). Test: ExistingDatabaseStartPostgresTest.theOldDemoTenantDoesNotCount…
 - **Local OIDC sign-in file** — copies the demo sign-in file, puts in issuer, provider id, browser client id, audience, copies the role-mapping file beside it. `install/LocalOidcSignin.java:55-128`. Task 0041. IN USE (`scripts/lib/LexaVaultTools.ps1:151`, `test-tools/install-proof/install-proof.mjs:375`). Test: LocalOidcSigninTest.
 - **Install command output never holds secrets** — exit codes 1 failed / 2 refused, code first. `install/InstallException.java:1-25`; `QuietLibraries.apply` (`install/QuietLibraries.java:14-20`) silences libraries. IN USE. Test: SchemaStepTest.
 - **First entity at installation** — only when exactly one customer, the slot exists, and no slot was ever activated; same slot + name again = `UNCHANGED`; else `NOT_THE_FIRST`. Actor fixed `…0075`, audit `source=INSTALL`. `EntitySlotService.java:170-207`; command `FirstEntityCommand.java:43-58`. Task 0075. IN USE (scripts). Test: FirstEntityPostgresTest.theFirstEntityOnlyAndAgainChangesNothing.
@@ -192,7 +193,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Licence reader thread | `PlatformLicence.start` `:92` | read licence every 10 s, then `recordWaiting` | `PlatformLicensingConfig.java:36-38` | IN USE |
 | `--activate-first-entity` | `FirstEntityCommand.java:29` | first entity | `scripts/Invoke-LexaVault-FirstEntity.*` | IN USE |
 | `SchemaStep apply/status/customer-installed` | `SchemaStep.java:111` | schema | scripts, CI, INSTALL.md | IN USE |
-| `DemoStep apply/installed` | `DemoStep.java:114` | demo entity | `Initialize-LexaVault-LocalDatabase.sh:48,70` | IN USE (dev only) |
+| `DemoStep apply/installed` | `DemoStep.java:114` | demo entity | `scripts/lib/LexaVaultTools.ps1:138,185` | IN USE (dev only) |
 | `IdentityMigration plan/apply` | `IdentityMigration.java:82` | old identity rows → idn_ | `scripts/Invoke-LexaVault-IdentityMigration.*` | IN USE (upgrade only) |
 | `DataDictionary write/check` | `DataDictionary.java:93` | dictionary docs | CI, `scripts/Update-LexaVault-DataDictionary.*` | IN USE |
 | `LocalOidcSignin` | `LocalOidcSignin.java:55` | local sign-in file | `LexaVaultTools.ps1:151`, test-tools | IN USE (dev only) |
@@ -352,5 +353,5 @@ domain/licensing/LicenseValidationStatus 15; domain/tenant: Capability 52, Capab
 infrastructure: config/InfrastructureConfig 15, secrets/IntegrationSecrets 61, identity/EntitySlotStore 153.
 Resources: securedoc-api application.yml 343, application-local.yml 116, application-local-document-store.yml 8, application-oidc-local.yml 8; securedoc-infrastructure application-local-demo.yml 24; db/changelog/060-licence-usage.xml 32.
 Modules: backend/securedoc-setup/pom.xml 81 (the module has no source of its own); backend/licence-build dev licence-build.properties 3, dev licence-keys.json 11, production licence-build.properties 3.
-Install inputs and scripts: install/demo/README.md 62, development-trusted-keys.json 11, licence-demo.json 46, product-roles-development.json 18, role-mapping-lexavault-demo.csv 14, signin-demo.json 13; install/product-roles.json 18; scripts/ci/check-product-names.sh 50, scripts/ci/product-names.txt 1; scripts/Invoke-LexaVault-FirstEntity.sh 17, .ps1 26; scripts/Initialize-LexaVault-LocalDatabase.sh 70.
+Install inputs and scripts: install/demo/README.md 62, development-trusted-keys.json 11, licence-demo.json 46, product-roles-development.json 18, role-mapping-lexavault-demo.csv 14, signin-demo.json 13; install/product-roles.json 18; scripts/ci/check-product-names.sh 50, scripts/ci/product-names.txt 1; scripts/Invoke-LexaVault-FirstEntity.sh 17, .ps1 26
 Read in part, as borders: TenantRepository, TenantContextService, CapabilityEnforcementService, RoleAuthorizationInterceptor (head), EraseLogWorkGate (constructor), UnrecordedFileSweepService (range), RequestContextResolver (demo ids), ProcessingWorker (head), DocumentRedactionService (meter call), backend/pom.xml and securedoc-api/pom.xml (licence build).

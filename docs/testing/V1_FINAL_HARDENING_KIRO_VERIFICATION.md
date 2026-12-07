@@ -1,5 +1,7 @@
 # LexaVault V1 — Final Hardening & Regression Kiro Verification
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 Use this only after the complete hardening candidate builds successfully on the developer machine.
 
 ChatGPT is the developer/architecture owner. Kiro is the independent local reviewer/tester. Kiro may fix only obvious compile/test-compile/import/Maven/Spring-wiring blockers. Functional, security, authorization, tenant-isolation, lifecycle, AI-quality, routing, persistence-semantic, retention or delivery-contract defects must be reported without modification.

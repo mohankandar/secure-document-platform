@@ -134,6 +134,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Report targets + minutes per page + breakdown dimensions (only fields with 1–100 values, not sensitive, single value)** — `PolicyArea.tsx:460-566`, `timeSavedRules.ts:14-91`. Task 0020, U024. IN USE. Test: `timeSavedRules.test.ts`, `adminBusiness.spec.ts` (U024).
 - **"New" pill on Time saved estimate** — `timeSavedRules.ts:12` `TIME_SAVED_SETTING_IS_NEW = true`, "one-release marker". OUT OF DATE candidate (comment asks to remove next release).
 - **Taking in documents: Accept duplicate documents (default on)** — `PolicyArea.tsx:582,592-613` (`IntakeCard`, `data-testid="intake-settings"`); `PUT /business-admin/intake-settings` (`client.ts:273`). Saved on its own card, so the Sensitive data card's draft can't undo it. Task 0223. IN USE. Test: backend Task0223IntakeSettingsTest; no browser test.
+- **Taking in documents: Accept a drop folder with a name used before (default on)** — second toggle in `IntakeCard` (`PolicyArea.tsx:611`), switched off (disabled) while duplicates are refused; sent as `acceptRepeatedDropNames` (`types/index.ts` `IntakeSettings`). Task 0227 (owner OK for this toggle in the frozen studio area). IN USE. Test: backend Task0223IntakeSettingsTest; no browser test.
 - **Cases page settings (amber/red wait, empty-case expiry)** — `PolicyArea.tsx:590-625`; `GET/PUT /business-admin/case-page-settings`. Task 0108/0111. IN USE. Test: `e2e-a11y/cases0108*.spec.ts` (13a border).
 
 **Admin — Case fields (`FieldsArea.tsx`)**

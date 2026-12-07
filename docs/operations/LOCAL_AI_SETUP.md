@@ -1,63 +1,43 @@
 # Local AI Setup
 
-LexaVault V1 is AI-first. Every normalized document is sent through semantic discovery before deterministic supporting evidence is merged.
+LexaVault reads every normalized document with its AI before the rule-based checks add their evidence.
 
-## Shipped base defaults
+## One connector, set at install
 
-Base configuration defaults to the Ollama transport and remains deployment configurable:
+Since task 0139 LexaVault talks to its AI server through **one connector**, the OpenAI-compatible chat format
+(`{link}/v1/chat/completions`, text and page images). The product names no model. The AI link and the two model
+names (text and vision) are set at install in `lexavault-ai.properties` beside the app, or in `SECUREDOC_AI_*`
+environment variables. The file's format and every setting are in the repository `README.md`, "AI settings".
 
-```yaml
-securedoc:
-  ai:
-    provider: ollama
-    base-url: http://localhost:11434
-    model: qwen2.5:7b
-    parallelism: 2
-    page-max-attempts: 2
-    ollama-keep-alive: 5m
-    ollama-page-batch-size: 1
-```
+If no link or no text model is set, the app still starts, the AI shows as "not configured", and the pages that need
+the AI go to a person. A `securedoc.ai.provider` other than the connector (or `heuristic`, for tests and tools) is
+refused at start.
 
-Preferred environment overrides:
+## Local development
 
-```text
-SECUREDOC_AI_PROVIDER=ollama
-SECUREDOC_AI_BASE_URL=http://localhost:11434
-SECUREDOC_AI_MODEL=<installed-model>
-```
+Put `lexavault-ai.properties` at the repository root (the repository ignores it; never commit it). The local
+development models are named only there.
 
-Legacy `SECUREDOC_AI_OLLAMA_BASE_URL` and `SECUREDOC_AI_OLLAMA_MODEL` remain accepted as compatibility fallbacks in the current configuration/start scripts.
+`Start-LexaVault-Local.ps1` and `Start-LexaVault-OIDC.ps1`:
 
-## LOCAL reference runtime
+- read the text and vision model names from the file (or from `-AiModel` / `SECUREDOC_AI_MODEL`), and refuse to start
+  when no text model is named (use `-AiOff` to start without the AI);
+- reuse the local AI server on port 11434 or start it, giving it a context length of 8192 and a keep-alive of 30m
+  (`OLLAMA_CONTEXT_LENGTH` / `OLLAMA_KEEP_ALIVE` override these);
+- warm the text model before the backend starts (skip with `-SkipAiWarmup` only when testing a cold start);
+- pass the file to the app.
 
-The repository `Start-LexaVault-Local.ps1` currently selects (unless `-AiModel` or `SECUREDOC_AI_MODEL` names another):
+The chat format carries neither the context length nor how long a model stays loaded, so they are the AI server's own
+settings. A production install sets the same, or its server's equivalent, on its AI server.
 
-```text
-Ollama / qwen3.5:9b
-```
-
-`qwen3.5:9b` is the shipped default (`application.yml`). `qwen3.5:4b` was the accepted V1 LOCAL/demo reference model (at the time) after the Requirement 5 controlled speed + quality benchmark. Provider/model selection remains configuration owned; `gemma3:12b` remains available for explicitly configured larger hardware and is never selected as a silent fallback.
-
-Requirement 5 accepted LOCAL defaults are: Current LOCAL defaults are:
-
-```text
-keep_alive=30m
-structured JSON schema=true
-thinking=false
-num_ctx=8192
-num_predict=2048
-page batch size=2
-page batch max characters=14000
-parallelism=2
-```
-
-`Start-LexaVault-Local.ps1` preloads the configured Ollama model and keeps it resident before starting the backend. Use `-AiModel gemma3:12b` only when deliberately testing the optional larger-hardware model and `-SkipAiWarmup` only when deliberately testing cold-start behavior. Direct Spring startup with the `local` profile preloads the accepted Qwen model in-process and fails closed when the configured model cannot be loaded; `local,local-qwen` remains an explicit benchmark/compatibility overlay.
-
-The Ollama completion log now includes provider call count, prompt/output token counts and evaluation durations so performance can be measured safely without logging document text or sensitive values. See `../testing/AI_PERFORMANCE_BENCHMARK.md`.
+The completion log line (`AI_ANALYSIS_COMPLETED`) carries the number of AI calls, prompt and output token counts and
+the duration, so speed can be measured without logging document text or sensitive values. See
+`../testing/AI_PERFORMANCE_BENCHMARK.md`.
 
 ## Failure behavior
 
-If the configured AI provider is unavailable or returns an invalid response, document processing fails safely as a technical dependency failure. The application does not silently downgrade to deterministic-only sensitive-content discovery.
+If the configured AI server is unavailable or returns an invalid answer, processing fails safely as a technical
+dependency failure. The application does not quietly fall back to rule-based detection alone.
 
 ## Responsibility split
 
@@ -81,4 +61,4 @@ Delivery
 
 AI identifies meaning. Native PDF extraction/OCR supplies trusted location. The deterministic redaction engine physically modifies the PDF.
 
-For Ollama, OpenAI-compatible/vLLM, per-tenant profiles, fail-closed routing, and credential rules, see `AI_PROVIDER_CONFIGURATION.md`.
+For the server pool, per-tenant profiles, fail-closed routing and credential rules, see `AI_PROVIDER_CONFIGURATION.md`.

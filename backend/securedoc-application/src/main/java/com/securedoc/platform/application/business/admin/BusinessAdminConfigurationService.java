@@ -308,10 +308,12 @@ public final class BusinessAdminConfigurationService {
         boolean finalCheckReread = finalCheckRereadEnabled != null ? finalCheckRereadEnabled : storedReread;
         // Task 0223: Accept duplicate documents is saved on its own card (updateIntakeSettings); this save keeps it.
         boolean acceptDuplicates = previous.map(TenantRedactionPolicy::acceptDuplicateDocuments).orElse(true);
+        // Task 0227: so is Accept a drop folder name used before.
+        boolean acceptRepeatedNames = previous.map(TenantRedactionPolicy::acceptRepeatedDropNames).orElse(true);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(
                 tenantId, enabledTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, Instant.now(),
                 searchableRedactedPages, batches, newPacks, lastFour, true, vision, secondCheck, documentContext,
-                finalCheckReread, acceptDuplicates);
+                finalCheckReread, acceptDuplicates, acceptRepeatedNames);
         if (previous.isPresent() && sameSensitiveDataPolicy(previous.get(), policy.enabledEntityTypes(),
                 autoRedactThreshold, reviewMode, maskSsnLastFour)
                 && previous.get().searchableRedactedPages() == searchableRedactedPages
@@ -344,21 +346,33 @@ public final class BusinessAdminConfigurationService {
      */
     public TenantRedactionPolicy updateIntakeSettings(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
                                                       Boolean acceptDuplicateDocuments) {
+        return updateIntakeSettings(tenantId, actorId, correlationId, acceptDuplicateDocuments, null);
+    }
+
+    /**
+     * Task 0227 (owner 5 Dec): also "Accept a drop folder name used before" (on by default). Null keeps the stored value
+     * (a caller from before 0227); Accept duplicate documents stays required. Audited as one change with both values.
+     */
+    public TenantRedactionPolicy updateIntakeSettings(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
+                                                      Boolean acceptDuplicateDocuments, Boolean acceptRepeatedDropNames) {
         if (acceptDuplicateDocuments == null) {
             throw new ValidationException(LvErrorCode.CFG_001, "Accept duplicate documents must be on or off");
         }
         TenantRedactionPolicy stored = policy(tenantId);
-        if (stored.acceptDuplicateDocuments() == acceptDuplicateDocuments) return stored;
+        boolean repeated = acceptRepeatedDropNames != null ? acceptRepeatedDropNames : stored.acceptRepeatedDropNames();
+        if (stored.acceptDuplicateDocuments() == acceptDuplicateDocuments
+                && stored.acceptRepeatedDropNames() == repeated) return stored;
         TenantRedactionPolicy policy = new TenantRedactionPolicy(stored.tenantId(), stored.enabledEntityTypes(),
                 stored.autoRedactThreshold(), stored.reviewMode(), stored.maskSsnLastFour(), Instant.now(),
                 stored.searchableRedactedPages(), stored.pageBatches(), stored.packs(), stored.keepLastFour(),
                 stored.lockedItemsOn(), stored.vision(), stored.secondCheck(), stored.documentContext(),
-                stored.finalCheckReread(), acceptDuplicateDocuments);
+                stored.finalCheckReread(), acceptDuplicateDocuments, repeated);
         policyRepository.save(policy);
         auditService.recordSuccess(tenantId, actorId, AuditAction.INTAKE_SETTINGS_CHANGED, "IntakeSettings",
                 tenantId.toString(), correlationId, "Intake settings changed: acceptDuplicateDocuments="
-                        + acceptDuplicateDocuments + ", previous=[acceptDuplicateDocuments="
-                        + stored.acceptDuplicateDocuments() + "]");
+                        + acceptDuplicateDocuments + ", acceptRepeatedDropNames=" + repeated
+                        + ", previous=[acceptDuplicateDocuments=" + stored.acceptDuplicateDocuments()
+                        + ", acceptRepeatedDropNames=" + stored.acceptRepeatedDropNames() + "]");
         return policy;
     }
 

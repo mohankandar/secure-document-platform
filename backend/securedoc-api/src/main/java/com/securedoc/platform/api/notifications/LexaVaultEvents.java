@@ -47,6 +47,8 @@ public final class LexaVaultEvents {
     public static final EventTypeId REPEATED_FAILURES = EventTypeId.of("processing.repeated-failures");
     public static final EventTypeId OVER_TARGET = EventTypeId.of("processing.over-target");
     public static final EventTypeId AI_MODEL_DOWN = EventTypeId.of("system.ai-model-down");
+    /** Task 0263 (owner 6 Dec 18:14): the Python reading service does not answer (pages are read the standard way). */
+    public static final EventTypeId READING_SERVICE_DOWN = EventTypeId.of("system.reading-service-down");
     public static final EventTypeId DISK_ALMOST_FULL = EventTypeId.of("system.disk-almost-full");
     /** Task 0060. */
     public static final EventTypeId KEY_SERVICE_DOWN = EventTypeId.of("system.key-service-down");
@@ -75,7 +77,7 @@ public final class LexaVaultEvents {
     /** What {@link OperationalNotices} raises and clears, each a condition with one Recovered message. */
     public static final List<EventTypeId> OPERATIONAL = List.of(DESTINATION_PAUSED, DESTINATION_NEEDS_IT, DESTINATION_BUSY,
             DESTINATIONS_UNREACHABLE, STORAGE_STOPPED, SOURCE_UNREACHABLE, REPEATED_FAILURES, OVER_TARGET,
-            AI_MODEL_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
+            AI_MODEL_DOWN, READING_SERVICE_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
 
     /** Task 0141 (owner Q12): stuck cases; raised like the others, but ended without a Recovered message. */
     public static final List<EventTypeId> STUCK = List.of(STUCK_CASES);
@@ -98,6 +100,8 @@ public final class LexaVaultEvents {
     private static final ConditionTiming EVERY_4_HOURS = new ConditionTiming(Duration.ZERO, Duration.ofHours(4));
     /** Task 0116. */
     static final ConditionTiming AI_OUTAGE = new ConditionTiming(Duration.ofMinutes(15), Duration.ofHours(4));
+    /** Task 0263 (owner 6 Dec 18:14): told when it has lasted about 2 minutes, then every 4 hours, and once when it ends. */
+    static final ConditionTiming READING_OUTAGE = new ConditionTiming(Duration.ofMinutes(2), Duration.ofHours(4));
     /**
      * Task 0154: the summary is told at once when reported; it is reported once a day, from the set time, under a key
      * of that day ({@link StuckSummaryTime}), so the 24 hours only keep one day's key from repeating.
@@ -133,6 +137,9 @@ public final class LexaVaultEvents {
         // Task 0116 (owner): an AI server outage makes the work wait; IT hears of it after 15 minutes, then every 4 hours,
         // and once when it ends (Recovered).
         c.register(technical(AI_MODEL_DOWN, "AI model down").critical().continuous(AI_OUTAGE).build());
+        // Task 0263 (owner 6 Dec 18:14): the Python reader down; every page is still read (the standard way), so nothing
+        // waits, but IT hears of it after 2 minutes, then every 4 hours, and once when it ends (Recovered).
+        c.register(technical(READING_SERVICE_DOWN, "Python reader down").critical().continuous(READING_OUTAGE).build());
         c.register(technical(KEY_SERVICE_DOWN, "Key service down or refusing").critical().continuous(LASTING).build());
         c.register(technical(ERASE_LOG_STOP, "Erase log not usable, or a restore waiting for its replay").critical()
                 .continuous(LASTING).build());

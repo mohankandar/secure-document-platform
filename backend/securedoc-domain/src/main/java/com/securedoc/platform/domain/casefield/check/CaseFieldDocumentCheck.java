@@ -31,16 +31,20 @@ import java.util.regex.Pattern;
  * The field's own place is the value after its label (the field's display name, matched loosely: "Contract No.",
  * "Contract #", "CONTRACT NUMBER", "No.6100…"), on the same line or directly under it. Only numbers and ids have an own
  * place; names, dates and amounts give Matches or Not printed (design chat, Q1).
- * <p>The case holds when a document is Different, or when a Close needs confirming and nothing confirms it (the
- * safeguard: contract numbers are issued in sequence, so one digit off may be a neighbouring contract). A Close of the
- * Primary field, or of the only checked field, is confirmed by a typed document of the case that Matches it, or by
- * another checked field that Matches exactly on the same document. Plain matching only, never AI, never a correction;
+ * <p>The case holds when a document is Different, or when a Close is not confirmed (the safeguard: contract numbers
+ * are issued in sequence, so one digit off may be a neighbouring contract). A Close of any field is confirmed by a typed
+ * document of the case that Matches it, or by another checked field that Matches exactly on the same document (task 0257,
+ * owner 13:45, design chat 14:38; before, a Close of a field other than the Primary or the only checked one passed). Plain matching only, never AI, never a correction;
  * values stay in memory and no {@code toString} carries one.
  */
 public final class CaseFieldDocumentCheck {
 
     /** One document's result for one field. */
     public enum Result { MATCHES, CLOSE, DIFFERENT, NOT_PRINTED, NOT_READ }
+
+    /** Task 0257: a value of the same length this many characters off counts as Close from these lengths on. */
+    static final int CLOSE_ONE_FROM = LooseValues.LOOSE_FROM;
+    static final int CLOSE_TWO_FROM = 8;
 
     /** Where the deciding text came from: the PDF's own text, or OCR (a scan or image page). */
     public enum Source { TYPED, OCR }
@@ -133,6 +137,7 @@ public final class CaseFieldDocumentCheck {
     private CaseFieldDocumentCheck() {
     }
 
+    /** Task 0257 (owner 6 Dec 13:45, Q1): how a Close is treated is D19's fixed rule; there is no setting. */
     public static Checked check(List<Field> fields, List<DocumentPages> documents) {
         Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
         for (Field field : fields) {
@@ -141,7 +146,6 @@ public final class CaseFieldDocumentCheck {
             for (DocumentPages document : documents) results.add(read(field, fields, document));
             perField.put(field.key(), results);
         }
-        long checkedFields = fields.stream().filter(Field::checked).count();
         List<FieldOutcome> outcomes = new ArrayList<>();
         for (Field field : fields) {
             if (!field.checked()) {
@@ -149,7 +153,7 @@ public final class CaseFieldDocumentCheck {
                 continue;
             }
             List<DocumentResult> results = perField.get(field.key());
-            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField, checkedFields), results));
+            outcomes.add(new FieldOutcome(field.key(), decide(field, results, perField), results));
         }
         return new Checked(outcomes);
     }
@@ -185,17 +189,18 @@ public final class CaseFieldDocumentCheck {
     }
 
     /** The case's outcome for one field, from its documents' results. */
-    private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
-                                  long checkedFields) {
+    private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
         // Task 0268 part 6: a name one or two letters off goes to a person (typed or scanned), never matched on its own.
         if (field.kind() == Kind.NAME && results.stream().anyMatch(r -> r.result() == Result.CLOSE)) {
             return Outcome.CLOSE_UNCONFIRMED;
         }
-        boolean needsConfirming = field.primary() || checkedFields == 1;
+        // Task 0257 (owner 13:45, design chat 14:38): every Close needs a confirmation, whichever field it is: a typed
+        // document of the case that Matches the field, or another checked field that Matches on the same document.
+        // Otherwise a person decides.
         boolean typedMatch = results.stream().anyMatch(r -> r.result() == Result.MATCHES && r.source() == Source.TYPED);
         for (DocumentResult close : results) {
-            if (close.result() != Result.CLOSE || !needsConfirming || typedMatch) continue;
+            if (close.result() != Result.CLOSE || typedMatch) continue;
             boolean confirmed = perField.entrySet().stream()
                     .filter(e -> !e.getKey().equals(field.key()))
                     .flatMap(e -> e.getValue().stream())
@@ -235,35 +240,62 @@ public final class CaseFieldDocumentCheck {
             if (!t.isEmpty()) targets.add(t);
         }
         if (targets.isEmpty()) return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
-        // Matches: the value anywhere in the document.
+        // Matches: the value anywhere in the document, whatever separates its pieces (task 0257, "value first").
         for (int p = 0; p < document.pages().size(); p++) {
             Page page = document.pages().get(p);
-            if (page.text() != null && LooseValues.places(page.text(), targets, 0).stream().anyMatch(x -> x.different() == 0)) {
+            if (page.text() != null && LooseValues.placesAcrossAnySeparator(page.text(), targets, 0).stream()
+                    .anyMatch(x -> x.different() == 0)) {
                 return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
             }
         }
-        // The field's own place: what stands after its label.
+        // The field's own place: what stands after its label. Task 0257: every own place of the document is read before
+        // deciding. A label with a qualifier naming another contract ("Traded-In Contract No.") counts only when the
+        // document has no own place under the plain label, as before (fail closed: a traded-in number alone still holds).
         Set<String> others = otherValues(field, all);
+        List<OwnRead> reads = new ArrayList<>();
+        for (int p = 0; p < document.pages().size(); p++) {
+            for (OwnPlace.Read read : OwnPlace.reads(field, document.pages().get(p).text())) {
+                if (others.contains(LooseValues.folded(LooseValues.normalized(read.value())))) continue; // another field's
+                reads.add(new OwnRead(read, p));
+            }
+        }
+        boolean plainLabel = reads.stream().anyMatch(r -> !r.read().qualified());
         DocumentResult close = null;
         DocumentResult same = null;
+        DocumentResult different = null;
+        for (OwnRead r : reads) {
+            if (plainLabel && r.read().qualified()) continue;
+            Page page = document.pages().get(r.page());
+            String read = r.read().value();
+            String normalized = LooseValues.normalized(read);
+            int distance = Integer.MAX_VALUE;
+            for (String t : targets) distance = Math.min(distance, LooseValues.distance(normalized, t));
+            if (distance == 0) {
+                if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), r.page() + 1, null);
+            } else if (distance == 1 && page.ocr()) {
+                if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, Source.OCR, r.page() + 1, read);
+            } else if (different == null) {
+                different = new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), r.page() + 1, read);
+            }
+        }
+        // Another value in the field's own place holds, whatever else the document shows (fail closed).
+        if (different != null) return different;
+        if (same != null) return same;
+        if (close != null) return close;
+        // Task 0257 (owner 11:33, step 2): nothing in the field's own place, but a value of the same length one character
+        // off (from six characters) or two off (from eight) is printed anywhere: Close, for the Close rule to decide.
+        // Only here, so an own place that differs still holds and nothing that held before passes.
         for (int p = 0; p < document.pages().size(); p++) {
             Page page = document.pages().get(p);
-            for (String read : OwnPlace.values(field, page.text())) {
-                String normalized = LooseValues.normalized(read);
-                if (others.contains(LooseValues.folded(normalized))) continue; // another field's value
-                int distance = Integer.MAX_VALUE;
-                for (String t : targets) distance = Math.min(distance, LooseValues.distance(normalized, t));
-                if (distance == 0) {
-                    if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
-                } else if (distance == 1 && page.ocr()) {
-                    if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, Source.OCR, p + 1, read);
-                } else {
-                    return new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+            if (page.text() == null) continue;
+            for (LooseValues.Place place : LooseValues.placesAcrossAnySeparator(page.text(), targets, 2)) {
+                int n = place.value().length();
+                if ((place.different() == 1 && n >= CLOSE_ONE_FROM) || (place.different() == 2 && n >= CLOSE_TWO_FROM)) {
+                    return new DocumentResult(id, field.key(), Result.CLOSE, source(page), p + 1,
+                            page.text().substring(place.start(), place.end()));
                 }
             }
         }
-        if (same != null) return same;
-        if (close != null) return close;
         return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
     }
 
@@ -304,6 +336,14 @@ public final class CaseFieldDocumentCheck {
             }
         }
         return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+    }
+
+    /** An own place's read value and the page it is on (0 first). */
+    private record OwnRead(OwnPlace.Read read, int page) {
+        @Override
+        public String toString() {
+            return "OwnRead[page " + (page + 1) + (read.qualified() ? ", qualified" : "") + "]";
+        }
     }
 
     private static Source source(Page page) {
@@ -368,16 +408,48 @@ public final class CaseFieldDocumentCheck {
             return m.groupCount() >= 1 && m.group(1) == null;
         }
 
+        /**
+         * Task 0257: words before a label that make it another contract's ("Traded-In Contract No.", "Previous Contract
+         * #"), on the label's line, ending at most one word before it; each starts a word ("Hold" is no "old").
+         */
+        private static final Pattern QUALIFIER = Pattern.compile(
+                "(?<![\\p{L}\\d])(?:traded[\\s\\-]*in|trade[\\s\\-]*in|previous|prior|old|former|original|co)[\\s\\-]*(?:\\S+\\s+)?$",
+                Pattern.CASE_INSENSITIVE);
+
+        /** A value read in an own place, and whether its label carries a qualifier (task 0257). */
+        record Read(String value, boolean qualified) {
+            @Override
+            public String toString() {
+                return "Read[" + (qualified ? "qualified" : "plain") + "]";
+            }
+        }
+
         static List<String> values(Field field, String text) {
-            int expected = field.values().stream()
-                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
-                    .max().orElse(0);
-            return values(field, text, expected);
+            return reads(field, text).stream().map(Read::value).toList();
         }
 
         /** Task 0268: {@code expected} below 0 takes a value of any length (a missing field whose rules set none). */
         static List<String> values(Field field, String text, int expected) {
-            List<String> out = new ArrayList<>();
+            return reads(field, text, expected).stream().map(Read::value).toList();
+        }
+
+        /** Whether the label at {@code start} has a qualifier before it on its line. */
+        static boolean qualified(String text, int start) {
+            int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+            String before = text.substring(lineStart, start);
+            return QUALIFIER.matcher(before).find();
+        }
+
+        static List<Read> reads(Field field, String text) {
+            int expected = field.values().stream()
+                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
+                    .max().orElse(0);
+            return reads(field, text, expected);
+        }
+
+        /** Task 0268: {@code expected} below 0 takes a value of any length. */
+        static List<Read> reads(Field field, String text, int expected) {
+            List<Read> out = new ArrayList<>();
             if (text == null || text.isBlank()) return out;
             Pattern label = label(field.label());
             if (label == null) return out;
@@ -403,7 +475,7 @@ public final class CaseFieldDocumentCheck {
                 if (!read.isEmpty() && shortLabel(m) && !read.matches(".*\\d.*")) continue;
                 if (!read.isEmpty() && (expected < 0
                         || Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK)) {
-                    out.add(read);
+                    out.add(new Read(read, qualified(text, m.start())));
                 }
             }
             return out;

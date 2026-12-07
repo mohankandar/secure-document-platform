@@ -15,7 +15,6 @@ Install, development and test scripts for LexaVault. Most come as a PowerShell `
 - `Test-LexaVault-ExportE2E.ps1` / `test-lexavault-export-e2e.sh` — the export end to end against the folder destination (task 0035).
 - `Test-LexaVault-DestinationContract.sh` — checks a destination's profile and OpenAPI file with platform-core's contract kit (task 0087).
 - `LexaVault-OllamaParallel.ps1` — the number of AI requests at once per AI server, shared by the start scripts (task 0049).
-- `lexavault-rolling-runner.py` — runs a local development command with size-limited rolling logs.
 - `ci/` — the product-name guard used by CI (`check-product-names.sh`, `product-names.txt`).
 - `lib/` — shared PowerShell helpers (`LexaVaultTools.ps1`, Java language server helper).
 - `package/` — `make-package.sh`: builds the install package from a finished build (task 0114).

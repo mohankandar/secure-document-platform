@@ -138,7 +138,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-098](#cl-098) | CONFIG_DEPENDENT | DUPLICATE | `CorsConfig` (profiles local/demo), broader than `SecurityConfig.corsConfigurationSource` | 10 |
 | [CL-099](#cl-099) | CONFIG_DEPENDENT | NOT CALLED (main) | `ResilientOcrPort(primary, secondary, retry)` failover form; no secondary OCR is ever set | 01 OCR |
 | [CL-100](#cl-100) | CONFIG_DEPENDENT | DOES NOTHING | Branding `secondaryColor` and `organizationName` fields; `--brand-accent` set at runtime to a constant; `branding_configurations.accent_color` | 13b #4, 08 #5 |
-| [CL-101](#cl-101) | CONFIG_DEPENDENT | NOT CALLED | Ubuntu/WSL scripts `Start-LexaVault-Local.sh`, `Stop-LexaVault-Local.sh`, `scripts/lexavault-rolling-runner.py`, `Initialize-LexaVault-LocalDatabase.sh` | 14 #2 |
+| [CL-101](#cl-101) | CONFIG_DEPENDENT | NOT CALLED | Ubuntu/WSL scripts `Start-LexaVault-Local.sh`, `Stop-LexaVault-Local.sh`, `scripts/lexavault-rolling-runner.py`, `Initialize-LexaVault-LocalDatabase.sh` **(removed in 0234)** | 14 #2 |
 | [CL-102](#cl-102) | SUPERSEDED | IN USE today | Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version") | owner Q3 19:17; 02, 04, 13a S9, CODE-003 |
 | [CL-103](#cl-103) | SUPERSEDED | NOT CALLED | `CaseBatchStore.markNothingNew` and state NOTHING_NEW (and the `state <> 'NOTHING_NEW'` filters) | 02 D3, 04 C3 |
 | [CL-104](#cl-104) | SUPERSEDED | DOES NOTHING | `case_batch_files.page_count` for later batches (always null, never read) | 02 D7, 04 C4 |
@@ -945,6 +945,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Ubuntu/WSL scripts `Start-LexaVault-Local.sh`, `Stop-LexaVault-Local.sh`, `scripts/lexavault-rolling-runner.py`, `Initialize-LexaVault-LocalDatabase.sh`
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED). Sources: 14 #2.
 - Evidence: Ubuntu retired for development; keep `Build-LexaVault-All.sh` (CI) and install `.sh` wrappers (Linux customers). Start script lacks the model checks of the PowerShell one.
+- **Removed in 0234** (owner yes, 30 Nov 12:14); references in README, `install/demo/README.md`, `scripts/README.md` and maps 09, 10, 11, 14 fixed.
 
 ### CL-102
 
