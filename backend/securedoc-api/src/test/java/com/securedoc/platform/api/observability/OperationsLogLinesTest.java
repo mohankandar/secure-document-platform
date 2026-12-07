@@ -61,6 +61,14 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0270_theSettingsLineNamesTheReadingFallbackSwitch_offByDefault() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .endsWith(" readingStandardFallback=off"));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.standard-fallback", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().endsWith(" readingStandardFallback=on"));
+    }
+
+    @Test
     void hostsAndWords() {
         assertEquals("none", OperationsLogLines.host(""));
         assertEquals("not-a-link", OperationsLogLines.host("not a link"));

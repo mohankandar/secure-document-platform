@@ -114,6 +114,24 @@ reading-service.args=--engine doctr --max-reads 16     (LEXAVAULT_READING_ARGS; 
 
 The port is taken from the address (`SECUREDOC_READING_PYTHON_URL` or `securedoc.reading.python.url`, default 8765). An address on another machine is not started: the script only warns.
 
+## 7. When the service is down (task 0270)
+
+With the Python reading, LexaVault does **not** read a page the standard way when the service does not read it. Cases wait instead: their jobs show `WAITING_FOR_READING`, no try is used, and they go on by themselves when the service answers (`READING_OUTAGE_STARTED`, `READING_OUTAGE_ENDED`). IT is told by the existing reading service check.
+
+- **The app starts the service again** where it can: only when its address is on the same machine and the program is set. At most 3 tries per outage, at least 60 seconds apart; no window (on Windows `pythonw.exe` is used when it stands beside `python.exe`); its process number goes to the same files the start script writes, so the stop script stops it. Settings (internal):
+  ```
+  securedoc.reading.python.restart.python      the Python program
+  securedoc.reading.python.restart.directory   the reading-service folder
+  securedoc.reading.python.restart.args        reading_service.py --port 8765 --engine doctr ...
+  securedoc.reading.python.restart.log-file    its log file
+  securedoc.reading.python.restart.pid-file / marker-file
+  securedoc.reading.python.restart.max-tries   3
+  securedoc.reading.python.restart.min-seconds 60
+  securedoc.reading.outage.probe-seconds       15 (how often a waiting app asks the service)
+  ```
+- **Support only:** `securedoc.reading.standard-fallback=true` brings back the old behaviour (a page the service does not read is read the standard way, `READING_FALLBACK`). Off by default; named on the start-up line (`READING_OUTAGE_SETTING`, `STARTUP_SETTINGS … readingStandardFallback=`).
+- With `securedoc.reading.engine=PYTHON`, no address and the fallback off, LexaVault does not start.
+
 ## Stop or remove it
 
 Set `SECUREDOC_READING_ENGINE=STANDARD` (or remove it) and restart LexaVault, then stop the scheduled task. If the service stops while LexaVault still uses `PYTHON`, every page is read the standard way and logged.

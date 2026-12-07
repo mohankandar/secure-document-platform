@@ -474,7 +474,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         try {
             return extractPagePositions(document, document.tenantId(), pages);
         } catch (RuntimeException e) {
-            log.warn("VISION_PAGE_WORDS_NOT_READ document={} pages={} reasonCode={}", document.id(), pages.size(),
+            if (com.securedoc.platform.application.processing.service.ReadingOutage.outageKind(e)) throw e; /* 0270: waits */ log.warn("VISION_PAGE_WORDS_NOT_READ document={} pages={} reasonCode={}", document.id(), pages.size(),
                     e.getClass().getSimpleName());
             return Map.of();
         }

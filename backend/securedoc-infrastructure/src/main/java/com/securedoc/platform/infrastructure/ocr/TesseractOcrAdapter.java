@@ -57,11 +57,18 @@ public class TesseractOcrAdapter implements OcrPort {
         this(properties, (ReadingServiceClient) null);
     }
 
-    @Autowired
+    // Task 0270: Spring builds the adapter with the constructor that also takes the fallback switch (end of the class).
     public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading) {
-        this(properties, reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
+        this(properties, client(properties, reading, ReadingServiceClient.RECHECK));
+    }
+
+    /** The reading service's client ({@code recheck}: how often its health is asked while it is down), or null. */
+    static ReadingServiceClient client(TesseractOcrProperties properties, ReadingServiceProperties reading,
+                                       java.time.Duration recheck) {
+        return reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
                 java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
-                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()))));
+                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds())), java.time.Clock.systemUTC(),
+                recheck);
     }
 
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
@@ -243,7 +250,7 @@ public class TesseractOcrAdapter implements OcrPort {
                 ReadingScope.readByService();
                 return byService;
             }
-            ReadingScope.fellBack();
+            if (!standardFallback) throw notRead(input); ReadingScope.fellBack(); // Task 0270: no standard reading instead
         } else {
             ReadingScope.readStandard();
         }
@@ -300,7 +307,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
             return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (ReadingServiceClient.Unavailable unavailable) {
-            log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
+            log.warn(standardFallback ? "READING_FALLBACK page={} reason={} cause={} reading=STANDARD" : "READING_NOT_READ page={} reason={} cause={} reading=NONE", input.pageNumber(),
                     unavailable.reason(), unavailable.causeName());
             DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason(),
                     "cause", unavailable.causeName()));
@@ -794,5 +801,46 @@ public class TesseractOcrAdapter implements OcrPort {
         double leftCenter() {
             return pieces.get(0).leftCenter();
         }
+    }
+    // ------------------------------------------------------------------------------------------------- task 0270
+
+    /**
+     * Task 0270 (owner 6 Dec 23:43, "Python reader only"): whether a page the Python reading did not read is read the
+     * standard way instead ({@code securedoc.reading.standard-fallback}; false in the product, for support only). Off, the
+     * page fails as {@code READING_SERVICE_UNAVAILABLE} (never retried here): the case waits while the service is down
+     * (ReadingOutage). The test seams' constructors keep the fallback, as before 0270.
+     */
+    private boolean standardFallback = true;
+
+    /** Task 0270: the adapter Spring builds: the reading service's address and the fallback switch (off by default). */
+    @Autowired
+    public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading,
+                               @org.springframework.beans.factory.annotation.Value("${securedoc.reading.standard-fallback:false}")
+                               boolean standardFallback) {
+        this(properties, client(properties, reading, recheck(standardFallback)));
+        this.standardFallback = standardFallback;
+    }
+
+    /**
+     * Task 0270 (outage proof round, 7 Dec 03:20): with the fallback off, the client asks the service's health at every
+     * page while it is down, not once per {@link ReadingServiceClient#RECHECK}. Cases wait during the outage, so few pages
+     * ask, and the client is back as soon as the outage's own check finds the service: otherwise the pages read in the
+     * seconds after the outage ended were refused as {@code SERVICE_DOWN} while the check said it worked, and their
+     * cases failed (no leak: nothing went out) instead of going on. With the fallback on, as before (0263).
+     */
+    static java.time.Duration recheck(boolean standardFallback) {
+        return standardFallback ? ReadingServiceClient.RECHECK : java.time.Duration.ZERO;
+    }
+
+    /** Task 0270: test seam. */
+    TesseractOcrAdapter withStandardFallback(boolean on) {
+        this.standardFallback = on;
+        return this;
+    }
+
+    /** Task 0270: the Python reading did not read the page, and nothing reads it instead. */
+    private static OcrProcessingException notRead(OcrPageInput input) {
+        return onPage(input, TechnicalFailureCode.READING_SERVICE_UNAVAILABLE, false,
+                "The reading service did not read the page", null);
     }
 }

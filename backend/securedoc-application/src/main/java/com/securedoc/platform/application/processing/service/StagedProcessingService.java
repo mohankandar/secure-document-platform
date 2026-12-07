@@ -507,12 +507,12 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     /** Task 0116: during an outage no AI job is taken, for any case. */
     private boolean waitsForAiServers(PipelineStage stage) {
         // Task 0142: during a storage outage no staged job is taken at all (every stage stores or reads files).
-        return storageOutage.paused() || AI_STAGES.contains(stage) && aiOutage.paused();
+        return storageOutage.paused() || AI_STAGES.contains(stage) && aiOutage.paused() || READING_STAGES.contains(stage) && readingOutage.paused(); // 0270
     }
 
     /** Task 0116: the workers' maintenance: during an outage, whether the AI servers are back. */
     public void probeAiServers() {
-        aiOutage.probe();
+        aiOutage.probe(); readingOutage.probe(); // Task 0270: and whether the reading service is back
     }
 
     /** Task 0116: since when the AI work waits (the Cases banner); empty while the servers work. */
@@ -628,7 +628,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             }));
             // Saved: the batch results this step gathered are no longer needed.
             deleteStored(discarded);
-        } catch (WaitForAiServers outage) {
+        } catch (WaitForReading outage) { deleteStored(stored); return waitForReading(job, correlationId); /* 0270: as below */ } catch (WaitForAiServers outage) {
             // Task 0116: nothing of the step was kept (its transaction rolled back); the job waits for the servers.
             deleteStored(stored);
             return waitForAiServers(job, correlationId);
@@ -650,7 +650,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                     ? inStep.stage : processingStage(job.stage());
             RuntimeException notSaved = notSavedOrDatabase instanceof DatabaseFailureInStep inStep
                     ? inStep.cause : notSavedOrDatabase;
-            deleteStored(stored);
+            deleteStored(stored); if (ReadingOutage.outageKind(notSaved) && readingOutage.confirms()) return waitForReading(job, correlationId); // 0270
             // Task 0142: a storage refusal that passes, met outside the step's own handling: the job waits.
             if (StorageOutage.outageKind(notSaved) && storageOutage.confirms(job.tenantId(), notSaved)) {
                 return waitForStorage(job, correlationId);
@@ -751,7 +751,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             detail = job.stage() == PipelineStage.REDACT ? "REVIEW_PRECONDITION" : "STEP_FAILED";
         } catch (StepFailure failure) {
             // Task 0116: failed as an outage does while the AI servers are down: not this document's; it waits.
-            if (AiServerOutage.outageKind(failure.cause) && aiOutage.confirms()) throw new WaitForAiServers();
+            if (AiServerOutage.outageKind(failure.cause) && aiOutage.confirms()) throw new WaitForAiServers(); if (ReadingOutage.outageKind(failure.cause) && readingOutage.confirms()) throw new WaitForReading(); // 0270
             // Task 0142: the storage refused in a way that passes: not this document's; it waits.
             if (StorageOutage.outageKind(failure.cause) && storageOutage.confirms(job.tenantId(), failure.cause)) {
                 throw new WaitForStorage();
@@ -762,7 +762,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             code = LvErrorCodes.forPlatformFailure(failure.cause).code();
             detail = "STEP_FAILED";
         } catch (RuntimeException failure) {
-            if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers();
+            if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers(); if (ReadingOutage.outageKind(failure) && readingOutage.confirms()) throw new WaitForReading(); // 0270
             if (StorageOutage.outageKind(failure) && storageOutage.confirms(job.tenantId(), failure)) {
                 throw new WaitForStorage();
             }
@@ -1303,5 +1303,54 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             this.stage = stage;
             this.cause = cause;
         }
+    }
+    // ------------------------------------------------------------------------------------------------- task 0270
+
+    /** Task 0270: the stages that read pages with the platform's reading (REDACT: Find's reading, 0228). */
+    private static final Set<PipelineStage> READING_STAGES = EnumSet.of(PipelineStage.TEXT, PipelineStage.FIND,
+            PipelineStage.VISION, PipelineStage.REDACT);
+    /** Task 0270: whether the reading service is out, and since when (the reading stages wait while it is). */
+    private ReadingOutage readingOutage = ReadingOutage.never();
+
+    /** Task 0270: a reading service outage makes the work wait (see {@link ReadingOutage}). */
+    public StagedProcessingService withReadingOutage(ReadingOutage outage) {
+        this.readingOutage = Objects.requireNonNull(outage);
+        return this;
+    }
+
+    /** Task 0270: since when the reading work waits; empty while the service works. */
+    public Optional<java.time.Instant> readingWorkPausedSince() {
+        return readingOutage.pausedSince();
+    }
+
+    /** Task 0270: the reading service is down: the step's transaction rolls back and its job waits for it. */
+    static final class WaitForReading extends RuntimeException {
+        WaitForReading() {
+            super(ReadingOutage.WAITING_FOR_READING, null, false, false);
+        }
+    }
+
+    /**
+     * Task 0270: the job waits for the reading service, using no try: due again after the probe interval, and not taken
+     * while the outage lasts. Fenced by the claim number, as every result.
+     */
+    private Outcome waitForReading(PipelineJob job, CorrelationId correlationId) {
+        String code = LvErrorCode.PRC_005.code();
+        try {
+            transactions.inNewTransaction(() -> {
+                boolean saved = jobs.finish(job.id(), job.claimToken(), new PipelineJobRepository.Finish(
+                        PipelineJobStatus.WAITING_RETRY, job.attempts(), readingOutage.probeEvery(), code,
+                        ReadingOutage.WAITING_FOR_READING, false, false, false));
+                if (!saved) throw new ClaimLost();
+                auditStatus(job, PipelineJobStatus.RUNNING, PipelineJobStatus.WAITING_RETRY, code,
+                        ReadingOutage.WAITING_FOR_READING, correlationId);
+                return null;
+            });
+        } catch (ClaimLost lost) {
+            return Outcome.CLAIM_LOST;
+        }
+        log.info("PIPELINE_JOB_WAITING_FOR_READING job={} stage={} package={} lvCode={}", job.id(), job.stage(),
+                job.packageId(), code);
+        return Outcome.DONE;
     }
 }

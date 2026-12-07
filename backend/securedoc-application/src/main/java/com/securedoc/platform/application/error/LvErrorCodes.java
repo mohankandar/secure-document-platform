@@ -261,7 +261,7 @@ public final class LvErrorCodes {
                 case AI_INVALID_RESPONSE -> AI_005;
                 case AI_NOT_CONFIGURED -> AI_006;
                 case OCR_TIMEOUT -> PRC_004;
-                case OCR_UNAVAILABLE -> PRC_005;
+                case OCR_UNAVAILABLE, READING_SERVICE_UNAVAILABLE -> PRC_005;
                 // #110, #111, #371; the page-level causes (#104, #105, #106) carry PRC-006, PRC-002, PRC-003.
                 case OCR_PROCESS_FAILED -> PRC_005;
                 // #215, #226, #222; busy (#205), unreadable answers (#206 ...) and "not complete" (#207) carry their own.

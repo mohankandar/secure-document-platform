@@ -11,7 +11,7 @@ public enum TechnicalFailureCode {
     AI_NOT_CONFIGURED,
     OCR_TIMEOUT,
     OCR_UNAVAILABLE,
-    OCR_PROCESS_FAILED,
+    OCR_PROCESS_FAILED, /** Task 0270: the Python reading did not read a page and the standard reading is not used: the case waits while the service is down. Never retried here. LV-PRC-005. */ READING_SERVICE_UNAVAILABLE,
     DELIVERY_IO,
     DELIVERY_DESTINATION_INVALID,
     /** Task 0021: the destination refused the sensitivity level sent with the export. Never retried. LV-DLV-003. */

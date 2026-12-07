@@ -141,7 +141,7 @@ public class ReadingServiceClient {
         if (downSince != null) return;
         downSince = clock.instant();
         lastHealth = downSince;
-        log.warn("READING_SERVICE_DOWN reason={} recheckSeconds={}: pages are read the standard way until it answers",
+        log.warn("READING_SERVICE_DOWN reason={} recheckSeconds={}: no page is read by it until it answers",
                 reason, recheck.toSeconds());
     }
 

@@ -75,7 +75,7 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel() + " readingStandardFallback=" + ("true".equalsIgnoreCase(environment.getProperty("securedoc.reading.standard-fallback", "false").strip()) ? "on" : "off"); // 0270
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
