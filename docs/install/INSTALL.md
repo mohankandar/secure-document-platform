@@ -86,6 +86,7 @@ PLATFORM_CRYPTO_VAULT_ADDRESS=https://vault.internal:8200               # the ke
 PLATFORM_CRYPTO_VAULT_ROLEID=...  PLATFORM_CRYPTO_VAULT_SECRETIDFILE=... # AppRole, policy platform-crypto-app (KEY_SERVICE.md)
 SECUREDOC_LOGGING_CONFIG=classpath:logback-json-rolling.xml             # the log file (task 0152); leave out for console only
 SECUREDOC_LOG_DIR=/var/log/lexavault                                    # where the log file goes
+SECUREDOC_NODE_ID=api-1                                                 # optional: this server's name (default host-port)
 java -jar lexavault.jar
 ```
 
@@ -104,7 +105,8 @@ encrypted with a key held only in memory. It needs no backup.
 
 The issuer, audience and provider ID must be the sign-in file's: a token of any other login system is refused. It is ready
 when `/actuator/health` answers 200 (UP: every required check is up, the login system and the database too;
-`/actuator/health/readiness` exists only on Kubernetes). Its own checks: `MONITORING.md`. Where files go, the delivery
+`/actuator/health/readiness` says only whether this server takes requests, for a load balancer: task 0273,
+`CLUSTER.md`). Several servers: `CLUSTER.md`. Its own checks: `MONITORING.md`. Where files go, the delivery
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 

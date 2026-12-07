@@ -80,6 +80,8 @@ one only after a test sign-in with a token (paste one on the login-connection sc
 
 ## Notes
 
-- At startup the app still runs its own Liquibase changelog as before (it finds nothing to do after the schema step).
-  Moving the app's own tables to the schema step only, with two database accounts, is a later phase of the design.
+- An installed server changes no table at start (`spring.liquibase.enabled: false` in `application.yml`, task 0114):
+  every change, the app's own tables included, comes from this step. Only the local development start
+  (`application-local.yml`) still runs the app's changelog at start. So servers of a cluster can start in any order
+  after the step, and none of them takes Liquibase's lock (task 0273).
 - Flyway is in the backend jar only for this step: `spring.flyway.enabled` is `false` in `application.yml`.

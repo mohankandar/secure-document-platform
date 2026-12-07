@@ -37,6 +37,18 @@ class OperationsLogLinesTest {
                 .contains("aiInFlight=1"), "AI work in flight is work");
     }
 
+    /** Task 0273: the server's name and the two cluster switches, in both positions. */
+    @Test
+    void theSettingsLineNamesTheServerAndTheClusterSwitches() {
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "myhost-8081"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.endsWith(" nodeId=myhost-8081 watchedFolderCoordination=on runOnce=on"), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "api-2")
+                .withProperty("securedoc.platform-admin.watched-folder-coordination-enabled", "false")
+                .withProperty("securedoc.cluster.run-once", "false"), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.endsWith(" nodeId=api-2 watchedFolderCoordination=off runOnce=off"), off);
+    }
+
     @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()

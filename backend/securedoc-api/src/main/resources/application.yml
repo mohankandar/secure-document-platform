@@ -58,8 +58,10 @@ management:
     health:
       # Task 0057: the checks' names, codes and causes are on Support, never on the open health address.
       show-details: never
+      # Task 0273: /actuator/health/readiness for a load balancer (UP while this server takes requests; it says
+      # OUT_OF_SERVICE once it starts to stop) and /actuator/health/liveness. Open like /actuator/health, status only.
       probes:
-        enabled: false
+        enabled: true
 
 # Task 0054: the platform's outbound rules, used by the test sign-in on Admin > Sign-in only (it calls the stored login
 # system's issuer, nothing else). Internal addresses stay off unless the customer's login system is on an internal address.
@@ -105,7 +107,8 @@ securedoc:
       long-queue: ${SECUREDOC_INTAKE_PACING_LONG_QUEUE:200}
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
-    node-id: ${SECUREDOC_NODE_ID:unknown}
+    # Task 0273: this server's name. Empty: the host name and the port (host-8080), so servers on one machine differ.
+    node-id: ${SECUREDOC_NODE_ID:}
   # Task 0144 (REGISTER LV-002): every working copy of customer content (PDF staging, PDFBox scratch, decrypted copies,
   # OCR page images, upload and polling copies, Tomcat's upload parts) goes here, never to the OS temp folder. Put it
   # inside the protected storage area; the app makes it readable by its own account only. Each server uses its own
@@ -338,6 +341,11 @@ securedoc:
   secrets:
     # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
     directory: ${SECUREDOC_SECRETS_DIRECTORY:}
+  cluster:
+    # Task 0273: the retention purge, the empty-case and external-intake expiry and the approvals clean-up run on one
+    # server at a time: each takes its own lease in the database (watched_folder_leases, by job name), held for three
+    # of its rounds and renewed every round; when its server stops, another takes it over. Off: every server runs them.
+    run-once: ${SECUREDOC_CLUSTER_RUN_ONCE:true}
   platform-admin:
     # Unit 24. Provider credentials remain deployment-managed and are never returned by the admin API.
     watched-folder-scheduling-enabled: ${SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED:false}
@@ -345,6 +353,10 @@ securedoc:
     watched-folder-tenant-id: ${SECUREDOC_WATCHED_FOLDER_TENANT_ID:}
     watched-folder-actor-id: ${SECUREDOC_WATCHED_FOLDER_ACTOR_ID:}
     watched-folder-actor-username: ${SECUREDOC_WATCHED_FOLDER_ACTOR_USERNAME:watched-folder-service}
+    # Task 0273: one server at a time scans the folder (a lease in the database), also when only one server runs. Off:
+    # every server scans on its own (one server only). The node id is securedoc.logging.node-id unless set here.
+    watched-folder-coordination-enabled: ${SECUREDOC_WATCHED_FOLDER_COORDINATION_ENABLED:true}
+    watched-folder-node-id: ${SECUREDOC_WATCHED_FOLDER_NODE_ID:}
   worker:
     enabled: false
     poll-interval-seconds: 30
