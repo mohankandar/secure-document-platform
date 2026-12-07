@@ -396,3 +396,79 @@ test('0269 (owner 23:03): a scan the readers were not sure of opens with "Page w
   await reason.selectOption('Document shows an older or related value');
   await expect(panel.getByTestId('reason-hint')).toHaveCount(0);
 });
+
+/* ---------- Task 0268 (owner 20:57): a field required at export with no value ---------- */
+
+const missingCheck = (values: Record<string, unknown>[], over: Record<string, unknown> = {}) => {
+  const base = check({});
+  return {
+    ...base,
+    fields: [
+      { ...base.fields[0], outcome: 'MATCHES', places: [], values: [value({ value: NUMBER, cleaned: NUMBER, entered: true })] },
+      { key: 'branch', label: 'Branch', type: 'TEXT', required: false, primary: false, sensitive: false, hidden: false, notPrinted: false,
+        correctable: true, outcome: 'MISSING', entered: null, found: null, documentsWithValue: 0, documentsRead: 1,
+        places: values.length ? [{ documentId: 'doc-1', page: 1 }] : [], values, ...over },
+    ],
+  };
+};
+async function decisions(page: Page) {
+  const sent: Record<string, unknown>[] = [];
+  await page.route(`**/api/v1/packages/${REVIEW_CASE.packageId}/case-field-check/decision`, async (route) => {
+    sent.push(JSON.parse(route.request().postData() || '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ kind: 'DECIDED', otherCaseId: null, resumed: true }) });
+  });
+  return sent;
+}
+
+test('0268: a missing field not found in the documents: "Not entered", a box to enter it, Keep refused; the value is sent after Undo', async ({ page }) => {
+  test.slow();
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(missingCheck([])));
+  const sent = await decisions(page);
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.getByRole('heading', { name: 'Branch is missing' })).toBeVisible();
+  const card = panel.locator('.cf-fc-card[data-outcome="MISSING"]');
+  await expect(card).toContainText('Missing');
+  await expect(card.getByTestId('not-entered')).toHaveText('Not entered. Needed before export.');
+  await expect(card).toContainText('Not found in the documents.');
+  const line = 'This field is needed before export: enter it from the documents, or reject the case.';
+  await expect(panel.getByTestId('missing-line')).toHaveText(line);
+  await scan(page, '0268 missing field, not found');
+
+  // Keep case value: there is nothing to keep.
+  await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows an older or related value');
+  await panel.getByRole('button', { name: /Keep case value/ }).click();
+  await expect(panel.getByRole('alert')).toHaveText(line);
+  // Use printed value with the box empty: refused, nothing sent.
+  await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
+  await panel.getByRole('button', { name: /Use printed value/ }).click();
+  await expect(panel.getByRole('alert')).toHaveText(line);
+  // Entered from the documents: Enter sends it after the Undo time, with the reason.
+  const box = panel.getByRole('textbox', { name: 'Branch: enter it from the documents' });
+  await box.fill('NE-0042');
+  await box.press('Enter');
+  await expect(panel.getByTestId('field-check-undo')).toContainText('Changed to NE-0042.');
+  expect(sent).toHaveLength(0);
+  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { branch: 'NE-0042' }, reason: 'Document shows the right value' });
+});
+
+test('0268: a missing field found on a typed page: Use printed value fills it, no box', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(missingCheck([value({ value: 'NE-0042', cleaned: 'NE-0042' })])));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  const card = panel.locator('.cf-fc-card[data-outcome="MISSING"]');
+  await expect(card).toContainText('NE-0042');
+  await expect(card).toContainText('01-note.pdf · page 1 · typed');
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await expect(panel.getByTestId('missing-line')).toHaveText('This field is needed before export: use the printed value, or reject the case.');
+  await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
+  await panel.getByRole('button', { name: /Use printed value/ }).click();
+  await expect(panel.getByTestId('field-check-undo')).toContainText('Changed to NE-0042.');
+});
+
+test('0268: a hidden (sensitive) missing field has no box; it is left to a person who may see it', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(missingCheck([], { sensitive: true, hidden: true })));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await expect(panel.locator('.cf-fc-card[data-outcome="MISSING"]').getByRole('textbox')).toHaveCount(0);
+  await expect(panel.getByTestId('missing-line')).toHaveText('This field is sensitive: a person who may see sensitive values enters it. Or reject the case.');
+});
+

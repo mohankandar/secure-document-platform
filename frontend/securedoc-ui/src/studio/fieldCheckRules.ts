@@ -52,7 +52,7 @@ export interface FieldCheckField {
   hidden: boolean;
   notPrinted: boolean;
   correctable: boolean;
-  outcome: 'MATCHES' | 'DIFFERENT' | 'CLOSE_UNCONFIRMED' | 'NOT_PRINTED' | 'NOT_READ' | 'LOOKS_ALIKE' | 'NOT_FOUND' | 'NOT_CHECKED' | string;
+  outcome: 'MATCHES' | 'DIFFERENT' | 'CLOSE_UNCONFIRMED' | 'NOT_PRINTED' | 'NOT_READ' | 'LOOKS_ALIKE' | 'NOT_FOUND' | 'NOT_CHECKED' | 'MISSING' | string;
   entered: string | null;
   found: string | null;
   documentsWithValue: number;
@@ -116,6 +116,14 @@ export const FIELD_CHECK_WORDS = {
   otherPlaceholder: 'A few words',
   // Owner 6 Dec 18:06 (F-c): a scan value is used only when both readings read the same characters; else this.
   scanBlocked: 'The readers disagree on this value. Check the page, or keep the case value.',
+  // Task 0268 (owner 20:57): a field required at export that has no value.
+  missing: 'Missing',
+  notEntered: 'Not entered. Needed before export.',
+  notFound: 'Not found in the documents.',
+  enterIt: 'Enter it',
+  missingUsePrinted: 'This field is needed before export: use the printed value, or reject the case.',
+  missingEnter: 'This field is needed before export: enter it from the documents, or reject the case.',
+  missingHidden: 'This field is sensitive: a person who may see sensitive values enters it. Or reject the case.',
 } as const;
 
 /**
@@ -123,6 +131,8 @@ export const FIELD_CHECK_WORDS = {
  * "Contract number doesn't match", "Contract number and member number don't match", "3 case fields don't match".
  */
 export function fieldCheckTitle(fields: Pick<FieldCheckField, 'label' | 'outcome'>[]): string {
+  const missing = missingTitle(fields, '');
+  if (missing) return missing;
   const open = fields.filter((f) => needsPerson(f.outcome)).map((f) => f.label.trim()).filter(Boolean);
   if (open.length === 0) return fieldCheckHeading(fields);
   if (open.length > 2) return `${open.length} case fields don't match`;
@@ -146,7 +156,8 @@ export function foundWhere(value: Pick<FieldCheckValue, 'firstDocumentId' | 'fir
  * do not agree on it (or have not said so); the button says so.
  */
 export function printedBlockedByScan(check: Pick<FieldCheck, 'fields'>): boolean {
-  const open = check.fields.filter((f) => needsPerson(f.outcome) && !f.hidden && f.correctable);
+  // Task 0268: a missing field has its own line (enter it, or use the printed value).
+  const open = check.fields.filter((f) => needsPerson(f.outcome) && f.outcome !== 'MISSING' && !f.hidden && f.correctable);
   if (open.some((f) => offeredValues(f).length > 0)) return false;
   return open.some((f) => (f.values ?? []).some((v) => !v.entered && v.typed === 0 && v.scanned > 0 && v.readersAgree !== true));
 }
@@ -162,12 +173,29 @@ export function canUsePrinted(check: Pick<FieldCheck, 'fields'>): boolean {
  * the count from three fields on. Never a value.
  */
 export function fieldCheckWaitingHeading(fields: Pick<FieldCheckField, 'label' | 'outcome'>[]): string {
+  const missing = missingTitle(fields, ': needed before export');
+  if (missing) return missing;
   const open = fields.filter((f) => needsPerson(f.outcome)).map((f) => f.label.trim()).filter(Boolean);
   if (open.length === 0) return 'A case field check waits for a person';
   if (open.length > 2) return fieldCheckHeading(fields);
   const names = open.map((n, i) => (i === 0 ? sentenceStart(n) : inSentence(n)));
   return open.length === 1 ? `${names[0]} doesn't match the documents` : `${names[0]} and ${names[1]} don't match the documents`;
 }
+/**
+ * Task 0268: a check with a missing field is named by what is missing ("Branch is missing", "Branch and region are
+ * missing", "3 case fields are missing"); with missing and differing fields together, "3 case fields need a person".
+ * Null when nothing is missing (the "doesn't match" words stay).
+ */
+function missingTitle(fields: Pick<FieldCheckField, 'label' | 'outcome'>[], after: string): string | null {
+  const open = fields.filter((f) => needsPerson(f.outcome));
+  const missing = open.filter((f) => f.outcome === 'MISSING').map((f) => f.label.trim()).filter(Boolean);
+  if (missing.length === 0) return null;
+  if (missing.length < open.length) return `${open.length} case fields need a person`;
+  if (missing.length > 2) return `${missing.length} case fields are missing${after}`;
+  const names = missing.map((n, i) => (i === 0 ? sentenceStart(n) : inSentence(n)));
+  return missing.length === 1 ? `${names[0]} is missing${after}` : `${names[0]} and ${names[1]} are missing${after}`;
+}
+
 /** "Contract Number" in a sentence is "contract number"; a word in capitals (an acronym, "SSN") keeps them. */
 const inSentence = (name: string) => name.split(/\s+/).map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(' ');
 const sentenceStart = (name: string) => { const s = inSentence(name); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -176,13 +204,16 @@ const sentenceStart = (name: string) => { const s = inSentence(name); return s.c
 export function fieldCheckHeading(fields: Pick<FieldCheckField, 'outcome'>[]): string {
   const open = fields.filter((f) => needsPerson(f.outcome)).length;
   if (open === 0) return 'Every case field matches the documents';
+  const missing = fields.filter((f) => f.outcome === 'MISSING').length;
+  if (missing === open) return `${open} case field${open === 1 ? ' is' : 's are'} missing`;
+  if (missing > 0) return `${open} case fields need a person`;
   return `${open} case field${open === 1 ? " doesn't" : "s don't"} match the documents`;
 }
 
 /** The outcomes that hold a case (task 0156's, and those of checks recorded before it). */
 export function needsPerson(outcome: string): boolean {
   return outcome === 'DIFFERENT' || outcome === 'CLOSE_UNCONFIRMED' || outcome === 'NOT_READ'
-    || outcome === 'LOOKS_ALIKE' || outcome === 'NOT_FOUND';
+    || outcome === 'LOOKS_ALIKE' || outcome === 'NOT_FOUND' || outcome === 'MISSING';
 }
 
 /** The status pill of one row; tone follows the case colours (stopped red, delivered green). */
@@ -193,6 +224,7 @@ export function outcomeLabel(outcome: string): { text: string; tone: 'stopped' |
     case 'NOT_READ': return { text: 'Not read', tone: 'stopped' };
     case 'LOOKS_ALIKE': return { text: "Doesn't match", tone: 'stopped' };
     case 'NOT_FOUND': return { text: 'Not found', tone: 'stopped' };
+    case 'MISSING': return { text: FIELD_CHECK_WORDS.missing, tone: 'stopped' };
     case 'MATCHES': return { text: 'Matches', tone: 'delivered' };
     case 'NOT_PRINTED': return { text: 'Not printed', tone: 'muted' };
     default: return { text: 'Not checked', tone: 'muted' };
@@ -321,11 +353,12 @@ export function matchCounter(at: number, count: number): string | null {
 export function foundLine(field: FieldCheckField): string {
   if (field.outcome === 'NOT_CHECKED') return field.notPrinted ? 'Not printed in documents · not checked' : 'Not checked';
   if (field.outcome === 'NOT_PRINTED') return 'Not printed in the documents';
+  if (field.outcome === 'MISSING' && field.places.length === 0) return FIELD_CHECK_WORDS.notFound;
   if (field.outcome === 'NOT_FOUND' || field.outcome === 'NOT_READ') {
     return field.documentsRead === 0 || field.outcome === 'NOT_READ' ? 'The case has no readable document'
       : `Not in any of the ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}`;
   }
-  if (field.outcome === 'LOOKS_ALIKE' || field.outcome === 'DIFFERENT' || field.outcome === 'CLOSE_UNCONFIRMED') {
+  if (field.outcome === 'LOOKS_ALIKE' || field.outcome === 'DIFFERENT' || field.outcome === 'CLOSE_UNCONFIRMED' || field.outcome === 'MISSING') {
     const docs = new Set(field.places.map((p) => p.documentId)).size;
     const pages = field.places.map((p) => `page ${p.page}`).join(', ');
     return `${docs} of ${field.documentsRead} document${field.documentsRead === 1 ? '' : 's'}${pages ? ` · ${pages}` : ''}`;
@@ -346,7 +379,44 @@ export function changedValues(fields: Pick<FieldCheckField, 'key' | 'entered' | 
   return out;
 }
 
-const shownOutcome = (outcome: string) => outcome === 'LOOKS_ALIKE' || outcome === 'DIFFERENT' || outcome === 'CLOSE_UNCONFIRMED';
+const shownOutcome = (outcome: string) => outcome === 'LOOKS_ALIKE' || outcome === 'DIFFERENT' || outcome === 'CLOSE_UNCONFIRMED'
+  || outcome === 'MISSING';
+
+/**
+ * Task 0268 (owner 20:57): a missing field the reviewer types in: only when no usable printed value was found, never a
+ * hidden (sensitive) one, and only a field Review can take (an address, a list or several values can't be).
+ */
+export function enterable(field: Pick<FieldCheckField, 'outcome' | 'values' | 'hidden' | 'correctable'>): boolean {
+  return field.outcome === 'MISSING' && !field.hidden && field.correctable && offeredValues(field).length === 0;
+}
+
+/**
+ * Task 0268: the line under the button while a field is missing, which also refuses Keep case value: there is nothing to
+ * keep. Null when nothing is missing.
+ */
+export function missingLine(check: Pick<FieldCheck, 'fields'>): string | null {
+  const missing = check.fields.filter((f) => f.outcome === 'MISSING');
+  if (missing.length === 0) return null;
+  if (missing.some((f) => f.hidden || (!enterable(f) && offeredValues(f).length === 0))) return FIELD_CHECK_WORDS.missingHidden;
+  return missing.some(enterable) ? FIELD_CHECK_WORDS.missingEnter : FIELD_CHECK_WORDS.missingUsePrinted;
+}
+
+/**
+ * Task 0268: what Save sends for the missing fields: the printed value where one is offered, else what was typed. A
+ * missing field left empty is named (the server would refuse it too); never a value in that text.
+ */
+export function missingValues(check: Pick<FieldCheck, 'fields'>, typed: Record<string, string>):
+    { values: Record<string, string>; empty: string | null } {
+  const values: Record<string, string> = {};
+  for (const f of check.fields.filter((x) => x.outcome === 'MISSING')) {
+    const offer = offeredValues(f)[0]?.cleaned;
+    const entered = (typed[f.key] ?? '').trim();
+    if (offer) values[f.key] = offer;
+    else if (enterable(f) && entered) values[f.key] = entered;
+    else return { values: {}, empty: f.label };
+  }
+  return { values, empty: null };
+}
 
 /** Where the page viewer starts: the first difference's page, else the first document's first page. */
 export function firstPlace(check: Pick<FieldCheck, 'fields' | 'documents'>): FieldCheckPlace | null {

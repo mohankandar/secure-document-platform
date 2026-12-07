@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
-  printedBlockedByScan,
+  printedBlockedByScan, enterable, missingLine, missingValues,
   type FieldCheckField, type FieldCheckValue,
 } from './fieldCheckRules.ts';
 
@@ -234,4 +234,49 @@ test('0269 (owner 22:59): six reasons in two groups; each Other asks for a note,
   }
   assert.equal(FIELD_CHECK_WORDS.save, 'Use printed value');
   assert.equal(FIELD_CHECK_WORDS.keep, 'Keep case value');
+});
+
+/* ---------- Task 0268 (owner 20:57): a field required at export with no value ---------- */
+
+const missing = (over: Partial<FieldCheckField> = {}) => field({
+  key: 'branch', label: 'Branch', primary: false, outcome: 'MISSING', entered: null, documentsWithValue: 0, ...over,
+});
+const offered = value({ value: 'NE-0042', cleaned: 'NE-0042', offered: true, typed: 1 });
+
+test(`0268: a missing field is named as missing, holds the case, and is not "doesn't match"`, () => {
+  assert.equal(needsPerson('MISSING'), true);
+  assert.deepEqual(outcomeLabel('MISSING'), { text: 'Missing', tone: 'stopped' });
+  assert.equal(fieldCheckTitle([missing(), field({})]), 'Branch is missing');
+  assert.equal(fieldCheckTitle([missing(), missing({ key: 'r', label: 'Region' })]), 'Branch and region are missing');
+  assert.equal(fieldCheckTitle([missing(), field({ outcome: 'DIFFERENT' })]), '2 case fields need a person');
+  assert.equal(fieldCheckWaitingHeading([missing()]), 'Branch is missing: needed before export');
+  assert.equal(fieldCheckHeading([missing(), missing({ key: 'r' })]), '2 case fields are missing');
+  assert.equal(fieldCheckHeading([missing(), field({ outcome: 'NOT_FOUND' })]), '2 case fields need a person');
+  assert.equal(foundLine(missing()), 'Not found in the documents.');
+});
+
+test('0268: the box is offered only when no usable printed value was found, never for a hidden or uncorrectable field', () => {
+  assert.equal(enterable(missing()), true);
+  assert.equal(enterable(missing({ values: [offered] })), false, 'a usable printed value: Use printed value');
+  assert.equal(enterable(missing({ values: [value({ value: 'NE-0042', cleaned: 'NE-0042', offered: false, typed: 0, scanned: 1 })] })), true,
+    'a scan value that is not offered: enter it');
+  assert.equal(enterable(missing({ hidden: true })), false);
+  assert.equal(enterable(missing({ correctable: false })), false);
+  assert.equal(enterable(field({ outcome: 'DIFFERENT' })), false, 'only a missing value is entered; nothing else is edited');
+});
+
+test('0268: the line under the button, which also refuses Keep case value', () => {
+  assert.equal(missingLine({ fields: [field({ outcome: 'DIFFERENT' })] }), null);
+  assert.equal(missingLine({ fields: [missing()] }), 'This field is needed before export: enter it from the documents, or reject the case.');
+  assert.equal(missingLine({ fields: [missing({ values: [offered] })] }), 'This field is needed before export: use the printed value, or reject the case.');
+  assert.equal(missingLine({ fields: [missing({ hidden: true })] }), FIELD_CHECK_WORDS.missingHidden);
+});
+
+test('0268: Save sends the printed value or the typed one for each missing field; an empty one is named, never sent', () => {
+  assert.deepEqual(missingValues({ fields: [missing({ values: [offered] })] }, {}), { values: { branch: 'NE-0042' }, empty: null });
+  assert.deepEqual(missingValues({ fields: [missing()] }, { branch: '  NE-7 ' }), { values: { branch: 'NE-7' }, empty: null });
+  assert.deepEqual(missingValues({ fields: [missing()] }, { branch: '  ' }), { values: {}, empty: 'Branch' });
+  assert.deepEqual(missingValues({ fields: [missing({ hidden: true })] }, { branch: 'x' }), { values: {}, empty: 'Branch' });
+  assert.equal(printedBlockedByScan({ fields: [missing({ values: [value({ value: 'N', cleaned: 'N', offered: false, typed: 0, scanned: 1 })] })] }), false,
+    'a missing field has its own line, not the scan line');
 });

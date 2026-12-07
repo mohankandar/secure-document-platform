@@ -1108,6 +1108,9 @@
 .cf-fc-select { font: inherit; font-weight: 400; font-size: 14px; min-height: 44px; width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--cf-control-line); border-radius: 6px; background: var(--cf-surface); color: var(--cf-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cf-fc-undo .cf-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cf-fc-other { font: inherit; font-weight: 400; font-size: 14px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--cf-control-line); border-radius: 6px; background: var(--cf-surface); color: var(--cf-ink); }
+/* Task 0268: a missing field's card: "Not entered", and the box to enter it from the documents. */
+.cf-fc-missing { font-weight: 600; }
+.cf-fc-enter { font: inherit; font-size: 14px; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--cf-control-line); border-radius: 6px; background: var(--cf-surface); color: var(--cf-ink); }
 .cf-fc-caption { font-size: 13px; }
 .cf-fc-img { display: block; width: 100%; height: auto; background: var(--cf-paper); }
 .cf-fc-pager { display: flex; gap: 8px; padding: 10px 14px; align-items: center; border-top: 1px solid var(--cf-line); }

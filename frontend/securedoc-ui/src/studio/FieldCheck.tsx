@@ -9,7 +9,8 @@ import { useUnsavedWork } from './unsavedWork';
 import { openingZoom } from './reviewRules';
 import { ExpandButton, ZoomControls, boxStyle, usePageViewer, type Zoom } from './pageViewer';
 import {
-  FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, fieldCheckTitle,
+  FIELD_CHECK_WORDS, UNDO_SECONDS, belongsElsewhereLine, canUsePrinted, changedToLine, changedValues, changesPrimary, enterable, fieldCheckTitle,
+  missingLine, missingValues,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
   printedBlockedByScan, REASON_GROUPS, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace, type FieldCheckReason,
@@ -26,6 +27,9 @@ import {
  * Owner 6 Dec 18:06 (F-a, F-b): the reason is picked from four; 'Use printed value' asks nothing: 'Changed to <value>. Undo'
  * shows for UNDO_SECONDS and the change is sent when they pass (or at once when the panel closes: another case, leaving
  * Review). Undo in that time cancels it, so nothing was changed.
+ * Task 0268 (owner 20:57): a field required at export with no value is Missing: its card offers the printed value, or,
+ * when none can be used, a box to enter it from the documents (the field's own rules are checked when it is saved).
+ * Keep case value is refused while a field is missing.
  */
 /** Task 0186: Review's keys R and V drive the check through this. */
 export interface FieldCheckActions { usePrinted: () => void; keep: () => void; /** 0269: Enter presses the one button. */ decide: () => void }
@@ -45,6 +49,9 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const suggestion = useMemo(() => suggestedReason(check), [check]);
   const [picked, setPicked] = useState<FieldCheckReason | null>(() => suggestion?.reason ?? null);
   const [other, setOther] = useState('');
+  // Task 0268: what the reviewer typed for each missing field that can be entered.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const missing = missingLine(check);
   const reason = fieldCheckReasonText(picked, other, suggestion?.reason);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -54,7 +61,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const pendingNow = useRef(pending);
   pendingNow.current = pending;
   // A waiting change is decided (it is sent on close), so leaving does not ask about it; a pre-pick alone is no work.
-  useUnsavedWork(picked !== null && picked !== suggestion?.reason && pending === null);
+  useUnsavedWork(((picked !== null && picked !== suggestion?.reason) || Object.values(typed).some((v) => v.trim() !== ''))
+    && pending === null);
   const choice = reasonChoice(picked);
   const printedOk = canUsePrinted(check);
   const scanBlocked = printedBlockedByScan(check);
@@ -90,7 +98,7 @@ const FieldCheck = forwardRef<FieldCheckActions, {
         refuse('The answer could not be read. Nothing was changed — try again.');
         return;
       }
-      if (!closed) { setPicked(null); setOther(''); }
+      if (!closed) { setPicked(null); setOther(''); setTyped({}); }
       toast(result.resumed ? FIELD_CHECK_WORDS.decidedGoesOn : FIELD_CHECK_WORDS.decidedWaits, 'mark');
       mutate('field-checks-held');
       mutate('packages');
@@ -108,13 +116,18 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     const why = withReason ?? reason;
     if (!why) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
     if (choice === 'KEEP') {
+      // Task 0268: there is nothing to keep for a missing field.
+      if (missing) { setFailure(missing); return; }
       setFailure(null);
       setPending({ choice, values: {}, reason: why, line: FIELD_CHECK_WORDS.kept });
       return;
     }
+    // Task 0268: every missing field gets a value: the printed one, or the one typed in.
+    const filled = missingValues(check, typed);
+    if (missing && filled.empty) { setFailure(missing); return; }
     // Never greyed (owner 22:57): with no value to use, it says why.
-    if (!printedOk) { setFailure(scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : FIELD_CHECK_WORDS.nothingCorrected); return; }
-    const values = printed();
+    if (!printedOk && !missing) { setFailure(scanBlocked ? FIELD_CHECK_WORDS.scanBlocked : FIELD_CHECK_WORDS.nothingCorrected); return; }
+    const values = { ...printed(), ...filled.values };
     if (Object.keys(values).length === 0) { setFailure(FIELD_CHECK_WORDS.nothingCorrected); return; }
     // F-b: no question; the change waits out its Undo time.
     setFailure(null);
@@ -149,7 +162,11 @@ const FieldCheck = forwardRef<FieldCheckActions, {
       <h2 className="cf-decision-entity" id="cf-fc-title">{fieldCheckTitle(check.fields)}</h2>
       {/* V2: the cards scroll above the pinned reason and buttons, so the list takes focus (WCAG 2.1.1, axe scrollable-region-focusable). */}
       <ul className="cf-fc-cards" aria-labelledby="cf-fc-title" tabIndex={0}>
-        {check.fields.map((f) => <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber} />)}
+        {check.fields.map((f) => (
+          <FieldCard key={f.key} field={f} check={check} caseNumber={caseNumber}
+            typed={typed[f.key] ?? ''} disabled={busy || pending !== null} onKeyDown={enterDecides}
+            onType={(v) => { setFailure(null); setTyped((t) => ({ ...t, [f.key]: v })); }} />
+        ))}
       </ul>
 
       {/* Owner's test 22:56 (0269): the reason is one dropdown, every option on one line (the radio rows wrapped). */}
@@ -195,6 +212,7 @@ const FieldCheck = forwardRef<FieldCheckActions, {
           <p className="cf-fc-pick" data-testid="pick-reason">{FIELD_CHECK_WORDS.reasonPick}</p>
         )}
         {scanBlocked && <span id="cf-fc-scan" className="cf-decision-why" data-testid="scan-blocked">{FIELD_CHECK_WORDS.scanBlocked}</span>}
+        {missing && <span className="cf-decision-why" data-testid="missing-line">{missing}</span>}
         <span className="cf-fc-hint">{FIELD_CHECK_WORDS.buttonNote}</span>
       </div>
       )}
@@ -206,10 +224,15 @@ const FieldCheck = forwardRef<FieldCheckActions, {
 export default FieldCheck;
 
 /** Task 0258 (U4 5–7, canvas Main): one case field as a card: its name and result, the values boxed, one place line. */
-function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; check: Check; caseNumber?: string | null }) {
+function FieldCard({ field: f, check, caseNumber, typed, onType, disabled, onKeyDown }: {
+  field: FieldCheckField; check: Check; caseNumber?: string | null;
+  /** Task 0268: the box of a missing field that can be entered. */
+  typed: string; onType: (value: string) => void; disabled: boolean; onKeyDown: (e: React.KeyboardEvent) => void;
+}) {
   const pill = outcomeLabel(f.outcome);
   const found = (f.values ?? []).filter((v) => !v.entered);
   const differs = needsPerson(f.outcome);
+  const isMissing = f.outcome === 'MISSING';
   const shown = (value: string | null) => (f.hidden ? FIELD_CHECK_WORDS.hiddenValue : value ?? '—');
   const note = f.outcome === 'MATCHES' ? null : differs && found.length > 0 ? null : foundLine(f);
   return (
@@ -219,7 +242,8 @@ function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; ch
         {differs ? (
           <>
             <dt>{FIELD_CHECK_WORDS.enteredByUser}</dt>
-            <dd><span className="cf-fc-box cf-mono">{shown(f.entered)}</span></dd>
+            <dd>{isMissing ? <span className="cf-fc-missing" data-testid="not-entered">{FIELD_CHECK_WORDS.notEntered}</span>
+              : <span className="cf-fc-box cf-mono">{shown(f.entered)}</span>}</dd>
             {!f.hidden && found.map((v) => (
               <Fragment key={v.value}>
                 <dt>{FIELD_CHECK_WORDS.inDocument}</dt>
@@ -228,6 +252,17 @@ function FieldCard({ field: f, check, caseNumber }: { field: FieldCheckField; ch
                 <dd>{foundWhere(v, check.documents, caseNumber)}</dd>
               </Fragment>
             ))}
+            {enterable(f) && (
+              <>
+                <dt><label htmlFor={`cf-fc-enter-${f.key}`}>{FIELD_CHECK_WORDS.enterIt}</label></dt>
+                <dd>
+                  <input id={`cf-fc-enter-${f.key}`} type="text" className="cf-fc-enter cf-mono" maxLength={512} autoComplete="off"
+                    aria-label={`${f.label}: ${FIELD_CHECK_WORDS.enterIt.toLowerCase()} from the documents`}
+                    inputMode={f.type === 'NUMBER' ? 'numeric' : undefined} value={typed} disabled={disabled}
+                    onKeyDown={onKeyDown} onChange={(e) => onType(e.target.value)} />
+                </dd>
+              </>
+            )}
           </>
         ) : (
           <>

@@ -4,7 +4,7 @@ Date: 2026-12-07
 Task: `docs/work/0268-task.md`, with the design chat's answers (20:47) and the owner's 20:57 decision. Design chat 23:20: "then start 0268 parts 1-3. CPU only, no merges."
 Branch: `feature/0268-case-fields` (from `fb034a10`, 0258 part 5).
 
-**Not done yet:** the part 3 field check card for a missing field (Review). It is built on 0269's field check panel (`feature/0269-field-check-panel`, pushed), and bringing that in means merging it into this branch. Tonight's instruction was "no merges", so I am asking first (question 1). Parts 4 to 6 come after.
+**Part 3 is done** (third commit: the field check card for a missing field in Review, on 0269's panel). Parts 4 to 6 come after.
 
 ## What changed
 
@@ -96,6 +96,18 @@ Proof of the second commit (with 0269 merged in), below-normal priority:
 - `bash scripts/Update-LexaVault-DataDictionary.sh` (its own throwaway container, removed by the script): "every table and column has a comment"; `docs/data/DATA-DICTIONARY.md` changed only in the `outcomes` row.
 - Frontend, `LV_E2E_PORT_BASE=15375`: test:auth 10, test:vocabulary 308, test:ui-framework 8 (`tsc --noEmit` clean), test:oidc-signin 258, test:tablet 110, test:a11y 494; 0 failed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+## The Review card for a missing field, third commit
+
+- The field check panel shows a field that is required at export and was not entered as **Missing** (stopped): "Not entered. Needed before export." with an entry box ("<field>: enter it from the documents"). The title counts missing fields with the others to check.
+- Keep is refused while a field is missing; Save sends the entered values with the other decisions, and the server checks them against the field's own rules (unchanged server, parts 1-2).
+- A missing field found on a typed page offers its printed value (Use printed value fills it, no box). The box appears only when no usable printed value was found, never for a hidden (sensitive) field, which is left to a person who may see it, and never for a field Review can't take (`enterable`, the same rule as `CaseFieldCheckKinds.enterableInReview`).
+- The printed-value-blocked-by-scan rule leaves a missing field out (there is nothing printed to compare).
+- Frozen `studio` area: the owner's own 0268 decision (Review takes a missing field).
+- Tests: `fieldCheckRules.test.ts` +4 (named as missing, holds the case, never "doesn't match"; when the box is offered; the line that refuses Keep; Save sends the printed or typed value and names an empty one); `e2e-a11y/screens0258.spec.ts` +3 (not found: "Not entered", the box, Keep refused, the value sent after Undo; found on a typed page: Use printed value, no box; hidden: no box).
+- Map 13a: the Missing state.
+
+Proof of the third commit (frontend only; no backend file changed), `LV_E2E_PORT_BASE=15375`, below-normal priority: test:auth 10, test:vocabulary 312, test:ui-framework 8 (`tsc --noEmit` clean), test:oidc-signin 258, test:tablet 110, test:a11y 500; 0 failed. `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## Questions (answered by the design chat at 01:12, QUEUE-C)
 
