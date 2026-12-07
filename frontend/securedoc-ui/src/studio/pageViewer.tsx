@@ -62,8 +62,10 @@ function spaceIsFree(target: EventTarget | null): boolean {
  * - The wheel scrolls; Shift+wheel scrolls sideways; Ctrl+wheel zooms around the cursor.
  * - A double-click zooms on that point; another returns to Fit.
  */
-export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url, mode = 'draw' }: {
+export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url, mode = 'draw', recentre = 0 }: {
   zoom: Zoom; onZoom: (zoom: Zoom) => void; focus: PageBox | null; naturalWidth: number; url: string | null; mode?: ViewerMode;
+  /** Owner's test 7 Dec 12:40 (D2): a new number brings the focus back into view (e.g. after a pick beside the page). */
+  recentre?: number;
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -145,7 +147,7 @@ export function usePageViewer({ zoom, onZoom, focus, naturalWidth, url, mode = '
     }
     if (fx === null || fy === null) return;
     canvas.scrollTo(anchorScroll({ pageX, pageY, width: surface.clientWidth, height: surface.clientHeight, fx, fy, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 }));
-  }, [fx, fy, zoom, naturalWidth, url]);
+  }, [fx, fy, zoom, naturalWidth, url, recentre]);
 
   // The wheel: Ctrl (or ⌘) zooms around the cursor; Shift scrolls sideways. Needs a listener that may prevent the default.
   useEffect(() => {

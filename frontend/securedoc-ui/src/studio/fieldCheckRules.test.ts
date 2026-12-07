@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
+  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, changedToLine, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan, enterable, missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   type FieldCheckField, type FieldCheckValue,
@@ -120,7 +120,6 @@ test('F-b (owner 6 Dec 18:06): no question; "Changed to <value>." with Undo for 
   assert.equal(changesPrimary(fields, { member_number: '14893822130' }), null);
   assert.equal(changedToLine(fields, { contract_number: '610050223891' }), 'Changed to 610050223891.');
   assert.equal(changedToLine(fields, { member_number: '14893822130', contract_number: '610050223891' }), 'Changed to 610050223891, 14893822130.');
-  assert.equal(UNDO_SECONDS, 10);
   assert.equal(FIELD_CHECK_WORDS.undo, 'Undo');
   assert.ok(!('confirmChangeLabel' in FIELD_CHECK_WORDS), 'the confirm panel is gone');
 });

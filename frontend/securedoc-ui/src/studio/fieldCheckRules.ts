@@ -98,7 +98,7 @@ export const FIELD_CHECK_WORDS = {
   rowStage: 'Field check',
   panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
   panelAfterFindings: 'Then the case field check:',
-  // Owner 6 Dec 18:06 (F-b): no confirm panel; 'Changed to <value>. Undo' for UNDO_SECONDS, then the change is sent.
+  // Task 0280 (owner 7 Dec 13:13): decisions are saved at once; these words come back with the server's Undo.
   undo: 'Undo',
   undone: 'Undone. Nothing was changed.',
   // Task 0258 (U4, canvas 0ac6c1d0 Main): the right panel of the field check.
@@ -346,9 +346,6 @@ export function suggestedReason(check: Pick<FieldCheck, 'fields'>): { reason: Fi
   }
   return null;
 }
-
-/** Owner 6 Dec 18:06 (F-b): how long 'Changed to <value>. Undo' stays before the change is sent. */
-export const UNDO_SECONDS = 10;
 
 /** F-b: "Changed to 610050223891." (the Primary field first, then the others in the check's order). */
 export function changedToLine(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): string {
