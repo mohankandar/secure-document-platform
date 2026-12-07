@@ -169,6 +169,25 @@ class Task0218ReadingServiceTest {
         assertTrue(messages(logs).contains("READING_FALLBACK page=7 reason=HTTP_503_BUSY cause=- reading=STANDARD"), messages(logs).toString());
     }
 
+    /** Task 0264: the field check must know a Python reading fell back, or the two readings it compares are one. */
+    @Test
+    void aFallbackIsToldToTrackedWork_andAPageTheServiceReadIsNot() throws Exception {
+        TesseractOcrAdapter busy = adapter(serve(q -> answer(503, "{\"contract\":\"1\",\"error\":\"BUSY\"}")));
+        ListAppender<ILoggingEvent> logs = capture();
+        try {
+            ReadingScope.Tracked<Boolean> told = ReadingScope.tracked(ReadingEngine.PYTHON, () -> {
+                // The standard command is not installed here, so the fallback's own reading fails afterwards.
+                assertThrows(OcrProcessingException.class, () -> busy.recognize(page(3)));
+                return true;
+            });
+            assertTrue(told.fellBack(), "a page read the standard way under PYTHON is told");
+        } finally {
+            release(logs);
+        }
+        TesseractOcrAdapter reads = adapter(serve(q -> answer(200, WORDS)));
+        assertFalse(ReadingScope.tracked(ReadingEngine.PYTHON, () -> reads.recognize(page(7))).fellBack());
+    }
+
     @Test
     void pythonWithNoServiceSetUpIsReadTheStandardWay_andLogged() {
         TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties(), new ReadingServiceProperties());

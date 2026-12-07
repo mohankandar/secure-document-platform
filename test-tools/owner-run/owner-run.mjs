@@ -77,6 +77,8 @@ const debugTrace = args.includes('--debug-trace');
 const reading = option('--reading', 'standard').toUpperCase();
 if (!['STANDARD', 'PYTHON'].includes(reading)) throw new Error('--reading must be standard or python');
 const readingUrl = option('--reading-url', 'http://127.0.0.1:8765');
+// Task 0269a: given with --reading standard, the URL is passed too: the pipeline reads the standard way and the field
+// check's second reading (Python) uses the service there (a replay of the owner's 6 Dec 22:30 case).
 // Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
 // into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
@@ -430,7 +432,7 @@ function startApp(password, run) {
       SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '2000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
       SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job', SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'),
       SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
-      SECUREDOC_READING_ENGINE: reading, SECUREDOC_READING_PYTHON_URL: reading === 'PYTHON' ? readingUrl : '' },
+      SECUREDOC_READING_ENGINE: reading, SECUREDOC_READING_PYTHON_URL: reading === 'PYTHON' || args.includes('--reading-url') ? readingUrl : '' },
   });
   if (mode === 'review') app.unref();
   return app;
