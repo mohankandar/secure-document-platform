@@ -31,6 +31,12 @@ export interface FieldCheckValue {
   offered: boolean;
   firstDocumentId: string | null;
   firstPage: number | null;
+  /**
+   * Design chat 18:06 (F-c), task 0264's shape: for a value only scans show, whether both readings read exactly the same
+   * characters there (null for typed and entered values). The server then sets `offered`; a missing answer counts as
+   * false (fail closed).
+   */
+  readersAgree?: boolean | null;
 }
 
 /** Task 0156: a highlight on the page, as fractions of it. */
@@ -68,11 +74,11 @@ export interface FieldCheck {
 
 export const FIELD_CHECK_WORDS = {
   eyebrow: 'Case field check',
-  // Task 0186 (owner design 1 Dec): the two choices, as the Review item names them.
-  save: 'Use printed number',
-  keep: 'Keep case number',
-  needsReason: 'Write a reason first: it goes to the audit trail with your choice.',
-  nothingCorrected: 'No printed number to use. Change a field, or choose Keep case number.',
+  // Owner 6 Dec 18:06 (F-b): the two choices, generic (no number), so they fit names too.
+  save: 'Use printed value',
+  keep: 'Keep case value',
+  needsReason: 'Pick a reason first: it goes to the audit trail with your choice.',
+  nothingCorrected: 'No printed value to use. Change a field, or choose Keep case value.',
   // Task 0186: documents never move from Review; a number that belongs to another open case is refused.
   belongsElsewhere: 'That number belongs to another open case, and documents never move from Review. Keep the case number, or reject this case.',
   hiddenValue: 'Sensitive · hidden',
@@ -90,8 +96,9 @@ export const FIELD_CHECK_WORDS = {
   rowStage: 'Field check',
   panelBody: 'The case waits until a person corrects the field or keeps what was entered. Nothing changes on its own.',
   panelAfterFindings: 'Then the case field check:',
-  confirmChangeConsequence: 'The case number changes; the documents stay in this case. The change and your reason go to the audit trail.',
-  confirmChangeLabel: 'Change it',
+  // Owner 6 Dec 18:06 (F-b): no confirm panel; 'Changed to <value>. Undo' for UNDO_SECONDS, then the change is sent.
+  undo: 'Undo',
+  undone: 'Undone. Nothing was changed.',
   // Task 0258 (U4, canvas 0ac6c1d0 Main): the right panel of the field check.
   panelEyebrow: 'Field check · before export',
   enteredByUser: 'Entered by the user',
@@ -100,10 +107,11 @@ export const FIELD_CHECK_WORDS = {
   value: 'Value',
   reasonLabel: 'Reason',
   reasonNote: '(required · goes to the audit trail)',
-  reasonPlaceholder: 'Why this choice?',
-  unlockNote: 'Buttons unlock once a reason is typed. The documents stay in this case either way.',
-  // Task 0258 (U8): on the disabled "Use printed number" when the value was read from a scan.
-  scanBlocked: "Read from a scan, so it can't replace the case number. Check the page, or keep the case number.",
+  // Owner 6 Dec 18:06 (F-a): the reason is picked; only Other asks for a short text.
+  otherLabel: 'Other reason',
+  otherPlaceholder: 'A few words',
+  // Owner 6 Dec 18:06 (F-c): a scan value is used only when both readings read the same characters; else this.
+  scanBlocked: 'The readers disagree on this value. Check the page, or keep the case value.',
 } as const;
 
 /**
@@ -130,13 +138,13 @@ export function foundWhere(value: Pick<FieldCheckValue, 'firstDocumentId' | 'fir
 }
 
 /**
- * Task 0258 (U8): "Use printed number" is off because the only printed value was read from a scan. A scan-read value
- * never replaces a case field; the button says so.
+ * Task 0258 (U8), F-c: "Use printed value" is off because the only printed value was read from a scan and the readings
+ * do not agree on it (or have not said so); the button says so.
  */
 export function printedBlockedByScan(check: Pick<FieldCheck, 'fields'>): boolean {
   const open = check.fields.filter((f) => needsPerson(f.outcome) && !f.hidden && f.correctable);
   if (open.some((f) => offeredValues(f).length > 0)) return false;
-  return open.some((f) => (f.values ?? []).some((v) => !v.entered && v.typed === 0 && v.scanned > 0));
+  return open.some((f) => (f.values ?? []).some((v) => !v.entered && v.typed === 0 && v.scanned > 0 && v.readersAgree !== true));
 }
 
 /** "Use printed number" can fill in a value: a field that needs a person shows a typed value that fits its format. */
@@ -187,10 +195,13 @@ export function outcomeLabel(outcome: string): { text: string; tone: 'stopped' |
   }
 }
 
-/** Task 0156 (D20): the values "Use this value" may fill in: cleaned to the field's format, shown by a typed document. */
+/**
+ * Task 0156 (D20): the values "Use printed value" may fill in: offered by the server and cleaned to the field's format.
+ * F-c (owner 6 Dec 18:06, task 0264): a value only scans show is offered only when both readings agree on it.
+ */
 export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' | 'correctable'>): FieldCheckValue[] {
   if (field.hidden || !field.correctable) return [];
-  return (field.values ?? []).filter((v) => !v.entered && v.offered && !!v.cleaned);
+  return (field.values ?? []).filter((v) => !v.entered && !!v.cleaned && v.offered);
 }
 
 /**
@@ -198,18 +209,36 @@ export function offeredValues(field: Pick<FieldCheckField, 'values' | 'hidden' |
  * Documents never move from Review (task 0186).
  */
 export function belongsElsewhereLine(value: string | null): string {
-  return value ? `${value} already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.`
+  return value ? `${value} already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.`
     : FIELD_CHECK_WORDS.belongsElsewhere;
 }
 
-/** Task 0156 (D20): the question before a contract number changes: "Change contract 610050223890 to 610050223891?". */
-export function contractChangeQuestion(from: string | null, to: string): string {
-  return from ? `Change contract ${from} to ${to}?` : `Change the contract number to ${to}?`;
+/** Owner 6 Dec 18:06 (F-a): the reasons to pick from, in this order. Only the last asks for a short text. */
+export const FIELD_CHECK_REASONS = [
+  'Case was entered with a typo',
+  'Document shows the right value',
+  'Case value is right; the document shows an older or related value',
+  'Other…',
+] as const;
+export type FieldCheckReason = typeof FIELD_CHECK_REASONS[number];
+export const OTHER_REASON: FieldCheckReason = 'Other…';
+
+/** F-a: the reason as it goes to the audit trail, or null while it is incomplete (nothing picked, or Other with no text). */
+export function fieldCheckReasonText(picked: FieldCheckReason | null, other: string): string | null {
+  if (!picked) return null;
+  if (picked !== OTHER_REASON) return picked;
+  const text = other.trim();
+  return text ? `Other: ${text}` : null;
 }
 
-/** Task 0186: the confirmation before a case field other than the contract number changes. */
-export function fieldChangeQuestion(count: number): string {
-  return count === 1 ? 'Change this case field?' : `Change these ${count} case fields?`;
+/** Owner 6 Dec 18:06 (F-b): how long 'Changed to <value>. Undo' stays before the change is sent. */
+export const UNDO_SECONDS = 10;
+
+/** F-b: "Changed to 610050223891." (the Primary field first, then the others in the check's order). */
+export function changedToLine(fields: Pick<FieldCheckField, 'key' | 'primary'>[], changed: Record<string, string>): string {
+  const ordered = [...fields.filter((f) => f.primary), ...fields.filter((f) => !f.primary)];
+  const values = ordered.filter((f) => changed[f.key] !== undefined).map((f) => changed[f.key]);
+  return `Changed to ${values.join(', ')}.`;
 }
 
 /** Task 0156 (D20): the Primary field (the contract number) is about to change. */

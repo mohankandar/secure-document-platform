@@ -178,3 +178,25 @@ All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`, below-normal priorit
 **Maps:** 13a (U5/V1 viewer, field check V2, V3, V6; moved line references, remapped from the diff and checked by hand where a line itself changed); 05, 08 and REGISTER line references moved.
 
 No schema change, no dependency. No other product's name or behaviour in code.
+
+## Part 5: the owner's field-check decisions F-a, F-b, F-c (design chat 18:06; replace U8's wording and V6's confirm)
+
+- **F-a, reason picked:** four choices ('Case was entered with a typo', 'Document shows the right value', 'Case value is right; the document shows an older or related value', 'Other…'), a radio group with 44 px rows; only Other shows a text box (focused), sent as "Other: <words>". The buttons unlock once a reason is complete. The note under the reason is cut to one line.
+- **F-b, no confirm panel:** the buttons are 'Use printed value' and 'Keep case value'. After 'Use printed value', "Changed to <value>. Undo" shows in the pinned part for 10 s; the change is **sent when the 10 s pass** (or at once when the panel closes: another case, leaving Review; a refusal is then said in a toast). Undo in that time cancels it, so nothing reaches the server or the audit trail. C asked the design chat at 18:06 which way (send after 10 s, or send at once and revert); no answer came, so this is C's recommendation, and it is a small change to switch. A waiting change is decided, so leaving does not ask about unsaved work. Closing the browser tab within the 10 s leaves the case unchanged and still waiting in the field check (fail closed).
+- **F-c, a scan value only when both readers agree:** on task 0264's shape (A, 18:55): the screen uses the server's `offered` alone; the button is off with "The readers disagree on this value. Check the page, or keep the case value." when a value only scans show has `readersAgree` not true (false, null or missing: fail closed). Until 0264 is in, every scan-only value stays off, as before.
+- V6's refusal line now says "keep the case value".
+
+**Tests changed:** `fieldCheckRules.test.ts` "task 0156 D20: a contract number changes only after a question" became "F-b: no question; 'Changed to <value>.' with Undo for 10 s" (the question is gone, owner's decision); the U8 test's scan cases now follow 0264's shape (`offered` decides; agreed but not offered is no disagreement). `screens0258.spec.ts`: the V6 helper no longer answers a confirm panel ("Change it"), it waits out the Undo time; "V6: 'Change it' sends the change" became "F-b: no confirm panel; … then the change is sent"; button names and the picked reason follow F-a/F-b everywhere. **Added:** F-b Undo sends nothing; F-b leaving Review sends at once without asking; F-c agreed readers; F-a four reasons and Other.
+
+## Proof (part 5)
+
+All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`, below-normal priority, on `fe28fbbb` + part 5:
+- `node --test` `fieldCheckRules.test.ts`: 18 pass; `tsc --noEmit` clean.
+- `npx playwright test --config playwright.a11y.config.ts screens0258`: 32 passed (light and dark).
+- test:auth 10 pass; test:vocabulary 301 pass; test:ui-framework 8 pass; test:oidc-signin 257 pass; test:tablet 110 pass; test:a11y 488 pass: 0 failed.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- No backend change in part 5 (F-c's server side is A's 0264).
+
+**Maps:** 13a (field check: F-a reason, F-b Undo, F-c readers agree; line references), 08 (decision step and table line references).
+
+Owner's standing rule 19:17 (switches): part 5 is the owner's screen decisions, not a new technique; no switch. No schema change, no dependency. No other product's name or behaviour in code.
