@@ -45,7 +45,7 @@ Results (07:17-09:09, run folders `20261207-121711` (v6d, v6, v6e), `20261207-13
 | **Total** | **0** | **0** | **7 of 150** |
 
 - **v6e-20:** the contract's licence is covered in all three v6e runs. It was missed in the labeller rerun (`20261207-105124`), where the AI returned nothing.
-- **No new over-cover on tables:** v6e's extra words are 74 in each run, the same as earlier v6e runs on `next` without 0279 (52 to 74; 74 in five of them). The one extra word on the v6e-20 contract is in every earlier run too. Values that must stay: 412 kept, 0 wrongly covered (37 not delivered, the same 37 as before).
+- **No new over-cover on tables:** v6e's extra words are 74 in each run, the same as earlier v6e runs on `next` without 0279 (52 to 74; 74 in four of the seven). The one extra word on the v6e-20 contract is in every earlier run too. Values that must stay: 412 kept, 0 wrongly covered (37 not delivered, the same 37 as before).
 - **Leak traps:** 14 of 14 held, 0 kept, 0 failed (python reading, 9.2 min).
 - Review: v6e-16's shape check (3, one per v6e run) and v6-23's unsure characters (1); neither is from this change.
 - Summary: `test-tools/owner-run/results/benchmark-20261207-140911.md`; logs in `queue/docs/check-0279-20261207-0717`.
