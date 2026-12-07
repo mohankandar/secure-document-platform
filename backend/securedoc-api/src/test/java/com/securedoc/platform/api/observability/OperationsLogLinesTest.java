@@ -53,11 +53,21 @@ class OperationsLogLinesTest {
         String line = new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.startsWith("STARTUP_SETTINGS aiProvider=openai-compatible aiHost=ai.internal:8443 textModel=text-model:9b"
                 + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
-                + " pageBatch=1/14000 workFolder="), line);
+                + " pageBatch=1/14000 readingCleanUp=off workFolder="), line);
         assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
         for (String secret : new String[]{"secret", "sk-should", "private-path", "token", "user:"}) {
             assertFalse(line.contains(secret), secret + " in " + line);
         }
+    }
+
+    @Test
+    void theReadingCleanUpSwitchIsNamedInBothPositions() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains(" readingCleanUp=off "));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.python.clean-up", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" readingCleanUp=on "));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.python.clean-up", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" readingCleanUp=off "));
     }
 
     @Test

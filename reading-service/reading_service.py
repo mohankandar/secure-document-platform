@@ -293,8 +293,12 @@ def load_doctr(paths: dict, device: str):
 
 
 class Service:
-    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0):
+    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0, cleanup_steps=None, cleaner=None):
         self.engine = engine
+        # Task 0266: the clean-up steps a request with cleanup=on gets (image_cleanup.STEPS unless --clean-up-steps),
+        # and the cleaner (image_cleanup.clean, imported on the first request that asks; a test gives its own).
+        self.cleanup_steps = tuple(cleanup_steps) if cleanup_steps is not None else None
+        self.cleaner = cleaner
         self.slots = threading.BoundedSemaphore(max_reads)
         # A read over the limit waits for a free slot this long (design chat 5 Dec 07:46): the limit bounds the CPU
         # and never changes what is read. BUSY only when the wait runs out.
@@ -320,21 +324,51 @@ class Service:
             raise ReadingError(400, "BAD_REQUEST") from e
         if not 0 <= psm <= 13:
             raise ReadingError(400, "BAD_REQUEST")
+        # Task 0266: cleanup=on (LexaVault's internal switch securedoc.reading.python.clean-up) cleans the page first.
+        cleanup = query.get("cleanup", ["off"])[0]
+        if cleanup not in ("on", "off"):
+            raise ReadingError(400, "BAD_REQUEST")
         size = png_size(body)
         if not self.slots.acquire(timeout=self.wait_seconds):
             raise ReadingError(503, "BUSY")
+        steps = []
         try:
             version = self.engine.version()
+            cleaned = self._cleaned(body) if cleanup == "on" else None
+            if cleaned is False:
+                cleanup = "failed"
+                cleaned = None
             # Task 0224: an engine that reads a sparse page another way is told the mode.
-            words = (self.engine.read_mode(body, language, psm, mode) if hasattr(self.engine, "read_mode")
-                     else self.engine.read(body, language, psm))
+            image = cleaned.png if cleaned is not None else body
+            words = (self.engine.read_mode(image, language, psm, mode) if hasattr(self.engine, "read_mode")
+                     else self.engine.read(image, language, psm))
+            if cleaned is not None:
+                # Task 0266: every box back on the page that was sent (redaction is drawn on the original).
+                words = cleaned.words_on_original(words)
+                steps = list(cleaned.steps)
         finally:
             self.slots.release()
         answer = {"contract": CONTRACT, "engine": self.engine.name, "engineVersion": version, "mode": mode,
                   "words": words}
         if size:
             answer["width"], answer["height"] = size
+        if cleanup != "off":
+            answer["cleanup"] = cleanup
+            answer["cleanupSteps"] = steps
         return answer
+
+    def _cleaned(self, body: bytes):
+        """Task 0266: the page cleaned, or False when the clean-up fails (the page is then read as sent: the
+        clean-up never stops a reading). Its type only is logged, nothing about the page."""
+        try:
+            if self.cleaner is None:
+                import image_cleanup
+                steps = self.cleanup_steps if self.cleanup_steps is not None else image_cleanup.STEPS
+                self.cleaner = lambda image: image_cleanup.clean(image, steps)
+            return self.cleaner(body)
+        except Exception as e:  # noqa: BLE001 - read the page as sent
+            log.warning("clean-up failed, page read as sent type=%s", type(e).__name__)
+            return False
 
 
 class ReadingServer(ThreadingHTTPServer):
@@ -459,6 +493,9 @@ def main(argv=None) -> int:
                         help="folder of the pinned docTR model files (engine doctr)")
     parser.add_argument("--device", choices=("cpu", "cuda"), default=os.environ.get("READING_DEVICE", "cpu"),
                         help="where docTR runs (engine doctr); cpu by default")
+    parser.add_argument("--clean-up-steps", default=os.environ.get("READING_CLEAN_UP_STEPS", ""),
+                        help="task 0266: the clean-up steps a request with cleanup=on gets, comma-separated from "
+                             "perspective,deskew,contrast,watermark,despeckle (default all; needs numpy and OpenCV)")
     parser.add_argument("--fetch-models", action="store_true",
                         help="install step: download the pinned docTR model files into --models, then stop")
     args = parser.parse_args(argv)
@@ -470,7 +507,10 @@ def main(argv=None) -> int:
               else tesseract)
     max_reads = args.max_reads if args.max_reads is not None else (
         DOCTR_MAX_READS if args.engine == "doctr" else DEFAULT_MAX_READS)
-    service = Service(engine, max(1, max_reads), args.wait_seconds)
+    steps = [step.strip() for step in args.clean_up_steps.split(",") if step.strip()] or None
+    if steps and not set(steps) <= {"perspective", "deskew", "contrast", "watermark", "despeckle"}:
+        parser.error("--clean-up-steps: unknown step")
+    service = Service(engine, max(1, max_reads), args.wait_seconds, cleanup_steps=steps)
     server = ReadingServer((args.host, args.port), handler_for(service))
     log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
     try:
