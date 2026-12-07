@@ -335,6 +335,11 @@ securedoc:
     people-seen-within: ${SECUREDOC_NOTIFICATIONS_PEOPLE_SEEN_WITHIN:14d}
     mail-ports: ${SECUREDOC_NOTIFICATIONS_MAIL_PORTS:25,465,587,2525}
     check-interval-ms: ${SECUREDOC_NOTIFICATIONS_CHECK_INTERVAL_MS:60000}
+  schema:
+    # Task 0276: at start the app refuses a database whose app tables do not fit this release: older (run the schema
+    # step) or newer by a contract step; newer by expand steps only is accepted (docs/install/SCHEMA_STEP.md). It reads
+    # the changelog history, which the schema step's --runtime-user lets the app's account read. Off: no check.
+    app-check: ${SECUREDOC_SCHEMA_APP_CHECK:true}
   secrets:
     # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
     directory: ${SECUREDOC_SECRETS_DIRECTORY:}

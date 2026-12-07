@@ -75,7 +75,10 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel()
+                // Task 0276: whether the start checks that this release fits the database's app tables.
+                + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
+                        ? "on" : "off");
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",

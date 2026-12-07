@@ -139,6 +139,12 @@ The schema step's `status` reads the copy.
 
 Setup and the first entity are not run again.
 
+**At start, each server checks that its build fits the database (task 0276).** A build whose schema step has not run
+does not start (`APP_SCHEMA_OLDER`), nor does an older build on a database a newer build has changed in a way it cannot
+work with (`APP_SCHEMA_NEWER`), nor one whose database user cannot read the changelog history
+(`APP_SCHEMA_UNREADABLE`: run step 3 with `--runtime-user`). `SCHEMA_STEP.md` explains the rule.
+`SECUREDOC_SCHEMA_APP_CHECK=false` turns the check off.
+
 ## The install proof
 
 The proof runs these steps with the demo files, a throwaway login system (Keycloak from its own zip, with one person and one

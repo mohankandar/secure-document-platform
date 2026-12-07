@@ -51,6 +51,10 @@ Both run `com.securedoc.install.SchemaStep` from the backend jar.
   | `lic_version_floor`, `idn_schema_version`, `lic_schema_version`, `notif_schema_version`, `erl_schema_version`, `fld_schema_version` | SELECT |
   | `idn_schema_history`, `lic_schema_history`, `notif_schema_history`, `erl_schema_history`, `fld_schema_history` (Flyway's) | none |
 
+  On Liquibase's own history, `databasechangelog`, the user may read four columns only: `id`, `author`, `filename`
+  and `labels` (task 0276, so the app can check at start that its release fits the database; before, the user had no
+  right on Liquibase's tables). Nothing on `databasechangeloglock`.
+
   No DDL rights. A user that owns the tables is refused (`RUNTIME_USER_OWNS_TABLES`): if the app connects as the schema
   owner (the local development setup does), leave the option out.
 - `status` prints the number of app changesets and the version of each platform run.
@@ -114,8 +118,17 @@ changes must leave the release before working. Changes that would break it wait 
   every server, run the schema step, start the new release.
 - One-server-at-a-time patching can begin with the first release whose new changesets are all `expand`. It also needs
   the platform runs to allow it: identity version 6, for example, does not (`IDN_VERSION_NEWER`).
-- The check at start that a server's release fits the database's changelog is not in place yet (task 0276, waiting on
-  a design question).
+- **The check at start (task 0276).** Each server compares its release's changesets with the database's history
+  before it serves anything:
+  - a changeset of its release missing in the database: it does not start (`APP_SCHEMA_OLDER`; run this release's
+    schema step);
+  - changesets in the database that its release does not know: it starts only when each one is labelled `expand`, and
+    logs `APP_SCHEMA_CHECK state=newer-expand`; otherwise it does not start (`APP_SCHEMA_NEWER`);
+  - the history cannot be read: it does not start (`APP_SCHEMA_UNREADABLE`). The app's database user needs the four
+    columns above: **after upgrading to this release, run `apply` with `--runtime-user` once**.
+  - Changesets of the files a release has removed on purpose are left out.
+  - The switch is `SECUREDOC_SCHEMA_APP_CHECK` (default `true`; `false` turns the check off, as before). The start's
+    `STARTUP_SETTINGS` line says `appSchemaCheck=on|off`.
 
 ## Notes
 

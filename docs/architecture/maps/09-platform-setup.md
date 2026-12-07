@@ -34,7 +34,8 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    → `run` (`:111`) reads `LEXAVAULT_SCHEMA_DB_*` from the environment only (`InstallDb.fromEnvironment`, `install/InstallDb.java:26-45`)
    → `apply` (`SchemaStep.java:136`): fields Flyway run first (`:138`), `CaseFieldCarryOver.run` (`:139`), Liquibase app
    changelog (`:140`, `liquibaseUpdate` `:239`), the other four Flyway runs (`:142-144`, list `:62-70`), platform table
-   comments (`:145`, `:156`), and with `--runtime-user NAME` the runtime rights (`:146`, `grantRuntimeUser` `:257`).
+   comments (`:145`, `:156`), and with `--runtime-user NAME` the runtime rights (`:146`, `grantRuntimeUser` `:257`;
+   task 0276: read on four columns of `databasechangelog`, `:299`).
    Launched by `scripts/Invoke-LexaVault-SchemaStep.sh:19`, `.ps1:38`, `docs/install/INSTALL.md:40`, CI `.github/workflows/ci.yml:82`.
 3. Setup (platform-core, not LexaVault code): `com.documentplatform.setup.SetupCommand` from `securedoc-setup` jar
    (`backend/securedoc-setup/pom.xml` mainClass; `scripts/Setup-LexaVault.sh:25`), with `install/product-roles.json`.
@@ -233,6 +234,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
 | `securedoc.monitoring.storage-required / model-server-required` | `application.yml:133-134`, local `:30` | `MonitoringConfig` | start checks | IN USE (monitoring area) |
 | `securedoc.logging.environment/node-id` | `application.yml:107-108`, local `:25-27` | `logback-*.xml` | log fields | IN USE |
+| `securedoc.schema.app-check` (`SECUREDOC_SCHEMA_APP_CHECK`, true) | `application.yml:342` | `api/config/AppSchemaCheck.java:73-83`, rule `api/config/AppSchemaCompatibility.java`, STARTUP_SETTINGS `api/observability/OperationsLogLines.java:80` | task 0276: at start, refuse a database whose app changelog is older (`APP_SCHEMA_OLDER`), newer by a step not labelled `expand` (`APP_SCHEMA_NEWER`) or unreadable (`APP_SCHEMA_UNREADABLE`); the expand/contract rule is in `docs/install/SCHEMA_STEP.md`. Tests `AppSchemaCompatibilityTest`, `AppSchemaCheckTest`, `AppSchemaCheckPostgresTest` | IN USE |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
 | Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:372`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
