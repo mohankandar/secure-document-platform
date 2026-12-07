@@ -135,6 +135,9 @@ function Start-Server([int] $Port, [string] $DbPassword) {
                 "--securedoc.platform-admin.watched-folder-tenant-id=$tenantId",
                 '--securedoc.cases.empty-case-expiry-initial-delay-ms=2000', '--securedoc.cases.empty-case-expiry-interval-ms=3000',
                 '--securedoc.intake.external.expiry-scan-interval-ms=3000',
+                # The local profile names every server LOCAL-APP-01 (application-local.yml); blank here is "not set", so
+                # each server makes its own name as a customer's would (NodeIdentityDefaults).
+                '--securedoc.logging.node-id=', '--securedoc.platform-admin.watched-folder-node-id=',
                 '--logging.level.com.securedoc.platform.api.platform.RunOnce=DEBUG') `
             -RedirectStandardOutput (Join-Path $logDir 'backend.out.log') -RedirectStandardError (Join-Path $logDir 'backend.err.log')
     } finally {
