@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-125 tables, 1184 columns.
+126 tables, 1189 columns.
 
 ## LexaVault tables
 
@@ -73,6 +73,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`processing_storage_node_validations`](#processing_storage_node_validations) | The latest check by each running server of whether it can use a processing storage. |
 | [`processing_storage_nodes`](#processing_storage_nodes) | Running servers and their last heartbeat, used to know which storage checks are current. |
 | [`processing_storage_providers`](#processing_storage_providers) | Processing storage locations where working files of cases are kept, defined by IT. |
+| [`reading_fallback_days`](#reading_fallback_days) | Per entity and day (UTC), the page readings read the standard way because the reading service did not read them (task 0263 part 2, owner 6 Dec 2026 18:43). Internal only: for our logs, scorecards and support investigations, never shown to a customer. Counts only. |
 | [`reporting_dimension_definitions`](#reporting_dimension_definitions) | The case fields an entity chose as report breakdowns, with their label and order. |
 | [`reporting_package_dimensions`](#reporting_package_dimensions) | The value of each report breakdown for each case, captured for reports. |
 | [`reporting_package_events`](#reporting_package_events) | Case events counted in reports, filled by database triggers: REPROCESS_REQUESTED and EXPORT_SUCCEEDED. |
@@ -809,6 +810,8 @@ The documents (PDF files) of each case, with their processing state.
 | `pdf_id_hash` | character varying(64) |  |  | SHA-256 of the first part of the PDF's trailer /ID (kept when the file is re-saved), used to recognise a new version. |
 | `xmp_id_hash` | character varying(64) |  |  | SHA-256 of the PDF's XMP DocumentID, used to recognise a new version. |
 | `source_document_id_hash` | character varying(64) |  |  | SHA-256 of the document id the source gave (API document id, manifest documentId), used to recognise a new version. |
+| `reading` | character varying(16) |  |  | Which reading read the document's pages in the steps that find values (task 0263 part 2, internal only): PYTHON (the reading service), STANDARD (the standard way: the platform's reading is standard, or every page fell back), MIXED (some pages each way). Empty until a page is read, and for documents read before task 0263. |
+| `reading_fallback_pages` | integer | yes | `0` | Page readings of this document read the standard way because the reading service did not read them (not running, busy, a failed answer; task 0263 part 2, internal only). A page read again in a later step counts again. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 
 - Primary key: `id`
@@ -1621,6 +1624,20 @@ Processing storage locations where working files of cases are kept, defined by I
   - `idx_processing_storage_provider_status`: `btree (status)`
 - Referenced by: `processing_storage_assignments`, `processing_storage_cycle_pins`, `processing_storage_node_validations`
 
+### reading_fallback_days
+
+Per entity and day (UTC), the page readings read the standard way because the reading service did not read them (task 0263 part 2, owner 6 Dec 2026 18:43). Internal only: for our logs, scorecards and support investigations, never shown to a customer. Counts only.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) the pages belong to. |
+| `day` | date | yes |  | The day (UTC) the pages were read. |
+| `pages` | integer | yes |  | Page readings that fell back to the standard way that day; a page read again in a later step counts again. |
+
+- Primary key: `tenant_id`, `day`
+- Foreign keys:
+  - `tenant_id` → `tenants` (id), on delete cascade
+
 ### reporting_dimension_definitions
 
 The case fields an entity chose as report breakdowns, with their label and order.
@@ -2014,7 +2031,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
 
 ### user_case_view
 

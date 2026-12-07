@@ -47,6 +47,8 @@
     <include file="db/changelog/105-accept-duplicate-documents.xml"/>
     <!-- Task 0227: accept_repeated_drop_names and intake_observations.folder_disposition; after 105, not at the end. -->
     <include file="db/changelog/106-repeated-drop-names.xml"/>
+    <!-- Task 0263 part 2: documents.reading, reading_fallback_pages and reading_fallback_days; after 106, not at the end. -->
+    <include file="db/changelog/107-document-reading.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
