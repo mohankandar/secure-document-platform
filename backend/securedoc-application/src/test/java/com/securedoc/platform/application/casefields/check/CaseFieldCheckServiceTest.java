@@ -274,7 +274,7 @@ class CaseFieldCheckServiceTest {
         return new CaseFieldCheckService.FieldView("contract_number", "Contract number", "TEXT", true, true, false, hidden,
                 false, true, outcome, "779001127009", printed, 1, 1, List.of(), List.of(),
                 List.of(new CaseFieldCheckService.ValueView(printed, printed, false, 1, offered ? 1 : 0, offered ? 0 : 1,
-                        offered, "doc-1", 1)));
+                        offered, "doc-1", 1, null)));
     }
 
     @Test
