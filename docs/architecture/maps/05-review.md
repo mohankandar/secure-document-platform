@@ -34,7 +34,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 8. DTO mapping `FocusedReviewController.java:149-213` flattens ids to strings; `toString()` never prints found text (lines 157-160, 180-185, 206-210).
 
 ### Flow B: show the page picture of an item
-1. Screen: `UI/studio/Review.tsx:467` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
+1. Screen: `UI/studio/Review.tsx:469` → `UI/api/client.ts:880-905` `GET /review-items/{findingId}/page-preview`.
 2. `FocusedReviewController.java:78-95` (MANUAL_REVIEW) → `RPPS.execute` (`APP/review/service/ReviewPagePreviewService.java:70-160`).
 3. `RPPS:79-83` item must still be DETECTED, else REVIEW_ALREADY_DECIDED (Task 0023); `RPPS:89-93` case must be in review, else IllegalStateException (409 INVALID_STATE via `API/exception/GlobalExceptionHandler.java:313-319`).
 4. `RPPS:95-104` uses the stored ORIGINAL artifact; `RPPS:107-129` blacks out every CONFIRMED/REDACTED finding of that page; if one of them has no box, the preview is refused (fail closed, `RPPS:115-125`).
@@ -88,7 +88,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 5. Answer `{packageId, covered, alreadyDecided, pagesChecked, processingResumed}`.
 
 ### Flow G: reject the case from Review (Task 0071)
-1. Screen: `UI/studio/Review.tsx:281`, `:610` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
+1. Screen: `UI/studio/Review.tsx:281`, `:612` and `UI/studio/CaseDrawer.tsx:130` → `UI/api/client.ts:813-815` `POST /packages/{id}/review/reject {reasonCode}`.
 2. `API/controller/RejectCaseController.java:34-41` (MANUAL_REVIEW, `@Transactional`) → `APP/review/service/RejectCaseService.java:58-77`.
 3. Reason must be one of the fixed codes LV-REV-010..014 (`RejectCaseService.java:60-61`, `DOM/review/RejectionReason.java`), case row locked (`RejectCaseService.java:62`), case must be PENDING_REVIEW/IN_REVIEW (`:32-34`, `:65`), guarded status change (`:68`), open stage jobs removed (`:70`), rejection saved (`:71`), keep-time recorded as for a stopped case (`:72`, border: retention), audit `PACKAGE_REJECTED` (`:74-75`).
 
@@ -141,7 +141,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | Endpoint | Class:line | What it does | Who calls it | Label |
 |---|---|---|---|---|
 | `GET /api/v1/review-items?limit&packageId` | `FocusedReviewController.java:61` | Queue (MANUAL_REVIEW) | `UI/studio/data.ts:234` (Review screen, top bar count `UI/studio/CaseFileApp.tsx:83`) | IN USE; `packageId` NOT CALLED |
-| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:467` | IN USE |
+| `GET /api/v1/review-items/{findingId}/page-preview` | `FocusedReviewController.java:78` | PNG of one page (MANUAL_REVIEW) | `UI/studio/Review.tsx:469` | IN USE |
 | `POST /api/v1/review-items/{findingId}/confirm` | `FocusedReviewController.java:97` | Redact, optional moved box (FINDING_DECISION) | `Review.tsx:139`, `:177` | IN USE |
 | `POST /api/v1/review-items/{findingId}/dismiss` | `FocusedReviewController.java:107` | Keep visible (FINDING_DECISION) | `Review.tsx:140` | IN USE |
 | `POST /api/v1/review-items/{findingId}/page-checked` | `ReviewPageCheckController.java:43` | Page check with boxes (FINDING_DECISION) | `Review.tsx:137` | IN USE |
@@ -163,7 +163,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:47` | Confirm under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:68` | Dismiss under a task | none | NOT CALLED |
 | `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:89` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
-| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:588-615`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
+| `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:81`, `:89`, `:106` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:590-617`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
 
 Search for the "NOT CALLED" rows: `git grep -n -E "createReviewTask|assignReviewTask|startReviewTask|completeReviewTask|confirmFinding|dismissFinding|updateFindingBoundingBox" frontend/securedoc-ui/src` → only the definitions in `UI/api/client.ts`; also none in `frontend/securedoc-ui/e2e*`, `scripts`, `test-tools`. **Removed in 0143.**
 

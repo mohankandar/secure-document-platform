@@ -216,7 +216,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:48-52` |
 | [LV-191](#lv-191) | A merge across readers (max + 0.05) can push a vision box to auto-redaction with the union box | low | OPEN | 01 detection | 01 orchestration S5 | `VisionFindings.java:508-511` |
-| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:363` |
+| [LV-192](#lv-192) | The page-check reason is not shown on Review; every unread page says "could not be read" | low | OPEN | 01 detection | 01 OCR S3 | `Review.tsx:365` |
 | [LV-193](#lv-193) | An unknown kind from the vision model holds the whole page as ITEM_NOT_PLACED | low | OPEN | 01 detection | 01 OCR S4, 01 DETECTION-MAP #11 | `VisionModelAdapter.java:363-380` |
 | [LV-194](#lv-194) | OCR runs several times per scanned page | low | OPEN | 01 detection | 01 OCR S8, 01 DETECTION-MAP #10 | `TextExtractionService.java:323` |
 | [LV-195](#lv-195) | Words with OCR confidence 0 are left out of the page mean | low | FIXED (0164) | 01 detection | 01 OCR S9 | `TesseractOcrAdapter.java:451-455` |
@@ -2051,7 +2051,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 OCR S3.
-- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:363`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
+- Evidence: `frontend/securedoc-ui/src/studio/Review.tsx:365`, `frontend/securedoc-ui/src/studio/words.ts:224-226`.
 
 ### LV-193
 
@@ -2506,7 +2506,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Severity: low. Status: FIXED (0148). Area: 13a frontend-cases / 05 review.
 - Sources: owner test 30 Nov 2026 (DEFECTS-2026-11-30 D17), task 0148: Review of case 610019058872 showed "Case field checks waiting" for 610050223890. A place task 0132 (D1) did not cover.
 - Cause: Review loads every held check of the entity and listed all of them whenever a finding was selected, also with `?case=`; in that mode the heading also counted them and the check panel listed them as "Also waiting".
-- Evidence (the fix): `heldChecksInView` and `heldCheckNotice` (`frontend/securedoc-ui/src/studio/reviewRules.ts:158-166`), used at `frontend/securedoc-ui/src/studio/Review.tsx:245-246,293-298`. Opened for one case: only its own check ("This case also has a case field check, after its findings.") or nothing; the whole queue keeps the list.
+- Evidence (the fix): `heldChecksInView` and `heldCheckNotice` (`frontend/securedoc-ui/src/studio/reviewRules.ts:158-166`), used at `frontend/securedoc-ui/src/studio/Review.tsx:245-246,293-300`. Opened for one case: only its own check ("This case also has a case field check, after its findings.") or nothing; the whole queue keeps the list.
 - Tests: `frontend/securedoc-ui/e2e-a11y/screens0148.spec.ts` (fails on the old code: another case's check named), `frontend/securedoc-ui/src/studio/reviewRules.test.ts`.
 
 ### LV-242

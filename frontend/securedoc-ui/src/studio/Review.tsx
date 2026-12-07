@@ -293,7 +293,9 @@ export default function Review({ caps }: { caps: string[] }) {
       const inViewer = target.closest('.cf-viewer-canvas') !== null;
       if (inViewer && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) return;
       if (event.shiftKey) return;
-      if (key === 'r' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.usePrinted(); }
+      // 0269 (owner 23:11): Enter presses the field check's one button (a focused button or link keeps its own Enter).
+      if (event.key === 'Enter' && fieldCheckOpen && !target.closest('button, a, [role="button"]')) { event.preventDefault(); fieldCheckActions.current?.decide(); }
+      else if (key === 'r' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.usePrinted(); }
       else if (key === 'v' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.keep(); }
       else if (key === 'r' && selected) { event.preventDefault(); void decide('redact'); }
       else if (key === 'v' && selected) { event.preventDefault(); void decide('keep'); }
