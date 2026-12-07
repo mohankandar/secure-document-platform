@@ -29,8 +29,9 @@ import org.slf4j.LoggerFactory;
  * its own reading. Any answer that is not a whole, well-formed reading is {@link Unavailable} with a reason code; the
  * caller then reads the page the standard way. Nothing about the page is logged here.
  *
- * <p>Task 0263 (owner 6 Dec 18:13, 18:14: his whole test ran with the service not running): a refused connection, or a
- * connect that times out, means the service is down. Down, it is not asked again for each page: every page is read the
+ * <p>Task 0263 (owner 6 Dec 18:13, 18:14: his whole test ran with the service not running): a refused connection whose
+ * health check right after is refused too means the service is down; a connect that times out does not (a busy service
+ * is slow to take a connection: only that page falls back). Down, it is not asked again for each page: every page is read the
  * standard way at once ({@code SERVICE_DOWN}, no connect and no wait), and its health ({@code GET /v1/health}) is asked at
  * most once per {@code recheck}, from the next page read; when it answers, the service is used again by itself
  * ({@code READING_SERVICE_DOWN} once, {@code READING_SERVICE_BACK} once). A refused connection is not retried (0245's
@@ -135,7 +136,7 @@ public class ReadingServiceClient {
         return true;
     }
 
-    /** Task 0263: the service refused or did not take the connection: it is down from now (logged once). */
+    /** Task 0263: the service refused the connection and its health: it is down from now (logged once). */
     private synchronized void markDown(String reason) {
         if (downSince != null) return;
         downSince = clock.instant();
@@ -153,6 +154,20 @@ public class ReadingServiceClient {
             return CONTRACT.equals(JSON.readTree(answer.body()).path("contract").asString());
         } catch (IOException | RuntimeException e) {
             return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Task 0263: the service's health is refused: nothing takes connections at its address. A timeout is not. */
+    private boolean healthRefused() {
+        try {
+            http.send(HttpRequest.newBuilder(base.resolve("v1/health")).timeout(connectTimeout.plusSeconds(2)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            return false;
+        } catch (IOException e) {
+            return refused(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
@@ -188,7 +203,8 @@ public class ReadingServiceClient {
         try {
             response = sendWithOneRetry(request);
         } catch (HttpConnectTimeoutException e) {
-            markDown("CONNECT_TIMEOUT");
+            // A busy service can be slow to take a connection: this page falls back, the next asks again (B's 0263
+            // proof 19:15: two connect timeouts under load had marked a running service down for 30 s each).
             throw new Unavailable("CONNECT_TIMEOUT");
         } catch (HttpTimeoutException e) {
             throw new Unavailable("TIMEOUT");
@@ -198,7 +214,9 @@ public class ReadingServiceClient {
             // places tells nothing): its message too, made safe ({@link #safeMessage}).
             Throwable inner = e.getCause();
             String message = safeMessage(inner != null && inner.getMessage() != null ? inner : e);
-            if (refused(e)) markDown("CONNECT_REFUSED");
+            // A refused page connection marks the service down only when its health is refused too: a busy service's
+            // full queue of connections can refuse one connection while it runs (0263 proof, 19:15).
+            if (refused(e) && healthRefused()) markDown("CONNECT_REFUSED");
             throw new Unavailable("CONNECT_FAILED", e.getClass().getSimpleName()
                     + (inner == null ? "" : "/" + inner.getClass().getSimpleName())
                     + (message.isEmpty() ? "" : ":" + message));

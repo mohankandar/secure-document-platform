@@ -27,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Task 0263 (owner 6 Dec 18:13, 18:14): his whole test ran while the reading service was not running; every page waited
  * for a refused connection and its retry, then fell back. Now a refused connection marks the service down: no retry, the
  * next pages fall back at once without a connection ({@code SERVICE_DOWN}), its health is asked at most once per recheck,
- * and when it answers the service is used again by itself. A fake service on a plain socket, on a port chosen first.
+ * and when it answers the service is used again by itself. A connect that times out does not mark it down. A fake service
+ * on a plain socket, on a port chosen first.
  */
 class Task0263ReadingServiceDownTest {
 
@@ -210,6 +211,20 @@ class Task0263ReadingServiceDownTest {
         assertEquals(1, healths.get(), "asked once per recheck");
         assertEquals(0, reads.get());
         assertTrue(client.down());
+    }
+
+    @Test
+    void aConnectThatTimesOutDoesNotMarkTheServiceDown() throws Exception {
+        // B's 0263 proof (6 Dec 19:15): under load a running service was slow to take two connections; each timeout had
+        // marked it down for 30 s and sent 23 more pages the standard way. Now only that page falls back. An address
+        // that takes no connection (TEST-NET-1, RFC 5737) and a short connect timeout.
+        ReadingServiceClient client = new ReadingServiceClient("http://192.0.2.1:8765", Duration.ofMillis(300),
+                Duration.ofSeconds(2), clock, RECHECK);
+        ReadingServiceClient.Unavailable first = assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client));
+        assertTrue(java.util.Set.of("CONNECT_TIMEOUT", "CONNECT_FAILED").contains(first.reason()), first.reason());
+        assertFalse(client.down(), "a page that could not connect in time is not a service that is down");
+        ReadingServiceClient.Unavailable second = assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client));
+        assertFalse("SERVICE_DOWN".equals(second.reason()), "the next page asks the service again");
     }
 
     @Test

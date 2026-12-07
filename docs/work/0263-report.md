@@ -18,7 +18,7 @@ Asked by: the owner 18:13 (items 1 to 3) and 18:14/18:15 (items 4 to 6), through
    - `Stop-LexaVault-Local.ps1` stops the service only when the marker is there.
 2. **Start-up says UP or DOWN.** `READING_SERVICE state=UP service=…`, or a starred WARN block `READING_SERVICE state=DOWN`. The app starts either way.
 3. **A refused connect fails fast.** There is no retry on a refused connection; other IO failures keep 0245's one retry.
-   - A refused connect or a connect timeout marks the service down once: `READING_SERVICE_DOWN reason=… recheckSeconds=30`.
+   - A refused connect whose health check is refused too marks the service down once: `READING_SERVICE_DOWN reason=CONNECT_REFUSED recheckSeconds=30`. A connect timeout does not (fix of 19:27, below).
    - While it is down, pages fall back at once with `SERVICE_DOWN`, with no connection and no wait.
 4. **IT is told.**
    - A status check `service-reading`, never required at start, shows in Support's status (UP/DOWN).
@@ -33,6 +33,12 @@ Asked by: the owner 18:13 (items 1 to 3) and 18:14/18:15 (items 4 to 6), through
    - Not done: the counts in the diagnostic bundle. Platform-core's bundle has no section for extra facts; adding one is a platform-core change (a generic section, no LexaVault name). Until then they are in the logs and the database.
 
 Safety unchanged: a page that falls back is still read, checked and redacted the standard way. The burn's reading and the final check are as before.
+
+## Fix from the proof run (19:27)
+- B's 0263 fallback run (v6d, python, B's service 8775) showed under load two `CONNECT_TIMEOUT`s on a running service. Each marked it down for 30 s and sent **23 more pages** the standard way (`SERVICE_DOWN`) before the service was stopped on purpose. Owner item 3 asks only that a **refused** connection fail fast; marking down on a timeout was B's addition, and it was wrong.
+- Now a connect timeout falls back only that page, and the next page asks again.
+- A refused page connection marks the service down only when its health is refused too. A busy service's full connection queue can refuse one connection while it runs.
+- Test `Task0263ReadingServiceDownTest.aConnectThatTimesOutDoesNotMarkTheServiceDown`: red on the code before the fix (`-Dtest=Task0263ReadingServiceDownTest`: 6 run, 1 failed), green after. The "refused, but health answers" case has no test: a refused page connection with an answering health cannot be made reliably on one machine.
 
 ## Tests
 - `Task0263ReadingServiceDownTest` (infrastructure, 5), against a fake service on a plain socket with a clock the test moves:
