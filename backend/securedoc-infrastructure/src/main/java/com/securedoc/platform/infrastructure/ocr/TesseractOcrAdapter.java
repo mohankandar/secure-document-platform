@@ -300,7 +300,8 @@ public class TesseractOcrAdapter implements OcrPort {
                     "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
             return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (ReadingServiceClient.Unavailable unavailable) {
-            ReadingScope.fellBack(); log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
+            // ReadingScope.fellBack() is called by read(), once per page (the merge of 0263 part 2 and 0264).
+            log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
                     unavailable.reason(), unavailable.causeName());
             DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason(),
                     "cause", unavailable.causeName()));

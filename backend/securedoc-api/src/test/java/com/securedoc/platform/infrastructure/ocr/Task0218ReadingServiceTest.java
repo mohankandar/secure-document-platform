@@ -188,6 +188,28 @@ class Task0218ReadingServiceTest {
         assertFalse(ReadingScope.tracked(ReadingEngine.PYTHON, () -> reads.recognize(page(7))).fellBack());
     }
 
+    /**
+     * Merge of 0263 part 2 and 0264 (round 10): one page that fell back is counted once for the document and told to the
+     * field check, both from the one {@code ReadingScope.fellBack()} call.
+     */
+    @Test
+    void aFallbackPageIsCountedOnceAndToldOnce() throws Exception {
+        TesseractOcrAdapter busy = adapter(serve(q -> answer(503, "{\"contract\":\"1\",\"error\":\"BUSY\"}")));
+        java.util.concurrent.atomic.AtomicReference<ReadingScope.Tally> tally = new java.util.concurrent.atomic.AtomicReference<>();
+        ListAppender<ILoggingEvent> logs = capture();
+        try {
+            ReadingScope.Tracked<Boolean> told = ReadingScope.tracked(ReadingEngine.PYTHON, () -> ReadingScope.counting(
+                    ReadingEngine.PYTHON, () -> {
+                        assertThrows(OcrProcessingException.class, () -> busy.recognize(page(4)));
+                        return true;
+                    }, tally::set));
+            assertTrue(told.fellBack());
+        } finally {
+            release(logs);
+        }
+        assertEquals(new ReadingScope.Tally(0, 0, 1), tally.get(), "one page, one fallback");
+    }
+
     @Test
     void pythonWithNoServiceSetUpIsReadTheStandardWay_andLogged() {
         TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties(), new ReadingServiceProperties());

@@ -36,15 +36,6 @@ public final class ReadingScope {
 
     private static final ThreadLocal<boolean[]> FELL_BACK = new ThreadLocal<>();
 
-    /**
-     * Task 0264: the OCR adapter says a page it was to read another way was read the standard way (its own fallback,
-     * logged READING_FALLBACK). Nothing happens outside {@link #tracked}.
-     */
-    public static void fellBack() {
-        boolean[] flag = FELL_BACK.get();
-        if (flag != null) flag[0] = true;
-    }
-
     /** Task 0264: what {@link #tracked} returns: the work's result and whether any page fell back to the standard reading. */
     public record Tracked<T>(T result, boolean fellBack) { }
 
@@ -122,8 +113,14 @@ public final class ReadingScope {
         if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.python++;
     }
 
-    /** The OCR adapter: the reading service did not read a page, so it was read the standard way. */
+    /**
+     * The OCR adapter: the reading service did not read a page, so it was read the standard way (its own fallback, logged
+     * READING_FALLBACK). Counted for the document (task 0263 part 2), and marked for {@link #tracked} (task 0264);
+     * outside both nothing happens.
+     */
     public static void fellBack() {
+        boolean[] flag = FELL_BACK.get();
+        if (flag != null) flag[0] = true;
         Counter c = COUNTER.get();
         if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.fallback++;
     }
