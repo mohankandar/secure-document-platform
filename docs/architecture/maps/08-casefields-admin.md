@@ -187,21 +187,21 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 
 | Endpoint / screen | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET `/api/v1/business-admin/configuration` | `BusinessAdminController.java:56` | Full admin configuration | `ui/api/client.ts:236`, `shared.tsx:15` | IN USE |
-| PUT `/api/v1/business-admin/identifiers` | `BusinessAdminController.java:63` | Save case fields + "printed" flags | `client.ts:240`, `FieldsArea.tsx:290` | IN USE |
-| PUT `/api/v1/business-admin/dashboard-columns` | `BusinessAdminController.java:90` | Columns on Cases | `client.ts:247`, `FieldsArea.tsx:304` | IN USE |
-| PUT `/api/v1/business-admin/sensitive-data-policy` | `BusinessAdminController.java:107` | Sensitive data policy | `client.ts:257`, `PolicyArea.tsx:83` | IN USE |
-| PUT `/api/v1/business-admin/lifecycle-policy` | `BusinessAdminController.java:140` | Keeping and deleting | `client.ts:270`, `PolicyArea.tsx:374` | IN USE |
-| PUT `/api/v1/business-admin/reporting-configuration` | `BusinessAdminController.java:155` | Report targets | `client.ts:277`, `PolicyArea.tsx:523` | IN USE |
-| GET `/api/v1/business-admin/sensitive-data-policy/estimate` | `PolicyEstimateController.java:35` | Preview counts | `client.ts:266` | IN USE |
-| GET `/api/v1/intake/identifier-definitions` | `IntakeConfigurationController.java:24` | Field list for New case (DOCUMENT_INTAKE) | `client.ts:229`, `ui/studio/data.ts:240-241` | IN USE |
-| GET `/api/v1/case-field-checks/held` | `CaseFieldCheckController.java:81` | Held cases of the entity | `client.ts:441`, `data.ts:365-369` (every 10 s) | IN USE |
-| GET `/api/v1/packages/{id}/case-field-check` | `CaseFieldCheckController.java:89` | Check view (re-run in memory) | `client.ts:446`, `data.ts:372-377`, `Review.tsx:604` | IN USE |
-| POST `/api/v1/packages/{id}/case-field-check/decision` | `CaseFieldCheckController.java:106` | Save / Keep / move | `client.ts:450`, `FieldCheck.tsx:77` | IN USE |
+| GET `/api/v1/business-admin/configuration` | `BusinessAdminController.java:56` | Full admin configuration | `ui/api/client.ts:250`, `shared.tsx:15` | IN USE |
+| PUT `/api/v1/business-admin/identifiers` | `BusinessAdminController.java:63` | Save case fields + "printed" flags | `client.ts:254`, `FieldsArea.tsx:290` | IN USE |
+| PUT `/api/v1/business-admin/dashboard-columns` | `BusinessAdminController.java:90` | Columns on Cases | `client.ts:261`, `FieldsArea.tsx:304` | IN USE |
+| PUT `/api/v1/business-admin/sensitive-data-policy` | `BusinessAdminController.java:107` | Sensitive data policy | `client.ts:271`, `PolicyArea.tsx:83` | IN USE |
+| PUT `/api/v1/business-admin/lifecycle-policy` | `BusinessAdminController.java:140` | Keeping and deleting | `client.ts:284`, `PolicyArea.tsx:374` | IN USE |
+| PUT `/api/v1/business-admin/reporting-configuration` | `BusinessAdminController.java:155` | Report targets | `client.ts:291`, `PolicyArea.tsx:523` | IN USE |
+| GET `/api/v1/business-admin/sensitive-data-policy/estimate` | `PolicyEstimateController.java:35` | Preview counts | `client.ts:280` | IN USE |
+| GET `/api/v1/intake/identifier-definitions` | `IntakeConfigurationController.java:24` | Field list for New case (DOCUMENT_INTAKE) | `client.ts:243`, `ui/studio/data.ts:240-241` | IN USE |
+| GET `/api/v1/case-field-checks/held` | `CaseFieldCheckController.java:81` | Held cases of the entity | `client.ts:455`, `data.ts:365-369` (every 10 s) | IN USE |
+| GET `/api/v1/packages/{id}/case-field-check` | `CaseFieldCheckController.java:89` | Check view (re-run in memory) | `client.ts:460`, `data.ts:372-377`, `Review.tsx:604` | IN USE |
+| POST `/api/v1/packages/{id}/case-field-check/decision` | `CaseFieldCheckController.java:106` | Save / Keep / move | `client.ts:464`, `FieldCheck.tsx:77` | IN USE |
 | GET `/api/v1/packages/{id}/case-field-check/page` | `CaseFieldCheckController.java:166` | Redacted page image | `client.ts`, `FieldCheck.tsx` `RedactedPage` | IN USE |
 | GET `/api/v1/packages/{id}/case-field-check/marks` | `CaseFieldCheckController.java:145` | Boxes of the value on a page (task 0156) | `client.ts` `getFieldCheckMarks`, `FieldCheck.tsx` `RedactedPage` | IN USE |
-| GET `/api/v1/branding/current` | `BrandingController.java:31` | Effective branding (open endpoint) | `client.ts:202`, `BrandingContext.tsx:33` | IN USE |
-| GET/PUT/DELETE `/api/v1/platform/branding…` | `BrandingController.java:37-81` | Platform branding admin | `client.ts:206-222`, `BrandingSection.tsx:148-187` | IN USE |
+| GET `/api/v1/branding/current` | `BrandingController.java:31` | Effective branding (open endpoint) | `client.ts:216`, `BrandingContext.tsx:33` | IN USE |
+| GET/PUT/DELETE `/api/v1/platform/branding…` | `BrandingController.java:37-81` | Platform branding admin | `client.ts:220-236`, `BrandingSection.tsx:148-187` | IN USE |
 | Gate (no endpoint) | `CaseFieldCheckService.mayGoOn` `:72` | Check before export | `TriggerPackageProcessingService.java:230` | IN USE |
 | Screen Admin › Case fields | `ui/studio/admin/FieldsArea.tsx:270-324` | Case fields + Columns on Cases cards | Admin | IN USE |
 | Screen Admin › Policy | `ui/studio/admin/PolicyArea.tsx:568-584` | Sensitive data, Keeping and deleting, Report targets (+ export retention, Cases page cards: other areas) | Admin | IN USE |

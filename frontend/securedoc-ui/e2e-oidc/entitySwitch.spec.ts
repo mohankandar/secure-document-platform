@@ -244,6 +244,19 @@ test('the account menu has no test-role picker outside local security mode', asy
   await expect(page.getByLabel('Local test role')).toHaveCount(0);
 });
 
+// Task 0272: local test mode's entity picker is never offered outside it, and the screen never asks for its list.
+test('the account menu has no test-entity picker outside local security mode', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/v1/local/entities') asked.push(r.url()); });
+  await mockIdentityProvider(page);
+  await mockApi(page, [A, B]);
+  await signInAndChoose(page, 'Race Entity A');
+  await accountButton(page).click();
+  await expect(accountMenu(page)).toBeVisible();
+  await expect(accountMenu(page).getByRole('group', { name: 'Test entity' })).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
 test('a refused choice leaves the person on the current entity with a plain message', async ({ page }) => {
   await mockIdentityProvider(page);
   const api = await mockApi(page, [A, B]);
