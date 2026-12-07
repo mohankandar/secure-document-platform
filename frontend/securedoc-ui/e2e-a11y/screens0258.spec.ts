@@ -7,7 +7,7 @@ import { reviewCasesOf } from '../e2eReview';
 /**
  * Task 0258 (round 10 UI, part 1: U1, U3, U4, U8): Needs you folds and keeps its count; the case field check as drawn
  * (canvas 0ac6c1d0 Main): the document in the centre, the field cards, Reason and buttons in the right panel, the buttons
- * locked until a reason is typed, the scan line on "Use printed number", Reject as a link with its confirmation.
+ * locked until a reason is picked (F-a), the scan line on "Use printed value" (F-c), Reject as a link with its confirmation.
  */
 
 /* ---------- U1: Needs you ---------- */
@@ -87,12 +87,12 @@ test('0258 U4: the field check as drawn: case row as header, one row, fields and
   await expect(caption).toHaveText('01-note.pdf · page 1 of 1');
   await expect(caption).toHaveAttribute('title', `${NUMBER}-01-note.pdf`);
 
-  // The buttons unlock once a reason is typed.
-  const use = panel.getByRole('button', { name: /Use printed number/ });
-  const keep = panel.getByRole('button', { name: /Keep case number/ });
+  // The buttons unlock once a reason is picked (F-a).
+  const use = panel.getByRole('button', { name: /Use printed value/ });
+  const keep = panel.getByRole('button', { name: /Keep case value/ });
   await expect(use).toBeDisabled();
   await expect(keep).toBeDisabled();
-  await panel.getByLabel(/Reason/).fill('Checked the note');
+  await panel.getByRole('radio', { name: 'Document shows the right value' }).check();
   await expect(use).toBeEnabled();
   await expect(keep).toBeEnabled();
   await expect(panel.getByTestId('scan-blocked')).toHaveCount(0);
@@ -114,18 +114,18 @@ test('0258 U4 12: the list, the page and the right panel start level', async ({ 
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
 });
 
-test('0258 U8: read from a scan, "Use printed number" stays off and says why on the button', async ({ page }) => {
+test('0258 U8 / F-c: read from a scan and the readers disagree (or have not said), "Use printed value" stays off and says why', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({ typed: 0, scanned: 1, offered: false })));
   const panel = page.getByRole('complementary', { name: 'Decision' });
-  await panel.getByLabel(/Reason/).fill('Checked the note');
-  const use = panel.getByRole('button', { name: /Use printed number/ });
-  const why = "Read from a scan, so it can't replace the case number. Check the page, or keep the case number.";
+  await panel.getByRole('radio', { name: 'Document shows the right value' }).check();
+  const use = panel.getByRole('button', { name: /Use printed value/ });
+  const why = 'The readers disagree on this value. Check the page, or keep the case value.';
   await expect(use).toBeDisabled();
   await expect(use).toHaveAttribute('title', why);
   await expect(panel.getByTestId('scan-blocked')).toHaveText(why);
   await expect(use).toHaveAccessibleDescription(why);
   await expect(panel.locator('.cf-fc-card').first()).toContainText('01-note.pdf · page 1 · scan');
-  await expect(panel.getByRole('button', { name: /Keep case number/ })).toBeEnabled();
+  await expect(panel.getByRole('button', { name: /Keep case value/ })).toBeEnabled();
 });
 
 test('0258 U4 10 / U5: the field check opens zoomed to the value; Expand folds the list away and Esc returns', async ({ page }) => {
@@ -185,22 +185,22 @@ test('0258 V2: with many fields, Reason and both buttons stay in view; the field
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck({ ...many, fields: [...many.fields, ...extra] }));
   const panel = page.getByRole('complementary', { name: 'Decision' });
   await expect(panel.locator('.cf-fc-card')).toHaveCount(11);
-  for (const control of [panel.getByLabel(/Reason/), panel.getByRole('button', { name: /Use printed number/ }), panel.getByRole('button', { name: /Keep case number/ })]) {
+  for (const control of [panel.getByRole('group', { name: /Reason/ }), panel.getByRole('button', { name: /Use printed value/ }), panel.getByRole('button', { name: /Keep case value/ })]) {
     await expect(control).toBeInViewport({ ratio: 1 });
   }
   const cards = panel.locator('.cf-fc-cards');
   expect(await cards.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
   // The buttons sit below the cards.
   const cardsBottom = (await cards.boundingBox())!;
-  const keep = (await panel.getByRole('button', { name: /Keep case number/ }).boundingBox())!;
+  const keep = (await panel.getByRole('button', { name: /Keep case value/ }).boundingBox())!;
   expect(keep.y).toBeGreaterThan(cardsBottom.y + cardsBottom.height - 1);
 });
 
 test('0258 V3: Keep case number is an outlined button, like Keep visible', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
   const panel = page.getByRole('complementary', { name: 'Decision' });
-  const keep = panel.getByRole('button', { name: /Keep case number/ });
-  await panel.getByLabel(/Reason/).fill('Checked the note');
+  const keep = panel.getByRole('button', { name: /Keep case value/ });
+  await panel.getByRole('radio', { name: 'Document shows the right value' }).check();
   await expect(keep).toBeEnabled();
   const look = await keep.evaluate((el) => {
     const s = getComputedStyle(el);
@@ -220,9 +220,10 @@ test('0258 V3: Keep case number is an outlined button, like Keep visible', async
   expect(look.height).toBeGreaterThanOrEqual(44);
 });
 
-/* ---------- Owner's test 17:59: V6, "Change it" must send the change and show what happened ---------- */
+/* ---------- Owner's test 17:59 (V6) and 18:06 (F-b): 'Use printed value' asks nothing; 'Changed to <value>. Undo', then sent ---------- */
 
-async function changeToPrinted(page: Page, decision: { status: number; body: unknown }) {
+/** Picks a reason and presses 'Use printed value'; the decision answers with `decision`. */
+async function usePrinted(page: Page, decision: { status: number; body: unknown }) {
   const sent: Record<string, unknown>[] = [];
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
   await page.route(`**/api/v1/packages/${REVIEW_CASE.packageId}/case-field-check/decision`, async (route) => {
@@ -230,38 +231,98 @@ async function changeToPrinted(page: Page, decision: { status: number; body: unk
     await route.fulfill({ status: decision.status, contentType: 'application/json', body: JSON.stringify(decision.body) });
   });
   const panel = page.getByRole('complementary', { name: 'Decision' });
-  await panel.getByLabel(/Reason/).fill('Checked the note');
-  await panel.getByRole('button', { name: /Use printed number/ }).click();
-  const confirm = page.getByRole('dialog', { name: `Change contract ${NUMBER} to LN-3002?` });
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Change it' }).click();
-  await expect(confirm).toBeHidden();
-  await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Checked the note', confirmMove: false });
+  await panel.getByRole('radio', { name: 'Document shows the right value' }).check();
+  await panel.getByRole('button', { name: /Use printed value/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const undo = panel.getByTestId('field-check-undo');
+  await expect(undo).toContainText('Changed to LN-3002.');
+  return { panel, sent, undo };
+}
+/** The change is sent once the Undo time has passed, with the picked reason. */
+async function sentAfterUndoTime(page: Page, decision: { status: number; body: unknown }) {
+  const started = Date.now();
+  const { panel, sent, undo } = await usePrinted(page, decision);
+  expect(sent).toHaveLength(0);
+  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  expect(Date.now() - started).toBeGreaterThanOrEqual(9_000);
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Document shows the right value', confirmMove: false });
+  await expect(undo).toHaveCount(0);
   return panel;
 }
 
-test('0258 V6: "Change it" sends the change, and the saved answer is said', async ({ page }) => {
-  await changeToPrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+test('0258 F-b: no confirm panel; "Changed to <value>. Undo" for 10 s, then the change is sent and the saved answer said', async ({ page }) => {
+  test.slow();
+  const { panel, undo } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  await expect(undo.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+  // While it waits, nothing else can be decided.
+  await expect(panel.getByRole('button', { name: /Use printed value/ })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: /Keep case value/ })).toBeDisabled();
+  await expect(page.getByText(/^Saved\./)).toBeVisible({ timeout: 15_000 });
+});
+
+test('0258 F-b: Undo within the 10 s sends nothing; the reason and buttons are back', async ({ page }) => {
+  test.slow();
+  const { panel, sent, undo } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  await undo.getByRole('button', { name: 'Undo' }).click();
+  await expect(undo).toHaveCount(0);
+  await expect(page.getByText('Undone. Nothing was changed.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Use printed value/ })).toBeEnabled();
+  await page.waitForTimeout(11_000);
+  expect(sent).toHaveLength(0);
+});
+
+test('0258 F-b: leaving Review while the change waits sends it at once, without asking', async ({ page }) => {
+  const { sent } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: /^Cases/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
   await expect(page.getByText(/^Saved\./)).toBeVisible();
 });
 
 test('0258 V6: a number that belongs to another open case is said in view, with the number; nothing changes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const panel = await changeToPrinted(page, { status: 200, body: { kind: 'MOVE_NEEDED', otherCaseId: 'c0ffee00-0000-4000-8000-000000000075', resumed: false } });
+  test.slow();
+  const panel = await sentAfterUndoTime(page, { status: 200, body: { kind: 'MOVE_NEEDED', otherCaseId: 'c0ffee00-0000-4000-8000-000000000075', resumed: false } });
   const alert = panel.getByRole('alert');
-  await expect(alert).toHaveText('LN-3002 already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.');
+  await expect(alert).toHaveText('LN-3002 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
   await expect(alert).toBeInViewport({ ratio: 1 });
   // Above the buttons, so it is never under the fold.
   const box = (await alert.boundingBox())!;
-  const keep = (await panel.getByRole('button', { name: /Keep case number/ }).boundingBox())!;
+  const keep = (await panel.getByRole('button', { name: /Keep case value/ }).boundingBox())!;
   expect(box.y).toBeLessThan(keep.y);
   await expect(panel.getByRole('heading', { name: "Loan number doesn't match" })).toBeVisible();
 });
 
 test('0258 V6: a refused change shows the server\'s reason in view', async ({ page }) => {
-  const panel = await changeToPrinted(page, { status: 409, body: { message: 'The case-field check was decided meanwhile', code: 'LV-REV-002', correlationId: 'c0ffee00-0000-4000-8000-0000000000aa' } });
+  test.slow();
+  const panel = await sentAfterUndoTime(page, { status: 409, body: { message: 'The case-field check was decided meanwhile', code: 'LV-REV-002', correlationId: 'c0ffee00-0000-4000-8000-0000000000aa' } });
   const alert = panel.getByRole('alert');
   await expect(alert).toBeVisible();
   await expect(alert).toBeInViewport({ ratio: 1 });
+});
+
+/* ---------- Owner 6 Dec 18:06: F-a (reason picked), F-c (a scan value only when both readers agree) ---------- */
+
+test('0258 F-c: read from a scan and both readers agree, "Use printed value" can be used', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({ typed: 0, scanned: 1, offered: true, readersAgree: true })));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  await panel.getByRole('radio', { name: 'Document shows the right value' }).check();
+  await expect(panel.getByRole('button', { name: /Use printed value/ })).toBeEnabled();
+  await expect(panel.getByTestId('scan-blocked')).toHaveCount(0);
+});
+
+test('0258 F-a: the reason is one of four; Other asks for a few words before the buttons unlock', async ({ page }) => {
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  const reasons = panel.getByRole('group', { name: /Reason/ }).getByRole('radio');
+  await expect(reasons).toHaveCount(4);
+  const keep = panel.getByRole('button', { name: /Keep case value/ });
+  await expect(keep).toBeDisabled();
+  await panel.getByRole('radio', { name: 'Other…' }).check();
+  await expect(keep).toBeDisabled();
+  const words = panel.getByRole('textbox', { name: 'Other reason' });
+  await expect(words).toBeFocused();
+  await words.fill('Checked with the lender');
+  await expect(keep).toBeEnabled();
+  for (const r of await reasons.all()) expect((await r.locator('xpath=..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });

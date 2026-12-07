@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FIELD_CHECK_WORDS, belongsElsewhereLine, canUsePrinted, changesPrimary, contractChangeQuestion, matchCounter, needsPerson, offeredValues, changedValues,
+  FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, OTHER_REASON, belongsElsewhereLine, fieldCheckReasonText, canUsePrinted, changesPrimary, changedToLine, UNDO_SECONDS, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan,
   type FieldCheckField, type FieldCheckValue,
@@ -114,12 +114,15 @@ test('task 0156 D20: Use this value is offered only for a cleaned value that a t
   assert.equal(offeredValues({ ...f, correctable: false }).length, 0);
 });
 
-test('task 0156 D20: a contract number changes only after a question', () => {
-  const fields = [field({}), field({ key: 'member_number', primary: false })];
+test('F-b (owner 6 Dec 18:06): no question; "Changed to <value>." with Undo for 10 s, the Primary field first', () => {
+  const fields = [field({ key: 'member_number', primary: false }), field({})];
   assert.equal(changesPrimary(fields, { contract_number: '610050223891' }), 'contract_number');
   assert.equal(changesPrimary(fields, { member_number: '14893822130' }), null);
-  assert.equal(contractChangeQuestion('610050223890', '610050223891'), 'Change contract 610050223890 to 610050223891?');
-  assert.equal(contractChangeQuestion(null, '610050223891'), 'Change the contract number to 610050223891?');
+  assert.equal(changedToLine(fields, { contract_number: '610050223891' }), 'Changed to 610050223891.');
+  assert.equal(changedToLine(fields, { member_number: '14893822130', contract_number: '610050223891' }), 'Changed to 610050223891, 14893822130.');
+  assert.equal(UNDO_SECONDS, 10);
+  assert.equal(FIELD_CHECK_WORDS.undo, 'Undo');
+  assert.ok(!('confirmChangeLabel' in FIELD_CHECK_WORDS), 'the confirm panel is gone');
 });
 
 test('task 0156 D20: Previous / Next match only with two matches or more, labelled Match 1 of N', () => {
@@ -134,7 +137,7 @@ test('task 0156 D20: Previous / Next match only with two matches or more, labell
 });
 
 test('task 0156: the words name no value', () => {
-  for (const words of [FIELD_CHECK_WORDS.scanBlocked, FIELD_CHECK_WORDS.unlockNote, FIELD_CHECK_WORDS.confirmChangeConsequence]) {
+  for (const words of [FIELD_CHECK_WORDS.scanBlocked, FIELD_CHECK_WORDS.needsReason, FIELD_CHECK_WORDS.undone, ...FIELD_CHECK_REASONS]) {
     assert.ok(!/\d{4}/.test(words), words);
   }
 });
@@ -158,22 +161,46 @@ test('0258 U4 5: where a value was found is one line: file, page, typed or scan'
   assert.equal(foundWhere(value({ firstDocumentId: 'x' }), docs), 'A document · page 2 · typed');
 });
 
-test('0258 U8: Use printed number is off for a scan-read value, and the button says why; the rule stays', () => {
+test('0258 U8 / F-c: Use printed value is off for a scan-read value the readings do not agree on, and the button says why', () => {
   const scanOnly = field({ outcome: 'DIFFERENT', values: [value({ entered: true, value: '729904100074' }),
     value({ value: '729904100075', cleaned: '729904100075', typed: 0, scanned: 1, offered: false })] });
-  assert.equal(canUsePrinted({ fields: [scanOnly] }), false, 'a scan-read value never replaces a case field');
+  assert.equal(canUsePrinted({ fields: [scanOnly] }), false, 'no word from the readings: never used (fail closed)');
   assert.equal(printedBlockedByScan({ fields: [scanOnly] }), true);
   const typed = field({ outcome: 'DIFFERENT', values: [value({})] });
   assert.equal(canUsePrinted({ fields: [typed] }), true);
   assert.equal(printedBlockedByScan({ fields: [typed, scanOnly] }), false, 'a typed value can be used: no scan line');
   assert.equal(printedBlockedByScan({ fields: [field({ outcome: 'NOT_FOUND', values: [] })] }), false, 'nothing printed: no scan line');
   assert.equal(printedBlockedByScan({ fields: [{ ...scanOnly, hidden: true }] }), false, 'a hidden field says nothing');
-  assert.equal(FIELD_CHECK_WORDS.scanBlocked, "Read from a scan, so it can't replace the case number. Check the page, or keep the case number.");
+  assert.equal(FIELD_CHECK_WORDS.scanBlocked, 'The readers disagree on this value. Check the page, or keep the case value.');
+  // F-c (owner 6 Dec 18:06; task 0264's shape): both readings agree, so the server offers the scan value.
+  const agreed = { ...scanOnly, values: [scanOnly.values![0], { ...scanOnly.values![1], readersAgree: true, offered: true }] };
+  assert.equal(canUsePrinted({ fields: [agreed] }), true);
+  assert.equal(printedBlockedByScan({ fields: [agreed] }), false);
+  const disagree = { ...scanOnly, values: [scanOnly.values![0], { ...scanOnly.values![1], readersAgree: false }] };
+  assert.equal(canUsePrinted({ fields: [disagree] }), false);
+  assert.equal(printedBlockedByScan({ fields: [disagree] }), true);
+  // `offered` alone decides: agreeing readings of a value outside the field's rules are not offered, and are no disagreement.
+  const agreedNotOffered = { ...scanOnly, values: [scanOnly.values![0], { ...scanOnly.values![1], readersAgree: true, offered: false }] };
+  assert.equal(canUsePrinted({ fields: [agreedNotOffered] }), false);
+  assert.equal(printedBlockedByScan({ fields: [agreedNotOffered] }), false);
+  // Agreeing readings still need a value in the field's format.
+  assert.equal(canUsePrinted({ fields: [{ ...agreed, values: [agreed.values[0], { ...agreed.values[1], cleaned: null }] }] }), false);
   assert.equal(FIELD_CHECK_WORDS.enteredByUser, 'Entered by the user');
 });
 
 test("0258 V6: a number that belongs to another open case is named in the refusal, never silent", () => {
   assert.equal(belongsElsewhereLine('729904100075'),
-    '729904100075 already belongs to another open case. Documents never move from Review: keep the case number, or reject this case.');
+    '729904100075 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
   assert.equal(belongsElsewhereLine(null), FIELD_CHECK_WORDS.belongsElsewhere);
+});
+
+test('0258 F-a: the reason is picked from four; only Other asks for words, and it is sent as "Other: …"', () => {
+  assert.deepEqual([...FIELD_CHECK_REASONS], ['Case was entered with a typo', 'Document shows the right value',
+    'Case value is right; the document shows an older or related value', 'Other…']);
+  assert.equal(fieldCheckReasonText(null, ''), null);
+  assert.equal(fieldCheckReasonText('Document shows the right value', 'ignored'), 'Document shows the right value');
+  assert.equal(fieldCheckReasonText(OTHER_REASON, '   '), null, 'Other with no words is not a reason yet');
+  assert.equal(fieldCheckReasonText(OTHER_REASON, '  checked with the lender '), 'Other: checked with the lender');
+  assert.equal(FIELD_CHECK_WORDS.save, 'Use printed value');
+  assert.equal(FIELD_CHECK_WORDS.keep, 'Keep case value');
 });
