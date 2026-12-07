@@ -45,6 +45,8 @@ export interface IdentifierDefinition extends BusinessIdentifierValidationConfig
   extractable: boolean;
   displayable: boolean;
   displayOrder: number;
+  /** Task 0268: must have a value before export; always true for the main ID and fields required at intake. */
+  requiredAtExport?: boolean;
 }
 
 
@@ -158,6 +160,8 @@ export interface BusinessAdminIdentifierDraft extends BusinessIdentifierValidati
   locked?: boolean;
   notPrintedInDocuments?: boolean;
   neverPrinted?: boolean;
+  /** Task 0268: see BusinessAdminIdentifierDefinition. */
+  requiredAtExport?: boolean;
   label: string;
   required: boolean;
   primary: boolean;

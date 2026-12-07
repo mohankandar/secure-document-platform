@@ -10,7 +10,7 @@ import UploadCapture from './UploadCapture';
 import ScanCapture from './ScanCapture';
 import { onArrowKeys } from './arrowKeys';
 import { useUnsavedWork } from './unsavedWork';
-import { prefillIdentifier, scannedWords, uploadedWords } from './intakeRules';
+import { intakeFieldHint, prefillIdentifier, scannedWords, uploadedWords } from './intakeRules';
 import useSWR from 'swr';
 import { apiClient } from '../api/client';
 import { CASE_INSTRUCTIONS, PRIORITIES, PRIORITY_FIELD, PRIORITY_NAMES, priorityChoice, type PriorityCode, SENSITIVITY_FIELD, SENSITIVITY_LEVELS, SENSITIVITY_NAMES, sensitivityChoice, type SensitivityLevelCode } from './words';
@@ -195,7 +195,8 @@ function IdentityField({ definition, value, error, locked, onChange, onBlur }: {
 }) {
   const id = `cf-id-${definition.key}`;
   const hintId = `${id}-hint`;
-  const hint = definition.exactLength != null ? `${definition.exactLength} characters` : definition.allowedValues.length ? definition.allowedValues.join(' / ') : null;
+  // Task 0268: an export-only field says it can be added later.
+  const hint = intakeFieldHint(definition);
   return (
     <div className="cf-field" data-primary={definition.primary || undefined} data-invalid={error ? true : undefined}>
       <label htmlFor={id}>

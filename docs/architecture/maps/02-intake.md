@@ -231,7 +231,7 @@ No setting in this area was found that is stored but never read (searched each g
 - **case_batches** (`CL/094...:19-39`) — `JdbcCaseBatchStore` (`openBatch`, `latestBatch`, `history`, `markEarlierFilesDeleted`, `currentBatchDelivered`, `cyclesBeforeCurrentBatch`). State `NOTHING_NEW` is never written (`markNothingNew` NOT CALLED, see D3). `source` values actually written: `WATCHED_FOLDER`, `PUSH_API`, `POLLING`, `SCANNER`, `FIRST`, `EXISTING` (see O3).
 - **case_batch_files** (`CL/094...:41-65`) — `recordFile`, `knownVersions`, `recordedFiles`, `history`, `linkAsVersion`. `page_count` is always written null by `CaseBatchIntake.java:267-278` (only `adoptFirstBatch` copies the document's page count, `JdbcCaseBatchStore.java:369`); never read in main code (`git grep -n page_count -- 'backend/*/src/main/java/*intake*'` shows writes only). DOES NOTHING for later batches.
 - **documents version columns** (`CL/094...:67-92`) — `setVersion`, `rememberSourceDocumentId`, `ensureHistory`, `linkAsVersion`, export reads (border).
-- **case_contract_keys** (`CL/094...:121-140`) — `rememberContract`, `openCaseForContract`, `contractKeysOf`, `forgetContracts` (called by `CaseFieldCheckDecisions.java:231`, border).
+- **case_contract_keys** (`CL/094...:121-140`) — `rememberContract`, `openCaseForContract`, `contractKeysOf`, `forgetContracts` (called by `CaseFieldCheckDecisions.java:254`, border).
 - **case_batch_holds** (`CL/094...:148-169`) — `hold`, `heldFor`, `holdDone`, `waitingHolds`, and `openCaseFor` excludes holding cases.
 - Migration `CL/086-refused-drop-cases.xml` — data only, closes old CREATED folder cases whose drop was refused.
 

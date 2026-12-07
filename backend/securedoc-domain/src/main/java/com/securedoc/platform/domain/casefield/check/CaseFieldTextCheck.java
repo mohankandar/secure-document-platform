@@ -55,12 +55,17 @@ public final class CaseFieldTextCheck {
         /** Task 0156: no document prints the field. Never a mismatch. */
         NOT_PRINTED,
         /** Task 0156: no document's text could be read: nothing was compared, so a person looks (fail closed). */
-        NOT_READ;
+        NOT_READ,
+        /**
+         * Task 0268: the field is required at export and the case has no value. Always holds: a person uses the value
+         * found in the documents or enters it; nothing is filled in on its own.
+         */
+        MISSING;
 
         /** Whether this outcome holds the case for a person. */
         public boolean holds() {
             return this == LOOKS_ALIKE || this == NOT_FOUND || this == DIFFERENT || this == CLOSE_UNCONFIRMED
-                    || this == NOT_READ;
+                    || this == NOT_READ || this == MISSING;
         }
     }
 

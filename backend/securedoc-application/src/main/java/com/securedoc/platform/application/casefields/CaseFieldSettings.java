@@ -40,6 +40,11 @@ public final class CaseFieldSettings {
     public static final String EXTRACTABLE = "extractable";
     /** Task 0107: the admin marked the field "not printed in documents": the check before export skips it. */
     public static final String NOT_PRINTED = "not-printed-in-documents";
+    /**
+     * Task 0268 (owner 18:49/18:51): the field must have a value before the case is exported. Required at intake implies
+     * it (a required field reads as required at export with or without the row, so today's required fields need no change).
+     */
+    public static final String REQUIRED_AT_EXPORT = "required-at-export";
     static final int MAX_LABEL = 128;
     static final int MAX_KEY = 64;
 
@@ -90,8 +95,16 @@ public final class CaseFieldSettings {
         }
     }
 
-    /** A field with LexaVault's own setting. {@code locked}: values exist, so type, sensitive and Primary stay. */
-    public record Field(FieldDefinition definition, boolean extractable, boolean locked, boolean notPrinted) {
+    /**
+     * A field with LexaVault's own setting. {@code locked}: values exist, so type, sensitive and Primary stay.
+     * {@code requiredAtExport}: task 0268, always true for a field required at intake.
+     */
+    public record Field(FieldDefinition definition, boolean extractable, boolean locked, boolean notPrinted,
+                        boolean requiredAtExport) {
+        public Field(FieldDefinition definition, boolean extractable, boolean locked, boolean notPrinted) {
+            this(definition, extractable, locked, notPrinted, definition.spec().required());
+        }
+
         public Field(FieldDefinition definition, boolean extractable, boolean locked) {
             this(definition, extractable, locked, false);
         }
@@ -152,13 +165,61 @@ public final class CaseFieldSettings {
         return "true".equals(definitions.extensions(CaseFieldService.scope(tenantId), definition.key()).get(NOT_PRINTED));
     }
 
+    /** Task 0268: the field must have a value before export (required at intake, or the admin's own setting). */
+    public boolean requiredAtExport(TenantId tenantId, FieldDefinition definition) {
+        return requiredAtExport(CaseFieldService.scope(tenantId), definition);
+    }
+
+    private boolean requiredAtExport(FieldScope scope, FieldDefinition definition) {
+        return definition.spec().required()
+                || "true".equals(definitions.extensions(scope, definition.key()).get(REQUIRED_AT_EXPORT));
+    }
+
+    /**
+     * Task 0268: the admin marks fields "required at export" (by label, as on the screen); a field not named keeps its
+     * setting. A field required at intake is stored as required at export too (a request saying otherwise is corrected,
+     * never refused), so unticking intake later leaves export ticked. Then every active field is checked: one required
+     * at export only, that is not checked in documents, is refused (LexaVault could only fill it from the documents).
+     * Called in the caller's transaction, after the list and "not printed" are saved, so a refusal undoes all of it.
+     *
+     * @return how many fields changed (for the audit, which names the setting and never a value)
+     */
+    public int markRequiredAtExport(TenantId tenantId, Map<String, Boolean> byLabel) {
+        FieldScope scope = CaseFieldService.scope(tenantId);
+        int changed = 0;
+        for (FieldDefinition d : definitions.list(scope)) {
+            Boolean on = byLabel.entrySet().stream().filter(e -> e.getKey() != null
+                    && e.getKey().trim().equalsIgnoreCase(d.spec().label())).map(Map.Entry::getValue)
+                    .filter(Objects::nonNull).findFirst().orElse(null);
+            if (d.spec().required()) on = true;
+            if (on == null) continue;
+            boolean stored = "true".equals(definitions.extensions(scope, d.key()).get(REQUIRED_AT_EXPORT));
+            if (stored != on) {
+                definitions.putExtension(scope, d.key(), REQUIRED_AT_EXPORT, Boolean.toString(on));
+                changed++;
+            }
+        }
+        for (FieldDefinition d : definitions.active(scope)) {
+            if (d.spec().required() || !requiredAtExport(scope, d)) continue;
+            boolean checked = !"true".equals(definitions.extensions(scope, d.key()).get(NOT_PRINTED))
+                    && !com.securedoc.platform.application.casefields.check.CaseFieldCheckKinds.neverPrinted(d.spec());
+            if (!checked) {
+                throw new ValidationException(LvErrorCode.CFG_001, d.spec().label() + " can't be required at export "
+                        + "without being checked in documents: LexaVault can only fill it from the documents. Make it "
+                        + "required at intake, or tick Checked in documents");
+            }
+        }
+        return changed;
+    }
+
     private boolean extractable(FieldScope scope, FieldDefinition definition) {
         return "true".equals(definitions.extensions(scope, definition.key()).get(EXTRACTABLE));
     }
 
     private Field field(FieldScope scope, FieldDefinition definition) {
         return new Field(definition, extractable(scope, definition), values.valuesExist(scope, definition.key()),
-                "true".equals(definitions.extensions(scope, definition.key()).get(NOT_PRINTED)));
+                "true".equals(definitions.extensions(scope, definition.key()).get(NOT_PRINTED)),
+                requiredAtExport(scope, definition));
     }
 
     /** Saves the list as the entity's active fields, in its order; a field that is not in it is switched off. */

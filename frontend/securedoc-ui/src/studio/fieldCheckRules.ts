@@ -90,7 +90,7 @@ export const FIELD_CHECK_WORDS = {
   decidedGoesOn: 'Saved. The case moves on to its next step.',
   decidedWaits: 'Saved. The case goes on once its findings are decided.',
   // Task 0132 (D1): how an admin stops checking a field (on the check itself), the case panel's words and the Cases row.
-  howToStop: "To stop checking a field, turn off 'Printed in documents' for it in Business Admin.",
+  howToStop: "To stop checking a field, turn off 'Checked in documents' for it in Business Admin.",
   businessAdmin: 'Business Admin',
   openCheck: 'Open the case field check',
   rowStage: 'Field check',

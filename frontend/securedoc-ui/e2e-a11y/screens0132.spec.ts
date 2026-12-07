@@ -57,7 +57,7 @@ test('0132 D1: the case panel says which case field waits, and opens Review on t
   // Task 0258 (U4): the right panel names the field that doesn't match.
   await expect(page.getByRole('heading', { name: "Loan number doesn't match" })).toBeVisible();
   // A processor can't change case fields: the line names the place, without a link.
-  await expect(page.getByTestId('field-check-how-to-stop')).toHaveText("To stop checking a field, turn off 'Printed in documents' for it in Business Admin.");
+  await expect(page.getByTestId('field-check-how-to-stop')).toHaveText("To stop checking a field, turn off 'Checked in documents' for it in Business Admin.");
   await expect(page.getByTestId('field-check-how-to-stop').getByRole('link')).toHaveCount(0);
   await proof(page, 'd1-review-line');
 });

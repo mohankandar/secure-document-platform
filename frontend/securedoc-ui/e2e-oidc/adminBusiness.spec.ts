@@ -183,7 +183,8 @@ test('Case fields: names as configured, headings over their columns, rules spell
   await page.getByRole('navigation', { name: 'Administration areas' }).getByRole('link', { name: /Case fields/ }).click();
   const card = page.getByRole('region', { name: 'Case fields' });
   const table = card.getByRole('table');
-  for (const h of ['Field', 'Main ID', 'Required', 'Searchable', 'Shown']) await expect(table.getByRole('columnheader', { name: h, exact: true })).toBeVisible();
+  // Task 0268 (artboard AdminCaseFieldsR10): the two required columns and Checked in documents; Shown is in the edit sheet.
+  for (const h of ['Field', 'Main ID', 'Required at intake', 'Required at export', 'Checked in documents', 'Searchable']) await expect(table.getByRole('columnheader', { name: h, exact: true })).toBeVisible();
   // Shown as configured, not in capitals.
   const cell = table.getByRole('rowheader').first();
   await expect(cell.locator('.cf-ad-cell-title')).toHaveCSS('text-transform', 'none');
@@ -205,6 +206,52 @@ test('Case fields: names as configured, headings over their columns, rules spell
   const names = await columns.locator('.cf-ad-row-label').evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ''));
   expect(names).toEqual(['Loan number', 'Received', 'Intake source', 'Export status', 'Last updated']);
   await expect(columns).not.toContainText(/Intake Source|Export Status|Last Updated/);
+});
+
+test('0268: required at intake or at export, checked in documents, with the notes and the reasons beside the table', async ({ page }) => {
+  const writes: { path: string; body: Body }[] = [];
+  await openAdmin(page, writes);
+  await page.getByRole('navigation', { name: 'Administration areas' }).getByRole('link', { name: /Case fields/ }).click();
+  const card = page.getByRole('region', { name: 'Case fields' });
+  const box = (field: string, what: string) => card.getByRole('checkbox', { name: `${field}: ${what}`, exact: true });
+  // The main ID: both ticked and locked, "always".
+  await expect(box('Loan number', 'required at intake')).toBeChecked();
+  await expect(box('Loan number', 'required at intake')).toBeDisabled();
+  await expect(box('Loan number', 'required at export')).toBeChecked();
+  await expect(box('Loan number', 'required at export')).toBeDisabled();
+  await expect(card.getByRole('row', { name: /Loan number/ }).getByText('always')).toHaveCount(2);
+  // A list code is never checked in documents.
+  await expect(box('Property state', 'checked in documents')).not.toBeChecked();
+  await expect(box('Property state', 'checked in documents')).toBeDisabled();
+  await expect(card.getByRole('row', { name: /Property state/ }).getByText('list code')).toBeVisible();
+  // The reasons, as drawn.
+  const help = card.getByRole('complementary', { name: 'What each choice means' });
+  await expect(help).toContainText('Required at export, not at intake');
+  await expect(help).toContainText('The case is taken in without it. LexaVault reads it from the documents and a person confirms it in Review before the case is exported.');
+
+  // Required at export alone, then not checked in documents: refused with the plain reason.
+  await box('Borrower name', 'required at export').check();
+  await box('Borrower name', 'checked in documents').uncheck();
+  await expect(card.getByRole('status')).toContainText('Borrower name: required at export needs Checked in documents. LexaVault can only fill it from the documents.');
+  await box('Borrower name', 'checked in documents').check();
+  // A list code required at export only is refused the same way.
+  await box('Property state', 'required at export').check();
+  await expect(card.getByRole('status')).toContainText('Property state: required at export needs Checked in documents.');
+  await box('Property state', 'required at export').uncheck();
+  // Ticking intake ticks and locks export ("from intake").
+  await box('Property state', 'required at intake').check();
+  await expect(box('Property state', 'required at export')).toBeChecked();
+  await expect(box('Property state', 'required at export')).toBeDisabled();
+  await expect(card.getByRole('row', { name: /Property state/ }).getByText('from intake')).toBeVisible();
+
+  // The area also holds Columns on Cases: the first Save changes is the Case fields card's.
+  await card.getByRole('button', { name: 'Save changes' }).first().click();
+  await expect.poll(() => writes.length).toBeGreaterThan(0);
+  const sent = writes.find((w) => w.path.endsWith('/identifiers'))!.body.identifiers as { label: string; required: boolean; requiredAtExport: boolean; notPrintedInDocuments?: boolean }[];
+  expect(sent.map((i) => [i.label, i.required, i.requiredAtExport])).toEqual([
+    ['Loan number', true, true], ['Borrower name', false, true], ['Property state', true, true],
+  ]);
+  expect(sent[1].notPrintedInDocuments).toBe(false);
 });
 
 test('Sensitive data: the types are headed "Sensitive types", never "entities"', async ({ page }) => {

@@ -412,14 +412,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment)
 - Label: CONTRACT (map kind: NOT CALLED). Sources: 01 rules.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:114-117`; `git grep -n "DetectionMethod.PATTERN"` -> none.
-- Review 2026-11-29: PATTERN is a possible value of the REST field `detectionMethod` (`BusinessAdminConfigurationResponse.java:83`); screen test fixtures send it (`states0089.ts:48`). The catalog comment keeps it on purpose. Not free to remove.
+- Review 2026-11-29: PATTERN is a possible value of the REST field `detectionMethod` (`BusinessAdminConfigurationResponse.java:86`); screen test fixtures send it (`states0089.ts:48`). The catalog comment keeps it on purpose. Not free to remove.
 
 ### CL-026
 
 - Candidate: `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 rules, 08 #4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:198-199`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:68`. Column and DTO field are contracts.
-- Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:68`). Needs a migration and an API change.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
+- Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:71`). Needs a migration and an API change.
 
 ### CL-027
 
@@ -847,7 +847,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Older overloads: `BusinessAdminConfigurationService.updateSensitiveDataPolicy` (all but the 17-parameter form), `CaseFieldSettings.Input` 21/15-arg and `Field` 3-arg constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 08 #6.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:105-226`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:72-97`; `git grep updateSensitiveDataPolicy(` -> five tests.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:120-241`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:77-110`; `git grep updateSensitiveDataPolicy(` -> five tests.
 
 ### CL-086
 
@@ -950,7 +950,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version")
 - Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q3 19:17; 02, 04, 13a S9, CODE-003.
-- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:216-218` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
+- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:149-152`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:239-241` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:161`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
 
 ### CL-103
 
@@ -1190,7 +1190,7 @@ removed: see LV-206
 - Candidate: Dead regex `/^Choose exactly one Primary/` and comment "Mirrors BusinessAdminPage"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 08 #9, 13b #6.
 - **Status 2026-11-30:** Fixed in 0143: the dead regex branch is gone (it never matched, so nothing changes) and the comment no longer names BusinessAdminPage.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:188`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:50`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:199`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:54`.
 
 ### CL-140
 
@@ -1431,7 +1431,7 @@ removed: see LV-206
 
 - Candidate: Client copy of the sensitive-name rule
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 08 #10.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:41` vs `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:298`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:41` vs `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/CaseFieldSettings.java:359`.
 
 ### CL-178
 
@@ -1473,13 +1473,13 @@ removed: see LV-206
 
 - Candidate: `tenant_lifecycle_policies.never_exported_hold_hours` with its check `ck_tenant_lifecycle_hold_hours` (72-168), `TenantLifecyclePolicy.neverExportedHoldHours` and `MIN_/DEFAULT_/MAX_NEVER_EXPORTED_HOLD_HOURS`, the entity and adapter mapping, and the `PolicyHistory` change line "Stopped cases kept for"
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07, 12 (task 0141).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:16,22-23,28,40-44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:401,418`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:146-151`). Removing it needs a migration (column and check) and the owner's OK.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:16,22-23,28,40-44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:416,433`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`). Removing it needs a migration (column and check) and the owner's OK.
 
 ### CL-185
 
 - Candidate: REST fields `neverExportedHoldHours` on `UpdateLifecyclePolicyRequest` (accepted, ignored) and `neverExportedHoldHours`, `minimumNeverExportedHoldHours`, `maximumNeverExportedHoldHours` on `BusinessAdminConfigurationResponse.LifecyclePolicyResponse`; the UI type fields
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 07, 13b #6 (task 0141).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateLifecyclePolicyRequest.java:7`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:94,100-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:202-206`, `frontend/securedoc-ui/src/types/index.ts:95,101-102`. No screen reads them since 0141 (`git grep -n neverExportedHoldHours -- frontend/securedoc-ui/src` -> only the type). REST contract: check outside callers.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/UpdateLifecyclePolicyRequest.java:7`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:97,103-104`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:210-214`, `frontend/securedoc-ui/src/types/index.ts:97,103-104`. No screen reads them since 0141 (`git grep -n neverExportedHoldHours -- frontend/securedoc-ui/src` -> only the type). REST contract: check outside callers.
 
 ### CL-186
 

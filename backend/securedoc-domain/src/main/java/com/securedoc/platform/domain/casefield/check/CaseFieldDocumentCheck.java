@@ -154,6 +154,36 @@ public final class CaseFieldDocumentCheck {
         return new Checked(outcomes);
     }
 
+    /**
+     * Task 0268: a field required at export that the case has no value for. Each document's own place for the field (after
+     * its label) is read, numbers and ids only; a value read there is a DIFFERENT result carrying it (the existing results,
+     * so nothing new is stored), else NOT_PRINTED, or NOT_READ when the document's text could not be read. Names, dates,
+     * amounts and plain text have no own place and are not looked for: a person enters them. The outcome is always
+     * MISSING. {@code expected} is the value's length from the field's rules, or -1 when they set none.
+     */
+    public static FieldOutcome lookFor(Field field, List<Field> all, int expected, List<DocumentPages> documents) {
+        Set<String> others = otherValues(field, all);
+        List<DocumentResult> results = new ArrayList<>();
+        for (DocumentPages document : documents) {
+            UUID id = document.documentId();
+            if (document.pages().stream().allMatch(p -> p.text() == null || p.text().isBlank())) {
+                results.add(new DocumentResult(id, field.key(), Result.NOT_READ, null, null, null));
+                continue;
+            }
+            DocumentResult found = null;
+            for (int p = 0; field.identifier() && found == null && p < document.pages().size(); p++) {
+                Page page = document.pages().get(p);
+                for (String read : OwnPlace.values(field, page.text(), expected)) {
+                    if (others.contains(LooseValues.folded(LooseValues.normalized(read)))) continue;
+                    found = new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+                    break;
+                }
+            }
+            results.add(found != null ? found : new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null));
+        }
+        return new FieldOutcome(field.key(), Outcome.MISSING, results);
+    }
+
     /** The case's outcome for one field, from its documents' results. */
     private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField,
                                   long checkedFields) {
@@ -295,13 +325,18 @@ public final class CaseFieldDocumentCheck {
         }
 
         static List<String> values(Field field, String text) {
+            int expected = field.values().stream()
+                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
+                    .max().orElse(0);
+            return values(field, text, expected);
+        }
+
+        /** Task 0268: {@code expected} below 0 takes a value of any length (a missing field whose rules set none). */
+        static List<String> values(Field field, String text, int expected) {
             List<String> out = new ArrayList<>();
             if (text == null || text.isBlank()) return out;
             Pattern label = label(field.label());
             if (label == null) return out;
-            int expected = field.values().stream()
-                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
-                    .max().orElse(0);
             Matcher m = label.matcher(text);
             while (m.find()) {
                 int lineEnd = text.indexOf('\n', m.end());
@@ -322,7 +357,8 @@ public final class CaseFieldDocumentCheck {
                     }
                 }
                 if (!read.isEmpty() && shortLabel(m) && !read.matches(".*\\d.*")) continue;
-                if (!read.isEmpty() && Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK) {
+                if (!read.isEmpty() && (expected < 0
+                        || Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK)) {
                     out.add(read);
                 }
             }

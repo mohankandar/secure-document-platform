@@ -37,7 +37,7 @@ test('task 0132 D1: the case panel names the fields that need a person, never a 
 });
 
 test("task 0132 D1: the field check says how to stop checking a field (the owner's words)", () => {
-  assert.equal(FIELD_CHECK_WORDS.howToStop, "To stop checking a field, turn off 'Printed in documents' for it in Business Admin.");
+  assert.equal(FIELD_CHECK_WORDS.howToStop, "To stop checking a field, turn off 'Checked in documents' for it in Business Admin.");
   assert.equal(FIELD_CHECK_WORDS.rowStage, 'Field check');
 });
 

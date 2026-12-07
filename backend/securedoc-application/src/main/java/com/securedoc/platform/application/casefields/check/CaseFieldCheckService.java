@@ -94,7 +94,20 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         TenantId tenantId = pkg.tenantId();
         int batch = batchNumber(tenantId, pkg.id());
         Optional<CaseFieldCheckStore.Stored> done = store.find(tenantId, pkg.id(), batch);
-        if (done.isPresent()) return done.get().state() != State.HELD;
+        if (done.isPresent()) {
+            if (done.get().state() == State.HELD) return false;
+            if (missing(tenantId, fields.forCheck(record.get(), tenantId)).isEmpty()) return true;
+            // Task 0268 (design chat 20:47, answer 3): a field newly required at export has no value: the case is held
+            // again at its next export, never exported without it. The earlier decision stays in the audit trail.
+            Checked again = check(tenantId, pkg.id(), record.get());
+            if (store.holdAgain(tenantId, pkg.id(), batch, outcomes(again.result()), clock.instant())) {
+                audit.recordSuccess(tenantId, SYSTEM_ACTOR, AuditAction.CASE_FIELD_CHECK_HELD, "DocumentPackage",
+                        pkg.id().toString(), correlationId, "Case field check: batch=" + batch + " held again "
+                                + summary(again.result()));
+                log.info("CASE_FIELD_CHECK_HELD_AGAIN package={} batch={} {}", pkg.id(), batch, summary(again.result()));
+            }
+            return false;
+        }
 
         Checked checked = check(tenantId, pkg.id(), record.get());
         State state = checked.result().held() ? State.HELD : State.CLEAR;
@@ -187,11 +200,14 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         List<FieldView> shown = new ArrayList<>();
         for (int i = 0; i < checked.entered().size(); i++) {
             CaseFieldService.Entered e = checked.entered().get(i);
-            if (e.values().isEmpty()) continue;
             CaseFieldDocumentCheck.FieldOutcome r = byKey.get(e.key());
+            boolean missing = r != null && r.outcome() == Outcome.MISSING;
+            if (e.values().isEmpty() && !missing) continue;
             FieldSpec spec = e.definition().spec();
             Field field = checked.fields().get(i);
-            boolean hidden = e.sensitive() && !seesSensitive;
+            // Task 0268: a missing field has no stored value to say it is sensitive: its rules say so.
+            boolean sensitive = e.sensitive() || (missing && spec.sensitive());
+            boolean hidden = sensitive && !seesSensitive;
             boolean notPrinted = field.kind() == Kind.NOT_CHECKED;
             boolean correctable = spec.type() != com.documentplatform.fields.FieldType.ADDRESS
                     && spec.type() != com.documentplatform.fields.FieldType.DROPDOWN && !spec.multiValue();
@@ -204,12 +220,13 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                     .orElse(results.stream().map(DocumentResult::found).filter(Objects::nonNull).findFirst().orElse(null));
             int with = (int) results.stream().filter(d -> d.result() == Result.MATCHES).count();
             shown.add(new FieldView(e.key(), spec.label(), spec.type().name(), spec.required(), spec.primary(),
-                    e.sensitive(), hidden, notPrinted, correctable, r.outcome().name(),
+                    sensitive, hidden, notPrinted, correctable, r.outcome().name(),
                     hidden ? null : String.join("; ", e.values()), hidden ? null : found, with, checked.documents().size(),
                     places,
                     results.stream().map(d -> new DocumentResultView(d.documentId().toString(), d.result().name(),
                             d.source() == null ? null : d.source().name(), d.page(), hidden ? null : d.found())).toList(),
-                    hidden ? List.of() : values(spec, field.kind(), e.values(), results, correctable)));
+                    hidden ? List.of() : missing ? found(spec, field.kind(), results, correctable)
+                            : values(spec, field.kind(), e.values(), results, correctable)));
         }
         List<DocumentView> docs = checked.documents().stream()
                 .map(d -> new DocumentView(d.id().value().toString(), d.fileName().value(), d.pageCount())).toList();
@@ -250,6 +267,15 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         return out;
     }
 
+    /**
+     * Task 0268: a missing field's values found in the documents' own place, without an entered one; each is offered by
+     * the same rules as a correction (passes the field's rules, a typed document shows it).
+     */
+    static List<ValueView> found(FieldSpec spec, Kind kind, List<DocumentResult> results, boolean correctable) {
+        List<ValueView> all = values(spec, kind, List.of(), results, correctable);
+        return all.subList(1, all.size());
+    }
+
     private static Optional<DocumentResult> first(List<DocumentResult> showing) {
         return showing.stream().filter(d -> d.source() == Source.TYPED).findFirst()
                 .or(() -> showing.stream().findFirst());
@@ -288,7 +314,37 @@ public final class CaseFieldCheckService implements CaseFieldGate {
                 .toList();
         List<DocumentPages> pages = read.stream().map(this::pages).toList();
         CaseFieldDocumentCheck.Checked result = CaseFieldDocumentCheck.check(checked, pages);
+        Set<String> missing = missing(tenantId, entered);
+        if (!missing.isEmpty()) {
+            // Task 0268: a field required at export with no value is looked for in its own place and always held.
+            List<CaseFieldDocumentCheck.FieldOutcome> merged = new ArrayList<>();
+            for (int i = 0; i < entered.size(); i++) {
+                String key = entered.get(i).key();
+                if (missing.contains(key)) {
+                    merged.add(CaseFieldDocumentCheck.lookFor(checked.get(i), checked,
+                            expected(entered.get(i).definition().spec()), pages));
+                } else {
+                    result.fields().stream().filter(f -> f.key().equals(key)).findFirst().ifPresent(merged::add);
+                }
+            }
+            result = new CaseFieldDocumentCheck.Checked(merged);
+        }
         return new Checked(entered, checked, read, result);
+    }
+
+    /** Task 0268: the keys of fields required at export that the case has no value for. */
+    Set<String> missing(TenantId tenantId, List<CaseFieldService.Entered> entered) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (CaseFieldService.Entered e : entered) {
+            if (e.values().isEmpty() && settings.requiredAtExport(tenantId, e.definition())) out.add(e.key());
+        }
+        return out;
+    }
+
+    /** The length a missing value must have, from the field's rules; -1 when they set none. */
+    private static int expected(FieldSpec spec) {
+        Integer exact = spec.exactLength();
+        return exact == null ? -1 : exact;
     }
 
     /** A document's pages with how each was read: OCR when its route says so, or when it has no route (fail closed). */

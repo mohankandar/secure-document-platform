@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MAX_UPLOAD_BYTES, countPdfPages, fileProblem, fileProblemText, hasPdfHeader, intakeRulesLine, prefillIdentifier, scannerDisplayName,
-  tooManyFilesText, tooManyPages, inCodeOrder, lengthAllows,
+  tooManyFilesText, tooManyPages, inCodeOrder, lengthAllows, intakeFieldHint, NEEDED_BEFORE_EXPORT,
 } from './intakeRules.ts';
 
 const bytes = (text: string) => new Uint8Array(Buffer.from(text, 'latin1'));
@@ -108,4 +108,13 @@ test('0113 (U10): a dropdown value shows its name, or its code; named values kee
   assert.equal(valueName(named, '002'), '002');
   assert.deepEqual(choiceOrder(named, (c) => [...c].sort()), ['002', '000', '001']);
   assert.deepEqual(choiceOrder({ allowedValues: ['002', '000'] }, (c) => [...c].sort()), ['000', '002']);
+});
+
+test('0268: a field required at export only is optional at intake and says it is needed before export', () => {
+  assert.equal(NEEDED_BEFORE_EXPORT, 'Can be added later; needed before export');
+  assert.equal(intakeFieldHint({ required: false, requiredAtExport: true, exactLength: null, allowedValues: [] }), NEEDED_BEFORE_EXPORT);
+  assert.equal(intakeFieldHint({ required: false, requiredAtExport: true, exactLength: 8, allowedValues: [] }), `8 characters · ${NEEDED_BEFORE_EXPORT}`);
+  assert.equal(intakeFieldHint({ required: true, requiredAtExport: true, exactLength: 8, allowedValues: [] }), '8 characters', 'required at intake: no note');
+  assert.equal(intakeFieldHint({ required: false, exactLength: null, allowedValues: [] }), null, 'optional: nothing, as before');
+  assert.equal(intakeFieldHint({ required: false, allowedValues: ['A', 'B'] }), 'A / B');
 });

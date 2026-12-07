@@ -128,10 +128,26 @@ public final class CaseFieldCheckDecisions {
         BusinessRecordId record = pkg.businessRecordId()
                 .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002, "The case has no case fields"));
 
+        // Task 0268 (owner 20:57): a field required at export with no value is filled by the printed value or entered by
+        // the reviewer; it is never kept empty. Reject stays the reviewer's own choice.
+        Set<String> missing = checks.missing(tenant, fields.forCheck(record, tenant));
+        if (!missing.isEmpty()) {
+            Set<String> left = new java.util.LinkedHashSet<>(missing);
+            if (choice == Choice.SAVE && corrected != null) {
+                corrected.forEach((key, value) -> { if (value != null && !value.isBlank()) left.remove(key); });
+            }
+            if (!left.isEmpty()) {
+                throw new ValidationException(LvErrorCode.REV_002, labels(tenant, left) + (left.size() == 1 ? " is" : " are")
+                        + " needed before export: use the printed value, enter it from the documents, or reject the case");
+            }
+        }
+
         Set<String> changedKeys = Set.of();
+        Set<String> enteredKeys = Set.of();
         if (choice == Choice.SAVE) {
             Correction correction = correction(tenant, record, corrected);
             changedKeys = correction.changed().keySet();
+            enteredKeys = new java.util.LinkedHashSet<>(missing);
             if (correction.changed().isEmpty()) {
                 throw new ValidationException(LvErrorCode.REV_002, "Nothing was corrected: choose Keep as entered");
             }
@@ -149,10 +165,17 @@ public final class CaseFieldCheckDecisions {
         audit.recordSuccess(tenant, principal.actorId(), AuditAction.CASE_FIELD_CHECK_DECIDED, "DocumentPackage",
                 packageId.toString(), correlationId, "Case field check decided: choice=" + choice + " batch=" + batch
                         + (changedKeys.isEmpty() ? "" : " corrected=" + String.join(",", changedKeys))
+                        + (enteredKeys.isEmpty() ? "" : " enteredByReviewer=" + String.join(",", enteredKeys))
                         + " reason=" + why);
         log.info("CASE_FIELD_CHECK_DECIDED package={} batch={} choice={} corrected={}", packageId, batch, choice,
                 changedKeys.size());
         return new Outcome(Kind.DECIDED, null, resume(pkg, principal, correlationId));
+    }
+
+    /** The fields' names, as the screen shows them, for a refusal (never a value). */
+    private String labels(TenantId tenant, Set<String> keys) {
+        return fields.active(tenant).stream().filter(d -> keys.contains(d.key().value())).map(d -> d.spec().label())
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     /** The values after the person's correction, and which keys changed. Lists and addresses are not corrected here. */

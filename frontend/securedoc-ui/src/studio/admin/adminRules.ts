@@ -135,3 +135,33 @@ export function keepPeriodError(d: { originalRetentionHours: number }, limits: {
   if (d.originalRetentionHours > limits.maxOriginals) return `Originals can be kept for up to ${durationText(limits.maxOriginals, HOUR_UNITS)}.`;
   return null;
 }
+/** Task 0268 (owner 18:49/18:51): a case field's two "required" settings and whether the documents are checked for it. */
+export interface RequiredInput {
+  primary: boolean;
+  required: boolean;
+  requiredAtExport?: boolean;
+  validationType: string;
+  notPrintedInDocuments?: boolean;
+}
+
+/** Required at export: the main ID and every field required at intake always are. */
+export function requiredAtExport(i: RequiredInput): boolean {
+  return i.primary || i.required || !!i.requiredAtExport;
+}
+
+/** Checked in documents: a list code is never printed, so never checked. */
+export function checkedInDocuments(i: RequiredInput): boolean {
+  return i.validationType !== 'DROPDOWN' && !i.notPrintedInDocuments;
+}
+
+/** The note beside a locked "Required at export" box: "always" (main ID), "from intake", or none. */
+export function exportNote(i: RequiredInput): 'always' | 'from intake' | null {
+  if (i.primary) return 'always';
+  return i.required ? 'from intake' : null;
+}
+
+/** Refused as the server refuses it: required at export only, but not checked in documents (design chat 20:47, answer 1). */
+export function requiredAtExportIssue(i: RequiredInput & { label: string }): string | null {
+  if (!requiredAtExport(i) || i.primary || i.required || checkedInDocuments(i)) return null;
+  return `${i.label || 'Case field'}: required at export needs Checked in documents. LexaVault can only fill it from the documents. Make it required at intake instead, or tick Checked in documents.`;
+}

@@ -39,6 +39,12 @@ public interface CaseFieldCheckStore {
     /** A held check decided by a person; false when it was not held (decided meanwhile). */
     boolean decide(TenantId tenantId, PackageId packageId, int batchNumber, State decided, ActorId actorId, Instant at);
 
+    /**
+     * Task 0268: a check that was clear or decided is held again (a field required at export has no value), with the new
+     * outcomes. Who decided before stays in the row and the audit trail. False when it was already held.
+     */
+    boolean holdAgain(TenantId tenantId, PackageId packageId, int batchNumber, Map<String, Outcome> outcomes, Instant at);
+
     /** The entity's cases whose newest check waits for a person. */
     Set<PackageId> held(TenantId tenantId);
 
