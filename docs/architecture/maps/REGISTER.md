@@ -1887,7 +1887,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 14 build-ci-tools.
 - Sources: 14 #4.
-- Evidence: `scripts/package/make-package.sh:27-28`.
+- Evidence: `scripts/package/make-package.sh:29-30`.
 - A production jar refuses the demo licence; risk is confusion.
 
 ### LV-174

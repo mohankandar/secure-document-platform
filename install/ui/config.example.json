@@ -1,0 +1,4 @@
+{
+  "oidcIssuer": "https://login.example/realms/yours",
+  "oidcClientId": "lexavault-web"
+}

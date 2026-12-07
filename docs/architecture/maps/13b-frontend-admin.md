@@ -304,7 +304,8 @@ SourceBulk 60 s (`SourceBulk.tsx:13`), CapacitySection 10 s (`:15`), QueueSectio
 | Name | Stored | Read | Effect | Label |
 |---|---|---|---|---|
 | `VITE_SECURITY_MODE` | build env | `auth.ts:1` | LOCAL (default in dev) vs OIDC | IN USE |
-| `VITE_OIDC_ISSUER/CLIENT_ID/SCOPE/REDIRECT_URI` | build env (`UI/.env.oidc-demo.example`) | `auth.ts:301-311` | OIDC endpoints | IN USE |
+| `VITE_OIDC_ISSUER/CLIENT_ID/SCOPE/REDIRECT_URI` | build env (`UI/.env.oidc-demo.example`) | `auth.ts:319-337` | OIDC endpoints, when there is no `ui/config.json` | IN USE |
+| `ui/config.json`: `oidcIssuer`, `oidcClientId`, `oidcScope`, `oidcRedirectUri` | written at install (`install/ui/config.example.json`, `docs/install/INSTALL.md` section 4) | `api/runtimeSignIn.ts:42-79`, `auth.ts:303-322`, `main.tsx:32` | task 0277: install-time sign-in settings, before the build's; wrong ones refuse sign-in (`App.tsx:266`) | IN USE |
 | sessionStorage `securedoc.oidc.*`, `lexavault.oidc.selected-tenant` | browser tab | `auth.ts`, `tenantContext.ts` | session and entity hint | IN USE (DUPLICATE key constant: `auth.ts:7` and `tenantContext.ts:3`) |
 | sessionStorage `lexavault.approval-link` | tab | `approvalLinkStore.ts:4` | held approval token | IN USE |
 | localStorage `lexavault.theme` | browser | `theme.ts:7` | theme | IN USE |

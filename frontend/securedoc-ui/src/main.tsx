@@ -2,7 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import { getAccessToken, isLocalSecurityMode } from './api/auth';
+import { getAccessToken, isLocalSecurityMode, loadInstalledSignIn } from './api/auth';
 import { takeApprovalLinkFromAddress } from './studio/approvalLinkStore';
 import { isHelpPath } from './studio/help/guideRules';
 import './fonts';
@@ -16,10 +16,17 @@ const HelpAlone = lazy(() => import('./studio/help/HelpAlone'));
 // Task 0117: with a session, the Case File screens show the guide inside the workspace.
 const helpAlone = isHelpPath(window.location.pathname) && !isLocalSecurityMode() && !getAccessToken();
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      {helpAlone ? <Suspense fallback={null}><HelpAlone /></Suspense> : <App />}
-    </BrowserRouter>
-  </React.StrictMode>
-);
+function start() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <BrowserRouter>
+        {helpAlone ? <Suspense fallback={null}><HelpAlone /></Suspense> : <App />}
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
+
+// Task 0277: with sign-in, the install-time sign-in settings (ui/config.json) are read before the first screen. Local
+// test mode reads nothing, as before.
+if (isLocalSecurityMode()) start();
+else void loadInstalledSignIn().finally(start);

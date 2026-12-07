@@ -115,6 +115,27 @@ when `/actuator/health` answers 200 (UP: every required check is up, the login s
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 
+### The screens and their sign-in settings (task 0277)
+
+The screens are the files in the package's `ui/` folder: serve them as static files from a web server of your choice,
+on the address people will use (the same address as the API, with `/api/` passed on to LexaVault).
+Their sign-in settings are set here, at install time, not when the package is built:
+
+1. Copy `install/ui/config.example.json` to `ui/config.json`.
+2. Set `oidcIssuer` to your login system (the same issuer as `SECUREDOC_SECURITY_OIDC_ISSUER_URI` above) and
+   `oidcClientId` to the screens' client in your login system (the sign-in file's browser client).
+3. Optional: `oidcScope` (scope words, with `openid`; default `openid profile email`) and `oidcRedirectUri` (where
+   the login system sends people back; default the screens' own address with `/`; it must be on that address).
+4. Serve `config.json` with the screens, not cached for long (it is read at every page load). With several UI servers,
+   put the same file on each.
+
+The file holds no secret: only the login system's address and the screens' public client id. Addresses use `https`
+(`http` only for `localhost`). Any other setting name, or a value that is not allowed, makes the sign-in screen say
+"Sign-in is not set up correctly for this installation" and nobody can sign in until the file is corrected; the reason
+is in the browser's console (`UI_SIGNIN_SETTINGS_INVALID`). A server that answers a missing `config.json` with the
+screens' page counts as no file. A build made with the old build-time values (`VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID`,
+`VITE_OIDC_SCOPE`, `VITE_OIDC_REDIRECT_URI`) still uses them when there is no `config.json`.
+
 ## 5. Where LexaVault keeps its documents (Platform Operations)
 
 A person of your platform operations group (the `*` row of your role mapping) signs in and sets the processing storage once:
