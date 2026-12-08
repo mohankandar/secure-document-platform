@@ -48,9 +48,7 @@ Asked by: the design chat 7 Dec 22:38 (stage-1 plan), building on 0273 (cluster)
   idempotent, taken away gives the file back, whole-address match, comments ignored, two lines counted), the dry run of
   a patch (16 steps for 3 servers, one server at a time, nothing changed), roll back (refused without `.previous`, then
   planned), refusals (neither/both options, missing jar, one server, shared address/jar, address not in nginx's file, no
-  service), and `-Apply` here refusing before any change. **Not run by this session**: its permission check refused
-  running it (it runs the patch script, once with `-Apply`). Ready for the owner: `powershell -NoProfile -ExecutionPolicy
-  Bypass -File scripts\testing\Test-LexaVault-RollingPatch.ps1`.
+  service), and `-Apply` here refusing before any change. Run on 8 Dec: see "Run on 8 Dec" below.
 - No live run: nothing was started, stopped, registered or reloaded on this machine (design chat: not without the
   owner's OK). A live check needs Windows services (0278) and nginx on a test machine.
 
@@ -69,11 +67,29 @@ Asked by: the design chat 7 Dec 22:38 (stage-1 plan), building on 0273 (cluster)
 infrastructure 420 (3 skipped), API 1382 (10 skipped). The throwaway container was removed afterwards.
 
 ## Not done / for the owner
-- Run the rolling-patch dry-run test (above).
 - A live rolling patch on a test machine (services from 0278, nginx). 0278 is not in `next` yet; until it is, the
   servers must be made Windows services another way.
 - Platform-core runs: a pending platform migration refuses the expand step (no label there); mixed versions of
   platform-core (`IDN_VERSION_NEWER`, 0276's note) are unchanged.
+
+## Found after the push (8 Dec, while building 0285; fixed and run, committed after `e81cc64b`)
+- The `-Apply` path could not have worked: each step was a scriptblock made with `GetNewClosure()`, which runs in a
+  module of its own and cannot see the script's functions (`Set-Down`, `Invoke-Nginx`, `Wait-For`, `Test-ServerReady`).
+  The dry run (all this report's test covers) never runs a step, so nothing showed it. Fix: each step's values are
+  given as a table and set as variables when it runs (`Invoke-Step`). The dry-run test does not reach a step; a live
+  `-Apply` on a test machine is still to do (see "Not done").
+
+## Run on 8 Dec (owner's OK and permission rule in C's session)
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/testing/Test-LexaVault-RollingPatch.ps1`:
+- First run: 22 passed, then 1 failed and a stop. (1) **Script defect:** a `server` written after `{` or `;` on one
+  line (`upstream b { server 127.0.0.1:8081; }`) was not seen, so the same address twice was not refused. Fixed in
+  `RollingPatch.Common.ps1`: such a line counts, unless a `#` comes first. (2) **Test defect:** `.Clone()` does not
+  exist on Windows PowerShell 5.1's ordered tables; the test copies a server's table by hand (`Copy-Server`).
+- Second run: 30 passed, 1 failed: 'two servers with one address or one jar'. **Test defect, test changed (owner's
+  OK, 8 Dec 17:53):** its third server took api-3's jar, but api-3 was not in that list, so no jar was shared (the
+  script was right to refuse only the address). It now takes api-1's jar.
+- Third run: **32 passed, 0 failed, exit 0.** Nothing was started, stopped, registered or reloaded.
+
 
 ## Maps
 - `09-platform-setup.md`: the schema step's two commands; the `contract-pending` switch; the new test.

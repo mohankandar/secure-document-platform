@@ -3,8 +3,9 @@
 
 # One server's line in nginx's upstream with `down` added or taken away. The address must stand on exactly one server line
 # that is not a comment; anything else is refused (Count says how many lines matched). Other lines are left as they are.
+# A server written after `{` or `;` on the same line counts too (`upstream b { server ...; }`), unless a `#` comes first.
 function Set-UpstreamServerDown([string]$text, [string]$address, [bool]$down) {
-    $pattern = '(?m)^(?<lead>[ \t]*server[ \t]+' + [regex]::Escape($address) + ')(?<rest>(?:[ \t][^;\r\n]*)?);'
+    $pattern = '(?m)(?<=^|^[^#\r\n]*[{;])(?<lead>[ \t]*server[ \t]+' + [regex]::Escape($address) + ')(?<rest>(?:[ \t][^;\r\n]*)?);'
     $found = [regex]::Matches($text, $pattern)
     if ($found.Count -ne 1) { return [pscustomobject]@{ Text = $text; Count = $found.Count; Changed = $false } }
     $m = $found[0]
