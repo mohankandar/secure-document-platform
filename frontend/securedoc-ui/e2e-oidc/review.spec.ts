@@ -140,6 +140,8 @@ async function mockApi(page: Page, confirmed: string[], dismissed: string[], ini
     }
     if (url.pathname === '/api/v1/review-cases') return json(reviewCasesOf(items));
     if (url.pathname === '/api/v1/review-items') return json(reviewItemsFor(url, items));
+    // Task 0280: no case's field check is held (Review shows a case's Done card only once it knows this).
+    if (url.pathname === '/api/v1/case-field-checks/held') return json([]);
     return json({});
   });
 }
@@ -288,7 +290,9 @@ test('0186: finishing a page with a page check needs the tick, and closes the ch
   await dialog.getByRole('checkbox', { name: 'I looked over the whole page; nothing else is readable' }).check();
   await go.click();
   await expect.poll(() => finished).toEqual([{ documentId: 'doc-1', pageNumber: 1, findingIds: ['f1', 'f2', 'pc'], nothingElseReadable: true }]);
-  await expect(page.getByText('Nothing left to decide')).toBeVisible();
+  // 0280 (owner 13:13, 5): the case's Done card for a moment, then all clear (the words changed from 'Nothing left to decide').
+  await expect(page.getByTestId('review-done')).toBeVisible();
+  await expect(page.getByText('All clear: nothing waiting for you')).toBeVisible({ timeout: 5_000 });
 });
 
 test('0186: no "Redact all like this", no "Keep all", no meter; Shift R does nothing', async ({ page }) => {
