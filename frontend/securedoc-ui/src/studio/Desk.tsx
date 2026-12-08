@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { clearBackMark, isBackFromReview, readCasesView, saveCasesView } from './casesView';
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { PackageSummary } from '../types';
 import {
@@ -111,10 +112,16 @@ export default function Desk({ caps }: { caps: string[] }) {
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
   const [searchParams] = useSearchParams();
-  const [filter, setFilter] = useState<Filter>(() => filterFromAddress(searchParams.get('stage')));
+  const location = useLocation();
+  // Task 0280 (owner 13:19): back from Review opened from a case, the page is as it was left.
+  const [restored] = useState(() => (isBackFromReview(sessionStorage, Boolean((location.state as { backFromReview?: boolean } | null)?.backFromReview))
+    ? readCasesView(sessionStorage) : null));
+  useEffect(() => { clearBackMark(sessionStorage); }, []);
+  const [filter, setFilter] = useState<Filter>(() => (restored && filterFromAddress(restored.filter) === restored.filter
+    ? restored.filter as Filter : filterFromAddress(searchParams.get('stage'))));
   // Task 0081: Reports opens the cases with one reason code.
   const [code, setCode] = useState(() => { const asked = searchParams.get('code'); return isLvCode(asked) ? asked.trim() : null; });
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(restored?.query ?? '');
   // A report link opened while Cases is showing: follow the address.
   const askedCode = searchParams.get('code');
   useEffect(() => { if (isLvCode(askedCode)) setCode(askedCode.trim()); }, [askedCode]);
@@ -183,7 +190,23 @@ export default function Desk({ caps }: { caps: string[] }) {
 
   // In progress and Exported today start as one line each; Needs you starts open and can be folded (task 0258, U1).
   // A filter text opens every group so a match is never hidden.
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [opened, setOpened] = useState<Record<string, boolean>>(() => restored?.opened ?? {});
+
+  // Task 0280: the view is kept as the page is left (scroll followed as it happens: at leaving, the next page is drawn).
+  const view = useRef({ filter: filter as string, query, opened, scrollY: 0 });
+  view.current = { ...view.current, filter, query, opened };
+  useEffect(() => {
+    const onScroll = () => { view.current.scrollY = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); saveCasesView(sessionStorage, view.current); };
+  }, []);
+  // Back where it was scrolled, once the cases are drawn.
+  const scrolledBack = useRef(false);
+  useEffect(() => {
+    if (!restored || scrolledBack.current || !packages) return;
+    scrolledBack.current = true;
+    requestAnimationFrame(() => window.scrollTo(0, restored.scrollY));
+  }, [restored, packages]);
   const isOpen = (key: string) => key === 'stage' || key === 'code' || Boolean(query.trim())
     || (key === 'you' ? opened.you !== false : Boolean(opened[key]));
 
@@ -323,7 +346,11 @@ export default function Desk({ caps }: { caps: string[] }) {
                   <b className="cf-mark-text" id="cf-group-you" data-testid="needs-you-clear">{CASE_GROUPS.needsYouClear}</b>
                 ) : (
                   <button type="button" className="cf-group-line cf-group-line-you" aria-expanded={isOpen('you')} aria-controls="cf-group-list-you"
-                    onClick={() => setOpened((o) => ({ ...o, you: !isOpen('you') }))} data-testid="group-you">
+                    onClick={() => {
+                      // D3: as for the other groups, opening Needs you shows all of its cases.
+                      if (!isOpen('you')) setSeen((s) => new Set([...(s ?? []), ...(youGroup?.cases ?? []).map((p) => p.packageId)]));
+                      setOpened((o) => ({ ...o, you: !isOpen('you') }));
+                    }} data-testid="group-you">
                     <ChevronRight size={14} aria-hidden="true" className="cf-group-chevron" />
                     <b className="cf-mark-text" id="cf-group-you">{CASE_GROUPS.needsYou}</b>{' '}
                     <span className="cf-group-count" data-testid="needs-you-count">{(youGroup?.cases.length ?? 0).toLocaleString()}</span>
@@ -365,7 +392,12 @@ export default function Desk({ caps }: { caps: string[] }) {
             <section key={group.key} className="cf-group" aria-labelledby={`cf-group-${group.key}`} data-group={group.key} data-open={open || undefined}>
               {collapsible && (
                 <button type="button" className="cf-group-line" aria-expanded={open} aria-controls={`cf-group-list-${group.key}`}
-                  onClick={() => setOpened((o) => ({ ...o, [group.key]: !open }))} data-testid={`group-${group.key}`}>
+                  onClick={() => {
+                    // Owner's test 7 Dec 12:40 (D3): opening a group shows all of its cases, those that arrived since the
+                    // page opened too; nothing can jump under the cursor of a group that was not open (task 0108's rule).
+                    if (!open) setSeen((s) => new Set([...(s ?? []), ...group.cases.map((p) => p.packageId)]));
+                    setOpened((o) => ({ ...o, [group.key]: !open }));
+                  }} data-testid={`group-${group.key}`}>
                   <ChevronRight size={14} aria-hidden="true" className="cf-group-chevron" />
                   <b id={`cf-group-${group.key}`}>{group.title}</b>
                   <span className="cf-group-count">{group.cases.length.toLocaleString()}</span>

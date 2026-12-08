@@ -572,6 +572,19 @@
 
 /* Canvas .rv: queue 240, page, decision 330, gap 16. */
 .cf-review-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+/* Task 0280 (owner 13:13): after a case's last decision, its Done card fills the page area and the right panel. */
+.cf-review-done { grid-column: 2 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 48px 24px; border: 1px solid var(--cf-line); border-radius: 8px; background: var(--cf-surface); }
+.cf-review-done .cf-title { font-size: 22px; margin: 0 0 10px; }
+/* Task 0280 (owner 13:19): above Review's title when it was opened from a case. */
+.cf-backlink { display: flex; align-items: center; gap: 2px; margin: 0 0 6px; font-size: 13px; color: var(--cf-muted); }
+.cf-backlink a { color: var(--cf-ink); text-decoration: none; padding: 4px 2px; min-height: 24px; }
+.cf-backlink a:hover { text-decoration: underline; }
+.cf-done-steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0 0; padding: 0; font-size: 14px; }
+.cf-done-steps li { color: var(--cf-muted); }
+.cf-done-steps li + li::before { content: '\2192'; margin-right: 6px; color: var(--cf-muted); }
+.cf-done-steps li[data-state='done'] { color: var(--cf-ink); }
+.cf-done-steps li[data-state='now'] { color: var(--cf-ink); font-weight: 600; background: var(--cf-mark-soft); padding: 0 6px; border-radius: 3px; }
+.cf-done-status { margin: 4px 0 0; font-weight: 600; }
 
 /* Canvas .q: case line mono 12 muted (10 above, 4 below); items 14 px, padded 8×12, 4 apart. */
 .cf-queue { position: sticky; top: 80px; max-height: calc(100vh - 104px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
@@ -688,6 +701,7 @@
 @media (max-width: 1200px) {
   .cf-review-grid { grid-template-columns: minmax(0, 1fr) 280px; }
   .cf-queue { grid-column: 1 / -1; position: static; max-height: none; flex-direction: row; overflow-x: auto; gap: 12px; padding-bottom: 4px; }
+  .cf-review-done { grid-column: 1 / -1; }
   .cf-queue-case { flex: none; }
   .cf-queue-case ul { flex-direction: row; }
   .cf-queue-item { white-space: nowrap; }
