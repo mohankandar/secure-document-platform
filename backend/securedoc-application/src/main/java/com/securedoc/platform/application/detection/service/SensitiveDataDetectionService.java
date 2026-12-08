@@ -449,7 +449,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
             text = VisionFindings.agreedWithVision(text, result, page, policy, today);
             List<PageBatchFindings.Candidate> read = VisionFindings.notOwnNorWithoutBank(VisionFindings.of(result, policy,
-                    page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today), page, ownValues);
+                    page, route.reasons().contains(PageRoute.Reason.HANDWRITING), today,
+                    vision.reader().placesByCharacters()), page, ownValues);
             others.addAll(read);
             if (DebugTrace.on()) traceVision(route, result, read);
         }

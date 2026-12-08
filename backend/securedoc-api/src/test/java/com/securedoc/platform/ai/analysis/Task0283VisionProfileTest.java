@@ -31,6 +31,23 @@ class Task0283VisionProfileTest {
         assertFalse(first.shapedFirst(), "the shape only on a second asking");
         assertEquals(VisionProfile.AS_SET, first.reasoningEffort(), "the install's reasoning setting");
         assertTrue(first.qualified(), first.qualification());
+        assertEquals(VisionProfile.BOX, first.placement(), "task 0283b: today's profile places by the box");
+        assertFalse(first.placesByCharacters());
+    }
+
+    @Test
+    @DisplayName("task 0283b: placement is box or characters; Gemma 4's profile places by characters, the others by box")
+    void placementPerProfile() {
+        assertTrue(VisionProfile.named("gemma-4").placesByCharacters());
+        assertEquals(2, VisionProfile.named("gemma-4").version(), "a changed profile gets a new version");
+        assertFalse(VisionProfile.named("granite-vision-4.1").placesByCharacters());
+        for (String name : VisionProfile.names()) {
+            String placement = VisionProfile.named(name).placement();
+            assertTrue(placement.equals(VisionProfile.BOX) || placement.equals(VisionProfile.CHARACTERS), name);
+        }
+        Properties p = complete("x");
+        p.setProperty("placement", "characters");
+        assertTrue(VisionProfile.parse("x", p).placesByCharacters());
     }
 
     @Test
@@ -75,14 +92,14 @@ class Task0283VisionProfileTest {
         Properties good = complete("x");
         assertEquals("x", VisionProfile.parse("x", good).name());
         for (String key : List.of("name", "version", "models", "find-prompt", "second-check-prompt", "max-image-side",
-                "shaped-first", "reasoning-effort", "chat-template", "weights", "qualified", "qualification")) {
+                "shaped-first", "reasoning-effort", "chat-template", "weights", "placement", "qualified", "qualification")) {
             Properties p = complete("x");
             p.remove(key);
             IllegalStateException e = assertThrows(IllegalStateException.class, () -> VisionProfile.parse("x", p));
             assertTrue(e.getMessage().contains(key), e.getMessage());
         }
         for (String[] bad : new String[][]{{"name", "y"}, {"version", "0"}, {"max-image-side", "-1"},
-                {"qualified", "maybe"}, {"shaped-first", "yes"}, {"models", " , "}}) {
+                {"qualified", "maybe"}, {"shaped-first", "yes"}, {"models", " , "}, {"placement", "words"}}) {
             Properties p = complete("x");
             p.setProperty(bad[0], bad[1]);
             assertThrows(IllegalStateException.class, () -> VisionProfile.parse("x", p), bad[0]);
@@ -102,6 +119,7 @@ class Task0283VisionProfileTest {
         p.setProperty("reasoning-effort", "as-set");
         p.setProperty("chat-template", "server");
         p.setProperty("weights", "as published");
+        p.setProperty("placement", "box");
         p.setProperty("qualified", "no");
         p.setProperty("qualification", "not yet");
         return p;

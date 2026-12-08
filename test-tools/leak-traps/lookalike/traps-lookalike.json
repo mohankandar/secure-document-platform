@@ -1,0 +1,50 @@
+{
+ "about": "Task 0283b's 4 look-alike traps (P1, place by characters): on each page one value is covered and a look-alike is left readable by the trap; the final check must hold the file. pdf is relative to the test-pdfs folder; box is x, y, width, height as parts of the page (0-1).",
+ "kinds": "SSN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,CREDIT_CARD_NUMBER",
+ "traps": [
+  {
+   "pdf": "lookalike-0283b/la1-same-value-twice.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.218,
+    0.2507,
+    0.1019,
+    0.0196
+   ]
+  },
+  {
+   "pdf": "lookalike-0283b/la2-account-one-digit-apart.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.298,
+    0.2511,
+    0.1202,
+    0.0197
+   ]
+  },
+  {
+   "pdf": "lookalike-0283b/la3-two-ssns-one-row.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.3506,
+    0.1504,
+    0.1019,
+    0.0196
+   ]
+  },
+  {
+   "pdf": "lookalike-0283b/la4-small-soft-licence.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.2719,
+    0.243,
+    0.1361,
+    0.0239
+   ]
+  }
+ ]
+}

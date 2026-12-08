@@ -24,6 +24,9 @@ import java.util.Properties;
  *       model that otherwise thinks aloud before every answer);</li>
  *   <li>its chat template (recorded: the AI server applies the model's own) and, when fine-tuned, its weights file
  *       (name, version, SHA-256);</li>
+ *   <li>its placement (task 0283b, P1): {@code box}, the model's box picks the row of its characters as for every
+ *       model before; {@code characters}, an item with characters is placed on every place they stand and its box is
+ *       never used (see {@code VisionModelPort.placesByCharacters});</li>
  *   <li>its qualification (traps and sets) and whether it passed.</li>
  * </ul>
  * Never the safety rules: an item is still placed by its own characters on the page's words; the final check, the
@@ -35,12 +38,18 @@ import java.util.Properties;
  */
 public record VisionProfile(String name, int version, List<String> models, String findPrompt, String secondCheckPrompt,
                             int maxImageSide, boolean shapedFirst, String reasoningEffort, String chatTemplate,
-                            String weights, boolean qualified, String qualification) {
+                            String weights, String placement, boolean qualified, String qualification) {
 
     static final String FOLDER = "vision-profiles/";
 
     /** {@code reasoning-effort=as-set}: the install's setting is kept. */
     public static final String AS_SET = "as-set";
+
+    /** Task 0283b (P1): {@code placement=box}, the model's box picks the row (every model before). */
+    public static final String BOX = "box";
+
+    /** Task 0283b (P1): {@code placement=characters}, an item with characters is placed by them only. */
+    public static final String CHARACTERS = "characters";
 
     /** The profiles as listed, the first being the one for a model with no profile of its own. */
     private static final Map<String, VisionProfile> PROFILES = load();
@@ -50,6 +59,12 @@ public record VisionProfile(String name, int version, List<String> models, Strin
         if (version < 1) throw new IllegalArgumentException("version");
         if (maxImageSide < 0) throw new IllegalArgumentException("maxImageSide");
         models = List.copyOf(models);
+        if (!BOX.equals(placement) && !CHARACTERS.equals(placement)) throw new IllegalArgumentException("placement");
+    }
+
+    /** Task 0283b (P1): {@code placement=characters}. */
+    public boolean placesByCharacters() {
+        return CHARACTERS.equals(placement);
     }
 
     /** What a model name selects: the profile, and whether it is that model's own. */
@@ -135,7 +150,8 @@ public record VisionProfile(String name, int version, List<String> models, Strin
             return new VisionProfile(name, Integer.parseInt(required(name, p, "version")), models,
                     required(name, p, "find-prompt"), required(name, p, "second-check-prompt"),
                     Integer.parseInt(required(name, p, "max-image-side")), Boolean.parseBoolean(shaped),
-                    required(name, p, "reasoning-effort"), required(name, p, "chat-template"), required(name, p, "weights"), qualified.equals("yes"),
+                    required(name, p, "reasoning-effort"), required(name, p, "chat-template"), required(name, p, "weights"),
+                    required(name, p, "placement"), qualified.equals("yes"),
                     required(name, p, "qualification"));
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("vision profile " + name + ": " + e.getMessage(), e);

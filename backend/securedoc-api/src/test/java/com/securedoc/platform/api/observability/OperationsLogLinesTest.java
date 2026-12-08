@@ -92,6 +92,15 @@ class OperationsLogLinesTest {
                 .contains(" visionProfile=qwen3-vl/v1/not-own"), "a model with no profile of its own");
     }
 
+    @Test
+    void task0283b_theSettingsLineNamesThePlacement() {
+        assertTrue(line(new MockEnvironment()).contains(" visionPlacement=none"), "no vision model");
+        assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "qwen3-vl:8b"))
+                .contains(" visionPlacement=box"), "today's profile");
+        assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "gemma4:12b"))
+                .contains(" visionProfile=gemma-4/v2/not-qualified visionPlacement=characters"));
+    }
+
     private static String line(MockEnvironment env) {
         return new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
     }

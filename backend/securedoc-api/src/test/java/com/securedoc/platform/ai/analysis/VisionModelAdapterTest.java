@@ -791,7 +791,7 @@ class VisionModelAdapterTest {
     void task0283_aProfileWithItsOwnShapeAndImageSide() throws Exception {
         VisionProfile g = VisionProfile.named("granite-vision-4.1");
         VisionProfile granite = new VisionProfile(g.name(), g.version(), g.models(), g.findPrompt(), g.secondCheckPrompt(),
-                500, true, g.reasoningEffort(), g.chatTemplate(), g.weights(), g.qualified(), g.qualification());
+                500, true, g.reasoningEffort(), g.chatTemplate(), g.weights(), g.placement(), g.qualified(), g.qualification());
         VisionModelAdapter vision = new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, granite.findPrompt())
                 .withProfile(granite);
         assertTrue(vision.read(png(800, 1000), 1).read());
@@ -805,6 +805,19 @@ class VisionModelAdapterTest {
         assertNotRead(vision.read(png(300, 400), 2), "LV-AI-005", "ANSWER_NOT_READABLE");
         assertEquals(1, asked.size(), "not asked again: it already had the shape");
         assertEquals(400, heights.get(0), "a page smaller than the side is sent as it is");
+    }
+
+    /** Task 0283b (P1): the adapter says its profile's placement; today's profile places by the box, as before. */
+    @Test
+    void task0283b_theAdapterSaysItsProfilesPlacement() {
+        VisionProfile first = VisionProfile.forModel("").profile();
+        assertFalse(new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, first.findPrompt())
+                .placesByCharacters(), "no profile: the box, as before");
+        assertFalse(new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, first.findPrompt())
+                .withProfile(first).placesByCharacters(), "today's profile: the box");
+        VisionProfile gemma = VisionProfile.named("gemma-4");
+        assertTrue(new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, gemma.findPrompt())
+                .withProfile(gemma).placesByCharacters(), "Gemma 4's profile: by characters");
     }
 
     /**

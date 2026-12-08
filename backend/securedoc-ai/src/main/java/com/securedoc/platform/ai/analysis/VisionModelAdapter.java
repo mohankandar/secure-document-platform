@@ -92,6 +92,8 @@ public final class VisionModelAdapter implements VisionModelPort {
     /** Task 0283: the profile's image side (0: the page as rendered) and whether the first asking sends the shape. */
     private volatile int maxImageSide = 0;
     private volatile boolean shapedFirst = false;
+    /** Task 0283b (P1): the profile's {@code placement=characters}. */
+    private volatile boolean placesByCharacters = false;
     private final Duration timeout;
     private final boolean localOnly;
     private final String host;
@@ -395,8 +397,15 @@ public final class VisionModelAdapter implements VisionModelPort {
     public VisionModelAdapter withProfile(VisionProfile profile) {
         this.maxImageSide = profile.maxImageSide();
         this.shapedFirst = profile.shapedFirst();
+        this.placesByCharacters = profile.placesByCharacters();
         if (!VisionProfile.AS_SET.equals(profile.reasoningEffort())) withReasoningEffort(profile.reasoningEffort());
         return this;
+    }
+
+    /** Task 0283b (P1): the profile's placement. */
+    @Override
+    public boolean placesByCharacters() {
+        return placesByCharacters;
     }
 
     /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */

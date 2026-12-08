@@ -43,6 +43,10 @@ securedoc.ai.vision.model=<vision model name>
 The vision model name also selects how that model is asked (task 0283): its own profile, shipped with the product
 (`vision-profiles/` in the AI module), or, for a model with no profile of its own, the standard one. The startup line
 `STARTUP_SETTINGS` shows which (`visionProfile=name/version/qualified`, `not-qualified` or `not-own`).
+A profile also says how a value the model read is placed on the page (task 0283b): `placement=box` (the model's box
+picks the row of its characters; the standard profile) or `placement=characters` (the box is never used: the value is
+placed on every place its characters stand, and the final check lets it go only when its characters equal a value
+covered on the same page). The same line shows it as `visionPlacement=box` or `characters`.
 
 `securedoc.ai.provider` defaults to `openai-compatible`; `heuristic` (rules only) is for tests and tools. Any other
 value, `ollama` included, is refused at start. With no link or no text model the app starts, the AI shows as "not

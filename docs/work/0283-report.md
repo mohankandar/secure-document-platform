@@ -99,4 +99,26 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **In the key-value form** it reads fewer values than Granite or Gemma and adds many fields.
 - **Phi-4-reasoning-vision-15B** was not tried: 4-bit would be needed to fit 16 GB, and it thinks aloud.
 
+## 4. P1: place by characters (owner 8 Dec 08:24; branch `feature/0283b-place-by-characters`, not for next)
+
+**What changed (behind the profile's switch `placement=box|characters`):**
+- **Profile field `placement`** (required). `qwen3-vl` and `granite-vision-4.1` say `box` (no change). `gemma-4` says `characters` and is now v2. STARTUP_SETTINGS shows `visionPlacement=box|characters|none`.
+- **Detection, `characters`.** An item with characters (a real digit, at least 3 characters, not a check line) is placed on every place its characters stand on the page's words. Its box is never used. Characters found nowhere: the page goes to a person.
+- **Final check, `characters`.**
+  - Characters still readable: each place is decided as today.
+  - Characters nowhere: the item is let go only when they equal the characters of a value covered on this page, of its kind or a stand-in (SSN or ITIN; licence or passport). Anything else is held.
+  - The box exits (on a cover, own cover, R2, R7) no longer apply to such items.
+- **Items without characters** keep the box rules in both positions.
+- **Tests (both positions):** `Task0283bPlaceByCharactersTest` (6), `Task0283bFinalCheckByCharactersTest` (9), `Task0283VisionProfileTest.placementPerProfile`, `VisionModelAdapterTest.task0283b_*`, `OperationsLogLinesTest.task0283b_*`.
+- **Look-alike pages:** `test-tools/leak-traps/lookalike/make-lookalike.mjs` writes 4 pages and `traps-lookalike.json`:
+  - the same SSN twice;
+  - accounts one digit apart;
+  - two SSNs on one row;
+  - a small, soft licence.
+
+- **Kept as today in the final check:** the cases today's `nowhereOn` counts as found (MRZ row start, scoreless characters, MRZ row word) and the MRZ row tail with passports off.
+- **Known limit:** in detection, a value that stands only inside a longer word (a passport number within an MRZ line) has no place of its own. Under `characters` its page goes to a person, so it costs Review, not a leak. The proof run will show how often.
+
+**Results:** to follow. Owner testing 08:24 (MERGE-SLOT 08:27): no build or run until "owner done".
+
 No other product's name or behaviour in code. Vision model names appear only in the profile data files, as the owner's 22:06 rule asks.

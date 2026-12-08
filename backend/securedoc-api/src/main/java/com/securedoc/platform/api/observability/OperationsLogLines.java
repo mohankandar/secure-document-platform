@@ -98,6 +98,9 @@ public class OperationsLogLines {
                 // Task 0283: the vision model's profile: name/version/qualified, not-qualified, or not-own (asked as the first).
                 + " visionProfile=" + (visionModel.isBlank() ? "none"
                         : com.securedoc.platform.ai.analysis.VisionProfile.forModel(visionModel).word())
+                // Task 0283b (P1): the profile's placement, box (the box picks the row) or characters.
+                + " visionPlacement=" + (visionModel.isBlank() ? "none"
+                        : com.securedoc.platform.ai.analysis.VisionProfile.forModel(visionModel).profile().placement())
                 + switches(); // 0269a and the reading switches, last
     }
 

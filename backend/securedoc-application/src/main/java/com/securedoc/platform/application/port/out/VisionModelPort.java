@@ -13,4 +13,14 @@ public interface VisionModelPort {
     int IMAGE_LONG_SIDE = 1400;
 
     VisionPageResult read(PageImagePort.PageImage image, int page);
+
+    /**
+     * Task 0283b (P1, owner 8 Dec 08:24): the model's profile says {@code placement=characters}. Then an item with
+     * characters (at least three, with a digit) is placed on every place its characters stand on the page's words and
+     * its box is never used; in the final check such an item is let go only when its characters equal those of a value
+     * covered on the same page, of its kind or one standing in for it. False (every model before): the box picks the row.
+     */
+    default boolean placesByCharacters() {
+        return false;
+    }
 }

@@ -241,12 +241,20 @@ public final class SecondCheck {
      */
     static VisionModelPort sharing(VisionModelPort model, Map<Integer, VisionPageResult> readings) {
         if (readings == null) return model;
-        return (image, page) -> {
-            VisionPageResult had = readings.get(page);
-            if (had != null) return had;
-            VisionPageResult result = model.read(image, page);
-            if (result.read()) readings.put(page, result);
-            return result;
+        return new VisionModelPort() {
+            @Override
+            public VisionPageResult read(PageImagePort.PageImage image, int page) {
+                VisionPageResult had = readings.get(page);
+                if (had != null) return had;
+                VisionPageResult result = model.read(image, page);
+                if (result.read()) readings.put(page, result);
+                return result;
+            }
+
+            @Override
+            public boolean placesByCharacters() {  // task 0283b: the model's own placement
+                return model.placesByCharacters();
+            }
         };
     }
 
@@ -456,7 +464,12 @@ public final class SecondCheck {
         BufferedImage pixels = null;
         boolean notPlacedHeld = false;
         boolean passportOff = !policy.enabledEntityTypes().contains(EntityType.PASSPORT_NUMBER);
-        for (VisionPageResult.Item given : items) {
+        // Task 0283b (P1, owner 8 Dec 08:24): the model's profile places an item with characters by them only.
+        boolean byCharacters = visionModel.placesByCharacters();
+        java.util.ArrayDeque<VisionPageResult.Item> work = new java.util.ArrayDeque<>(items);
+        Set<VisionPageResult.Item> placedCopies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        while (!work.isEmpty()) {
+            VisionPageResult.Item given = work.poll();
             // Task 0228 (2): the item's characters nowhere on the standard reading's words but on the other reading's:
             // placed and decided on those. A failed other reading is the standard one again (its fallback): no change.
             com.securedoc.platform.application.port.out.TextExtractionPort.PageText onWords = words;
@@ -466,6 +479,40 @@ public final class SecondCheck {
                     && !nowhereOn(given, otherWords, passportOff)) {
                 onWords = otherWords;
                 onText = otherWords.text();
+            }
+            // Task 0283b: the cases today's nowhereOn counts as found (0240's MRZ row start, 0252's scoreless
+            // characters, 0255's MRZ row word) keep today's rules; they are no box rules.
+            if (byCharacters && onWords != null && !placedCopies.contains(given)
+                    && VisionFindings.hasOwnCharacters(given)
+                    && (!VisionFindings.ownCharactersPlaces(given, onWords).isEmpty()
+                        || nowhereOn(given, onWords, passportOff))) {
+                // Task 0283b (P1): the box is never used. Each place the characters stand still readable is decided as
+                // today (held, or the box rules on its own words); standing nowhere, only equal characters of a value
+                // covered on this page, of the item's kind or one standing in for it, let the item go; else held.
+                List<BoundingBox> places = VisionFindings.ownCharactersPlaces(given, onWords);
+                if (!places.isEmpty()) {
+                    for (int i = places.size() - 1; i >= 0; i--) {
+                        VisionPageResult.Item copy = given.withBox(VisionFindings.widened(places.get(i)));
+                        placedCopies.add(copy);
+                        work.addFirst(copy);
+                    }
+                    continue;
+                }
+                EntityType on = CODES.containsKey(given.kind())
+                        ? VisionFindings.type(given.kind(), policy.enabledEntityTypes()) : null;
+                if (on == null || (given.kind() == Kind.CREDIT_SCORE && !scoreIn(onText))) continue;  // as today
+                // As today (0261): with passports off, the second MRZ row's tail reported as an ID is no value.
+                if (passportOff && given.kind() == Kind.GOVERNMENT_ID && VisionFindings.mrzSecondRowTail(given, onWords)) continue;
+                boolean equal = equalToACoveredValue(given, targets, number);
+                if (DebugTrace.on()) {
+                    DebugTrace.record(number, "vision.byCharacters", DebugTrace.data("kind", on.name(),
+                            "decision", equal ? "COVERED" : "HELD"));
+                }
+                if (!equal && !notPlacedHeld) {
+                    found.add(Seen.unread(ITEMS_NOT_PLACED));
+                    notPlacedHeld = true;
+                }
+                continue;
             }
             boolean nowhere = false;
             placed: {
@@ -760,6 +807,22 @@ public final class SecondCheck {
     }
 
     private enum OnCover { NONE, SAME_VALUE, OTHER }
+
+    /**
+     * Task 0283b (P1, owner 8 Dec 08:24): the item's characters equal ({@link VisionFindings#equalCharacters}) those of a
+     * value covered on this page whose finding is of the item's kind or one standing in for it ({@link
+     * VisionFindings#kindsOf}). A cover whose kind is not known, another page's cover or characters one off: false.
+     */
+    static boolean equalToACoveredValue(VisionPageResult.Item item, List<RedactionTarget> targets, int page) {
+        Set<EntityType> kinds = VisionFindings.kindsOf(item.kind());
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.covered() == null || t.covered().kind() == null) continue;
+            if (kinds.contains(t.covered().kind()) && VisionFindings.equalCharacters(item.text(), t.covered().toCompare())) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * Task 0225 (c): the box overlaps no full cover (NONE); one of the covers it overlaps covers the model's own value,

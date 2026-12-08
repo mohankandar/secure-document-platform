@@ -88,6 +88,11 @@ public final class VisionPageReader {
         this.model = Objects.requireNonNull(model);
     }
 
+    /** Task 0283b (P1): the model's profile places an item with characters by them only. */
+    public boolean placesByCharacters() {
+        return model.placesByCharacters();
+    }
+
     public VisionPageResult read(Document document, VisionSettings settings, int page) {
         if (!settings.enabled()) return VisionPageResult.notRead(page, null, "VISION_OFF");
         Artifact original = artifacts.findByDocumentIdAndTenantId(document.id(), document.tenantId()).stream()

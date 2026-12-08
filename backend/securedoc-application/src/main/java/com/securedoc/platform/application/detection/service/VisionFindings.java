@@ -95,6 +95,17 @@ public final class VisionFindings {
      */
     static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
                               LocalDate today) {
+        return of(result, policy, page, handwriting, today, false);
+    }
+
+    /**
+     * As {@link #of(VisionPageResult, TenantRedactionPolicy, PageText, boolean, LocalDate)}; with {@code byCharacters}
+     * (task 0283b, P1: the model's profile says {@code placement=characters}), an item with characters ({@link
+     * #hasOwnCharacters}) is placed on every place its characters stand on the page's words and its box is never used.
+     * Its characters found nowhere: its page goes to a person. Items without characters keep the box rules.
+     */
+    static List<Candidate> of(VisionPageResult result, TenantRedactionPolicy policy, PageText page, boolean handwriting,
+                              LocalDate today, boolean byCharacters) {
         List<Candidate> found = new ArrayList<>();
         boolean boxNotValid = false;
         boolean notOnPage = false;
@@ -102,6 +113,22 @@ public final class VisionFindings {
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {
+                if (byCharacters && page != null && hasOwnCharacters(item)) {
+                    // Task 0283b (P1): every place of the characters, each decided on its own words; none: a person.
+                    List<BoundingBox> places = ownCharactersPlaces(characters(item.text()), page);
+                    if (places.isEmpty()) {
+                        if (type(item.kind(), policy.enabledEntityTypes()) != null) notOnPage = true;
+                    }
+                    for (BoundingBox place : places) {
+                        Candidate c = fromPlace(item, widened(place), result, policy, page, today);
+                        if (c != null) found.add(c);
+                    }
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(page.pageNumber(), "vision.placedByCharacters", DebugTrace.data("kind",
+                                item.kind().name(), "places", places.size()));
+                    }
+                    continue;
+                }
                 Candidate c = fromItem(item, result, policy, page, today);
                 if (c != null) found.add(c);
                 // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
@@ -180,6 +207,12 @@ public final class VisionFindings {
         }
         // Task 0225: the box only picks the row; the item is placed on its own characters wherever they stand.
         box = placedAnywhereByOwnCharacters(item, box, page);
+        return fromPlace(item, box, result, policy, page, today);
+    }
+
+    /** One vision item at one place (its box placed already) as a finding; null when it is no value there. */
+    private static Candidate fromPlace(VisionPageResult.Item item, BoundingBox box, VisionPageResult result,
+                                       TenantRedactionPolicy policy, PageText page, LocalDate today) {
         EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
         if (type == null) return null;
         Decision decision = decide(type, box, page, item.checkLine(), today,
@@ -474,10 +507,52 @@ public final class VisionFindings {
 
     /** Task 0225: the place of {@code own} on the page's words, the row nearest {@code box} first; null when none. */
     private static BoundingBox ownCharactersOnPage(String own, BoundingBox box, PageText page) {
-        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
         BoundingBox best = null;
         double bestGap = Double.MAX_VALUE;
         double row = box == null ? 0 : box.top() + box.height() / 2;
+        for (BoundingBox place : ownCharactersPlaces(own, page)) {
+            double gap = Math.abs(place.top() + place.height() / 2 - row);
+            if (gap < bestGap) {
+                best = place;
+                bestGap = gap;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Task 0283b (P1): an item the profile places by its characters: it gave characters with a real digit, at least
+     * {@link #MIN_COVER_CHARACTERS} of them, and is no check line (a check line's place is the line's shape).
+     */
+    public static boolean hasOwnCharacters(VisionPageResult.Item item) {
+        return item != null && item.text() != null && !item.checkLine()
+                && item.text().chars().anyMatch(c -> c >= '0' && c <= '9')
+                && characters(item.text()).length() >= MIN_COVER_CHARACTERS;
+    }
+
+    /**
+     * Task 0283b (P1): every place the item's characters stand on the page's words (as {@link #ownCharactersOnPage}
+     * finds one), in the page's order; empty without words or characters, or when they stand nowhere.
+     */
+    public static List<BoundingBox> ownCharactersPlaces(VisionPageResult.Item item, PageText page) {
+        if (!hasOwnCharacters(item) || page == null) return List.of();
+        return ownCharactersPlaces(characters(item.text()), page);
+    }
+
+    /**
+     * Task 0283b (P1): {@code a} and {@code b} are the same characters after the comparing form ({@link #characters}:
+     * case, look-alikes and marks folded); one character off is not the same.
+     */
+    public static boolean equalCharacters(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = characters(a);
+        return x.length() >= MIN_COVER_CHARACTERS && x.equals(characters(b));
+    }
+
+    /** Task 0225, 0283b: each place of {@code own}: one word, or a run of up to {@link #MAX_RUN_WORDS} on one row. */
+    private static List<BoundingBox> ownCharactersPlaces(String own, PageText page) {
+        List<BoundingBox> places = new ArrayList<>();
+        List<OcrLabelBinding.Word> words = OcrLabelBinding.words(page);
         for (int i = 0; i < words.size(); i++) {
             StringBuilder run = new StringBuilder();
             OcrLabelBinding.Word first = words.get(i);
@@ -491,15 +566,11 @@ public final class VisionFindings {
                 right = Math.max(right, w.right());
                 bottom = Math.max(bottom, w.top() + w.height());
                 if (!characters(run.toString()).equals(own)) continue;
-                double gap = Math.abs((top + bottom) / 2 - row);
-                if (gap < bestGap) {
-                    best = BoundingBox.of(left, top, right - left, bottom - top);
-                    bestGap = gap;
-                }
+                places.add(BoundingBox.of(left, top, right - left, bottom - top));
                 break;
             }
         }
-        return best;
+        return places;
     }
 
     /**
@@ -1423,6 +1494,25 @@ public final class VisionFindings {
      * Task 0163 (audit bug 3, 0160 V14): the entity's kind stands in for the model's own, which the entity turned off (an
      * SSN taken as an ITIN, a licence as a passport). The model can't tell them apart, so a person decides.
      */
+    /**
+     * Task 0283b (P1): the kinds a vision kind can be a finding of: its own, or one standing in for it (an SSN or an ITIN;
+     * a licence or a passport for an ID), whatever the entity has switched on.
+     */
+    public static Set<EntityType> kindsOf(VisionPageResult.Kind kind) {
+        return switch (kind) {
+            case SSN -> java.util.EnumSet.of(EntityType.SSN, EntityType.ITIN);
+            case DATE_OF_BIRTH -> java.util.EnumSet.of(EntityType.DATE_OF_BIRTH);
+            case CREDIT_CARD_NUMBER -> java.util.EnumSet.of(EntityType.CREDIT_CARD_NUMBER);
+            case CREDIT_SCORE -> java.util.EnumSet.of(EntityType.CREDIT_SCORE);
+            case BANK_ACCOUNT -> java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER);
+            case ROUTING_NUMBER -> java.util.EnumSet.of(EntityType.BANK_ROUTING_NUMBER);
+            case GOVERNMENT_ID -> java.util.EnumSet.of(EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER);
+            case SIGNATURE -> java.util.EnumSet.of(EntityType.SIGNATURE);
+            case FACE_PHOTO -> java.util.EnumSet.of(EntityType.FACE_PHOTO);
+            case CVV -> java.util.EnumSet.of(EntityType.CVV);
+        };
+    }
+
     public static boolean stoodIn(VisionPageResult.Kind kind, EntityType type) {
         return (kind == VisionPageResult.Kind.SSN && type == EntityType.ITIN)
                 || (kind == VisionPageResult.Kind.GOVERNMENT_ID && type == EntityType.PASSPORT_NUMBER);
