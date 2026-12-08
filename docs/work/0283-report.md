@@ -153,4 +153,20 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **Tests:** application 74, API 60.
 - **Gemma's traps and sets with (a) and (b) and the fixed replay:** to follow.
 
+## 5. More candidates: licences and the order to try them (design chat 8 Dec 08:30; not yet run)
+Checked on 8 Dec from each maker's own model card, paper or documentation. Each licence file is read again before a download. Every candidate is made outside China, and its weights are on this laptop. The GPU is an RTX 5080 Laptop with 16 GB.
+
+| Order | Model | Maker | Licence (weights) | Commercial use | Fits 16 GB | Why at this place |
+|---|---|---|---|---|---|---|
+| 1 | Ministral 3 14B Instruct (2512) | Mistral (France) | Apache 2.0 | yes | 4-bit or 8-bit | newest; Mistral's replacement for Pixtral |
+| 2 | Pixtral 12B (2409) | Mistral | Apache 2.0 | yes | 4-bit or 8-bit | marked deprecated by Mistral; only if Ministral 3 reads badly |
+| 3 | Nemotron Nano 12B v2 VL | NVIDIA (US) | NVIDIA Open Model License | yes, "ready for commercial use" | 4-bit or 8-bit | strong at documents and OCR; whether the AI server runs it is still to check |
+| 4 | Llama 3.2 11B Vision | Meta (US) | Llama 3.2 Community License + use policy | yes, but the use policy withholds the licence for its multimodal models from a company or person based in the EU (users of a product built on it are exempt) | 4-bit | **owner question:** is the company based in the EU? If so, skip it |
+| 5 | SmolVLM2 2.2B | Hugging Face (US/France) | Apache 2.0 | yes | easily | small and fast; expected to send much to Review |
+| 6 | Moondream 2 | Moondream / M87 Labs (US) | Apache 2.0 | yes | easily | small; can point and detect, so a possible helper for placing values. Not Moondream 3: its weights are BSL 1.1 with a no-third-party-service grant |
+| helper | Florence-2 large | Microsoft (US) | MIT | yes | easily (0.77B) | not a reader of meaning: OCR with a box per line, to place what another model reads |
+
+- **Ranking table:** after each candidate's screen, the same columns as sections 1 to 3 (leak traps, leaks and over-redaction before review and as proposed, Review of 90, minutes), one row per model and profile.
+- **Screen:** its own profile (its own prompts), the 14 + 4 traps first, then v6d/v6/v6e python, the same as sections 1 to 3. Placement `characters` where its boxes are loose.
+
 No other product's name or behaviour in code. Vision model names appear only in the profile data files, as the owner's 22:06 rule asks.
