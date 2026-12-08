@@ -3,3 +3,4 @@
 qwen3-vl
 granite-vision-4.1
 gemma-4
+ministral-3
