@@ -151,7 +151,12 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **(a)** Gemma's second-check prompt v2 (`second-check-vision-gemma-v2`; profile gemma-4 v3) never lists a value under a black bar.
 - **(b)** Under `characters`, characters found nowhere in detection: the model's box is offered to a person (`CHARACTERS_UNSURE`, or its own reason; `VisionFindings.unsure`), never covered without one.
 - **Tests:** application 74, API 60.
-- **Gemma's traps and sets with (a) and (b) and the fixed replay:** to follow.
+- **Gemma's traps and sets with (a) and (b) and the fixed replay** (`7c18bd2b`, `queue/docs/run-0283-after-b.sh`, 8 Dec 14:00-15:11):
+  - Every replay asked as `gemma-4/v3` placement=characters (all 14 trap logs say so).
+  - Traps: **14 of 14 held** (12.3 min). Look-alike: 3 of 4: page la1 is refused by the burn check (the file is stopped; nothing goes out), as this morning.
+  - Sets (v6d/v6/v6e python fresh-db): **before review 0 leaks, 0 must-not.** As proposed 1 leak and must-not 2, all in v6e: the card-auth card number (OCR never reads its characters; Gemma lists it as a bank account with a narrow box on the card's row), a ZIP on the same page that Gemma's second check calls a CVV, and the auto-ric signing date called a licence (text AI and own-label rule).
+  - **Review 9 / 9 / 19 = 37 of 90** (this morning 59). Causes: ITEM_NOT_PLACED (page check) 31 cases, CHARACTERS_UNSURE 27 (never alone), MODEL_NOT_ASKED 6.
+  - Reading: (a) removed the black-bar items and (b) holds the pages, but Gemma's wrong kinds and boxes remain. Gemma 4 as published does not reach Review at most 10 of 90 with prompts alone.
 
 ## 5. More candidates: licences and the order to try them (design chat 8 Dec 08:30; not yet run)
 Checked on 8 Dec from each maker's own model card, paper or documentation. Each licence file is read again before a download. Every candidate is made outside China, and its weights are on this laptop. The GPU is an RTX 5080 Laptop with 16 GB.
