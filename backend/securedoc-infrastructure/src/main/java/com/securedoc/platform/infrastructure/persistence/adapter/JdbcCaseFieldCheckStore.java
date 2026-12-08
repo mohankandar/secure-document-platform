@@ -80,6 +80,16 @@ public class JdbcCaseFieldCheckStore implements CaseFieldCheckStore {
     }
 
     @Override
+    public boolean holdAgain(TenantId tenantId, PackageId packageId, int batchNumber, Map<String, Outcome> outcomes,
+                             Instant at) {
+        return jdbc.update("""
+                update case_field_checks set state = 'HELD', outcomes = :outcomes, checked_at = :at
+                where tenant_id = :tenant and package_id = :package and batch_number = :batch and state <> 'HELD'
+                """, params(tenantId, packageId).addValue("batch", batchNumber).addValue("outcomes", format(outcomes))
+                .addValue("at", Timestamp.from(at))) == 1;
+    }
+
+    @Override
     public Set<PackageId> held(TenantId tenantId) {
         List<UUID> ids = jdbc.queryForList("""
                 select c.package_id from case_field_checks c

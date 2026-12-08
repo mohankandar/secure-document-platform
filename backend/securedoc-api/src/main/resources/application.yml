@@ -2,12 +2,18 @@ server:
   port: 8080
   # Task 0055: this machine only, unless an installation says which address it serves (behind its own TLS proxy).
   address: ${SECUREDOC_SERVER_ADDRESS:127.0.0.1}
-  # Task 0056: as with Spring Boot 3.3; Spring Boot 4 would wait for running requests at a stop.
-  shutdown: immediate
+  # Task 0275 (design chat 7 Dec 03:20): a stop waits for the requests in progress, at most the time in
+  # spring.lifecycle.timeout-per-shutdown-phase (30 s), so a server taken out of a load balancer drops none;
+  # the readiness address (task 0273) says OUT_OF_SERVICE from the start of the stop. immediate: as task 0056 kept it (Spring
+  # Boot 3.3's behaviour), requests in progress are cut. Any other value: the app does not start.
+  shutdown: ${SECUREDOC_SERVER_SHUTDOWN:graceful}
 
 spring:
   application:
     name: securedoc-platform
+  lifecycle:
+    # Task 0275: the longest a graceful stop waits for requests in progress.
+    timeout-per-shutdown-phase: ${SECUREDOC_SERVER_SHUTDOWN_TIMEOUT:30s}
   config:
     # Task 0057: setup's platform-tenant.properties (platform.licensing.tenant-id), beside the app unless named.
     # Task 0139: the AI settings (link, model names, key), beside the app unless named: set at install, changed by IT.
@@ -58,8 +64,10 @@ management:
     health:
       # Task 0057: the checks' names, codes and causes are on Support, never on the open health address.
       show-details: never
+      # Task 0273: /actuator/health/readiness for a load balancer (UP while this server takes requests; it says
+      # OUT_OF_SERVICE once it starts to stop) and /actuator/health/liveness. Open like /actuator/health, status only.
       probes:
-        enabled: false
+        enabled: true
 
 # Task 0054: the platform's outbound rules, used by the test sign-in on Admin > Sign-in only (it calls the stored login
 # system's issuer, nothing else). Internal addresses stay off unless the customer's login system is on an internal address.
@@ -105,7 +113,8 @@ securedoc:
       long-queue: ${SECUREDOC_INTAKE_PACING_LONG_QUEUE:200}
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
-    node-id: ${SECUREDOC_NODE_ID:unknown}
+    # Task 0273: this server's name. Empty: the host name and the port (host-8080), so servers on one machine differ.
+    node-id: ${SECUREDOC_NODE_ID:}
   # Task 0144 (REGISTER LV-002): every working copy of customer content (PDF staging, PDFBox scratch, decrypted copies,
   # OCR page images, upload and polling copies, Tomcat's upload parts) goes here, never to the OS temp folder. Put it
   # inside the protected storage area; the app makes it readable by its own account only. Each server uses its own
@@ -335,9 +344,20 @@ securedoc:
     people-seen-within: ${SECUREDOC_NOTIFICATIONS_PEOPLE_SEEN_WITHIN:14d}
     mail-ports: ${SECUREDOC_NOTIFICATIONS_MAIL_PORTS:25,465,587,2525}
     check-interval-ms: ${SECUREDOC_NOTIFICATIONS_CHECK_INTERVAL_MS:60000}
+  schema:
+    # Task 0276: at start the app refuses a database whose app tables do not fit this release: older (run the schema
+    # step) or newer by a contract step; newer by expand steps only is accepted (docs/install/SCHEMA_STEP.md). It reads
+    # the changelog history, which the schema step's --runtime-user lets the app's account read. Off: no check.
+    app-check: ${SECUREDOC_SCHEMA_APP_CHECK:true}
   secrets:
     # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
     directory: ${SECUREDOC_SECRETS_DIRECTORY:}
+  cluster:
+    # Task 0273: the retention purge and the empty-case and external-intake expiry run on one server at a time: each
+    # round takes a PostgreSQL session lock named after its job (RunOnce), on a connection of its own, and gives it back
+    # at the end; a server that finds it taken skips that round, and a stopped server's lock goes with its session. The
+    # approvals clean-up still runs on every server (it only deletes old rows). Off: every server runs every job.
+    run-once: ${SECUREDOC_CLUSTER_RUN_ONCE:true}
   platform-admin:
     # Unit 24. Provider credentials remain deployment-managed and are never returned by the admin API.
     watched-folder-scheduling-enabled: ${SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED:false}
@@ -345,6 +365,10 @@ securedoc:
     watched-folder-tenant-id: ${SECUREDOC_WATCHED_FOLDER_TENANT_ID:}
     watched-folder-actor-id: ${SECUREDOC_WATCHED_FOLDER_ACTOR_ID:}
     watched-folder-actor-username: ${SECUREDOC_WATCHED_FOLDER_ACTOR_USERNAME:watched-folder-service}
+    # Task 0273: one server at a time scans the folder (a lease in the database), also when only one server runs. Off:
+    # every server scans on its own (one server only). The node id is securedoc.logging.node-id unless set here.
+    watched-folder-coordination-enabled: ${SECUREDOC_WATCHED_FOLDER_COORDINATION_ENABLED:true}
+    watched-folder-node-id: ${SECUREDOC_WATCHED_FOLDER_NODE_ID:}
   worker:
     enabled: false
     poll-interval-seconds: 30

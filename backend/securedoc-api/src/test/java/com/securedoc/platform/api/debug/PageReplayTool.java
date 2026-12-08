@@ -109,8 +109,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * {@code standard} (default) or {@code python} (detection's pages read by the reading service at
  * {@code REPLAY_READING_URL}); task 0228: {@code REPLAY_0228} {@code on} (default: the check before keeping gets the
  * covered values read with detection's reading and, under python, places vision items on the python reading of the
- * finished page too, as the app does now) or {@code off} (as a python round ran before 0228). Test-set documents
- * only.</p>
+ * finished page too, as the app does now) or {@code off} (as a python round ran before 0228); task 0266:
+ * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
+ * (default). Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -165,6 +166,8 @@ class PageReplayTool {
         if (python) {
             ReadingServiceProperties reading = new ReadingServiceProperties();
             reading.setUrl(env("REPLAY_READING_URL", "http://127.0.0.1:8765"));
+            // Task 0266: REPLAY_CLEAN_UP=on asks the service to clean each page first (the app's internal switch).
+            reading.setCleanUp(env("REPLAY_CLEAN_UP", "off").equalsIgnoreCase("on"));
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),

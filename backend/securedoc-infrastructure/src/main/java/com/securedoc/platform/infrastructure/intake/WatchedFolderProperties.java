@@ -25,4 +25,16 @@ public class WatchedFolderProperties {
     public String getArchiveDirectory(){return archiveDirectory;} public void setArchiveDirectory(String v){archiveDirectory=v;}
     public String getProblemDirectory(){return problemDirectory;} public void setProblemDirectory(String v){problemDirectory=v;}
     public long getStaleClaimAfterMs(){return staleClaimAfterMs;} public void setStaleClaimAfterMs(long v){staleClaimAfterMs=v;}
+
+    /**
+     * Task 0274 (switch, default off): each entity's own watched folder, set by its IT admin in Admin > Integrations.
+     * Off: only the installed folder is read, exactly as before.
+     */
+    private boolean perEntity = false;
+    /** Task 0274: the bases an entity's folder must sit inside (comma list). Empty: no entity may set a folder. */
+    private java.util.List<String> allowedRoots = new java.util.ArrayList<>();
+
+    public boolean isPerEntity(){return perEntity;} public void setPerEntity(boolean v){perEntity=v;}
+    public java.util.List<String> getAllowedRoots(){return allowedRoots;}
+    public void setAllowedRoots(java.util.List<String> v){allowedRoots=v==null?new java.util.ArrayList<>():v;}
 }

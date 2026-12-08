@@ -40,14 +40,17 @@ public record BusinessAdminConfigurationResponse(
             boolean locked,
             /* Task 0107: marked "not printed in documents", or a list (never printed): the check before export skips it. */
             boolean notPrintedInDocuments,
-            boolean neverPrinted
+            boolean neverPrinted,
+            /* Task 0268: must have a value before export; always true when required (at intake). */
+            boolean requiredAtExport
     ) {
         public static BusinessIdentifierAdminResponse of(com.securedoc.platform.application.casefields.CaseFieldSettings.Field f) {
             var spec = f.spec();
             return new BusinessIdentifierAdminResponse(f.id(), f.key(), spec.label(), spec.required(), spec.primary(),
                     spec.searchable(), f.extractable(), spec.displayable(), spec.displayOrder(), CaseFieldRules.of(spec),
                     f.locked(), f.notPrinted(),
-                    com.securedoc.platform.application.casefields.check.CaseFieldCheckKinds.neverPrinted(spec));
+                    com.securedoc.platform.application.casefields.check.CaseFieldCheckKinds.neverPrinted(spec),
+                    f.requiredAtExport());
         }
     }
 

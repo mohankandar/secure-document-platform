@@ -99,21 +99,34 @@ public class ReadingServiceClient {
     private final Duration connectTimeout;
     private final Clock clock;
     private final Duration recheck;
+    /** Task 0266: whether each page is sent with cleanup=on (securedoc.reading.python.clean-up; off by default). */
+    private final boolean cleanUp;
     /** Task 0263: since when the service is down (null while it is used), and when its health was last asked. */
     private Instant downSince;
     private Instant lastHealth;
 
     public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout) {
-        this(url, connectTimeout, answerTimeout, Clock.systemUTC(), RECHECK);
+        this(url, connectTimeout, answerTimeout, false);
+    }
+
+    /** Task 0266: {@code cleanUp} asks the service to clean each page before reading it. */
+    public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, boolean cleanUp) {
+        this(url, connectTimeout, answerTimeout, Clock.systemUTC(), RECHECK, cleanUp);
     }
 
     ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, Clock clock, Duration recheck) {
+        this(url, connectTimeout, answerTimeout, clock, recheck, false);
+    }
+
+    ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, Clock clock, Duration recheck,
+                         boolean cleanUp) {
         this.base = url == null || url.isBlank() ? null : URI.create(url.strip().replaceAll("/+$", "") + "/");
         this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).version(HttpClient.Version.HTTP_1_1).build();
         this.answerTimeout = answerTimeout;
         this.connectTimeout = connectTimeout;
         this.clock = clock;
         this.recheck = recheck;
+        this.cleanUp = cleanUp;
     }
 
     /** Task 0263: whether the service is taken as down now (its pages are read the standard way at once). */
@@ -141,7 +154,7 @@ public class ReadingServiceClient {
         if (downSince != null) return;
         downSince = clock.instant();
         lastHealth = downSince;
-        log.warn("READING_SERVICE_DOWN reason={} recheckSeconds={}: pages are read the standard way until it answers",
+        log.warn("READING_SERVICE_DOWN reason={} recheckSeconds={}: no page is read by it until it answers",
                 reason, recheck.toSeconds());
     }
 
@@ -193,7 +206,7 @@ public class ReadingServiceClient {
         if (base == null) throw new Unavailable("NOT_CONFIGURED");
         if (!usable()) throw new Unavailable("SERVICE_DOWN");
         String query = "v1/read?mode=" + (sparse ? "sparse" : "page") + "&language="
-                + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm;
+                + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm + (cleanUp ? "&cleanup=on" : "");
         HttpRequest request = HttpRequest.newBuilder(base.resolve(query))
                 .timeout(answerTimeout)
                 .header("Content-Type", mimeType)

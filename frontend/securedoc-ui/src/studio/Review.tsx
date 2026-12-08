@@ -293,7 +293,9 @@ export default function Review({ caps }: { caps: string[] }) {
       const inViewer = target.closest('.cf-viewer-canvas') !== null;
       if (inViewer && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) return;
       if (event.shiftKey) return;
-      if (key === 'r' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.usePrinted(); }
+      // 0269 (owner 23:11): Enter presses the field check's one button (a focused button or link keeps its own Enter).
+      if (event.key === 'Enter' && fieldCheckOpen && !target.closest('button, a, [role="button"]')) { event.preventDefault(); fieldCheckActions.current?.decide(); }
+      else if (key === 'r' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.usePrinted(); }
       else if (key === 'v' && fieldCheckOpen) { event.preventDefault(); fieldCheckActions.current?.keep(); }
       else if (key === 'r' && selected) { event.preventDefault(); void decide('redact'); }
       else if (key === 'v' && selected) { event.preventDefault(); void decide('keep'); }
@@ -736,7 +738,7 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
   const footer = (
     <>
-      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Printed in documents" switch. */}
+      {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Checked in documents" switch (named so since task 0268). */}
       <p className="cf-muted cf-small" data-testid="field-check-how-to-stop">
         {canEditFields ? <>{FIELD_CHECK_WORDS.howToStop.replace(`${FIELD_CHECK_WORDS.businessAdmin}.`, '')}<Link to="/admin/fields">{FIELD_CHECK_WORDS.businessAdmin}</Link>.</>
           : FIELD_CHECK_WORDS.howToStop}

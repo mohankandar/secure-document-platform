@@ -51,6 +51,10 @@ Both run `com.securedoc.install.SchemaStep` from the backend jar.
   | `lic_version_floor`, `idn_schema_version`, `lic_schema_version`, `notif_schema_version`, `erl_schema_version`, `fld_schema_version` | SELECT |
   | `idn_schema_history`, `lic_schema_history`, `notif_schema_history`, `erl_schema_history`, `fld_schema_history` (Flyway's) | none |
 
+  On Liquibase's own history, `databasechangelog`, the user may read four columns only: `id`, `author`, `filename`
+  and `labels` (task 0276, so the app can check at start that its release fits the database; before, the user had no
+  right on Liquibase's tables). Nothing on `databasechangeloglock`.
+
   No DDL rights. A user that owns the tables is refused (`RUNTIME_USER_OWNS_TABLES`): if the app connects as the schema
   owner (the local development setup does), leave the option out.
 - `status` prints the number of app changesets and the version of each platform run.
@@ -78,8 +82,58 @@ then start only the new release. `Update-And-Start.ps1` and `Start-LexaVault-Loc
 the running app first, and the schema step runs only while no backend runs. After it, a login connection replaces the active
 one only after a test sign-in with a token (paste one on the login-connection screen); drafts tested before need that once more.
 
+## Changing the schema: expand first, contract a release later (task 0276)
+
+This rule is for whoever writes a changeset in the app's changelog. It is what will let servers be patched one at a time:
+while some servers still run the release before, the database already has the new release's schema. So a release's
+changes must leave the release before working. Changes that would break it wait for a later release.
+
+**Expand: allowed while servers of the release before still run.**
+- A new table, a new index, a new sequence.
+- A new column that may be empty or has a default. The release before never writes it, so the new release must accept
+  rows without it.
+- A wider column (longer text, a larger number).
+- New rows in a list table that the release before ignores.
+- A copy of existing data into a new column or table (large tables in batches, so no table is locked for long).
+
+**Contract: only once no server of a release that uses the old thing runs.**
+- Dropping or renaming a table or a column.
+- `not null` on a column that the release before leaves empty.
+- A narrower type, or a check or unique rule that the release before could break.
+- A new meaning for a value that already exists.
+
+**A rename is three releases.**
+1. Release N adds the new column, writes both columns and reads the old one.
+2. Release N+1 reads the new one; its changeset copies what the old one held.
+3. Release N+2 drops the old column, as a contract step.
+
+**Marking.**
+- An expand changeset carries `labels="expand"`.
+- A changeset without that label counts as a contract step (fail closed). It needs the stop-every-server upgrade above.
+- Where Liquibase cannot undo a changeset by itself (data changes, drops), the changeset gets a `<rollback>` block.
+- Every new table or column still gets its comment in the changelog (`docs/data/DATA-DICTIONARY.md`).
+
+**Today.**
+- No changeset of the app is labelled yet, so every existing one counts as a contract step. An upgrade remains: stop
+  every server, run the schema step, start the new release.
+- One-server-at-a-time patching can begin with the first release whose new changesets are all `expand`. It also needs
+  the platform runs to allow it: identity version 6, for example, does not (`IDN_VERSION_NEWER`).
+- **The check at start (task 0276).** Each server compares its release's changesets with the database's history
+  before it serves anything:
+  - a changeset of its release missing in the database: it does not start (`APP_SCHEMA_OLDER`; run this release's
+    schema step);
+  - changesets in the database that its release does not know: it starts only when each one is labelled `expand`, and
+    logs `APP_SCHEMA_CHECK state=newer-expand`; otherwise it does not start (`APP_SCHEMA_NEWER`);
+  - the history cannot be read: it does not start (`APP_SCHEMA_UNREADABLE`). The app's database user needs the four
+    columns above: **after upgrading to this release, run `apply` with `--runtime-user` once**.
+  - Changesets of the files a release has removed on purpose are left out.
+  - The switch is `SECUREDOC_SCHEMA_APP_CHECK` (default `true`; `false` turns the check off, as before). The start's
+    `STARTUP_SETTINGS` line says `appSchemaCheck=on|off`.
+
 ## Notes
 
-- At startup the app still runs its own Liquibase changelog as before (it finds nothing to do after the schema step).
-  Moving the app's own tables to the schema step only, with two database accounts, is a later phase of the design.
+- An installed server changes no table at start (`spring.liquibase.enabled: false` in `application.yml`, task 0114):
+  every change, the app's own tables included, comes from this step. Only the local development start
+  (`application-local.yml`) still runs the app's changelog at start. So servers of a cluster can start in any order
+  after the step, and none of them takes Liquibase's lock (task 0273).
 - Flyway is in the backend jar only for this step: `spring.flyway.enabled` is `false` in `application.yml`.

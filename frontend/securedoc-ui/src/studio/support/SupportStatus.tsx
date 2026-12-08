@@ -15,7 +15,8 @@ import './support.css';
 
 /**
  * Support › Status (task 0057): what LexaVault depends on, as Working, Having problems or Down, with the code, the cause and
- * what to do; the last failures with their references; and, for the IT Admin, the diagnostic bundle.
+ * what to do; the last failures with their references (task 0271: the current entity's only); and, for our support only
+ * (Platform Operations, owner 2026-12-07 01:11), the diagnostic bundle.
  */
 export default function SupportStatus({ caps }: { caps: string[] }) {
   const toast = useToast();
@@ -60,7 +61,7 @@ export default function SupportStatus({ caps }: { caps: string[] }) {
               </div>
               <div className="cf-ad-inline-actions">
                 <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" onClick={() => void mutate()} disabled={isValidating}>Refresh</button>
-                {caps.includes(CAP.auth) && (
+                {caps.includes(CAP.platformOps) && (
                   <button type="button" className="cf-btn" data-size="sm" onClick={() => void download()} disabled={busy}>{busy && <Spinner label="Making the bundle" />}Download diagnostic bundle</button>
                 )}
               </div>
@@ -78,14 +79,14 @@ export default function SupportStatus({ caps }: { caps: string[] }) {
                 </li>
               ))}
             </ul>
-            {caps.includes(CAP.auth) && <p className="cf-ad-hint">The bundle holds versions, settings without secrets, these checks and the last failures. Never documents, case values or passwords.</p>}
+            {caps.includes(CAP.platformOps) && <p className="cf-ad-hint">The bundle holds versions, settings without secrets, these checks and the last failures. Never documents, case values or passwords.</p>}
           </section>
 
           <section className="cf-ad-card" aria-labelledby="cf-st-fail">
             <header className="cf-ad-card-head">
               <div>
                 <h2 id="cf-st-fail">Last failures</h2>
-                <p>Since this server started. Find one by the reference a person was shown.</p>
+                <p>Since this server started, for this entity. Find one by the reference a person was shown.</p>
               </div>
             </header>
             {data.failures.length === 0 ? <p className="cf-ad-hint">No failures.</p> : (

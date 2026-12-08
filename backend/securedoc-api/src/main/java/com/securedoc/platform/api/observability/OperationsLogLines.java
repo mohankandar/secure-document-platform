@@ -29,7 +29,8 @@ import java.util.OptionalLong;
  * settings and times only: never a document value, a key, a password or a path of the AI link.
  * <ul>
  *   <li>{@code STARTUP_SETTINGS} once, when the app is ready: the AI link's host (no path, no key), the text and vision
- *   model names, reasoning effort, parallelism, page batch, work folder, log file, log level.</li>
+ *   model names, reasoning effort, parallelism, page batch, the reading clean-up switch (task 0266), work folder, log
+ *   file, log level.</li>
  *   <li>{@code PIPELINE_STATUS} every 2 minutes, only while there is work: per stage the jobs waiting and running, AI
  *   requests in flight on this server, and the average AI answer time over the last 2 minutes, text and vision apart.</li>
  * </ul>
@@ -73,9 +74,32 @@ public class OperationsLogLines {
                 + " requestsAtOnce=" + word(environment.getProperty("securedoc.ai.requests-at-once", ""), "learned")
                 + " pageBatch=" + word(environment.getProperty("securedoc.ai.page-batch-size", ""), "default")
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
+                + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
+                + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
-                + " logLevel=" + logLevel();
+                + " logLevel=" + logLevel()
+                // Task 0273: this server's name and the two cluster switches.
+                + " nodeId=" + word(environment.getProperty("securedoc.logging.node-id", ""), "none")
+                + " watchedFolderCoordination=" + onOff(environment.getProperty(
+                        "securedoc.platform-admin.watched-folder-coordination-enabled", "true"))
+                + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"))
+                + " watchedFolderPerEntity=" + onOff(environment.getProperty("securedoc.intake.watched-folder.per-entity", "false")) // 0274
+                // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
+                + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
+                + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s")
+                // Task 0276: whether the start checks that this release fits the database's app tables.
+                + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
+                        ? "on" : "off")
+                // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
+                + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                + switches(); // 0269a and the reading switches, last
+    }
+
+    private static String onOff(String value) {
+        return Boolean.parseBoolean(value == null ? "" : value.strip()) ? "on" : "off";
     }
 
     @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
@@ -155,5 +179,20 @@ public class OperationsLogLines {
     private static String logLevel() {
         if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
         return String.valueOf(context.getLogger("com.securedoc.platform").getEffectiveLevel());
+    }
+
+    /**
+     * Owner's standing rule (6 Dec 19:17): every internal technique switch is named in this line, in both positions. Ours,
+     * never a customer setting: {@code reading} is {@code securedoc.reading.engine} (task 0218; blank is STANDARD),
+     * {@code labeller} is {@code securedoc.labeller.engine} (task 0259; OFF unless set) and {@code eitherReader} is
+     * {@code securedoc.casefields.either-reader} (task 0269a; on unless set to false).
+     */
+    String switches() {
+        return " reading=" + word(environment.getProperty("securedoc.reading.engine", "").strip()
+                .toUpperCase(java.util.Locale.ROOT), "STANDARD")
+                + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
+                .toUpperCase(java.util.Locale.ROOT), "OFF")
+                + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
+                "true").strip());
     }
 }

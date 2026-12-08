@@ -14,6 +14,8 @@ public interface IntegrationConnectionRepository {
     Optional<IntegrationConnection> findEnabledScannerSourceByTenantIdAndClientPrincipal(TenantId tenantId, String clientPrincipal);
     default Optional<IntegrationConnection> findEnabledDocumentStoreByTenantId(TenantId tenantId) { return Optional.empty(); }
     default List<IntegrationConnection> findEnabledPollingSources() { return List.of(); }
+    /** Task 0274: every entity's enabled WATCHED_FOLDER source (with or without a folder set). */
+    default List<IntegrationConnection> findEnabledWatchedFolders() { return List.of(); }
     boolean existsByTenantIdAndNameIgnoreCase(TenantId tenantId, String name, IntegrationConnectionId excludeId);
     boolean existsByTenantIdAndClientPrincipal(TenantId tenantId, String clientPrincipal, IntegrationConnectionId excludeId);
     void save(IntegrationConnection connection);

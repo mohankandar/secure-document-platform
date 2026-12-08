@@ -123,6 +123,21 @@ public class RequestContextResolver {
     }
 
     /**
+     * Task 0271: the entity of this request's caller when it was already resolved (a person or a machine client), else
+     * empty. Reads only what the request holds: it never resolves, refuses or logs, so an error answer can use it.
+     */
+    public java.util.Optional<TenantId> resolvedTenant(HttpServletRequest request) {
+        if (request == null) return java.util.Optional.empty();
+        if (request.getAttribute(PRINCIPAL_ATTRIBUTE) instanceof Resolved known) {
+            return java.util.Optional.of(known.principal().tenantId());
+        }
+        if (request.getAttribute(INTEGRATION_PRINCIPAL_ATTRIBUTE) instanceof AuthenticatedPrincipal machine) {
+            return java.util.Optional.of(machine.tenantId());
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Resolves a service/integration identity without requiring a product user-role mapping.
      * The caller is authorized later by binding this authenticated principal to an enabled
      * tenant PUSH_API Integration Connection. Production identity still comes only from the verified JWT.

@@ -198,6 +198,102 @@ class CaseFieldSettingsTest {
                 twice)), "a name used twice in one field is refused");
     }
 
+    private Map<String, Boolean> atExport() {
+        return settings.list(tenant).stream().collect(java.util.stream.Collectors.toMap(CaseFieldSettings.Field::label,
+                CaseFieldSettings.Field::requiredAtExport));
+    }
+
+    private String storedAtExport(String key) {
+        return fields.definitions.extensions(CaseFieldService.scope(tenant), com.documentplatform.fields.FieldKey.of(key))
+                .get(CaseFieldSettings.REQUIRED_AT_EXPORT);
+    }
+
+    @Test
+    void task0268_aFieldRequiredAtIntakeIsRequiredAtExportWithoutAnyChange() {
+        save(primary(null), new Input(null, "Branch", true, false, true, false, true, "TEXT", null, null, null, "UPPER",
+                false, Set.of(), null), field(null, "Loan reference", false, "TEXT"));
+        // Before any "required at export" save (today's data): the required fields read as both ticked, the rest neither.
+        assertEquals(Map.of("Contract Number", true, "Branch", true, "Loan reference", false), atExport());
+        assertEquals(null, storedAtExport("branch"));
+        // A request that says intake on, export off is corrected, never refused; the row is written.
+        assertEquals(2, settings.markRequiredAtExport(tenant, Map.of("Branch", false)));
+        assertEquals("true", storedAtExport("branch"));
+        assertEquals("true", storedAtExport("contract_number"));
+    }
+
+    @Test
+    void task0268_requiredAtExportAloneIsKeptAndSurvivesUntickingIntake() {
+        var saved = save(primary(null), new Input(null, "Branch", true, false, true, false, true, "TEXT", null, null, null,
+                "UPPER", false, Set.of(), null), field(null, "Loan reference", false, "TEXT"));
+        settings.markRequiredAtExport(tenant, Map.of("Loan reference", true));
+        assertEquals(Map.of("Contract Number", true, "Branch", true, "Loan reference", true), atExport());
+        // Branch is no longer required at intake: export stays ticked (stricter) until the admin unticks it.
+        save(primary(saved.get(0).id()), new Input(saved.get(1).id(), "Branch", false, false, true, false, true, "TEXT",
+                null, null, null, "UPPER", false, Set.of(), null), field(saved.get(2).id(), "Loan reference", false, "TEXT"));
+        settings.markRequiredAtExport(tenant, Map.of());
+        assertTrue(atExport().get("Branch"));
+        settings.markRequiredAtExport(tenant, Map.of("branch ", false, "Loan reference", false));
+        assertEquals(Map.of("Contract Number", true, "Branch", false, "Loan reference", false), atExport());
+    }
+
+    @Test
+    void task0268_requiredAtExportButNotCheckedInDocumentsIsRefused() {
+        save(primary(null), field(null, "Loan reference", false, "TEXT"));
+        settings.markNotPrinted(tenant, Map.of("Loan reference", true));
+        var refusal = assertThrows(ValidationException.class,
+                () -> settings.markRequiredAtExport(tenant, Map.of("Loan reference", true)));
+        assertEquals(LvErrorCode.CFG_001, refusal.lvCode());
+        assertTrue(refusal.getMessage().contains("can only fill it from the documents"), refusal.getMessage());
+        // Required at intake as well is fine: the value comes in with the case.
+        assertEquals(LvErrorCode.CFG_001, assertThrows(ValidationException.class,
+                () -> settings.markRequiredAtExport(tenant, Map.of())).lvCode(), "the row stays: refused again until fixed");
+    }
+
+    @Test
+    void task0268_aListCodeRequiredAtExportOnlyIsRefusedAtIntakeItIsFine() {
+        Set<String> codes = new java.util.LinkedHashSet<>(List.of("001", "002"));
+        save(primary(null), new Input(null, "Region", false, false, true, false, true, "DROPDOWN", null, null, null,
+                "PRESERVE", false, codes, null));
+        assertEquals(LvErrorCode.CFG_001, assertThrows(ValidationException.class,
+                () -> settings.markRequiredAtExport(tenant, Map.of("Region", true))).lvCode());
+        var fresh = new TestCaseFields();
+        var other = fresh.settings();
+        TenantId entity = TenantId.generate();
+        other.save(entity, admin, List.of(primary(null), new Input(null, "Region", true, false, true, false, true, "DROPDOWN",
+                null, null, null, "PRESERVE", false, codes, null)), () -> redacted);
+        other.markRequiredAtExport(entity, Map.of("Region", true));
+        assertTrue(other.list(entity).stream().allMatch(CaseFieldSettings.Field::requiredAtExport));
+    }
+
+    /** Design chat 2026-12-07 01:12 (Q3): Review can't take an address or several values, so export only is refused. */
+    @Test
+    void task0268_anAddressOrSeveralValuesRequiredAtExportOnlyIsRefusedAtIntakeItIsFine() {
+        Input several = new Input(null, "Borrower", false, false, true, false, true, "TEXT", null, null, null, "UPPER", false,
+                Set.of(), null, "EXACT", false, true, null, null, null);
+        // One store per field: this in-memory store has no transaction, and in the app the refusal undoes the save.
+        for (String label : List.of("Property", "Borrower")) {
+            var each = new TestCaseFields().settings();
+            TenantId entity = TenantId.generate();
+            each.save(entity, admin, List.of(primary(null), field(null, "Property", false, "ADDRESS"), several),
+                    () -> redacted);
+            var refusal = assertThrows(ValidationException.class,
+                    () -> each.markRequiredAtExport(entity, Map.of(label, true)));
+            assertEquals(LvErrorCode.CFG_001, refusal.lvCode());
+            assertTrue(refusal.getMessage().startsWith(label + " can't be required at export only"), refusal.getMessage());
+            assertTrue(refusal.getMessage().contains("can't be entered in Review"), refusal.getMessage());
+        }
+
+        var other = new TestCaseFields().settings();
+        TenantId entity = TenantId.generate();
+        Input severalAtIntake = new Input(null, "Borrower", true, false, true, false, true, "TEXT", null, null, null, "UPPER",
+                false, Set.of(), null, "EXACT", false, true, null, null, null);
+        other.save(entity, admin, List.of(primary(null), new Input(null, "Property", true, false, true, false, true, "ADDRESS",
+                null, null, null, "UPPER", false, Set.of(), null), severalAtIntake), () -> redacted);
+        other.markRequiredAtExport(entity, Map.of("Property", true, "Borrower", true));
+        assertTrue(other.list(entity).stream().allMatch(CaseFieldSettings.Field::requiredAtExport),
+                "required at intake: the value comes with the case");
+    }
+
     @Test
     void aFieldOfAnotherEntityIsRefused() {
         UUID other = settings.save(TenantId.generate(), admin, List.of(primary(null)), () -> redacted).getFirst().id();

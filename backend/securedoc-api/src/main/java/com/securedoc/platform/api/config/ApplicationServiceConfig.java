@@ -218,12 +218,20 @@ public class ApplicationServiceConfig {
     @Bean
     public ProcessingIncidentService processingIncidentService(ProcessingIncidentRepository processingIncidentRepository,
                                                                ProcessingFingerprintProvider processingFingerprintProvider,
-                                                               ProductTelemetryService productTelemetryService) {
+                                                               ProductTelemetryService productTelemetryService,
+                                                               com.securedoc.platform.api.error.EntityFailures entityFailures) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
                 productTelemetryService)
                 // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
-                .withFailureReferences((code, technical) -> com.documentplatform.errors.FailureLog.record(
-                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical)));
+                // Task 0271: recorded with the case's entity, for that entity's Support page only.
+                .withEntityFailureReferences((tenant, code, technical) -> entityFailures.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical), tenant));
+    }
+
+    /** Task 0271: which entity each recorded failure belongs to (one per server, like the failure log). */
+    @Bean
+    public com.securedoc.platform.api.error.EntityFailures entityFailures() {
+        return new com.securedoc.platform.api.error.EntityFailures();
     }
 
 
@@ -263,8 +271,8 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
             com.securedoc.platform.application.port.out.DestinationProfilePort destinationProfiles,
-            com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences) {
-        return new IntegrationConnectionService(integrationConnectionRepository, auditService)
+            com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences, com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths) {
+        return new IntegrationConnectionService(integrationConnectionRepository, auditService).withWatchedFolderPaths(watchedFolderPaths)
                 .withEntityTimeZones(entityTimeZones)
                 .withDestinationProfiles(destinationProfiles)
                 .withSecretReferences(secretReferences);
@@ -1468,7 +1476,7 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
@@ -1498,7 +1506,7 @@ public class ApplicationServiceConfig {
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
-                .withReading(readingEngine(readingEngine, readingServiceUrl))
+                .withReading(readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
                 // Task 0263 part 2: which reading read each document's pages (internal only).
                 .withReadingRecord(documentReadingStore.getIfAvailable(
                         () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
@@ -1533,8 +1541,8 @@ public class ApplicationServiceConfig {
 
                             ************************************************************************
                             READING_SERVICE state=DOWN service={}
-                            The Python reading service does not answer. Every page is read the
-                            standard way until it does; the app uses it again by itself.
+                            The Python reading service does not answer. Cases wait until it does
+                            (task 0270; the app starts it again where it can, and goes on by itself).
                             Start it (Start-LexaVault-Local.ps1 does) or see docs/install/READING-SERVICE.md.
                             ************************************************************************""",
                             serviceUrl.strip());
@@ -1905,4 +1913,56 @@ public class ApplicationServiceConfig {
         }
     }
 
+
+    /** Task 0274: where an entity's own watched folder may be (checked on save and before every scan). */
+    @Bean
+    public com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths(WatchedFolderProperties properties,
+            IntegrationConnectionRepository integrationConnectionRepository) {
+        return new com.securedoc.platform.infrastructure.intake.WatchedFolderPaths(properties, integrationConnectionRepository);
+    }
+
+    /**
+     * Task 0270 (owner 6 Dec 23:43, "Python reader only"; 7 Dec 07:13, the standard fallback removed): with the Python
+     * reading, a page it does not read is never read the standard way: the work waits while the service is down
+     * ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the one IT monitoring
+     * uses), and the app starts the service again where it can
+     * ({@link com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart}). PYTHON with no address stops the start
+     * (fail closed), and so does the removed {@code securedoc.reading.standard-fallback=true}: a setting that no longer
+     * does anything is never taken silently. Logged once: {@code READING_OUTAGE_SETTING probeSeconds= restart=}.
+     */
+    static com.securedoc.platform.application.processing.service.ReadingOutage readingOutage(String engineName,
+            String serviceUrl, org.springframework.core.env.Environment settings) {
+        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        if (Boolean.parseBoolean(settings.getProperty("securedoc.reading.standard-fallback", "false").strip())) {
+            throw new IllegalStateException("securedoc.reading.standard-fallback was removed (task 0270, owner 7 Dec): "
+                    + "a page the reading service does not read is never read the standard way; remove the setting");
+        }
+        var engine = com.securedoc.platform.application.reading.ReadingEngine.of(engineName);
+        boolean python = engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON;
+        boolean service = serviceUrl != null && !serviceUrl.isBlank();
+        if (python && !service) {
+            throw new IllegalStateException("securedoc.reading.engine=PYTHON needs securedoc.reading.python.url "
+                    + "(task 0270: no page is read the standard way instead)");
+        }
+        long probeSeconds = Math.max(5, settings.getProperty("securedoc.reading.outage.probe-seconds", Long.class, 15L));
+        if (!python) {
+            log.info("READING_OUTAGE_SETTING probeSeconds={} restart=off", probeSeconds);
+            return com.securedoc.platform.application.processing.service.ReadingOutage.never();
+        }
+        String prefix = "securedoc.reading.python.restart.";
+        var restart = com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.of(
+                new com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.Settings(
+                        settings.getProperty(prefix + "python", ""), settings.getProperty(prefix + "directory", ""),
+                        settings.getProperty(prefix + "args", ""), settings.getProperty(prefix + "log-file", ""),
+                        settings.getProperty(prefix + "pid-file", ""), settings.getProperty(prefix + "marker-file", ""),
+                        settings.getProperty(prefix + "max-tries", Integer.class, 3),
+                        settings.getProperty(prefix + "min-seconds", Integer.class, 60)), serviceUrl);
+        log.info("READING_OUTAGE_SETTING probeSeconds={} restart={}", probeSeconds,
+                restart.describe());
+        String url = serviceUrl.strip();
+        return new com.securedoc.platform.application.processing.service.ReadingOutage(
+                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).check().code()
+                        != com.documentplatform.monitoring.MonitoringCode.MON_WORKING,
+                java.time.Clock.systemUTC(), Duration.ofSeconds(probeSeconds)).withRestart(restart);
+    }
 }

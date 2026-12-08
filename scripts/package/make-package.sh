@@ -17,6 +17,8 @@ for jar in securedoc-api securedoc-setup securedoc-scan-bridge; do
   [[ -f "$(target "$jar")" ]] || { echo "Not built: $(target "$jar")" >&2; exit 2; }
 done
 [[ -f "$root/frontend/securedoc-ui/dist/index.html" ]] || { echo "The screens are not built (npm run build)." >&2; exit 2; }
+# Task 0277: the screens' sign-in settings are written at install time (ui/config.json); a package never carries one.
+[[ ! -e "$root/frontend/securedoc-ui/dist/config.json" ]] || { echo "The built screens hold a config.json; remove it (it is set at install)." >&2; exit 2; }
 
 rm -rf -- "$out"
 mkdir -p -- "$out"/{ui,install,docs}

@@ -138,12 +138,12 @@ public final class CaseFieldDocumentCheck {
     }
 
     /** Task 0257 (owner 6 Dec 13:45, Q1): how a Close is treated is D19's fixed rule; there is no setting. */
-    public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+    public static Checked check(List<Field> fields, List<DocumentPages> documents, Map<UUID, List<DocumentPages>> other) {
         Map<String, List<DocumentResult>> perField = new LinkedHashMap<>();
         for (Field field : fields) {
             if (!field.checked()) continue;
             List<DocumentResult> results = new ArrayList<>();
-            for (DocumentPages document : documents) results.add(read(field, fields, document));
+            for (DocumentPages document : documents) results.add(eitherReader(field, fields, document, other)); // 0269a
             perField.put(field.key(), results);
         }
         List<FieldOutcome> outcomes = new ArrayList<>();
@@ -158,9 +158,43 @@ public final class CaseFieldDocumentCheck {
         return new Checked(outcomes);
     }
 
+    /**
+     * Task 0268: a field required at export that the case has no value for. Each document's own place for the field (after
+     * its label) is read, numbers and ids only; a value read there is a DIFFERENT result carrying it (the existing results,
+     * so nothing new is stored), else NOT_PRINTED, or NOT_READ when the document's text could not be read. Names, dates,
+     * amounts and plain text have no own place and are not looked for: a person enters them. The outcome is always
+     * MISSING. {@code expected} is the value's length from the field's rules, or -1 when they set none.
+     */
+    public static FieldOutcome lookFor(Field field, List<Field> all, int expected, List<DocumentPages> documents) {
+        Set<String> others = otherValues(field, all);
+        List<DocumentResult> results = new ArrayList<>();
+        for (DocumentPages document : documents) {
+            UUID id = document.documentId();
+            if (document.pages().stream().allMatch(p -> p.text() == null || p.text().isBlank())) {
+                results.add(new DocumentResult(id, field.key(), Result.NOT_READ, null, null, null));
+                continue;
+            }
+            DocumentResult found = null;
+            for (int p = 0; field.identifier() && found == null && p < document.pages().size(); p++) {
+                Page page = document.pages().get(p);
+                for (String read : OwnPlace.values(field, page.text(), expected)) {
+                    if (others.contains(LooseValues.folded(LooseValues.normalized(read)))) continue;
+                    found = new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+                    break;
+                }
+            }
+            results.add(found != null ? found : new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null));
+        }
+        return new FieldOutcome(field.key(), Outcome.MISSING, results);
+    }
+
     /** The case's outcome for one field, from its documents' results. */
     private static Outcome decide(Field field, List<DocumentResult> results, Map<String, List<DocumentResult>> perField) {
         if (results.stream().anyMatch(r -> r.result() == Result.DIFFERENT)) return Outcome.DIFFERENT;
+        // Task 0268 part 6: a name one or two letters off goes to a person (typed or scanned), never matched on its own.
+        if (field.kind() == Kind.NAME && results.stream().anyMatch(r -> r.result() == Result.CLOSE)) {
+            return Outcome.CLOSE_UNCONFIRMED;
+        }
         // Task 0257 (owner 13:45, design chat 14:38): every Close needs a confirmation, whichever field it is: a typed
         // document of the case that Matches the field, or another checked field that Matches on the same document.
         // Otherwise a person decides.
@@ -187,6 +221,7 @@ public final class CaseFieldDocumentCheck {
         if (document.pages().stream().allMatch(p -> p.text() == null || p.text().isBlank())) {
             return new DocumentResult(id, field.key(), Result.NOT_READ, null, null, null);
         }
+        if (field.kind() == Kind.NAME) return readName(field, document);
         if (!field.identifier()) {
             for (int p = 0; p < document.pages().size(); p++) {
                 Page page = document.pages().get(p);
@@ -258,6 +293,45 @@ public final class CaseFieldDocumentCheck {
                 if ((place.different() == 1 && n >= CLOSE_ONE_FROM) || (place.different() == 2 && n >= CLOSE_TWO_FROM)) {
                     return new DocumentResult(id, field.key(), Result.CLOSE, source(page), p + 1,
                             page.text().substring(place.start(), place.end()));
+                }
+            }
+        }
+        return new DocumentResult(id, field.key(), Result.NOT_PRINTED, null, null, null);
+    }
+
+    /**
+     * Task 0268 part 6: a name is read in its own place (after its label) and compared by {@link NameComparison}: the
+     * same name is MATCHES, one or two letters off CLOSE (with what was read), else DIFFERENT. Several entered values are
+     * several owners, in order. With no own place on any page, the name is looked for anywhere as before (WORDS).
+     */
+    static DocumentResult readName(Field field, DocumentPages document) {
+        UUID id = document.documentId();
+        String entered = String.join(" and ", field.values());
+        DocumentResult close = null;
+        DocumentResult same = null;
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            for (String read : OwnPlace.names(field, page.text())) {
+                switch (NameComparison.compare(entered, read)) {
+                    case MATCHES -> {
+                        if (same == null) same = new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
+                    }
+                    case CLOSE -> {
+                        if (close == null) close = new DocumentResult(id, field.key(), Result.CLOSE, source(page), p + 1, read);
+                    }
+                    case DIFFERENT -> {
+                        return new DocumentResult(id, field.key(), Result.DIFFERENT, source(page), p + 1, read);
+                    }
+                }
+            }
+        }
+        if (same != null) return same;
+        if (close != null) return close;
+        for (int p = 0; p < document.pages().size(); p++) {
+            Page page = document.pages().get(p);
+            for (String value : field.values()) {
+                if (Boolean.TRUE.equals(CaseFieldTextCheck.appears(Kind.WORDS, value, page.text()))) {
+                    return new DocumentResult(id, field.key(), Result.MATCHES, source(page), p + 1, null);
                 }
             }
         }
@@ -354,6 +428,11 @@ public final class CaseFieldDocumentCheck {
             return reads(field, text).stream().map(Read::value).toList();
         }
 
+        /** Task 0268: {@code expected} below 0 takes a value of any length (a missing field whose rules set none). */
+        static List<String> values(Field field, String text, int expected) {
+            return reads(field, text, expected).stream().map(Read::value).toList();
+        }
+
         /** Whether the label at {@code start} has a qualifier before it on its line. */
         static boolean qualified(String text, int start) {
             int lineStart = text.lastIndexOf('\n', start - 1) + 1;
@@ -362,13 +441,18 @@ public final class CaseFieldDocumentCheck {
         }
 
         static List<Read> reads(Field field, String text) {
+            int expected = field.values().stream()
+                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
+                    .max().orElse(0);
+            return reads(field, text, expected);
+        }
+
+        /** Task 0268: {@code expected} below 0 takes a value of any length. */
+        static List<Read> reads(Field field, String text, int expected) {
             List<Read> out = new ArrayList<>();
             if (text == null || text.isBlank()) return out;
             Pattern label = label(field.label());
             if (label == null) return out;
-            int expected = field.values().stream()
-                    .mapToInt(v -> LooseValues.normalized(field.kind() == Kind.DIGITS ? v.replaceAll("\\D", "") : v).length())
-                    .max().orElse(0);
             Matcher m = label.matcher(text);
             while (m.find()) {
                 int lineEnd = text.indexOf('\n', m.end());
@@ -389,11 +473,56 @@ public final class CaseFieldDocumentCheck {
                     }
                 }
                 if (!read.isEmpty() && shortLabel(m) && !read.matches(".*\\d.*")) continue;
-                if (!read.isEmpty() && Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK) {
+                if (!read.isEmpty() && (expected < 0
+                        || Math.abs(LooseValues.normalized(read).length() - expected) <= LENGTH_SLACK)) {
                     out.add(new Read(read, qualified(text, m.start())));
                 }
             }
             return out;
+        }
+
+        /**
+         * Task 0268 part 6: the names printed in a name field's own place: after its label, the rest of the line (or the
+         * next line with something on it), up to a tab, a "|" or a wider gap (the next column). Letters only: a value with
+         * a digit is not a name.
+         */
+        static List<String> names(Field field, String text) {
+            List<String> out = new ArrayList<>();
+            if (text == null || text.isBlank()) return out;
+            Pattern label = label(field.label());
+            if (label == null) return out;
+            Matcher m = label.matcher(text);
+            while (m.find()) {
+                int lineEnd = text.indexOf('\n', m.end());
+                String read = name(text.substring(m.end(), lineEnd < 0 ? text.length() : lineEnd));
+                if (read.isEmpty() && lineEnd >= 0 && text.substring(m.end(), lineEnd).isBlank()) {
+                    int start = lineEnd + 1;
+                    while (start < text.length()) {
+                        int end = text.indexOf('\n', start);
+                        String line = text.substring(start, end < 0 ? text.length() : end);
+                        if (!line.isBlank()) {
+                            read = name(line);
+                            break;
+                        }
+                        if (end < 0) break;
+                        start = end + 1;
+                    }
+                }
+                if (!read.isEmpty() && read.chars().anyMatch(Character::isLetter) && read.chars().noneMatch(Character::isDigit)) {
+                    out.add(read);
+                }
+            }
+            return out;
+        }
+
+        private static final Pattern COLUMN_GAP = Pattern.compile("\\t|\\||\\s{3,}");
+
+        static String name(String rest) {
+            int i = 0;
+            while (i < rest.length() && (Character.isWhitespace(rest.charAt(i)) || ":#=-–.".indexOf(rest.charAt(i)) >= 0)) i++;
+            String line = rest.substring(i);
+            Matcher gap = COLUMN_GAP.matcher(line);
+            return (gap.find() ? line.substring(0, gap.start()) : line).strip();
         }
 
         /**
@@ -423,5 +552,34 @@ public final class CaseFieldDocumentCheck {
             }
             return read.toString().trim();
         }
+    }
+
+    // ---- Task 0269a (owner 6 Dec 22:30; design chat 22:36) ---------------------------------------------------------------
+
+    /** As {@link #check(List, List, Map)} with no other reading: the document as LexaVault read it. */
+    public static Checked check(List<Field> fields, List<DocumentPages> documents) {
+        return check(fields, documents, Map.of());
+    }
+
+    /**
+     * Task 0269a: one document's result for one field, and when it does not Match, the same document as each other reader
+     * read it ({@code other}, by document id): the first of those that Matches the field (the exact value, by the same
+     * value-first rule) stands instead, since a misread can't make the exact case value by chance. Otherwise the first
+     * result stands as it was: another reading never makes a result Close or Different.
+     */
+    static DocumentResult eitherReader(Field field, List<Field> all, DocumentPages document,
+                                       Map<UUID, List<DocumentPages>> other) {
+        DocumentResult first = read(field, all, document);
+        if (first.result() == Result.MATCHES || other == null) return first;
+        for (DocumentPages reading : other.getOrDefault(document.documentId(), List.of())) {
+            DocumentResult again = read(field, all, reading);
+            if (again.result() == Result.MATCHES) return again;
+        }
+        return first;
+    }
+
+    /** Task 0269a: one document's result for one field as {@code document} reads it (for the screen's reads). */
+    public static DocumentResult readOne(Field field, List<Field> all, DocumentPages document) {
+        return read(field, all, document);
     }
 }

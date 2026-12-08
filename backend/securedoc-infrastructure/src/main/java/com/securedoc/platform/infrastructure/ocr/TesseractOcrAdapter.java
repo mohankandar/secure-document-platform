@@ -38,8 +38,8 @@ import java.util.concurrent.TimeUnit;
  * <p>Task 0218: when this thread's reading is {@link ReadingEngine#PYTHON} ({@link ReadingScope}), the words of each
  * image come from the reading service ({@link ReadingServiceClient}) instead of the Tesseract command; straightening,
  * the quarter turn (its orientation check stays the command's), the sparse second reading and the page built from the
- * words are the same on both paths. A page the service does not read is read by the command, and logged
- * ({@code READING_FALLBACK}).
+ * words are the same on both paths. Task 0270 (owner 7 Dec 07:13): a page the service does not read is not read by the
+ * command instead; it fails ({@code READING_NOT_READ}) and its case waits for the service.
  */
 @Component
 public class TesseractOcrAdapter implements OcrPort {
@@ -57,11 +57,22 @@ public class TesseractOcrAdapter implements OcrPort {
         this(properties, (ReadingServiceClient) null);
     }
 
+    /**
+     * The adapter Spring builds. Task 0270 (owner 7 Dec 07:13, the standard fallback removed): while the reading service
+     * is down its health is asked at every page ({@link #RECHECK_WHILE_DOWN}).
+     */
     @Autowired
     public TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceProperties reading) {
-        this(properties, reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
+        this(properties, client(properties, reading, RECHECK_WHILE_DOWN));
+    }
+
+    /** The reading service's client ({@code recheck}: how often its health is asked while it is down), or null. */
+    static ReadingServiceClient client(TesseractOcrProperties properties, ReadingServiceProperties reading,
+                                       java.time.Duration recheck) {
+        return reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
                 java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
-                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()))));
+                java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds())), java.time.Clock.systemUTC(),
+                recheck, reading.isCleanUp());
     }
 
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
@@ -243,7 +254,7 @@ public class TesseractOcrAdapter implements OcrPort {
                 ReadingScope.readByService();
                 return byService;
             }
-            ReadingScope.fellBack();
+            throw notRead(input); // Task 0270 (owner 7 Dec 07:13): never the standard reading instead
         } else {
             ReadingScope.readStandard();
         }
@@ -300,7 +311,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
             return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (ReadingServiceClient.Unavailable unavailable) {
-            log.warn("READING_FALLBACK page={} reason={} cause={} reading=STANDARD", input.pageNumber(),
+            log.warn("READING_NOT_READ page={} reason={} cause={} reading=NONE", input.pageNumber(),
                     unavailable.reason(), unavailable.causeName());
             DebugTrace.record(input.pageNumber(), "reading.fallback", DebugTrace.data("reason", unavailable.reason(),
                     "cause", unavailable.causeName()));
@@ -794,5 +805,22 @@ public class TesseractOcrAdapter implements OcrPort {
         double leftCenter() {
             return pieces.get(0).leftCenter();
         }
+    }
+    // ------------------------------------------------------------------------------------------------- task 0270
+
+    /**
+     * Task 0270 (owner 6 Dec 23:43, "Python reader only"; 7 Dec 07:13, the standard fallback removed): a page the Python
+     * reading did not read fails as {@code READING_SERVICE_UNAVAILABLE} (never retried here); the case waits while the
+     * service is down (ReadingOutage). No page is read the standard way instead. The client asks the service's health at
+     * every page while it is down: cases wait during an outage, so few pages ask, and the client is back as soon as the
+     * outage's own check finds the service (the outage proof round, 7 Dec 03:20: with 0263's 30 s, pages read in the
+     * seconds after the outage ended were refused while the check said it worked).
+     */
+    static final java.time.Duration RECHECK_WHILE_DOWN = java.time.Duration.ZERO;
+
+    /** Task 0270: the Python reading did not read the page, and nothing reads it instead. */
+    private static OcrProcessingException notRead(OcrPageInput input) {
+        return onPage(input, TechnicalFailureCode.READING_SERVICE_UNAVAILABLE, false,
+                "The reading service did not read the page", null);
     }
 }

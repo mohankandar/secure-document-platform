@@ -34,6 +34,25 @@ public final class ReadingScope {
         }
     }
 
+    private static final ThreadLocal<boolean[]> FELL_BACK = new ThreadLocal<>();
+
+    /** Task 0264: what {@link #tracked} returns: the work's result and whether any page fell back to the standard reading. */
+    public record Tracked<T>(T result, boolean fellBack) { }
+
+    /** Task 0264: as {@link #using}, and says whether any page of {@code work} fell back to the standard reading. */
+    public static <T> Tracked<T> tracked(ReadingEngine engine, Supplier<T> work) {
+        boolean[] previous = FELL_BACK.get();
+        boolean[] flag = {false};
+        FELL_BACK.set(flag);
+        try {
+            T result = using(engine, work);
+            return new Tracked<>(result, flag[0]);
+        } finally {
+            if (previous == null) FELL_BACK.remove(); else FELL_BACK.set(previous);
+            if (previous != null && flag[0]) previous[0] = true;
+        }
+    }
+
     /** Runs {@code work} with the standard reading: the burn check and the final check (the safety net). */
     public static <T> T standard(Supplier<T> work) {
         return using(ReadingEngine.STANDARD, work);
@@ -94,8 +113,14 @@ public final class ReadingScope {
         if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.python++;
     }
 
-    /** The OCR adapter: the reading service did not read a page, so it was read the standard way. */
+    /**
+     * A page meant for the reading service was read the standard way instead. Counted for the document (task 0263 part 2),
+     * and marked for {@link #tracked} (task 0264); outside both nothing happens. Since task 0270 the OCR adapter never
+     * does this (a page the service does not read is not read), so nothing calls it there; kept for the counts' meaning.
+     */
     public static void fellBack() {
+        boolean[] flag = FELL_BACK.get();
+        if (flag != null) flag[0] = true;
         Counter c = COUNTER.get();
         if (c != null && c.engine == ReadingEngine.PYTHON && current() == ReadingEngine.PYTHON) c.fallback++;
     }

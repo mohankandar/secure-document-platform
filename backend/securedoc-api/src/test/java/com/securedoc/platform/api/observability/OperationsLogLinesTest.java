@@ -18,6 +18,16 @@ import static org.mockito.Mockito.mock;
 /** Task 0152: STARTUP_SETTINGS and PIPELINE_STATUS: their shape, and nothing secret or idle. */
 class OperationsLogLinesTest {
 
+    /** Task 0276: the start check of the app tables, in both positions. */
+    @Test
+    void theSettingsLineNamesTheAppSchemaCheck() {
+        String on = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" appSchemaCheck=on "), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.schema.app-check", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" appSchemaCheck=off "), off);
+    }
+
     @Test
     void anIdleServerWritesNoStatusLine() {
         assertNull(OperationsLogLines.pipelineStatusLine(Map.of(), 0, OptionalLong.empty(), OptionalLong.empty()));
@@ -37,6 +47,40 @@ class OperationsLogLinesTest {
                 .contains("aiInFlight=1"), "AI work in flight is work");
     }
 
+    /** Task 0273: the server's name and the two cluster switches, in both positions. */
+    @Test
+    void theSettingsLineNamesTheServerAndTheClusterSwitches() {
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "myhost-8081"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" nodeId=myhost-8081 watchedFolderCoordination=on runOnce=on "), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.logging.node-id", "api-2")
+                .withProperty("securedoc.platform-admin.watched-folder-coordination-enabled", "false")
+                .withProperty("securedoc.cluster.run-once", "false"), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" nodeId=api-2 watchedFolderCoordination=off runOnce=off "), off);
+    }
+
+    /** Task 0275: how this server stops, in both positions. */
+    @Test
+    void theSettingsLineNamesHowTheServerStops() {
+        String graceful = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(graceful.contains(" stop=graceful/30s "), graceful);
+        String immediate = new OperationsLogLines(new MockEnvironment().withProperty("server.shutdown", "immediate")
+                .withProperty("spring.lifecycle.timeout-per-shutdown-phase", "10s"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(immediate.contains(" stop=immediate/10s "), immediate);
+    }
+
+    @Test
+    void task0279_theSettingsLineNamesTheSpacedLicenceSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" spacedLicence=on"), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.own-label.spaced-licence", "false"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(off.contains(" spacedLicence=off"), off);
+    }
+
     @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
@@ -53,11 +97,45 @@ class OperationsLogLinesTest {
         String line = new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.startsWith("STARTUP_SETTINGS aiProvider=openai-compatible aiHost=ai.internal:8443 textModel=text-model:9b"
                 + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
-                + " pageBatch=1/14000 workFolder="), line);
+                + " pageBatch=1/14000 readingCleanUp=off workFolder="), line);
         assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
+        assertTrue(line.contains(" nameComparison=false "), "task 0268 part 6: the switch, off unless set: " + line);
+        assertTrue(new OperationsLogLines(env.withProperty("securedoc.casefields.name-comparison", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" nameComparison=true "));
         for (String secret : new String[]{"secret", "sk-should", "private-path", "token", "user:"}) {
             assertFalse(line.contains(secret), secret + " in " + line);
         }
+    }
+
+    /** Owner's standing rule 6 Dec 19:17: each technique switch is named in the settings line, in both positions. */
+    @Test
+    void theSettingsLineNamesTheTechniqueSwitches() {
+        OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true"),
+                unset.startupSettingsLine());
+        OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.reading.engine", "python")
+                .withProperty("securedoc.labeller.engine", " shadow ")
+                .withProperty("securedoc.casefields.either-reader", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false"),
+                set.startupSettingsLine());
+    }
+
+    @Test
+    void theReadingCleanUpSwitchIsNamedInBothPositions() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains(" readingCleanUp=off "));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.python.clean-up", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" readingCleanUp=on "));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.reading.python.clean-up", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" readingCleanUp=off "));
+    }
+
+    @Test
+    void task0270_theRemovedReadingFallbackSwitchIsNotNamed() {
+        // Owner 7 Dec 07:13: the standard fallback is removed; the line names no switch for it.
+        assertFalse(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains("readingStandardFallback"));
     }
 
     @Test
@@ -67,5 +145,14 @@ class OperationsLogLinesTest {
         assertEquals("127.0.0.1:11434", OperationsLogLines.host("http://127.0.0.1:11434/v1"));
         assertEquals("not-set", OperationsLogLines.word(" ", "not-set"));
         assertEquals("set", OperationsLogLines.word("a b", "x"));
+    }
+
+    @Test
+    void task0274_theStartUpLineNamesThePerEntityFolderSwitch() {
+        String off = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" watchedFolderPerEntity=off "), off);
+        String on = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.intake.watched-folder.per-entity", "true"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" watchedFolderPerEntity=on "), on);
     }
 }

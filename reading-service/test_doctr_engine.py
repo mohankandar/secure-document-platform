@@ -158,15 +158,19 @@ class DoctrEngineWithoutDoctrTest(unittest.TestCase):
         class Stop(Exception):
             pass
 
-        def capture(engine, max_reads, wait_seconds=30.0):
+        steps = []
+
+        def capture(engine, max_reads, wait_seconds=30.0, cleanup_steps=None):
             engines.append((engine, max_reads))
+            steps.append(cleanup_steps)
             raise Stop()
 
         rs.Service = capture
         rs.DoctrWithTesseractSparse = lambda models, device, sparse, timeout: ("doctr", device, sparse.name)
         try:
             for argv in (["--port", "0"], ["--port", "0", "--engine", "doctr"],
-                         ["--port", "0", "--engine", "doctr", "--max-reads", "2"]):
+                         ["--port", "0", "--engine", "doctr", "--max-reads", "2"],
+                         ["--port", "0", "--clean-up-steps", "deskew,despeckle"]):
                 with self.assertRaises(Stop):
                     rs.main(argv)
         finally:
@@ -175,6 +179,8 @@ class DoctrEngineWithoutDoctrTest(unittest.TestCase):
         # docTR takes 16 pages at once by default (one read, the rest in line), so the app's parallel reads are not BUSY.
         self.assertEqual(engines[1], (("doctr", "cpu", "tesseract-passthrough"), 16))
         self.assertEqual(engines[2][1], 2, "a given --max-reads wins")
+        # Task 0266: all clean-up steps unless --clean-up-steps names some (None: image_cleanup.STEPS).
+        self.assertEqual([None, None, None, ["deskew", "despeckle"]], steps)
 
 
 def _real_models():

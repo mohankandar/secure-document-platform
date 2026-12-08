@@ -342,4 +342,92 @@ class CaseFieldDocumentCheckTest {
         assertEquals(2, LooseValues.distance("610050223809", "610050223890"));
         assertEquals(1, LooseValues.distance("61005022389", "610050223890"), "one digit missing");
     }
+
+    // ---- task 0268: a field required at export with no value ----------------------------------------------------------
+
+    private static final Field NO_MEMBER = new Field("member_number", "Member Number", Kind.DIGITS, List.of(), false);
+
+    private static CaseFieldDocumentCheck.FieldOutcome lookFor(Field field, int expected, DocumentPages... documents) {
+        return CaseFieldDocumentCheck.lookFor(field, List.of(contract(CONTRACT), field), expected, List.of(documents));
+    }
+
+    @Test
+    void task0268_aMissingNumberIsReadInItsOwnPlaceAndAlwaysHolds() {
+        DocumentPages note = doc(typed("Cover"), typed("Contract Number: 610050223890\nMember Number: 148 9382 2130"));
+        DocumentPages scanned = doc(scan("Member Number\n14893822130"));
+        var outcome = lookFor(NO_MEMBER, 11, note, scanned);
+        assertEquals(Outcome.MISSING, outcome.outcome());
+        assertTrue(new Checked(List.of(outcome)).held(), "a missing value always waits for a person");
+        var first = outcome.documents().get(0);
+        assertEquals(Result.DIFFERENT, first.result());
+        assertEquals(Source.TYPED, first.source());
+        assertEquals(2, first.page());
+        assertEquals("148 9382 2130", first.found());
+        assertEquals(Source.OCR, outcome.documents().get(1).source());
+        assertFalse(first.toString().contains("9382"), "no value in toString");
+    }
+
+    @Test
+    void task0268_notPrintedUnreadableAndWrongLengthAreNotFound() {
+        var outcome = lookFor(NO_MEMBER, 11, doc(typed("Nothing here")), doc(typed(" ")), doc(typed("Member Number: 1234")));
+        assertEquals(List.of(Result.NOT_PRINTED, Result.NOT_READ, Result.NOT_PRINTED),
+                outcome.documents().stream().map(CaseFieldDocumentCheck.DocumentResult::result).toList());
+        assertEquals(Outcome.MISSING, outcome.outcome());
+        assertEquals(Result.DIFFERENT, lookFor(NO_MEMBER, -1, doc(typed("Member Number: 1234"))).documents()
+                .getFirst().result(), "without a length in the rules any length is read; the field's rules decide later");
+    }
+
+    @Test
+    void task0268_anotherFieldsValueIsNeverTakenAndWordsAreNotLookedFor() {
+        assertEquals(Result.NOT_PRINTED, lookFor(NO_MEMBER, -1, doc(typed("Member Number: 610050223890"))).documents()
+                .getFirst().result(), "the contract's value after the member label is the contract's");
+        Field name = new Field("borrower", "Borrower", Kind.WORDS, List.of(), false);
+        assertEquals(Result.NOT_PRINTED, lookFor(name, -1, doc(typed("Borrower: Jane Example"))).documents().getFirst()
+                .result(), "a name is entered by a person, never taken in part from a page");
+    }
+
+    // ---- Task 0268 part 6: names, switch securedoc.casefields.name-comparison (on = NAME, off = WORDS) ----------------
+
+    private static Outcome nameOutcome(Kind kind, String entered, String text) {
+        Field name = new Field("borrower_name", "Borrower name", kind, List.of(entered), false);
+        Field number = contract(CONTRACT);
+        Checked checked = CaseFieldDocumentCheck.check(List.of(number, name),
+                List.of(new DocumentPages(UUID.randomUUID(), List.of(typed("Contract Number: " + CONTRACT + "\n" + text)))));
+        return checked.fields().stream().filter(f -> f.key().equals("borrower_name")).findFirst().orElseThrow().outcome();
+    }
+
+    @Test
+    void part6OnANameInItsPlaceOneOrTwoLettersOffGoesToAPersonOffItWasNotLookedAt() {
+        assertEquals(Outcome.CLOSE_UNCONFIRMED, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name: Maria Alvares"));
+        assertEquals(Outcome.NOT_PRINTED, nameOutcome(Kind.WORDS, "Maria Alvarez", "Borrower name: Maria Alvares"),
+                "switch off: as before, a name not found is not printed, never held");
+    }
+
+    @Test
+    void part6OnAnotherNameInItsPlaceIsDifferent() {
+        assertEquals(Outcome.DIFFERENT, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name: John Alvarez"));
+        assertEquals(Outcome.NOT_PRINTED, nameOutcome(Kind.WORDS, "Maria Alvarez", "Borrower name: John Alvarez"));
+    }
+
+    @Test
+    void part6BothWaysTheSameNameWithAMiddleNameOrACoOwnerMatches() {
+        for (Kind kind : List.of(Kind.NAME, Kind.WORDS)) {
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Borrower name: MARIA JOSE ALVAREZ"), kind.name());
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Borrower name: Maria Alvarez and John Alvarez"), kind.name());
+            assertEquals(Outcome.MATCHES, nameOutcome(kind, "Maria Alvarez", "Signed by Maria Alvarez"), kind.name() + ": no place, anywhere");
+        }
+        assertEquals(Outcome.MATCHES, nameOutcome(Kind.NAME, "Maria Alvarez", "Borrower name:\nAlvarez, Maria     Loan type: Fixed"),
+                "under the label; the next column is not read");
+    }
+
+    @Test
+    void part6OnTheReadNameIsKeptForTheReviewScreenAndAValueWithADigitIsNoName() {
+        DocumentPages doc = new DocumentPages(UUID.randomUUID(), List.of(typed("Borrower name: Maria Alvares")));
+        Field name = new Field("borrower_name", "Borrower name", Kind.NAME, List.of("Maria Alvarez"), false);
+        var result = CaseFieldDocumentCheck.read(name, List.of(name), doc);
+        assertEquals(Result.CLOSE, result.result());
+        assertEquals(Source.TYPED, result.source());
+        assertEquals("Maria Alvares", result.found());
+        assertEquals(List.of(), CaseFieldDocumentCheck.OwnPlace.names(name, "Borrower name: 1234 Main St"));
+    }
 }

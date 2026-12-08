@@ -125,3 +125,13 @@ export function lengthAllows(definition: { exactLength?: number | null; maxLengt
   const counted = definition.stripSeparators ? after.replace(/[ -]/g, '') : after;
   return counted.length <= limit;
 }
+
+/** Task 0268: the words under a field that is required at export but not at intake (artboard AdminCaseFieldsR10). */
+export const NEEDED_BEFORE_EXPORT = 'Can be added later; needed before export';
+
+/** The hint under a New case field: its rule (length or values), and for an export-only field that it can wait. */
+export function intakeFieldHint(d: { required: boolean; requiredAtExport?: boolean; exactLength?: number | null; allowedValues: string[] }): string | null {
+  const rule = d.exactLength != null ? `${d.exactLength} characters` : d.allowedValues.length ? d.allowedValues.join(' / ') : null;
+  const later = !d.required && d.requiredAtExport ? NEEDED_BEFORE_EXPORT : null;
+  return [rule, later].filter(Boolean).join(' · ') || null;
+}
