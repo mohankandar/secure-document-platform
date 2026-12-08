@@ -57,13 +57,22 @@ Both run `com.securedoc.install.SchemaStep` from the backend jar.
 
   No DDL rights. A user that owns the tables is refused (`RUNTIME_USER_OWNS_TABLES`): if the app connects as the schema
   owner (the local development setup does), leave the option out.
+- `apply --expand-only` (task 0284, a patch of one server at a time; see the end of this guide): only the app
+  changesets labelled `expand` run, while the release before still runs on the other servers. `--runtime-user` works as
+  with `apply`. It is **refused** (exit 2, `EXPAND_ONLY_REFUSED`, nothing run) when a pending app changeset is labelled
+  neither `expand` nor `contract`, or when a platform run has pending migrations (they carry no label): then stop every
+  server and run `apply`.
+- `check-app` (task 0284): says whether this jar would start on this database, by the same check the app makes at start,
+  without starting it: `APP_SCHEMA_CHECK verdict=... starts=yes|no`, exit 0 when it would start, 3 when not. It reads
+  `SECUREDOC_SCHEMA_CONTRACT_PENDING` as the app does.
 - `status` prints the number of app changesets and the version of each platform run.
 - `customer-installed` exits 0 when setup has stored a customer and 4 when not. (The local start scripts no longer use
   it: they run setup with the demo files while `DemoStep installed` says the demo step has not run, task 0037 fix 1.
   See `install/demo/README.md`.)
 
 Exit codes: 0 done, 1 failed (nothing half-done is left by the platform runs; run it again), 2 refused (a setting or
-option is missing or wrong), 4 no customer (`customer-installed` only). A failure names the run and the SQL state or
+option is missing or wrong, or `--expand-only` cannot run), 3 this jar would not start (`check-app` only), 4 no customer
+(`customer-installed` only). A failure names the run and the SQL state or
 exception type, never the password.
 
 ## Order of a fresh install
@@ -109,7 +118,10 @@ changes must leave the release before working. Changes that would break it wait 
 
 **Marking.**
 - An expand changeset carries `labels="expand"`.
-- A changeset without that label counts as a contract step (fail closed). It needs the stop-every-server upgrade above.
+- Task 0284: a contract changeset that removes what only the release before used carries `labels="contract"`. It runs
+  after every server runs the new release (`apply`), and the new release starts before it has run.
+- A changeset with neither label counts as a contract step that the new release needs at once (fail closed): it needs
+  the stop-every-server upgrade above.
 - Where Liquibase cannot undo a changeset by itself (data changes, drops), the changeset gets a `<rollback>` block.
 - Every new table or column still gets its comment in the changelog (`docs/data/DATA-DICTIONARY.md`).
 
@@ -129,6 +141,29 @@ changes must leave the release before working. Changes that would break it wait 
   - Changesets of the files a release has removed on purpose are left out.
   - The switch is `SECUREDOC_SCHEMA_APP_CHECK` (default `true`; `false` turns the check off, as before). The start's
     `STARTUP_SETTINGS` line says `appSchemaCheck=on|off`.
+  - Task 0284: the changesets of its release that are missing are all labelled `contract`: it starts and logs
+    `APP_SCHEMA_CHECK state=contract-pending` (a WARN). Switch `SECUREDOC_SCHEMA_CONTRACT_PENDING` (default `true`;
+    `false`: those refuse as `APP_SCHEMA_OLDER`, as in task 0276). `STARTUP_SETTINGS` says `contractPending=on|off`.
+
+## Patching one server at a time (task 0284)
+
+The order, for a release whose new app changesets are all labelled `expand` or `contract` (CLUSTER.md section 5 has the
+steps on the servers):
+
+1. **Expand**: `apply --expand-only --runtime-user <app user>` with the **new** release's jar. The servers of the release
+   before keep running (`newer-expand` at their next start).
+2. **Check**: `check-app` with the new jar says `starts=yes` (`contract-pending` when it has contract changesets).
+3. **The servers, one at a time**: `install\cluster\Invoke-LexaVaultRollingPatch.ps1` (CLUSTER.md section 5).
+4. **Contract**: once every server runs the new release, `apply --runtime-user <app user>` with the new jar.
+
+**Rolling back** (the release before on every server again, one at a time, with the same script's `-RollBack`):
+- after the expand step: allowed; the release before starts on an expanded schema (`newer-expand`).
+- after the contract step: refused. `check-app` with the old jar says `starts=no` (`APP_SCHEMA_NEWER`), the script
+  refuses before it touches a server, and the old release would not start anyway. Roll forward with a fix instead, or
+  restore the database backup taken before the upgrade (`backup-and-restore.md`) with every server stopped.
+
+A release with a pending changeset that has neither label, or a pending platform run, cannot be patched this way:
+`--expand-only` refuses it. Stop every server for that upgrade (`INSTALL.md` step 8).
 
 ## Notes
 
