@@ -86,7 +86,17 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **Tried, without effect:** Gemma's own box form (`box_2d` [ymin, xmin, ymax, xmax]) fixed x, not y. Padding the page to a square made reading worse (24 of 35). A fitted y correction (÷ 0.91) would put 16 of 24 on the value: still far, and a fudge, so not proposed.
 - **What would help:** placing a value by its characters only (proposal `0283-proposal-place-by-characters.md`, design chat 00:05), so an off box never decides where a cover goes or whether the final check holds.
 
-## 3. Microsoft Phi-4 vision: not yet
-Microsoft publishes Phi-4-multimodal-instruct (5.6B) and Phi-4-reasoning-vision-15B (both MIT) as safetensors only; there is no GGUF and nothing in Ollama's library. Trying either needs a GGUF conversion with llama.cpp's converter, or a separate server.
+## 3. Microsoft Phi-4 multimodal 5.6B: short (probes only)
+**Source:** `microsoft/Phi-4-multimodal-instruct`, revision `refs/pr/70` (Microsoft's weights in the format transformers reads natively), MIT. SHA-256 matches Hugging Face's: `model-00001-of-00002` `57b93f5d…3eb61a95`, `model-00002-of-00002` `fd6f60df…595e2967`, `vision-lora/adapter_model` `76facf46…33728f8a`. No GGUF exists, so it ran on a small local server: `C:\dev\lexavaultision-trial\phi4_server.py`, outside the repo, 127.0.0.1:8790, OpenAI-compatible, venv `C:\dev\lexavault\phi4-venv` with torch 2.15 cu132 and transformers 5.26. The model's own downloaded Python code is never run, and transformers' fetching of hub kernels is turned off.
+
+| On the probe panel | Exact (of 35) | Not in the key | Seconds a page |
+|---|---|---|---|
+| Our item form (prompt v5), repetition penalty 1.1 | **1** | 2 | 46 (10 of 12 pages run to the limit) |
+| Key-value form (as for Granite) | 26 | 46 (fields not asked for: phones, addresses) | 7.8 |
+| Today's model, prompt v5 | 32 | 5 | 3.0 |
+
+- **In our item form** it writes one item, then repeats a bracket until the token limit. This happens with and without a repetition penalty, and its boxes come on a 0-1 scale. In the product nearly every routed page would go unread, to a person. The traps would hold for that reason alone, so traps and sets were not run (asked of the design chat, QUEUE-A 8 Dec 00:50).
+- **In the key-value form** it reads fewer values than Granite or Gemma and adds many fields.
+- **Phi-4-reasoning-vision-15B** was not tried: 4-bit would be needed to fit 16 GB, and it thinks aloud.
 
 No other product's name or behaviour in code. Vision model names appear only in the profile data files, as the owner's 22:06 rule asks.
