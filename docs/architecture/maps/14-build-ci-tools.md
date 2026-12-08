@@ -78,7 +78,7 @@ This area is the machinery around the product, not the product itself.
 ### Flow 7: Customer package (`scripts/package/make-package.sh`, Task 0114)
 1. Needs the 3 jars and `frontend/securedoc-ui/dist/index.html` (`:16-19`); refuses built screens that hold a `config.json`
    (`:20-21`, task 0277: the screens' sign-in settings are written at install, `install/ui/config.example.json`).
-2. Writes `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`, `ui/`, the whole `install/` folder, `docs/install/*.md`, `VERSION` (`:23-32`). The `install/` folder holds `product-roles.json`, `demo/`, (task 0273) `cluster/nginx-lexavault.conf`, the nginx sample for several servers (`docs/install/CLUSTER.md`), and (task 0277) `ui/config.example.json`.
+2. Writes `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`, `ui/`, the whole `install/` folder, `docs/install/*.md`, `VERSION` (`:23-32`). The `install/` folder holds `product-roles.json`, `demo/`, (task 0273) `cluster/nginx-lexavault.conf`, the nginx sample for several servers (`docs/install/CLUSTER.md`), (task 0284) `cluster/Invoke-LexaVaultRollingPatch.ps1` + `RollingPatch.Common.ps1` + `servers.example.json` (one server at a time behind nginx, and roll back; CLUSTER.md section 5), and (task 0277) `ui/config.example.json`.
 - Only caller: `install-proof.yml:85,116,151`.
 
 ## Features and rules
@@ -134,7 +134,7 @@ This area has no product screens or endpoints. Its "jobs" are workflow jobs and 
 | `Start-LexaVault-OIDC.ps1` | root | local start in OIDC mode with a dev Keycloak + Vault | README, `docs/install/KEY_SERVICE.md`, `install/demo/README.md` | OUT OF DATE (see suspects) |
 | `scripts/Initialize-LexaVault-LocalDatabase.ps1` | scripts | install steps on a local DB | Local and OIDC starts | IN USE |
 | `scripts/lib/LexaVaultTools.ps1` | scripts | shared install-command helpers | 10 scripts + 11 test tools (search for `LexaVaultTools`) + `ExistingDatabaseStartPostgresTest` comment | IN USE |
-| `scripts/Invoke-LexaVault-SchemaStep.ps1/.sh` | scripts | `SchemaStep apply|status|customer-installed [--runtime-user]` | IT per `docs/install/SCHEMA_STEP.md` (which also holds the expand/contract rule for new changesets, task 0276); `restore-rehearsal.mjs:167` | IN USE |
+| `scripts/Invoke-LexaVault-SchemaStep.ps1/.sh` | scripts | `SchemaStep apply|status|customer-installed|check-app [--runtime-user] [--expand-only]` (`-ExpandOnly` in .ps1; task 0284) | IT per `docs/install/SCHEMA_STEP.md` (which also holds the expand/contract rule for new changesets, task 0276); `restore-rehearsal.mjs:167` | IN USE |
 | `scripts/Setup-LexaVault.ps1/.sh` | scripts | platform-core `SetupCommand` with product LEXAVAULT and `install/product-roles.json` | IT per `docs/install/SETUP.md` | IN USE (doc-driven); comment block "Not wired yet" (`.ps1:25-30`) OUT OF DATE (tasks 0038-0040 done long ago) |
 | `scripts/Invoke-LexaVault-FirstEntity.ps1/.sh` | scripts | `--activate-first-entity` | `docs/install/SETUP.md`, `first-entity.mjs` | IN USE |
 | `scripts/Invoke-LexaVault-IdentityMigration.ps1/.sh` | scripts | `IdentityMigration plan|apply` | `docs/install/IDENTITY_MIGRATION.md` | IN USE (doc only; one-off for pre-0037 installs) |
@@ -158,6 +158,7 @@ This area has no product screens or endpoints. Its "jobs" are workflow jobs and 
 | `owner-run.mjs --debug-trace` (0181) | test-tools | the app writes the debug trace of every drop to `<run>\debug`; every drop's manifest is marked `metadata.test_source` (`test-tools/owner-run/owner-run.mjs:399`) | benchmarks | IN USE |
 | `scripts/lib/LexaVault-JavaLanguageServer.ps1` | scripts/lib | VS Code Java check | `Update-And-Start.ps1` (outside repo) | IN USE |
 | `scripts/testing/Test-LexaVault-JavaLanguageServer.ps1` | scripts/testing | 11 checks of the above | by hand | IN USE (manual test) |
+| `scripts/testing/Test-LexaVault-RollingPatch.ps1` | scripts/testing | task 0284: nginx `down` edits (`Set-UpstreamServerDown`), the rolling patch's dry run (16 steps for 3 servers, one server at a time, nothing changed), roll back, refusals (also `-Apply` here: no service, no schema settings) | by hand (made-up files only; not run by the session that wrote it: its permission check refused it) | IN USE (manual test) |
 | `scripts/Invoke-LexaVault-FinalReleasePreflight.ps1` | scripts | old V1 final gate | nothing (scripts/README only) | OUT OF DATE: always FAILS today |
 | Performance R1-R3 scripts (`Invoke/Start/Stop/Summarize-LexaVault-Performance*`, `New-LexaVault-ProductionSizingGuide.ps1`, `Capture-*`, `Summarize-LexaVault-AiBenchmark.ps1`) | scripts | baseline/cluster/soak load runs and summaries | nothing but `scripts/README.md` and `docs/testing/AI_PERFORMANCE_*` | NOT CALLED; cluster start OUT OF DATE |
 | `scripts/testing/Create-DerivedRoutingFixture.py`, `DerivedRoutingMockDestination.py` | scripts/testing | fixture PDF + mock HTTP destination | `docs/testing/V1_FINAL_HARDENING_KIRO_VERIFICATION.md` only | NOT CALLED |

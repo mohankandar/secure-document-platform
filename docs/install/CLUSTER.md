@@ -61,5 +61,40 @@ that fails twice for 10 seconds; a monitoring tool or a load balancer that can p
    minutes); the watched folder and the run-once jobs move to another server by themselves.
 3. Start it again, check `readiness`, remove `down` and reload.
 
-A patch of one server at a time while the others run is not supported yet: an upgrade stops every server (`INSTALL.md`
-step 8), because a release may change tables the release before cannot read.
+## 5. Patching one server at a time, and rolling back (task 0284)
+
+A release can be put on the servers one at a time while the others keep serving, when its schema changes follow the
+expand/contract rule (`SCHEMA_STEP.md`, "Patching one server at a time"). Otherwise the schema step's `--expand-only`
+refuses it, and the upgrade stops every server (`INSTALL.md` step 8).
+
+**What it needs.**
+- Each API server runs as a Windows service (`INSTALL.md`, "Run LexaVault as a Windows service"): `Stop-Service` stops
+  it gracefully, so the requests in hand finish (task 0275). A server killed by force is not a graceful stop; the script
+  refuses a server that is not a service.
+- A servers file: copy `install\cluster\servers.example.json` and give nginx's program, folder and file, and for each
+  server its name, address (as in the `lexavault_api` upstream), service and jar.
+- The schema step settings in the environment (`LEXAVAULT_SCHEMA_DB_URL`, `_USER`, `_PASSWORD`), for its `check-app`.
+
+**Steps.**
+1. Take a database backup (`backup-and-restore.md`).
+2. The expand step with the new jar: `schema step apply --expand-only --runtime-user <app user>`.
+3. Read the dry run, then run it:
+
+   ```
+   .\install\cluster\Invoke-LexaVaultRollingPatch.ps1 -ServersFile servers.json -NewJar D:\release\lexavault.jar
+   .\install\cluster\Invoke-LexaVaultRollingPatch.ps1 -ServersFile servers.json -NewJar D:\release\lexavault.jar -Apply
+   ```
+
+   Before any change it checks that every server is a service and ready now, that every address stands once in nginx's
+   file, and that `check-app` says the new jar starts on this database. Then, for each server in turn: `down` in nginx,
+   `nginx -t`, reload; a graceful stop; the running jar kept as `<jar>.previous` and the new one copied in; start, and
+   wait until `readiness` is `UP`; `down` taken away, `nginx -t`, reload. It stops at the first step that fails: that
+   server stays out of nginx and says why (`ROLLING_PATCH_FAILED`); the servers before it run the new release.
+4. Once every server runs the new release: the contract step, `schema step apply --runtime-user <app user>`.
+
+**Rolling back.** Before the contract step, `-RollBack -Apply` puts each server's `<jar>.previous` back the same way,
+one server at a time (the jar it replaces is kept as `<jar>.rolled-back`). After the contract step it is refused: the
+release before would not start on that database (`check-app`: `starts=no`).
+
+The script prints every step and never a setting's value. It never registers or removes a service and never changes
+the database; nginx's file is copied to `<file>.before-rolling-patch` before the first change.

@@ -246,6 +246,9 @@ The schema step's `status` reads the copy.
 
 Setup and the first entity are not run again.
 
+With several servers behind nginx, a release whose schema changes follow the expand/contract rule can instead be put on
+the servers one at a time while the others serve, and rolled back the same way (task 0284: `CLUSTER.md` section 5).
+
 **At start, each server checks that its build fits the database (task 0276).** A build whose schema step has not run
 does not start (`APP_SCHEMA_OLDER`), nor does an older build on a database a newer build has changed in a way it cannot
 work with (`APP_SCHEMA_NEWER`), nor one whose database user cannot read the changelog history
