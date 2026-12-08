@@ -218,8 +218,7 @@ test('0269 (owner 22:59, replaces V3): before a pick "Pick a reason" is plain te
   await expect(placeholder).toHaveCount(0);
 });
 
-test('0269 (owner 22:59): Keep case value waits out the Undo time too; Undo sends nothing', async ({ page }) => {
-  test.slow();
+test('0280 (owner 13:13, 2; replaces 0269 "Keep waits out the Undo time"): Keep case value is saved at once, with its reason', async ({ page }) => {
   const sent: Record<string, unknown>[] = [];
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
   await page.route(`**/api/v1/packages/${REVIEW_CASE.packageId}/case-field-check/decision`, async (route) => {
@@ -228,21 +227,17 @@ test('0269 (owner 22:59): Keep case value waits out the Undo time too; Undo send
   });
   const panel = page.getByRole('complementary', { name: 'Decision' });
   await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Page was misread');
+  const pressed = Date.now();
   await panel.getByRole('button', { name: /Keep case value/ }).click();
-  const undo = panel.getByTestId('field-check-undo');
-  await expect(undo).toContainText('Case value kept.');
-  await undo.getByRole('button', { name: 'Undo' }).click();
-  await expect(undo).toHaveCount(0);
-  await page.waitForTimeout(1_000);
-  expect(sent).toHaveLength(0);
-  await panel.getByRole('button', { name: /Keep case value/ }).click();
-  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
+  expect(Date.now() - pressed).toBeLessThan(3_000);
   expect(sent[0]).toMatchObject({ choice: 'KEEP', reason: 'Page was misread', confirmMove: false });
+  await expect(page.getByTestId('field-check-undo')).toHaveCount(0);
 });
 
-/* ---------- Owner's test 17:59 (V6) and 18:06 (F-b): 'Use printed value' asks nothing; 'Changed to <value>. Undo', then sent ---------- */
+/* ---------- Owner's test 17:59 (V6); 0280 (owner 13:13, 2): 'Use printed value' asks nothing and is saved at once ---------- */
 
-/** Picks a reason and presses 'Use printed value'; the decision answers with `decision`. */
+/** Picks a reason and presses 'Use printed value'; the decision answers with `decision` and is sent at once. */
 async function usePrinted(page: Page, decision: { status: number; body: unknown }) {
   const sent: Record<string, unknown>[] = [];
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(check({})));
@@ -254,56 +249,20 @@ async function usePrinted(page: Page, decision: { status: number; body: unknown 
   await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
   await panel.getByRole('button', { name: /Use printed value/ }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const undo = panel.getByTestId('field-check-undo');
-  await expect(undo).toContainText('Changed to LN-3002.');
-  return { panel, sent, undo };
-}
-/** The change is sent once the Undo time has passed, with the picked reason. */
-async function sentAfterUndoTime(page: Page, decision: { status: number; body: unknown }) {
-  const started = Date.now();
-  const { panel, sent, undo } = await usePrinted(page, decision);
-  expect(sent).toHaveLength(0);
-  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(9_000);
-  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Document shows the right value', confirmMove: false });
-  await expect(undo).toHaveCount(0);
-  return panel;
-}
-
-test('0258 F-b: no confirm panel; "Changed to <value>. Undo" for 10 s, then the change is sent and the saved answer said', async ({ page }) => {
-  test.slow();
-  const { panel, undo } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
-  await expect(undo.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
-  // 0269 (owner's test 22:56): while it waits, the Undo line stands where the buttons were; nothing greyed, no no-entry cursor.
-  await expect(panel.getByRole('button', { name: /Use printed value/ })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: /Keep case value/ })).toHaveCount(0);
-  expect(await panel.locator('button').evaluateAll((bs) => bs.filter((b) => getComputedStyle(b).cursor === 'not-allowed').length)).toBe(0);
-  await expect(page.getByText(/^Saved\./)).toBeVisible({ timeout: 15_000 });
-});
-
-test('0258 F-b: Undo within the 10 s sends nothing; the reason and buttons are back', async ({ page }) => {
-  test.slow();
-  const { panel, sent, undo } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
-  await undo.getByRole('button', { name: 'Undo' }).click();
-  await expect(undo).toHaveCount(0);
-  await expect(page.getByText('Undone. Nothing was changed.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: /Use printed value/ })).toBeEnabled();
-  await page.waitForTimeout(11_000);
-  expect(sent).toHaveLength(0);
-});
-
-test('0258 F-b: leaving Review while the change waits sends it at once, without asking', async ({ page }) => {
-  const { sent } = await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
-  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: /^Cases/ }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
-  await expect(page.getByText(/^Saved\./)).toBeVisible();
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Document shows the right value', confirmMove: false });
+  return { panel, sent };
+}
+
+test('0280 (owner 13:13, 2; replaces 0258 F-b): no confirm and no wait: the change is sent at once and the saved answer said', async ({ page }) => {
+  await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  await expect(page.getByTestId('field-check-undo')).toHaveCount(0);
+  await expect(page.getByText(/^Saved\./)).toBeVisible({ timeout: 3_000 });
 });
 
 test('0258 V6: a number that belongs to another open case is said in view, with the number; nothing changes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  test.slow();
-  const panel = await sentAfterUndoTime(page, { status: 200, body: { kind: 'MOVE_NEEDED', otherCaseId: 'c0ffee00-0000-4000-8000-000000000075', resumed: false } });
+  const { panel } = await usePrinted(page, { status: 200, body: { kind: 'MOVE_NEEDED', otherCaseId: 'c0ffee00-0000-4000-8000-000000000075', resumed: false } });
   const alert = panel.getByRole('alert');
   await expect(alert).toHaveText('LN-3002 already belongs to another open case. Documents never move from Review: keep the case value, or reject this case.');
   await expect(alert).toBeInViewport({ ratio: 1 });
@@ -314,9 +273,8 @@ test('0258 V6: a number that belongs to another open case is said in view, with 
   await expect(panel.getByRole('heading', { name: "Loan number doesn't match" })).toBeVisible();
 });
 
-test('0258 V6: a refused change shows the server\'s reason in view', async ({ page }) => {
-  test.slow();
-  const panel = await sentAfterUndoTime(page, { status: 409, body: { message: 'The case-field check was decided meanwhile', code: 'LV-REV-002', correlationId: 'c0ffee00-0000-4000-8000-0000000000aa' } });
+test("0258 V6: a refused change shows the server's reason in view", async ({ page }) => {
+  const { panel } = await usePrinted(page, { status: 409, body: { message: 'The case-field check was decided meanwhile', code: 'LV-REV-002', correlationId: 'c0ffee00-0000-4000-8000-0000000000aa' } });
   const alert = panel.getByRole('alert');
   await expect(alert).toBeVisible();
   await expect(alert).toBeInViewport({ ratio: 1 });
@@ -381,8 +339,8 @@ test('0269 (owner 23:03): one character off on a typed page opens with "Case was
   await expect(reason).toHaveAccessibleDescription('Suggested: one character differs on a typed page.');
   await reason.focus();
   await page.keyboard.press('Enter');
-  await expect(panel.getByTestId('field-check-undo')).toContainText('Changed to LN-3002.');
-  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  // 0280 (2): sent at once.
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
   expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002' }, reason: 'Case was entered with a typo (suggested)' });
 });
 
@@ -420,7 +378,7 @@ async function decisions(page: Page) {
   return sent;
 }
 
-test('0268: a missing field not found in the documents: "Not entered", a box to enter it, Keep refused; the value is sent after Undo', async ({ page }) => {
+test('0268: a missing field not found in the documents: "Not entered", a box to enter it, Keep refused; the value is sent (at once, 0280)', async ({ page }) => {
   test.slow();
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(missingCheck([])));
   const sent = await decisions(page);
@@ -442,18 +400,18 @@ test('0268: a missing field not found in the documents: "Not entered", a box to 
   await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
   await panel.getByRole('button', { name: /Use printed value/ }).click();
   await expect(panel.getByRole('alert')).toHaveText(line);
-  // Entered from the documents: Enter sends it after the Undo time, with the reason.
+  expect(sent).toHaveLength(0);
+  // Entered from the documents: Enter sends it at once (0280, 2), with the reason.
   const box = panel.getByRole('textbox', { name: 'Branch: enter it from the documents' });
   await box.fill('NE-0042');
   await box.press('Enter');
-  await expect(panel.getByTestId('field-check-undo')).toContainText('Changed to NE-0042.');
-  expect(sent).toHaveLength(0);
-  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
   expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { branch: 'NE-0042' }, reason: 'Document shows the right value' });
 });
 
 test('0268: a missing field found on a typed page: Use printed value fills it, no box', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck(missingCheck([value({ value: 'NE-0042', cleaned: 'NE-0042' })])));
+  const sent = await decisions(page);
   const panel = page.getByRole('complementary', { name: 'Decision' });
   const card = panel.locator('.cf-fc-card[data-outcome="MISSING"]');
   await expect(card).toContainText('NE-0042');
@@ -462,7 +420,8 @@ test('0268: a missing field found on a typed page: Use printed value fills it, n
   await expect(panel.getByTestId('missing-line')).toHaveText('This field is needed before export: use the printed value, or reject the case.');
   await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
   await panel.getByRole('button', { name: /Use printed value/ }).click();
-  await expect(panel.getByTestId('field-check-undo')).toContainText('Changed to NE-0042.');
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
+  expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { branch: 'NE-0042' } });
 });
 
 test('0268: a hidden (sensitive) missing field has no box; it is left to a person who may see it', async ({ page }) => {
@@ -520,8 +479,7 @@ test('0268 part 4: one decision for all fields; a refused Save shows the field s
   await steps.getByRole('button', { name: /Next field/ }).click();
   await expect(panel.getByRole('textbox', { name: 'Branch: enter it from the documents' })).toHaveValue('NE-0042');
   await panel.getByRole('button', { name: /Use printed value/ }).click();
-  await expect(panel.getByTestId('field-check-undo')).toBeVisible();
-  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => sent.length, { timeout: 3_000 }).toBe(1);
   expect(sent[0]).toMatchObject({ choice: 'SAVE', values: { loan_number: 'LN-3002', branch: 'NE-0042' }, reason: 'Document shows the right value' });
 });
 

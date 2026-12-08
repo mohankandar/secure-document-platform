@@ -16,7 +16,10 @@ const ownItem = (page: Page) => page.locator('#cf-q-field-check');
 
 test('0148 D17: opened for one case, another case\'s waiting field check is not one of its items', async ({ page }) => {
   await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, held([APPROVAL_CASE.packageId]));
-  await expect(page.getByText(/4 findings · 1 field check need a decision/)).toBeVisible();
+  // Task 0280 (owner 13:13, 1): opened from a case, the header counts only that case (was '4 findings · 1 field check',
+  // which counted the other case's check), and the other case is not listed.
+  await expect(page.getByText('4 findings need a decision', { exact: true })).toBeVisible();
+  await expect(page.locator('.cf-queue-case-line')).toHaveCount(0);
   await expect(ownItem(page)).toHaveCount(0);
   await expect(page.getByText(/Case field checks waiting/)).toHaveCount(0);
 });

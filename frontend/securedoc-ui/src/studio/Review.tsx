@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { markBackToCases } from './casesView';
 import useSWR, { useSWRConfig } from 'swr';
 import { MousePointerSquareDashed } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FocusedReviewItem, FocusedReviewQueue, ReviewBoundingBox, ReviewCaseSummary } from '../types';
-import { CAP, REVIEW_KEYS, caseTitle, errorMessage, useCaseReviewItems, useFieldCheck, useHeldFieldChecks, usePackages, useReviewCases } from './data';
+import {
+  CAP, REVIEW_KEYS, caseTitle, errorMessage, statusInfo, tileOf, useCaseReviewItems, useFieldCheck, useHeldFieldChecks, usePackage, usePackages, useReviewCases,
+} from './data';
+import type { StageKey } from './data';
 import FieldCheck, { RedactedPage, type FieldCheckActions } from './FieldCheck';
 import { FIELD_CHECK_WORDS, fieldCheckTitle } from './fieldCheckRules';
 import { CASE_TAGS, NAV, UNREAD_PAGE, UNREAD_PAGE_WORDS, foundSource, pageCheckLabel, reviewReason, secondCheckBanner, sensitiveTypeName } from './words';
@@ -30,6 +34,8 @@ const FIELD_CHECK = 'field-check';
 const NEEDS_BOX_OR_TICK = 'Draw a box around the value, or tick that you checked and there is none.';
 /** Task 0258 (U6): the edges and corners of the box Redact covers. */
 const HANDLES: readonly BoxHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+/** Task 0280 (owner 13:13, 5): from the Review tab, how long a case's Done card shows before the next case opens. */
+const DONE_CARD_MS = 2000;
 
 /** Task 0258 (U2): a finding decided on the open page in this sitting, kept so the page keeps its numbers. */
 interface DecidedMark {
@@ -58,10 +64,20 @@ export default function Review({ caps }: { caps: string[] }) {
   const { data: heldChecks, mutate: mutateHeld } = useHeldFieldChecks(true);
   const cases = useMemo(() => list?.cases ?? [], [list]);
 
+  // Task 0280 (owner 7 Dec 13:13): the entry point decides the list. Opened from a case (`?case=`), Review shows only that
+  // case and ends on its Done card. From the Review tab it lists every waiting case; after a case's last item its Done
+  // card shows for a moment, then the next waiting case opens. A case finished here is not opened again in this visit,
+  // even while the server's list still names it.
+  const [doneCase, setDoneCase] = useState<string | null>(null);
+  const [finished, setFinished] = useState<ReadonlySet<string>>(() => new Set());
+  const waiting = useMemo(() => cases.filter((c) => !finished.has(c.packageId)), [cases, finished]);
   const [chosenCase, setChosenCase] = useState<string | null>(null);
   const lastIndex = useRef(0);
-  const openCase = caseParam ?? (chosenCase && cases.some((c) => c.packageId === chosenCase) ? chosenCase
-    : caseAfter(cases, chosenCase ?? '', lastIndex.current)?.packageId ?? null);
+  // The case decided on here stays open after the server's list drops it, until its Done card has shown.
+  const hadWork = useRef<string | null>(null);
+  const working = hadWork.current && !finished.has(hadWork.current) ? hadWork.current : null;
+  const openCase = doneCase ?? caseParam ?? working ?? (chosenCase && waiting.some((c) => c.packageId === chosenCase) ? chosenCase
+    : caseAfter(waiting, chosenCase ?? '', lastIndex.current)?.packageId ?? null);
   useEffect(() => {
     const at = cases.findIndex((c) => c.packageId === openCase);
     if (at >= 0) lastIndex.current = at;
@@ -79,6 +95,24 @@ export default function Review({ caps }: { caps: string[] }) {
   const selectedKey = selectedId && order.includes(selectedId) ? selectedId : order[0] ?? null;
   const selected = selectedKey && selectedKey !== FIELD_CHECK ? items.find((i) => i.findingId === selectedKey) ?? null : null;
   const index = selectedKey ? order.indexOf(selectedKey) : -1;
+
+  // The open case has nothing left: its items are loaded and empty and its field check is not held.
+  const openCaseEmpty = !!openCase && !!list && heldChecks !== undefined && !!queue && !loadingItems
+    && items.length === 0 && !fieldCheckHeld;
+  // Its Done card follows its last decision made here; a case that had nothing from the start says so instead.
+  if (openCase && order.length > 0) hadWork.current = openCase;
+  useEffect(() => {
+    if (!openCaseEmpty || doneCase || !openCase || hadWork.current !== openCase) return;
+    setDoneCase(openCase);
+    setFinished((s) => new Set(s).add(openCase));
+  }, [openCaseEmpty, doneCase, openCase]);
+  // From the Review tab, the Done card shows about 2 s; then the next waiting case (D1: never "nothing" while others wait).
+  useEffect(() => {
+    if (!doneCase || caseParam) return undefined;
+    const timer = window.setTimeout(() => { setChosenCase(doneCase); setDoneCase(null); }, DONE_CARD_MS);
+    return () => window.clearTimeout(timer);
+  }, [doneCase, caseParam]);
+  const linkedNothing = !!caseParam && !doneCase && openCaseEmpty && hadWork.current !== caseParam;
 
   const [draft, setDraft] = useState<ReviewBoundingBox | null>(null);
   // Task 0074: the marks drawn on a page to check, and its confirmation. Kept per finding, so a refresh loses nothing.
@@ -133,6 +167,17 @@ export default function Review({ caps }: { caps: string[] }) {
     return map;
   }, [packages]);
   const nameOf = (id: string | null) => (id && titles.get(id)?.primary) || 'Case';
+
+  // Task 0280 (owner 13:19): opened from a case, the next return to Cases finds the page as it was left (casesView.ts).
+  const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => { if (caseParam) markBackToCases(sessionStorage); }, [caseParam]);
+  /** Back to where Review was opened from: the browser's previous page when it is ours, else the case on Cases. */
+  const goBack = useCallback(() => {
+    if (!caseParam) return;
+    if (location.key !== 'default') navigate(-1);
+    else navigate(`/case/${caseParam}`, { state: { backFromReview: true } });
+  }, [caseParam, location.key, navigate]);
   // Task 0258 (U3): the case's number and its other fields (member, entity) head the page view.
   const caseHeader = openCase ? <CaseHeader title={titles.get(openCase)} /> : null;
   const caseNumber = openCase ? titles.get(openCase)?.primary ?? null : null;
@@ -150,6 +195,7 @@ export default function Review({ caps }: { caps: string[] }) {
 
   const openOther = useCallback((packageId: string) => {
     if (caseParam) setParams({}, { replace: true });
+    hadWork.current = null; // a case picked from the list replaces the one held open
     setChosenCase(packageId);
     setSelectedId(null);
     setDraft(null);
@@ -303,10 +349,12 @@ export default function Review({ caps }: { caps: string[] }) {
       else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); choose(order[index - 1]); }
       else if (event.key === 'Escape' && draft) setDraft(null);
       else if (event.key === 'Escape' && expanded) setExpanded(false);
+      // 0280 (owner 13:19): with nothing else open, Esc takes the same step back as the back link and the browser's Back.
+      else if (event.key === 'Escape' && caseParam) { event.preventDefault(); goBack(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choose, decide, draft, expanded, fieldCheckOpen, finishing, index, order, selected]);
+  }, [caseParam, choose, decide, draft, expanded, fieldCheckOpen, finishing, goBack, index, order, selected]);
 
   // U027: Review opens with focus on the current item in the list, so the keys work straight away. Afterwards focus
   // follows the current item while it is in the list, or when it was lost (the decided item's button left the page).
@@ -325,13 +373,20 @@ export default function Review({ caps }: { caps: string[] }) {
     button.scrollIntoView({ block: 'nearest' });
   }, [listKey, selectedKey]);
 
-  const headline = list ? reviewHeadline(list.totalFindings, list.totalFieldChecks) : null;
+  const caseDone = !!doneCase || linkedNothing;
+  // 0280 (1): opened from a case, the header counts that case only, as its list does.
+  const headline = caseParam ? (caseDone ? null : reviewHeadline(items.length, fieldCheckHeld ? 1 : 0))
+    : list ? reviewHeadline(list.totalFindings, list.totalFieldChecks) : null;
   const needsMark = !!selected && !pageCheck && !selected.hasBoundingBox && !draft;
   const unplacedNow = !!selected && !pageCheck && !selected.hasBoundingBox;
-  const openInList = cases.some((c) => c.packageId === openCase);
-  const openSummary: ReviewCaseSummary | null = openCase ? cases.find((c) => c.packageId === openCase)
-    ?? { packageId: openCase, priority: 'NORMAL', openFindings: items.length, fieldCheckHeld } : null;
-  const nothing = !isLoading && !loadingItems && !selectedKey;
+  const listed = caseParam ? [] : waiting;
+  const openInList = listed.some((c) => c.packageId === openCase);
+  const openSummary: ReviewCaseSummary | null = !openCase ? null
+    : caseDone ? { packageId: openCase, priority: cases.find((c) => c.packageId === openCase)?.priority ?? 'NORMAL', openFindings: 0, fieldCheckHeld: false }
+    : cases.find((c) => c.packageId === openCase) ?? { packageId: openCase, priority: 'NORMAL', openFindings: items.length, fieldCheckHeld };
+  // D1, 0280 (5): "All clear" only from the Review tab and only when no case waits; while the next one opens, the loader.
+  const nothing = !caseParam && !caseDone && !isLoading && !loadingItems && !selectedKey && waiting.length === 0 && !list?.next;
+  const openingNext = !caseParam && !caseDone && !isLoading && !selectedKey && !nothing && !loadingItems;
   // Owner's test 17:51 (V4, V5): while the next case loads, the list stays and only the page area shows the loader.
   const loadingCase = !!openCase && loadingItems && !selectedKey;
 
@@ -373,9 +428,18 @@ export default function Review({ caps }: { caps: string[] }) {
     <div className="cf-review">
       <header className="cf-page-head cf-review-head">
         <div>
+          {/* Task 0280 (owner 13:19): opened from a case, the way back: Cases, or Cases with this case's panel open. */}
+          {caseParam && (
+            <nav className="cf-backlink" aria-label="Back">
+              <Link to="/" state={{ backFromReview: true }}>← {NAV.cases}</Link>
+              <span aria-hidden="true"> › </span>
+              <Link to={`/case/${caseParam}`} state={{ backFromReview: true }} className="cf-mono">{nameOf(caseParam)}</Link>
+            </nav>
+          )}
           <h1 className="cf-title">Review</h1>
           <p className="cf-lede">
-            {isLoading ? 'Loading the cases…' : headline ? <mark className="cf-mark-text">{headline}</mark> : 'The queue is clear.'}
+            {isLoading ? 'Loading the cases…' : headline ? <mark className="cf-mark-text">{headline}</mark>
+              : caseParam ? REVIEW_DONE_WORDS.caseClear : 'The queue is clear.'}
           </p>
         </div>
       </header>
@@ -387,17 +451,19 @@ export default function Review({ caps }: { caps: string[] }) {
       {nothing && (
         <div className="cf-empty cf-empty-large">
           <span className="cf-empty-bars" aria-hidden="true"><span /><span /><span /></span>
-          <p className="cf-empty-title">Nothing left to decide</p>
+          <p className="cf-empty-title">{REVIEW_DONE_WORDS.allClear}</p>
           <p className="cf-empty-text">New findings land here when LexaVault is unsure. Reviewed cases go back to processing by themselves.</p>
           {caps.includes(CAP.desk) && <Link to="/" className="cf-btn" data-variant="ghost">Back to {NAV.cases}</Link>}
         </div>
       )}
 
-      {(selectedKey || loadingCase) && (
-        <div className="cf-review-grid" data-item={selectedKey === FIELD_CHECK ? 'field-check' : 'finding'} data-expanded={expanded || undefined}>
+      {openingNext && <PageLoader label="Opening the next case" />}
+
+      {(selectedKey || loadingCase || caseDone) && (
+        <div className="cf-review-grid" data-item={caseDone ? 'done' : selectedKey === FIELD_CHECK ? 'field-check' : 'finding'} data-expanded={expanded || undefined}>
           <nav className="cf-queue" aria-label="Cases in Review">
             {!openInList && openCaseBlock}
-            {cases.map((c) => (c.packageId === openCase ? openCaseBlock : (
+            {listed.map((c) => (c.packageId === openCase ? openCaseBlock : (
               <button key={c.packageId} type="button" className="cf-queue-case-line" onClick={() => openOther(c.packageId)}>
                 <span className="cf-mono">{titles.get(c.packageId)?.primary ?? 'Case'}</span>
                 {c.priority === 'URGENT' && <span className="cf-queue-tag">{CASE_TAGS.urgent}</span>}
@@ -405,7 +471,7 @@ export default function Review({ caps }: { caps: string[] }) {
               </button>
             )))}
             {finishedPage && <p className="cf-queue-finished" aria-hidden="true">{finishedPage}</p>}
-            {(places.length > 0 || list?.next) && (
+            {!caseParam && (places.length > 0 || list?.next) && (
               <div className="cf-queue-pager">
                 <button type="button" className="cf-btn" data-size="sm" disabled={places.length === 0}
                   onClick={() => setPlaces((p) => p.slice(0, -1))}>Previous 50</button>
@@ -414,6 +480,11 @@ export default function Review({ caps }: { caps: string[] }) {
               </div>
             )}
           </nav>
+
+          {caseDone && openCase && (
+            <DoneCard packageId={openCase} title={titles.get(openCase)?.primary ?? 'Case'} decided={!!doneCase}
+              canOpenCases={caps.includes(CAP.desk)} />
+          )}
 
           {loadingCase && (
             <section className="cf-viewer" aria-label="Page">
@@ -736,6 +807,9 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
   onExpand: (expanded: boolean) => void;
 }) {
   const { data: check, error, isLoading, mutate } = useFieldCheck(packageId);
+  // Owner's test 7 Dec 12:40 (D2): a wheel turned over the open Reason list can scroll the page behind it; each pick
+  // brings the page back to the value.
+  const [picks, setPicks] = useState(0);
   const footer = (
     <>
       {/* Task 0132 (D1): the owner-approved way to stop checking a field is its "Checked in documents" switch (named so since task 0268). */}
@@ -751,7 +825,7 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
   );
   return (
     <>
-      {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} expanded={expanded} onExpand={onExpand} /> : (
+      {check ? <RedactedPage packageId={packageId} check={check} caseNumber={caseNumber} header={header} expanded={expanded} onExpand={onExpand} recentre={picks} /> : (
         <section className="cf-viewer" aria-label={FIELD_CHECK_WORDS.eyebrow}>
           <div className="cf-viewer-bar">{header}</div>
           {isLoading && <PageLoader label="Reading the documents" />}
@@ -760,7 +834,7 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
       )}
       {check ? (
         <FieldCheck ref={actions} packageId={packageId} check={check} caseNumber={caseNumber} footer={footer}
-          onDecided={() => { void mutate(); onDecided(); }} />
+          onDecided={() => { void mutate(); onDecided(); }} onReasonPicked={() => setPicks((n) => n + 1)} />
       ) : (
         <aside className="cf-decision" aria-label="Decision">
           <p className="cf-eyebrow">{FIELD_CHECK_WORDS.panelEyebrow}</p>
@@ -768,6 +842,58 @@ function FieldCheckArea({ packageId, header, caseNumber, actions, onDecided, can
         </aside>
       )}
     </>
+  );
+}
+
+/** Task 0280 (owner 13:13): the words of the Done card and of an empty Review. */
+export const REVIEW_DONE_WORDS = {
+  saved: (title: string) => `Case ${title}: decision saved.`,
+  nothingHere: (title: string) => `Case ${title}: nothing waiting for you.`,
+  caseClear: 'Nothing waiting in this case.',
+  allClear: 'All clear: nothing waiting for you',
+  follow: 'Follow this case',
+  back: `Back to ${NAV.cases}`,
+  status: 'Where the case is now',
+} as const;
+
+/** The case's way after Review, as the Done card follows it (owner: Moving on → Redacting → Exported ✓). */
+export function doneSteps(stage: StageKey): { steps: string[]; now: number; stopped: boolean } {
+  const steps = ['Moving on', 'Redacting', ...(stage === 'approval' ? ['Waiting for approval'] : []),
+    ...(stage === 'exporting' ? ['Exporting'] : []), 'Exported ✓'];
+  if (stage === 'stopped') return { steps, now: -1, stopped: true };
+  const at = stage === 'redacting' ? 1 : stage === 'approval' ? steps.indexOf('Waiting for approval')
+    : stage === 'exporting' ? steps.indexOf('Exporting') : stage === 'delivered' ? steps.length - 1 : 0;
+  return { steps, now: at, stopped: false };
+}
+
+/**
+ * Task 0280 (owner 13:13, 4): after a case's last decision the right side becomes this card: what was saved, a status
+ * line that follows the case live, and the way on. No jump to another case from here.
+ */
+function DoneCard({ packageId, title, decided, canOpenCases }: { packageId: string; title: string; decided: boolean; canOpenCases: boolean }) {
+  const { data: pkg } = usePackage(packageId);
+  const way = doneSteps(pkg ? tileOf(pkg) : 'review');
+  return (
+    <section className="cf-review-done" aria-label="Case done" data-testid="review-done">
+      <span className="cf-created-seal" aria-hidden="true"><span /><span /><span /></span>
+      <h2 className="cf-title">{decided ? REVIEW_DONE_WORDS.saved(title) : REVIEW_DONE_WORDS.nothingHere(title)}</h2>
+      <p className="cf-eyebrow">{REVIEW_DONE_WORDS.status}</p>
+      {way.stopped ? (
+        <p className="cf-done-status" role="status" data-testid="done-status">{statusInfo(pkg?.status ?? '').label}</p>
+      ) : (
+        <ol className="cf-done-steps" role="status" aria-live="polite" data-testid="done-status">
+          {way.steps.map((step, n) => (
+            <li key={step} data-state={n < way.now ? 'done' : n === way.now ? 'now' : 'next'} aria-current={n === way.now ? 'step' : undefined}>{step}</li>
+          ))}
+        </ol>
+      )}
+      {canOpenCases && (
+        <div className="cf-created-actions">
+          <Link to={`/case/${packageId}`} className="cf-btn" data-variant="solid">{REVIEW_DONE_WORDS.follow}</Link>
+          <Link to="/" className="cf-btn" data-variant="ghost">{REVIEW_DONE_WORDS.back}</Link>
+        </div>
+      )}
+    </section>
   );
 }
 
