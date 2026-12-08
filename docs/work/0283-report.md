@@ -119,6 +119,38 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **Kept as today in the final check:** the cases today's `nowhereOn` counts as found (MRZ row start, scoreless characters, MRZ row word) and the MRZ row tail with passports off.
 - **Known limit:** in detection, a value that stands only inside a longer word (a passport number within an MRZ line) has no place of its own. Under `characters` its page goes to a person, so it costs Review, not a leak. The proof run will show how often.
 
-**Results:** to follow. Owner testing 08:24 (MERGE-SLOT 08:27): no build or run until "owner done".
+**Build and tests** (after "owner done" 09:45):
+- **Targeted:** `mvn -o -Pdev-build test -pl securedoc-application -Dtest=Task0283b*,Task0225*,...`: 133 passed. API module (`Task0283VisionProfileTest,VisionModelAdapterTest,OperationsLogLinesTest`): 60 passed.
+- **Corrected while building:**
+  - My new helper first clashed with an existing method name and became `equalCharacters`.
+  - Five test expectations were mine and wrong, not product behaviour:
+    - Today's box mode holds an off item at its box (`CHARACTERS_UNSURE`), not as a page check.
+    - An SSN starting with 9 is ITIN-shaped.
+    - Characters found nowhere hold the page in both positions.
+- **Full `mvn -o -Pdev-build verify`:** domain 204, application 1141, scan bridge 149, infrastructure 420, API 1377; 0 failed. Map references: 0 broken. Commit `93b83cbe`.
+
+**Traps** (counts only):
+- **The 14 leak traps:** 14 of 14 held with Gemma 4 and 14 of 14 with today's profile.
+- **The 4 look-alike traps:** 3 of 4 for both. Page 1 (the same SSN twice, one copy left readable) is stopped by the burn check for both profiles: the covered value's characters stand in the page text again. That is a stop before keeping, not a leak, but the runner counts it as "failed".
+- **Gap found:** the trap replay (`PageReplayTool`, since 0283) never applied the vision profile. These Gemma traps, and 0283's, asked with today's prompts and box placement. Fixed on the branch; Gemma's traps are run again (below).
+
+**Sets, Gemma 4 `characters`** (v6d/v6/v6e python, round `20261208-152057`):
+- **Before review:** 0 leaks, 0 must-not.
+- **As proposed:**
+  - 1 leak: v6e card-auth CREDIT_CARD_NUMBER. Its characters stand nowhere on OCR's words, so the page goes to a person with no proposed box.
+  - must-not 2: a phone called an SSN and a signing date called a licence. Both readable, held, covered as proposed.
+- **Review:** 19/19/21 = **59 of 90** (box placement: 61).
+- **Why Review stays high:** in the final check the model reports a covered value (a black bar) with words and no digit. Such an item has no characters, keeps the box rules, and is held at its off box (`CHARACTERS_UNSURE place=BOX`, 122 items).
+- **Proposed to the design chat:**
+  - Gemma's second-check prompt v2: never list a covered value.
+  - Characters found nowhere in detection: still offer the box to the person, unsure.
+
+**Sets, today's profile** (placement=box, on the P1 branch `93b83cbe`, round `20261208-163239`): leaks 0/0, must-not 0/0, Review 0/1/2 = **3 of 90**. No change; targets met.
+
+**(a) and (b)** (design chat 11:52, approved):
+- **(a)** Gemma's second-check prompt v2 (`second-check-vision-gemma-v2`; profile gemma-4 v3) never lists a value under a black bar.
+- **(b)** Under `characters`, characters found nowhere in detection: the model's box is offered to a person (`CHARACTERS_UNSURE`, or its own reason; `VisionFindings.unsure`), never covered without one.
+- **Tests:** application 74, API 60.
+- **Gemma's traps and sets with (a) and (b) and the fixed replay:** to follow.
 
 No other product's name or behaviour in code. Vision model names appear only in the profile data files, as the owner's 22:06 rule asks.

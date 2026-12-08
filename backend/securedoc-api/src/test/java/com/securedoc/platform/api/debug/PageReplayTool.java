@@ -201,12 +201,19 @@ class PageReplayTool {
                 finalCheckVision = recordedVision(answers, "finalCheck.vision.decided");
             }
         }
+        // Task 0283b: the vision model's own profile (prompts, image side, reasoning effort, placement), as the app
+        // builds its adapters (ApplicationServiceConfig); before, the replay always asked as the first profile.
+        com.securedoc.platform.ai.analysis.VisionProfile profile = com.securedoc.platform.ai.analysis.VisionProfile
+                .forModel(settings.getProperty("securedoc.ai.vision.model", "")).profile();
+        System.out.println("REPLAY_VISION_PROFILE " + com.securedoc.platform.ai.analysis.VisionProfile
+                .forModel(settings.getProperty("securedoc.ai.vision.model", "")).word() + " placement=" + profile.placement());
         VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers, "vision.decided")
                 : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
                         settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
-                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true)
+                        settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true, profile.findPrompt())
                         .withReasoningEffort(reasoningEffort(settings))
-                        .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
+                        .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096))
+                        .withProfile(profile);
         PdfPageImageAdapter images = new PdfPageImageAdapter(tesseract);
         SensitiveDataDetectionService detection = new SensitiveDataDetectionService(new Documents(), new Packages(),
                 new Artifacts(), new Storage(), semantic, rules, rules, new Policies(), onlyThesePages, new Findings(),
@@ -261,9 +268,10 @@ class PageReplayTool {
                     : new VisionModelAdapter(settings.getProperty("securedoc.ai.vision.base-url",
                             settings.getProperty("securedoc.ai.base-url")), settings.getProperty("securedoc.ai.vision.model"),
                             settings.getProperty("securedoc.ai.api-key", ""), Duration.ofMinutes(5), true,
-                            VisionModelAdapter.SECOND_CHECK_VERSION)
+                            profile.secondCheckPrompt())
                             .withReasoningEffort(reasoningEffort(settings))
-                            .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096));
+                            .withMaxOutputTokens(number(settings, "securedoc.ai.vision.max-output-tokens", 4096))
+                            .withProfile(profile);
             if (checkVision != null) check = check.withVision(new Routes(), images, checkVision);
             // Task 0228: as the app is wired (ApplicationServiceConfig); REPLAY_0228=off: as a python round ran before.
             boolean with0228 = !env("REPLAY_0228", "on").equalsIgnoreCase("off");

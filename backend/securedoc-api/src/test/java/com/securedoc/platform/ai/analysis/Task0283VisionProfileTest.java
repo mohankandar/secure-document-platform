@@ -39,7 +39,9 @@ class Task0283VisionProfileTest {
     @DisplayName("task 0283b: placement is box or characters; Gemma 4's profile places by characters, the others by box")
     void placementPerProfile() {
         assertTrue(VisionProfile.named("gemma-4").placesByCharacters());
-        assertEquals(2, VisionProfile.named("gemma-4").version(), "a changed profile gets a new version");
+        assertEquals(3, VisionProfile.named("gemma-4").version(), "a changed profile gets a new version");
+        assertEquals("second-check-vision-gemma-v2", VisionProfile.named("gemma-4").secondCheckPrompt());
+        assertTrue(VisionModelAdapter.prompt("second-check-vision-gemma-v2").contains("black bar"), "(a): never a covered value");
         assertFalse(VisionProfile.named("granite-vision-4.1").placesByCharacters());
         for (String name : VisionProfile.names()) {
             String placement = VisionProfile.named(name).placement();

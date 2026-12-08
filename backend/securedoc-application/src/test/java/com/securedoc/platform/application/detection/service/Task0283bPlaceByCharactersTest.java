@@ -75,7 +75,7 @@ class Task0283bPlaceByCharactersTest {
     }
 
     @Test
-    @DisplayName("characters nowhere: characters holds the page; box trusts a box on no other value as before")
+    @DisplayName("characters nowhere: characters holds the page and offers the box to a person; box as before")
     void charactersNowhere() {
         // OCR read the value's cell as "=": no digit in the box, so today's trusted box decides (no page check).
         PageText page = new Page().word("Social", 0.100, 0.200, 0.9).word("Security", 0.150, 0.200, 0.9)
@@ -85,7 +85,21 @@ class Task0283bPlaceByCharactersTest {
         assertTrue(of(page, item, false).stream().noneMatch(c -> c.type() == EntityType.UNREAD_PAGE), "box: as before");
         List<Candidate> characters = of(page, item, true);
         assertTrue(characters.stream().anyMatch(c -> c.type() == EntityType.UNREAD_PAGE), "characters: held " + characters);
-        assertTrue(characters.stream().noneMatch(c -> c.type() == EntityType.SSN), "no cover at the box: " + characters);
+        // Design chat 11:52 (b): the model's box is offered to the person, unsure; never covered without a person.
+        assertTrue(characters.stream().anyMatch(c -> c.type() == EntityType.SSN), "offered at the box: " + characters);
+        assertTrue(characters.stream().filter(c -> c.type() == EntityType.SSN)
+                .allMatch(c -> c.placement().reason() != null), "for a person (its own reason, else CHARACTERS_UNSURE): "
+                + characters);
+    }
+
+    @Test
+    @DisplayName("(b) unsure: a value that would be covered without a person goes to one (CHARACTERS_UNSURE)")
+    void unsureGoesToAPerson() {
+        Candidate auto = of(twice(), new VisionPageResult.Item(Kind.SSN, ROWS_AWAY, false, "219-09-9999",
+                "Social Security Number"), true).get(0);
+        assertEquals(null, auto.placement().reason(), "covered without a person");
+        assertEquals("CHARACTERS_UNSURE", VisionFindings.unsure(auto).placement().reason());
+        assertEquals(auto.location(), VisionFindings.unsure(auto).location(), "at the same place");
     }
 
     @Test

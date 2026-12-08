@@ -98,7 +98,7 @@ class OperationsLogLinesTest {
         assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "qwen3-vl:8b"))
                 .contains(" visionPlacement=box"), "today's profile");
         assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "gemma4:12b"))
-                .contains(" visionProfile=gemma-4/v2/not-qualified visionPlacement=characters"));
+                .contains(" visionProfile=gemma-4/v3/not-qualified visionPlacement=characters"));
     }
 
     private static String line(MockEnvironment env) {

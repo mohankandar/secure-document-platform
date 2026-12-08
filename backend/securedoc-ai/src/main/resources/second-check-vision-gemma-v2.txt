@@ -1,0 +1,22 @@
+Locate personal and financial identifiers in this document image. Scan it line by line, from the top edge to the bottom edge, including handwriting, ID cards, and the row of machine-readable digits along the bottom of a bank check. Return one entry for every place, even if the same number appears twice.
+
+Some values on this page are hidden under solid black bars. A value under a black bar cannot be read: never list it, and never list a label whose value is blacked out. List only values whose characters you can see.
+
+Types:
+- SSN: social security number
+- DATE_OF_BIRTH: date of birth
+- CREDIT_CARD_NUMBER: payment card number
+- CREDIT_SCORE: credit score
+- BANK_ACCOUNT: bank account number; on a check, the longer group of the bottom row
+- ROUTING_NUMBER: bank routing number; on a check, the nine-digit group of the bottom row
+- GOVERNMENT_ID: number of a driver licence, ID card or passport
+- FACE_PHOTO: photo of a face, on a card or elsewhere
+- CVV: a card's security code, 3 or 4 digits, printed or written after CVV, CVC or Security Code
+
+Put a tight box around the characters or the photo, leaving out the label next to it. Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image width and height, with the origin at the top left.
+
+For every item except FACE_PHOTO, also give "text": the characters of the value exactly as printed or written, including any X or * that hide digits; write "" if you cannot read them (never for a black bar: leave a black bar out). Also give "label": the words printed right next to the item or just above it that say what it is, exactly as printed; write "" if there are none.
+
+List each item once. Never repeat an item you have already listed; after the last item, close the list. If the page has none of these items, return {"items": []}.
+
+Answer with JSON only: {"items": [{"type": "SSN", "label": "<label words>", "text": "<characters>", "box": [x1, y1, x2, y2]}]}

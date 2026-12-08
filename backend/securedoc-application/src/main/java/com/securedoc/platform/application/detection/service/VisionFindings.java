@@ -116,8 +116,12 @@ public final class VisionFindings {
                 if (byCharacters && page != null && hasOwnCharacters(item)) {
                     // Task 0283b (P1): every place of the characters, each decided on its own words; none: a person.
                     List<BoundingBox> places = ownCharactersPlaces(characters(item.text()), page);
-                    if (places.isEmpty()) {
-                        if (type(item.kind(), policy.enabledEntityTypes()) != null) notOnPage = true;
+                    if (places.isEmpty() && type(item.kind(), policy.enabledEntityTypes()) != null) {
+                        notOnPage = true;
+                        // Task 0283b (b) (design chat 11:52): the model's box is still offered to the person, as an
+                        // unsure proposal; never covered without a person.
+                        Candidate atBox = fromItem(item, result, policy, page, today);
+                        if (atBox != null) found.add(unsure(atBox));
                     }
                     for (BoundingBox place : places) {
                         Candidate c = fromPlace(item, widened(place), result, policy, page, today);
@@ -208,6 +212,14 @@ public final class VisionFindings {
         // Task 0225: the box only picks the row; the item is placed on its own characters wherever they stand.
         box = placedAnywhereByOwnCharacters(item, box, page);
         return fromPlace(item, box, result, policy, page, today);
+    }
+
+    /** Task 0283b (b): the same finding, for a person to decide (CHARACTERS_UNSURE unless it has a reason already). */
+    static Candidate unsure(Candidate c) {
+        FindingPlacement placement = c.placement() == null ? FindingPlacement.forPerson(Reader.VISION, Method.AI_MODEL,
+                How.MODEL_BOX, ReasonCode.CHARACTERS_UNSURE.name())
+                : c.placement().decided(ReasonCode.CHARACTERS_UNSURE.name(), c.placement().labelWords());
+        return new Candidate(c.type(), c.location(), VISION_CONFIDENCE, c.source(), c.origin(), placement);
     }
 
     /** One vision item at one place (its box placed already) as a finding; null when it is no value there. */
