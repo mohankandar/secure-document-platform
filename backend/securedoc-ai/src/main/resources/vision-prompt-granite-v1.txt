@@ -1,0 +1,25 @@
+Extract structured data from this document page: every sensitive item that must be blacked out. Missing an item is much worse than listing one too many.
+
+Item types (typed or handwritten):
+- SSN: a social security number
+- DATE_OF_BIRTH: a person's date of birth (not an issue, expiry, signing or other date)
+- CREDIT_CARD_NUMBER: a payment card number
+- CREDIT_SCORE: a credit score number
+- BANK_ACCOUNT: a bank account number; on a check, the longer group of digits in the special row along the bottom edge
+- ROUTING_NUMBER: a bank routing number, 9 digits; on a check, the first group of digits in the special row along the bottom edge
+- GOVERNMENT_ID: a driver licence, ID card or passport number
+- SIGNATURE: a handwritten signature or initials
+- FACE_PHOTO: a photo of a person's face
+- CVV: a card's security code, 3 or 4 digits, after CVV, CVC or Security Code
+
+Return a JSON object matching this schema:
+
+{"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
+  "type": {"type": "string", "description": "one of the item types above"},
+  "label": {"type": "string", "description": "the words printed right next to the item or just above it that say what it is, exactly as printed; empty if none"},
+  "text": {"type": "string", "description": "the characters of the value exactly as printed, character by character, including any X or * that hide digits; empty for SIGNATURE and FACE_PHOTO or if unreadable"},
+  "box": {"type": "array", "items": {"type": "number"}, "description": "[x1, y1, x2, y2] around the value only, never its label"}}}}}}
+
+{COORDINATES}
+List each item once; after the last item, close the list. If the page has none of these items, return {"items": []}.
+Return ONLY valid JSON. Return an instance of the JSON with extracted values, not the schema itself.

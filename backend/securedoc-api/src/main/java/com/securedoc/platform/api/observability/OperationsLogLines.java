@@ -95,6 +95,9 @@ public class OperationsLogLines {
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0283: the vision model's profile: name/version/qualified, not-qualified, or not-own (asked as the first).
+                + " visionProfile=" + (visionModel.isBlank() ? "none"
+                        : com.securedoc.platform.ai.analysis.VisionProfile.forModel(visionModel).word())
                 + switches(); // 0269a and the reading switches, last
     }
 

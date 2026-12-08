@@ -89,6 +89,9 @@ public final class VisionModelAdapter implements VisionModelPort {
     private volatile String reasoningEffort = "";
     /** Task 0153: {@code securedoc.ai.vision.max-output-tokens}. */
     private volatile int answerTokens = DEFAULT_ANSWER_TOKENS;
+    /** Task 0283: the profile's image side (0: the page as rendered) and whether the first asking sends the shape. */
+    private volatile int maxImageSide = 0;
+    private volatile boolean shapedFirst = false;
     private final Duration timeout;
     private final boolean localOnly;
     private final String host;
@@ -167,8 +170,8 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     private Answer askReadable(PageImage image, int page, double penalty, String text)
             throws IOException, InterruptedException {
-        Answer answer = ask(image, page, false, penalty, text);
-        if (!answer.result().read() && "ANSWER_NOT_READABLE".equals(answer.result().reason())) {
+        Answer answer = ask(image, page, shapedFirst, penalty, text);
+        if (!shapedFirst && !answer.result().read() && "ANSWER_NOT_READABLE".equals(answer.result().reason())) {
             // Task 0119: on a page with nothing to find the model can answer in words ("There are none.") instead
             // of JSON. Asked once more with the answer's JSON shape enforced; only an unreadable answer is asked
             // again, so a readable answer is never changed (the shape alone was seen to find less).
@@ -384,6 +387,16 @@ public final class VisionModelAdapter implements VisionModelPort {
         return this;
     }
 
+    /**
+     * Task 0283: the profile's way of asking, besides its prompt (given to the constructor): the image's longest side,
+     * and the answer's JSON shape on the first asking. {@code standard}: 0 and false, as before.
+     */
+    public VisionModelAdapter withProfile(VisionProfile profile) {
+        this.maxImageSide = profile.maxImageSide();
+        this.shapedFirst = profile.shapedFirst();
+        return this;
+    }
+
     /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */
     public VisionModelAdapter withReasoningEffort(String effort) {
         this.reasoningEffort = effort == null ? "" : effort.strip();
@@ -414,7 +427,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         // dates as dates of birth and ID numbers, a card on a page with no number): the round-6 rise in Review.
         body.put("messages", List.of(Map.of("role", "user", "content", List.of(
                 Map.of("type", "image_url", "image_url", Map.of("url",
-                        "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png()))),
+                        "data:image/png;base64," + Base64.getEncoder().encodeToString(scaled(image.png(), maxImageSide)))),
                 Map.of("type", "text", "text", text)))));
         if (shaped) body.put("response_format", Map.of("type", "json_schema", "json_schema",
                 Map.of("name", "answer", "schema", ANSWER_SHAPE)));
@@ -760,6 +773,37 @@ public final class VisionModelAdapter implements VisionModelPort {
         if (a == null) return b;
         if (b == null || a.equals(b)) return a;
         return null;
+    }
+
+    /**
+     * Task 0283: the page scaled down so its longest side is {@code side} pixels, keeping its shape; the boxes are on a 0
+     * to 1000 scale of the image, so they mean the same place. {@code side} 0, a smaller page or an unreadable image:
+     * the bytes as they are.
+     */
+    static byte[] scaled(byte[] png, int side) {
+        if (side <= 0) return png;
+        try {
+            BufferedImage pixels = ImageIO.read(new ByteArrayInputStream(png));
+            if (pixels == null) return png;
+            int longest = Math.max(pixels.getWidth(), pixels.getHeight());
+            if (longest <= side) return png;
+            double factor = (double) side / longest;
+            int width = Math.max(1, (int) Math.round(pixels.getWidth() * factor));
+            int height = Math.max(1, (int) Math.round(pixels.getHeight() * factor));
+            BufferedImage smaller = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = smaller.createGraphics();
+            try {
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                        java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.drawImage(pixels, 0, 0, width, height, null);
+            } finally {
+                g.dispose();
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return ImageIO.write(smaller, "png", out) ? out.toByteArray() : png;
+        } catch (IOException | RuntimeException unreadable) {
+            return png;
+        }
     }
 
     /** This machine or a private network: never an address on the internet. Asked each time (an address can change). */

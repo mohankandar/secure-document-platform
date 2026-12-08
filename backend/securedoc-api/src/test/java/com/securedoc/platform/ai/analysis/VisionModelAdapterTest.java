@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -765,6 +766,63 @@ class VisionModelAdapterTest {
                         + "\"box\": [1, 2, 3, 4]}, {\"type\": \"SS"));
         assertEquals("{\"items\": [{\"a\": {\"b\": 1}}, {\"c\": 2}]}",
                 VisionModelAdapter.complete("{\"items\": [{\"a\": {\"b\": 1}}, {\"c\": 2}], \"more\": {\"x\": 1}}"));
+    }
+
+    /** Task 0283: the first profile (today's) asks exactly as before: prompt v5, no shape first, the page as is. */
+    @Test
+    void task0283_theFirstProfileAsksAsBefore() throws Exception {
+        VisionProfile standard = VisionProfile.forModel("").profile();
+        VisionPageResult result = new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, standard.findPrompt())
+                .withProfile(standard).read(png(800, 1000), 1);
+        assertTrue(result.read());
+        assertEquals(1, asked.size());
+        assertFalse(asked.get(0).contains("response_format"), "no shape on the first asking");
+        assertEquals(1000, heights.get(0), "the page as rendered");
+        assertTrue(asked.get(0).contains(quotedJson(VisionModelAdapter.prompt(VisionModelAdapter.PROMPT_VERSION))),
+                "prompt v5");
+    }
+
+    /**
+     * Task 0283: a profile that sends the shape first and has an image side: the first asking carries the answer's
+     * shape, the page is scaled down keeping its shape (800 x 1000 to 400 x 500), and an unreadable answer is not asked
+     * again (it already had the shape): the page is not read and goes to a person, as before.
+     */
+    @Test
+    void task0283_aProfileWithItsOwnShapeAndImageSide() throws Exception {
+        VisionProfile g = VisionProfile.named("granite-vision-4.1");
+        VisionProfile granite = new VisionProfile(g.name(), g.version(), g.models(), g.findPrompt(), g.secondCheckPrompt(),
+                500, true, g.chatTemplate(), g.weights(), g.qualified(), g.qualification());
+        VisionModelAdapter vision = new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, granite.findPrompt())
+                .withProfile(granite);
+        assertTrue(vision.read(png(800, 1000), 1).read());
+        assertTrue(asked.get(0).contains("\"response_format\""), "the shape on the first asking");
+        assertEquals(500, heights.get(0), "scaled to the profile's side");
+        assertTrue(asked.get(0).contains(quotedJson(VisionModelAdapter.prompt("vision-prompt-granite-v1"))),
+                "the profile's own prompt");
+        asked.clear();
+        heights.clear();
+        answer = "There are none.";
+        assertNotRead(vision.read(png(300, 400), 2), "LV-AI-005", "ANSWER_NOT_READABLE");
+        assertEquals(1, asked.size(), "not asked again: it already had the shape");
+        assertEquals(400, heights.get(0), "a page smaller than the side is sent as it is");
+    }
+
+    @Test
+    void task0283_scalingKeepsTheShapeAndLeavesWhatItCannotRead() throws Exception {
+        byte[] page = png(1700, 2200).png();
+        java.awt.image.BufferedImage small = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(VisionModelAdapter.scaled(page, 1100)));
+        assertEquals(850, small.getWidth());
+        assertEquals(1100, small.getHeight());
+        assertSame(page, VisionModelAdapter.scaled(page, 0), "0: the page as rendered");
+        assertSame(page, VisionModelAdapter.scaled(page, 2200), "not larger than the side");
+        byte[] notAPicture = {1, 2, 3};
+        assertSame(notAPicture, VisionModelAdapter.scaled(notAPicture, 100));
+    }
+
+    /** The text as it stands inside a JSON string in the request. */
+    private static String quotedJson(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
     }
 
     private static PageImage png(int width, int height) throws java.io.IOException {

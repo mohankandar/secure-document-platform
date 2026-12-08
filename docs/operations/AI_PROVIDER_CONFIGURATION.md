@@ -40,6 +40,10 @@ securedoc.ai.vision.model=<vision model name>
 # Optional: securedoc.ai.vision.base-url, securedoc.ai.api-key, securedoc.ai.reasoning-effort, securedoc.ai.pin-enabled
 ```
 
+The vision model name also selects how that model is asked (task 0283): its own profile, shipped with the product
+(`vision-profiles/` in the AI module), or, for a model with no profile of its own, the standard one. The startup line
+`STARTUP_SETTINGS` shows which (`visionProfile=name/version/qualified`, `not-qualified` or `not-own`).
+
 `securedoc.ai.provider` defaults to `openai-compatible`; `heuristic` (rules only) is for tests and tools. Any other
 value, `ollama` included, is refused at start. With no link or no text model the app starts, the AI shows as "not
 configured", and the pages that need it go to a person.

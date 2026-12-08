@@ -1,0 +1,5 @@
+# Task 0283: the vision model profiles, one per model (vision-profiles/<name>.properties).
+# The first is also the one for a model with no profile of its own (today's way of asking, unchanged).
+qwen3-vl
+granite-vision-4.1
+gemma-4

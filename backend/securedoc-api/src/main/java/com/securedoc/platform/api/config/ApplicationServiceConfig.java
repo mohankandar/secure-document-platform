@@ -1060,9 +1060,16 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
             AiRuntimeProperties ai) {
+        // Task 0283: the model's own profile (how it is asked); a model with none: today's, unchanged.
+        com.securedoc.platform.ai.analysis.VisionProfile profile = visionProfile(model);
         return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
+                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled(), profile.findPrompt())
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens).withProfile(profile);
+    }
+
+    /** Task 0283: the vision model selects its profile (owner 22:06: no other setting). */
+    static com.securedoc.platform.ai.analysis.VisionProfile visionProfile(String visionModel) {
+        return com.securedoc.platform.ai.analysis.VisionProfile.forModel(visionModel).profile();
     }
 
     /** Task 0139: the vision model's link: its own when set, else the AI link. */
@@ -1101,11 +1108,14 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
+        // Task 0283: the model's profile's own second-check prompt (the first profile: SECOND_CHECK_VERSION, as before).
+        com.securedoc.platform.ai.analysis.VisionProfile visionProfile = visionProfile(visionModel);
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
-                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+                        visionProfile.secondCheckPrompt())
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens)
+                .withProfile(visionProfile);
         // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
         // detection); task 0165: for the final check and the second check alike.
         java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,

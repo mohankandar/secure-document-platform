@@ -129,7 +129,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 | `CL/041-reporting-minutes-per-page.xml` (:59) | `reporting_tenant_settings.minutes_per_page` 0.5-30, default 1.0 `:11-25` (Task 0020 B2) | IN USE: same adapters `:28,86`, `JpaOperationsReadAdapter.java:393` |
 | `CL/047-tenant-redaction-kinds.xml` (:66) | `tenant_redaction_kinds` `:14-31` (Task 0043) | dropped by `CL/070` (12:120) |
 | `CL/048-searchable-redacted-pages.xml` (:67) | `tenant_redaction_policies.searchable_redacted_pages`, copies and deletes IMAGE_ONLY rows, halts if a row has no policy `:17-51` (Task 0047) | IN USE: `DocumentRedactionService` via `TenantRedactionPolicy.searchableRedactedPages` |
-| `CL/050-page-batches.xml` (:69) | `page_batch_size` 20, `page_batch_overlap` 2, check `:11-33` (Task 0049) | IN USE: `ApplicationServiceConfig.java:1422-1423` → `StagedProcessingService.java:151-161` → `PageBatchPlan.java:21,26` |
+| `CL/050-page-batches.xml` (:69) | `page_batch_size` 20, `page_batch_overlap` 2, check `:11-33` (Task 0049) | IN USE: `ApplicationServiceConfig.java:1432-1433` → `StagedProcessingService.java:151-161` → `PageBatchPlan.java:21,26` |
 | `CL/084-second-check.xml` (:83) | `second_check_enabled` default false `:7-16` (Task 0083) | IN USE (policy `secondCheck`, read by `DocumentRedactionService`, `FocusedReviewController`); matches owner "second check off by default" |
 | `CL/085-document-context.xml` (:85) | `document_context_enabled` default false; table `case_instructions` `:10-32` (Task 0065) | IN USE (12:73; `DocumentContext`) |
 | `CL/091-final-check-reread.xml` (:87) | `final_check_reread_enabled` default true `:11-21` (Task 0119) | IN USE (`FinalPatternCheck`) |

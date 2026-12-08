@@ -82,6 +82,21 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0283_theSettingsLineNamesTheVisionProfile() {
+        assertTrue(line(new MockEnvironment()).contains(" visionProfile=none"), "no vision model");
+        assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "qwen3-vl:8b"))
+                .contains(" visionProfile=qwen3-vl/v1/qualified"));
+        assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "granite-vision-4.1:4b-q8"))
+                .contains(" visionProfile=granite-vision-4.1/v1/not-qualified"));
+        assertTrue(line(new MockEnvironment().withProperty("securedoc.ai.vision.model", "some-vision:7b"))
+                .contains(" visionProfile=qwen3-vl/v1/not-own"), "a model with no profile of its own");
+    }
+
+    private static String line(MockEnvironment env) {
+        return new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")
