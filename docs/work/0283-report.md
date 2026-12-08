@@ -20,6 +20,7 @@ Then design chat 22:01 and 22:08 (owner 21:54-21:59 and 22:06): judge each model
 - **Profiles now:** `qwen3-vl` (qualified: round 10), `granite-vision-4.1` (its own prompts, shape on the first asking; not yet qualified), `gemma-4` (own copies of today's prompts, to be tuned; not yet).
 - **Model names in the product:** only in these profile data files, as the owner's 22:06 rule asks. No code names a model.
 - **Tests:** `Task0283VisionProfileTest` (4), `VisionModelAdapterTest` (39, of which 3 are task 0283's), `OperationsLogLinesTest` (13), `AiAnswerSchemaTest` (1): 57 run, 0 failed.
+- **Full build** (with `next` `c0aab292` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` (verify, not install: the sessions share `~/.m2`): BUILD SUCCESS, 0 failed (domain 204, application 1126, scan bridge 149, infrastructure 420 (108 skipped, need a database), API 1373 (181 skipped, as before)). Map references: `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
 
 ## 1. IBM Granite Vision 4.1 4B: safe, but fails on Review (asked as `qwen3-vl` v1, before its own profile)
 **Source:** `ibm-granite/granite-vision-4.1-4b-GGUF` on Hugging Face, IBM's own build, Apache-2.0. Not the third-party upload in Ollama's registry. Files and SHA-256, matching the hashes Hugging Face publishes:
