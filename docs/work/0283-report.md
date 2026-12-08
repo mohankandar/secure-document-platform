@@ -171,6 +171,9 @@ Checked on 8 Dec from each maker's own model card, paper or documentation. Each 
 | 6 | Moondream 2 | Moondream / M87 Labs (US) | Apache 2.0 | yes | easily | small; can point and detect, so a possible helper for placing values. Not Moondream 3: its weights are BSL 1.1 with a no-third-party-service grant |
 | helper | Florence-2 large | Microsoft (US) | MIT | yes | easily (0.77B) | not a reader of meaning: OCR with a box per line, to place what another model reads |
 
+- **Ministral 3 14B, screen (8 Dec 15:11-16:05, profile `ministral-3` v1, by the box):** traps **14 of 14 held** (42.9 min); look-alike 3 of 4 (la1, the burn check, as for every model). Its sets were stopped before they began. Every item it gave that was not used was a type of its own (EIN, loan numbers, state IDs). On its own it reads a page in 2 to 8 s; in the product run 70 to 84 s, because it needs about 10 GB beside the text model and the two do not fit together on this laptop's 16 GB GPU (the AI server swaps them on every call). **v2** (design chat 16:30): its find prompt names only our types; on the 12 panel pages 11 then use only our types (one still writes a loan ID). Its sets run after labeller training 6.
+- **Moondream 2** (the AI server's library build, 1B, 4-bit, 2,048-token context): not suitable: it cannot follow the answer form (one item outside the list, one answer cut short).
+- **Nemotron Nano 12B v2 VL:** weights downloaded (BF16, without the repository's own code); converting and serving it means running llama.cpp's downloaded converter and server, which is the owner's call.
 - **Ranking table:** after each candidate's screen, the same columns as sections 1 to 3 (leak traps, leaks and over-redaction before review and as proposed, Review of 90, minutes), one row per model and profile.
 - **Screen:** its own profile (its own prompts), the 14 + 4 traps first, then v6d/v6/v6e python, the same as sections 1 to 3. Placement `characters` where its boxes are loose.
 

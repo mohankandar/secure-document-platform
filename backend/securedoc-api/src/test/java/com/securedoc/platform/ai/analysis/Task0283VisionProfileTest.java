@@ -58,7 +58,10 @@ class Task0283VisionProfileTest {
         assertEquals("granite-vision-4.1", VisionProfile.forModel("Granite-Vision-4.1:4b-q8").profile().name());
         assertTrue(VisionProfile.forModel("granite-vision-4.1:4b-q8").own());
         assertEquals("gemma-4", VisionProfile.forModel("gemma4:12b-it-qat").profile().name());
-        assertEquals("ministral-3/v1/not-qualified", VisionProfile.forModel("ministral-3:14b").word());
+        assertEquals("ministral-3/v2/not-qualified", VisionProfile.forModel("ministral-3:14b").word());
+        assertEquals("vision-prompt-ministral-v2", VisionProfile.named("ministral-3").findPrompt());
+        assertTrue(VisionModelAdapter.prompt("vision-prompt-ministral-v2").contains("never any other"),
+                "v2 (design chat 16:30): only our type names");
         assertFalse(VisionProfile.named("ministral-3").placesByCharacters(), "screened first as today: by the box");
         assertEquals("qwen3-vl/v1/qualified", VisionProfile.forModel("qwen3-vl:8b").word());
         for (String other : new String[]{null, "", "some-vision:7b", "granite3.2-vision"}) {
