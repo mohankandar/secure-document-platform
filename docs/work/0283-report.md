@@ -87,7 +87,7 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **What would help:** placing a value by its characters only (proposal `0283-proposal-place-by-characters.md`, design chat 00:05), so an off box never decides where a cover goes or whether the final check holds.
 
 ## 3. Microsoft Phi-4 multimodal 5.6B: short (probes only)
-**Source:** `microsoft/Phi-4-multimodal-instruct`, revision `refs/pr/70` (Microsoft's weights in the format transformers reads natively), MIT. SHA-256 matches Hugging Face's: `model-00001-of-00002` `57b93f5d…3eb61a95`, `model-00002-of-00002` `fd6f60df…595e2967`, `vision-lora/adapter_model` `76facf46…33728f8a`. No GGUF exists, so it ran on a small local server: `C:\dev\lexavaultision-trial\phi4_server.py`, outside the repo, 127.0.0.1:8790, OpenAI-compatible, venv `C:\dev\lexavault\phi4-venv` with torch 2.15 cu132 and transformers 5.26. The model's own downloaded Python code is never run, and transformers' fetching of hub kernels is turned off.
+**Source:** `microsoft/Phi-4-multimodal-instruct`, revision `refs/pr/70` (Microsoft's weights in the format transformers reads natively), MIT. SHA-256 matches Hugging Face's: `model-00001-of-00002` `57b93f5d…3eb61a95`, `model-00002-of-00002` `fd6f60df…595e2967`, `vision-lora/adapter_model` `76facf46…33728f8a`. No GGUF exists, so it ran on a small local server: `C:\dev\lexavault\vision-trial\phi4_server.py`, outside the repo, 127.0.0.1:8790, OpenAI-compatible, venv `C:\dev\lexavault\phi4-venv` with torch 2.15 cu132 and transformers 5.26. The model's own downloaded Python code is never run, and transformers' fetching of hub kernels is turned off.
 
 | On the probe panel | Exact (of 35) | Not in the key | Seconds a page |
 |---|---|---|---|
