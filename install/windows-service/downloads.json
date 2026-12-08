@@ -1,0 +1,15 @@
+{
+  "about": "Task 0278: what the customer downloads at install time and LexaVault does not ship. Listed in docs/release/THIRD-PARTY-LICENCES.md by test-tools/licence-list.",
+  "downloads": [
+    {
+      "name": "Apache Commons Daemon procrun (prunsrv.exe, amd64)",
+      "maker": "The Apache Software Foundation (US)",
+      "licence": "Apache-2.0",
+      "version": "1.6.1",
+      "source": "https://commons.apache.org/proper/commons-daemon/download_daemon.cgi",
+      "file": "commons-daemon-1.6.1-bin-windows.zip",
+      "sha512": "a878177edc92e663c1113858f8903451ec02b5b033bca373bea4f8761d9196323771301fcd6a7b8387d8e2300f7a1056b9e08e83fca9703df32ac3ecd5b129f7",
+      "used_by": "install/windows-service (LexaVault and the reading service as Windows services)"
+    }
+  ]
+}
