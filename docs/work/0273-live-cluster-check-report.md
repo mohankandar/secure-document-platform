@@ -32,7 +32,7 @@ The script had never run before this session. It had four faults:
 3. **Run-once lock.** Windows PowerShell's `Start-Process` joins its arguments without quoting, so psql received the lock SQL in pieces, failed at once, and the lock was never held. The SQL is now quoted, and the check fails if the lock was not held for the full 15 s.
 4. **openssl and `nginx -t`.** Both write to stderr even when they succeed, and under `Stop` that stopped the script. Their exit codes now decide.
 
-**One expectation changed.** The script expected every case to end COMPLETED. With the stand-in AI, the final check's vision reading of the scanned page is "characters unsure", so it holds every case for a person (`CASE_FINISHED outcome=REVIEW reasons=FINAL_CHECK:SSN`). That is the product failing closed. COMPLETED and waiting in Review now both count as ended; a case still in processing does not. A new check confirms that each case finished exactly once across the servers' JSON logs.
+**One expectation changed.** The script expected every case to end COMPLETED. With the stand-in AI, the final check's vision reading of the scanned page is "characters unsure", so it holds every case for a person (`CASE_FINISHED outcome=REVIEW reasons=FINAL_CHECK:SSN`). That is the product failing closed. COMPLETED and waiting in Review now both count as ended; a case still in processing does not. A new check confirms that each case finished exactly once across the servers' JSON logs. **Owner, 2026-12-08 08:24 (through the design chat):** yes, a case held in Review counts as finished; it is the correct end state.
 
 ## Runs
 
