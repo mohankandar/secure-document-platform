@@ -161,7 +161,7 @@ Checked on 8 Dec from each maker's own model card, paper or documentation. Each 
 | 1 | Ministral 3 14B Instruct (2512) | Mistral (France) | Apache 2.0 | yes | 4-bit or 8-bit | newest; Mistral's replacement for Pixtral |
 | 2 | Pixtral 12B (2409) | Mistral | Apache 2.0 | yes | 4-bit or 8-bit | marked deprecated by Mistral; only if Ministral 3 reads badly |
 | 3 | Nemotron Nano 12B v2 VL | NVIDIA (US) | NVIDIA Open Model License | yes, "ready for commercial use" | 4-bit or 8-bit | strong at documents and OCR; whether the AI server runs it is still to check |
-| 4 | Llama 3.2 11B Vision | Meta (US) | Llama 3.2 Community License + use policy | yes, but the use policy withholds the licence for its multimodal models from a company or person based in the EU (users of a product built on it are exempt) | 4-bit | **owner question:** is the company based in the EU? If so, skip it |
+| last resort | Llama 3.2 11B Vision | Meta (US) | Llama 3.2 Community License + use policy | yes, but the use policy withholds the licence for its multimodal models from a company or person based in the EU | 4-bit | **skipped** (design chat 13:17): the company is US-based but sells to European customers, who could not be offered it |
 | 5 | SmolVLM2 2.2B | Hugging Face (US/France) | Apache 2.0 | yes | easily | small and fast; expected to send much to Review |
 | 6 | Moondream 2 | Moondream / M87 Labs (US) | Apache 2.0 | yes | easily | small; can point and detect, so a possible helper for placing values. Not Moondream 3: its weights are BSL 1.1 with a no-third-party-service grant |
 | helper | Florence-2 large | Microsoft (US) | MIT | yes | easily (0.77B) | not a reader of meaning: OCR with a box per line, to place what another model reads |
