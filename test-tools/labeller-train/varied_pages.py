@@ -216,10 +216,10 @@ class VariedValues(lp.Values):
 
 # ---------------------------------------------------------------------------------------------------- fields
 
-def _pick_field(r, negatives=0.0):
+def _pick_field(r, negatives=0.0, extra_labels=()):
     """(class or plain kind, label words, label class or None): a sensitive kind, a look-alike, or a plain field.
     ``negatives`` (mix v3 only) is the share of training-4 look-alikes; at 0 no extra number is drawn, so v1 and v2 pages
-    are the same as before."""
+    are the same as before. ``extra_labels`` (mix v4) adds look-alike labels."""
     if negatives and r.random() < negatives:
         cls = r.choice(list(NEGATIVE_LABELS))
         return cls, r.choice(NEGATIVE_LABELS[cls]), None
@@ -228,7 +228,7 @@ def _pick_field(r, negatives=0.0):
         cls = r.choice(lp.KINDS)
         return cls, r.choice(LABELS[cls]), cls
     if roll < 0.70:
-        return "OTHER_ID", r.choice(OTHER_ID_LABELS), None
+        return "OTHER_ID", r.choice(OTHER_ID_LABELS + list(extra_labels)), None
     if roll < 0.82:
         return "OTHER_DATE", r.choice(OTHER_DATE_LABELS), None
     kind = r.choice(list(PLAIN))
@@ -325,20 +325,26 @@ class Layout:
 # rest is prose). v1: training 1's pages. v2 (training 2, after training 1 missed most in tables and header rows): more of
 # both. Checking and held-out pages stay v1, so models are compared on the same pages.
 MIXES = {"v1": (0.35, 0.52, 0.70, 0.82, 0.90), "v2": (0.25, 0.37, 0.62, 0.87, 0.94),
-         "v3": (0.25, 0.37, 0.62, 0.87, 0.94)}
+         "v3": (0.25, 0.37, 0.62, 0.87, 0.94), "v4": (0.25, 0.37, 0.62, 0.87, 0.94)}
 # Mix v3 (training 4): v2's layouts, plus a share of pair rows (drawn first) and of look-alike fields.
-PAIR_SHARE = {"v3": 0.18}
-NEGATIVE_SHARE = {"v3": 0.15}
+PAIR_SHARE = {"v3": 0.18, "v4": 0.18}
+NEGATIVE_SHARE = {"v3": 0.15, "v4": 0.15}
 
 
 def varied_page(code, seed, mix="v1"):
-    """One varied page from ``seed``: a title, then blocks of fields in random layouts, prose, a footer."""
+    """One varied page from ``seed``: a title, then blocks of fields in random layouts, prose, a footer. Mix v4: some
+    pages are one of training 5's page kinds instead."""
+    if mix == "v4":
+        special = v4_page(code, seed)
+        if special is not None:
+            return special
     v = VariedValues(seed)
     r = v.r
     page = lp.Page(code, "varied", seed)
     lay = Layout(page, v)
     pair_share, negatives = PAIR_SHARE.get(mix, 0.0), NEGATIVE_SHARE.get(mix, 0.0)
-    pick = (lambda rr: _pick_field(rr, negatives)) if negatives else _pick_field
+    extra = V4_OTHER_ID_LABELS if mix == "v4" else ()
+    pick = (lambda rr: _pick_field(rr, negatives, extra)) if negatives else _pick_field
     page.text(36, 54, r.choice(TITLES), r.choice([12, 14, 16]))
     if r.random() < 0.5:
         page.text(36, 72, "Made-up form for training and tests. Reference copy.", 8)
@@ -377,6 +383,145 @@ def varied_page(code, seed, mix="v1"):
             page.text(36, y, r.choice(["Section", "Part", "Borrower", "Co-Borrower", "Payment", "Employer"])
                       + " " + str(r.randint(1, 6)), size + 2)
             y += size * 2.2
+    page.text(36, PAGE_H - 24, lp.FOOTER, 7)
+    page.text(PAGE_W - 36 - len(code) * CHAR_EM * 8, PAGE_H - 24, code, 8)
+    record = page.label_record()
+    for w in record["words"]:
+        w["conf"] = 1.0
+    return record
+
+
+# ---------------------------------------------------------------------------------------------------- mix v4
+
+# Training 5 (design chat 7 Dec 20:20; A's shadow truth count 20:22): the page kinds the labeller failed on in the shadow
+# runs. All four are mix v4 only, chosen by a draw of their own, so v1-v3 pages are the same as before.
+V4_OTHER_ID_LABELS = ["Transaction Ref.", "Escrow File No.", "Agency Case Number", "ULI", "Real Estate License No.",
+                      "Document Discriminator", "DD", "Stock #", "VIN", "Check No.", "State Employer ID",
+                      "Report Reference", "Contract No.", "Loan No."]
+# The check's bottom line as OCR reads it: the transit and on-us marks come out as one of these, or not at all.
+MICR_MARKS = [("\u2446", "\u2448"), (":", ":"), ("|:", "||"), ("C", "A"), ("", ""), ("'", "'"), ("1:", "11")]
+
+
+def check_page(page, v):
+    """A voided check: payer, date, check number, pay-to, amount, VOID, memo, then the bottom line: routing, account,
+    check number. Routing and account are tagged; the check number, amount and date are not."""
+    r = v.r
+    size = r.choice([9, 10, 11])
+    number = str(r.randint(101, 9999))
+    page.text(36, 60, v.name(), size + 1)
+    page.text(36, 60 + size * 1.5, f"{r.randint(10, 9999)} {r.choice(['Oak', 'Main', 'Elm', 'Pine'])} St", size)
+    page.text(PAGE_W - 120, 60, number, size + 1)
+    page.text(PAGE_W - 220, 60 + size * 3, "Date " + v.other_date(), size)
+    page.text(36, 60 + size * 6, "Pay to the order of", size)
+    page.text(36, 60 + size * 7.5, r.choice(["VOID", "V O I D", "VOIDED"]), size + 8)
+    page.text(PAGE_W - 160, 60 + size * 6, f"${r.randint(0, 9999):,}.{r.randint(0, 99):02d}", size)
+    page.text(36, 60 + size * 10, r.choice(["Dollars", "DOLLARS"]), size)
+    page.text(36, 60 + size * 12, r.choice(["First Sample Bank", "Example Credit Union", "Test Savings Bank"]), size)
+    page.text(36, 60 + size * 14, "Memo " + r.choice(["rent", "deposit", "", "payroll"]), size)
+    t, o = r.choice(MICR_MARKS)
+    y = 60 + size * 17
+    routing, account = v.routing(), v.account()
+    order = r.random()
+    x = page.text(50, y, t + routing + t, size + 2, "ROUTING", "VALUE")
+    x = page.text(x + CHAR_EM * (size + 2) * 2, y, account + o, size + 2, "ACCOUNT", "VALUE")
+    if order < 0.7:
+        page.text(x + CHAR_EM * (size + 2) * 2, y, number, size + 2)
+    if r.random() < 0.4:  # a direct deposit slip: the same numbers again under their labels
+        page.field(36, y + size * 4, r.choice(LABELS["ROUTING"]), routing, "ROUTING", size)
+        page.field(36, y + size * 6, r.choice(LABELS["ACCOUNT"]), account, "ACCOUNT", size)
+
+
+W2_BOXES = [("1 Wages, tips, other compensation", "amount"), ("2 Federal income tax withheld", "amount"),
+            ("3 Social security wages", "amount"), ("4 Social security tax withheld", "amount"),
+            ("5 Medicare wages and tips", "amount"), ("6 Medicare tax withheld", "amount"),
+            ("12a", "code"), ("16 State wages, tips, etc.", "amount"), ("17 State income tax", "amount")]
+
+
+def w2_page(page, v):
+    """A wage statement in boxes: the employee's SSN in box a, the employer's EIN in box b, then the control number,
+    the state employer id and wage boxes (amounts and codes), never sensitive."""
+    r = v.r
+    size = r.choice([8, 9])
+    page.text(36, 50, r.choice(["W-2 Wage and Tax Statement", "Form W-2 Wage and Tax Statement 2025"]), size + 3)
+    y = 80
+    page.text(36, y, "a Employee's social security number", size - 1, "SSN", "LABEL")
+    page.text(36, y + size * 1.4, v.ssn(), size, "SSN", "VALUE")
+    page.text(300, y, "b Employer identification number (EIN)", size - 1, "EIN", "LABEL")
+    page.text(300, y + size * 1.4, v.ein(), size, "EIN", "VALUE")
+    y += size * 4
+    page.text(36, y, "c Employer's name, address, and ZIP code", size - 1)
+    page.text(36, y + size * 1.4, r.choice(["Sample Works LLC", "Example Corp."]) + " " + v.digits(5), size)
+    page.text(300, y, "d Control number", size - 1)
+    page.text(300, y + size * 1.4, v.digits(r.choice([5, 6, 8])), size, "OTHER_ID", "VALUE")
+    y += size * 4
+    page.text(36, y, "e Employee's name", size - 1)
+    page.text(36, y + size * 1.4, v.name(), size)
+    y += size * 4
+    for i, (label, kind) in enumerate(r.sample(W2_BOXES, r.randint(5, len(W2_BOXES)))):
+        x = 36 if i % 2 == 0 else 300
+        page.text(x, y, label, size - 1)
+        value = (f"{r.randint(100, 250000)}.{r.randint(0, 99):02d}" if kind == "amount"
+                 else r.choice("ABCDDEW") + " " + f"{r.randint(10, 9999)}.{r.randint(0, 99):02d}")
+        page.text(x, y + size * 1.4, value, size)
+        if i % 2:
+            y += size * 3.4
+    y += size * 3.4
+    page.text(36, y, "15 State Employer's state ID number", size - 1)
+    page.text(36, y + size * 1.4, r.choice(["CA", "NY", "TX", "IL"]) + " " + v.digits(r.choice([7, 8, 9])), size,
+              "OTHER_ID", "VALUE")
+
+
+def id_card_page(page, v):
+    """A licence or ID card: DOB beside issue and expiry dates, the licence number, a document discriminator."""
+    r = v.r
+    size = r.choice([8, 9, 10])
+    page.text(36, 60, r.choice(["DRIVER LICENSE", "IDENTIFICATION CARD", "Driver License (Specimen)"]), size + 3)
+    rows = [("4d DLN", v.dl(), "DL"), ("3 DOB", v.dob(), "DOB"), ("4a ISS", v.other_date(), "OTHER_DATE"),
+            ("4b EXP", v.other_date(), "OTHER_DATE"), ("5 DD", v.digits(r.choice([10, 12, 14])), "OTHER_ID"),
+            ("1", v.name(), None), ("8", f"{r.randint(10, 9999)} Main St", None), ("15 SEX", r.choice("MF"), None),
+            ("16 HGT", f"5-{r.randint(0, 11):02d}", None), ("18 EYES", r.choice(["BRN", "BLU", "GRN"]), None)]
+    r.shuffle(rows)
+    y = 90
+    for i, (label, value, cls) in enumerate(rows):
+        x = 36 if i % 2 == 0 else 300
+        lab_cls = cls if cls in lp.KINDS else None
+        end = page.text(x, y, label, size - 1, lab_cls, "LABEL" if lab_cls else None)
+        page.text(end + CHAR_EM * size, y, value, size, cls, "VALUE" if cls else None)
+        if i % 2:
+            y += size * 2.4
+
+
+def no_value_page(page, v):
+    """Contract terms with many short numbers and no sensitive value: sections, pages, terms, rates, units, years."""
+    r = v.r
+    size = r.choice([8, 9, 10])
+    y = 60.0
+    page.text(36, y, r.choice(["Terms and Conditions", "Purchase Agreement (continued)", "Disclosures"]), size + 3)
+    y += size * 3
+    while y < PAGE_H - 80:
+        bits = [f"Section {r.randint(1, 20)}.{r.randint(1, 9)}", f"within {r.randint(3, 90)} days",
+                f"{r.randint(1, 30)}.{r.randint(0, 99):02d}%", f"{r.choice([12, 24, 36, 48, 60, 120])} months",
+                f"Unit {r.randint(100, 4999)}", f"Week {r.randint(1, 52)}", f"Lot {r.randint(1, 400)}",
+                f"${r.randint(10, 99999):,}", f"in {r.randint(2019, 2030)}", f"Page {r.randint(1, 9)} of {r.randint(2, 9)}",
+                f"Ext. {r.randint(100, 9999)}", f"Code {r.randint(100, 9999)}", f"Suite {r.randint(100, 999)}"]
+        words = r.sample(["The buyer agrees to pay", "as stated in", "unless cancelled", "the amount due",
+                          "per year", "and the fee is"], 3)
+        line = " ".join(x for pair in zip(words, r.sample(bits, 3)) for x in pair)
+        page.text(36, y, line, size)
+        y += size * 1.8
+
+
+V4_PAGES = (0.13, 0.23, 0.33, 0.43)  # check, W-2, ID card, no value; the rest are v3 pages with more look-alike labels
+
+
+def v4_page(code, seed):
+    choice = __import__("random").Random(seed * 7 + 4).random()
+    if choice >= V4_PAGES[-1]:
+        return None
+    v = VariedValues(seed)
+    page = lp.Page(code, "varied", seed)
+    kind = next(i for i, b in enumerate(V4_PAGES) if choice < b)
+    (check_page, w2_page, id_card_page, no_value_page)[kind](page, v)
     page.text(36, PAGE_H - 24, lp.FOOTER, 7)
     page.text(PAGE_W - 36 - len(code) * CHAR_EM * 8, PAGE_H - 24, code, 8)
     record = page.label_record()

@@ -105,6 +105,51 @@ class VariedPages(unittest.TestCase):
         self.assertEqual("1234", v.spaced("1234"), "too short to group")
         self.assertEqual("OTHER_ID", vp._value_tag_class("NEG_SHORT"))
 
+    def test_training_5_leaves_v3_pages_as_they_were(self):
+        # Hashes taken before mix v4 was added (7 Dec 21:00): training 4b's pages can be made again.
+        before = {13: "f9d15b177034339f", 1_000_003: "e0f554e8f600541e", 1_000_011: "e336dafb1b337217",
+                  9_000_007: "9f0bd2ebe96f58f8"}
+        for seed, h in before.items():
+            self.assertEqual(h, vp.page_hash(vp.mess(vp.varied_page("LVP101-007", seed, "v3"), seed))[:16], seed)
+
+    def _v4_pages(self, kind, count=400):
+        """Unmessed v4 pages of one of training 5's kinds (0 check, 1 W-2, 2 ID card, 3 no value)."""
+        import random
+        out = []
+        for seed in range(vp.TRAIN_SEED_BASE, vp.TRAIN_SEED_BASE + count):
+            c = random.Random(seed * 7 + 4).random()
+            if c < vp.V4_PAGES[-1] and next(i for i, b in enumerate(vp.V4_PAGES) if c < b) == kind:
+                out.append(vp.varied_page("LVP101-001", seed, "v4"))
+        self.assertTrue(out, kind)
+        return out
+
+    def test_v4_check_pages_tag_routing_and_account_on_the_bottom_line_never_the_check_number(self):
+        for record in self._v4_pages(0):
+            self.assertEqual([], lp.check_record(record))
+            tags = {w["tag"] for w in record["words"]}
+            self.assertIn("B-ROUTING-VALUE", tags)
+            self.assertIn("B-ACCOUNT-VALUE", tags)
+            # the check number (printed top right, and again on the bottom line) is never tagged
+            words = record["words"]
+            number = next(w["text"] for w in words if w["text"].isdigit() and 101 <= int(w["text"]) <= 9999)
+            self.assertTrue(all(w["tag"] == "O" for w in words if w["text"] == number), record["seed"])
+
+    def test_v4_w2_pages_tag_the_ssn_and_ein_boxes_only(self):
+        for record in self._v4_pages(1):
+            self.assertEqual([], lp.check_record(record))
+            values = [w["tag"][2:] for w in record["words"] if w["tag"].startswith("B-") and "VALUE" in w["tag"]]
+            self.assertEqual(1, values.count("SSN-VALUE"), record["seed"])
+            self.assertEqual(1, values.count("EIN-VALUE"), record["seed"])
+            self.assertEqual({"SSN-VALUE", "EIN-VALUE", "OTHER_ID-VALUE"}, set(values), "wage boxes are not tagged")
+
+    def test_v4_id_cards_and_no_value_pages(self):
+        for record in self._v4_pages(2):
+            values = [w["tag"][2:] for w in record["words"] if w["tag"].startswith("B-") and "VALUE" in w["tag"]]
+            self.assertEqual(1, values.count("DOB-VALUE"))
+            self.assertEqual(2, values.count("OTHER_DATE-VALUE"), "issue and expiry beside the DOB")
+        for record in self._v4_pages(3):
+            self.assertEqual({"O"}, {w["tag"] for w in record["words"]}, "no value on a no-value page")
+
     def test_every_class_and_layout_appears(self):
         pages = list(vp.make_set(vp.TRAIN_SEED_BASE, 200, 101))
         seen = {w["tag"][2:] for r in pages for w in r["words"] if w["tag"].startswith("B-")}

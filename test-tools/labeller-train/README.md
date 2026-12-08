@@ -13,6 +13,7 @@ Training 2 adds a share of pages **read with real OCR** (design §6.1 step 4), m
 
     python -I train_labeller.py prepare WORK --train 12000 --mix v2   # more header rows and tables in the training pages
     python -I train_labeller.py prepare WORK --train 14000 --mix v3   # training 4: v2 + pair rows (v6e-20) + look-alikes of CVV, PIN, EIN, ITIN, passport
+    python -I train_labeller.py prepare WORK --train 14000 --mix v4   # training 5: v3 + voided checks, W-2 boxes, ID cards, no-value pages
     python -I read_pages.py WORK --count 600 --url http://127.0.0.1:8785   # the queue's own CPU reading port; --spaced halves its CPU use
 
 - Each page is drawn in Courier at 200 dpi with light mess (a small turn, blur, noise) and read by `POST /v1/read`. Each word as read takes the tag of the made-up word it covers most (O when it covers none by a third of its box); a word read in two pieces continues its span. `WORK/ocr.jsonl.gz` joins the training pages when present, and the held-out guard covers it. No image is kept.
