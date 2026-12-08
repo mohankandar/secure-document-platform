@@ -1,5 +1,5 @@
 {
-  "about": "Task 0278: what the customer downloads at install time and LexaVault does not ship. Listed in docs/release/THIRD-PARTY-LICENCES.md by test-tools/licence-list.",
+  "about": "Task 0278: what the customer downloads at install time and LexaVault does not ship. Listed in docs/release/THIRD-PARTY-LICENCES.md by test-tools/licence-list. Task 0285 adds nginx for Windows (the one-machine kit): nginx.org publishes PGP signatures, not checksums, so its sha256 is taken once from the zip whose signature was checked; empty, the kit refuses every nginx zip.",
   "downloads": [
     {
       "name": "Apache Commons Daemon procrun (prunsrv.exe, amd64)",
@@ -10,6 +10,16 @@
       "file": "commons-daemon-1.6.1-bin-windows.zip",
       "sha512": "a878177edc92e663c1113858f8903451ec02b5b033bca373bea4f8761d9196323771301fcd6a7b8387d8e2300f7a1056b9e08e83fca9703df32ac3ecd5b129f7",
       "used_by": "install/windows-service (LexaVault and the reading service as Windows services)"
+    },
+    {
+      "name": "nginx for Windows",
+      "maker": "F5, Inc. / nginx.org (US)",
+      "licence": "BSD-2-Clause",
+      "version": "1.28.0",
+      "source": "https://nginx.org/en/download.html",
+      "file": "nginx-1.28.0.zip",
+      "sha256": "",
+      "used_by": "install/one-machine (the front and the UI sites, task 0285)"
     }
   ]
 }

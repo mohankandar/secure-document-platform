@@ -109,7 +109,11 @@ if ($refusals.Count -gt 0) {
 # ---- The steps ----
 $what = if ($RollBack) { 'roll back' } else { 'patch' }
 $steps = New-Object System.Collections.Generic.List[object]
-function Step([string]$text, [scriptblock]$action) { $steps.Add([pscustomobject]@{ Text = $text; Action = $action }) }
+# A step's own values (a loop's server) are given in its third argument and set as variables when it runs. Not
+# GetNewClosure: a closure runs in a module of its own and cannot see this script's functions (Set-Down, Invoke-Nginx,
+# Wait-For, Test-ServerReady).
+function Step([string]$text, [scriptblock]$action, [hashtable]$with = @{}) { $steps.Add([pscustomobject]@{ Text = $text; Action = $action; With = $with }) }
+function Invoke-Step($step) { & { foreach ($k in $step.With.Keys) { Set-Variable -Name $k -Value $step.With[$k] }; & $step.Action } }
 $nginxArgs = @(); if ($nginx.prefix) { $nginxArgs = @('-p', $nginx.prefix) }
 
 function Set-Down([string]$address, [bool]$down) {
@@ -130,28 +134,29 @@ function Wait-For([scriptblock]$condition, [int]$seconds, [string]$why) {
 
 Step "keep a copy of nginx's file (<file>.before-rolling-patch)" { Copy-Item -LiteralPath $nginx.conf -Destination ($nginx.conf + '.before-rolling-patch') -Force }
 foreach ($s in $servers) {
-    $n = $s.name; $address = $s.address; $service = $s.service; $jar = $s.jar
-    Step "$n`: take it out of nginx (down), nginx -t, reload" ({ Set-Down $address $true; Invoke-Nginx @('-t') 'test'; Invoke-Nginx @('-s', 'reload') 'reload' }.GetNewClosure())
-    Step "$n`: stop the service $service gracefully (up to $StopTimeoutSeconds s)" ({
+    $n = $s.name; $with = @{ address = $s.address; service = $s.service; jar = $s.jar }
+    $service = $s.service
+    Step "$n`: take it out of nginx (down), nginx -t, reload" { Set-Down $address $true; Invoke-Nginx @('-t') 'test'; Invoke-Nginx @('-s', 'reload') 'reload' } $with
+    Step "$n`: stop the service $service gracefully (up to $StopTimeoutSeconds s)" {
         Stop-Service -Name $service
         Wait-For { (Get-Service -Name $service).Status -eq 'Stopped' } $StopTimeoutSeconds 'the service did not stop'
-    }.GetNewClosure())
+    } $with
     if ($RollBack) {
-        Step "$n`: put <jar>.previous back (the jar it replaces kept as <jar>.rolled-back)" ({
+        Step "$n`: put <jar>.previous back (the jar it replaces kept as <jar>.rolled-back)" {
             Copy-Item -LiteralPath $jar -Destination ($jar + '.rolled-back') -Force
             Copy-Item -LiteralPath ($jar + '.previous') -Destination $jar -Force
-        }.GetNewClosure())
+        } $with
     } else {
-        Step "$n`: keep the running jar as <jar>.previous, copy the new jar in" ({
+        Step "$n`: keep the running jar as <jar>.previous, copy the new jar in" {
             Copy-Item -LiteralPath $jar -Destination ($jar + '.previous') -Force
             Copy-Item -LiteralPath $NewJar -Destination $jar -Force
-        }.GetNewClosure())
+        } $with
     }
-    Step "$n`: start the service $service, wait until ready (up to $ReadyTimeoutSeconds s)" ({
+    Step "$n`: start the service $service, wait until ready (up to $ReadyTimeoutSeconds s)" {
         Start-Service -Name $service
         Wait-For { Test-ServerReady $address } $ReadyTimeoutSeconds 'the server did not answer ready'
-    }.GetNewClosure())
-    Step "$n`: back into nginx (down taken away), nginx -t, reload" ({ Set-Down $address $false; Invoke-Nginx @('-t') 'test'; Invoke-Nginx @('-s', 'reload') 'reload' }.GetNewClosure())
+    } $with
+    Step "$n`: back into nginx (down taken away), nginx -t, reload" { Set-Down $address $false; Invoke-Nginx @('-t') 'test'; Invoke-Nginx @('-s', 'reload') 'reload' } $with
 }
 
 $count = $steps.Count
@@ -161,7 +166,7 @@ if ($dryRun) {
     exit 0
 }
 for ($i = 0; $i -lt $count; $i++) {
-    try { & $steps[$i].Action }
+    try { Invoke-Step $steps[$i] }
     catch {
         Write-Output "ROLLING_PATCH_FAILED step=$($i + 1)/$count ($($steps[$i].Text)): $($_.Exception.Message); the steps before it were done"
         exit 1

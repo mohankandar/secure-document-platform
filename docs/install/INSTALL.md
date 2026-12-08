@@ -272,3 +272,8 @@ LexaVault as a private certificate authority (`platform.outbound.private-ca-file
 delivered file has no test mark, that LexaVault starts on a valid licence, that the renewal in `LICENSING.md` shows the
 licence as expiring, in its grace (new work still taken) and valid again, and that the licence's second entity slot can
 be activated while a slot no licence lists cannot. Results: `docs/work/0282-report.md`.
+
+## Several servers on one Windows machine
+
+`ONE-MACHINE.md` (task 0285): one script does steps 2 to 4 for three API servers as Windows services, the reading
+service, two UI sites and nginx in front, with a health check at the end and a script that removes it again.

@@ -33,6 +33,9 @@ param(
     # Java 21. Default: JAVA_HOME.
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$ServiceName = 'LexaVault',
+    # The name Services shows. Windows refuses two services with one display name, so several servers on one machine
+    # (task 0285) each need their own. Default: LexaVault, or 'LexaVault (<ServiceName>)' for another service name.
+    [string]$DisplayName,
     # Default NT SERVICE\<ServiceName>. A group managed service account ends with $.
     [string]$Account,
     # KEY=VALUE lines, INSTALL.md step 4 without the password. Default <install>\config\service-settings.env.
@@ -49,6 +52,9 @@ param(
     [string]$ReaderAccount,
     # The reading service's options, as on its command line (READING-SERVICE.md section 1).
     [string]$ReaderArguments = '',
+    # More Java options, one per item (task 0285: -Djavax.net.ssl.trustStore=... for a login system with a private
+    # certificate authority, finding 1 of report 0282). Only -D and -X options; none may hold a secret.
+    [string[]]$JvmOption = @(),
     # Start the services at the end.
     [switch]$Start
 )
@@ -69,6 +75,12 @@ if (-not $Prunsrv) { $Prunsrv = Join-Path $install 'service\prunsrv.exe' }
 if (-not $SettingsFile) { $SettingsFile = Join-Path $config 'service-settings.env' }
 if (-not $Account) { $Account = "NT SERVICE\$ServiceName" }
 if (-not $ReaderAccount) { $ReaderAccount = "NT SERVICE\$ReaderServiceName" }
+if (-not $DisplayName) { $DisplayName = if ($ServiceName -eq 'LexaVault') { 'LexaVault' } else { "LexaVault ($ServiceName)" } }
+if ($DisplayName -notmatch '^[A-Za-z0-9 ()_.-]{1,80}$') { Refuse 'display name: letters, digits, spaces, ( ) _ . - only' }
+foreach ($o in $JvmOption) {
+    if ($o -notmatch '^-[DX][A-Za-z0-9_.:=/\\ -]{1,300}$' -or (Test-HasSeparator $o)) { Refuse "a Java option must start with -D or -X and hold no ; # or '" }
+    elseif ($o -match '(?i)password|secret|token') { Refuse 'a Java option may not hold a password, secret or token' }
+}
 
 foreach ($name in @($ServiceName) + $(if ($ReaderFolder) { @($ReaderServiceName) } else { @() })) {
     if ($name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,79}$') { Refuse "service name '$name': letters, digits, - and _ only" }
@@ -79,6 +91,10 @@ foreach ($acct in @($Account) + $(if ($ReaderFolder) { @($ReaderAccount) } else 
 if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) { Refuse "no lexavault.jar in $install" }
 if (Test-HasSeparator $install) { Refuse "the install folder's path holds ; or # or ' (procrun separates values with them)" }
 
+# A Java folder ending in \ is taken without it. One holding a quote came through powershell -File with a closing \
+# ("C:\...\jdk\" swallows its closing quote and the arguments after it): refused, never guessed.
+if ($JavaHome -match '"') { Refuse 'the Java folder holds a quote: give -JavaHome without a closing \ (C:\...\jdk-21, not C:\...\jdk-21\)'; $JavaHome = '' }
+$JavaHome = $JavaHome.TrimEnd('\')
 $jvm = if ($JavaHome) { Join-Path $JavaHome 'bin\server\jvm.dll' } else { '' }
 if (-not $jvm -or -not (Test-Path -LiteralPath $jvm -PathType Leaf)) { Refuse 'no Java 21 jvm.dll (give -JavaHome or set JAVA_HOME)' }
 
@@ -155,7 +171,7 @@ $springConfig = 'file:' + ($config -replace '\\', '/') + '/'
 $launcher = 'org.springframework.boot.loader.launch.JarLauncher'
 $appArgs = @(
     "//IS//$ServiceName",
-    '--DisplayName', 'LexaVault',
+    '--DisplayName', $DisplayName,
     '--Description', 'LexaVault: finds sensitive information in documents, redacts it and delivers the result.',
     '--Startup', $(if ($Startup -eq 'manual') { 'manual' } else { 'auto' }),
     '--Jvm', $jvm,
@@ -171,6 +187,7 @@ $appArgs = @(
     '--StdOutput', 'auto', '--StdError', 'auto',
     '++JvmOptions', '-Xrs', '++JvmOptions', '-Dfile.encoding=UTF-8')
 if ($MaxHeapMB -gt 0) { $appArgs += @('--JvmMx', "$MaxHeapMB") }
+foreach ($o in $JvmOption) { $appArgs += @('++JvmOptions', $o) }
 foreach ($key in $settings.Keys) { $appArgs += @('++Environment', "$key=$($settings[$key])") }
 $steps.Add((New-Step "register the service $ServiceName (procrun, jvm mode)" $Prunsrv $appArgs))
 $steps.Add((New-Step "run $ServiceName as $Account" 'sc.exe' @('config', $ServiceName, 'obj=', $Account)))

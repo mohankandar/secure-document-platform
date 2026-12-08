@@ -69,6 +69,8 @@ try {
     $confPath = Join-Path $work 'nginx-lexavault.conf'
     [System.IO.File]::WriteAllText($confPath, $conf)
     Set-Content -LiteralPath (Join-Path $work 'nginx.exe') -Value 'made-up' -Encoding ASCII
+    # A server's table copied by hand: Windows PowerShell 5.1's ordered tables have no Clone().
+    function Copy-Server($s) { $c = [ordered]@{}; foreach ($k in $s.Keys) { $c[$k] = $s[$k] }; return $c }
     $servers = @()
     foreach ($i in 1..3) {
         New-Item -ItemType Directory -Force -Path (Join-Path $work "api-$i") | Out-Null
@@ -123,15 +125,15 @@ try {
     $one = Write-Servers @($servers[0])
     $run = Run @('-ServersFile', $one, '-NewJar', $newJar)
     Check ($run.Code -eq 2 -and $run.Text -match 'needs two servers or more') 'one server is refused (stop, patch, start instead)' $run.Text
-    $twice = $servers[1].Clone(); $twice.name = 'api-9'; $twice.service = 'LexaVaultRollingTest9'; $twice.jar = $servers[2].jar
+    $twice = Copy-Server $servers[1]; $twice.name = 'api-9'; $twice.service = 'LexaVaultRollingTest9'; $twice.jar = $servers[0].jar
     $dup = Write-Servers @($servers[0], $servers[1], $twice)
     $run = Run @('-ServersFile', $dup, '-NewJar', $newJar)
     Check ($run.Code -eq 2 -and $run.Text -match 'two servers share one address' -and $run.Text -match 'two servers share one jar') 'two servers with one address or one jar are refused' $run.Text
-    $missing = $servers[2].Clone(); $missing.address = '127.0.0.1:8089'
+    $missing = Copy-Server $servers[2]; $missing.address = '127.0.0.1:8089'
     $notInConf = Write-Servers @($servers[0], $servers[1], $missing)
     $run = Run @('-ServersFile', $notInConf, '-NewJar', $newJar)
     Check ($run.Code -eq 2 -and $run.Text -match "server api-3: its address stands on 0 server lines in nginx's file") 'an address not in nginx''s file is refused' $run.Text
-    $noService = $servers[2].Clone(); $noService.Remove('service')
+    $noService = Copy-Server $servers[2]; $noService.Remove('service')
     $run = Run @('-ServersFile', (Write-Servers @($servers[0], $servers[1], $noService)), '-NewJar', $newJar)
     Check ($run.Code -eq 2 -and $run.Text -match 'server 3 has no service') 'a server without a service is refused' $run.Text
     $serversFile = Write-Servers $servers
