@@ -325,16 +325,21 @@ class Layout:
 # rest is prose). v1: training 1's pages. v2 (training 2, after training 1 missed most in tables and header rows): more of
 # both. Checking and held-out pages stay v1, so models are compared on the same pages.
 MIXES = {"v1": (0.35, 0.52, 0.70, 0.82, 0.90), "v2": (0.25, 0.37, 0.62, 0.87, 0.94),
-         "v3": (0.25, 0.37, 0.62, 0.87, 0.94), "v4": (0.25, 0.37, 0.62, 0.87, 0.94)}
+         "v3": (0.25, 0.37, 0.62, 0.87, 0.94), "v4": (0.25, 0.37, 0.62, 0.87, 0.94),
+         "v5": (0.25, 0.37, 0.62, 0.87, 0.94)}
 # Mix v3 (training 4): v2's layouts, plus a share of pair rows (drawn first) and of look-alike fields.
-PAIR_SHARE = {"v3": 0.18, "v4": 0.18}
-NEGATIVE_SHARE = {"v3": 0.15, "v4": 0.15}
+PAIR_SHARE = {"v3": 0.18, "v4": 0.18, "v5": 0.18}
+NEGATIVE_SHARE = {"v3": 0.15, "v4": 0.15, "v5": 0.15}
 
 
 def varied_page(code, seed, mix="v1"):
     """One varied page from ``seed``: a title, then blocks of fields in random layouts, prose, a footer. Mix v4: some
     pages are one of training 5's page kinds instead."""
-    if mix == "v4":
+    if mix == "v5":
+        special = v5_page(code, seed)
+        if special is not None:
+            return special
+    if mix in ("v4", "v5"):
         special = v4_page(code, seed)
         if special is not None:
             return special
@@ -343,7 +348,7 @@ def varied_page(code, seed, mix="v1"):
     page = lp.Page(code, "varied", seed)
     lay = Layout(page, v)
     pair_share, negatives = PAIR_SHARE.get(mix, 0.0), NEGATIVE_SHARE.get(mix, 0.0)
-    extra = V4_OTHER_ID_LABELS if mix == "v4" else ()
+    extra = V4_OTHER_ID_LABELS if mix in ("v4", "v5") else ()
     pick = (lambda rr: _pick_field(rr, negatives, extra)) if negatives else _pick_field
     page.text(36, 54, r.choice(TITLES), r.choice([12, 14, 16]))
     if r.random() < 0.5:
@@ -522,6 +527,174 @@ def v4_page(code, seed):
     page = lp.Page(code, "varied", seed)
     kind = next(i for i, b in enumerate(V4_PAGES) if choice < b)
     (check_page, w2_page, id_card_page, no_value_page)[kind](page, v)
+    page.text(36, PAGE_H - 24, lp.FOOTER, 7)
+    page.text(PAGE_W - 36 - len(code) * CHAR_EM * 8, PAGE_H - 24, code, 8)
+    record = page.label_record()
+    for w in record["words"]:
+        w["conf"] = 1.0
+    return record
+
+
+# ---------------------------------------------------------------------------------------------------- mix v5
+
+# Training 6 (design chat 8 Dec 08:26; A's training 5 shadow, 04:36): the page kinds training 5 still over-tagged on
+# real-style pages: check-like pages (about 3 of the check's other numbers tagged as an account each) and card forms
+# (one extra card each), and sentences that give only a value's last four. Built from what such pages generally hold,
+# never from the test sets' own generators (the shadow sets stay a fair test). Mix v5 only, by a draw of its own: v5
+# pages that are not one of these fall back to v4's draw, then to the v3/v4 varied page.
+V5_PAGES = (0.10, 0.18, 0.23)  # check v5, card form, last four in a sentence
+
+
+def check_page_v5(page, v):
+    """A check with every number a check carries: the check number (top right, and as the bottom line's serial, before
+    or after the account), the bank's fraction (routing in another form), the date, the amount in figures and in the
+    protected form, a memo with an invoice number; the bottom line in the orders banks print. Only the bottom line's
+    routing and account are tagged (and their labelled copies on a deposit slip)."""
+    r = v.r
+    size = r.choice([9, 10, 11])
+    serial = v.digits(r.choice([3, 4, 4, 5, 6]))
+    page.text(36, 60, v.name(), size + 1)
+    page.text(36, 60 + size * 1.5, f"{r.randint(10, 9999)} {r.choice(['Oak', 'Main', 'Elm', 'Pine', 'Cedar'])} "
+              f"{r.choice(['St', 'Ave', 'Rd'])}", size)
+    page.text(36, 60 + size * 3, f"Phone ({r.randint(201, 989)}) 555-{v.digits(4)}", size)
+    page.text(PAGE_W - 140, 60, r.choice(["", "No. ", "Check No. ", "#"]) + (serial.lstrip("0") or "0"), size + 1)
+    page.text(PAGE_W - 140, 60 + size * 1.6, f"{r.randint(1, 99)}-{r.randint(100, 9999)}/{r.randint(1000, 9999)}",
+              size - 1)
+    page.text(PAGE_W - 220, 60 + size * 3.4, r.choice(["Date ", "DATE ", ""]) + v.other_date(), size)
+    page.text(36, 60 + size * 6, r.choice(["Pay to the order of", "PAY TO THE ORDER OF", "Pay"]) + " "
+              + r.choice(["", v.name(), "Sample Rentals LLC"]), size)
+    dollars, cents = r.randint(1, 99999), r.randint(0, 99)
+    page.text(PAGE_W - 170, 60 + size * 6, r.choice(["$", "$ ", "$**"]) + f"{dollars:,}.{cents:02d}", size)
+    page.text(36, 60 + size * 8, r.choice(["VOID", "V O I D", "VOIDED", "SAMPLE - VOID", "NON-NEGOTIABLE"]), size + 6)
+    page.text(36, 60 + size * 10.5, f"{dollars:,} and {cents:02d}/100 " + r.choice(["Dollars", "DOLLARS"]), size)
+    page.text(36, 60 + size * 12.5, r.choice(["First Sample Bank", "Example Credit Union", "Test Savings Bank",
+                                              "Sample National Bank, N.A."]), size)
+    page.text(36, 60 + size * 14, "Memo " + r.choice(["rent", "deposit", "payroll", f"Inv {v.digits(5)}",
+                                                      f"Acct ref {v.digits(6)}", f"Order {v.digits(7)}"]), size)
+    if r.random() < 0.3:
+        page.text(PAGE_W - 220, 60 + size * 14, r.choice(["Authorized Signature", "AUTHORIZED SIGNATURE"]), size - 1)
+    t, o = r.choice(MICR_MARKS)
+    y = 60 + size * 17.5
+    big = size + 2
+    routing, account = v.routing(), v.account()
+    gap = CHAR_EM * big * 2
+    order = r.random()
+    if order < 0.35:  # serial first (business checks)
+        x = page.text(50, y, o + serial + o, big)
+        x = page.text(x + gap, y, t + routing + t, big, "ROUTING", "VALUE")
+        page.text(x + gap, y, account + o, big, "ACCOUNT", "VALUE")
+    else:
+        x = page.text(50, y, t + routing + t, big, "ROUTING", "VALUE")
+        x = page.text(x + gap, y, account + o, big, "ACCOUNT", "VALUE")
+        if order < 0.85:
+            x = page.text(x + gap, y, serial, big)
+        if r.random() < 0.3:  # the amount field some banks encode after processing
+            page.text(x + gap, y, o + f"{dollars * 100 + cents:010d}" + o, big)
+    if r.random() < 0.4:  # a direct deposit slip below: the numbers again under their labels, among other numbers
+        yy = y + size * 4
+        page.field(36, yy, r.choice(LABELS["ROUTING"]), routing, "ROUTING", size)
+        page.field(36, yy + size * 2, r.choice(LABELS["ACCOUNT"]), account, "ACCOUNT", size)
+        page.field(36, yy + size * 4, r.choice(["Check No.", "Check Number", "Serial No."]), serial, None, size)
+        page.field(36, yy + size * 6, r.choice(["Employee ID", "Payroll No.", "Branch"]), v.digits(r.choice([4, 5, 6])),
+                   None, size)
+
+
+def sentence(page, x, y, text, size):
+    """Sets a sentence from ``x``, wrapped to the page's right margin; the baseline of its last line."""
+    line, right = [], PAGE_W - 36
+    for word in text.split():
+        if line and x + len(" ".join(line + [word])) * CHAR_EM * size > right:
+            page.text(x, y, " ".join(line), size)
+            line, y = [], y + size * 1.4
+        line.append(word)
+    if line:
+        page.text(x, y, " ".join(line), size)
+    return y
+
+
+def card_form_page(page, v):
+    """A card payment authorization: the card number, CVV and the cardholder's details tagged; the expiry, the last four
+    restated, a masked copy, the authorization code, transaction, merchant, terminal and order numbers, the billing
+    ZIP, the amount and the phone never tagged."""
+    r = v.r
+    size = r.choice([8, 9, 10])
+    page.text(36, 54, r.choice(["Credit Card Authorization Form", "Card Payment Authorization",
+                                "Recurring Card Payment Authorization"]), size + 4)
+    card = v.card()
+    last4 = "".join(ch for ch in card if ch.isdigit())[-4:]
+    rows = [(r.choice(LABELS["CARD"]), card, "CARD"), (r.choice(LABELS["CVV"]), v.cvv(), "CVV"),
+            (r.choice(["Exp. Date", "Expiration (MM/YY)", "Expires", "Exp"]),
+             f"{r.randint(1, 12):02d}/{r.choice([str(r.randint(26, 33)), str(r.randint(2026, 2033))])}", "OTHER_DATE"),
+            ("Cardholder Name", v.name(), None),
+            (r.choice(["Billing ZIP", "Billing Zip Code", "ZIP"]), v.digits(5), None),
+            (r.choice(["Authorization Code", "Auth Code", "Approval Code"]),
+             r.choice([v.digits(6), r.choice("ABCDEFGH") + v.digits(5)]), "OTHER_ID"),
+            (r.choice(["Transaction ID", "Transaction No.", "Reference No."]), v.digits(r.choice([10, 12, 14, 16])),
+             "OTHER_ID"),
+            (r.choice(["Merchant ID", "MID"]), v.digits(r.choice([12, 15, 16])), "OTHER_ID"),
+            (r.choice(["Terminal ID", "TID"]), v.digits(8), "OTHER_ID"),
+            (r.choice(["Order Number", "Invoice No.", "Account Ref."]), v.other_id(), "OTHER_ID"),
+            ("Amount", f"${r.randint(10, 25000):,}.{r.randint(0, 99):02d}", None),
+            ("Phone", f"({r.randint(201, 989)}) 555-{v.digits(4)}", None)]
+    r.shuffle(rows)
+    y = 90.0
+    for i, (label, value, kind) in enumerate(rows):
+        x = 36 if i % 2 == 0 or r.random() < 0.3 else 300
+        page.field(x, y, label, value, kind, size)
+        if x == 300 or r.random() < 0.5:
+            y += size * 2.4
+    y += size * 2
+    masked = r.choice([f"XXXX XXXX XXXX {last4}", f"**** **** **** {last4}", f"************{last4}",
+                       f"xxxx-{last4}"])
+    y = sentence(page, 36, y, r.choice(["Card on file:", "Receipt card:", "Charged to:"]) + " " + masked, size)
+    y += size * 2.2
+    y = sentence(page, 36, y, r.choice(["I authorize the charge to my card ending in", "Charges will appear on the card ending in",
+                               "Please charge the card ending in"]) + f" {last4} " + r.choice(
+        ["for the amount above.", "each month until cancelled.", "on the date shown."]), size)
+    y += size * 2.2
+    sentence(page, 36, y, r.choice(PROSE), size)
+
+
+LAST_FOUR = [("Social Security number ending in", 4), ("SSN ending in", 4), ("last four of SSN", 4),
+             ("account ending in", 4), ("Account No. ending", 4), ("card ending in", 4), ("routing ending in", 4),
+             ("the last 4 digits", 4), ("member number ending in", 4)]
+
+
+def last_four_page(page, v):
+    """Letters and authorizations that restate only a value's last four in a sentence ("Social Security number ending in
+    1234"): never a value (the rest is not on the page). Some pages also hold a full value under its own label, tagged,
+    so the two are told apart by what they are, not by the page."""
+    r = v.r
+    size = r.choice([9, 10, 11])
+    page.text(36, 54, r.choice(["Authorization to Obtain Consumer Report", "Account Verification Letter",
+                                "Notice of Change", "Payment Confirmation"]), size + 4)
+    y = 90.0
+    while y < PAGE_H - 120:
+        if r.random() < 0.55:
+            words, n = r.choice(LAST_FOUR)
+            lead = r.choice([f"I, {v.name()}, with", "Our records show the", "This letter confirms the", "For the"])
+            tail = r.choice(["authorize the lender to obtain my report.", "is unchanged.", "was updated on "
+                             + v.other_date() + ".", "remains on file."])
+            y = sentence(page, 36, y, f"{lead} {words} {v.digits(n)} {tail}", size)
+        elif r.random() < 0.5:
+            cls = r.choice(["SSN", "DOB", "ACCOUNT", "CARD"])
+            value = v.value(cls)
+            while cls == "SSN" and "X" in value:  # only a full value here: a masked one is shown by the sentences
+                value = v.value(cls)
+            page.field(36, y, r.choice(LABELS[cls]), value, cls, size)
+        else:
+            y = sentence(page, 36, y, r.choice(PROSE), size)
+        y += size * r.uniform(2.0, 2.8)
+
+
+def v5_page(code, seed):
+    choice = __import__("random").Random(seed * 11 + 5).random()
+    if choice >= V5_PAGES[-1]:
+        return None
+    v = VariedValues(seed)
+    page = lp.Page(code, "varied", seed)
+    kind = next(i for i, b in enumerate(V5_PAGES) if choice < b)
+    (check_page_v5, card_form_page, last_four_page)[kind](page, v)
     page.text(36, PAGE_H - 24, lp.FOOTER, 7)
     page.text(PAGE_W - 36 - len(code) * CHAR_EM * 8, PAGE_H - 24, code, 8)
     record = page.label_record()

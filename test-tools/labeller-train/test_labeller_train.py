@@ -123,6 +123,64 @@ class VariedPages(unittest.TestCase):
         self.assertTrue(out, kind)
         return out
 
+    def _v5_pages(self, kind, count=600):
+        """Unmessed v5 pages of one of training 6's kinds (0 check v5, 1 card form, 2 last four in a sentence)."""
+        import random
+        out = []
+        for seed in range(vp.TRAIN_SEED_BASE, vp.TRAIN_SEED_BASE + count):
+            c = random.Random(seed * 11 + 5).random()
+            if c < vp.V5_PAGES[-1] and next(i for i, b in enumerate(vp.V5_PAGES) if c < b) == kind:
+                out.append(vp.varied_page("LVP101-001", seed, "v5"))
+        self.assertTrue(out, kind)
+        return out
+
+    @staticmethod
+    def _values(record, kind):
+        """The tagged values of one kind, each as its words joined."""
+        found, cur = [], None
+        for w in record["words"]:
+            if w["tag"] == f"B-{kind}-VALUE":
+                cur = [w["text"]]
+                found.append(cur)
+            elif w["tag"] == f"I-{kind}-VALUE" and cur is not None:
+                cur.append(w["text"])
+            else:
+                cur = None
+        return [" ".join(v) for v in found]
+
+    def test_v5_check_pages_tag_only_the_routing_and_account(self):
+        for record in self._v5_pages(0):
+            self.assertEqual([], lp.check_record(record))
+            kinds = {w["tag"].split("-")[1] for w in record["words"] if w["tag"] != "O"}
+            self.assertEqual({"ROUTING", "ACCOUNT"}, kinds, record["seed"])
+            # One account, on the bottom line and maybe the slip. The bottom line's copy carries its closing mark, and
+            # some mark stand-ins are digits as OCR reads them ("11"): the slip's copy is the bottom line's, less it.
+            accounts = ["".join(c for c in a if c.isdigit()) for a in self._values(record, "ACCOUNT")]
+            shortest = min(accounts, key=len)
+            self.assertTrue(all(a.startswith(shortest) and len(a) - len(shortest) <= 2 for a in accounts),
+                            record["seed"])
+
+    def test_v5_card_forms_tag_the_card_once_and_never_its_last_four(self):
+        for record in self._v5_pages(1):
+            self.assertEqual([], lp.check_record(record))
+            cards = self._values(record, "CARD")
+            self.assertEqual(1, len(cards), record["seed"])
+            last4 = "".join(c for c in cards[0] if c.isdigit())[-4:]
+            for w in record["words"]:
+                if ("CARD" not in w["tag"] and w["text"].endswith(last4)
+                        and len("".join(c for c in w["text"] if c.isdigit())) == 4):
+                    self.assertEqual("O", w["tag"], record["seed"])
+            self.assertEqual(1, len(self._values(record, "CVV")), record["seed"])
+
+    def test_v5_last_four_in_a_sentence_is_never_tagged(self):
+        for record in self._v5_pages(2):
+            self.assertEqual([], lp.check_record(record))
+            words = record["words"]
+            for i, w in enumerate(words[:-1]):
+                if w["text"] == "in" and words[i - 1]["text"] == "ending":
+                    self.assertEqual("O", words[i + 1]["tag"], record["seed"])
+            self.assertFalse(any("X" in v for v in self._values(record, "SSN")), record["seed"])
+
     def test_v4_check_pages_tag_routing_and_account_on_the_bottom_line_never_the_check_number(self):
         for record in self._v4_pages(0):
             self.assertEqual([], lp.check_record(record))
