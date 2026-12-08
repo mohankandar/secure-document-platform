@@ -40,3 +40,12 @@ test('0148: the whole list shows another case with only a field check as one lin
   await expect(page.locator('.cf-queue-case-line').filter({ hasText: 'field check' })).toBeVisible();
   await expect(page.getByText(/Case field checks waiting/)).toHaveCount(0);
 });
+
+test('0286 (owner 8 Dec): the Review tab badge counts cases, as the tile and Needs you; the header keeps the breakdown', async ({ page }) => {
+  // Two cases: REVIEW_CASE with its four findings and a field check, APPROVAL_CASE with a field check only.
+  await openAt(page, 'processor', '/review', held([REVIEW_CASE.packageId, APPROVAL_CASE.packageId]));
+  const badge = page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: /Review/ }).locator('.cf-nav-count');
+  await expect(badge).toHaveText('2'); // was 6: 4 findings + 2 field checks
+  await expect(badge).toHaveAttribute('aria-label', '2 cases waiting in Review');
+  await expect(page.locator('#cf-main')).toContainText('4 findings · 2 field checks need a decision');
+});

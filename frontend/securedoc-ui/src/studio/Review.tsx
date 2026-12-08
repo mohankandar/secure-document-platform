@@ -35,7 +35,6 @@ const NEEDS_BOX_OR_TICK = 'Draw a box around the value, or tick that you checked
 /** Task 0258 (U6): the edges and corners of the box Redact covers. */
 const HANDLES: readonly BoxHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 /** Task 0280 (owner 13:13, 5): from the Review tab, how long a case's Done card shows before the next case opens. */
-const DONE_CARD_MS = 2000;
 
 /** Task 0258 (U2): a finding decided on the open page in this sitting, kept so the page keeps its numbers. */
 interface DecidedMark {
@@ -65,9 +64,9 @@ export default function Review({ caps }: { caps: string[] }) {
   const cases = useMemo(() => list?.cases ?? [], [list]);
 
   // Task 0280 (owner 7 Dec 13:13): the entry point decides the list. Opened from a case (`?case=`), Review shows only that
-  // case and ends on its Done card. From the Review tab it lists every waiting case; after a case's last item its Done
-  // card shows for a moment, then the next waiting case opens. A case finished here is not opened again in this visit,
-  // even while the server's list still names it.
+  // case and ends on its Done card. From the Review tab it lists every waiting case; task 0286 (owner 8 Dec 09:41): after
+  // a case's last item there is no Done card, one short toast and the next waiting case at once. A case finished here is
+  // not opened again in this visit, even while the server's list still names it.
   const [doneCase, setDoneCase] = useState<string | null>(null);
   const [finished, setFinished] = useState<ReadonlySet<string>>(() => new Set());
   const waiting = useMemo(() => cases.filter((c) => !finished.has(c.packageId)), [cases, finished]);
@@ -99,19 +98,19 @@ export default function Review({ caps }: { caps: string[] }) {
   // The open case has nothing left: its items are loaded and empty and its field check is not held.
   const openCaseEmpty = !!openCase && !!list && heldChecks !== undefined && !!queue && !loadingItems
     && items.length === 0 && !fieldCheckHeld;
-  // Its Done card follows its last decision made here; a case that had nothing from the start says so instead.
+  // After its last decision made here: opened from the case, its Done card; from the Review tab (task 0286), one toast
+  // and the next waiting case at once (D1: never "nothing" while others wait). One message only: the panels do not
+  // also say it (0286 b). A case that had nothing from the start says so instead.
   if (openCase && order.length > 0) hadWork.current = openCase;
   useEffect(() => {
     if (!openCaseEmpty || doneCase || !openCase || hadWork.current !== openCase) return;
-    setDoneCase(openCase);
     setFinished((s) => new Set(s).add(openCase));
-  }, [openCaseEmpty, doneCase, openCase]);
-  // From the Review tab, the Done card shows about 2 s; then the next waiting case (D1: never "nothing" while others wait).
-  useEffect(() => {
-    if (!doneCase || caseParam) return undefined;
-    const timer = window.setTimeout(() => { setChosenCase(doneCase); setDoneCase(null); }, DONE_CARD_MS);
-    return () => window.clearTimeout(timer);
-  }, [doneCase, caseParam]);
+    if (caseParam) { setDoneCase(openCase); return; }
+    toast(REVIEW_DONE_WORDS.movedOn(nameOf(openCase)), 'mark');
+    hadWork.current = null;
+    setChosenCase(openCase);
+    setSelectedId(null);
+  }, [openCaseEmpty, doneCase, openCase, caseParam]); // eslint-disable-line react-hooks/exhaustive-deps
   const linkedNothing = !!caseParam && !doneCase && openCaseEmpty && hadWork.current !== caseParam;
 
   const [draft, setDraft] = useState<ReviewBoundingBox | null>(null);
@@ -230,16 +229,14 @@ export default function Review({ caps }: { caps: string[] }) {
     }
   }, [groups]);
 
-  const afterDecision = useCallback(async (gone: Set<string>, resumed: boolean, packageId: string) => {
+  const afterDecision = useCallback(async (gone: Set<string>, resumed: boolean) => {
     const next = nextAfter(gone);
     noteFinishedPages(gone);
     await removeItems(gone);
-    if (resumed) {
-      mutateGlobal('packages');
-      toast(`${nameOf(packageId)} is fully reviewed and back in processing.`, 'mark');
-    }
+    // The case's last decision is said once, by the Done card or the toast above (task 0286 b), not here as well.
+    if (resumed) mutateGlobal('packages');
     if (next) { setSelectedId(next); setDraft(null); setMarkHint(false); setCheckedNone(false); }
-  }, [mutateGlobal, nameOf, nextAfter, noteFinishedPages, removeItems, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mutateGlobal, nextAfter, noteFinishedPages, removeItems]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const alreadyDecidedOnPreview = useCallback(async (findingId: string) => {
     const gone = new Set([findingId]);
@@ -277,7 +274,7 @@ export default function Review({ caps }: { caps: string[] }) {
         setDecided((d) => ({ ...d, [selected.findingId]: { findingId: selected.findingId, entityType: selected.entityType, box,
           state: kind === 'redact' ? 'redacted' : 'kept', documentId: selected.documentId, pageNumber: selected.pageNumber, meta: queueMeta(selected) } }));
       }
-      await afterDecision(gone, result.processingResumed, result.packageId);
+      await afterDecision(gone, result.processingResumed);
     } catch (err) {
       // Task 0023 D5 (#160): someone else already decided it (409 REVIEW_ALREADY_DECIDED). Move on, in fixed words.
       if (isAlreadyDecided(err)) {
@@ -317,7 +314,7 @@ export default function Review({ caps }: { caps: string[] }) {
         return next;
       });
       setFinishing(false);
-      await afterDecision(gone, result.processingResumed, result.packageId);
+      await afterDecision(gone, result.processingResumed);
     } catch (err) {
       setFinishing(false);
       if (isAlreadyDecided(err)) { await removeItems(new Set()); toast(alreadyDecidedText(false)); }
@@ -854,6 +851,8 @@ export const REVIEW_DONE_WORDS = {
   follow: 'Follow this case',
   back: `Back to ${NAV.cases}`,
   status: 'Where the case is now',
+  /** Task 0286 (owner 8 Dec 09:41): from the Review tab, after a case's last decision; the next case opens at once. */
+  movedOn: (title: string) => `${title} saved · back in processing`,
 } as const;
 
 /** The case's way after Review, as the Done card follows it (owner: Moving on → Redacting → Exported ✓). */

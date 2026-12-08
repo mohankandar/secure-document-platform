@@ -4,6 +4,7 @@ import {
   FIELD_CHECK_REASONS, FIELD_CHECK_WORDS, REASON_GROUPS, USE_REASONS, KEEP_REASONS, belongsElsewhereLine, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason, charactersApart, canUsePrinted, changesPrimary, matchCounter, needsPerson, offeredValues, changedValues,
   fieldCheckHeading, fieldCheckTitle, fieldCheckWaitingHeading, firstPlace, foundLine, foundWhere, matchPlaces, outcomeLabel, pageCaption,
   printedBlockedByScan, enterable, missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
+  OTHER_CASE_GROUP_NOTE, reasonGroups, usePrintedBlocked,
   type FieldCheckField, type FieldCheckValue,
 } from './fieldCheckRules.ts';
 
@@ -309,6 +310,27 @@ test('0268 part 5: the printed value of another open case is named before the de
   assert.equal(otherCaseLine({ fields: [primary] }), null, 'an older server sends no otherCase');
   assert.equal(otherCaseLine({ fields: [{ ...primary, hidden: true }], otherCase: 'case-2' }), FIELD_CHECK_WORDS.belongsElsewhere,
     'a hidden value is never named');
+});
+
+/* ---------- Task 0286 (owner's test 8 Dec 08:35): another open case: not offered, keep pre-picked ---------- */
+
+test('0286: the printed value of another open case is not offered; Keep is pre-picked; Keep and its reasons stay', () => {
+  const primary = field({ outcome: 'DIFFERENT', entered: 'LN-3001', values: [value({ value: 'LN-3002', cleaned: 'LN-3002', offered: true, typed: 1 })] });
+  const elsewhere = { fields: [primary], otherCase: 'case-2' };
+  assert.equal(usePrintedBlocked(elsewhere), true);
+  assert.equal(usePrintedBlocked({ otherCase: null }), false);
+  assert.equal(usePrintedBlocked({}), false, 'an older server sends no otherCase');
+  const groups = reasonGroups(elsewhere);
+  assert.deepEqual(groups.map((g) => [g.choice, g.disabled, g.label]), [
+    ['SAVE', true, `Use the printed value ${OTHER_CASE_GROUP_NOTE}`], ['KEEP', false, 'Keep the case value']]);
+  assert.equal(OTHER_CASE_GROUP_NOTE, '(belongs to another case)');
+  assert.deepEqual(groups.map((g) => g.reasons), REASON_GROUPS.map((g) => g.reasons), 'the same reasons, only greyed');
+  assert.ok(reasonGroups({ otherCase: null }).every((g) => !g.disabled), 'no other case: both groups offered');
+  // One character apart would pre-pick the typo reason; with another open case it is Keep instead, so the button reads Keep.
+  const suggestion = suggestedReason(elsewhere);
+  assert.deepEqual(suggestion, { reason: 'Document shows an older or related value', hint: 'Suggested: the printed value belongs to another open case.' });
+  assert.equal(reasonChoice(suggestion!.reason), 'KEEP');
+  assert.equal(suggestedReason({ fields: [primary], otherCase: null })?.reason, 'Case was entered with a typo', 'without another case: as before');
 });
 
 /* ---------- Task 0268 part 6 (owner): names ---------- */

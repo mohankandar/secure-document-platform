@@ -30,6 +30,7 @@ import ManualCase from './support/ManualCase';
 import ErrorCodes from './help/ErrorCodes';
 import { HELP_PATH } from './help/guideRules';
 import LeaveGuard, { useLeaveGuard } from './LeaveGuard';
+import { reviewBadgeCount, reviewBadgeLabel } from './reviewRules';
 import './studio.css';
 
 const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
@@ -78,10 +79,10 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
   const canSupport = caps.includes(CAP.technicalView);
 
   const { data: packages } = usePackages(canDesk);
-  // Task 0186 (0158): the count is the server's total (findings and case field checks), not a list loaded in full.
+  // Task 0186 (0158): the count is the server's total, not a list loaded in full. Task 0286: cases, not decisions.
   const { data: reviewCases } = useReviewCases(canReview);
   const needsYouCount = (packages ?? []).filter((p) => needsYou(p, caps)).length;
-  const openFindings = (reviewCases?.totalFindings ?? 0) + (reviewCases?.totalFieldChecks ?? 0);
+  const reviewCount = reviewBadgeCount(reviewCases);
   // Task 0029: "Waiting for you" (EXPORT_RESEND) shows only while a destination refused something; Support's badge
   // counts the export groups waiting for IT.
   const canResend = canDesk && caps.includes(CAP.exportResend);
@@ -136,7 +137,7 @@ function Workspace({ me, caps, onSignOut, localMode, selectedRole, onRoleChange,
           {canReview && (
             <NavLink to="/review" className={({ isActive }) => `cf-nav-link${isActive ? ' is-active' : ''}`}>
               {NAV.review}
-              {openFindings > 0 && <span className="cf-nav-count" aria-label={`${openFindings} waiting in Review`}>{openFindings}</span>}
+              {reviewCount > 0 && <span className="cf-nav-count" aria-label={reviewBadgeLabel(reviewCount)}>{reviewCount}</span>}
             </NavLink>
           )}
           {canResend && showWaiting && (
