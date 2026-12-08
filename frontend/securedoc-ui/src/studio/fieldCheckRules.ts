@@ -89,7 +89,6 @@ export const FIELD_CHECK_WORDS = {
   nextMatch: 'Next match ›',
   noPages: 'No page to show: the documents have no redacted copy yet.',
   queueTitle: 'Case field checks',
-  decidedGoesOn: 'Saved. The case moves on to its next step.',
   decidedWaits: 'Saved. The case goes on once its findings are decided.',
   // Task 0132 (D1): how an admin stops checking a field (on the check itself), the case panel's words and the Cases row.
   howToStop: "To stop checking a field, turn off 'Checked in documents' for it in Business Admin.",
@@ -278,6 +277,23 @@ export const REASON_GROUPS = [
   { label: 'Keep the case value', choice: 'KEEP', reasons: KEEP_REASONS },
 ] as const;
 
+/**
+ * Task 0286 (owner's test 8 Dec 08:35): when the Primary field's printed value belongs to another open case, using it
+ * would be refused (documents never move from Review), so the "Use the printed value" reasons are not offered: their
+ * group is greyed in the dropdown and says why. Keep the case value and Reject case stay.
+ */
+export const OTHER_CASE_GROUP_NOTE = '(belongs to another case)';
+export function usePrintedBlocked(check: Pick<FieldCheck, 'otherCase'>): boolean {
+  return Boolean(check.otherCase);
+}
+export function reasonGroups(check: Pick<FieldCheck, 'otherCase'>): { label: string; choice: 'SAVE' | 'KEEP'; reasons: readonly FieldCheckReason[]; disabled: boolean }[] {
+  const blocked = usePrintedBlocked(check);
+  return REASON_GROUPS.map((g) => {
+    const off = blocked && g.choice === 'SAVE';
+    return { label: off ? `${g.label} ${OTHER_CASE_GROUP_NOTE}` : g.label, choice: g.choice, reasons: g.reasons, disabled: off };
+  });
+}
+
 /** 0269: what the one button does for the picked reason; null before a pick. */
 export function reasonChoice(picked: FieldCheckReason | null): 'SAVE' | 'KEEP' | null {
   if (!picked) return null;
@@ -320,8 +336,11 @@ export function charactersApart(a: string, b: string): number {
  * - The value was read from a scan only and the readers did not both agree, or a scan one character off that nothing
  *   confirms: "Page was misread".
  * - Otherwise nothing is pre-picked. Hidden (sensitive) fields never suggest anything.
+ * - Task 0286: the printed value belongs to another open case: "Document shows an older or related value" (keep), before
+ *   anything else, since using the printed value would be refused.
  */
-export function suggestedReason(check: Pick<FieldCheck, 'fields'>): { reason: FieldCheckReason; hint: string } | null {
+export function suggestedReason(check: Pick<FieldCheck, 'fields' | 'otherCase'>): { reason: FieldCheckReason; hint: string } | null {
+  if (usePrintedBlocked(check)) return { reason: KEEP_REASONS[0], hint: 'Suggested: the printed value belongs to another open case.' };
   const open = check.fields.filter((f) => needsPerson(f.outcome) && !f.hidden);
   for (const f of open) {
     if (!f.entered) continue;

@@ -290,9 +290,11 @@ test('0186: finishing a page with a page check needs the tick, and closes the ch
   await dialog.getByRole('checkbox', { name: 'I looked over the whole page; nothing else is readable' }).check();
   await go.click();
   await expect.poll(() => finished).toEqual([{ documentId: 'doc-1', pageNumber: 1, findingIds: ['f1', 'f2', 'pc'], nothingElseReadable: true }]);
-  // 0280 (owner 13:13, 5): the case's Done card for a moment, then all clear (the words changed from 'Nothing left to decide').
-  await expect(page.getByTestId('review-done')).toBeVisible();
+  // 0286 (owner 8 Dec 09:41; replaces 0280 (5) "the Done card for a moment"): from the Review tab, one toast for the case
+  // and no Done card, then all clear (the words changed from 'Nothing left to decide').
+  await expect(page.locator('.cf-toast').filter({ hasText: / saved · back in processing$/ })).toHaveCount(1);
   await expect(page.getByText('All clear: nothing waiting for you')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByTestId('review-done')).toHaveCount(0);
 });
 
 test('0186: no "Redact all like this", no "Keep all", no meter; Shift R does nothing', async ({ page }) => {

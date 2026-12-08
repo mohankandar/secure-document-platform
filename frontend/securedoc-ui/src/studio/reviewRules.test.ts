@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alreadyDecidedText, caseAfter, caseCounts, finishConsequence, finishLabel, finishPlan, finishResultText, finishTitle, isAlreadyDecided, maskFoundText, nextZoom, fitWidth, FIT_MAX_PERCENT, NOTHING_ELSE_READABLE, pageGroups, pageHeading, reviewHeadline, shortFileName,
-  adjustBox, anchorScroll, boxChanged, DOUBLE_CLICK_ZOOM, doubleClickZoom, markStateText, noValueHere, numberMarks, OPEN_ZOOM, openingZoom, pageStepEyebrow, remainingLabel } from './reviewRules.ts';
+  adjustBox, anchorScroll, boxChanged, DOUBLE_CLICK_ZOOM, doubleClickZoom, markStateText, noValueHere, numberMarks, OPEN_ZOOM, openingZoom, pageStepEyebrow, remainingLabel, reviewBadgeCount, reviewBadgeLabel } from './reviewRules.ts';
 import { foundSource, reviewReason } from './words.ts';
 
 const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBox = true, documentId = 'd1') =>
@@ -231,4 +231,17 @@ test('0258 U5: opens zoomed to a placed finding, at Fit without a place; double-
   // A page 1000 px wide starting 24 px in; the point a quarter across, under a cursor 300 px into the viewer.
   assert.deepEqual(anchorScroll({ pageX: 24, pageY: 24, width: 1000, height: 1300, fx: 0.25, fy: 0.5, cx: 300, cy: 200 }), { left: 0, top: 474 });
   assert.deepEqual(anchorScroll({ pageX: 24, pageY: 24, width: 2000, height: 2600, fx: 0.25, fy: 0.5, cx: 300, cy: 200 }), { left: 224, top: 1124 });
+});
+
+test('0286: the Review tab badge counts cases, never findings plus field checks; the header keeps the breakdown', () => {
+  // The owner's case: 9 findings and 6 field checks over 13 cases. The tab shows 13, as the tile and Needs you do.
+  const page = { cases: [], totalCases: 13, totalFindings: 9, totalFieldChecks: 6, next: null };
+  assert.equal(reviewBadgeCount(page), 13);
+  assert.equal(reviewBadgeLabel(13), '13 cases waiting in Review');
+  assert.equal(reviewBadgeLabel(1), '1 case waiting in Review');
+  assert.equal(reviewHeadline(page.totalFindings, page.totalFieldChecks), '9 findings · 6 field checks need a decision');
+  // Not loaded, nothing waiting, or a value that is not a whole count: no badge (fail closed: never a made-up number).
+  for (const p of [undefined, null, {}, { totalCases: 0 }, { totalCases: -1 }, { totalCases: 2.5 }, { totalCases: '13' }, { totalCases: Number.NaN }]) {
+    assert.equal(reviewBadgeCount(p), 0, JSON.stringify(p));
+  }
 });

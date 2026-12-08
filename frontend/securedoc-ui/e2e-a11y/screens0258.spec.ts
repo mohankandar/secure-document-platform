@@ -255,9 +255,11 @@ async function usePrinted(page: Page, decision: { status: number; body: unknown 
 }
 
 test('0280 (owner 13:13, 2; replaces 0258 F-b): no confirm and no wait: the change is sent at once and the saved answer said', async ({ page }) => {
-  await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: true } });
+  // Task 0286 (b): the case still has findings (not resumed), so the panel says it; a case that moves on is said once by
+  // Review instead (its Done card, or the toast from the Review tab: screens0280).
+  await usePrinted(page, { status: 200, body: { kind: 'DECIDED', otherCaseId: null, resumed: false } });
   await expect(page.getByTestId('field-check-undo')).toHaveCount(0);
-  await expect(page.getByText(/^Saved\./)).toBeVisible({ timeout: 3_000 });
+  await expect(page.getByText('Saved. The case goes on once its findings are decided.')).toBeVisible({ timeout: 3_000 });
 });
 
 test('0258 V6: a number that belongs to another open case is said in view, with the number; nothing changes', async ({ page }) => {
@@ -503,6 +505,27 @@ test('0268 part 5: the printed number of another open case is said before the de
   const reason = (await panel.getByRole('combobox', { name: /^Reason/ }).boundingBox())!;
   expect(warn.y).toBeLessThan(reason.y);
   await scan(page, '0268 part 5, another open case');
+  expect(sent).toHaveLength(0);
+});
+
+test('0286: another open case is said once; the printed value is not offered; Keep case value is pre-picked', async ({ page }) => {
+  const sent = await decisions(page);
+  await openAt(page, 'processor', `/review?case=${REVIEW_CASE.packageId}`, heldCheck({ ...check({}), otherCase: 'case-other' }));
+  const panel = page.getByRole('complementary', { name: 'Decision' });
+  // Once: the grey line above Reason, no red box as well.
+  await expect(panel.getByText(/already belongs to another open case/)).toHaveCount(1);
+  await expect(panel.getByTestId('other-case')).toBeVisible();
+  const reason = panel.getByRole('combobox', { name: /^Reason/ });
+  await expect(reason).toHaveValue('Document shows an older or related value');
+  await expect(panel.getByTestId('reason-hint')).toHaveText('Suggested: the printed value belongs to another open case.');
+  await expect(reason.locator('optgroup[label="Use the printed value (belongs to another case)"]')).toHaveAttribute('disabled', '');
+  for (const r of ['Case was entered with a typo', 'Document shows the right value', 'Other… (use the printed value)']) {
+    await expect(reason.locator(`option[value="${r}"]`)).toBeDisabled();
+  }
+  await expect(reason.locator('option[value="Page was misread"]')).toBeEnabled();
+  await expect(panel.getByRole('button', { name: /Keep case value/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Use printed value/ })).toHaveCount(0);
+  await scan(page, '0286, another open case: the printed value not offered');
   expect(sent).toHaveLength(0);
 });
 
