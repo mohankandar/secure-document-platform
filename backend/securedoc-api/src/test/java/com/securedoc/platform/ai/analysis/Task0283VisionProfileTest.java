@@ -29,6 +29,7 @@ class Task0283VisionProfileTest {
         assertEquals(VisionModelAdapter.SECOND_CHECK_VERSION, first.secondCheckPrompt());
         assertEquals(0, first.maxImageSide(), "the page as rendered");
         assertFalse(first.shapedFirst(), "the shape only on a second asking");
+        assertEquals(VisionProfile.AS_SET, first.reasoningEffort(), "the install's reasoning setting");
         assertTrue(first.qualified(), first.qualification());
     }
 
@@ -74,7 +75,7 @@ class Task0283VisionProfileTest {
         Properties good = complete("x");
         assertEquals("x", VisionProfile.parse("x", good).name());
         for (String key : List.of("name", "version", "models", "find-prompt", "second-check-prompt", "max-image-side",
-                "shaped-first", "chat-template", "weights", "qualified", "qualification")) {
+                "shaped-first", "reasoning-effort", "chat-template", "weights", "qualified", "qualification")) {
             Properties p = complete("x");
             p.remove(key);
             IllegalStateException e = assertThrows(IllegalStateException.class, () -> VisionProfile.parse("x", p));
@@ -98,6 +99,7 @@ class Task0283VisionProfileTest {
         p.setProperty("second-check-prompt", "b");
         p.setProperty("max-image-side", "0");
         p.setProperty("shaped-first", "false");
+        p.setProperty("reasoning-effort", "as-set");
         p.setProperty("chat-template", "server");
         p.setProperty("weights", "as published");
         p.setProperty("qualified", "no");

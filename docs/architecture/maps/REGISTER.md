@@ -2719,7 +2719,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: FIXED (0164). Area: 01 detection.
 - Sources: assumption audit 0161 M8; audit bug 6; owner decision D8. Task 0164.
-- Evidence (the fix): the item is refused, the page is incomplete (`ITEM_NOT_PLACED`, a person) and `VISION_BOX_OUT_OF_SCALE` is logged (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:363-379`, `:383-402`).
+- Evidence (the fix): the item is refused, the page is incomplete (`ITEM_NOT_PLACED`, a person) and `VISION_BOX_OUT_OF_SCALE` is logged (`backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/VisionModelAdapter.java:363-379`, `:383-404`).
 - Test: `VisionModelAdapterTest.aBoxOutsideTheScaleIsRefusedNeverClampedAndThePageGoesToAPerson`.
 
 ### LV-260

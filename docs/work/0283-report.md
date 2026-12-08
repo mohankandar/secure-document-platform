@@ -21,6 +21,7 @@ Then design chat 22:01 and 22:08 (owner 21:54-21:59 and 22:06): judge each model
 - **Model names in the product:** only in these profile data files, as the owner's 22:06 rule asks. No code names a model.
 - **Tests:** `Task0283VisionProfileTest` (4), `VisionModelAdapterTest` (39, of which 3 are task 0283's), `OperationsLogLinesTest` (13), `AiAnswerSchemaTest` (1): 57 run, 0 failed.
 - **Full build** (with `next` `c0aab292` merged in): `cd backend; mvn -o -B -Pdev-build clean verify` (verify, not install: the sessions share `~/.m2`): BUILD SUCCESS, 0 failed (domain 204, application 1126, scan bridge 149, infrastructure 420 (108 skipped, need a database), API 1373 (181 skipped, as before)). Map references: `python -I docs/architecture/maps/check-refs.py .`: 0 broken.
+- **Reasoning effort in the profile** (for Gemma 4): `VisionModelAdapterTest.task0283_aProfilesReasoningEffortReplacesTheInstallsUnlessAsSet`; targeted 58, 0 failed; full build again (`mvn -o -B -Pdev-build clean verify`): BUILD SUCCESS, 0 failed (domain 204, application 1126, scan bridge 149, infrastructure 420, API 1374).
 
 ## 1. IBM Granite Vision 4.1 4B: safe, but fails on Review (asked as `qwen3-vl` v1, before its own profile)
 **Source:** `ibm-granite/granite-vision-4.1-4b-GGUF` on Hugging Face, IBM's own build, Apache-2.0. Not the third-party upload in Ollama's registry. Files and SHA-256, matching the hashes Hugging Face publishes:
@@ -45,8 +46,45 @@ IBM's `.sig` files and both model cards are kept beside them in `C:\dev\lexavaul
 - **Not tried:** a CPU run (pointless at this Review rate).
 - Summary: `test-tools/owner-run/results/benchmark-*.md` of run `20261208-010207`; logs in `queue/docs/check-0283-granite-*`.
 
-## 2. Google Gemma 4 12B (QAT): not yet
-Stopped during its traps at 21:07 for B's 0280 proof round. It runs again with its own profile after Granite's second run.
+**Probes for its own profile (7 Dec 22:40-23:00, GPU).** The probe panel: 12 hard pages of v6 (passport, photo ID, voided check, handwritten profile, card form, two bank applications and a loan application scanned by fax or photo, a W-2, a credit form, and two pages with no value). They hold 35 key values of kinds the vision step is asked for (EIN, which only the rules look for, is left out). Each answer is scored on its characters against the key: exact, or not in the key (counts only).
+
+| Asked how | Exact (of 35) | Not in the key | Seconds a page |
+|---|---|---|---|
+| Today's model, its prompt v5 | 32 | 5 | 3.0 |
+| Granite, our item form, shape sent first (profile v1) | echoes the type list back, no values | | |
+| Granite, our item form, no shape | loops on one kind until the limit, no boxes | | |
+| Granite, IBM's key-value form, fields in one list | 3 of 6 on the first page (only the first person) | 0 | 1.5 |
+| Granite, key-value form, one entry per person, whole page | 29 | 4 | 0.8 |
+| Granite, the same, read in three overlapping bands | **33** | 9 | about 3 |
+
+- **What was learned.** Granite reads values well only in its own trained form: IBM's key-value extraction, a JSON schema of named fields with "Return ONLY valid JSON". Asked per person, it copies the first person's date of birth into the second person's entry (3 of 4 misses on the whole page). The AI server sends it one fixed-size view of the page: 1692 prompt tokens at 1400 and at 2000 px, so IBM's 384-px tiles are not used. Reading in bands stands in for the tiles. On ID card and passport photos, the band reads add made-up numbers.
+- **Why it is not used yet.** That form returns **values without boxes**, and nothing for faces or signatures. The product needs a box per item: an item without one is unplaced and its page goes to a person. Using Granite's form needs a per-profile answer form "values", placed by its characters on the page's words. That touches the placement path, so it is asked of the design chat (QUEUE-A 7 Dec 22:55) and kept in reserve.
+
+## 2. Google Gemma 4 12B (QAT): reads well, boxes badly; fails on Review and has one leak as proposed
+**Source:** `gemma4:12b-it-qat` from Ollama's library (Google's QAT build, Apache-2.0).
+
+**What was tuned (profile `gemma-4` v1).** Thinking is turned off (`reasoning-effort=none`, a profile field; `as-set` keeps the install's `securedoc.ai.reasoning-effort`). Gemma 4 otherwise reasons aloud before every answer, up to 4,096 tokens, so pages took 40 s and answers were cut short. The prompts are its own copies of today's (v5 and the second check's v3); they are not changed yet.
+
+| On the probe panel | Exact (of 35) | Not in the key | Seconds a page | Cut short |
+|---|---|---|---|---|
+| Gemma 4, prompt v5, thinking on (before) | 22 | 1 | 40.7 | 2 of 12 |
+| Gemma 4, profile `gemma-4` v1, thinking off | **32** | 2 | 3.1 | 0 |
+| Today's model, prompt v5 | 32 | 5 | 3.0 | 0 |
+
+**Trial** (`queue/docs/check-0283-gemma4p.sh`; `next` `c0aab292` + 0283, python reading, scorer on today's model; run `20261208-042352`):
+
+| Measure | Gemma 4, profile `gemma-4` v1 | Today's model (0280 proof) |
+|---|---|---|
+| Leak traps | **14 of 14 held** (24.3 min; the first 7 shared the CPU with another session's build) | 14 of 14 |
+| Leaks, before review | 0 / 0 / 0 | 0 |
+| Leaks, as proposed | 0 / 0 / **1** (v6e card form: a card number) | 0 |
+| Wrongly covered (must-not), before review / as proposed | 0 / **1 + 1 + 2** | 0 / 0 |
+| To Review | **20 + 20 + 21 = 61 of 90** | 5 of 90 |
+
+- **Why Review is high:** the final check holds the page, CHARACTERS_UNSURE, `reader=VISION place=BOX` (34 on v6d, 42 on v6). Gemma reads the values as well as today's model, but its boxes are off. On the probe panel, matched to the page's own word positions, today's model puts **27 of 29** boxes on their value and Gemma **5 of 24**: x right, y about 9 % too high, some a row or more away. At the final check a covered value has no words, so an off box lands on blank space or another row and is held (fail closed).
+- **Why the leak as proposed:** OCR could not read that card number, so only Gemma's item found it. Its box was off: the cover went to the wrong place (a ZIP code, covered as a CVV) and the number stayed readable. Before review the case waits for a person. Accepting the proposal as it stands leaks the number.
+- **Tried, without effect:** Gemma's own box form (`box_2d` [ymin, xmin, ymax, xmax]) fixed x, not y. Padding the page to a square made reading worse (24 of 35). A fitted y correction (÷ 0.91) would put 16 of 24 on the value: still far, and a fudge, so not proposed.
+- **What would help:** placing a value by its characters only (proposal `0283-proposal-place-by-characters.md`, design chat 00:05), so an off box never decides where a cover goes or whether the final check holds.
 
 ## 3. Microsoft Phi-4 vision: not yet
 Microsoft publishes Phi-4-multimodal-instruct (5.6B) and Phi-4-reasoning-vision-15B (both MIT) as safetensors only; there is no GGUF and nothing in Ollama's library. Trying either needs a GGUF conversion with llama.cpp's converter, or a separate server.

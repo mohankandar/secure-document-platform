@@ -20,6 +20,8 @@ import java.util.Properties;
  *   <li>its own Find and second-check prompts (resource files; no shared prompt is edited for one model);</li>
  *   <li>the image's longest side in pixels, the page scaled down to it when larger (0: the page as rendered);</li>
  *   <li>whether the first asking already sends the answer's JSON shape;</li>
+ *   <li>its reasoning effort ({@code as-set}: the install's {@code securedoc.ai.reasoning-effort}; e.g. {@code none} for a
+ *       model that otherwise thinks aloud before every answer);</li>
  *   <li>its chat template (recorded: the AI server applies the model's own) and, when fine-tuned, its weights file
  *       (name, version, SHA-256);</li>
  *   <li>its qualification (traps and sets) and whether it passed.</li>
@@ -32,10 +34,13 @@ import java.util.Properties;
  * line says so. A profile file that is incomplete, or two profiles claiming the same model name, stop the start.
  */
 public record VisionProfile(String name, int version, List<String> models, String findPrompt, String secondCheckPrompt,
-                            int maxImageSide, boolean shapedFirst, String chatTemplate, String weights,
-                            boolean qualified, String qualification) {
+                            int maxImageSide, boolean shapedFirst, String reasoningEffort, String chatTemplate,
+                            String weights, boolean qualified, String qualification) {
 
     static final String FOLDER = "vision-profiles/";
+
+    /** {@code reasoning-effort=as-set}: the install's setting is kept. */
+    public static final String AS_SET = "as-set";
 
     /** The profiles as listed, the first being the one for a model with no profile of its own. */
     private static final Map<String, VisionProfile> PROFILES = load();
@@ -130,7 +135,7 @@ public record VisionProfile(String name, int version, List<String> models, Strin
             return new VisionProfile(name, Integer.parseInt(required(name, p, "version")), models,
                     required(name, p, "find-prompt"), required(name, p, "second-check-prompt"),
                     Integer.parseInt(required(name, p, "max-image-side")), Boolean.parseBoolean(shaped),
-                    required(name, p, "chat-template"), required(name, p, "weights"), qualified.equals("yes"),
+                    required(name, p, "reasoning-effort"), required(name, p, "chat-template"), required(name, p, "weights"), qualified.equals("yes"),
                     required(name, p, "qualification"));
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("vision profile " + name + ": " + e.getMessage(), e);

@@ -791,7 +791,7 @@ class VisionModelAdapterTest {
     void task0283_aProfileWithItsOwnShapeAndImageSide() throws Exception {
         VisionProfile g = VisionProfile.named("granite-vision-4.1");
         VisionProfile granite = new VisionProfile(g.name(), g.version(), g.models(), g.findPrompt(), g.secondCheckPrompt(),
-                500, true, g.chatTemplate(), g.weights(), g.qualified(), g.qualification());
+                500, true, g.reasoningEffort(), g.chatTemplate(), g.weights(), g.qualified(), g.qualification());
         VisionModelAdapter vision = new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, granite.findPrompt())
                 .withProfile(granite);
         assertTrue(vision.read(png(800, 1000), 1).read());
@@ -805,6 +805,29 @@ class VisionModelAdapterTest {
         assertNotRead(vision.read(png(300, 400), 2), "LV-AI-005", "ANSWER_NOT_READABLE");
         assertEquals(1, asked.size(), "not asked again: it already had the shape");
         assertEquals(400, heights.get(0), "a page smaller than the side is sent as it is");
+    }
+
+    /**
+     * Task 0283: a profile's reasoning effort is sent in place of the install's (Gemma 4 thinks aloud otherwise);
+     * {@code as-set} keeps the install's.
+     */
+    @Test
+    void task0283_aProfilesReasoningEffortReplacesTheInstallsUnlessAsSet() throws Exception {
+        VisionProfile gemma = VisionProfile.named("gemma-4");
+        assertEquals("none", gemma.reasoningEffort());
+        new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, gemma.findPrompt())
+                .withReasoningEffort("high").withProfile(gemma).read(png(300, 400), 1);
+        assertTrue(asked.get(0).contains("\"reasoning_effort\":\"none\""), "the profile's");
+        asked.clear();
+        VisionProfile first = VisionProfile.forModel("").profile();
+        assertEquals(VisionProfile.AS_SET, first.reasoningEffort());
+        new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, first.findPrompt())
+                .withReasoningEffort("high").withProfile(first).read(png(300, 400), 1);
+        assertTrue(asked.get(0).contains("\"reasoning_effort\":\"high\""), "the install's");
+        asked.clear();
+        new VisionModelAdapter(link() + "/", MODEL, "", ENOUGH, false, first.findPrompt())
+                .withProfile(first).read(png(300, 400), 1);
+        assertFalse(asked.get(0).contains("reasoning_effort"), "none set: nothing sent, as before");
     }
 
     @Test

@@ -389,11 +389,13 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     /**
      * Task 0283: the profile's way of asking, besides its prompt (given to the constructor): the image's longest side,
-     * and the answer's JSON shape on the first asking. {@code standard}: 0 and false, as before.
+     * the answer's JSON shape on the first asking, and its reasoning effort unless {@code as-set} (then the install's
+     * setting stays). The first profile: 0, false and as-set, as before. Call after {@link #withReasoningEffort}.
      */
     public VisionModelAdapter withProfile(VisionProfile profile) {
         this.maxImageSide = profile.maxImageSide();
         this.shapedFirst = profile.shapedFirst();
+        if (!VisionProfile.AS_SET.equals(profile.reasoningEffort())) withReasoningEffort(profile.reasoningEffort());
         return this;
     }
 
