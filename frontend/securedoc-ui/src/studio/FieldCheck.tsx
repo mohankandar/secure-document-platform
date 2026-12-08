@@ -12,7 +12,7 @@ import {
   FIELD_CHECK_WORDS, belongsElsewhereLine, canUsePrinted, changedValues, changesPrimary, enterable, fieldCheckTitle,
   missingLine, missingValues, decisionSteps, stepCounter, firstEmptyStep, otherCaseLine,
   firstPlace, foundLine, foundWhere, matchCounter, matchPlaces, needsPerson, offeredValues, outcomeLabel, pageCaption,
-  printedBlockedByScan, REASON_GROUPS, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
+  printedBlockedByScan, reasonGroups, usePrintedBlocked, USE_REASONS, KEEP_REASONS, fieldCheckReasonText, isOtherReason, reasonChoice, suggestedReason,
   type FieldCheck as Check, type FieldCheckField, type FieldCheckPlace, type FieldCheckReason,
 } from './fieldCheckRules';
 
@@ -33,6 +33,9 @@ import {
  * Next); Reason and the button stay pinned, and one decision is sent for all of them.
  * Task 0268 part 5: when the Primary field's printed value belongs to another open case, that is said before the person
  * decides (nothing moves; saving still refuses it as before).
+ * Task 0286 (owner's test 8 Dec 08:35): then it is said once (the grey line above Reason, never again in red), the "Use the
+ * printed value" reasons are greyed in the dropdown, and "Document shows an older or related value" is pre-picked, so
+ * the button reads Keep case value. Reject case stays.
  */
 /** Task 0186: Review's keys R and V drive the check through this. */
 export interface FieldCheckActions { usePrinted: () => void; keep: () => void; /** 0269: Enter presses the one button. */ decide: () => void }
@@ -75,6 +78,9 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const choice = reasonChoice(picked);
   const printedOk = canUsePrinted(check);
   const scanBlocked = printedBlockedByScan(check);
+  // 0286: the printed value belongs to another open case: using it would be refused, so it is not offered.
+  const useBlocked = usePrintedBlocked(check);
+  const groups = useMemo(() => reasonGroups(check), [check]);
 
   /** "Use printed number": the printed value offered for each field that needs a person. */
   const printed = (): Record<string, string> => {
@@ -105,7 +111,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
         return;
       }
       setPicked(null); setOther(''); setTyped({});
-      toast(result.resumed ? FIELD_CHECK_WORDS.decidedGoesOn : FIELD_CHECK_WORDS.decidedWaits, 'mark');
+      // Task 0286 (b): when the case moves on, Review says so once (its Done card, or from the Review tab one toast).
+      if (!result.resumed) toast(FIELD_CHECK_WORDS.decidedWaits, 'mark');
       mutate('field-checks-held');
       mutate('packages');
       onDecided();
@@ -121,6 +128,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
     if (busy) return;
     const why = withReason ?? reason;
     if (!why) { setFailure(FIELD_CHECK_WORDS.needsReason); return; }
+    // 0286: not offered; the grey line above Reason already says why (the key V lands here).
+    if (choice === 'SAVE' && useBlocked) return;
     if (choice === 'KEEP') {
       // Task 0268: there is nothing to keep for a missing field.
       if (missing) { setFailure(missing); return; }
@@ -146,7 +155,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
   const pick = (reasonPicked: typeof USE_REASONS[number] | typeof KEEP_REASONS[number]) => { setPicked(reasonPicked); setOther(''); };
 
   useImperativeHandle(ref, () => ({
-    usePrinted: () => { if (busy) return; pick(USE_REASONS[0]); send('SAVE', USE_REASONS[0]); },
+    // 0286: not offered while the printed value belongs to another open case; the key changes nothing.
+    usePrinted: () => { if (busy || useBlocked) return; pick(USE_REASONS[0]); send('SAVE', USE_REASONS[0]); },
     keep: () => { if (busy) return; pick(KEEP_REASONS[0]); send('KEEP', KEEP_REASONS[0]); },
     decide: () => { if (choice) send(choice); },
   }));
@@ -182,8 +192,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
           disabled={busy} onKeyDown={enterDecides} aria-describedby={suggestion && picked === suggestion.reason ? 'cf-fc-hint' : undefined}
           onChange={(e) => { setFailure(null); setPicked((e.target.value || null) as FieldCheckReason | null); onReasonPicked?.(); }}>
           <option value="" disabled>{FIELD_CHECK_WORDS.reasonPick}</option>
-          {REASON_GROUPS.map((g) => (
-            <optgroup key={g.label} label={g.label}>{g.reasons.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+          {groups.map((g) => (
+            <optgroup key={g.choice} label={g.label} disabled={g.disabled}>{g.reasons.map((r) => <option key={r} value={r} disabled={g.disabled}>{r}</option>)}</optgroup>
           ))}
         </select>
         {suggestion && picked === suggestion.reason && <span id="cf-fc-hint" className="cf-fc-hint" data-testid="reason-hint">{suggestion.hint}</span>}
@@ -195,7 +205,8 @@ const FieldCheck = forwardRef<FieldCheckActions, {
       </div>
 
       {/* V6: a refusal or failure shows here, between the reason and the buttons, in the pinned part of the panel (V2). */}
-      {failure && <Notice tone="danger">{failure}</Notice>}
+      {/* 0286: the other case is said once, in the grey line above Reason, never again here. */}
+      {failure && failure !== elsewhere && <Notice tone="danger">{failure}</Notice>}
       <div className="cf-decision-actions" data-testid="decision-actions">
         {/* Owner 22:59 (0269): one button; its label follows the picked reason. Before a pick it is plain text, not a greyed button. */}
         {choice ? (

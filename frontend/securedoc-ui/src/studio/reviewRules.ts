@@ -118,6 +118,20 @@ export function finishResultText(covered: number, alreadyDecided: number, pageNu
   return alreadyDecided > 0 ? `${done} ${alreadyDecided} ${alreadyDecided === 1 ? 'was' : 'were'} already decided by someone else.` : done;
 }
 
+/**
+ * Task 0286 (owner 8 Dec): the Review tab badge counts cases, as the Review tile and Needs you do, never findings plus
+ * field checks. The page header keeps the breakdown (`reviewHeadline`). 0 while the list is not loaded.
+ */
+export function reviewBadgeCount(page: { totalCases?: unknown } | null | undefined): number {
+  const n = page?.totalCases;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/** The badge's spoken words: "1 case waiting in Review", "13 cases waiting in Review". */
+export function reviewBadgeLabel(cases: number): string {
+  return `${cases} ${cases === 1 ? 'case' : 'cases'} waiting in Review`;
+}
+
 /** The header line (owner 1 Dec): findings and case field checks together; null when nothing waits. */
 export function reviewHeadline(findings: number, fieldChecks: number): string | null {
   const parts: string[] = [];

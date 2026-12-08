@@ -7,8 +7,9 @@ import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
  * Task 0280: the owner's test of next 930977ea (7 Dec 12:40-12:43) and the Review flow the owner decided at 13:13.
  * (1) Opened from a case, Review shows only that case; from the Review tab, every waiting case. (2) A decision is saved at
  * once. (4) After a case's last decision opened from that case: its Done card, with a live status line, Follow this case
- * and Back to Cases; no jump. (5) From the Review tab: the Done card for a moment, then the next waiting case; with none
- * left, "All clear: nothing waiting for you" (never while others wait: D1). D2: the Reason list never leaves the page off
+ * and Back to Cases; no jump. (5) From the Review tab: task 0286 (owner 8 Dec 09:41) no Done card, one toast
+ * '<contract> saved · back in processing' and the next waiting case at once; with none left, "All clear: nothing waiting
+ * for you" (never while others wait: D1). One message only (0286 b). D2: the Reason list never leaves the page off
  * the value. D3: the Cases page's folded groups open with their rows.
  */
 
@@ -57,8 +58,9 @@ async function saveTheCheck(page: Page) {
   const panel = page.getByRole('complementary', { name: 'Decision' });
   await panel.getByRole('combobox', { name: /^Reason/ }).selectOption('Document shows the right value');
   await panel.getByRole('button', { name: /Use printed value/ }).click();
-  await expect(page.getByText(/^Saved\./)).toBeVisible({ timeout: 3_000 });
 }
+
+const toasts = (page: Page) => page.locator('.cf-toasts .cf-toast');
 
 test('0280 (1, 4), D1: opened from a case, only that case; after its last decision its Done card stays, following the case', async ({ page }) => {
   test.slow();
@@ -71,6 +73,8 @@ test('0280 (1, 4), D1: opened from a case, only that case; after its last decisi
   await saveTheCheck(page);
   const done = page.getByTestId('review-done');
   await expect(done.getByRole('heading')).toHaveText(`Case ${NUMBER}: decision saved.`);
+  // Task 0286 (b): the Done card alone says it; no toast with it.
+  await expect(toasts(page)).toHaveCount(0);
   const status = done.getByTestId('done-status');
   await expect(status.locator('[aria-current="step"]')).toHaveText('Redacting', { timeout: 8_000 });
   await expect(status.locator('[aria-current="step"]')).toHaveText('Exported ✓', { timeout: 10_000 });
@@ -83,28 +87,30 @@ test('0280 (1, 4), D1: opened from a case, only that case; after its last decisi
   await expect(queue.locator('.cf-queue-case-line')).toHaveCount(0);
 });
 
-test('0280 (5), D1: from the Review tab, the Done card for a moment, then the next waiting case; header and list agree', async ({ page }) => {
+test('0286 (owner 09:41; replaces 0280 (5) "the Done card for a moment"): from the Review tab, one toast and the next waiting case at once; header and list agree', async ({ page }) => {
   test.slow();
   await openAt(page, 'processor', '/review', (p) => fieldCheckCase(p, FINDINGS));
   const queue = page.getByRole('navigation', { name: 'Cases in Review' });
   await expect(queue.locator('.cf-queue-case-line')).toHaveCount(1);
   await expect(page.getByText('4 findings · 1 field check need a decision')).toBeVisible();
   await saveTheCheck(page);
-  await expect(page.getByTestId('review-done')).toBeVisible();
-  // Then the next case opens on its first finding.
-  await expect(page.getByTestId('decision-info')).toBeVisible({ timeout: 6_000 });
+  // One message, and the next case opens on its first finding with no Done card between.
+  await expect(toasts(page)).toHaveText([`${NUMBER} saved · back in processing`], { timeout: 3_000 });
+  await expect(page.getByTestId('decision-info')).toBeVisible({ timeout: 3_000 });
   await expect(page.getByTestId('review-done')).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(1);
   await expect(page.getByText('4 findings need a decision')).toBeVisible();
   await expect(queue.locator('.cf-queue-case-head')).toContainText('4 findings');
   await expect(queue).not.toContainText('field check');
   await expect(page.getByText(/All clear|Nothing left to decide/)).toHaveCount(0);
 });
 
-test('0280 (5): from the Review tab, after the last waiting case: "All clear: nothing waiting for you" and Back to Cases', async ({ page }) => {
+test('0280 (5), 0286: from the Review tab, after the last waiting case: one toast, then "All clear: nothing waiting for you" and Back to Cases', async ({ page }) => {
   await openAt(page, 'processor', '/review', (p) => fieldCheckCase(p, []));
   await saveTheCheck(page);
-  await expect(page.getByTestId('review-done')).toBeVisible();
-  await expect(page.getByText('All clear: nothing waiting for you')).toBeVisible({ timeout: 6_000 });
+  await expect(toasts(page)).toHaveText([`${NUMBER} saved · back in processing`], { timeout: 3_000 });
+  await expect(page.getByText('All clear: nothing waiting for you')).toBeVisible({ timeout: 3_000 });
+  await expect(page.getByTestId('review-done')).toHaveCount(0);
   await expect(page.getByText('The queue is clear.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to Cases' })).toBeVisible();
 });
