@@ -14,9 +14,13 @@ $reader = 'LexaVaultDryRunReader'
 $marker = 'made-up-marker-7f3c'
 $failures = 0
 
-function Check([bool]$ok, [string]$what) {
+# On a failure, the run's own output (made-up values only) is shown under it, to see why.
+function Check([bool]$ok, [string]$what, [string]$output = '') {
     if ($ok) { Write-Host "PASS $what" -ForegroundColor Green }
-    else { Write-Host "FAIL $what" -ForegroundColor Red; $script:failures++ }
+    else {
+        Write-Host "FAIL $what" -ForegroundColor Red; $script:failures++
+        if ($output) { Write-Host ($output.TrimEnd() -replace '(?m)^', '    | ') }
+    }
 }
 
 function Run([string]$script, [string[]]$arguments) {
@@ -109,6 +113,63 @@ try {
     Check ($run.Text -match "SERVICE_CHECK service=$name NOT_INSTALLED" -and $run.Text -match "SERVICE_CHECK service=$reader NOT_INSTALLED") 'services not installed are named'
     Check ($run.Text -match 'SERVICE_REMOVE_DRY_RUN steps=0 nothing was changed') 'nothing to remove, nothing changed'
     Check (-not (Get-Service -Name $name -ErrorAction SilentlyContinue)) 'no service was registered'
+
+    # 5. The procrun zip (design chat 2026-12-07 09:33): taken only when it matches the published SHA-512.
+    Set-Content -LiteralPath (Join-Path $install 'config\application.properties') -Value 'made-up' -Encoding ASCII
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = Join-Path $install 'commons-daemon-made-up-bin-windows.zip'
+    $archive = [System.IO.Compression.ZipFile]::Open($zip, 'Create')
+    try {
+        foreach ($entryName in 'amd64/prunsrv.exe', 'prunsrv.exe') {
+            $writer = New-Object System.IO.StreamWriter(($archive.CreateEntry($entryName)).Open())
+            $writer.Write("made-up $entryName"); $writer.Dispose()
+        }
+    } finally { $archive.Dispose() }
+    $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
+
+    # The real downloads.json holds Apache's checksum, which the made-up zip does not match.
+    $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ProcrunZip', $zip))
+    Check ($run.Code -eq 2 -and $run.Text -match 'SERVICE_CHECK procrunZip=CHECKSUM_DIFFERS') 'a zip that differs from the published checksum is refused, even in a dry run'
+    Check ($run.Text -notmatch 'SERVICE_PLAN') 'no step is planned for a zip that differs'
+    $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ProcrunZip', (Join-Path $install 'no-such.zip')))
+    Check ($run.Code -eq 2 -and $run.Text -match 'procrunZip=MISSING') 'a missing zip is refused'
+
+    # A copy of the scripts whose downloads.json names the made-up zip's checksum: the zip is then taken.
+    $copy = Join-Path $install 'scripts-copy'
+    Copy-Item -LiteralPath $scripts -Destination $copy -Recurse
+    $record = Get-Content -LiteralPath (Join-Path $copy 'downloads.json') -Raw | ConvertFrom-Json
+    $procrun = @($record.downloads | Where-Object { $_.name -like 'Apache Commons Daemon procrun*' })
+    Check ($procrun.Count -eq 1 -and $procrun[0].sha512 -match '^[0-9a-f]{128}$') 'downloads.json holds one procrun download with a SHA-512'
+    # The published checksum swapped as text: Windows PowerShell's ConvertTo-Json would rewrite the file's arrays.
+    $copyJson = Join-Path $copy 'downloads.json'
+    $text = [System.IO.File]::ReadAllText($copyJson)
+    Check (([regex]::Matches($text, [regex]::Escape($procrun[0].sha512))).Count -eq 1) 'the published checksum stands once in downloads.json'
+    [System.IO.File]::WriteAllText($copyJson, $text.Replace($procrun[0].sha512, $zipHash))
+    $realScripts = $scripts
+    $scripts = $copy
+    try {
+        $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ProcrunZip', $zip))
+        $t = $run.Text
+        Check ($run.Code -eq 0 -and $t -match 'SERVICE_CHECK procrunZip=CHECKSUM_MATCHES') 'a zip that matches the published checksum is taken' $t
+        Check ($t -match 'SERVICE_INSTALL_DRY_RUN steps=8 ') 'one step more: take prunsrv.exe out of the zip'
+        Check ($t -match 'SERVICE_PLAN 1/8 take prunsrv\.exe out of the checked procrun zip') 'prunsrv.exe is taken out first'
+        Check ($t -match [regex]::Escape((Join-Path $install 'service\prunsrv.exe')) + ' "?//IS//' + $name) "the install's own copy registers the service"
+        Check ($t -notmatch 'SERVICE_CHECK prunsrv=') 'the signature check is not used for the zip'
+        Check ((Get-Content -LiteralPath (Join-Path $install 'service\prunsrv.exe') -Raw).Trim() -eq 'made-up') 'a dry run takes nothing out of the zip'
+
+        $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ProcrunZip', $zip, '-Prunsrv', (Join-Path $install 'service\prunsrv.exe')))
+        Check ($run.Code -eq 2 -and $run.Text -match 'give -Prunsrv or -ProcrunZip, not both') '-Prunsrv and -ProcrunZip together are refused'
+
+        $removeArgs = @('-InstallFolder', $install, '-ServiceName', $name, '-ReaderServiceName', $reader, '-ProcrunZip', $zip)
+        $run = Run 'Remove-LexaVaultService.ps1' $removeArgs
+        Check ($run.Code -eq 0 -and $run.Text -match 'procrunZip=CHECKSUM_MATCHES prunsrv=DIFFERS_FROM_ZIP' -and $run.Text -match 'a real removal refuses prunsrv=DIFFERS_FROM_ZIP') 'removal: a prunsrv.exe that is not the zip''s copy is named (a real removal refuses it)' $run.Text
+        [System.IO.File]::WriteAllText((Join-Path $install 'service\prunsrv.exe'), 'made-up amd64/prunsrv.exe')
+        $run = Run 'Remove-LexaVaultService.ps1' $removeArgs
+        Check ($run.Code -eq 0 -and $run.Text -match 'procrunZip=CHECKSUM_MATCHES prunsrv=SAME_AS_ZIP' -and $run.Text -notmatch 'refuses') 'removal: the zip''s own copy is taken'
+    } finally { $scripts = $realScripts }
+    $run = Run 'Remove-LexaVaultService.ps1' @('-InstallFolder', $install, '-ServiceName', $name, '-ProcrunZip', $zip)
+    Check ($run.Code -eq 2 -and $run.Text -match 'SERVICE_REMOVE_REFUSED the procrun zip CHECKSUM_DIFFERS') 'removal: a zip that differs from the published checksum is refused'
+    Check (-not (Get-Service -Name $name -ErrorAction SilentlyContinue)) 'still no service registered'
 }
 finally {
     Remove-Item -LiteralPath $install -Recurse -Force -ErrorAction SilentlyContinue

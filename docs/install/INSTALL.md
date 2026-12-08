@@ -117,9 +117,14 @@ folder.
 
 1. **Download procrun.** The service runs through Apache Commons Daemon's procrun (`prunsrv.exe`, Apache License 2.0;
    listed in `THIRD-PARTY-LICENCES.md` as a download). It is not in the package. Download the Windows binaries from
-   https://commons.apache.org/proper/commons-daemon/download_daemon.cgi, check the download against the checksum and
-   signature on that page, and copy `amd64\prunsrv.exe` to `<install>\service\prunsrv.exe` (or give `-Prunsrv`). The
-   scripts take only a `prunsrv.exe` signed by The Apache Software Foundation.
+   https://commons.apache.org/proper/commons-daemon/download_daemon.cgi. Then either:
+   - give the zip itself with `-ProcrunZip <path>\commons-daemon-1.6.1-bin-windows.zip` (recommended): the script checks it
+     against the SHA-512 Apache publishes for it (kept in `install\windows-service\downloads.json`), refuses it if it
+     differs, and takes `amd64\prunsrv.exe` out of it into `<install>\service\`. Give the same `-ProcrunZip` to
+     `Remove-LexaVaultService.ps1`; it uses `prunsrv.exe` only if it is still the zip's copy. Another procrun version
+     needs `downloads.json` updated with its published SHA-512 first.
+   - or copy `amd64\prunsrv.exe` to `<install>\service\prunsrv.exe` yourself (or give `-Prunsrv`): the scripts then take
+     only a `prunsrv.exe` signed by The Apache Software Foundation.
 2. **The settings.** Copy `install\windows-service\service-settings.example.env` to `<install>\config\service-settings.env`
    and fill in step 4's settings, one `KEY=VALUE` per line. **No password, token or secret goes there**: Windows keeps a
    service's settings in the registry, so the script refuses them. The database password goes in
@@ -136,7 +141,7 @@ folder.
 
    `-WhatIf` checks everything and prints each step without changing anything: read it first. Every check is made before
    the first change. Anything wrong (a secret in the settings, no `lexavault.jar`, no Java, an unsigned `prunsrv.exe`, a
-   service of that name already there) refuses the install with `SERVICE_INSTALL_REFUSED` and changes nothing. The
+   procrun zip that differs from Apache's checksum, a service of that name already there) refuses the install with `SERVICE_INSTALL_REFUSED` and changes nothing. The
    script never prints a setting's value.
    - The service is called `LexaVault` (`-ServiceName`) and runs as its own account, `NT SERVICE\LexaVault`, which has no
      password. Give that account the rights LexaVault needs: change rights on the storage, work and erase-log folders,
@@ -159,6 +164,11 @@ folder.
    `-ReaderArguments` (for example `"--max-reads 2"`, `READING-SERVICE.md`). It replaces the Task Scheduler task of
    `READING-SERVICE.md` section 2: use one or the other. It holds nothing between pages, so procrun ends it within 10
    seconds at a stop.
+7. **Live check (a test machine only).** `scripts\testing\Check-LexaVault-WindowsService-Live.ps1 -OnATestMachine
+   -InstallFolder <install> -ProcrunZip <zip>` registers the service for real, then checks: it starts and answers its
+   health check, `Stop-Service` stops it gracefully (`SERVICE_STOPPED` in its log), Windows starts it again after its
+   process is ended by force, and removal takes it away. Each step says PASS or FAIL; the removal always runs. It
+   refuses to run without `-OnATestMachine` or when a service of that name already exists.
 
 ## 5. Where LexaVault keeps its documents (Platform Operations)
 

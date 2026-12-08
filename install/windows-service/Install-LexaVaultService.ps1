@@ -27,6 +27,9 @@ param(
     [string]$InstallFolder = (Join-Path $PSScriptRoot '..\..'),
     # procrun's 64-bit prunsrv.exe (in the download: amd64\prunsrv.exe).
     [string]$Prunsrv,
+    # Or Apache's download zip itself (commons-daemon-<version>-bin-windows.zip): checked against the SHA-512 Apache
+    # publishes (downloads.json), then amd64\prunsrv.exe is taken out of it into <install>\service. Not with -Prunsrv.
+    [string]$ProcrunZip,
     # Java 21. Default: JAVA_HOME.
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$ServiceName = 'LexaVault',
@@ -79,10 +82,19 @@ if (Test-HasSeparator $install) { Refuse "the install folder's path holds ; or #
 $jvm = if ($JavaHome) { Join-Path $JavaHome 'bin\server\jvm.dll' } else { '' }
 if (-not $jvm -or -not (Test-Path -LiteralPath $jvm -PathType Leaf)) { Refuse 'no Java 21 jvm.dll (give -JavaHome or set JAVA_HOME)' }
 
-$prunsrvState = Test-Prunsrv $Prunsrv
-if ($prunsrvState -ne 'SIGNED_BY_APACHE') {
-    if ($dryRun) { Write-Output "SERVICE_CHECK prunsrv=$prunsrvState (a real install refuses it)" }
-    else { Refuse "prunsrv.exe $prunsrvState`: download it from the Apache Commons Daemon site (INSTALL.md)" }
+if ($ProcrunZip) {
+    # Design chat 2026-12-07 09:33: the zip's published SHA-512, or the exe's Apache signature; nothing else.
+    if ($PSBoundParameters.ContainsKey('Prunsrv')) { Refuse 'give -Prunsrv or -ProcrunZip, not both' }
+    $Prunsrv = Join-Path $install 'service\prunsrv.exe'
+    $zipState = Test-ProcrunZip $ProcrunZip (Get-ProcrunSha512 (Join-Path $PSScriptRoot 'downloads.json'))
+    Write-Output "SERVICE_CHECK procrunZip=$zipState"
+    if ($zipState -ne 'CHECKSUM_MATCHES') { Refuse "the procrun zip $zipState`: download it from the Apache Commons Daemon site (INSTALL.md)" }
+} else {
+    $prunsrvState = Test-Prunsrv $Prunsrv
+    if ($prunsrvState -ne 'SIGNED_BY_APACHE') {
+        if ($dryRun) { Write-Output "SERVICE_CHECK prunsrv=$prunsrvState (a real install refuses it)" }
+        else { Refuse "prunsrv.exe $prunsrvState`: download it from the Apache Commons Daemon site (INSTALL.md)" }
+    }
 }
 
 $settings = [ordered]@{}
@@ -138,6 +150,7 @@ if ($refusals.Count -gt 0) {
 
 # ---- The steps ----
 $steps = New-Object System.Collections.Generic.List[object]
+if ($ProcrunZip) { $steps.Add((New-Step 'take prunsrv.exe out of the checked procrun zip' 'Expand-Prunsrv' @((Get-FullPath $ProcrunZip), $Prunsrv))) }
 $springConfig = 'file:' + ($config -replace '\\', '/') + '/'
 $launcher = 'org.springframework.boot.loader.launch.JarLauncher'
 $appArgs = @(

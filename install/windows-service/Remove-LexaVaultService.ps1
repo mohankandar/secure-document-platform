@@ -15,6 +15,8 @@
 param(
     [string]$InstallFolder = (Join-Path $PSScriptRoot '..\..'),
     [string]$Prunsrv,
+    # For an install made with -ProcrunZip: the same zip; prunsrv.exe must be its copy.
+    [string]$ProcrunZip,
     [string]$ServiceName = 'LexaVault',
     [string]$ReaderServiceName = 'LexaVaultReader'
 )
@@ -30,10 +32,22 @@ if (-not $Prunsrv) { $Prunsrv = Join-Path $install 'service\prunsrv.exe' }
 foreach ($name in @($ServiceName, $ReaderServiceName)) {
     if ($name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,79}$') { $refusals.Add("service name '$name': letters, digits, - and _ only") }
 }
-$prunsrvState = Test-Prunsrv $Prunsrv
-if ($prunsrvState -ne 'SIGNED_BY_APACHE') {
-    if ($dryRun) { Write-Output "SERVICE_CHECK prunsrv=$prunsrvState (a real removal refuses it)" }
-    else { $refusals.Add("prunsrv.exe $prunsrvState") }
+if ($ProcrunZip) {
+    # An install from the zip: prunsrv.exe must be the zip's own copy, and the zip must match Apache's published SHA-512.
+    $zipState = Test-ProcrunZip $ProcrunZip (Get-ProcrunSha512 (Join-Path $PSScriptRoot 'downloads.json'))
+    $copyState = if ($zipState -eq 'CHECKSUM_MATCHES') { Test-PrunsrvMatchesZip $Prunsrv $ProcrunZip } else { 'NOT_CHECKED' }
+    Write-Output "SERVICE_CHECK procrunZip=$zipState prunsrv=$copyState"
+    if ($zipState -ne 'CHECKSUM_MATCHES') { $refusals.Add("the procrun zip $zipState") }
+    elseif ($copyState -ne 'SAME_AS_ZIP') {
+        if ($dryRun) { Write-Output "SERVICE_CHECK a real removal refuses prunsrv=$copyState" }
+        else { $refusals.Add("prunsrv.exe $copyState") }
+    }
+} else {
+    $prunsrvState = Test-Prunsrv $Prunsrv
+    if ($prunsrvState -ne 'SIGNED_BY_APACHE') {
+        if ($dryRun) { Write-Output "SERVICE_CHECK prunsrv=$prunsrvState (a real removal refuses it)" }
+        else { $refusals.Add("prunsrv.exe $prunsrvState") }
+    }
 }
 if (-not $dryRun -and -not (Test-Administrator)) { $refusals.Add('run this as an administrator') }
 if ($refusals.Count -gt 0) {

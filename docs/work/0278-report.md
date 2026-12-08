@@ -113,3 +113,50 @@ Daemon, Apache-2.0; the customer downloads the signed `prunsrv.exe`; dry run onl
 - The reading service is still not in the package (READING-SERVICE.md); the script takes its folder from wherever IT put it.
 
 No other product's name or behaviour in code.
+
+## Queue C, after the design chat 7 Dec 08:30 and 09:33
+
+Branch `feature/0278-windows-service-c`, from B's `8f4c8113`.
+
+### What changed
+1. **(a) The procrun zip's published SHA-512.** Reading `prunsrv.exe`'s signature was not allowed in this session, so it
+   is still unknown whether Apache signs it. The second way the design chat allowed is added; the signature way stays:
+   - `downloads.json` pins the Apache zip's name and its SHA-512 as Apache publishes it (`commons-daemon-1.6.1-bin-windows.zip`;
+     the downloaded zip matched it and was deleted).
+   - `Install-LexaVaultService.ps1 -ProcrunZip <zip>`: the zip is checked against that SHA-512 (`Test-ProcrunZip`:
+     MISSING, NO_PUBLISHED_CHECKSUM, CHECKSUM_DIFFERS, CHECKSUM_MATCHES). Anything but a match refuses, in a dry run too.
+     A match adds a first step that takes `amd64\prunsrv.exe` out of it into `<install>\service\` (`Expand-Prunsrv`).
+     `-Prunsrv` with `-ProcrunZip` refuses.
+   - `Remove-LexaVaultService.ps1 -ProcrunZip <zip>`: the zip is checked the same way, and `prunsrv.exe` is used only if it
+     is byte for byte the zip's copy (`Test-PrunsrvMatchesZip`).
+   - INSTALL.md step 1 gives both ways (the zip recommended).
+2. **(b) The live check** `scripts/testing/Check-LexaVault-WindowsService-Live.ps1`, for a Windows test machine: install
+   and start, health 200, graceful stop (`SERVICE_STOPPED` in the console log), restart after the process is ended by
+   force, removal (always run). PASS or FAIL per step; prints no value. Refuses without `-OnATestMachine`, without an
+   administrator, or when the service exists. INSTALL.md step 7.
+3. Map 14: the zip check, the live check; and B's row had `config\application` turned into a control character, fixed.
+
+### Tests
+- `Test-LexaVault-WindowsService.ps1` gains part 5 (made-up zip; a copy of the scripts whose `downloads.json` names its
+  checksum): a differing zip and a missing zip refused; a matching zip taken, 8 steps, the zip step first, the install's
+  own copy registers, no signature check, nothing taken out in a dry run; both options refused; the removal names a copy
+  that is not the zip's and takes the zip's own copy; a differing zip refused on removal; no service registered.
+
+### Commands run
+- `python -m unittest test_licence_list` in `test-tools/licence-list`: 18 run, OK (the extra json fields are allowed).
+- `bash scripts/ci/check-product-names.sh`: clean. `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- The dry-run test, after the owner's word (7 Dec), below-normal priority:
+  `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\testing\Test-LexaVault-WindowsService.ps1`.
+  - First run: 51 passed, **6 failed**, all the matching-zip case. Cause, a **bug in the scripts**: under `-WhatIf`,
+    Windows PowerShell's `Get-FileHash` only says what it would do and returns no hash, so every dry run saw
+    `CHECKSUM_DIFFERS`, even for Apache's own zip (and a removal dry run saw `DIFFERS_FROM_ZIP`).
+  - Fix: `Get-Sha512Hex` / `Get-FileSha512` in `LexaVaultService.Common.ps1` hash through .NET; `Get-FileHash` is no
+    longer used. The matching-zip checks are the test for it.
+  - Test changes: a failed check now shows its run's output (made-up values only) to see why; the test swaps the
+    checksum in its copy of `downloads.json` as text (one check more: it stands there once).
+  - After the fix: **58 passed, 0 failed** ("PASS - Windows service scripts (dry run)"). No service was registered
+    (the test checks it twice).
+- `Check-LexaVault-WindowsService-Live.ps1` without `-OnATestMachine`: `LIVE_CHECK_REFUSED give -OnATestMachine`
+  (the file parses; nothing done). The live check itself was not run (test machine only).
+
+No other product's name or behaviour in code.
