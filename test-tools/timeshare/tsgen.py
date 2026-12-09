@@ -19,6 +19,7 @@ os.environ.setdefault('VARY', 'on')
 os.environ.setdefault('LAST_FOUR', 'on')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'v6b'))
 import v6bgen as G  # noqa: E402  (reads OUT and SEED from sys.argv, as this script does)
+G.TD3_COMPOSITE = True  # passport zones with their real composite check digit (v6b keeps its old '<0')
 from PIL import Image, ImageDraw  # noqa: E402
 
 R, RV = G.R, G.RV
@@ -312,7 +313,8 @@ def foreign_passport(case, co):
     l1 = f'P<{nat}{p.last.upper()}<<{p.first.upper()}<{p.mi}'.ljust(44, '<')[:44]
     n9 = num.ljust(9, '<')[:9]
     db, ex = p.dob.strftime('%y%m%d'), exp.strftime('%y%m%d')
-    l2 = f'{n9}{G.mrz_check(n9)}{nat}{db}{G.mrz_check(db)}{p.sex}{ex}{G.mrz_check(ex)}'.ljust(42, '<') + '<0'
+    l2 = f'{n9}{G.mrz_check(n9)}{nat}{db}{G.mrz_check(db)}{p.sex}{ex}{G.mrz_check(ex)}'.ljust(42, '<')
+    l2 += G.td3_tail(l2)
     d.text((x0 + 40, y0 + 590), l1, font=G.pil_font('mono-b', 30), fill=20)
     d.text((x0 + 40, y0 + 635), l2[:44], font=G.pil_font('mono-b', 30), fill=20)
     cover += [['Passport number (MRZ line)', n9.rstrip('<') + ('' if '<' in n9 else G.mrz_check(n9)), 1],

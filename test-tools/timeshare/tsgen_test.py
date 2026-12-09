@@ -58,6 +58,25 @@ class ForeignIds(unittest.TestCase):
         # ICAO 9303's own example document number and its check digit.
         self.assertEqual(T.G.mrz_check('L898902C3'), '6')
 
+    def test_td3_composite_check_digit(self):
+        # ICAO 9303's own TD3 line 2; its last character is the composite check digit.
+        line = 'L898902C36UTO7408122F1204159ZE184226B<<<<<10'
+        self.assertEqual(T.G.td3_composite(line[:43]), line[43])
+
+    def test_passport_zones_carry_their_real_composite_here_and_v6b_keeps_its_old_ending(self):
+        self.assertTrue(T.G.TD3_COMPOSITE)
+        first42 = 'X12345678' + T.G.mrz_check('X12345678') + 'DEU' + '7408122' + 'F' + '3001015'
+        first42 = first42.ljust(42, '<')
+        line = first42 + T.G.td3_tail(first42)
+        self.assertEqual(len(line), 44)
+        self.assertEqual(line[42], '<')
+        self.assertEqual(line[43], T.G.td3_composite(line[:43]))
+        try:
+            T.G.TD3_COMPOSITE = False
+            self.assertEqual(T.G.td3_tail(first42), '<0')
+        finally:
+            T.G.TD3_COMPOSITE = True
+
     def test_licence_covers_number_and_dob_only(self):
         for nat in sorted(T.FOREIGN):
             self.case['nation'] = nat
