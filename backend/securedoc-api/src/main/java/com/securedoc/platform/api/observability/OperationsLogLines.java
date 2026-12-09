@@ -100,6 +100,9 @@ public class OperationsLogLines {
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
                 // Task 0291: the machine-readable zone check (default off).
                 + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
+                // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
+                + " beforeReviewReading=" + onOff(environment.getProperty(
+                        "securedoc.redaction.before-review-reading.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 

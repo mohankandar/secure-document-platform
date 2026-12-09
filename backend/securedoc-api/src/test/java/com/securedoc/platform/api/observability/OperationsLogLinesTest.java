@@ -103,6 +103,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0316_theSettingsLineNamesTheBeforeReviewReadingSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" beforeReviewReading=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.redaction.before-review-reading.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" beforeReviewReading=on"), on);
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")

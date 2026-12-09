@@ -51,6 +51,8 @@
     <include file="db/changelog/107-document-reading.xml"/>
     <!-- Task 0294: document_redaction_records and findings.decided_by, decided_at, held_reason; after 107, not at the end. -->
     <include file="db/changelog/109-redaction-records.xml"/>
+    <!-- Task 0316: before_review_page_readings (expand); after 109, not at the end. -->
+    <include file="db/changelog/116-before-review-page-readings.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
