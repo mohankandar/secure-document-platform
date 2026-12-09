@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0294 (R7, design chat 8 Dec 2026 22:12, schema change approved, expand only): the redaction record per
+        delivered document version, and the decision facts of each finding that were not kept before (who or what decided
+        it, when, and why it was held for a person at that time).
+
+        The record is written once, when the document is delivered, and never changed: like audit_records (088), the app's
+        own database user may insert and read it, never change, delete or empty it. It holds no value, no file name and no
+        name read from the document. No foreign key: a record outlives the purge of its case and documents, as the audit
+        rows do.
+
+        Included right after 107 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="109-01-finding-decisions" author="lexavault" labels="expand">
+        <addColumn tableName="findings">
+            <column name="decided_by" type="VARCHAR(64)"
+                    remarks="Who or what made the last decision on this finding (task 0294): AUTO:&lt;rule&gt; for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded')."/>
+            <column name="decided_at" type="TIMESTAMP WITH TIME ZONE"
+                    remarks="When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294."/>
+            <column name="held_reason" type="VARCHAR(32)"
+                    remarks="Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="findings" columnName="held_reason"/>
+            <dropColumn tableName="findings" columnName="decided_at"/>
+            <dropColumn tableName="findings" columnName="decided_by"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="109-02-document-redaction-records" author="lexavault" labels="expand">
+        <createTable tableName="document_redaction_records"
+                     remarks="The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document.">
+            <column name="id" type="UUID" remarks="The record's id.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the document belongs to. No foreign key: the record outlives a purge.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="package_id" type="UUID" remarks="The case (package) the document was delivered in. No foreign key: the record outlives the case's purge.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_id" type="UUID" remarks="The delivered document. No foreign key: the record outlives the document's purge.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="export_cycle" type="INT" remarks="The case's delivery cycle that delivered this version; a redelivered version gets its own record.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="page_count" type="INT" remarks="Pages in the delivered file."/>
+            <column name="file_sha256" type="VARCHAR(128)" remarks="Checksum of the delivered file, in the algorithm named by file_checksum_algorithm.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_checksum_algorithm" type="VARCHAR(16)" remarks="The checksum's algorithm (SHA-256).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_size" type="BIGINT" remarks="Size of the delivered file in bytes.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="destination" type="VARCHAR(64)" remarks="The kind of destination it was delivered to (as the delivery submission names it), never an address.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="delivered_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the destination acknowledged the delivery.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="format_version" type="INT" remarks="The version of the record's layout (1 for task 0294), so a later layout can still read older records.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="body" type="TEXT" remarks="The record's items, pages a person finished and checks, as JSON (layout: format_version). Kinds, pages, places, how found and decisions only, never a value.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="record_sha256" type="VARCHAR(64)" remarks="SHA-256 of the record's own content (header and body), so a copy handed to an auditor can be matched to the stored one.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the record was written.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="document_redaction_records" columnNames="document_id, export_cycle"
+                             constraintName="uq_document_redaction_records_doc_cycle"/>
+        <createIndex tableName="document_redaction_records" indexName="idx_document_redaction_records_tenant_package">
+            <column name="tenant_id"/>
+            <column name="package_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="document_redaction_records"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="109-03-document-redaction-records-insert-only" author="lexavault" dbms="postgresql" labels="expand">
+        <sql>REVOKE UPDATE, DELETE, TRUNCATE ON document_redaction_records FROM CURRENT_USER</sql>
+        <sql>REVOKE UPDATE, DELETE, TRUNCATE ON document_redaction_records FROM PUBLIC</sql>
+        <rollback>
+            <sql>GRANT UPDATE, DELETE, TRUNCATE ON document_redaction_records TO CURRENT_USER</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

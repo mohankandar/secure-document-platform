@@ -1102,6 +1102,20 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. Retry processing from Support.
 3. Give support the reference number: a case should never stop this way.
 
+### LV-PRC-012 Text reader too busy
+
+- **Means:** The text reader did not answer in time, even after waiting. Nothing was skipped: the document stopped. Run it again when the machine is less busy.
+- **Kind:** System
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The text reader on the LexaVault server was too busy to read a page, even after waiting, so the document stopped. Nothing was skipped. Please have your IT Admin retry processing when the server is less busy.
+
+**What to do:**
+
+1. Nothing was skipped: the document stopped before any of it went on unread.
+2. Retry processing from Support when the server is less busy (for example after a large batch).
+3. If it happens often, give the server more processor time for the text reader, or run large batches at a quieter time.
+
 ## AI: AI model
 
 ### LV-AI-001 AI model not available

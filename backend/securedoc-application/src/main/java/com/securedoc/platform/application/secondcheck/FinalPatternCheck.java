@@ -493,7 +493,7 @@ public final class FinalPatternCheck {
     /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
-            EntityType.ITIN); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
+            EntityType.ITIN, EntityType.NATIONAL_ID_NUMBER); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
 
     /** Less than this much stored text: the page is a picture in the finished file (a redacted page is one). */
     private static final int LITTLE_TEXT = 20;
@@ -632,6 +632,7 @@ public final class FinalPatternCheck {
         codes.put(EntityType.EIN, "ID");
         codes.put(EntityType.DRIVERS_LICENSE_NUMBER, "ID");
         codes.put(EntityType.PASSPORT_NUMBER, "ID");
+        codes.put(EntityType.NATIONAL_ID_NUMBER, "ID");
         return codes;
     }
 }

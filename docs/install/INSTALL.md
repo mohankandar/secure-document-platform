@@ -115,6 +115,68 @@ when `/actuator/health` answers 200 (UP: every required check is up, the login s
 (`SECUREDOC_DELIVERY_TYPE`, for a folder `local` with `SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH`), the AI server and the
 sign-in: `DESTINATIONS.md`, `IDENTITY_MIGRATION.md`, `NOTIFICATIONS.md`, `application.yml`.
 
+### Run LexaVault as a Windows service (task 0278)
+
+On Windows, LexaVault runs as a service: it starts with Windows, without a window, and stops gracefully (work in hand
+finishes first, up to 30 seconds). Windows restarts it when it fails: after 1 minute, again after 1 minute, then after 5
+minutes; the count starts again after a day without a failure. The scripts are in the package's `install\windows-service\`
+folder.
+
+1. **Download procrun.** The service runs through Apache Commons Daemon's procrun (`prunsrv.exe`, Apache License 2.0;
+   listed in `THIRD-PARTY-LICENCES.md` as a download). It is not in the package. Download the Windows binaries from
+   https://commons.apache.org/proper/commons-daemon/download_daemon.cgi. Then either:
+   - give the zip itself with `-ProcrunZip <path>\commons-daemon-1.6.1-bin-windows.zip` (recommended): the script checks it
+     against the SHA-512 Apache publishes for it (kept in `install\windows-service\downloads.json`), refuses it if it
+     differs, and takes `amd64\prunsrv.exe` out of it into `<install>\service\`. Give the same `-ProcrunZip` to
+     `Remove-LexaVaultService.ps1`; it uses `prunsrv.exe` only if it is still the zip's copy. Another procrun version
+     needs `downloads.json` updated with its published SHA-512 first.
+   - or copy `amd64\prunsrv.exe` to `<install>\service\prunsrv.exe` yourself (or give `-Prunsrv`): the scripts then take
+     only a `prunsrv.exe` signed by The Apache Software Foundation.
+2. **The settings.** Copy `install\windows-service\service-settings.example.env` to `<install>\config\service-settings.env`
+   and fill in step 4's settings, one `KEY=VALUE` per line. **No password, token or secret goes there**: Windows keeps a
+   service's settings in the registry, so the script refuses them. The database password goes in
+   `<install>\config\application.properties` as `spring.datasource.password=...` (`application.properties.example`). The
+   script lets only the service's account, SYSTEM and Administrators read `config\`. The key service's secret id stays in
+   its own file (`PLATFORM_CRYPTO_VAULT_SECRETIDFILE`). Left out, the log settings point to `<install>\logs` and setup's
+   file to `<install>\platform-tenant.properties`.
+3. **Check, then install.** In PowerShell as an administrator, from `<install>\install\windows-service`:
+
+   ```
+   .\Install-LexaVaultService.ps1 -JavaHome "C:\Program Files\Eclipse Adoptium\jdk-21..." -WhatIf
+   .\Install-LexaVaultService.ps1 -JavaHome "C:\Program Files\Eclipse Adoptium\jdk-21..." -Start
+   ```
+
+   `-WhatIf` checks everything and prints each step without changing anything: read it first. Every check is made before
+   the first change. Anything wrong (a secret in the settings, no `lexavault.jar`, no Java, an unsigned `prunsrv.exe`, a
+   procrun zip that differs from Apache's checksum, a service of that name already there) refuses the install with `SERVICE_INSTALL_REFUSED` and changes nothing. The
+   script never prints a setting's value.
+   - The service is called `LexaVault` (`-ServiceName`) and runs as its own account, `NT SERVICE\LexaVault`, which has no
+     password. Give that account the rights LexaVault needs: change rights on the storage, work and erase-log folders,
+     read rights on the key service's secret-id file. A group managed service account (`-Account DOMAIN\name$`) works
+     too. An account with a password is not set by the script (set it afterwards in Services).
+   - `-Startup delayed` starts it a little after boot (useful when the database runs on the same machine); `-MaxHeapMB`
+     sets Java's largest heap.
+   - Tesseract must be on the machine's PATH, not only on the installing person's.
+4. **Logs.** LexaVault's log file goes to `<install>\logs\securedoc-platform.json` (the log file of step 4, unless the
+   settings say otherwise). procrun's own log (`lexavault-service.<date>.log`) and the console output files are beside
+   it. The console output says `SERVICE_STARTED`, `SERVICE_STOPPED`, or `SERVICE_ENDED_BY_ITSELF` when the server ended
+   without being asked; then it ends with an error code, so that Windows restarts it.
+5. **Stop, start, remove.** `Stop-Service LexaVault` stops it gracefully (procrun waits up to 60 seconds, then ends the
+   process). `.\Remove-LexaVaultService.ps1` stops and removes the services (`-WhatIf` first). It keeps the package,
+   `config\` and `logs\`. For an upgrade (step 8), stop the service, replace `lexavault.jar`, run the schema step, and
+   start the service again.
+6. **The reading service as a service too.** Give `-ReaderFolder` (the folder with `reading_service.py`) and, if
+   `python.exe` is not on the PATH, `-Python`. It becomes the service `LexaVaultReader`, running as
+   `NT SERVICE\LexaVaultReader`, restarted the same way, with its log in `<install>\logs\reader`. Its options go in
+   `-ReaderArguments` (for example `"--max-reads 2"`, `READING-SERVICE.md`). It replaces the Task Scheduler task of
+   `READING-SERVICE.md` section 2: use one or the other. It holds nothing between pages, so procrun ends it within 10
+   seconds at a stop.
+7. **Live check (a test machine only).** `scripts\testing\Check-LexaVault-WindowsService-Live.ps1 -OnATestMachine
+   -InstallFolder <install> -ProcrunZip <zip>` registers the service for real, then checks: it starts and answers its
+   health check, `Stop-Service` stops it gracefully (`SERVICE_STOPPED` in its log), Windows starts it again after its
+   process is ended by force, and removal takes it away. Each step says PASS or FAIL; the removal always runs. It
+   refuses to run without `-OnATestMachine` or when a service of that name already exists.
+
 ### The screens and their sign-in settings (task 0277)
 
 The screens are the files in the package's `ui/` folder: serve them as static files from a web server of your choice,
@@ -202,6 +264,9 @@ The schema step's `status` reads the copy.
 
 Setup and the first entity are not run again.
 
+With several servers behind nginx, a release whose schema changes follow the expand/contract rule can instead be put on
+the servers one at a time while the others serve, and rolled back the same way (task 0284: `CLUSTER.md` section 5).
+
 **At start, each server checks that its build fits the database (task 0276).** A build whose schema step has not run
 does not start (`APP_SCHEMA_OLDER`), nor does an older build on a database a newer build has changed in a way it cannot
 work with (`APP_SCHEMA_NEWER`), nor one whose database user cannot read the changelog history
@@ -216,3 +281,17 @@ and a stand-in AI server (the runners have no GPU), and checks that no secret is
 one finding the AI is not sure of, decided in review. It upgrades from the previous build: the previous package installed in
 a database of its own with a case, then steps 8.2 to 8.4 with this package. It runs on every release tag and once a month; a
 failure opens an issue labelled `install-proof`. Results and guide fixes: `docs/work/0114-report.md`.
+
+Since task 0282 it proves both builds. The development build installs with the demo licence, and its delivered file
+carries the test mark. The production build (no `-Pdev-build`) trusts one throwaway key, made for the run and put where a
+release puts its production keys; its private key signs the proof's PRODUCTION licences and is then thrown away. That
+install uses its own sign-in file and a login system on `https` (a production licence takes no `http` one), named to
+LexaVault as a private certificate authority (`platform.outbound.private-ca-file`, `SETUP.md`). It checks that the
+delivered file has no test mark, that LexaVault starts on a valid licence, that the renewal in `LICENSING.md` shows the
+licence as expiring, in its grace (new work still taken) and valid again, and that the licence's second entity slot can
+be activated while a slot no licence lists cannot. Results: `docs/work/0282-report.md`.
+
+## Several servers on one Windows machine
+
+`ONE-MACHINE.md` (task 0285): one script does steps 2 to 4 for three API servers as Windows services, the reading
+service, two UI sites and nginx in front, with a health check at the end and a script that removes it again.

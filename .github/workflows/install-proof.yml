@@ -3,8 +3,11 @@ name: Install proof
 # Task 0114: LexaVault installed from its package alone, as docs/install/INSTALL.md says, on a clean Linux and a clean
 # Windows runner (model: platform-core's install proof). Runs on every release tag, once a month, by hand, and on a pull
 # request that changes the proof, the package or the install guides. A failed release or monthly run opens (or comments on)
-# one issue with the label install-proof. The package is a development build until the production licence keys exist
-# (0114 question 1), so it installs with the demo licence.
+# one issue with the label install-proof.
+# Task 0282: every run proves both builds (a manual run may pick one). The development build installs with the demo licence
+# (NON_PRODUCTION). The production build is the release's build (no -Pdev-build) trusting one throwaway key: job licence
+# makes it, signs the proof's PRODUCTION licences with it and drops the private key; the key's public file goes where the
+# release puts the production keys. The production proof runs its login system on https (a production key gets no http).
 on:
   push:
     tags: ['v*']
@@ -13,10 +16,10 @@ on:
   workflow_dispatch:
     inputs:
       build:
-        description: development (demo licence) until the production licence keys exist, then production
+        description: both, or development (demo licence) or production (the proof's throwaway key and licences) alone
         type: choice
-        options: [development, production]
-        default: development
+        options: [both, development, production]
+        default: both
   pull_request:
     paths:
       - '.github/workflows/install-proof.yml'
@@ -32,8 +35,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Task 0282: the production proof's throwaway key and licences (ProofLicenceFiles). Public files only leave this job.
+  licence:
+    name: proof licence
+    if: ${{ inputs.build != 'development' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: A throwaway key, the proof's licences, the private key dropped
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          mvn -B -pl securedoc-api -am test -Dtest=ProofLicenceFiles -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dlexavault.proof.licence.out="$RUNNER_TEMP/proof-licence"
+          ls "$RUNNER_TEMP/proof-licence"
+          if grep -l PRIVATE "$RUNNER_TEMP"/proof-licence/*; then echo "A private key was written." >&2; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-licence
+          path: ${{ runner.temp }}/proof-licence
+          retention-days: 14
+
   package:
-    name: package
+    name: package (${{ matrix.kind }})
+    needs: [licence]
+    if: ${{ !cancelled() && needs.licence.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(inputs.build == 'development' && '["development"]' || inputs.build == 'production' && '["production"]' || '["development","production"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -70,11 +128,22 @@ jobs:
             </servers>
           </settings>
           EOF
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.kind == 'production'
+        with:
+          name: proof-licence
+          path: ${{ runner.temp }}/proof-licence
+      - name: The proof's key, where a release puts the production keys
+        if: matrix.kind == 'production'
+        run: |
+          keys="backend/licence-build/production/META-INF/platform/licence-keys.json"
+          if [ -e "$keys" ]; then echo "$keys exists: the proof never replaces a keys file." >&2; exit 1; fi
+          cp "$RUNNER_TEMP/proof-licence/licence-keys.json" "$keys"
       - name: Build (tests run in the ci workflow)
         working-directory: backend
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
-          BUILD_KIND: ${{ inputs.build || 'development' }}
+          BUILD_KIND: ${{ matrix.kind }}
         run: |
           # 0114 Q1 (a): a development build with the demo licence until 0088 ships the production keys.
           if [ "$BUILD_KIND" = production ]; then mvn -B install -DskipTests; else mvn -B -Pdev-build install -DskipTests; fi
@@ -85,7 +154,7 @@ jobs:
         run: bash scripts/package/make-package.sh "$RUNNER_TEMP/lexavault-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lexavault-package
+          name: lexavault-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-package
           retention-days: 14
 
@@ -93,7 +162,13 @@ jobs:
   # the previous release tag; a monthly or manual run from the latest release tag before it (or the commit before, while
   # there is none); a pull request from its base.
   previous:
-    name: previous package
+    name: previous package (${{ matrix.kind }})
+    needs: [licence]
+    if: ${{ !cancelled() && needs.licence.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(inputs.build == 'development' && '["development"]' || inputs.build == 'production' && '["production"]' || '["development","production"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -139,10 +214,21 @@ jobs:
             </servers>
           </settings>
           EOF2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.kind == 'production'
+        with:
+          name: proof-licence
+          path: ${{ runner.temp }}/proof-licence
+      - name: The proof's key, where a release puts the production keys
+        if: matrix.kind == 'production'
+        run: |
+          keys="$RUNNER_TEMP/previous/backend/licence-build/production/META-INF/platform/licence-keys.json"
+          if [ -e "$keys" ]; then echo "$keys exists: the proof never replaces a keys file." >&2; exit 1; fi
+          cp "$RUNNER_TEMP/proof-licence/licence-keys.json" "$keys"
       - name: Build the previous build
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
-          BUILD_KIND: ${{ inputs.build || 'development' }}
+          BUILD_KIND: ${{ matrix.kind }}
         run: |
           cd "$RUNNER_TEMP/previous/backend"
           if [ "$BUILD_KIND" = production ]; then mvn -B install -DskipTests; else mvn -B -Pdev-build install -DskipTests; fi
@@ -151,17 +237,19 @@ jobs:
         run: bash "$RUNNER_TEMP/previous/scripts/package/make-package.sh" "$RUNNER_TEMP/lexavault-previous-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lexavault-previous-package
+          name: lexavault-previous-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-previous-package
           retention-days: 14
 
   proof:
-    name: install proof (${{ matrix.os }})
+    name: install proof (${{ matrix.os }}, ${{ matrix.kind }})
     needs: [package, previous]
+    if: ${{ !cancelled() && needs.package.result == 'success' && needs.previous.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
+        kind: ${{ fromJSON(inputs.build == 'development' && '["development"]' || inputs.build == 'production' && '["production"]' || '["development","production"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -174,7 +262,7 @@ jobs:
       PGPORT: '5432'
       PGUSER: postgres
       PGPASSWORD: install-proof-ci-only
-      LEXAVAULT_BUILD_KIND: ${{ inputs.build || 'development' }}
+      LEXAVAULT_BUILD_KIND: ${{ matrix.kind }}
       KC_VERSION: 26.8.2
       # GitHub's digest of the release's keycloak-26.8.2.zip.
       KC_SHA256: 321ffee62ec28fab18fe885d8cd62cc814edce72a35cd062dc81b504c1a406b3
@@ -190,12 +278,17 @@ jobs:
           sparse-checkout: test-tools/install-proof
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: lexavault-package
+          name: lexavault-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-package
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: lexavault-previous-package
+          name: lexavault-previous-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-previous-package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.kind == 'production'
+        with:
+          name: proof-licence
+          path: ${{ runner.temp }}/proof-licence
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -264,12 +357,15 @@ jobs:
         if: runner.os == 'Windows'
         run: PGPASSWORD=root psql -qc "alter user postgres password '$PGPASSWORD'"
       - name: The install guide, step by step
+        env:
+          # Task 0282: the proof's licences, for the production build.
+          LEXAVAULT_PROOF_LICENCE: ${{ matrix.kind == 'production' && format('{0}/proof-licence', runner.temp) || '' }}
         run: node test-tools/install-proof/install-proof.mjs "$RUNNER_TEMP/lexavault-package" "$RUNNER_TEMP/lexavault-previous-package"
 
   issue:
     name: failure issue
-    needs: [package, previous, proof]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.package.result != 'success' || needs.previous.result != 'success' || needs.proof.result != 'success') }}
+    needs: [licence, package, previous, proof]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.licence.result == 'failure' || needs.package.result != 'success' || needs.previous.result != 'success' || needs.proof.result != 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       issues: write

@@ -820,6 +820,13 @@ public final class OwnLabelRule {
             }
             case PASSPORT_NUMBER -> PASSPORT.matcher(t.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT)).matches()
                     ? ValueShape.VALID : ValueShape.NONE;
+            // Task 0291: a national ID number, 6 to 20 letters and digits (spaces and dashes aside), at least 2 digits,
+            // not a date (a Mexican CURP has 18 characters, a Spanish DNI 8 digits and a letter).
+            case NATIONAL_ID_NUMBER -> {
+                String compact = t.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+                yield compact.matches("[A-Z0-9]{6,20}") && digits.length() >= 2 && date(t) == null
+                        ? ValueShape.VALID : ValueShape.NONE;
+            }
             case CVV -> t.matches("\\d{3,4}") ? ValueShape.VALID : ValueShape.NONE;
             case PIN -> t.matches("\\d{4,6}") ? ValueShape.VALID : ValueShape.NONE;
             default -> ValueShape.NONE;
@@ -1057,7 +1064,7 @@ public final class OwnLabelRule {
     private static final Set<EntityType> SHAPE_CHECKED = java.util.EnumSet.of(EntityType.SSN, EntityType.ITIN,
             EntityType.DATE_OF_BIRTH, EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER,
             EntityType.BANK_ACCOUNT_NUMBER, EntityType.CREDIT_SCORE, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER,
-            EntityType.PASSPORT_NUMBER, EntityType.CVV, EntityType.PIN);
+            EntityType.PASSPORT_NUMBER, EntityType.NATIONAL_ID_NUMBER, EntityType.CVV, EntityType.PIN);
 
     /**
      * Task 0174: could {@code valueText} be a value of {@code kind}? A kind with no shape check: yes. A date of birth: any

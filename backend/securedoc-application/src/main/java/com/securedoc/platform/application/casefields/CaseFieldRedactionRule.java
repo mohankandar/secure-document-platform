@@ -87,6 +87,7 @@ public final class CaseFieldRedactionRule {
                 + number + "?|tin"));
         m.put(EntityType.DRIVERS_LICENSE_NUMBER, word("driver ?s? licen[sc]es?" + number + "?|driving licen[sc]e|dl" + number));
         m.put(EntityType.PASSPORT_NUMBER, word("passports?" + number + "?"));
+        m.put(EntityType.NATIONAL_ID_NUMBER, word("national (id|identity|identification)( card)?" + number + "?|dni|curp"));
         m.put(EntityType.PERSON_NAME, Pattern.compile("(^| )(((co ?)?borrower|customer|client|member|patient|person|employee|owner|applicant"
                 + "|insured|spouse|contact|first|last|middle|full|given|family|legal|maiden) ?names?|surname)( |$)|^names?$"));
         m.put(EntityType.SIGNATURE, word("signatures?|initials"));

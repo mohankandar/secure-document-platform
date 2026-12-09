@@ -56,6 +56,10 @@ public final class RedactionCatalog {
             optIn(EntityType.EIN, "EIN"),
             optIn(EntityType.DRIVERS_LICENSE_NUMBER, "Driver’s license number"),
             optIn(EntityType.PASSPORT_NUMBER, "Passport number"),
+            // Task 0291 (owner 2026-12-08 21:03): on by default, like SSN. Found by its own label and the card's
+            // machine-readable zone; the AI is not asked for it yet (its prompt and answer form would change for every
+            // page: a later step, with its own proof).
+            onByDefault(EntityType.NATIONAL_ID_NUMBER, "National ID number", true, DetectionMethod.PATTERN),
             aiOnly(EntityType.PERSON_NAME, "Person name"),
             image(EntityType.SIGNATURE, "Signature or initials"),
             image(EntityType.FACE_PHOTO, "Face photo"),
@@ -68,6 +72,8 @@ public final class RedactionCatalog {
             || e.detection() == DetectionMethod.AI);
     private static final Set<EntityType> ALWAYS_REVIEWED = where(e -> e.detection() == DetectionMethod.AI);
     private static final Set<EntityType> LAST_FOUR = where(Entry::lastFourAllowed);
+    private static final Set<EntityType> ON_WHEN_NOT_STORED =
+            Collections.unmodifiableSet(EnumSet.of(EntityType.NATIONAL_ID_NUMBER));
 
     private RedactionCatalog() {
     }
@@ -102,6 +108,15 @@ public final class RedactionCatalog {
         return LAST_FOUR;
     }
 
+    /**
+     * Task 0291: on-by-default kinds added after the entities' switches were stored (migration 070 wrote one row per kind
+     * then). An entity whose stored switches have no row for one of these has it on, as a new entity has, until its
+     * policy is next saved (which writes the row). No data migration.
+     */
+    public static Set<EntityType> onWhenNotStored() {
+        return ON_WHEN_NOT_STORED;
+    }
+
     public static boolean isLocked(EntityType kind) {
         return LOCKED.contains(kind);
     }
@@ -109,6 +124,10 @@ public final class RedactionCatalog {
     private static Entry onByDefault(EntityType kind, String name, boolean lastFourAllowed) {
         return new Entry(kind, name, DetectionMethod.AI_AND_PATTERN, RedactionStyle.REMOVE_FULLY, true, false,
                 lastFourAllowed);
+    }
+
+    private static Entry onByDefault(EntityType kind, String name, boolean lastFourAllowed, DetectionMethod detection) {
+        return new Entry(kind, name, detection, RedactionStyle.REMOVE_FULLY, true, false, lastFourAllowed);
     }
 
     private static Entry optIn(EntityType kind, String name) {

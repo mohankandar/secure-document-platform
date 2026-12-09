@@ -784,7 +784,7 @@ public final class SecondCheck {
     /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
     private static final Set<EntityType> OWN_KINDS = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
-            EntityType.ITIN); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
+            EntityType.ITIN, EntityType.NATIONAL_ID_NUMBER); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
 
     // ------------------------------------------------------------------------------------------------ what counts
 

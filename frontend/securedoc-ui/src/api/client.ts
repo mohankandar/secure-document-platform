@@ -5,6 +5,7 @@ import { beginWrite } from './pendingWork';
 import type { PolicyEstimate } from '../studio/admin/policyRules';
 import type { CaseView, CaseViewSettings } from '../studio/caseView';
 import type { FieldCheck, FieldCheckBox } from '../studio/fieldCheckRules';
+import type { RedactionRecordOfCase, RedactionRecordsOfDocument } from '../studio/compliance/redactionRecordRules';
 import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
@@ -694,6 +695,18 @@ class ApiClient {
     return this.request(`/technical-exceptions/${packageId}/retry`, { method: 'POST' });
   }
 
+  /** Task 0297: how many cases stopped as too busy (LV-PRC-012) since a time, still stopped; IT Admin only. */
+  async readingBusyCount(since: string): Promise<{ since: string; count: number; more: boolean; lvCode: string }> {
+    return this.request(`/technical-exceptions/reading-busy?since=${encodeURIComponent(since)}`);
+  }
+
+  /** Task 0297: retries exactly the counted cases (refused when the number has changed since). */
+  async readingBusyRetry(since: string, expectedCount: number): Promise<{ retried: number; notRetried: number }> {
+    return this.request('/technical-exceptions/reading-busy/retry', {
+      method: 'POST', body: JSON.stringify({ since, expectedCount }),
+    });
+  }
+
   async searchSupportIncidents(params: {
     businessIdentifier?: string;
     incidentId?: string;
@@ -1086,6 +1099,25 @@ class ApiClient {
   async createComplianceReport(body: object): Promise<{ pdf: Blob; disposition: string | null }> {
     const response = await this.request<Response>('/compliance-reports', {
       method: 'POST', headers: { Accept: 'application/pdf' }, body: JSON.stringify(body), cache: 'no-store',
+    });
+    return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
+  }
+
+  /** Task 0294 (R7): a delivered document's redaction record(s), newest delivery first; recorded false: not recorded. */
+  async redactionRecordOfDocument(documentId: string): Promise<RedactionRecordsOfDocument> {
+    return this.request(`/redaction-records/documents/${encodeURIComponent(documentId)}`, { cache: 'no-store' });
+  }
+
+  /** Task 0294: which documents of a case have a redaction record. */
+  async redactionRecordsOfCase(caseId: string): Promise<RedactionRecordOfCase[]> {
+    return this.request(`/redaction-records/cases/${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+  }
+
+  /** Task 0294: the record's PDF (the newest delivery's, or one cycle's). */
+  async redactionRecordPdf(documentId: string, cycle?: number): Promise<{ pdf: Blob; disposition: string | null }> {
+    const query = cycle === undefined ? '' : `?cycle=${cycle}`;
+    const response = await this.request<Response>(`/redaction-records/documents/${encodeURIComponent(documentId)}/pdf${query}`, {
+      method: 'GET', headers: { Accept: 'application/pdf' }, cache: 'no-store',
     });
     return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
   }

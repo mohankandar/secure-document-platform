@@ -67,3 +67,15 @@
   .cf-cr-segment button, .cf-cr-dates input { min-height: 44px; }
   .cf-cr-check { min-height: 44px; }
 }
+
+/* Task 0294 (R7): the redaction record dialog, in the Compliance report dialog's frame. */
+.cf .cf-rr { max-height: calc(100vh - 64px); overflow-y: auto; }
+.cf .cf-rr-find { display: flex; gap: 8px; align-items: flex-end; }
+.cf .cf-rr-find label { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.cf .cf-rr-find input { width: 100%; }
+.cf .cf-rr-head { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.cf .cf-rr-head dt { color: var(--cf-muted); }
+.cf .cf-rr-head dd { margin: 0; min-width: 0; }
+.cf .cf-rr-hash { overflow-wrap: anywhere; }
+.cf .cf-rr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cf .cf-rr-actions { display: flex; justify-content: flex-end; }

@@ -48,6 +48,16 @@ public class JpaProcessingIncidentRepositoryAdapter implements ProcessingInciden
     }
 
     @Override
+    public List<ProcessingIncident> findByReasonCodeSince(TenantId tenantId, String reasonCode, java.time.Instant since,
+                                                          int limit) {
+        // Task 0297: the query returns at most 1001, so a caller asking for 1000 can tell "more" from "exactly".
+        return incidentRepository
+                .findTop1001ByTenantIdAndReasonCodeAndLastObservedAtGreaterThanEqualOrderByLastObservedAtAsc(
+                        tenantId.value(), reasonCode, since)
+                .stream().limit(Math.max(1, Math.min(limit, 1001))).map(this::toDomain).toList();
+    }
+
+    @Override
     public List<ProcessingIncident> findRecentByTenantId(TenantId tenantId, int limit) {
         return incidentRepository.findTop100ByTenantIdOrderByLastObservedAtDesc(tenantId.value())
                 .stream().limit(Math.max(1, Math.min(limit, 100))).map(this::toDomain).toList();

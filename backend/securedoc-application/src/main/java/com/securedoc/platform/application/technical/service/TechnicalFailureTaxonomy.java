@@ -54,7 +54,7 @@ final class TechnicalFailureTaxonomy {
             case "AI_NOT_CONFIGURED" -> "No AI server is set up; the pages that need it go to a person.";
             case "AI_REJECTED", "AI_INVALID_RESPONSE" -> "The configured AI provider returned a response that could not be safely used.";
             case "OCR_TIMEOUT" -> "OCR did not complete within the allowed time.";
-            case "OCR_UNAVAILABLE" -> "The configured OCR service was unavailable."; case "READING_SERVICE_UNAVAILABLE" -> "The reading service did not read a page; the case waits while it is down.";
+            case "OCR_UNAVAILABLE" -> "The configured OCR service was unavailable."; case "READING_SERVICE_UNAVAILABLE" -> "The reading service did not read a page; the case waits while it is down."; case "READING_SERVICE_BUSY" -> "The reading service answered but did not read a page in time, even after waiting; the document stopped.";
             case "OCR_PROCESS_FAILED" -> "OCR could not process the document successfully.";
             case "DELIVERY_IO" -> "The configured delivery destination could not be reached successfully.";
             case "DELIVERY_DESTINATION_INVALID" -> "The configured delivery destination is not valid for this package.";

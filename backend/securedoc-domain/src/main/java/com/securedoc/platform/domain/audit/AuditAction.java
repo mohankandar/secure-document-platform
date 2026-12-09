@@ -26,6 +26,8 @@ public enum AuditAction {
     DOCUMENT_LINKED_AS_VERSION,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
+    /** Task 0297: IT retried every case stopped as too busy (LV-PRC-012) since a time, in one step. */
+    READING_BUSY_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,
     PACKAGE_EXPORT_RECORDED,
     RETENTION_SCHEDULED,
@@ -151,6 +153,8 @@ public enum AuditAction {
      * edition, and {@code fingerprint=} followed by the SHA-256 hex of the PDF. Never a value found in a document.
      */
     COMPLIANCE_REPORT_CREATED,
+    /** Task 0294 (R7): a person viewed or downloaded a document's redaction record (detail: document id, view or PDF). */
+    REDACTION_RECORD_VIEWED,
 
     // IT / Platform administration
     PLATFORM_HEALTH_CHECKED,

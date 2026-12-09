@@ -44,8 +44,10 @@ public class JdbcRedactionCatalogStore {
         EnumSet<EntityType> keepLastFour = EnumSet.noneOf(EntityType.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select kind_key, enabled, style from tenant_redaction_catalog where tenant_id = :tenant", tenant);
+        EnumSet<EntityType> stored = EnumSet.noneOf(EntityType.class);
         for (Map<String, Object> row : rows) {
             EntityType kind = kind(String.valueOf(row.get("kind_key")));
+            if (kind != null) stored.add(kind);
             if (kind == null) {
                 log.warn("TENANT_REDACTION_KIND_UNKNOWN takenAs=OFF");
                 continue;
@@ -54,6 +56,12 @@ public class JdbcRedactionCatalogStore {
             if (RedactionStyle.KEEP_LAST_FOUR.name().equals(row.get("style"))
                     && RedactionCatalog.lastFourAllowed().contains(kind)) {
                 keepLastFour.add(kind);
+            }
+        }
+        // Task 0291: an on-by-default kind added later (NATIONAL_ID_NUMBER) with no row yet is on, as for a new entity.
+        if (!rows.isEmpty()) {
+            for (EntityType kind : RedactionCatalog.onWhenNotStored()) {
+                if (!stored.contains(kind)) enabled.add(kind);
             }
         }
         EnumSet<RegulationPack> packs = EnumSet.noneOf(RegulationPack.class);

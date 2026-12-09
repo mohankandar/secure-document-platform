@@ -38,6 +38,7 @@ public final class AppendixDetailAllowList {
             AuditAction.PACKAGE_PROCESSING_COMPLETED, AuditAction.PACKAGE_APPROVED,
             AuditAction.PACKAGE_FINAL_APPROVAL_REQUIRED, AuditAction.PACKAGE_FINAL_APPROVED,
             AuditAction.PACKAGE_REPROCESS_REQUESTED, AuditAction.PACKAGE_TECHNICAL_RETRY_REQUESTED,
+            AuditAction.READING_BUSY_RETRY_REQUESTED, // Task 0297: counts and the time only
             AuditAction.PACKAGE_HIDDEN_FROM_DASHBOARD, AuditAction.PACKAGE_EXPORT_RECORDED,
             AuditAction.RETENTION_SCHEDULED, AuditAction.RETENTION_HOLD_EXTENDED, AuditAction.RETENTION_HOLD_RELEASED,
             AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED, AuditAction.UNDELIVERED_CASE_STOPPED,
@@ -79,6 +80,8 @@ public final class AppendixDetailAllowList {
             // Reporting
             AuditAction.REPORT_CSV_EXPORTED, AuditAction.REPORTING_CONFIGURATION_CHANGED,
             AuditAction.COMPLIANCE_REPORT_CREATED,
+            // Task 0294: the document id and "view" or "pdf".
+            AuditAction.REDACTION_RECORD_VIEWED,
             // IT and platform administration
             AuditAction.PLATFORM_HEALTH_CHECKED, AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
             // Task 0021: level codes only ("sensitivityLevel=STANDARD->CONFIDENTIAL").

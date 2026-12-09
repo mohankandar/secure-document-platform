@@ -179,3 +179,7 @@ tr[data-tone='paused'] .cf-sx-kind { color: var(--cf-ink); }
 /* The row header is the destination's name, not a column heading (overrides the legacy th style). */
 .cf-sx-table tbody th { color: var(--cf-ink); font-size: 14px; text-transform: none; letter-spacing: normal; background: transparent; }
 .cf-sx-table thead th { text-transform: none; letter-spacing: normal; background: transparent; }
+
+/* Task 0297: retry every case stopped because the text reader was too busy. */
+.cf-sp-busy-body { display: grid; gap: 12px; padding-top: 8px; }
+.cf-sp-busy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }

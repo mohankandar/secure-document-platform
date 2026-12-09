@@ -15,6 +15,9 @@ Run on the release build (from the repository root):
 - `--base-model`: the word labeller's pinned base model record (default `test-tools/labeller-train/base-model.json`,
   task 0256); one `model` row when the file is there, none when it is not; a record without name, maker, licence,
   revision or source refuses.
+- `--downloads`: what the customer downloads at install time and LexaVault does not ship (default
+  `install/windows-service/downloads.json`, task 0278: procrun); one `download` row each; an entry without name, maker,
+  licence, version or source refuses.
 - `--m2`: the local Maven repository (default `~/.m2/repository`), for libraries whose jar carries no pom.
 - Exit 0: the list is written (flags are for a person, not a failure). Exit 2: a source is missing or unreadable,
   nothing is written.
