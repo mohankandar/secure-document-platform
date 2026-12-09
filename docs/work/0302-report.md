@@ -84,7 +84,19 @@ Laptop GPU, 9 Dec from 10:14, `proof/0302-on-ts1w` `1c84d93c` (0302 + 0289's reb
   - The expiry and issue dates covered as date of birth or licence (AI, final check) need a date-role check: a date next to "expiry", "issue" or "valid" is not a date of birth. This is also a separate task.
   - I propose both as one task for the design chat.
 
-**v6d, v6, v6e (must-nots):** running; added when it ends.
+**v6d, v6, v6e (must-nots).** The same proof, round `20261209-161404`, `--fresh-db`, ended 12:11. Scorecards `test-tools/owner-run/results/20261209-161404-{v6d,v6,v6e}-{before-review,as-proposed}.md` in the proof worktree. Compared with round 11's merge proof on `next` `24ed53bc`.
+
+| | v6d | v6 | v6e | round 11 (all three) |
+|---|---|---|---|---|
+| Before review: leaks / must-not wrongly covered | 0 / 0 of 440 | 0 / 0 of 443 | 0 / 0 of 449 | 0 / 0 |
+| Before review: values missed / stopped | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Before review: Review (system) | 2 | 1 | 2 | 1 / 2 / 2 = 5 |
+| As proposed: covered / missed / wrongly covered | 207 / 0 / 0 | 211 / 0 / 0 | 198 / 0 / 0 | |
+| Traps | as expected | as expected | as expected | as expected |
+
+Review is 5 of 90 in both runs. 0302 adds no must-not row and no leak on the three regular sets.
+
+The script's last step (`summary exit 1`) looked for ts1w's scorecard JSON in the round's set folder, where the part-scored ts1w run keeps none; the ts1w counts above come from its part scorecards. Nothing else failed.
 
 ## Maps
 
