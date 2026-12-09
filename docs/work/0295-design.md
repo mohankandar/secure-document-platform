@@ -127,6 +127,7 @@ Every Review reason the product gives says which of two kinds it is:
 - **System review:** the value is readable, but our checks could not decide. The reviewer sees "LexaVault could not confirm: please decide".
 - The confirm step sets the kind with the reason: **true** only when every source that could read the place (reader 1, reader 2, vision) found no readable value there, or the page's image quality is below the floor. Anything else is **system**. When unsure, **system** (it is the one we must fix, so it must never be hidden as "true").
 - R8's "top recurring Review reasons" view counts the two apart; the system share is our gap.
+- **Target (owner 01:22): system review 1-3 % of cases**; true review is not counted. Example: 6 of 100 cases in Review, 3 of them true review: system review 3 %, within target. This layer is judged on system review %.
 - **Measured, never assumed:** before this goes live, the product's true/system split is compared with B's `humanReadable` answer key per held value (sets v6d/v6/v6e/v7/v7x and ts1w). Report both errors: a value a person can read shown as "unreadable" (the worse error: it hides our gap and may send a person to the paper for nothing), and an unreadable value shown as "could not confirm".
 
 ## 8. The 7 detection holds in the owner's 8 Dec run (58 cases, Review 13 = 6 field checks + 7 detection)
