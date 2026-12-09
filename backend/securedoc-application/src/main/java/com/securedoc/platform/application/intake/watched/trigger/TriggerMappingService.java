@@ -68,12 +68,14 @@ public final class TriggerMappingService {
     }
 
     /** One of the entity's case fields a mapping may fill (no value). */
-    public record MappableField(String key, String label, boolean sensitive) { }
+    /** {@code required}: required or Primary, the fields a drop without them is refused for (MISSING_REQUIRED_IDENTIFIER). */
+    public record MappableField(String key, String label, boolean sensitive, boolean required) { }
 
     /** The entity's case fields, in their order, for the mapping screen. */
     public List<MappableField> fields(TenantId tenantId) {
         return activeFields.apply(tenantId).stream()
-                .map(d -> new MappableField(d.key().value(), d.spec().label(), d.spec().sensitive())).toList();
+                .map(d -> new MappableField(d.key().value(), d.spec().label(), d.spec().sensitive(),
+                        d.spec().required() || d.spec().primary())).toList();
     }
 
     public List<StoredTriggerMapping> versions(TenantId tenantId, String folderKey) {

@@ -3,10 +3,10 @@ import useSWR from 'swr';
 import { apiClient } from '../../api/client';
 import type { MappableField, TriggerFileFormat, TriggerMapping, TriggerMappingTestResult } from '../../types';
 import { errorMessage } from '../data';
-import { Spinner } from '../atoms';
+import { Notice, Spinner } from '../atoms';
 import { useToast } from '../toast';
 import { SelectField, TextField, when } from './shared';
-import { FORMATS, FORMAT_HINTS, changed, formatWords, parseWords, readsPaths, testLines, toSend, versionLine } from './triggerMappingRules';
+import { FORMATS, FORMAT_HINTS, changed, formatWords, markerWarning, parseWords, readsPaths, testLines, toSend, versionLine } from './triggerMappingRules';
 
 /**
  * Task 0293: how this entity watched folder finds and reads its trigger file (IT Administrator). Every save is a new
@@ -91,6 +91,9 @@ export default function TriggerFileSettings({ connectionId }: { connectionId: st
       <div className="cf-ad-trigger">
         <SelectField<TriggerFileFormat> label="Format" value={current.format} options={FORMATS} disabled={disabled}
           hint={FORMAT_HINTS[current.format]} onChange={(format) => set({ format })} />
+        {markerWarning(current.format, fields.data ?? []) && (
+          <div data-testid="trigger-marker-warning"><Notice tone="danger">{markerWarning(current.format, fields.data ?? [])}</Notice></div>
+        )}
         <TextField label="File name or pattern" required mono value={current.pattern} maxLength={120} disabled={disabled}
           hint="For example manifest.json, *.xml or *.lck. Exactly one file in a drop may match; it is put in the folder last."
           onChange={(pattern) => set({ pattern })} />

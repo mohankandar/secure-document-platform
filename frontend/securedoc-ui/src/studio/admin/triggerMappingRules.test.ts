@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changed, formatWords, parseWords, testLines, toSend, versionLine } from './triggerMappingRules.ts';
+import { changed, formatWords, markerWarning, parseWords, testLines, toSend, versionLine } from './triggerMappingRules.ts';
 import type { TriggerMapping } from '../../types';
 
 const base: TriggerMapping = { format: 'XML', pattern: ' *.xml ', fields: { contract_number: ' /P/N ', member_number: '  ' }, priorityWords: { RUSH: 'URGENT' }, levelWords: {}, filesPath: '', priorityPath: '/P/H' };
@@ -45,4 +45,15 @@ test('a Test shows a refusal, values, and never a sensitive value', () => {
   [{ key: 'contract_number', label: 'Contract Number', sensitive: false }, { key: 'member_ssn', label: 'Member SSN', sensitive: true }]);
   assert.deepEqual(lines, ['Contract Number: 4471200981', 'Member SSN: found (sensitive, not shown)', 'x: not found; the case has no value from the file',
     'Priority: URGENT', 'Level: the folder’s level', 'Files: a.pdf']);
+});
+
+test('0293 (design chat 23:14): a marker on an entity with a required or Primary field warns that drops will be refused', () => {
+  const fields = [{ key: 'contract', label: 'Contract number', sensitive: false, required: true },
+    { key: 'note', label: 'Note', sensitive: false, required: false }];
+  assert.equal(markerWarning('MARKER', fields),
+    'This entity requires Contract number. A marker file gives no case fields, so every marker drop here will be refused. '
+      + 'Use JSON or XML to read them from the trigger file.');
+  assert.equal(markerWarning('MARKER', [fields[1]]), null);
+  assert.equal(markerWarning('XML', fields), null);
+  assert.equal(markerWarning('MARKER', []), null);
 });

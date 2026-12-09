@@ -55,6 +55,15 @@ class TriggerMappingServiceTest {
     }
 
     @Test
+    void theScreenIsToldWhichFieldsAreRequiredSoItCanWarnAboutMarkerDrops() {
+        // Design chat 23:14 (a): a marker drop on an entity with a required or Primary field is refused; the screen warns.
+        var listed = service.fields(tenant);
+        assertEquals(List.of("contract_number", "member_ssn"), listed.stream().map(TriggerMappingService.MappableField::key).toList());
+        assertTrue(listed.get(0).required(), "required and Primary");
+        assertFalse(listed.get(1).required(), "neither required nor Primary");
+    }
+
+    @Test
     void withNoVersionAFolderReadsTheInstalledFileAsToday() {
         var current = service.current(tenant, "connection:x");
         assertNull(current.version());
