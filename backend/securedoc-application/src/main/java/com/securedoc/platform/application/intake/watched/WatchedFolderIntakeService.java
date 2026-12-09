@@ -457,7 +457,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         var contract = new com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract(
                 recordFor.apply(principal.tenantId(), candidate.businessIdentifiers()),
                 contractKeys.apply(principal.tenantId(), candidate.businessIdentifiers()));
-        Optional<DocumentPackage> open = batches.openCase(principal.tenantId(), contract);
+        Optional<DocumentPackage> open = batches.openCase(principal.tenantId(), contract, prioritySource(folderKey));
         if (open.isEmpty()) return Optional.empty();
         if (!com.securedoc.platform.application.intake.batch.CaseBatchIntake.busy(open.get())) {
             if (candidate.documents().size() > CaseLimits.MAX_FILES_PER_CASE) {
