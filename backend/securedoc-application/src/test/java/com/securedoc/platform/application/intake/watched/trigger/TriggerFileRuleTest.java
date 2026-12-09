@@ -16,6 +16,38 @@ class TriggerFileRuleTest {
                 null, null);
     }
 
+    private static TriggerFileRule ready(Format format, String pattern, TriggerFileRule.ReadinessMode mode,
+                                        String readinessPattern, int settle) {
+        return new TriggerFileRule(format, pattern, format == Format.MARKER ? Map.of() : Map.of("contract_number", "/a"),
+                null, null, null, null, null, Map.of(), null, Map.of(), null, null, null,
+                new TriggerFileRule.Readiness(mode, readinessPattern, settle));
+    }
+
+    @Test
+    void task0304ADropsNamesSayWhetherItWouldBeTakenNowOrWhyItWaits() {
+        var trigger = ready(Format.JSON, "*.json", TriggerFileRule.ReadinessMode.TRIGGER, null, 0);
+        assertEquals("trigger", trigger.checkDrop(List.of("a.pdf")).waiting());
+        assertTrue(trigger.checkDrop(List.of("a.pdf", "Deal.JSON")).takenNow());
+        assertEquals("two-triggers", trigger.checkDrop(List.of("a.pdf", "one.json", "two.json")).waiting());
+
+        var marker = ready(Format.XML, "batch*", TriggerFileRule.ReadinessMode.MANIFEST_AND_MARKER, "batch.ok", 0);
+        assertEquals("marker", marker.checkDrop(List.of("a.pdf", "batch.xml")).waiting());
+        assertTrue(marker.checkDrop(List.of("a.pdf", "batch.xml", "batch.ok")).takenNow(),
+                "the marker matches the trigger pattern too, and is never the trigger");
+        assertEquals("trigger", marker.checkDrop(List.of("a.pdf", "batch.ok")).waiting());
+
+        var lock = ready(Format.MARKER, "batch.xml", TriggerFileRule.ReadinessMode.LOCK_WHILE_WRITING, "*.lck", 60);
+        assertEquals("lock", lock.checkDrop(List.of("a.pdf", "copy.LCK")).waiting());
+        var free = lock.checkDrop(List.of("a.pdf"));
+        assertTrue(free.takenNow(), "a marker rule under a lock needs no trigger file");
+        assertEquals(60, free.settleSeconds());
+
+        var lockWithManifest = ready(Format.JSON, "batch.json", TriggerFileRule.ReadinessMode.LOCK_WHILE_WRITING, "*.lck", 60);
+        assertEquals("trigger", lockWithManifest.checkDrop(List.of("a.pdf")).waiting());
+        assertEquals("trigger", lockWithManifest.checkDrop(null).waiting());
+        assertEquals("trigger", lockWithManifest.checkDrop(java.util.Arrays.asList(" ", null)).waiting());
+    }
+
     @Test
     void theDefaultIsTodaysLexaVaultJson() {
         TriggerFileRule rule = TriggerFileRule.lexaVaultJson("manifest.json");

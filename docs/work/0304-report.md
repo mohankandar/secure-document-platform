@@ -59,12 +59,16 @@ Outcome: **built and tested on `feature/0304-trigger-from-example`**, not merged
 3. **Samples are sent as base64 in JSON**, not multipart (same size limit; one body shape for both endpoints).
 4. **Suggestions are made by the screen** (`suggestFields`), not by the server. The server returns the fields; the
    screen has the entity's case fields already.
-5. **Q2, the column comment, is not changed.** The `format` column (VARCHAR(16), no check) now also holds DELIMITED,
-   KEY_VALUE, FIXED_WIDTH and XLSX, but its comment still names 0293's four. Changing a comment is a changeset; I kept
-   it out until you say yes (then: one changeset and the dictionary script).
-6. **Not built:** Test does not yet say whether a drop with given names would be taken now or would wait (design 2a,
-   last line), and the fixed-width columns are picked from the found spans, not moved with the mouse. Both are
-   follow-ups if wanted.
+5. **Q2, the column comment: done (design chat 9 Dec 10:20, yes).** Changeset `111-trigger-format-comment.xml`
+   (comment only, label `expand`, a roll-back to the old comment), included right after 108, not at the end. The
+   comment names all eight formats; TriggerMappingPostgresTest checks it names every `Format`. Dictionary regenerated.
+6. **"Would wait / would be taken now": done (design chat 10:20, yes, small).** Test takes optional names in a drop
+   (`dropNames`, at most 1,000, each at most 255 characters; nothing stored, logged or audited) and answers whether
+   such a drop would be taken now or would wait, and why: no trigger file, no completion marker, a lock left, or
+   refused for two trigger files. From names only (`TriggerFileRule.checkDrop`); with a settle time it says "taken
+   once nothing has changed for N seconds", since names carry no times. A test runs the same drops through the real
+   folder reader and through `checkDrop` and requires the same answer. Fixed-width columns are still picked from the
+   found spans; dragging the edges waits until after January (design chat 10:20).
 7. **One-line tables are found as a marker** (one line of text with a comma is more often a sentence); the admin can
    still choose DELIMITED.
 8. **A frontend test's expected text changed:** the marker warning now says "Use a format that holds them (start from
@@ -97,17 +101,17 @@ All from `C:\dev\lexavault\lv-c-0304`, heavy runs at below-normal priority.
 
 | Command | Result |
 |---|---|
-| `cd backend; mvn -o -B -Pdev-build verify` with `LEXAVAULT_TEST_PG_URL/USER/PASSWORD` set to a throwaway `postgres:16-alpine` (`lexavault-0304-pg`, port 55404, removed after) | BUILD SUCCESS: domain 204, application 1,151, scan bridge 149, infrastructure 464 (3 skipped), API 1,401 (10 skipped); 0 failed. `TriggerMappingPostgresTest` 5 run, 0 skipped (the new layout and readiness round trip); `DataDictionaryPostgresTest` 3 |
-| New and changed trigger tests (in the run above) | TriggerFileRuleTest 13, TriggerMappingServiceTest 12, TriggerFileReaderTest 13, TriggerFileReaderFormatsTest 16, TriggerFileDiscovererTest 13, TriggerMappingJsonTest 2, TriggerMappingBodyTest 5, TriggerMappingFolderTest 12, TriggerReadinessFolderTest 10 (including: no log line holds a value or a drop's name) |
-| `cd frontend/securedoc-ui; npm ci` (the lock file as it is, no dependency change), then `LV_E2E_PORT_BASE=15375 npm run test:standalone` | auth 19, vocabulary 333 (triggerMappingRules 14), ui-framework 8 (with `tsc --noEmit`), oidc-signin 265 (with the new 0304 picker test and 0293's unchanged), tablet 110, a11y 532; 0 failed |
-| `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,337 references, 0 broken |
-| `bash scripts/ci/check-product-names.sh` | clean |
+| After `next` `5839f3bf` was merged in (`2a1d4781`) and deviations 5 and 6 were built: `cd backend; mvn -o -B -Pdev-build verify` with `LEXAVAULT_TEST_PG_URL/USER/PASSWORD` set to a throwaway `postgres:16-alpine` (`lexavault-0307-pg`, removed after) | BUILD SUCCESS: domain 212, application 1,184, scan bridge 149, infrastructure 471 (3 skipped), API 1,441 (10 skipped); 0 failed. Includes `TriggerMappingPostgresTest.task0304TheFormatColumnsCommentNamesTheFormatsSetUpFromAnExample`, `TriggerFileRuleTest.task0304ADropsNamesSayWhetherItWouldBeTakenNowOrWhyItWaits`, `TriggerMappingServiceTest` (+2), `TriggerReadinessFolderTest.testsNamesOnlyAnswerAgreesWithTheFolderReader` |
+| `cd frontend/securedoc-ui; LV_E2E_PORT_BASE=15375 npm run test:standalone` | exit 0: auth 19, vocabulary 340 (triggerMappingRules 15), ui-framework 8 (with `tsc --noEmit`), oidc-signin 269 (with the 0304 drop-names test), tablet 110, a11y 532; 0 failed |
+| `bash scripts/Update-LexaVault-DataDictionary.sh` (after `mvn -o -B -q -Pdev-build package -DskipTests`) | 128 tables, every column commented; one line changed (`watched_folder_trigger_mappings.format`, changelog 111) |
+| `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,374 references, 0 broken |
+| `bash scripts/ci/check-product-names.sh` | clean (2,436 files) |
 
-Data dictionary: not run, no table or column changed.
+Earlier run, before the merge and deviations 5 and 6: domain 204, application 1,151, scan bridge 149, infrastructure 464 (3 skipped), API 1,401 (10 skipped), 0 failed; frontend auth 19, vocabulary 333, ui-framework 8, oidc-signin 265, tablet 110, a11y 532, 0 failed.
 
 No other product's name or behaviour in code.
 
 ## Next
 
-- The design chat's answers to Q1 to Q7 and to the deviations above.
-- Merge after 0293 is in `next`.
+- Answered (design chat 10:20): accepted with deviations 1-4, 7, 8; 5 (the comment changeset) and 6 (the drop-names test) yes and built here; dragging fixed-width edges after January.
+- 0293 is in `next` (`5839f3bf`), merged in here: ready for B's next merge.

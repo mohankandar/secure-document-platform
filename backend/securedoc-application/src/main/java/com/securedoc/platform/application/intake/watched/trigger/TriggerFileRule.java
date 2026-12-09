@@ -304,6 +304,33 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
         return java.util.Collections.unmodifiableMap(out);
     }
 
+    /**
+     * Task 0304 (design 2a, last line): what Test says for a drop holding these names. {@code waiting} is null when
+     * the drop would be taken now, else why it waits: {@code trigger} (no file matches the trigger pattern),
+     * {@code marker} (no completion marker), {@code lock} (a lock is left), or {@code two-triggers} (refused, not
+     * waiting: two files match the pattern). From names only, as the folder reader decides it; {@code settleSeconds}
+     * above 0 means a ready drop is still taken only after nothing in it has changed for that long.
+     */
+    public record DropCheck(String waiting, int settleSeconds) {
+        public boolean takenNow() { return waiting == null; }
+    }
+
+    public DropCheck checkDrop(java.util.Collection<String> names) {
+        java.util.List<String> all = names == null ? java.util.List.of()
+                : names.stream().filter(Objects::nonNull).map(String::strip).filter(n -> !n.isEmpty()).toList();
+        long triggers = all.stream().filter(n -> !readinessMatches(n)).filter(this::matches).count();
+        boolean triggerNeeded = !(format == Format.MARKER && readiness.mode() == ReadinessMode.LOCK_WHILE_WRITING);
+        String waiting = null;
+        if (triggers > 1) waiting = "two-triggers";
+        else if (triggerNeeded && triggers == 0) waiting = "trigger";
+        else if (readiness.mode() == ReadinessMode.MANIFEST_AND_MARKER && all.stream().noneMatch(this::readinessMatches)) {
+            waiting = "marker";
+        } else if (readiness.mode() == ReadinessMode.LOCK_WHILE_WRITING && all.stream().anyMatch(this::readinessMatches)) {
+            waiting = "lock";
+        }
+        return new DropCheck(waiting, readiness.settleSeconds());
+    }
+
     /** True when a file name matches this rule's pattern (case ignored, as on Windows). */
     public boolean matches(String fileName) {
         return nameMatches(pattern, fileName);

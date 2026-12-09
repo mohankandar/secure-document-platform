@@ -11,7 +11,7 @@ import { OptionalInt, SelectField, TextField, when } from './shared';
 import {
   DEFAULT_LAYOUT, DEFAULT_READINESS, DELIMITERS, FORMATS, FORMAT_HINTS, READINESS, READINESS_HINTS, ROWS, applyDiscovery,
   changed, discoveryLine, fieldOptions, fileListOptions, fileNameOptions, formatWords, hasEntries, markerWarning, parseWords, readsPaths,
-  readsRows, testLines, toBase64, toSend, versionLine,
+  readsRows, dropNames, testLines, toBase64, toSend, versionLine,
 } from './triggerMappingRules';
 
 /** The largest example or Test file sent (the server's own limit, 1 MiB). */
@@ -34,6 +34,7 @@ export default function TriggerFileSettings({ connectionId }: { connectionId: st
   const [priorityText, setPriorityText] = useState<string | null>(null);
   const [levelText, setLevelText] = useState<string | null>(null);
   const [sample, setSample] = useState('');
+  const [dropText, setDropText] = useState('');
   const [result, setResult] = useState<TriggerMappingTestResult | null>(null);
   const [busy, setBusy] = useState<null | 'save' | 'test' | 'discover' | number>(null);
   const [discovery, setDiscovery] = useState<TriggerDiscovery | null>(null);
@@ -115,7 +116,7 @@ export default function TriggerFileSettings({ connectionId }: { connectionId: st
   async function test() {
     setBusy('test');
     try {
-      setResult(await apiClient.testTriggerMapping(connectionId, toSend(current), testFile ?? sample));
+      setResult(await apiClient.testTriggerMapping(connectionId, toSend(current), testFile ?? sample, dropNames(dropText)));
     } catch (e) {
       setResult(null);
       toast(errorMessage(e, "The sample couldn't be tested."), 'danger');
@@ -287,6 +288,9 @@ export default function TriggerFileSettings({ connectionId }: { connectionId: st
             <WordsField label="Sample trigger file" value={sample} disabled={disabled || testFile !== null} rows={6}
               hint="Paste a sample, or test with a file. It is read with the settings above; nothing is saved and no case is made."
               onChange={(t) => { setSample(t); setResult(null); }} />
+            <WordsField label="Names in a drop (optional)" value={dropText} disabled={disabled} rows={3}
+              hint="One per line, for example a.pdf, batch.xml, batch.xml.done. Test then says whether such a drop would be taken now or would wait."
+              onChange={(t) => { setDropText(t); setResult(null); }} />
             <div className="cf-ad-inline-actions">
               <input ref={testInput} type="file" hidden aria-label="Test file" data-testid="trigger-test-input"
                 onChange={(e) => { const file = e.target.files?.[0]; void readFile(file).then((b64) => { setTestFile(b64 && file ? { name: file.name, base64: b64 } : null); setResult(null); }); }} />

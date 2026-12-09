@@ -81,6 +81,8 @@
     <!-- Task 0293: watched_folder_trigger_mappings and trigger_mapping_version (expand); right after 042, which makes
          watched_folder_settings, and not at the end. -->
     <include file="db/changelog/108-trigger-mappings.xml"/>
+    <!-- Task 0304: the format column's comment; right after 108, not at the end. -->
+    <include file="db/changelog/111-trigger-format-comment.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>

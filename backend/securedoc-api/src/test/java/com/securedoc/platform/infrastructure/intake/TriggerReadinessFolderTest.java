@@ -149,6 +149,37 @@ class TriggerReadinessFolderTest {
         assertTrue(c.manifestValid(), "one trigger, not two: " + c.rejectionCode());
     }
 
+    /** Task 0304: Test's answer from names alone agrees with the folder reader on the same drop (no settle time). */
+    @Test
+    void testsNamesOnlyAnswerAgreesWithTheFolderReader() throws Exception {
+        TriggerFileRule manifest = xml(new Readiness(ReadinessMode.MANIFEST_AND_MARKER, "*.done", 0));
+        TriggerFileRule lock = new TriggerFileRule(Format.MARKER, "batch.xml", Map.of(), null, null, null, null, null,
+                Map.of(), null, Map.of(), null, null, null, new Readiness(ReadinessMode.LOCK_WHILE_WRITING, "*.lck", 0));
+        TriggerFileRule trigger = xml(null);
+        Object[][] cases = {
+                {manifest, List.of("a.pdf", "batch.xml")},
+                {manifest, List.of("a.pdf", "batch.xml", "batch.xml.done")},
+                {manifest, List.of("a.pdf", "batch.xml.done")},
+                {lock, List.of("a.pdf", "copy.lck")},
+                {lock, List.of("a.pdf")},
+                {trigger, List.of("a.pdf")},
+                {trigger, List.of("a.pdf", "batch.xml")},
+        };
+        int n = 0;
+        for (Object[] c : cases) {
+            TriggerFileRule rule = (TriggerFileRule) c[0];
+            @SuppressWarnings("unchecked") List<String> names = (List<String>) c[1];
+            Path folder = Files.createDirectories(root.resolve("agree-" + n++));
+            for (String name : names) {
+                Files.writeString(folder.resolve(name), name.endsWith(".pdf") ? "%PDF-1.7 made up" : name.equals("batch.xml") ? BATCH : "");
+            }
+            WatchedFolderCandidate found = adapter(rule).discover().stream()
+                    .filter(d -> d.sourceReference().equals(folder.getFileName().toString())).findFirst().orElseThrow();
+            assertEquals(found.triggerPresent(), rule.checkDrop(names).takenNow(), names.toString());
+            Files.walk(folder).sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        }
+    }
+
     @Test
     void aCsvDropOneRowPerDocument() throws Exception {
         TriggerFileRule rule = new TriggerFileRule(Format.DELIMITED, "*.csv", Map.of("contract_number", "Contract No"),

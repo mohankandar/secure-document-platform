@@ -903,6 +903,11 @@ export interface TriggerMappingTestResult {
   level: string | null;
   files: string[];
   notFound: string[];
+  /**
+   * Task 0304: when names were sent, whether a drop holding them would be taken now (waiting null) or why it waits:
+   * trigger, marker, lock, or two-triggers (refused). settleSeconds above 0: taken once nothing has changed that long.
+   */
+  drop?: { waiting: 'trigger' | 'marker' | 'lock' | 'two-triggers' | null; settleSeconds: number } | null;
 }
 
 export interface WatchedFolderSettings {

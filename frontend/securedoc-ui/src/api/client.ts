@@ -1183,8 +1183,11 @@ class ApiClient {
   }
 
   /** Task 0304: the sample as pasted text, or as a file's bytes in base64 (so an .xlsx is sent as it is). */
-  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string | { base64: string }): Promise<TriggerMappingTestResult> {
-    const body = typeof sample === 'string' ? { mapping, sample } : { mapping, sampleBase64: sample.base64 };
+  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string | { base64: string }, dropNames?: string[]): Promise<TriggerMappingTestResult> {
+    const body = {
+      ...(typeof sample === 'string' ? { mapping, sample } : { mapping, sampleBase64: sample.base64 }),
+      ...(dropNames && dropNames.length ? { dropNames } : {}),
+    };
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify(body) });
   }
 

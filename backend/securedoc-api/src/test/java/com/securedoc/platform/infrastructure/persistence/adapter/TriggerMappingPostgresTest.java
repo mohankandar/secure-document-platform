@@ -145,6 +145,17 @@ class TriggerMappingPostgresTest {
     }
 
     @Test
+    void task0304TheFormatColumnsCommentNamesTheFormatsSetUpFromAnExample() {
+        String comment = jdbc.queryForObject("SELECT col_description('watched_folder_trigger_mappings'::regclass, "
+                + "(SELECT attnum FROM pg_attribute WHERE attrelid = 'watched_folder_trigger_mappings'::regclass "
+                + "AND attname = 'format'))", String.class);
+        assertNotNull(comment);
+        for (Format f : Format.values()) {
+            assertTrue(comment.contains(f.name()), "comment names " + f);
+        }
+    }
+
+    @Test
     void theFoldersLevelIsKeptAndANewRowGetsTheDefault() {
         TenantId tenant = newTenant();
         new JpaWatchedFolderSettingsRepositoryAdapterAccess(context).save(tenant, "connection:c", SensitivityLevel.HIGHLY_CONFIDENTIAL);

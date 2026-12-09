@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyDiscovery, changed, discoveryLine, fieldOptions, fileListOptions, fileNameOptions, formatWords, foundLabel, layoutFor,
+  applyDiscovery, changed, discoveryLine, dropLine, dropNames, fieldOptions, fileListOptions, fileNameOptions, formatWords, foundLabel, layoutFor,
   markerWarning, nameKey, parseWords, readinessFor, suggestFields, testLines, toBase64, toSend, versionLine,
 } from './triggerMappingRules.ts';
 import type { MappableField, TriggerDiscovery, TriggerMapping } from '../../types';
@@ -48,6 +48,20 @@ test('a Test shows a refusal, values, and never a sensitive value', () => {
   [{ key: 'contract_number', label: 'Contract Number', sensitive: false }, { key: 'member_ssn', label: 'Member SSN', sensitive: true }]);
   assert.deepEqual(lines, ['Contract Number: 4471200981', 'Member SSN: found (sensitive, not shown)', 'x: not found; the case has no value from the file',
     'Priority: URGENT', 'Level: the folder’s level', 'Files: a.pdf']);
+});
+
+test('0304 (design 2a): Test says whether a drop with the names given would be taken now or would wait, and why', () => {
+  assert.deepEqual(dropNames(' a.pdf\nbatch.xml,  batch.xml.done \r\n\n'), ['a.pdf', 'batch.xml', 'batch.xml.done']);
+  assert.equal(dropLine(undefined), null);
+  assert.equal(dropLine({ waiting: null, settleSeconds: 0 }), 'A drop with these names would be taken now.');
+  assert.equal(dropLine({ waiting: null, settleSeconds: 60 }), 'A drop with these names would be taken once nothing in it has changed for 60 seconds.');
+  assert.equal(dropLine({ waiting: 'marker', settleSeconds: 0 }), 'A drop with these names would wait: the completion marker is not there.');
+  assert.equal(dropLine({ waiting: 'lock', settleSeconds: 0 }), 'A drop with these names would wait: a lock file is still there.');
+  assert.equal(dropLine({ waiting: 'trigger', settleSeconds: 0 }), 'A drop with these names would wait: no file matches the trigger file name.');
+  assert.equal(dropLine({ waiting: 'two-triggers', settleSeconds: 0 }), 'A drop with these names would be refused: two files match the trigger file name.');
+  const lines = testLines({ refusalCode: 'LV-INT-039', refusedAt: 'entityCheck', fields: [], priority: null, level: null, files: [], notFound: [],
+    drop: { waiting: 'marker', settleSeconds: 0 } }, []);
+  assert.deepEqual(lines, ['A drop with these names would wait: the completion marker is not there.', 'The drop would be refused: LV-INT-039 (at entityCheck).']);
 });
 
 test('0293 (design chat 23:14): a marker on an entity with a required or Primary field warns that drops will be refused', () => {

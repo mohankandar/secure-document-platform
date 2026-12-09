@@ -136,6 +136,34 @@ class TriggerMappingServiceTest {
     }
 
     @Test
+    void task0304TestSaysWhetherADropWithTheseNamesWouldBeTakenNowOrWait() {
+        TriggerFileRule rule = new TriggerFileRule(Format.XML, "batch.xml", Map.of("contract_number", "/P/N"), null,
+                null, null, null, null, Map.of(), null, Map.of(), null, null, null,
+                new TriggerFileRule.Readiness(TriggerFileRule.ReadinessMode.MANIFEST_AND_MARKER, "*.done", 60));
+        answer = new TriggerFileReading(null, null, Map.of("contract_number", "4471200981"), null, null, null, List.of());
+        var waits = service.test(tenant, "connection:x", rule, "<P/>".getBytes(), List.of("a.pdf", "batch.xml"));
+        assertFalse(waits.drop().takenNow());
+        assertEquals("marker", waits.drop().waiting());
+        var taken = service.test(tenant, "connection:x", rule, "<P/>".getBytes(),
+                List.of("a.pdf", "batch.xml", "batch.xml.done"));
+        assertTrue(taken.drop().takenNow());
+        assertEquals(60, taken.drop().settleSeconds(), "taken once nothing has changed for the settle time");
+        assertNull(service.test(tenant, "connection:x", rule, "<P/>").drop(), "no names sent: no drop answer");
+        assertTrue(store.rows.isEmpty(), "Test stores nothing");
+        assertTrue(audits.isEmpty());
+    }
+
+    @Test
+    void task0304TooManyDropNamesOrATooLongNameIsRefused() {
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i <= TriggerMappingService.MAX_DROP_NAMES; i++) many.add("f" + i + ".pdf");
+        assertThrows(ValidationException.class,
+                () -> service.test(tenant, "connection:x", xml("/P/N"), new byte[0], many));
+        assertThrows(ValidationException.class, () -> service.test(tenant, "connection:x", xml("/P/N"), new byte[0],
+                List.of("x".repeat(TriggerMappingService.MAX_DROP_NAME + 1))));
+    }
+
+    @Test
     void testGivesARefusalsCode() {
         answer = TriggerFileReading.refused(IntakeRejectionCode.WRONG_ENTITY, "entityCheck");
         var result = service.test(tenant, "connection:x", xml("/P/N"), "<P/>");

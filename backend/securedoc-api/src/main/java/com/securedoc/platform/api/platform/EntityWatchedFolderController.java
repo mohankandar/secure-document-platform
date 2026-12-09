@@ -154,7 +154,7 @@ public class EntityWatchedFolderController {
         String key = folderKey(principal.tenantId(), connectionId);
         if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "A sample is needed");
         return ResponseEntity.ok(mappings.test(principal.tenantId(), key,
-                body.mapping() == null ? null : body.mapping().rule(), body.bytes()));
+                body.mapping() == null ? null : body.mapping().rule(), body.bytes(), body.dropNames()));
     }
 
     /**

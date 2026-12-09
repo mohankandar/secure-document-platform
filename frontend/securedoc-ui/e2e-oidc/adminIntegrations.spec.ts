@@ -134,8 +134,11 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
     // Task 0304: what "Start from an example" found in a made-up CSV (a sensitive-looking value as its shape only).
     if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/discover') return json(TRIGGER_DISCOVERY);
     if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/test') {
+      // Task 0304: names in a drop sent: the made-up answer is "waits for the completion marker".
+      const sentNames = (request.postDataJSON() as { dropNames?: string[] } | null)?.dropNames;
       return json({ refusalCode: null, refusedAt: null, priority: 'URGENT', level: null, files: ['a.pdf'], notFound: [],
-        fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }] });
+        fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }],
+        drop: sentNames ? { waiting: 'marker', settleSeconds: 0 } : null });
     }
     if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
@@ -535,9 +538,12 @@ test('0304: start from an example, pick the fields, wait for a marker, test with
 
   await section.getByTestId('trigger-test-input').setInputFiles({ name: 'deal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(section.getByTestId('trigger-test-file')).toHaveText('deal.csv');
+  await section.getByLabel('Names in a drop (optional)').fill('a.pdf\nb.pdf\ndeal.csv');
   await section.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(section.getByTestId('trigger-test-result')).toContainText('Member SSN: found (sensitive, not shown)');
+  await expect(section.getByTestId('trigger-test-result')).toContainText('A drop with these names would wait: the completion marker is not there.');
   const tested = calls.find((c) => c.path.endsWith('/trigger-mapping/test'))!;
+  expect((tested.body as { dropNames: string[] }).dropNames).toEqual(['a.pdf', 'b.pdf', 'deal.csv']);
   expect((tested.body as { sampleBase64?: string; sample?: string }).sample).toBeUndefined();
   expect(Buffer.from((tested.body as { sampleBase64: string }).sampleBase64, 'base64').toString()).toBe(csv);
 

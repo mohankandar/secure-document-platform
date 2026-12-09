@@ -138,7 +138,33 @@ export function versionLine(v: TriggerMapping): string {
 }
 
 /** One line per field for a Test: the value, or why the folder's setting is used. A sensitive value is never shown. */
+/** Task 0304: the names typed for "Names in a drop", one per line or separated by commas. */
+export function dropNames(text: string): string[] {
+  return text.split(/[\r\n,]+/).map((n) => n.trim()).filter(Boolean);
+}
+
+/** Task 0304 (design 2a): whether a drop with the names given would be taken now, or would wait and why. */
+export function dropLine(drop: TriggerMappingTestResult['drop']): string | null {
+  if (!drop) return null;
+  switch (drop.waiting) {
+    case null: return drop.settleSeconds > 0
+      ? `A drop with these names would be taken once nothing in it has changed for ${drop.settleSeconds} seconds.`
+      : 'A drop with these names would be taken now.';
+    case 'trigger': return 'A drop with these names would wait: no file matches the trigger file name.';
+    case 'marker': return 'A drop with these names would wait: the completion marker is not there.';
+    case 'lock': return 'A drop with these names would wait: a lock file is still there.';
+    case 'two-triggers': return 'A drop with these names would be refused: two files match the trigger file name.';
+    default: return 'A drop with these names would wait.';
+  }
+}
+
 export function testLines(result: TriggerMappingTestResult, fields: MappableField[]): string[] {
+  const drop = dropLine(result.drop);
+  const read = readLines(result, fields);
+  return drop ? [drop, ...read] : read;
+}
+
+function readLines(result: TriggerMappingTestResult, fields: MappableField[]): string[] {
   if (result.refusalCode) return [`The drop would be refused: ${result.refusalCode}${result.refusedAt ? ` (at ${result.refusedAt})` : ''}.`];
   const label = (key: string) => fields.find((f) => f.key === key)?.label ?? key;
   const lines = result.fields.map((f) => !f.found ? `${label(f.key)}: not found; the case has no value from the file`

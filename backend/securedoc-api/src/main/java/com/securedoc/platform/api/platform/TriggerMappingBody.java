@@ -7,6 +7,7 @@ import com.securedoc.platform.application.intake.watched.trigger.TriggerFileRule
 import com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService;
 import com.securedoc.platform.domain.error.LvErrorCode;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -72,9 +73,14 @@ public record TriggerMappingBody(Integer version, String format, String pattern,
     /**
      * Test: a sample trigger file, read with the mapping sent (or the folder's own when none is sent). Task 0304: the
      * sample as text ({@code sample}) or as the file's bytes in base64 ({@code sampleBase64}, so an .xlsx is sent as it
-     * is); one of the two.
+     * is); one of the two. Task 0304 (design 2a): {@code dropNames}, optional, the names in a drop; Test then also says
+     * whether that drop would be taken now or would wait, and why.
      */
-    public record TestRequest(TriggerMappingBody mapping, String sample, String sampleBase64) {
+    public record TestRequest(TriggerMappingBody mapping, String sample, String sampleBase64, List<String> dropNames) {
+        public TestRequest(TriggerMappingBody mapping, String sample, String sampleBase64) {
+            this(mapping, sample, sampleBase64, null);
+        }
+
         byte[] bytes() { return sampleBytes(sample, sampleBase64); }
         @Override public String toString() { return "TestRequest[sample]"; }
     }

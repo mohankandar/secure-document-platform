@@ -37,9 +37,21 @@ public final class TriggerMappingService {
         @Override public String toString() { return "FieldResult[" + key + ", found=" + found + "]"; }
     }
 
-    /** What Test found: a refusal (its LexaVault code and the setting it came from), or each field's result. */
+    /**
+     * What Test found: a refusal (its LexaVault code and the setting it came from), or each field's result. Task 0304:
+     * {@code drop}, when names were sent, says whether a drop holding them would be taken now or would wait, and why.
+     */
     public record TestResult(String refusalCode, String refusedAt, List<FieldResult> fields, String priority,
-                             String level, List<String> files, List<String> notFound) {
+                             String level, List<String> files, List<String> notFound, TriggerFileRule.DropCheck drop) {
+        public TestResult(String refusalCode, String refusedAt, List<FieldResult> fields, String priority,
+                          String level, List<String> files, List<String> notFound) {
+            this(refusalCode, refusedAt, fields, priority, level, files, notFound, null);
+        }
+
+        TestResult withDrop(TriggerFileRule.DropCheck check) {
+            return new TestResult(refusalCode, refusedAt, fields, priority, level, files, notFound, check);
+        }
+
         @Override public String toString() { return "TestResult[refusal=" + refusalCode + "]"; }
     }
 
@@ -126,7 +138,32 @@ public final class TriggerMappingService {
 
     /** Task 0304: the sample as the file's own bytes (an .xlsx, a UTF-16 text). Nothing is stored or audited. */
     public TestResult test(TenantId tenantId, String folderKey, TriggerFileRule rule, byte[] sample) {
+        return test(tenantId, folderKey, rule, sample, null);
+    }
+
+    /** At most this many names in a drop sent to Test, each at most {@link #MAX_DROP_NAME} characters. */
+    public static final int MAX_DROP_NAMES = 1000;
+    public static final int MAX_DROP_NAME = 255;
+
+    /**
+     * Task 0304 (design 2a): as above; with {@code dropNames} (the names in a drop, as the sender writes them), also
+     * whether that drop would be taken now or would wait, and why. Names only; nothing is stored, logged or audited.
+     */
+    public TestResult test(TenantId tenantId, String folderKey, TriggerFileRule rule, byte[] sample,
+                           List<String> dropNames) {
         TriggerFileRule used = rule != null ? rule : current(tenantId, folderKey).rule();
+        TriggerFileRule.DropCheck check = null;
+        if (dropNames != null) {
+            if (dropNames.size() > MAX_DROP_NAMES
+                    || dropNames.stream().anyMatch(n -> n != null && n.length() > MAX_DROP_NAME)) {
+                throw new ValidationException(LvErrorCode.CFG_001, "Too many names, or a name too long");
+            }
+            check = used.checkDrop(dropNames);
+        }
+        return read(tenantId, used, sample).withDrop(check);
+    }
+
+    private TestResult read(TenantId tenantId, TriggerFileRule used, byte[] sample) {
         if (used.format() == TriggerFileRule.Format.LEXAVAULT_JSON) {
             throw new ValidationException(LvErrorCode.CFG_001, "Test reads the customer's own trigger files");
         }
