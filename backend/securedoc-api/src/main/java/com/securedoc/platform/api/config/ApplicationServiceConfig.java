@@ -185,6 +185,8 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
         var list = com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(
                 com.securedoc.platform.domain.kinds.KindsList.builtIn());
+        // Owner 9 Dec 16:14: with the switch on nothing is locked and a new entity starts from the suggested settings.
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(kindsListEnabled);
         org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info(
                 "KINDS_LIST version={} kinds={} presets={} switch={}", list.version(), list.kinds().size(),
                 list.presets().size(), kindsListEnabled ? "on" : "off");

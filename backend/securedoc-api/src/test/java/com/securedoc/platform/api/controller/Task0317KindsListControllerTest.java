@@ -51,6 +51,21 @@ class Task0317KindsListControllerTest {
     }
 
     @Test
+    void withTheKindsListSwitchOnNothingIsShownLocked() {
+        KindsList list = KindsList.builtIn();
+        try {
+            com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
+            assertTrue(KindsListController.response(list).kinds().stream()
+                    .anyMatch(KindsListController.KindView::locked), "today: card, CVV, PIN locked");
+            com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(true);
+            assertTrue(KindsListController.response(list).kinds().stream().noneMatch(KindsListController.KindView::locked),
+                    "owner 16:14: nothing is locked");
+        } finally {
+            com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
+        }
+    }
+
+    @Test
     void theAnswerIsForAnEntitysPolicyManagersOnly() throws Exception {
         RequireCapability required = KindsListController.class.getMethod("kinds").getAnnotation(RequireCapability.class);
         assertEquals(List.of(UserCapability.TENANT_POLICY_MANAGE, UserCapability.TENANT_IDENTIFIER_MANAGE),

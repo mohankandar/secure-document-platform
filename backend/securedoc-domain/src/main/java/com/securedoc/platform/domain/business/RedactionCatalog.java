@@ -54,6 +54,15 @@ public final class RedactionCatalog {
 
     private static final Set<EntityType> LOCKED = where(Entry::locked);
     private static final Set<EntityType> ON_BY_DEFAULT = where(Entry::onByDefault);
+    /** Task 0317: the suggested setting of every catalog kind (the owner's install set, 9 Dec 16:14). */
+    private static final Set<EntityType> SUGGESTED = suggested(KindsList.builtIn());
+
+    /**
+     * Task 0317 (owner 9 Dec 16:14, "nothing is locked"): set once at startup from
+     * {@code securedoc.detection.kinds-list.enabled}. On: no kind is locked (each is the entity's own switch, every change
+     * audited) and a new entity starts from the suggested settings. Off: today's locks and defaults.
+     */
+    private static volatile boolean kindsListOn;
     private static final Set<EntityType> ASKED_OF_AI = where(e -> e.detection() == DetectionMethod.AI_AND_PATTERN
             || e.detection() == DetectionMethod.AI);
     private static final Set<EntityType> ALWAYS_REVIEWED = where(e -> e.detection() == DetectionMethod.AI);
@@ -73,12 +82,31 @@ public final class RedactionCatalog {
         return ENTRIES.keySet();
     }
 
+    /** Task 0317: kinds that are always on and removed in full; none with the kinds-list switch on. */
     public static Set<EntityType> lockedKinds() {
+        return kindsListOn ? Set.of() : LOCKED;
+    }
+
+    /**
+     * Task 0317: the kinds the list marks locked, whatever the switch: they may never be a case field
+     * ({@code CaseFieldRedactionRule}), which is about a field's name, not about covering.
+     */
+    public static Set<EntityType> lockedInList() {
         return LOCKED;
     }
 
+    /** A new entity's kinds: today's defaults, or (task 0317, switch on) the suggested settings. */
     public static Set<EntityType> onByDefault() {
-        return ON_BY_DEFAULT;
+        return kindsListOn ? SUGGESTED : ON_BY_DEFAULT;
+    }
+
+    /** Task 0317: called once at startup with the kinds-list switch (and by tests, which set it back). */
+    public static void useKindsList(boolean on) {
+        kindsListOn = on;
+    }
+
+    public static boolean kindsListOn() {
+        return kindsListOn;
     }
 
     public static Set<EntityType> askedOfAi() {
@@ -104,7 +132,7 @@ public final class RedactionCatalog {
     }
 
     public static boolean isLocked(EntityType kind) {
-        return LOCKED.contains(kind);
+        return lockedKinds().contains(kind);
     }
 
     private static Map<EntityType, Entry> index(KindsList list) {
@@ -117,6 +145,12 @@ public final class RedactionCatalog {
             if (map.put(entry.kind(), entry) != null) throw new IllegalStateException("One entry per kind");
         }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static Set<EntityType> suggested(KindsList list) {
+        EnumSet<EntityType> kinds = EnumSet.noneOf(EntityType.class);
+        list.kinds().stream().filter(KindsList.Kind::suggested).forEach(k -> k.builtIn().ifPresent(kinds::add));
+        return Collections.unmodifiableSet(kinds);
     }
 
     private static Set<EntityType> where(Predicate<Entry> test) {

@@ -3,6 +3,7 @@ package com.securedoc.platform.api.controller;
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
+import com.securedoc.platform.domain.business.RedactionCatalog;
 import com.securedoc.platform.domain.business.RedactionStyle;
 import com.securedoc.platform.domain.kinds.KindsList;
 import org.springframework.http.ResponseEntity;
@@ -58,7 +59,8 @@ public class KindsListController {
         List<KindView> kinds = list.kinds().stream().map(k -> new KindView(k.key(),
                 LanguagePack.text("kind." + k.key() + ".name", "en").orElse(k.name()),
                 LanguagePack.text("kind." + k.key() + ".finds", "en").orElse(""), k.group(), k.suggested(),
-                k.locked(), k.whose().name().toLowerCase(Locale.ROOT), k.styles().stream().map(KindsListController::style)
+                // Task 0317: with the kinds-list switch on nothing is locked (owner 9 Dec 16:14).
+                k.locked() && !RedactionCatalog.kindsListOn(), k.whose().name().toLowerCase(Locale.ROOT), k.styles().stream().map(KindsListController::style)
                 .toList(), k.presets())).toList();
         List<GroupView> groups = list.kinds().stream().map(KindsList.Kind::group).distinct()
                 .map(g -> new GroupView(g, LanguagePack.text("group." + g + ".name", "en").orElse(g))).toList();
