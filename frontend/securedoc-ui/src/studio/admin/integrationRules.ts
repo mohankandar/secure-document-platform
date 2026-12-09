@@ -194,7 +194,8 @@ export type AttentionItem = DerivedDelivery;
 export function attentionLine(d: AttentionItem): string {
   const parts = [d.primaryIdentifierValue?.trim() || 'Case without a main ID', pagesText(d.pageNumbers)];
   if (d.destinationLabel && d.markerType) parts[1] += ` → ${d.destinationLabel}`;
-  parts.push(failureReason(d.failureCategory, d.lvCode));
+  // Task 0310 (R14): may have arrived: never sent again; IT checks the destination and closes it.
+  parts.push(d.status === 'UNCONFIRMED' ? 'Maybe received: check the destination, then close it' : failureReason(d.failureCategory, d.lvCode));
   if (d.attemptCount > 0) parts.push(`tried ${d.attemptCount} time${d.attemptCount === 1 ? '' : 's'}`);
   return parts.join(' · ');
 }

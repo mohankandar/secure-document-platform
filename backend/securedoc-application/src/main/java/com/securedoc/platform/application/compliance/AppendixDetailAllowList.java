@@ -100,7 +100,8 @@ public final class AppendixDetailAllowList {
             AuditAction.LICENSE_ENFORCEMENT_DENIED, AuditAction.BRANDING_CONFIGURATION_CHANGED,
             // Derived-document routing
             AuditAction.ROUTING_RULE_DELETED, AuditAction.ROUTING_ATTENTION_REQUIRED,
-            AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED);
+            AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED, AuditAction.DERIVED_DOCUMENT_UNCONFIRMED,
+            AuditAction.DERIVED_DOCUMENT_RECONCILED);
 
     private AppendixDetailAllowList() {
     }

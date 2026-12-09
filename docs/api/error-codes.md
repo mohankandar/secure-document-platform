@@ -1721,6 +1721,20 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If the connection, address or profile was changed, put the earlier one back and send the case again from the IT error queue.
 3. Otherwise ask support, with the code and the reference number.
 
+### LV-DLV-017 Maybe received: check by hand
+
+- **Means:** A routed document was sent, but no clear answer came back, so it may have arrived.
+- **Kind:** Export failed
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** A routed document may already be at its destination. LexaVault does not send it again on its own, because every page sent costs you. Please have your IT Admin check the destination.
+
+**What to do:**
+
+1. Look in the destination for the document by its routed document id (shown with the delivery), its case and its time.
+2. If it is there, choose Reconciled and "The destination has it". Nothing is sent again.
+3. If it is not there, send it by hand from the document store, then choose Reconciled and "Sent by hand".
+
 ## AUT: sign-in and access
 
 ### LV-AUT-001 Please sign in again

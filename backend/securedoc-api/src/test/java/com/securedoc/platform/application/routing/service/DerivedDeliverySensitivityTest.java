@@ -66,7 +66,7 @@ class DerivedDeliverySensitivityTest {
         when(port.deliver(any(), any())).thenReturn(new DerivedDestinationDeliveryPort.DeliveryReceipt("r-1", "x"));
 
         new DerivedDeliveryService(deliveries, connections, artifacts, storage, port, audit, packages)
-                .send(tenant, delivery.id(), ActorId.generate(), CorrelationId.generate());
+                .autoSend(tenant, delivery.id(), CorrelationId.generate()); // task 0310: the person send is removed; the job sends
 
         ArgumentCaptor<DerivedDestinationDeliveryPort.DeliveryRequest> sent =
                 ArgumentCaptor.forClass(DerivedDestinationDeliveryPort.DeliveryRequest.class);

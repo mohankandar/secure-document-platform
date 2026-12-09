@@ -89,7 +89,8 @@ class ExportDestinationCodeTest {
 
             PipelineJob job = f.jobs.all().stream().filter(j -> splitId.equals(j.itemId())).findFirst().orElseThrow();
             assertEquals(PipelineStage.SPLIT_EXPORT, job.stage());
-            assertEquals(PipelineJobStatus.WAITING_FOR_YOU, job.status(), answer[0]);
+            // Task 0310 (R14): a refused split goes to IT (before 0310: "Waiting for you"); the code is kept the same way.
+            assertEquals(PipelineJobStatus.NEEDS_IT, job.status(), answer[0]);
             assertEquals(answer[1], job.lastDetail(), answer[0]);
             List<ExportJobService.JobView> views = f.service.jobsOfCase(f.tenant, pkg.id());
             assertTrue(views.stream().anyMatch(v -> answer[1].equals(v.detail())), answer[0]);

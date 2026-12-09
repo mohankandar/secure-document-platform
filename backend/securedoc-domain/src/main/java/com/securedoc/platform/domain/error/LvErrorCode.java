@@ -390,6 +390,10 @@ public enum LvErrorCode {
     DLV_016("LV-DLV-016", Area.DLV, "Delivery begun with another set-up",
             "Part of this case was sent by an earlier release, or with another connection, address or profile.",
             Kind.EXPORT_FAILED, "IT Admin", null, false),
+    /** Task 0310 (R14): a routed document's body was sent and no clear answer came back; never sent again blindly. */
+    DLV_017("LV-DLV-017", Area.DLV, "Maybe received: check by hand",
+            "A routed document was sent, but no clear answer came back, so it may have arrived.",
+            Kind.EXPORT_FAILED, "IT Admin", null, false),
     AUT_001("LV-AUT-001", Area.AUT, "Please sign in again",
             "The session ended or the sign-in can't be checked.",
             Kind.NOT_ALLOWED, "Person", 401, false),

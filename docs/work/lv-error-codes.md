@@ -177,6 +177,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-DLV-014 | Can't retry this failure | This failure needs a fix first; retrying won't help. | Refused | IT Admin | 400 | 177, 194 |
 | LV-DLV-015 | Resend failed | A person's resend failed, so the case went to the IT error queue. | Export failed | IT Admin | — | — |
 | LV-DLV-016 | Delivery begun with another set-up | Part of this case was sent by an earlier release, or with another connection, address or profile. | Export failed | IT Admin | — | — |
+| LV-DLV-017 | Maybe received: check by hand | A routed document was sent, but no clear answer came back, so it may have arrived. | Export failed | IT Admin | — | — |
 
 ### AUT: sign-in and access (001–029)
 
@@ -246,7 +247,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-016 | Server just started | A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds. | Waiting | Nobody | 503 | 0125 |
 | LV-SYS-017 | Saving the work failed | The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. | Stopped | IT Admin | 500 | 0150 |
 
-**Totals:** INT 45 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 10 · LIC 4 · CFG 11 · SYS 9 = **149 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297.)*
+**Totals:** INT 45 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 10 · LIC 4 · CFG 11 · SYS 9 = **149 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297; LV-DLV-017 by task 0310.)*
 
 ## 3. Rows with no code on purpose
 

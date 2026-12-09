@@ -205,9 +205,15 @@ public interface PipelineJobRepository {
 
     /**
      * Resend all for one destination: its WAITING_FOR_YOU jobs become READY, due now, marked as a resend. Returns
-     * their ids in their original order (oldest first).
+     * their ids in their original order (oldest first). Task 0310 (R14): never a SPLIT_EXPORT job.
      */
     List<UUID> resendAll(TenantId tenantId, IntegrationConnectionId destinationId);
+
+    /**
+     * Task 0310 (R14, Q2): SPLIT_EXPORT jobs left in WAITING_FOR_YOU by an earlier release go to NEEDS_IT (nobody but
+     * IT acts on a routed document). At most {@code limit}; returns them as they are now.
+     */
+    List<PipelineJob> moveWaitingSplitsToIt(int limit);
 
     /**
      * The number of different cases whose export jobs to this destination failed since {@code within} ago (the

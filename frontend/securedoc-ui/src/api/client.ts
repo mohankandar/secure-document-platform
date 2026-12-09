@@ -497,16 +497,17 @@ class ApiClient {
     return response.blob();
   }
 
-  async sendDerivedDelivery(packageId: string, deliveryId: string): Promise<DerivedDelivery> {
-    return this.request(`/packages/${packageId}/derived-deliveries/${deliveryId}/send`, { method: 'POST' });
-  }
-
   async listDerivedDeliveryAttention(): Promise<DerivedDelivery[]> {
     return this.request('/derived-deliveries/attention');
   }
 
   async retryDerivedDelivery(deliveryId: string): Promise<DerivedDelivery> {
     return this.request(`/derived-deliveries/${deliveryId}/technical-retry`, { method: 'POST' });
+  }
+
+  /** Task 0310 (R14): IT closes a routed document that may have arrived; nothing is sent. */
+  async reconcileDerivedDelivery(deliveryId: string, how: 'DESTINATION_HAS_IT' | 'SENT_BY_HAND'): Promise<DerivedDelivery> {
+    return this.request(`/derived-deliveries/${deliveryId}/reconcile`, { method: 'POST', body: JSON.stringify({ how }) });
   }
 
   // --- IT / Platform Admin (Unit 24) ---

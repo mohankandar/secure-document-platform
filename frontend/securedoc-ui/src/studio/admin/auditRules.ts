@@ -216,6 +216,8 @@ const SENTENCES: Record<string, string> = {
   DERIVED_DOCUMENT_CREATED: 'Made a document for delivery',
   DERIVED_DOCUMENT_DELIVERED: 'Delivered a document',
   DERIVED_DOCUMENT_DELIVERY_FAILED: 'Could not deliver a document',
+  DERIVED_DOCUMENT_UNCONFIRMED: 'A routed document may have arrived',
+  DERIVED_DOCUMENT_RECONCILED: 'Closed a routed document that may have arrived',
   ROUTING_ATTENTION_REQUIRED: 'A delivery needs attention',
   // Export jobs (tasks 0027 and 0028; words task 0029)
   EXPORT_JOB_QUEUED: 'Queued a case for export',

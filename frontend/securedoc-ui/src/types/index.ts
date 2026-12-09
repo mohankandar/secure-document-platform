@@ -215,7 +215,8 @@ export interface DerivedDelivery {
   markerType?: RoutingMarkerType;
   markerValue?: string;
   pageNumbers: number[];
-  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | string;
+  /** Task 0310: UNCONFIRMED (maybe received; IT reconciles) and RECONCILED (closed by IT). */
+  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | 'UNCONFIRMED' | 'RECONCILED' | string;
   attemptCount: number;
   failureCategory?: string;
   /** Task 0025: the LV code for failureCategory, when the server sends it. */
@@ -223,6 +224,8 @@ export interface DerivedDelivery {
   retryable: boolean;
   destinationReference?: string;
   deliveredAt?: string;
+  /** Task 0310: the routed document's own id (its idempotency key), to find it at the destination. Never a file name. */
+  sourceDerivedDocumentId?: string | null;
   /** Only in the attention list: the case's main ID (for example the loan number), when the case has one. */
   primaryIdentifierLabel?: string | null;
   primaryIdentifierValue?: string | null;

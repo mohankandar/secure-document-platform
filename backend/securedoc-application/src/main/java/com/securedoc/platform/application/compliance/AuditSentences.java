@@ -99,6 +99,8 @@ public final class AuditSentences {
             entry("DERIVED_DOCUMENT_CREATED", "Made a document for delivery"),
             entry("DERIVED_DOCUMENT_DELIVERED", "Delivered a document"),
             entry("DERIVED_DOCUMENT_DELIVERY_FAILED", "Could not deliver a document"),
+            entry("DERIVED_DOCUMENT_UNCONFIRMED", "A routed document may have arrived"),
+            entry("DERIVED_DOCUMENT_RECONCILED", "Closed a routed document that may have arrived"),
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),

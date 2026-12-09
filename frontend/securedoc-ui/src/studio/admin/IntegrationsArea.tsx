@@ -506,6 +506,19 @@ function FailedFiles({ items, onChanged }: { items: DerivedDelivery[]; onChanged
       setBusy(null);
     }
   }
+  // Task 0310 (R14): a routed document that may have arrived is never sent again; IT checks and closes it.
+  async function reconcile(d: DerivedDelivery, how: 'DESTINATION_HAS_IT' | 'SENT_BY_HAND') {
+    setBusy(d.derivedDeliveryId);
+    try {
+      await apiClient.reconcileDerivedDelivery(d.derivedDeliveryId, how);
+      toast('Closed. Nothing is sent again.');
+      await onChanged();
+    } catch (e) {
+      toast(errorMessage(e, "It couldn't be closed."), 'danger');
+    } finally {
+      setBusy(null);
+    }
+  }
   return (
     <div className="cf-ad-block" role="region" aria-label="Files that couldn't be sent">
       <h3 className="cf-ad-block-title"><span className="cf-ad-health" data-h="warn" aria-hidden="true" />{attentionTitle(items.length)}</h3>
@@ -522,11 +535,18 @@ function FailedFiles({ items, onChanged }: { items: DerivedDelivery[]; onChanged
                   {d.failureCategory && <div><dt>Reason code</dt><dd>{d.failureCategory}</dd></div>}
                   {/* Task 0023 B4: the document id, never the file name. */}
                   {d.sourceDocumentId && <div><dt>Document</dt><dd className="cf-mono">{d.sourceDocumentId}</dd></div>}
+                  {d.sourceDerivedDocumentId && <div><dt>Routed document id</dt><dd className="cf-mono">{d.sourceDerivedDocumentId}</dd></div>}
                   <div><dt>Delivery run</dt><dd>{d.exportCycle}</dd></div>
                 </dl>
               </details>
             </div>
-            {d.markerType && (
+            {d.markerType && d.status === 'UNCONFIRMED' && (
+              <div className="cf-ad-conn-actions" role="group" aria-label="Maybe received: check the destination, then close it">
+                <button type="button" className="cf-btn" data-size="sm" disabled={!!busy} onClick={() => void reconcile(d, 'DESTINATION_HAS_IT')}>{busy === d.derivedDeliveryId && <Spinner label="Closing" />}The destination has it</button>
+                <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={() => void reconcile(d, 'SENT_BY_HAND')}>Sent by hand</button>
+              </div>
+            )}
+            {d.markerType && d.status !== 'UNCONFIRMED' && (
               <div className="cf-ad-conn-actions">
                 <button type="button" className="cf-btn" data-size="sm" disabled={!!busy} onClick={() => void retry(d)}>{busy === d.derivedDeliveryId && <Spinner label="Retrying" />}Retry</button>
               </div>

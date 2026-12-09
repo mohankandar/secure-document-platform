@@ -46,8 +46,40 @@ public final class DerivedDeliveryService {
     }
     public List<DerivedDelivery> list(TenantId tenantId, PackageId packageId){return deliveries.findByTenantIdAndPackageId(tenantId,packageId);}
     public DerivedDelivery get(TenantId tenantId, UUID id){return deliveries.findByTenantIdAndId(tenantId,id).orElseThrow(()->new NotFoundException("DerivedDelivery",id.toString()));}
-    public DerivedDelivery send(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId){return attempt(tenantId,id,actorId,correlationId,false);}
-    public DerivedDelivery technicalRetry(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId){return attempt(tenantId,id,actorId,correlationId,true);}
+    /**
+     * Task 0310 (R14): IT's technical retry, only when the document definitely did not arrive (a refusal before the
+     * send, a failure before any of it went out, or a clear "no"). Refused (LV-DLV-014) when it was delivered, may
+     * have arrived (UNCONFIRMED), was reconciled, or is being sent. A person's "Send now" no longer exists.
+     */
+    public DerivedDelivery technicalRetry(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId){
+        DerivedDelivery d=get(tenantId,id);
+        if(!definitelyNotReceived(d)) throw new ValidationException(LvErrorCode.DLV_014, "This routed document may already be at its destination; it is not sent again");
+        return attempt(tenantId,id,actorId,correlationId,true);
+    }
+
+    /** Task 0310: the states in which nothing of this document can be at its destination. */
+    public static boolean definitelyNotReceived(DerivedDelivery d){
+        return d.status()==DerivedDeliveryStatus.PENDING||d.status()==DerivedDeliveryStatus.RETRY_PENDING
+                ||d.status()==DerivedDeliveryStatus.ATTENTION_REQUIRED;
+    }
+
+    /** Task 0310: how a person closed a delivery that may have arrived. */
+    public enum Reconciled { DESTINATION_HAS_IT, SENT_BY_HAND }
+
+    /**
+     * Task 0310 (R14): a person (IT) closes an UNCONFIRMED delivery: the destination has it, or it was sent by hand
+     * from the document store. Final: LexaVault never sends it again. Audited with the choice.
+     */
+    public DerivedDelivery reconcile(TenantId tenantId, UUID id, Reconciled how, ActorId actorId, CorrelationId correlationId){
+        Objects.requireNonNull(how,"how");
+        DerivedDelivery d=get(tenantId,id);
+        if(d.status()!=DerivedDeliveryStatus.UNCONFIRMED) throw new ValidationException(LvErrorCode.DLV_014, "Only a routed document that may have arrived is reconciled");
+        d.reconcile(Instant.now()); deliveries.save(d);
+        audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_RECONCILED,"DerivedDelivery",d.id().toString(),correlationId,
+                "Routed document reconciled: "+(how==Reconciled.DESTINATION_HAS_IT?"the destination has it":"sent by hand from the document store")
+                        +", destination="+d.destinationLabel());
+        return d;
+    }
     public DerivedDelivery autoSend(TenantId tenantId, UUID id, CorrelationId correlationId){return attempt(tenantId,id,ActorId.of(UUID.fromString("00000000-0000-0000-0000-000000000000")),correlationId,true);}
 
     /**
@@ -82,7 +114,15 @@ public final class DerivedDeliveryService {
     private DerivedDelivery attempt(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId, boolean technical){
         DerivedDelivery d=get(tenantId,id);
         if(d.artifactId()==null || d.destinationConnectionId()==null) throw new ValidationException(LvErrorCode.DLV_006, "Routing-attention item has no approved destination to send");
-        if(!technical && d.status()==DerivedDeliveryStatus.ATTENTION_REQUIRED) throw new ValidationException(LvErrorCode.DLV_014, "Technical attention is required before this derived document can be sent");
+        // Task 0310 (R14): never twice. Delivered or reconciled: nothing to do.
+        if(d.isFinal()) return d;
+        if(d.status()==DerivedDeliveryStatus.UNCONFIRMED) throw maybeReceived("This routed document may already be at its destination");
+        if(d.status()==DerivedDeliveryStatus.DELIVERING){
+            // An earlier attempt never finished (the server stopped while sending): it may have arrived.
+            d.markUnconfirmed("DERIVED_DELIVERY_INTERRUPTED",Instant.now()); deliveries.save(d);
+            unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_INTERRUPTED");
+            throw maybeReceived("An earlier attempt to send this routed document never finished");
+        }
         var c=connections.findByTenantIdAndId(tenantId,d.destinationConnectionId()).orElse(null);
         if(c==null) throw refuse(d,DESTINATION_NOT_FOUND,tenantId,actorId,correlationId,new ValidationException(LvErrorCode.DLV_006, "Configured derived destination no longer exists"));
         if(c.purpose()!= IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY || c.direction()!= IntegrationDirection.OUTBOUND) throw refuse(d,DESTINATION_WRONG_PURPOSE,tenantId,actorId,correlationId,new ValidationException(LvErrorCode.DLV_006, "Configured connection is not a derived-document destination"));
@@ -113,15 +153,37 @@ public final class DerivedDeliveryService {
             return d;
         }catch(TechnicalDependencyException reported){
             TechnicalDependencyException e=source.failureOr(reported);
+            if(e.lvCode()==LvErrorCode.DLV_017){
+                // Task 0310 (R14): maybe received; never sent again blindly, IT reconciles it.
+                d.markUnconfirmed(e.failureCode().name(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_UNCONFIRMED",Instant.now()));
+                connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
+                unconfirmed(d,tenantId,actorId,correlationId,e.failureCode().name());
+                throw e;
+            }
             d.markFailure(e.failureCode().name(),e.retryable(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(e.failureCode().name(),Instant.now()));
             connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
-                    "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable())); throw e;
+                    "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable()+", received=no")); throw e;
         }catch(RuntimeException e){
-            d.markFailure("DERIVED_DELIVERY_RUNTIME",true,Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
+            // Task 0310 (R14): an unexpected failure says nothing about whether the document went out: fail closed.
+            d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             connections.save(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
-            audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,"Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.SYS_001,"DERIVED_DELIVERY_RUNTIME","exceptionType="+e.getClass().getSimpleName())); throw e;
+            audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,"Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.SYS_001,"DERIVED_DELIVERY_RUNTIME","exceptionType="+e.getClass().getSimpleName()+", received=maybe"));
+            unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_RUNTIME");
+            throw maybeReceived("Routed document delivery failed unexpectedly; it may have arrived");
         }
+    }
+
+    /** Task 0310: audited and logged once per maybe (code only, no content); IT reconciles it. */
+    private void unconfirmed(DerivedDelivery d,TenantId tenantId,ActorId actorId,CorrelationId correlationId,String category){
+        audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_UNCONFIRMED,"DerivedDelivery",d.id().toString(),correlationId,
+                "Routed document may have arrived: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(LvErrorCode.DLV_017,category,"received=maybe, attempt="+d.attemptCount()));
+        log.warn("DERIVED_DELIVERY_UNCONFIRMED derivedDelivery={} package={} category={} attempt={}",d.id(),d.packageId(),category,d.attemptCount());
+    }
+
+    private static TechnicalDependencyException maybeReceived(String message){
+        return new TechnicalDependencyException(com.securedoc.platform.application.exception.TechnicalDependency.DELIVERY,
+                com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_IO,false,message,null).withLvCode(LvErrorCode.DLV_017);
     }
     /**
      * Task 0023 (C4): a refusal before the attempt starts used to leave an automatic send PENDING with no record.
