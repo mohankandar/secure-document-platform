@@ -76,6 +76,8 @@ Owner 9 Dec 08:50 (design chat 08:51): yes to Docling as a product dependency, b
 
 Holds 6 and 7 (card forms read by vision) are not coded: hold 6's card number may now be decided through its cell (0290 found it in a cell under a "card" label), and hold 7 is a missed value, to be looked at on the page. Both are measured in the proof.
 
+**Page replay (test tool, for the leak traps):** `REPLAY_CONTEXT_LAYER=on|off` (default off) sets the layer in detection and the rules; `REPLAY_CONTEXT_REGIONS=docling` with `REPLAY_CONTEXT_REGIONS_URL` (default `http://127.0.0.1:8786`) adds the cells. Both appear in the replay's trace line. Compiled with `mvn -o -q -Pdev-build -pl securedoc-api -am test-compile`.
+
 **Not yet:** the install scripts (packaging the weights and a Docling environment on a customer machine) follow once the proof says Docling stays; until then `--regions` is off and nothing changes for an install.
 
 ## Commands run
