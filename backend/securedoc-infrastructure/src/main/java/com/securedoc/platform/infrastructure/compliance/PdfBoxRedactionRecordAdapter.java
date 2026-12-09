@@ -123,6 +123,11 @@ public class PdfBoxRedactionRecordAdapter implements RedactionRecordPdfPort {
             pair("Document", r.documentId().toString());
             pair("Delivery", "cycle " + r.exportCycle() + ", " + r.deliveredAt() + ", to " + r.destination());
             pair("Pages", r.pageCount() == null ? "not recorded" : r.pageCount().toString());
+            // Task 0307 (R12): a migration case is not sent again by a live-only barcode rule.
+            if (body.path("routing").asString("").equals("skipped: migration")) {
+                pair("Split routing", "skipped: migration (" + body.path("routingRulesLeftOut").asInt() + " live-only rule"
+                        + (body.path("routingRulesLeftOut").asInt() == 1 ? "" : "s") + " left out)");
+            }
             pair("Delivered file", r.fileChecksumAlgorithm() + " " + r.fileChecksum() + " (" + r.fileSize() + " bytes)");
             pair("Record SHA-256", r.recordSha256());
 
