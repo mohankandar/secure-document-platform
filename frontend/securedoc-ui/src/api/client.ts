@@ -23,6 +23,7 @@ import type {
   TriggerMapping,
   MappableField,
   TriggerMappingTestResult,
+  TriggerDiscovery,
   EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
@@ -1192,8 +1193,18 @@ class ApiClient {
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions/${version}/restore`, { method: 'POST' });
   }
 
-  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string): Promise<TriggerMappingTestResult> {
-    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify({ mapping, sample }) });
+  /** Task 0304: the sample as pasted text, or as a file's bytes in base64 (so an .xlsx is sent as it is). */
+  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string | { base64: string }, dropNames?: string[]): Promise<TriggerMappingTestResult> {
+    const body = {
+      ...(typeof sample === 'string' ? { mapping, sample } : { mapping, sampleBase64: sample.base64 }),
+      ...(dropNames && dropNames.length ? { dropNames } : {}),
+    };
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Task 0304: "Start from an example": what an example trigger file holds. Nothing is stored. */
+  async discoverTriggerMapping(connectionId: string, base64: string): Promise<TriggerDiscovery> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/discover`, { method: 'POST', body: JSON.stringify({ sampleBase64: base64 }) });
   }
 
   async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {
