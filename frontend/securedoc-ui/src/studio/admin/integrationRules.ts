@@ -7,6 +7,7 @@ import { lvCodeFor, lvLabel } from '../lvCodes.ts';
 import { MAX_FILES_PER_CASE, MAX_PAGES_PER_FILE } from '../intakeRules.ts';
 import type {
   DerivedDelivery,
+  DerivedDeliveryChecks,
   IntegrationAcknowledgementMode,
   IntegrationAuthenticationType,
   IntegrationConnection,
@@ -309,4 +310,43 @@ export function entityFolderStatus(w: EntityWatchedFolderStatus, now: number): S
   const outcome = (w.lastOutcome ?? '').toUpperCase();
   const failed = outcome.includes('FAIL') || outcome.includes('ERROR') || outcome.includes('DEGRADED');
   return { tone: failed ? 'warn' : 'ok', word: failed ? 'Having problems' : 'Working', rest };
+}
+
+/** Task 0310 (R14): what the screen holds for a routed-document destination's checks. */
+export interface ChecksDraft { expectContinue: boolean; presenceMethod: 'GET' | 'HEAD'; presencePath: string; presentText: string; absentText: string }
+
+export const PRESENCE_ID = '{sourceDerivedDocumentId}';
+
+export function checksDraft(c: DerivedDeliveryChecks | null | undefined): ChecksDraft {
+  return {
+    expectContinue: Boolean(c?.expectContinue),
+    presenceMethod: c?.presence?.method ?? 'GET',
+    presencePath: c?.presence?.path ?? '',
+    presentText: (c?.presence?.present ?? [200]).join(', '),
+    absentText: (c?.presence?.absent ?? [404]).join(', '),
+  };
+}
+
+/** "200, 204" → [200, 204]; null when an entry is not a status between 200 and 499. */
+export function statusList(text: string): number[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.every((p) => /^[2-4]\d\d$/.test(p))) return null;
+  return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
+/**
+ * The checks to save, or the reason they can't be. No path: no presence check. The server checks the same rules
+ * again (the path stays under the destination's address and names the document once).
+ */
+export function checksPayload(d: ChecksDraft): { checks: DerivedDeliveryChecks } | { problem: string } {
+  const path = d.presencePath.trim();
+  if (!path) return { checks: { expectContinue: d.expectContinue, presence: null } };
+  if (!path.startsWith('/') || path.includes('..') || path.includes('//') || path.split(PRESENCE_ID).length !== 2) {
+    return { problem: `The check's path starts with / and names ${PRESENCE_ID} once.` };
+  }
+  const present = statusList(d.presentText);
+  const absent = statusList(d.absentText);
+  if (!present?.length || !absent?.length) return { problem: 'Give the answers that mean "it is there" and "it is not there", for example 200 and 404.' };
+  if (present.some((s) => absent.includes(s))) return { problem: 'An answer can\'t mean both "there" and "not there".' };
+  return { checks: { expectContinue: d.expectContinue, presence: { method: d.presenceMethod, path, present, absent } } };
 }

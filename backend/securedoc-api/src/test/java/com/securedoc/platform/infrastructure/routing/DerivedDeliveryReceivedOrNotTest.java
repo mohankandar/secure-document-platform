@@ -25,7 +25,9 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -178,5 +180,96 @@ class DerivedDeliveryReceivedOrNotTest {
         assertFalse(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length), "a part is not the document");
         Files.write(target, BODY);
         assertTrue(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length));
+    }
+
+    private static IntegrationConnection withChecks(IntegrationConnection c, boolean expectContinue, DerivedDeliveryChecks.PresenceCheck p) {
+        return c.withDerivedChecks(new DerivedDeliveryChecks(expectContinue, p));
+    }
+
+    private static final DerivedDeliveryChecks.PresenceCheck CHECK =
+            new DerivedDeliveryChecks.PresenceCheck("GET", "/documents/{sourceDerivedDocumentId}", List.of(200), List.of(404));
+
+    /** A destination whose presence check answers with this status; notes the method and path asked. */
+    private int presenceAnswering(int status, AtomicReference<String> asked) throws Exception {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/in/documents/", exchange -> {
+            asked.set(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.start();
+        return server.getAddress().getPort();
+    }
+
+    @Test
+    void thePresenceCheckAsksUnderTheDestinationsAddressAndReadsItsOwnAnswers() throws Exception {
+        AtomicReference<String> asked = new AtomicReference<>();
+        var present = withChecks(http(presenceAnswering(200, asked), 5), false, CHECK);
+        assertEquals(DerivedDeliveryChecks.Presence.PRESENT, adapter().checkPresence(present, "derived-0310"));
+        assertEquals("GET /in/documents/derived-0310", asked.get());
+        stop();
+        var absent = withChecks(http(presenceAnswering(404, asked), 5), false, CHECK);
+        assertEquals(DerivedDeliveryChecks.Presence.ABSENT, adapter().checkPresence(absent, "derived-0310"));
+        stop();
+        var unclear = withChecks(http(presenceAnswering(500, asked), 5), false, CHECK);
+        assertEquals(DerivedDeliveryChecks.Presence.UNCLEAR, adapter().checkPresence(unclear, "derived-0310"), "a 500 is no clear answer");
+        stop();
+        server = null;
+        int closed;
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { closed = s.getLocalPort(); }
+        assertEquals(DerivedDeliveryChecks.Presence.UNCLEAR, adapter().checkPresence(withChecks(http(closed, 2), false, CHECK), "derived-0310"),
+                "no answer is no clear answer");
+        assertEquals(DerivedDeliveryChecks.Presence.NOT_SET_UP, adapter().checkPresence(http(closed, 2), "derived-0310"));
+        assertEquals(DerivedDeliveryChecks.Presence.NOT_SET_UP, adapter().checkPresence(withChecks(http(closed, 2), true, null), "derived-0310"));
+    }
+
+    /** Q3: with Expect: 100-continue a destination that refuses before the body leaves nothing that may have arrived. */
+    @Test
+    void withExpectContinueARefusalBeforeTheBodyIsDefinitelyNotReceived() throws Exception {
+        AtomicReference<String> headers = new AtomicReference<>("");
+        AtomicInteger bodyBytes = new AtomicInteger();
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread t = Thread.ofVirtual().start(() -> {
+                try (Socket s = socket.accept()) {
+                    InputStream in = s.getInputStream();
+                    StringBuilder head = new StringBuilder();
+                    while (!head.toString().endsWith("\r\n\r\n")) {
+                        int b = in.read();
+                        if (b < 0) break;
+                        head.append((char) b);
+                    }
+                    headers.set(head.toString());
+                    s.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .getBytes(StandardCharsets.US_ASCII));
+                    s.getOutputStream().flush();
+                    s.setSoTimeout(1000);
+                    byte[] buf = new byte[8192];
+                    try { for (int n; (n = in.read(buf)) > 0; ) bodyBytes.addAndGet(n); } catch (Exception ignored) { }
+                } catch (Exception ignored) { }
+            });
+            TechnicalDependencyException e = fails(withChecks(http(socket.getLocalPort(), 5), true, null));
+            t.join(5000);
+            assertTrue(headers.get().toLowerCase(java.util.Locale.ROOT).contains("expect: 100-continue"), headers.get());
+            notReceived(e);
+            assertTrue(e.retryable(), "nothing was sent, so it is sent again on the schedule");
+            assertEquals(0, bodyBytes.get(), "the body was never sent");
+        }
+    }
+
+    @Test
+    void expectContinueIsOffByDefault() throws Exception {
+        AtomicReference<String> expect = new AtomicReference<>("unset");
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/in", exchange -> {
+            expect.set(String.valueOf(exchange.getRequestHeaders().getFirst("Expect")));
+            try (InputStream in = exchange.getRequestBody()) { in.readAllBytes(); }
+            byte[] out = "{\"receiptId\":\"r-2\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(201, out.length);
+            exchange.getResponseBody().write(out);
+            exchange.close();
+        });
+        server.start();
+        assertEquals("r-2", adapter().deliver(http(server.getAddress().getPort(), 5), request()).destinationReference());
+        assertEquals("null", expect.get());
     }
 }

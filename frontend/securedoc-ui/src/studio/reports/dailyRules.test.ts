@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PRESETS, TABS, cases, defaultPreset, everyText, inPeriod, isDailyReport, periodFor, quietText, reasonLink, tabFrom, usualText, versionsText, whenText } from './dailyRules.ts';
+import { routedText, PRESETS, TABS, cases, defaultPreset, everyText, inPeriod, isDailyReport, periodFor, quietText, reasonLink, tabFrom, usualText, versionsText, whenText } from './dailyRules.ts';
 
 test('0124: the Received line for one case per contract, only when something came for a case already there', () => {
   assert.equal(versionsText(null), null);
@@ -81,4 +81,11 @@ test('wording (owner): source system and destination, never the sending side or 
     assert.doesNotMatch(text, /sending system/i, f);
     assert.doesNotMatch(text, names, f);
   }
+});
+
+test('task 0310: routed documents by where they stand; nothing said when there were none', () => {
+  assert.equal(routedText(null), null);
+  assert.equal(routedText({ delivered: 0, retrying: 0, maybeReceived: 0, needsIt: 0, reconciled: 0 }), null);
+  assert.equal(routedText({ delivered: 1200, retrying: 2, maybeReceived: 1, needsIt: 0, reconciled: 3 }),
+    'Routed documents: 1,200 delivered · 2 retrying · 1 maybe received (IT checks the destination) · 3 closed by IT.');
 });

@@ -101,7 +101,7 @@ public final class AppendixDetailAllowList {
             // Derived-document routing
             AuditAction.ROUTING_RULE_DELETED, AuditAction.ROUTING_ATTENTION_REQUIRED,
             AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED, AuditAction.DERIVED_DOCUMENT_UNCONFIRMED,
-            AuditAction.DERIVED_DOCUMENT_RECONCILED);
+            AuditAction.DERIVED_DOCUMENT_RECONCILED, AuditAction.DERIVED_DOCUMENT_PRESENCE_CHECKED);
 
     private AppendixDetailAllowList() {
     }

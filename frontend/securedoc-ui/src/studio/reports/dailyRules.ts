@@ -61,6 +61,19 @@ export const pages = (n: number) => count(n, 'page', 'pages');
  * Task 0124: the Received tile's line for one case per contract, "2 later batches · 1 new version · 3 copies skipped";
  * null when nothing came for a case already there.
  */
+/** Task 0310 (R14): routed documents by where they stand; null when there were none. */
+export function routedText(r: { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number } | null | undefined): string | null {
+  if (!r) return null;
+  const parts = [
+    r.delivered && `${r.delivered.toLocaleString('en-US')} delivered`,
+    r.retrying && `${r.retrying.toLocaleString('en-US')} retrying`,
+    r.maybeReceived && `${r.maybeReceived.toLocaleString('en-US')} maybe received (IT checks the destination)`,
+    r.needsIt && `${r.needsIt.toLocaleString('en-US')} could not be sent (with IT)`,
+    r.reconciled && `${r.reconciled.toLocaleString('en-US')} closed by IT`,
+  ].filter(Boolean);
+  return parts.length ? `Routed documents: ${parts.join(' · ')}.` : null;
+}
+
 export function versionsText(v: { laterBatches: number; newVersions: number; skippedCopies: number } | null | undefined): string | null {
   if (!v || v.laterBatches + v.newVersions + v.skippedCopies === 0) return null;
   return [count(v.laterBatches, 'later batch', 'later batches'), count(v.newVersions, 'new version', 'new versions'),

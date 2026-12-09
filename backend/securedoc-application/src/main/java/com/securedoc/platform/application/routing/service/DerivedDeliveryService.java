@@ -11,6 +11,7 @@ import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.identity.*;
 import com.securedoc.platform.domain.integration.IntegrationDirection;
 import com.securedoc.platform.domain.integration.IntegrationPurpose;
+import com.securedoc.platform.domain.integration.DerivedDeliveryChecks;
 import com.securedoc.platform.domain.routing.*;
 
 import org.slf4j.Logger;
@@ -119,9 +120,10 @@ public final class DerivedDeliveryService {
         if(d.status()==DerivedDeliveryStatus.UNCONFIRMED) throw maybeReceived("This routed document may already be at its destination");
         if(d.status()==DerivedDeliveryStatus.DELIVERING){
             // An earlier attempt never finished (the server stopped while sending): it may have arrived.
-            d.markUnconfirmed("DERIVED_DELIVERY_INTERRUPTED",Instant.now()); deliveries.save(d);
-            unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_INTERRUPTED");
-            throw maybeReceived("An earlier attempt to send this routed document never finished");
+            var at=connections.findByTenantIdAndId(tenantId,d.destinationConnectionId()).filter(x->x.enabled()
+                    && x.purpose()==IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY && x.direction()==IntegrationDirection.OUTBOUND).orElse(null);
+            return afterMaybe(d,at,null,tenantId,actorId,correlationId,"DERIVED_DELIVERY_INTERRUPTED",
+                    maybeReceived("An earlier attempt to send this routed document never finished"));
         }
         var c=connections.findByTenantIdAndId(tenantId,d.destinationConnectionId()).orElse(null);
         if(c==null) throw refuse(d,DESTINATION_NOT_FOUND,tenantId,actorId,correlationId,new ValidationException(LvErrorCode.DLV_006, "Configured derived destination no longer exists"));
@@ -154,11 +156,10 @@ public final class DerivedDeliveryService {
         }catch(TechnicalDependencyException reported){
             TechnicalDependencyException e=source.failureOr(reported);
             if(e.lvCode()==LvErrorCode.DLV_017){
-                // Task 0310 (R14): maybe received; never sent again blindly, IT reconciles it.
-                d.markUnconfirmed(e.failureCode().name(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_UNCONFIRMED",Instant.now()));
+                // Task 0310 (R14): maybe received; never sent again blindly. The destination's presence check is asked
+                // once; without a clear answer IT reconciles it.
                 connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
-                unconfirmed(d,tenantId,actorId,correlationId,e.failureCode().name());
-                throw e;
+                return afterMaybe(d,c,attempt,tenantId,actorId,correlationId,e.failureCode().name(),e);
             }
             d.markFailure(e.failureCode().name(),e.retryable(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(e.failureCode().name(),Instant.now()));
             connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
@@ -172,6 +173,51 @@ public final class DerivedDeliveryService {
             unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_RUNTIME");
             throw maybeReceived("Routed document delivery failed unexpectedly; it may have arrived");
         }
+    }
+
+    /**
+     * Task 0310 (R14): after a maybe, the destination's presence check (asked once). PRESENT: delivered, "found on
+     * check". ABSENT (a clear no): not received, re-sent on the schedule with the same Idempotency-Key. Anything
+     * else, or no check set up: UNCONFIRMED, and IT reconciles it. {@code c} null: the check can't be asked.
+     */
+    private DerivedDelivery afterMaybe(DerivedDelivery d,com.securedoc.platform.domain.integration.IntegrationConnection c,
+                                       DerivedDeliveryAttempt attempt,TenantId tenantId,ActorId actorId,CorrelationId correlationId,
+                                       String category,TechnicalDependencyException maybe){
+        var answer=presence(c,d);
+        if(answer!=DerivedDeliveryChecks.Presence.NOT_SET_UP){
+            audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_PRESENCE_CHECKED,"DerivedDelivery",d.id().toString(),correlationId,
+                    "Routed document presence checked: answer="+answer.name().toLowerCase(java.util.Locale.ROOT)+", attempt="+d.attemptCount());
+        }
+        Instant now=Instant.now();
+        if(answer==DerivedDeliveryChecks.Presence.PRESENT){
+            d.markDelivered(FOUND_ON_CHECK,now); deliveries.save(d);
+            if(attempt!=null) deliveries.saveAttempt(attempt.success(now));
+            audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERED,"DerivedDelivery",d.id().toString(),correlationId,
+                    "Derived redacted document found on check at approved destination="+d.destinationLabel()+", pages="+joinPages(d.pageNumbers()));
+            return d;
+        }
+        if(answer==DerivedDeliveryChecks.Presence.ABSENT){
+            d.markFailure(category,true,now); deliveries.save(d);
+            if(attempt!=null) deliveries.saveAttempt(attempt.failure(category,now));
+            audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
+                    "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(LvErrorCode.DLV_002,category,"retryable=true, received=no, presence=absent"));
+            throw new TechnicalDependencyException(com.securedoc.platform.application.exception.TechnicalDependency.DELIVERY,
+                    com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_IO,true,
+                    "Routed document is not at its destination (presence check); it is sent again",null).withLvCode(LvErrorCode.DLV_002);
+        }
+        d.markUnconfirmed(category,now); deliveries.save(d);
+        if(attempt!=null) deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_UNCONFIRMED",now));
+        unconfirmed(d,tenantId,actorId,correlationId,category);
+        throw maybe;
+    }
+
+    /** Task 0310: the receipt of a document the presence check found. */
+    public static final String FOUND_ON_CHECK="found-on-check";
+
+    private DerivedDeliveryChecks.Presence presence(com.securedoc.platform.domain.integration.IntegrationConnection c,DerivedDelivery d){
+        if(c==null) return DerivedDeliveryChecks.Presence.NOT_SET_UP;
+        try{ var p=destination.checkPresence(c,d.sourceDerivedDocumentId()); return p==null?DerivedDeliveryChecks.Presence.UNCLEAR:p; }
+        catch(RuntimeException e){ return DerivedDeliveryChecks.Presence.UNCLEAR; }
     }
 
     /** Task 0310: audited and logged once per maybe (code only, no content); IT reconciles it. */

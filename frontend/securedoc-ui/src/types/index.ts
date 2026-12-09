@@ -691,6 +691,12 @@ export type IntegrationAuthenticationType = 'NONE' | 'BASIC' | 'API_KEY' | 'JWT'
 export type IntegrationAcknowledgementMode = 'NONE' | 'HTTP_SUCCESS' | 'DESTINATION_RECEIPT' | 'DURABLE_FILE_WRITE' | 'SOURCE_PICKUP_ACK' | 'SUBMISSION_ACK';
 export type IntegrationPollingScheduleType = 'INTERVAL' | 'DAILY';
 
+/** Task 0310 (R14): how a routed-document destination is asked, so a document is never delivered twice. */
+export interface DerivedDeliveryChecks {
+  expectContinue: boolean;
+  presence: { method: 'GET' | 'HEAD'; path: string; present: number[]; absent: number[] } | null;
+}
+
 export interface IntegrationConnection {
   connectionId: string;
   name: string;
@@ -703,6 +709,8 @@ export interface IntegrationConnection {
   endpoint?: string | null;
   /** Task 0110: host names allowed to be internal or plain http. Absent from an older server: none. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; null or absent when none. */
+  derivedChecks?: DerivedDeliveryChecks | null;
   fileShareRoot?: string | null;
   secretConfigured: boolean;
   timeoutSeconds: number;
@@ -775,6 +783,8 @@ export interface IntegrationConnectionRequest {
   endpoint?: string;
   /** Task 0110: host names allowed to be internal or plain http; absent keeps the stored ones. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; absent keeps the stored ones. */
+  derivedChecks?: DerivedDeliveryChecks;
   fileShareRoot?: string;
   secretReference?: string;
   clearSecretReference?: boolean;
@@ -963,7 +973,11 @@ export interface DailyReport {
   versions?: DailyVersions | null;
   /** Task 0115: cases of the period whose files were deleted before they were delivered. */
   notDeliveredFilesDeleted?: number;
+  /** Task 0310: routed documents made in the period, by where they stand now; absent from an older server. */
+  routed?: DailyRouted | null;
 }
+
+export interface DailyRouted { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number }
 
 export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 

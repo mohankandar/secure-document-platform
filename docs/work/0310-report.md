@@ -1,0 +1,58 @@
+# 0310: split routing never delivers twice (R14)
+
+Branch `feature/0310-no-double-delivery` (from `next` `5839f3bf`). Design: `docs/work/0310-design.md` (commit `6b0e0828`). Design approved (design chat 11:45): Q1 yes, Reconciled only closes the item and LexaVault never resends; Q2 yes, split jobs already in "Waiting for you" move to IT; Q3 yes, Expect: 100-continue as a setting, off by default; Q4 yes, a 5xx after the body counts as maybe. LV-DLV-017 and "Reconciled" as proposed; no schema change.
+
+No other product's name or behaviour in code. The presence check and Expect: 100-continue are destination data per connection; code says "destination" throughout.
+
+## What changed
+
+1. **No person sends a routed document.** The person-facing send endpoint (`POST …/derived-deliveries/{id}/send`) and the case panel's "Send now" / "Send again" are gone. The case panel's Deliveries list is read-only and shows each state in words. Routed documents have no download or export. "Send again" and "Resend all" for export jobs skip SPLIT_EXPORT, and a refused split goes to IT instead of "Waiting for you".
+2. **Three answers.** Every delivery attempt ends as one of these:
+   - **Received:** a 2xx with a receipt, or the file wholly at its place on the share. A file-share move that fails after the file landed whole also counts as received.
+   - **Definitely not received:** retried on the schedule as before. This covers no connection, a refusal before or after the body (4xx), 429, and with Expect: 100-continue a refusal before the body.
+   - **Maybe received:** the body went out, then a timeout, a cut connection, a 5xx (Q4), or a 2xx without a readable receipt. This is the new code **LV-DLV-017** "Maybe received: check by hand", never retryable. An attempt found still DELIVERING after a restart, or an unexpected failure, is also a maybe (fail closed).
+3. **Presence check (optional, per routed web destination).** After a maybe, LexaVault asks the destination once, with its own check, for example `GET /documents/{sourceDerivedDocumentId}` under the connection's address, with the same address rule and sign-in.
+   - Present: DELIVERED, with the receipt `found-on-check`.
+   - A clear no: RETRY_PENDING, and the document is sent again with the same `Idempotency-Key`.
+   - Anything else, or no check set up: **UNCONFIRMED**.
+   - Each check is audited `DERIVED_DOCUMENT_PRESENCE_CHECKED` (present, absent or unclear).
+4. **UNCONFIRMED goes to IT.** It is audited `DERIVED_DOCUMENT_UNCONFIRMED` and logged `DERIVED_DELIVERY_UNCONFIRMED` (code and attempt only). The split job moves to the IT queue (incident and notice as `toItQueue` does). Nothing sends it again: the job, IT's technical retry (refused, LV-DLV-014) and a person all leave it alone.
+5. **Reconciled (Q1).** Admin › Integrations › Sending by barcode lists maybe-received documents with the failed files, without Retry. IT picks "The destination has it" or "Sent by hand" (`POST /derived-deliveries/{id}/reconcile`, TECHNICAL_RETRY). The delivery becomes RECONCILED and the job DONE. LexaVault never resends it. This is audited `DERIVED_DOCUMENT_RECONCILED`.
+6. **IT's technical Retry** is IT only, and only for definitely not received (PENDING, RETRY_PENDING or ATTENTION_REQUIRED).
+7. **Q2.** SPLIT_EXPORT jobs left in "Waiting for you" move to IT at each maintenance run, audited `SPLIT_TO_IT`.
+8. **Q3.** "Ask before sending each document" (Expect: 100-continue) is off by default, on the routed web destination's form under "Never sent twice", next to the optional presence check. The screen refuses an invalid check with the reason, and the server checks it again: the path starts with `/`, has no `..` or `//`, and names `{sourceDerivedDocumentId}` once. The method is GET or HEAD. Statuses are 200-499, and none may mean both present and absent.
+9. **Report.** The daily report shows "Routed documents: N delivered · N retrying · N maybe received (IT checks the destination) · N could not be sent (with IT) · N closed by IT" for the routed documents made in the period, and the CSV has the same rows. The audit and the compliance appendix carry the three new actions.
+
+## Limits and notes (please confirm or object)
+
+- **Storage (no schema change):** a routed web destination's checks are kept in the existing `integration_connections.destination_settings` text column as `{"derivedChecks": …}`. Only the document store used that column before. The new statuses UNCONFIRMED and RECONCILED fit the existing `derived_deliveries.status` column (no CHECK constraint).
+- **Two column comments are now out of date** (`derived_deliveries.status`, `integration_connections.destination_settings`). I asked the owner (OWNER-QUESTIONS 11:59) for a comment-only changelog, as 0304 did with 111. Not done until answered.
+- **The night kit's morning report does not count the new states yet.** The kit is on `feature/0299-night-kit` `a6590399`, which is shipped for tonight's booked mig1 run. I will add the counts after the night, with the 0299 report.
+- A file-share destination has no presence check. It needs none: LexaVault itself checks whether the file is wholly at its place.
+
+## Disclosed test changes
+
+- `DerivedDeliverySensitivityTest` uses `autoSend` (the person `send` is removed).
+- `DerivedDestinationDeliveryAdapterTest.httpDeliveryRequiresDurableReceipt` now expects LV-DLV-017, not retryable (a 2xx without a receipt is a maybe).
+- `ExportDestinationCodeTest`: a refused split now goes to NEEDS_IT, not WAITING_FOR_YOU.
+- `IntegrationAuthorizationContractTest`: checks that `send` is gone and that `reconcile` needs TECHNICAL_RETRY, instead of checking `send`'s capability.
+- `lvCodes.test.ts`: the code count is 170 (+ LV-DLV-017).
+- `sensitivity.spec.ts`: the 0117 send test is replaced by a 0310 read-only test.
+
+## Files
+
+- Domain: `LvErrorCode` (DLV_017), `DerivedDeliveryStatus`, `DerivedDelivery`, `AuditAction`, new `DerivedDeliveryChecks`, `IntegrationConnection` (`derivedChecks`).
+- Application: `DerivedDeliveryService` (`afterMaybe`, `reconcile`, `technicalRetry`), `ExportJobService` (`reconcileSplit`, `moveWaitingSplitsToIt`), `PipelineJobRepository`, `DerivedDestinationDeliveryPort.checkPresence`, `IntegrationConnectionService` (`derivedChecked`), `DailyReport.Routed`, `DailyReportPort.routed`, `AuditSentences`, `AppendixDetailAllowList`.
+- Infrastructure: `DerivedDestinationDeliveryAdapter`, `JdbcPipelineJobRepository`, `JpaDerivedDeliveryRepositoryAdapter`, `JpaIntegrationConnectionRepositoryAdapter`, `JdbcDailyReport`.
+- API: `DerivedDeliveryController`, `IntegrationConnectionRequest/Response/Controller`, `ExportJobWorkers`, `AuditController`, `ReportCsv`.
+- Frontend: `CaseDrawer.tsx`, `caseRules.ts`, `IntegrationsArea.tsx`, `integrationRules.ts`, `auditRules.ts`, `DailyTab.tsx`, `dailyRules.ts`, `client.ts`, `types/index.ts`, `lvErrorCodes.generated.ts`.
+- Docs: `docs/api/error-codes.md`, `docs/work/lv-error-codes.md`, the error guide properties, maps 06, 11, 13a and 13b.
+- New tests: `DerivedDeliveryReceivedOrNotTest` (12, a real HTTP client against a local server or a raw socket), `DerivedDeliveryNeverTwiceTest` (12), `SplitNeverTwiceJobTest` (6), `DerivedDeliveryChecksTest` (2), `DerivedChecksStoredTest` (1), `JdbcDailyReportPostgresTest.task0310RoutedDocumentsOfThePeriodByWhereTheyStand`, and the frontend tests in `caseRules`, `integrationRules`, `dailyRules` and `adminIntegrations.spec.ts` (2).
+
+## Proof
+
+(filled in below when the full runs finish)
+
+## Next
+
+0304 merge-ready post, then 0308, 0309 and 0312. After the night: the 0299 report and this kit change.

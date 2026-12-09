@@ -74,7 +74,75 @@ class DerivedDeliveryNeverTwiceTest {
         when(artifacts.findByIdAndTenantId(artifact.id(), tenant)).thenReturn(Optional.of(artifact));
         when(storage.retrieve(any())).thenAnswer(call -> new ByteArrayInputStream("PDF".getBytes()));
         when(packages.findByIdAndTenantId(pkg.id(), tenant)).thenReturn(Optional.of(pkg));
+        when(port.checkPresence(any(), any())).thenReturn(DerivedDeliveryChecks.Presence.NOT_SET_UP);
         service = new DerivedDeliveryService(deliveries, connections, artifacts, storage, port, audit, packages);
+    }
+
+    private void presenceAnswers(DerivedDeliveryChecks.Presence answer) {
+        when(port.checkPresence(any(), eq(delivery.sourceDerivedDocumentId()))).thenReturn(answer);
+    }
+
+    private void presenceChecked(String answer) {
+        verify(audit).recordSuccess(eq(tenant), any(), eq(AuditAction.DERIVED_DOCUMENT_PRESENCE_CHECKED), anyString(),
+                anyString(), any(CorrelationId.class), contains("answer=" + answer));
+    }
+
+    @Test
+    void aMaybeTheDestinationHasIsDeliveredFoundOnCheck() {
+        when(port.deliver(any(), any())).thenThrow(maybe());
+        presenceAnswers(DerivedDeliveryChecks.Presence.PRESENT);
+        service.autoSend(tenant, delivery.id(), CorrelationId.generate());
+        assertEquals(DerivedDeliveryStatus.DELIVERED, delivery.status());
+        assertEquals(DerivedDeliveryService.FOUND_ON_CHECK, delivery.destinationReference());
+        presenceChecked("present");
+        verify(audit).recordSuccess(eq(tenant), any(), eq(AuditAction.DERIVED_DOCUMENT_DELIVERED), anyString(),
+                anyString(), any(CorrelationId.class), contains("found on check"));
+        service.autoSend(tenant, delivery.id(), CorrelationId.generate());
+        verify(port, times(1)).deliver(any(), any());
+    }
+
+    @Test
+    void aMaybeTheDestinationClearlyDoesNotHaveIsSentAgainWithTheSameKey() {
+        when(port.deliver(any(), any())).thenThrow(maybe())
+                .thenReturn(new DerivedDestinationDeliveryPort.DeliveryReceipt("r-2", "x"));
+        presenceAnswers(DerivedDeliveryChecks.Presence.ABSENT);
+        TechnicalDependencyException first = send();
+        assertTrue(first.retryable(), "a clear no is definitely not received");
+        assertNotEquals(LvErrorCode.DLV_017, first.lvCode());
+        assertEquals(DerivedDeliveryStatus.RETRY_PENDING, delivery.status());
+        presenceChecked("absent");
+        service.autoSend(tenant, delivery.id(), CorrelationId.generate());
+        assertEquals(DerivedDeliveryStatus.DELIVERED, delivery.status());
+        var sent = org.mockito.ArgumentCaptor.forClass(DerivedDestinationDeliveryPort.DeliveryRequest.class);
+        verify(port, times(2)).deliver(any(), sent.capture());
+        assertEquals(sent.getAllValues().get(0).sourceDerivedDocumentId(), sent.getAllValues().get(1).sourceDerivedDocumentId(),
+                "the same Idempotency-Key both times");
+    }
+
+    @Test
+    void anUnclearPresenceAnswerIsUnconfirmed() {
+        when(port.deliver(any(), any())).thenThrow(maybe());
+        presenceAnswers(DerivedDeliveryChecks.Presence.UNCLEAR);
+        assertEquals(LvErrorCode.DLV_017, send().lvCode());
+        assertEquals(DerivedDeliveryStatus.UNCONFIRMED, delivery.status());
+        presenceChecked("unclear");
+    }
+
+    @Test
+    void aPresenceCheckThatFailsIsUnclear() {
+        when(port.deliver(any(), any())).thenThrow(maybe());
+        when(port.checkPresence(any(), any())).thenThrow(new IllegalStateException("unexpected"));
+        assertEquals(LvErrorCode.DLV_017, send().lvCode());
+        assertEquals(DerivedDeliveryStatus.UNCONFIRMED, delivery.status());
+    }
+
+    @Test
+    void anAttemptThatNeverFinishedIsAskedAboutAndNotSent() {
+        delivery.startAttempt(Instant.now());
+        presenceAnswers(DerivedDeliveryChecks.Presence.PRESENT);
+        service.autoSend(tenant, delivery.id(), CorrelationId.generate());
+        assertEquals(DerivedDeliveryStatus.DELIVERED, delivery.status());
+        verify(port, never()).deliver(any(), any());
     }
 
     private static TechnicalDependencyException maybe() {

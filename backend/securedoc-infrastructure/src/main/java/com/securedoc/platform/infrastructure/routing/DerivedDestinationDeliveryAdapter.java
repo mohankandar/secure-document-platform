@@ -54,6 +54,8 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 .header("X-Source-Derived-Document-Id",r.sourceDerivedDocumentId())
                 .header("X-Original-File-Name",safeHeader(r.fileName()));
         if(r.sha256()!=null)b.header("X-Content-SHA256",r.sha256());
+        // Task 0310 (Q3): the destination may refuse before the body is sent (a clear "not received"); off by default.
+        if(c.derivedChecks()!=null&&c.derivedChecks().expectContinue())b.expectContinue(true);
         if(r.markerValue()!=null)b.header("X-Routing-Marker",safeHeader(r.markerValue()));
         addMetadataHeader(b,"X-LexaVault-Package-Id",r.metadata().get("packageId"));
         addMetadataHeader(b,"X-LexaVault-Source-Document-Id",r.metadata().get("sourceDocumentId"));
@@ -86,6 +88,36 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         }
         if(ref==null||ref.isBlank())throw maybeReceived("Derived destination did not return a durable receipt",null);
         return new DeliveryReceipt(ref,c.endpoint());});}
+    /**
+     * Task 0310 (R14): the destination's presence check, asked once after a maybe. Its path sits under the
+     * connection's own address (same address rule and sign-in); any failure to get a clear answer is UNCLEAR.
+     */
+    @Override public DerivedDeliveryChecks.Presence checkPresence(IntegrationConnection c,String sourceDerivedDocumentId){
+        validate(c);
+        DerivedDeliveryChecks checks=c.derivedChecks();
+        if(c.providerType()!=IntegrationProviderType.HTTP_API||checks==null||checks.presence()==null)return DerivedDeliveryChecks.Presence.NOT_SET_UP;
+        DerivedDeliveryChecks.PresenceCheck p=checks.presence();
+        try{
+            URI uri=presenceUri(endpoint(c),p.pathFor(sourceDerivedDocumentId));
+            HttpRequest req=authorized(c,HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(c.timeoutSeconds()))
+                    .header("X-Source-Derived-Document-Id",sourceDerivedDocumentId).method(p.method(),HttpRequest.BodyPublishers.noBody())).build();
+            int status=client.send(req,HttpResponse.BodyHandlers.discarding()).statusCode();
+            return p.present().contains(status)?DerivedDeliveryChecks.Presence.PRESENT
+                    :p.absent().contains(status)?DerivedDeliveryChecks.Presence.ABSENT:DerivedDeliveryChecks.Presence.UNCLEAR;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();return DerivedDeliveryChecks.Presence.UNCLEAR;}
+        catch(IOException|RuntimeException e){
+            log.debug("DERIVED_PRESENCE_CHECK_UNCLEAR connection={} type={}",c.id(),e.getClass().getSimpleName());
+            return DerivedDeliveryChecks.Presence.UNCLEAR;
+        }
+    }
+    /** Task 0310: the endpoint's scheme, host and path, then the check's path; no query, no fragment. */
+    static URI presenceUri(URI endpoint,String path){
+        String base=endpoint.getRawPath()==null?"":endpoint.getRawPath();
+        while(base.endsWith("/"))base=base.substring(0,base.length()-1);
+        try{return new URI(endpoint.getScheme(),endpoint.getRawAuthority(),base+path,null,null);}
+        catch(java.net.URISyntaxException e){throw new IllegalArgumentException("Presence check address is not valid",e);}
+    }
+
     /**
      * Task 0310 (R14): the body was sent (or the destination answered 2xx) and no clear answer came back: LV-DLV-017,
      * never retried blindly (the job sends it to IT, which reconciles it).
