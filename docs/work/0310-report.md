@@ -37,6 +37,7 @@ No other product's name or behaviour in code. The presence check and Expect: 100
 - `ExportDestinationCodeTest`: a refused split now goes to NEEDS_IT, not WAITING_FOR_YOU.
 - `IntegrationAuthorizationContractTest`: checks that `send` is gone and that `reconcile` needs TECHNICAL_RETRY, instead of checking `send`'s capability.
 - `lvCodes.test.ts`: the code count is 170 (+ LV-DLV-017).
+- `AppendixDetailAllowListTest`: the reviewed set is 101 (+ the three new routed-document actions).
 - `sensitivity.spec.ts`: the 0117 send test is replaced by a 0310 read-only test.
 
 ## Files
