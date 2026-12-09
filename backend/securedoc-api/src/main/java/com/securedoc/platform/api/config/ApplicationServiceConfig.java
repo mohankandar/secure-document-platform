@@ -999,6 +999,28 @@ public class ApplicationServiceConfig {
 
     // --- Detection service ---
 
+    /**
+     * Task 0295 (Source A): the context layer's table-cell source from {@code securedoc.detection.context-layer.regions}:
+     * {@code reader-lines} (default) none, the pages' lines only; {@code docling} the reading service's
+     * {@code /v1/regions} at {@code securedoc.detection.context-layer.regions-url} (by default
+     * {@code securedoc.reading.python.url}). Any other value, or docling without an address,
+     * stops the start (refused, never guessed).
+     */
+    static com.securedoc.platform.application.port.out.PageRegionsPort pageRegions(String setting, String url) {
+        String value = setting == null ? "" : setting.strip().toLowerCase(java.util.Locale.ROOT);
+        if (value.isEmpty() || value.equals("reader-lines")) return null;
+        if (!value.equals("docling")) {
+            throw new IllegalStateException("securedoc.detection.context-layer.regions must be reader-lines or docling");
+        }
+        if (url == null || url.isBlank()) {
+            throw new IllegalStateException("securedoc.detection.context-layer.regions=docling needs "
+                    + "securedoc.detection.context-layer.regions-url or securedoc.reading.python.url "
+                    + "(a reading service started with --regions docling)");
+        }
+        return new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(url, Duration.ofSeconds(5),
+                Duration.ofSeconds(60));
+    }
+
     @Bean
     public DetectSensitiveDataUseCase detectSensitiveDataUseCase(
             DocumentRepository documentRepository,
@@ -1025,7 +1047,13 @@ public class ApplicationServiceConfig {
                     "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.enabled:false}") boolean contextLayer) {
+                    "${securedoc.detection.context-layer.enabled:false}") boolean contextLayer,
+            // Task 0295 (Source A; owner 9 Dec 08:50): where the layer's table cells come from (default reader-lines).
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.context-layer.regions:reader-lines}") String contextRegions,
+            // Its address: a service started with --regions docling (by default the reading service's own address).
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1040,6 +1068,7 @@ public class ApplicationServiceConfig {
                         transactionPort))
                 // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
                 .withContextLayer(contextLayer)
+                .withPageRegions(contextLayer ? pageRegions(contextRegions, regionsUrl) : null)
                 // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
                 .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
                         Math.max(0, emptyAnswerLongPage)))

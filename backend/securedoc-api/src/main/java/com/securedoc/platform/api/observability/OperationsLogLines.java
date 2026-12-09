@@ -98,6 +98,9 @@ public class OperationsLogLines {
                 // Task 0295: the context layer's confirm step (default off).
                 + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
+                // Task 0295 (Source A): where its table cells come from (reader-lines by default, or docling).
+                + " contextRegions=" + environment.getProperty("securedoc.detection.context-layer.regions", "reader-lines")
+                        .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
                 + switches(); // 0269a and the reading switches, last
     }
 

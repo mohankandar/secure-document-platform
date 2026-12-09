@@ -378,6 +378,35 @@ def model_packages(reading_service: Path) -> list[Package]:
     return out
 
 
+def docling_models(page_regions: Path) -> list[Package]:
+    """Task 0295 (owner 9 Dec 08:50): Docling's pinned weights (`reading-service/page_regions.py DOCLING_MODELS`), each a
+    `model` row: repository, commit, licence. A weight without its licence or commit refuses."""
+    text = page_regions.read_text(encoding="utf-8")
+    block = re.search(r"DOCLING_MODELS = \{(.*?)\n\}", text, re.S)
+    if not block:
+        raise ValueError("DOCLING_MODELS not found in page_regions.py")
+    out = []
+    for entry in re.findall(r'"\w+": \{(.*?)\}', block.group(1), re.S):
+        fields = dict(re.findall(r'"(repo|commit|licence)": "([^"]*)"', entry))
+        if not all(fields.get(f) for f in ("repo", "commit", "licence")):
+            raise ValueError("page_regions.py: a Docling weight without its repo, commit or licence")
+        out.append(Package("model", f"{fields['repo']} (Docling, IBM)", fields["commit"][:12], [fields["licence"]],
+                           f"https://huggingface.co/{fields['repo']}"))
+    return out
+
+
+def merged(*groups: list[Package]) -> list[Package]:
+    """Packages of several groups, each (ecosystem, name, version) once."""
+    out, seen = [], set()
+    for group in groups:
+        for p in group:
+            key = (p.ecosystem, p.name.lower(), p.version)
+            if key not in seen:
+                seen.add(key)
+                out.append(p)
+    return out
+
+
 # ---- Pinned model files described by a JSON record (the word labeller's base model, task 0256) ----
 
 PINNED_MODEL_FIELDS = ("name", "maker", "licence", "revision", "source")
@@ -442,6 +471,11 @@ def main(argv=None) -> int:
     ap.add_argument("--venv", required=True, help="the reading service's virtual environment (python-doctr installed)")
     ap.add_argument("--requirements", default=str(here / "reading-service/requirements-doctr.txt"))
     ap.add_argument("--reading-service", default=str(here / "reading-service/reading_service.py"))
+    ap.add_argument("--regions-venv", default="",
+                    help="task 0295: the environment with Docling installed (requirements-docling.txt); "
+                         "its packages and Docling's pinned weights are listed (skipped when not given)")
+    ap.add_argument("--regions-requirements", default=str(here / "reading-service/requirements-docling.txt"))
+    ap.add_argument("--page-regions", default=str(here / "reading-service/page_regions.py"))
     ap.add_argument("--base-model", default=str(here / "test-tools/labeller-train/base-model.json"),
                     help="the word labeller's pinned base model record (skipped when absent)")
     ap.add_argument("--out", default=str(here / "docs/release"))
@@ -451,15 +485,25 @@ def main(argv=None) -> int:
     if not site.is_dir():
         site = next(iter(sorted(venv.glob("lib/python*/site-packages"))), site)
     try:
-        packages = (maven_packages(Path(a.jar), Path(a.m2)) + npm_packages(Path(a.lock))
-                    + pip_packages(site, Path(a.requirements)) + model_packages(Path(a.reading_service))
-                    + pinned_models(Path(a.base_model)))
+        regions = []
+        if a.regions_venv:
+            rv = Path(a.regions_venv)
+            rsite = rv / "Lib" / "site-packages"
+            if not rsite.is_dir():
+                rsite = next(iter(sorted(rv.glob("lib/python*/site-packages"))), rsite)
+            regions = pip_packages(rsite, Path(a.regions_requirements)) + docling_models(Path(a.page_regions))
+        # A package both environments hold is listed once.
+        packages = merged(maven_packages(Path(a.jar), Path(a.m2)), npm_packages(Path(a.lock)),
+                          pip_packages(site, Path(a.requirements)), regions,
+                          model_packages(Path(a.reading_service)), pinned_models(Path(a.base_model)))
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as e:
         print(f"LICENCE_LIST_REFUSED {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     write(packages, Path(a.out), {"jar": Path(a.jar).name, "lock": "frontend/securedoc-ui/package-lock.json",
-                                  "requirements": "reading-service/requirements-doctr.txt",
+                                  "requirements": "reading-service/requirements-doctr.txt"
+                                                  + (", reading-service/requirements-docling.txt" if a.regions_venv else ""),
                                   "models": "reading-service/reading_service.py DOCTR_MODELS"
+                                            + (", reading-service/page_regions.py DOCLING_MODELS" if a.regions_venv else "")
                                             + (", test-tools/labeller-train/base-model.json"
                                                if Path(a.base_model).is_file() else "")})
     flagged = sum(1 for p in packages if p.flags)

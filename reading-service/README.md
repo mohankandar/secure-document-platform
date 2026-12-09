@@ -2,6 +2,8 @@
 
 The Python reading service LexaVault uses when its platform setting `SECUREDOC_READING_ENGINE` is `PYTHON` (ours, not a customer setting). Its default engine (Tesseract pass-through) uses the standard library only; the docTR engine (`--engine doctr`, task 0224) needs the packages in `requirements-doctr.txt` and the pinned models (`--fetch-models`).
 
+**Table cells (task 0295, `--regions docling`, off by default):** `POST /v1/regions` answers a one-page PDF's table cells (boxes only, no text) from Docling's layout model and TableFormer, its OCR off. Install with `requirements-docling.txt` and fetch the pinned weights once with `--fetch-regions-models --regions-models DIR`. It can run in this service or as a second one on its own port (`--engine tesseract-passthrough --regions docling --port 8786`; LexaVault's `securedoc.detection.context-layer.regions-url`). Tests: `python -m unittest test_page_regions` (the Docling test runs where `READING_REGIONS_MODELS` and `READING_REGIONS_SAMPLE_PDF` are set).
+
 - Contract: [docs/architecture/READING-SERVICE-CONTRACT.md](../docs/architecture/READING-SERVICE-CONTRACT.md)
 - Install on Windows: [docs/install/READING-SERVICE.md](../docs/install/READING-SERVICE.md)
 - Run: `python reading_service.py` (127.0.0.1:8765)

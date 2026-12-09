@@ -171,6 +171,26 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual((got[0].version, got[0].licences), ("v0.8.1", ["Apache-2.0"]))
         self.assertEqual(got[1].licences, [], "an unknown model: no licence, flagged")
 
+    def test_docling_weights_are_listed_with_repo_commit_and_licence_and_one_without_refuses(self):
+        pr = self.dir / "page_regions.py"
+        pr.write_text('DOCLING_MODELS = {\n    "layout": {"file": "a/model.safetensors", "bytes": 1,\n'
+                      '               "repo": "docling-project/docling-layout-heron", "commit": "8f39ad3c0b4c58e9",\n'
+                      '               "licence": "Apache-2.0"},\n'
+                      '    "tables": {"file": "b", "repo": "docling-project/docling-models", "commit": "fc0f2d45e221",\n'
+                      '               "licence": "CDLA-Permissive-2.0"},\n}\n')
+        got = ll.docling_models(pr)
+        self.assertEqual([(p.ecosystem, p.version, p.licences) for p in got],
+                         [("model", "8f39ad3c0b4c", ["Apache-2.0"]), ("model", "fc0f2d45e221", ["CDLA-Permissive-2.0"])])
+        self.assertEqual([], [p for p in got if p.flags])
+        pr.write_text(pr.read_text().replace('"licence": "Apache-2.0"', '"licence": ""'))
+        with self.assertRaises(ValueError):
+            ll.docling_models(pr)
+
+    def test_a_package_in_both_environments_is_listed_once(self):
+        a = ll.Package("pip", "torch", "2.15.0", ["BSD-3-Clause"], "u")
+        b = ll.Package("pip", "Torch", "2.15.0", ["BSD-3-Clause"], "u")
+        self.assertEqual(1, len(ll.merged([a], [b])))
+
     def test_a_pinned_model_record_is_one_row_and_an_incomplete_one_refuses(self):
         record = self.dir / "base-model.json"
         self.assertEqual(ll.pinned_models(record), [], "no record: no row")

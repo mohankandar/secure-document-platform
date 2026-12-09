@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
+import com.securedoc.platform.application.port.out.PageRegionsPort.TableCell;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.LocalDate;
@@ -16,7 +17,10 @@ import java.util.Set;
  *   <li><b>text</b>: the sentence the value is in, words before and after it, and the sentence before (free text,
  *   where a sentence names whose number it is: "the Buyer's Social Security Number is ...");</li>
  *   <li><b>table</b>: the header of the value's column: the top cell of an aligned run of cells over the value, two or
- *   more rows above it (the own-label rule reads the cell directly above already).</li>
+ *   more rows above it (the own-label rule reads the cell directly above already);</li>
+ *   <li><b>cell</b> (Source A, a layout model's table cells, when given): the label in the value's own cell, else the
+ *   cell to its left, else the cell above it, with its column's and row's header cells. A label nearer on the page but
+ *   in another cell (the next field's) is not the value's.</li>
  * </ul>
  * The context is the page's words only, never free text. It names kinds through the own-label rule's label phrases
  * ({@link KindLabels}); a phrase of no catalog kind ("loan number", "account holder") is another label.
@@ -30,7 +34,7 @@ import java.util.Set;
 public final class ContextLayer {
 
     /** Where the context came from. */
-    public enum Region { TEXT, TABLE, NONE }
+    public enum Region { TEXT, TABLE, CELL, NONE }
 
     /**
      * A value's context.
@@ -81,9 +85,21 @@ public final class ContextLayer {
 
     /** The value's context: its sentence when it stands in free text, else its column's header, else none. */
     public static Context of(PageWords page, ValuePlace place) {
+        return of(page, place, List.of());
+    }
+
+    /**
+     * The value's context with a layout model's table cells of its page (empty: none): its cell's context when the
+     * value stands in a cell whose labels name something, else as {@link #of(PageWords, ValuePlace)}.
+     */
+    public static Context of(PageWords page, ValuePlace place, List<TableCell> cells) {
         if (page == null || !page.boxesKnown()) return Context.NONE;
         List<PageWord> value = page.wordsAt(place);
         if (value.isEmpty()) return Context.NONE;
+        if (cells != null && !cells.isEmpty()) {
+            Context cell = cell(page.words(), value, cells);
+            if (cell != null) return cell;
+        }
         List<List<PageWord>> rows = rows(page.words());
         Context sentence = sentence(rows, value);
         if (sentence != null) return sentence;
@@ -271,6 +287,76 @@ public final class ContextLayer {
         double shared = Math.min(w.left() + w.width(), x1) - Math.max(w.left(), x0);
         double narrower = Math.min(w.width(), x1 - x0);
         return narrower > 0 && shared >= COLUMN_OVERLAP * narrower;
+    }
+
+    // -------------------------------------------------------------------------------------------- the cell (A)
+
+    /**
+     * The value's cell context: the cell holding the value's middle (the smallest, if cells overlap); its label is the
+     * first of its own words before the value, the cell to its left, the cell above it that names a kind or holds an
+     * other label; the header cells of its column and row add theirs. Null when the value is in no cell or nothing
+     * there names anything.
+     */
+    private static Context cell(List<PageWord> words, List<PageWord> value, List<TableCell> cells) {
+        double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(0);
+        double x1 = value.stream().mapToDouble(w -> w.left() + w.width()).max().orElse(0);
+        double y0 = value.stream().mapToDouble(PageWord::top).min().orElse(0);
+        double y1 = value.stream().mapToDouble(w -> w.top() + w.height()).max().orElse(0);
+        TableCell own = cells.stream().filter(c -> c.holds((x0 + x1) / 2, (y0 + y1) / 2))
+                .min(Comparator.comparingDouble(c -> c.width() * c.height())).orElse(null);
+        if (own == null) return null;
+        List<PageWord> ownWords = wordsIn(words, own);
+        int first = ownWords.indexOf(value.get(0));
+        List<PageWord> before = first < 0 ? List.of() : ownWords.subList(0, first);
+        TableCell left = cells.stream().filter(c -> c.table() == own.table() && c.spansRow(own.row())
+                && c.col() + c.colSpan() == own.col()).findFirst().orElse(null);
+        TableCell above = cells.stream().filter(c -> c.table() == own.table() && c.spansColumn(own.col())
+                && c.row() + c.rowSpan() == own.row()).findFirst().orElse(null);
+        Context label = null;
+        for (List<PageWord> candidate : List.of(before, wordsIn(words, left), wordsIn(words, above))) {
+            Context named = named(Region.CELL, withoutValue(candidate, value));
+            if (!named.kinds().isEmpty() || named.otherLabel()) {
+                label = named;
+                break;
+            }
+        }
+        List<PageWord> headerWords = new ArrayList<>();
+        for (TableCell c : cells) {
+            if (c == own || c.table() != own.table()) continue;
+            boolean overColumn = c.columnHeader() && c.spansColumn(own.col()) && c.row() < own.row();
+            boolean besideRow = c.rowHeader() && c.spansRow(own.row()) && c.col() < own.col();
+            if (overColumn || besideRow) headerWords.addAll(wordsIn(words, c));
+        }
+        Context header = named(Region.CELL, withoutValue(headerWords, value));
+        boolean headerNames = !header.kinds().isEmpty() || header.otherLabel();
+        if (label == null && !headerNames) return null;
+        Set<EntityType> kinds = EnumSet.noneOf(EntityType.class);
+        List<PageWord> contextWords = new ArrayList<>();
+        if (label != null) {
+            kinds.addAll(label.kinds());
+            contextWords.addAll(label.words());
+        }
+        kinds.addAll(header.kinds());
+        contextWords.addAll(header.words());
+        List<PageWord> naming = label != null && !label.label().isEmpty() ? label.label() : header.label();
+        return new Context(Region.CELL, contextWords, kinds,
+                (label != null && label.otherLabel()) || header.otherLabel(), naming);
+    }
+
+    /** The words whose middle is in the cell, in reading order (rows top to bottom, each left to right). */
+    private static List<PageWord> wordsIn(List<PageWord> words, TableCell cell) {
+        if (cell == null) return List.of();
+        List<PageWord> in = words.stream()
+                .filter(w -> cell.holds(w.left() + w.width() / 2, w.top() + w.height() / 2)).toList();
+        List<PageWord> ordered = new ArrayList<>();
+        rows(in).forEach(ordered::addAll);
+        return ordered;
+    }
+
+    private static List<PageWord> withoutValue(List<PageWord> words, List<PageWord> value) {
+        List<PageWord> out = new ArrayList<>(words);
+        out.removeAll(value);
+        return out;
     }
 
     // ------------------------------------------------------------------------------------------ the kinds named

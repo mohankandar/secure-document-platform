@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
+import com.securedoc.platform.application.port.out.PageRegionsPort.TableCell;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
@@ -169,5 +170,66 @@ class ContextLayerTest {
         assertFalse(ContextLayer.endsSentence(new PageWord("Sec.", 0, 4, 0, 0, 0.03, 0.02, 1)));
         assertTrue(ContextLayer.endsSentence(new PageWord("closing.", 0, 8, 0, 0, 0.08, 0.02, 1)));
         assertTrue(ContextLayer.endsSentence(new PageWord("today?", 0, 6, 0, 0, 0.06, 0.02, 1)));
+    }
+
+    // ------------------------------------------------------------------------------------------- cells (Source A)
+
+    /** A cell over characters [c0, c1) of rows [r0, r1] of {@link #page}'s grid. */
+    static TableCell cell(int row, int col, int c0, int c1, int r0, int r1, boolean columnHeader) {
+        return new TableCell(0, row, col, 1, 1, columnHeader, false, 0.045 + c0 * 0.01, 0.045 + r0 * 0.03,
+                (c1 - c0) * 0.01, (r1 - r0 + 1) * 0.03 - 0.005);
+    }
+
+    /** Hold 5's shape: the value's column cell names SSN; the next field's label stands nearer, on the value's row. */
+    private static final String[] FORM = {"SSN", SSN + "   Loan Number   00042"};
+    private static final List<TableCell> FORM_CELLS = List.of(
+            cell(0, 0, 0, 12, 0, 0, false), cell(0, 1, 13, 27, 0, 0, false), cell(0, 2, 28, 34, 0, 0, false),
+            cell(1, 0, 0, 12, 1, 1, false), cell(1, 1, 13, 27, 1, 1, false), cell(1, 2, 28, 34, 1, 1, false));
+
+    @Test
+    @DisplayName("cell (hold 5): the cell above names the kind; the nearer label is the next cell's, not the value's: confirmed")
+    void cellAboveNamesTheKind() {
+        PageWords p = page(FORM);
+        ContextLayer.Context lines = ContextLayer.of(p, at(p, SSN));
+        assertFalse(ContextLayer.confirms(EntityType.SSN, SSN, lines, TODAY), "without cells: " + lines);
+        ContextLayer.Context c = ContextLayer.of(p, at(p, SSN), FORM_CELLS);
+        assertEquals(ContextLayer.Region.CELL, c.region());
+        assertEquals("SSN", c.labelText());
+        assertTrue(ContextLayer.confirms(EntityType.SSN, SSN, c, TODAY), c.toString());
+    }
+
+    @Test
+    @DisplayName("cell: another label in the cell to the left is the value's label: a conflict, not confirmed")
+    void cellLeftOtherLabel() {
+        PageWords p = page("SSN", "Loan Number   " + SSN);
+        List<TableCell> cells = List.of(cell(0, 0, 0, 13, 0, 0, false), cell(0, 1, 14, 26, 0, 0, false),
+                cell(1, 0, 0, 13, 1, 1, false), cell(1, 1, 14, 26, 1, 1, false));
+        ContextLayer.Context c = ContextLayer.of(p, at(p, SSN), cells);
+        assertEquals(ContextLayer.Region.CELL, c.region());
+        assertTrue(c.otherLabel(), c.toString());
+        assertFalse(ContextLayer.confirms(EntityType.SSN, SSN, c, TODAY));
+    }
+
+    @Test
+    @DisplayName("cell: a column header names the kind (a value row under other value rows); a header naming another kind does not confirm")
+    void cellColumnHeader() {
+        PageWords p = page("Card Number        Amount", "4111111111111111   12.00", CARD + "   80.00");
+        List<TableCell> cells = List.of(cell(0, 0, 0, 17, 0, 0, true), cell(0, 1, 19, 25, 0, 0, true),
+                cell(1, 0, 0, 17, 1, 1, false), cell(1, 1, 19, 25, 1, 1, false),
+                cell(2, 0, 0, 17, 2, 2, false), cell(2, 1, 19, 25, 2, 2, false));
+        ContextLayer.Context c = ContextLayer.of(p, at(p, CARD), cells);
+        assertEquals(ContextLayer.Region.CELL, c.region());
+        assertTrue(ContextLayer.confirms(EntityType.CREDIT_CARD_NUMBER, CARD, c, TODAY), c.toString());
+        assertFalse(ContextLayer.confirms(EntityType.SSN, CARD, c, TODAY));
+    }
+
+    @Test
+    @DisplayName("cell: a value in no cell, or in a cell naming nothing, reads the page's lines as without cells")
+    void noCellFallsBack() {
+        PageWords p = page(FORM);
+        List<TableCell> elsewhere = List.of(cell(0, 0, 40, 50, 5, 5, false));
+        assertEquals(ContextLayer.of(p, at(p, SSN)).region(), ContextLayer.of(p, at(p, SSN), elsewhere).region());
+        List<TableCell> alone = List.of(cell(0, 0, 0, 12, 1, 1, false));
+        assertEquals(ContextLayer.of(p, at(p, SSN)).region(), ContextLayer.of(p, at(p, SSN), alone).region());
     }
 }

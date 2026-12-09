@@ -227,6 +227,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0295 (Source A; owner 9 Dec 08:50): the table cells of a page with a held value, from a layout model
+     * ({@code securedoc.detection.context-layer.regions=docling}; default {@code reader-lines}: null, the page's lines
+     * only). Used only with the context layer on.
+     */
+    private com.securedoc.platform.application.port.out.PageRegionsPort pageRegions;
+
+    public SensitiveDataDetectionService withPageRegions(com.securedoc.platform.application.port.out.PageRegionsPort regions) {
+        this.pageRegions = regions;
+        return this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
@@ -607,7 +619,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
-        if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber);
+        if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber,
+                pages -> tableCells(document, command.tenantId(), pages));
         if (DebugTrace.on()) {
             traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
             traceEntities("merged", mergedEntities, pagesByNumber);
@@ -699,32 +712,66 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * ContextLayer#valueCheckPasses}). Every other finding, and a hold of any other reason, is unchanged; the layer never
      * removes a cover.
      */
-    private static List<DetectedEntity> contextConfirmed(List<DetectedEntity> entities, Map<Integer, PageText> pages) {
+    static List<DetectedEntity> contextConfirmed(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            java.util.function.Function<Set<Integer>, Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>>> cellsOf) {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         Map<Integer, PageWords> words = new java.util.HashMap<>();
+        Set<Integer> held = new java.util.TreeSet<>();
+        for (DetectedEntity e : entities) {
+            if (contextKind(e, pages) != null) held.add(e.pageNumber());
+        }
+        // Source A: the cells of the pages with a held value only, asked once (none: the pages' lines only).
+        Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>> cells =
+                held.isEmpty() ? Map.of() : cellsOf.apply(held);
         List<DetectedEntity> out = new ArrayList<>(entities.size());
         for (DetectedEntity e : entities) {
-            PageText page = pages.get(e.pageNumber());
-            EntityType kind = e.reasonCode() == null || !CONTEXT_DECIDES.contains(e.reasonCode()) || page == null
-                    ? null : parseEntityType(e.entityType());
-            if (kind == null || e.startOffset() < 0 || e.endOffset() > page.text().length() || e.endOffset() <= e.startOffset()) {
+            EntityType kind = contextKind(e, pages);
+            if (kind == null) {
                 out.add(e);
                 continue;
             }
+            PageText page = pages.get(e.pageNumber());
             PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
-            ContextLayer.Context context = ContextLayer.of(pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()));
+            ContextLayer.Context context = ContextLayer.of(pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()),
+                    cells.getOrDefault(e.pageNumber(), List.of()));
             String value = page.text().substring(e.startOffset(), e.endOffset());
             boolean confirmed = ContextLayer.confirms(kind, value, context, today);
             if (DebugTrace.on()) {
                 DebugTrace.record(e.pageNumber(), "context", DebugTrace.data("kind", e.entityType(), "reason",
                         e.reasonCode(), "region", context.region().name(), "kinds", context.kinds().toString(),
-                        "otherLabel", context.otherLabel(), "label", context.labelText(), "confirmed", confirmed));
+                        "otherLabel", context.otherLabel(), "label", context.labelText(), "cells",
+                        cells.getOrDefault(e.pageNumber(), List.of()).size(), "confirmed", confirmed));
             }
             out.add(!confirmed ? e : new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
                     Math.max(e.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE), e.detectorName(),
                     e.detectorVersion(), null, context.labelText()));
         }
         return out;
+    }
+
+    /** The held finding's kind when the context layer decides it (its reason and a place in its page's text), else null. */
+    private static EntityType contextKind(DetectedEntity e, Map<Integer, PageText> pages) {
+        PageText page = pages.get(e.pageNumber());
+        if (e.reasonCode() == null || !CONTEXT_DECIDES.contains(e.reasonCode()) || page == null) return null;
+        if (e.startOffset() < 0 || e.endOffset() > page.text().length() || e.endOffset() <= e.startOffset()) return null;
+        return parseEntityType(e.entityType());
+    }
+
+    /**
+     * Task 0295: the table cells of {@code pages} from the layout model, or none when it is not set or fails (counts
+     * and the failure's type only are logged: the layer then reads the pages' lines).
+     */
+    private Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>> tableCells(
+            Document document, com.securedoc.platform.domain.identity.TenantId tenantId, Set<Integer> pages) {
+        if (pageRegions == null) return Map.of();
+        try (InputStream stream = storagePort.retrieve(original(document, tenantId).storageReference())) {
+            var cells = pageRegions.tableCells(stream, pages);
+            log.info("CONTEXT_REGIONS pages={} withCells={}", pages.size(), cells.size());
+            return cells;
+        } catch (Exception e) {
+            log.warn("CONTEXT_REGIONS_FAILED pages={} type={}", pages.size(), e.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,

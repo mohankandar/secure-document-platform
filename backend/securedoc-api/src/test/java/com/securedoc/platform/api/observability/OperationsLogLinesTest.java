@@ -90,6 +90,11 @@ class OperationsLogLinesTest {
                 .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" contextLayer=on"), on);
+        assertTrue(byDefault.contains(" contextRegions=READER_LINES"), byDefault);
+        String docling = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
     }
 
     @Test
