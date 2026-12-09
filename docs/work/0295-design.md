@@ -83,6 +83,8 @@ Each candidate value (from the rules, the AI or the vision model) gets one conte
 
 Context is **words with their numbers on the page**, never free text. So any later step can only point to real words.
 
+**Both sides of a value (design chat 01:50, 9 Dec).** Context is read **before and after** the value: the label may follow it. v6e-16's card number (a fax-scanned card form) was missed by Find because its label came after the number on the same line ("<number> (Credit Card #)"); only the final check's vision re-read caught it, every round since 6 Dec (0296). The text window takes the words after the value up to the line's end and the next line's start; a form field takes the label to its left, above, **and** to its right. A label after the value counts as an own label only when nothing else lies between them.
+
 ## 5. Checks with proof (step 3)
 
 Proof from the value alone:
