@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { problemReason, processingStageWords } from '../words.ts';
 import {
+  busyRetryCountSentence, busyRetryDefaultSince, busyRetryResultSentence, busyRetrySinceInstant,
   MORE_ACTIONS, SUPPORT_CAPS, SUPPORT_REASON_CODES, blockingCount, canContinueManually, canFinish, chipCounts, fromIncident, fromTechnical,
   impactChip, inChip, lastSeen, mergeSupportPages, noAutomaticRetryHint, pagesLine, problemActions, reasonFilterOptions, rowWhat, rowWhere, searchPlaceholder,
   statusWord, supportSearch, technicalProblemText, timelineText, documentPositionText, type IncidentLike, type TechnicalLike,
@@ -237,4 +238,17 @@ test('task 0150: a refused database write shows Automatic retry no, and IT is to
   assert.equal(noAutomaticRetryHint(view, problemActions(view, PLATFORM_OPS, false)), null, 'no Retry, no hint');
   assert.equal(noAutomaticRetryHint({ retryable: true }, { retry: true }), null, 'retried by itself: no hint');
   assert.match(view.title, /Saving the work failed/);
+});
+
+test('task 0297: the busy-retry panel words its count and result, and only sends a real time', () => {
+  assert.equal(busyRetryDefaultSince(new Date(2026, 11, 9, 14, 5)), '2026-12-09T02:05');
+  assert.equal(busyRetrySinceInstant('2026-12-09T02:05'), new Date(2026, 11, 9, 2, 5).toISOString());
+  assert.equal(busyRetrySinceInstant(''), null);
+  assert.equal(busyRetrySinceInstant('yesterday'), null);
+  assert.equal(busyRetryCountSentence(0, false), 'No case is stopped with LV-PRC-012 since then.');
+  assert.equal(busyRetryCountSentence(1, false), '1 case is stopped with LV-PRC-012 (text reader too busy) since then.');
+  assert.equal(busyRetryCountSentence(3, false), '3 cases are stopped with LV-PRC-012 (text reader too busy) since then.');
+  assert.match(busyRetryCountSentence(1001, true), /More than 1,000 cases/);
+  assert.equal(busyRetryResultSentence(3, 0), '3 cases are being processed again.');
+  assert.match(busyRetryResultSentence(2, 1), /^2 cases are being processed again\. 1 could not be retried \(someone retried it already/);
 });
