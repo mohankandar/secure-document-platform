@@ -71,6 +71,17 @@ const TRIGGER_VERSIONS = [{ version: 1, format: 'XML', pattern: '*.xml', fields:
   documentIdPath: null, replacesPath: null, priorityPath: '/Package/Handling', priorityWords: { RUSH: 'URGENT' }, levelPath: null, levelWords: {},
   entityCheckPath: null, entityCheckValue: null, restoredFrom: null, createdAt: minsAgo(60) }];
 
+// Task 0304: made-up columns of a made-up CSV.
+const TRIGGER_DISCOVERY = {
+  format: 'DELIMITED', layout: { delimiter: ';', header: true, rows: 'PER_DOCUMENT', listSeparator: ';' }, rows: 2, filesPath: 'File', fileNamePath: null,
+  fields: [
+    { name: 'Contract No.', path: 'Contract No.', repeated: true, sample: null, shape: '10 digits', group: null },
+    { name: 'SSN', path: 'SSN', repeated: true, sample: null, shape: '9 digits', group: null },
+    { name: 'Handling', path: 'Handling', repeated: true, sample: 'RUSH', shape: 'text, 4 characters', group: null },
+    { name: 'File', path: 'File', repeated: true, sample: 'a.pdf', shape: 'text, 5 characters', group: null },
+  ],
+};
+
 const OVERVIEW = {
   generatedAt: minsAgo(0), providers: [],
   watchedFolder: {
@@ -120,9 +131,14 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
     if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping') {
       return json(request.method() === 'PUT' ? { ...(calls.at(-1)!.body as object), version: 2, createdAt: minsAgo(0) } : TRIGGER_VERSIONS[0]);
     }
+    // Task 0304: what "Start from an example" found in a made-up CSV (a sensitive-looking value as its shape only).
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/discover') return json(TRIGGER_DISCOVERY);
     if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/test') {
+      // Task 0304: names in a drop sent: the made-up answer is "waits for the completion marker".
+      const sentNames = (request.postDataJSON() as { dropNames?: string[] } | null)?.dropNames;
       return json({ refusalCode: null, refusedAt: null, priority: 'URGENT', level: null, files: ['a.pdf'], notFound: [],
-        fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }] });
+        fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }],
+        drop: sentNames ? { waiting: 'marker', settleSeconds: 0 } : null });
     }
     if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
@@ -527,4 +543,51 @@ test('0293: an entity folder sets its trigger file, tests a sample (a sensitive 
   await expect(page.getByText('Trigger file settings saved as version 2.', { exact: false })).toBeVisible();
   const saved = calls.find((c) => c.method === 'PUT' && c.path.endsWith('/trigger-mapping'))!;
   expect(saved.body).toMatchObject({ format: 'XML', pattern: '*.xml', priorityWords: { RUSH: 'URGENT' }, fields: { member_ssn: '/Package/Ssn' } });
+});
+
+test('0304: start from an example, pick the fields, wait for a marker, test with a file and save', async ({ page }) => {
+  const calls: Call[] = [];
+  const own = connection({ connectionId: 'c-own', name: 'Branch folder', providerType: 'WATCHED_FOLDER', fileShareRoot: 'D:\\drops\\branch' });
+  await openIntegrations(page, calls, [...CONNECTIONS, own]);
+  const section = page.getByTestId('trigger-file-settings');
+  await section.getByText('Trigger file · version 1').click();
+  const csv = 'Contract No.;SSN;Handling;File\n4471200981;000-00-0000;RUSH;a.pdf\n4471200981;000-00-0000;RUSH;b.pdf\n';
+  await section.getByTestId('trigger-example-input').setInputFiles({ name: 'deal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(section.getByTestId('trigger-discovery')).toContainText('Found: CSV, TSV or another delimiter, 2 rows, 4 fields.');
+  const discovered = calls.find((c) => c.path.endsWith('/trigger-mapping/discover'))!;
+  expect(Buffer.from((discovered.body as { sampleBase64: string }).sampleBase64, 'base64').toString()).toBe(csv);
+
+  await expect(section.getByLabel('Format')).toHaveValue('DELIMITED');
+  await expect(section.getByLabel('Delimiter')).toHaveValue(';');
+  const pickers = section.getByTestId('trigger-pickers');
+  await expect(pickers.getByLabel('Contract number')).toHaveValue('Contract No.');
+  // A sensitive case field: only the shape of each choice, never a value.
+  await pickers.getByLabel('Member SSN').selectOption('SSN');
+  await expect(pickers.getByLabel('Member SSN').locator('option', { hasText: 'Handling' })).toHaveText('Handling (text, 4 characters)');
+  await expect(section.getByLabel('List of files', { exact: true })).toHaveValue('File');
+  await section.getByLabel('Priority', { exact: true }).selectOption('Handling');
+
+  await section.getByLabel('Take the drop').selectOption('MANIFEST_AND_MARKER');
+  await section.getByLabel('Completion marker name or pattern').fill('*.done');
+  await section.getByLabel('File name or pattern').fill('*.csv');
+
+  await section.getByTestId('trigger-test-input').setInputFiles({ name: 'deal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(section.getByTestId('trigger-test-file')).toHaveText('deal.csv');
+  await section.getByLabel('Names in a drop (optional)').fill('a.pdf\nb.pdf\ndeal.csv');
+  await section.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(section.getByTestId('trigger-test-result')).toContainText('Member SSN: found (sensitive, not shown)');
+  await expect(section.getByTestId('trigger-test-result')).toContainText('A drop with these names would wait: the completion marker is not there.');
+  const tested = calls.find((c) => c.path.endsWith('/trigger-mapping/test'))!;
+  expect((tested.body as { dropNames: string[] }).dropNames).toEqual(['a.pdf', 'b.pdf', 'deal.csv']);
+  expect((tested.body as { sampleBase64?: string; sample?: string }).sample).toBeUndefined();
+  expect(Buffer.from((tested.body as { sampleBase64: string }).sampleBase64, 'base64').toString()).toBe(csv);
+
+  await section.getByRole('button', { name: 'Save as a new version' }).click();
+  await expect(page.getByText('Trigger file settings saved as version 2.', { exact: false })).toBeVisible();
+  const saved = calls.find((c) => c.method === 'PUT' && c.path.endsWith('/trigger-mapping'))!;
+  expect(saved.body).toMatchObject({
+    format: 'DELIMITED', pattern: '*.csv', fields: { contract_number: 'Contract No.', member_ssn: 'SSN' }, filesPath: 'File', fileNamePath: null,
+    priorityPath: 'Handling', layout: { delimiter: ';', header: true, rows: 'PER_DOCUMENT', listSeparator: ';' },
+    readiness: { mode: 'MANIFEST_AND_MARKER', pattern: '*.done', settleSeconds: 0 },
+  });
 });

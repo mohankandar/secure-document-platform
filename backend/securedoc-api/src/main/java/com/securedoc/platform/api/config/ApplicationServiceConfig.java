@@ -592,12 +592,13 @@ public class ApplicationServiceConfig {
     public com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService triggerMappingService(
             com.securedoc.platform.application.port.out.TriggerMappingRepository repository,
             com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
             com.securedoc.platform.application.casefields.CaseFieldService caseFieldService,
             AuditService auditService,
             com.securedoc.platform.infrastructure.intake.WatchedFolderProperties watchedFolderProperties) {
         return new com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService(repository, reader,
                 caseFieldService::active, auditService, java.time.Clock.systemUTC(),
-                watchedFolderProperties.getTriggerFileName());
+                watchedFolderProperties.getTriggerFileName(), discovery);
     }
 
     @Bean

@@ -2167,7 +2167,7 @@ Each version of how one watched folder's trigger file is found and read (task 02
 | `tenant_id` | uuid | yes |  | The entity (tenant) the folder belongs to. |
 | `folder_key` | character varying(64) | yes |  | The watched folder, as in watched_folder_settings.folder_key. |
 | `version` | integer | yes |  | The version number, 1 upwards per folder. |
-| `format` | character varying(16) | yes |  | LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0) or MARKER (a file whose content is not read). |
+| `format` | character varying(16) | yes |  | LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0), MARKER (a file whose content is not read), or one set up from an example (task 0304): DELIMITED (a table with one separator), KEY_VALUE (one key and value per line), FIXED_WIDTH (columns at fixed character places) or XLSX (an Excel sheet). |
 | `trigger_pattern` | character varying(120) | yes |  | The trigger file's name, or a pattern with one * (for example *.xml); exactly one file in a drop may match. |
 | `mapping` | text | yes |  | The paths as JSON: each case field key to its path, the file list and per-file paths, priority and level paths with their word tables, the entity check. Paths and words only, never a document value. |
 | `restored_from` | integer |  |  | For a go-back, the earlier version this one copies; empty for a save. |
