@@ -22,6 +22,8 @@ public enum UserCapability {
     COMPLIANCE_REPORT_SUMMARY,
     /** Compliance report PDF with the full audit trail appendix (task 0017). Tenant IT Administrator only. */
     COMPLIANCE_REPORT_FULL,
+    /** Task 0294 (R7): reads a delivered document's redaction record and its PDF. IT Admin and Business Admin. */
+    REDACTION_RECORD_VIEW,
     TENANT_POLICY_MANAGE,
     TENANT_IDENTIFIER_MANAGE,
     TENANT_INTEGRATION_MANAGE,

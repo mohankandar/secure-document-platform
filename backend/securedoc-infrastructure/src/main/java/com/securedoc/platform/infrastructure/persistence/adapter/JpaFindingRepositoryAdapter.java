@@ -116,6 +116,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         entity.setAiModels(finding.origin().encodeModels());
         persistBoundingBox(finding.location(), entity);
         persistPlacement(finding, entity);
+        persistDecision(finding, entity);
         entity.setStatus(finding.status().name());
         entity.setRedactionStyle(finding.redactionStyle().name());
         entity.setDetectedAt(finding.detectedAt());
@@ -128,6 +129,16 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         entity.setUpdatedAt(finding.updatedAt());
         persistBoundingBox(finding.location(), entity);
         persistPlacement(finding, entity);
+        persistDecision(finding, entity);
+    }
+
+    /** Task 0294: the last decision; a finding read back without one keeps what is stored (never cleared). */
+    private static void persistDecision(Finding finding, FindingEntity entity) {
+        com.securedoc.platform.domain.finding.FindingDecision d = finding.decision();
+        if (d == null) return;
+        entity.setDecidedBy(d.decidedBy());
+        entity.setDecidedAt(d.decidedAt());
+        entity.setHeldReason(d.heldReason());
     }
 
     /** Task 0105: a finding saved before it has none; what is stored is never cleared. */
@@ -161,6 +172,11 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     private Finding toDomain(FindingEntity entity) {
         Finding finding = reconstitute(entity);
         finding.applyPlacement(placement(entity));
+        // Task 0294: null for a finding undecided or decided before task 0294.
+        if (entity.getDecidedBy() != null && entity.getDecidedAt() != null) {
+            finding.applyDecision(new com.securedoc.platform.domain.finding.FindingDecision(
+                    entity.getDecidedBy(), entity.getDecidedAt(), entity.getHeldReason()));
+        }
         return finding;
     }
 

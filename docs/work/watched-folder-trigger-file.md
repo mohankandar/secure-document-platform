@@ -1,6 +1,6 @@
 # Watched folder trigger file (requirements)
 
-**Status:** requirements from the owner, 2026-11-20, recorded by the LexaVault design chat. Committed here 2026-11-22 so platform-core's intake task (P027) can build on it. Not designed or built yet. Task 0021 added a level setting per watched folder, built so that this file can override it later. Still not built (checked by task 0143, 2026-11-30): every drop gets its folder's level, and nothing reads a trigger file.
+**Status:** requirements from the owner, 2026-11-20, recorded by the LexaVault design chat. Committed here 2026-11-22 so platform-core's intake task (P027) can build on it. Not designed or built yet. Task 0021 added a level setting per watched folder, built so that this file can override it later. Still not built (checked by task 0143, 2026-11-30): every drop gets its folder's level, and nothing reads a trigger file. **Built for an entity's own watched folders by task 0293 (8 Dec 2026)**: JSON, XML and marker trigger files, mapped per folder (design `0293-design.md`, report `0293-report.md`); the installed folder still reads LexaVault JSON. Not built: document types from the trigger file.
 
 ## Rules (owner)
 

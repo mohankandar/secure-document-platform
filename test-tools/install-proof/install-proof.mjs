@@ -8,13 +8,19 @@
  *   2. the schema step runs with an administrator account (the schema owner), and gives the everyday account its rights;
  *   3. setup with the sign-in file, the first entity by the install command, then LexaVault runs with the everyday account;
  *   4. a person signs in; one document end to end (intake, redaction with a stand-in AI server since there is no GPU, one
- *      finding decided in review, delivery to a folder), and no redacted value in the delivered file;
+ *      finding decided in review, delivery to a folder), and no redacted value in the delivered file; the test mark
+ *      (task 0057) on it under the demo licence, none under a PRODUCTION licence (task 0282);
  *   5. stop and start again: the case is still there;
  *   6. a backup of the database restored to a test copy;
- *   7. an upgrade from the previous build: the previous package installed in a database of its own with a case in it, then
+ *   7. the licence (task 0282): the demo licence shows as for tests; a PRODUCTION licence shows as none, LexaVault starts
+ *      on it VALID, the guide's renewal shows EXPIRING, EXPIRED_IN_GRACE (new work still taken) and VALID again, the
+ *      licence's second entity slot is activated and a slot no licence lists is refused;
+ *   8. an upgrade from the previous build: the previous package installed in a database of its own with a case in it, then
  *      upgraded with this package (stop, schema step, start); the case is still there and a new one goes through.
  *
  *   node test-tools/install-proof/install-proof.mjs <package folder> <previous package folder>
+ *
+ * A production build (LEXAVAULT_BUILD_KIND=production, task 0282) also needs LEXAVAULT_PROOF_LICENCE (below) and keytool.
  *
  * Needs PostgreSQL's command-line tools on the PATH and an administrator login in PGHOST, PGPORT, PGUSER and PGPASSWORD
  * (the runner's own PostgreSQL); KEYCLOAK_HOME (an unpacked Keycloak zip) and VAULT_BIN (Vault's program); Java 21 (java and jar) and Node 22. Everything
@@ -27,6 +33,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { testMarked } from './test-mark.mjs';
 
 const isPackage = (dir) => dir && existsSync(join(dir, 'lexavault.jar'));
 const pkg = resolve(process.argv[2] ?? '');
@@ -46,6 +53,52 @@ if (!existsSync(vaultBin)) {
   process.exit(2);
 }
 const windows = process.platform === 'win32';
+/*
+ * Task 0282: a production build (LEXAVAULT_BUILD_KIND=production) is proven with the proof's own licences
+ * (LEXAVAULT_PROOF_LICENCE: the folder ProofLicenceFiles wrote; the build trusts its throwaway key). A production key gets
+ * no http login system (SETUP_HTTP_ISSUER_NOT_ALLOWED), so the throwaway login system serves https with a certificate made
+ * here; LexaVault is told it as a private certificate authority (platform.outbound.private-ca-file), and this script trusts
+ * it by starting itself again with NODE_EXTRA_CA_CERTS. The certificate is for localhost and two days; its store's password
+ * is made here, given to the login system only, and never printed.
+ */
+const production = (process.env.LEXAVAULT_BUILD_KIND ?? 'development') === 'production';
+const proofLicenceDir = production ? resolve(process.env.LEXAVAULT_PROOF_LICENCE ?? '') : '';
+if (production && !existsSync(join(proofLicenceDir, 'proof-licence.properties'))) {
+  console.error('A production build needs LEXAVAULT_PROOF_LICENCE: the folder with the proof\'s licences (proof-licence.properties).');
+  process.exit(2);
+}
+if (production && !process.env.LEXAVAULT_PROOF_TLS_DIR) {
+  const dir = join(tmpdir(), 'lexavault-install-proof-tls', new Date().toISOString().replace(/[:.]/g, '-'));
+  mkdirSync(dir, { recursive: true });
+  const env = { ...process.env, LEXAVAULT_PROOF_TLS_PASSWORD: randomUUID().replaceAll('-', '') };
+  const keytool = (args) => {
+    const r = spawnSync('keytool', args, { env, encoding: 'utf8' });
+    if (r.status !== 0) { console.error(`keytool ${args[0]} exited ${r.status}: ${(r.stderr || r.stdout || '').slice(0, 300)}`); process.exit(2); }
+  };
+  const pass = ['-storepass:env', 'LEXAVAULT_PROOF_TLS_PASSWORD'];
+  keytool(['-genkeypair', '-alias', 'proof-login', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '2', '-dname', 'CN=localhost',
+    '-ext', 'SAN=dns:localhost,ip:127.0.0.1', '-ext', 'EKU=serverAuth', '-storetype', 'PKCS12',
+    '-keystore', join(dir, 'login.p12'), ...pass, '-keypass:env', 'LEXAVAULT_PROOF_TLS_PASSWORD']);
+  keytool(['-exportcert', '-rfc', '-alias', 'proof-login', '-keystore', join(dir, 'login.p12'), ...pass, '-file', join(dir, 'login-ca.pem')]);
+  // The same certificate in a Java trust store (JKS: read without a password), for JVM_TRUST below.
+  keytool(['-importcert', '-noprompt', '-alias', 'proof-login', '-file', join(dir, 'login-ca.pem'), '-storetype', 'JKS',
+    '-keystore', join(dir, 'trust.jks'), ...pass]);
+  const again = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit',
+    env: { ...env, LEXAVAULT_PROOF_TLS_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'login-ca.pem') } });
+  process.exit(again.status ?? 1);
+}
+const tlsDir = production ? resolve(process.env.LEXAVAULT_PROOF_TLS_DIR) : '';
+/*
+ * Task 0282 finding: LexaVault checks a person's token with Spring's NimbusJwtDecoder.withIssuerLocation (SecurityConfig),
+ * which reads the login system's discovery document and keys with its own client: it trusts the JVM's trust store only,
+ * not platform.outbound.private-ca-file. Until that is settled, the production proof also gives its JVMs a trust store
+ * with the login system's certificate, and says so. LEXAVAULT_PROOF_JVM_TRUST=off leaves it out (to show the finding).
+ */
+const jvmTrustOn = production && process.env.LEXAVAULT_PROOF_JVM_TRUST !== 'off';
+const JVM_TRUST = jvmTrustOn ? [`-Djavax.net.ssl.trustStore=${join(tlsDir, 'trust.jks')}`, '-Djavax.net.ssl.trustStoreType=JKS'] : [];
+/** The proof's licences (public): key id, customer, slots, the slot no licence lists, and the files in the order stored. */
+const proofLicence = production ? Object.fromEntries(readFileSync(join(proofLicenceDir, 'proof-licence.properties'), 'utf8')
+  .split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) : null;
 const run = join(tmpdir(), 'lexavault-install-proof', new Date().toISOString().replace(/[:.]/g, '-'));
 mkdirSync(join(run, 'logs'), { recursive: true });
 
@@ -53,10 +106,12 @@ const [appPort, aiPort, kcPort, kcManagementPort] = [18114, 11514, 18180, 19114]
 // Each installation has its own key service, as every customer site does.
 const vaultPorts = { fresh: 18200, upgrade: 18201 };
 const base = `http://localhost:${appPort}`;
-const kcBase = `http://localhost:${kcPort}`;
+const kcBase = `${production ? 'https' : 'http'}://localhost:${kcPort}`;
 const [REALM, PROVIDER, AUDIENCE, WEB] = ['lv114', 'proof-kc', 'lexavault-api', 'lexavault-web'];
 const issuer = `${kcBase}/realms/${REALM}`;
-const [SLOT, ENTITY_NAME] = ['ENT-DEMO-0001', 'Install Proof Entity']; // a slot of the demo licence
+// A slot of the demo licence, or of the proof's licence for a production build.
+const SLOTS = production ? proofLicence.slots.split(',') : ['ENT-DEMO-0001'];
+const [SLOT, ENTITY_NAME] = [SLOTS[0], 'Install Proof Entity'];
 // Task 0139: the product names no model; the stand-in AI server offers these two neutral names and the app is told them.
 const MODEL = 'text-model';
 const VISION = 'vision-model';
@@ -106,8 +161,9 @@ async function step(name, body) {
 function summary() {
   const total = Math.round((Date.now() - started) / 1000);
   const version = (dir) => (dir && existsSync(join(dir, 'VERSION')) ? readFileSync(join(dir, 'VERSION'), 'utf8').split(/\r?\n/)[0] : 'none');
-  const kind = process.env.LEXAVAULT_BUILD_KIND ?? 'development';
-  const lines = [`Package: ${version(pkg)} (${kind} build${kind === 'development' ? ', demo licence' : ''}) · previous: ${version(previousPkg)}`, '',
+  const kind = production ? `production build, the proof's throwaway key ${proofLicence['key-id']} and its PRODUCTION licences`
+    : 'development build, demo licence';
+  const lines = [`Package: ${version(pkg)} (${kind}) · previous: ${version(previousPkg)}`, '',
     '| Step | Result | Seconds | Detail |', '|---|---|---|---|',
     ...results.map((r) => `| ${r.name} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.seconds} | ${r.detail.replaceAll('|', '/')} |`),
     '', `Install (steps 2 and 3): ${results.filter((r) => /^[23]\./.test(r.name)).reduce((s, r) => s + r.seconds, 0)} s · whole proof: ${total} s`];
@@ -132,7 +188,7 @@ function must(command, args, env = {}, { quiet = false, cwd } = {}) {
   return r.stdout ?? '';
 }
 const psql = (sql, db = 'postgres') => must('psql', ['-v', 'ON_ERROR_STOP=1', '-qtA', '-d', db, '-c', sql], {}, { quiet: true }).trim();
-const javaMain = (jar, main, args, env) => must('java', ['-cp', jar, `-Dloader.main=${main}`,
+const javaMain = (jar, main, args, env) => must('java', [...JVM_TRUST, '-cp', jar, `-Dloader.main=${main}`,
   'org.springframework.boot.loader.launch.PropertiesLauncher', ...args], env);
 /** Ends a process and what it started (Keycloak's start script starts Java). */
 function endTree(p) {
@@ -199,9 +255,14 @@ function startKeycloak() {
   const log = join(run, 'logs', 'keycloak.log');
   writeFileSync(log, '');
   const script = join(keycloakHome, 'bin', windows ? 'kc.bat' : 'kc.sh');
-  keycloak = spawn(script, ['start-dev', `--http-port=${kcPort}`, `--http-management-port=${kcManagementPort}`,
+  // Task 0282: https only for a production build (its store's password in the environment, never on the command line).
+  const listen = production
+    ? [`--https-port=${kcPort}`, `--https-key-store-file=${join(tlsDir, 'login.p12')}`, '--http-enabled=false']
+    : [`--http-port=${kcPort}`];
+  keycloak = spawn(script, ['start-dev', ...listen, `--http-management-port=${kcManagementPort}`,
     `--hostname=${kcBase}`], { shell: windows, detached: !windows,
-    env: { ...process.env, KC_BOOTSTRAP_ADMIN_USERNAME: 'admin', KC_BOOTSTRAP_ADMIN_PASSWORD: kcAdminPassword } });
+    env: { ...process.env, KC_BOOTSTRAP_ADMIN_USERNAME: 'admin', KC_BOOTSTRAP_ADMIN_PASSWORD: kcAdminPassword,
+      ...(production ? { KC_HTTPS_KEY_STORE_PASSWORD: process.env.LEXAVAULT_PROOF_TLS_PASSWORD } : {}) } });
   keycloak.stdout.on('data', (d) => appendFileSync(log, d));
   keycloak.stderr.on('data', (d) => appendFileSync(log, d));
 }
@@ -353,6 +414,7 @@ function appEnv(inst) {
     SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(inst.root, 'logs', 'telemetry.jsonl'),
     SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
     SECUREDOC_WATCHED_FOLDER_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false',
+    ...outboundEnv(),
     ...inst.extraEnv,
   };
 }
@@ -369,18 +431,47 @@ function databaseAndSchema(inst) {
 }
 const schemaStep = (inst, jar = inst.jar) => javaMain(jar, 'com.securedoc.install.SchemaStep', ['apply', '--runtime-user', APP], {
   LEXAVAULT_SCHEMA_DB_URL: dbUrl(inst.db), LEXAVAULT_SCHEMA_DB_USER: OWNER, LEXAVAULT_SCHEMA_DB_PASSWORD: ownerPassword });
+/**
+ * Task 0282: a production build's sign-in file and role mapping, written as a customer writes them (INSTALL.md step 3): the
+ * proof's customer, the login system on https, and the demo's groups. The admin manages the licence's two slots and one slot
+ * (NOT_LICENSED) that no licence lists, so step 7 can show the licence, not the role mapping, refuses it.
+ */
+function proofSignin(dir) {
+  mkdirSync(dir, { recursive: true });
+  const [one, two] = SLOTS;
+  const rows = [`${one},,BusinessUsers,DOCUMENT_PROCESSOR`, `${one},,ElevatedUsers,DOCUMENT_SUPERVISOR`,
+    `${one},,BusinessAdmins,BUSINESS_ADMIN`, `${one},,ReportViewers,REPORT_VIEWER`, `${one},,TenantITAdmins,TENANT_IT_ADMIN`,
+    `${two},,BusinessUsers,DOCUMENT_PROCESSOR`, `${two},,BusinessAdmins,BUSINESS_ADMIN`,
+    `${proofLicence['not-licensed-slot']},,BusinessAdmins,BUSINESS_ADMIN`, '*,,PlatformOperationsAdmins,PLATFORM_OPERATIONS_ADMIN'];
+  writeFileSync(join(dir, 'role-mapping-proof.csv'), ['# Format: platform-role-mapping/1', '# Product: LEXAVAULT',
+    '# Task 0282: the production-shaped install proof (made-up customer).', 'entity_id,entity_name,group,role', ...rows, ''].join('\n'));
+  writeFileSync(join(dir, 'signin.json'), `${JSON.stringify({ format: 'platform-signin/1', tenantId: proofLicence['tenant-id'],
+    mode: 'direct', loginSystem: { type: 'OIDC', issuer, providerId: PROVIDER },
+    products: { LEXAVAULT: { browserClientId: WEB, apiAudience: AUDIENCE, roleMappingFile: 'role-mapping-proof.csv' } } }, null, 2)}\n`);
+  return join(dir, 'signin.json');
+}
+/** Task 0282: the login system's certificate, as a customer names a private certificate authority (SETUP.md). */
+const outboundEnv = () => (production ? { PLATFORM_OUTBOUND_PRIVATE_CA_FILE: join(tlsDir, 'login-ca.pem'),
+  PLATFORM_OUTBOUND_ALLOW_INTERNAL_ADDRESSES: 'true' } : {});
 /** The install guide's step 3: the sign-in file for this login system, setup, and the first entity. */
 function setupAndFirstEntity(inst) {
-  const signin = join(inst.root, 'work', 'signin');
-  javaMain(inst.jar, 'com.securedoc.install.LocalOidcSignin', ['--from', join(inst.demo, 'signin-demo.json'), '--out', signin,
-    '--issuer', issuer, '--provider-id', PROVIDER, '--audience', AUDIENCE, '--browser-client-id', WEB], {});
-  javaMain(inst.setupJar, 'com.documentplatform.setup.SetupCommand', ['apply', '--licence', join(inst.demo, 'licence-demo.json'),
-    '--signin', join(signin, 'signin-local-oidc.json'), '--product', 'LEXAVAULT',
+  const signinDir = join(inst.root, 'work', 'signin');
+  let signin;
+  if (production) {
+    signin = proofSignin(signinDir);
+  } else {
+    javaMain(inst.jar, 'com.securedoc.install.LocalOidcSignin', ['--from', join(inst.demo, 'signin-demo.json'), '--out', signinDir,
+      '--issuer', issuer, '--provider-id', PROVIDER, '--audience', AUDIENCE, '--browser-client-id', WEB], {});
+    signin = join(signinDir, 'signin-local-oidc.json');
+  }
+  const licence = production ? join(proofLicenceDir, proofLicence.files.split(',')[0]) : join(inst.demo, 'licence-demo.json');
+  javaMain(inst.setupJar, 'com.documentplatform.setup.SetupCommand', ['apply', '--licence', licence,
+    '--signin', signin, '--product', 'LEXAVAULT',
     '--product-roles', join(inst.pkg, 'install', 'product-roles.json'),
     '--config-out', join(inst.root, 'work', 'platform-tenant.properties'), '--run-log', join(inst.root, 'logs', 'setup-runs.log')],
   { PLATFORM_SETUP_DB_URL: dbUrl(inst.db), PLATFORM_SETUP_DB_USER: APP, PLATFORM_SETUP_DB_PASSWORD: appPassword,
-    PLATFORM_SETUP_VAULT_ADDR: vaultAddress(inst.name), PLATFORM_SETUP_VAULT_TOKEN: vaultToken });
-  const said = must('java', ['-jar', inst.jar, '--activate-first-entity', `--entity-slot=${SLOT}`, `--entity-name=${ENTITY_NAME}`,
+    PLATFORM_SETUP_VAULT_ADDR: vaultAddress(inst.name), PLATFORM_SETUP_VAULT_TOKEN: vaultToken, ...outboundEnv() });
+  const said = must('java', [...JVM_TRUST, '-jar', inst.jar, '--activate-first-entity', `--entity-slot=${SLOT}`, `--entity-name=${ENTITY_NAME}`,
     '--server.port=0', '--server.address=127.0.0.1', '--spring.main.banner-mode=off'], { ...appEnv(inst), SERVER_PORT: '0' },
   { quiet: true, cwd: join(inst.root, 'work') });
   if (!/^ACTIVATED\b/m.test(said)) throw new Error(`the first entity was not activated (${said.split(/\r?\n/).find((l) => /^[A-Z_]{6,}:/.test(l)) ?? 'no answer'})`);
@@ -394,7 +485,7 @@ async function startApp(inst, label, jar = inst.jar) {
   const log = (appLog = logOf(inst, label));
   writeFileSync(log, '');
   // As the install guide says: java -jar lexavault.jar, no profile; the settings are in the environment.
-  app = spawn('java', [`-Djava.io.tmpdir=${join(inst.root, 'tmp')}`, '-jar', jar, '--spring.main.banner-mode=off'],
+  app = spawn('java', [...JVM_TRUST, `-Djava.io.tmpdir=${join(inst.root, 'tmp')}`, '-jar', jar, '--spring.main.banner-mode=off'],
     { cwd: join(inst.root, 'work'), env: { ...process.env, ...appEnv(inst) } });
   app.stdout.on('data', (d) => appendFileSync(log, d));
   app.stderr.on('data', (d) => appendFileSync(log, d));
@@ -561,7 +652,13 @@ async function caseOn(inst, label, field) {
     const bytes = readFileSync(f, 'latin1');
     if (bytes.includes(VALUES.ssn) || bytes.includes(VALUES.dob)) throw new Error('a redacted value is in the delivered file');
   }
-  return { packageId, decided, delivered: delivered.length, retries };
+  return { packageId, decided, delivered: delivered.length, retries, marked: delivered.filter(testMarked).length };
+}
+/** Task 0282: a development build marks every delivered file (the demo licence is for tests); a production build none. */
+function markAsExpected(result) {
+  if (production && result.marked > 0) throw new Error(`${result.marked} of ${result.delivered} delivered file(s) carry the test mark under a PRODUCTION licence`);
+  if (!production && result.marked !== result.delivered) throw new Error(`${result.delivered - result.marked} of ${result.delivered} delivered file(s) lack the test mark under the demo licence`);
+  return production ? 'no test mark on them (PRODUCTION licence)' : 'each carries the test mark (demo licence)';
 }
 /**
  * Task 0107: before export every case field is looked for in the case's documents. The fake PDF never prints the made-up
@@ -585,6 +682,84 @@ async function keepHeldFieldCheck(packageId, keptBatches) {
   return true;
 }
 const statusOf = async (packageId) => (await call('person', 'GET', `/api/v1/packages/${packageId}`)).status;
+
+/* ---------- the licence (task 0282) ---------- */
+const licensing = () => call('admin', 'GET', '/api/v1/licensing');
+/** A development build: the demo licence says it is for tests, and LexaVault says so too. */
+async function developmentLicence() {
+  const l = await licensing();
+  if (l?.licence?.kind !== 'NON_PRODUCTION' || l.licence.testEnvironment !== true) {
+    throw new Error(`the demo licence shows as kind ${l?.licence?.kind}, test environment ${l?.licence?.testEnvironment}`);
+  }
+  return `kind NON_PRODUCTION, "Test environment", state ${l.licence.state}; the delivered files carry the test mark (step 4)`;
+}
+/** The install guide's renewal (LICENSING.md, "Renewing"): the licence command of the app jar, with the everyday account. */
+const storeLicence = (inst, file) => javaMain(inst.jar, 'com.documentplatform.licensing.command.LicenceCommand', ['store',
+  '--file', join(proofLicenceDir, file), '--jdbc-url', dbUrl(inst.db), '--db-user', APP,
+  '--tenant-id', proofLicence['tenant-id'], '--product-code', 'LEXAVAULT'], { PLATFORM_LICENSING_DB_PASSWORD: appPassword });
+/**
+ * A production build: the licence is PRODUCTION and no test environment; LexaVault started on a VALID licence; each renewal
+ * counts without a restart (within 10 s, LICENSING.md): expiring (a warning, days left), in its grace (new work still taken,
+ * the grace's end shown), valid again. Then the entity slots: the licence's second slot is activated; a slot the role
+ * mapping gives the administrator but no licence lists is refused.
+ */
+async function productionLicence(inst) {
+  const said = [];
+  const started = readFileSync(logOf(inst, 'first'), 'utf8').match(/LICENCE_STATE state=([A-Z_]+)/);
+  if (started?.[1] !== 'VALID') throw new Error(`at the first start LexaVault said LICENCE_STATE ${started?.[1] ?? '(nothing)'}`);
+  let l = await licensing();
+  if (l?.licence?.kind !== 'PRODUCTION' || l.licence.testEnvironment !== false || l.licence.state !== 'VALID' || !l.intakeAllowed) {
+    throw new Error(`the licence shows as kind ${l?.licence?.kind}, test environment ${l?.licence?.testEnvironment}, state ${l?.licence?.state}, intake ${l?.intakeAllowed}`);
+  }
+  said.push(`started on LICENCE_STATE VALID; kind PRODUCTION, no "Test environment", version ${l.licence.version}`);
+  const files = proofLicence.files.split(',');
+  for (const [index, state] of [[1, 'EXPIRING'], [2, 'EXPIRED_IN_GRACE'], [3, 'VALID']]) {
+    storeLicence(inst, files[index]);
+    const t0 = Date.now();
+    l = await until(`licence ${index + 1} to count`, async () => {
+      const now = await licensing();
+      return now?.licence?.version === index + 1 ? now : null;
+    }, 60);
+    const v = l.licence;
+    if (v.state !== state) throw new Error(`licence ${index + 1} (${files[index]}) shows state ${v.state}, not ${state}`);
+    if (!l.intakeAllowed) throw new Error(`licence ${index + 1} (${state}) stops new work (${l.stopped?.code ?? 'no code'})`);
+    let detail = `${state} after ${Math.round((Date.now() - t0) / 1000)} s`;
+    if (state === 'EXPIRING') {
+      if (!(v.daysUntilExpiry > 0 && v.daysUntilExpiry <= 30)) throw new Error(`an expiring licence shows ${v.daysUntilExpiry} days left`);
+      detail += ` (${v.daysUntilExpiry} days left)`;
+    }
+    if (state === 'EXPIRED_IN_GRACE') {
+      if (!v.graceEndsOn) throw new Error('a licence in its grace shows no end of the grace');
+      // New work is still taken in the grace: a case and its document.
+      const packageId = (await call('person', 'POST', '/api/v1/packages', { packageType: 'MANUAL_UPLOAD',
+        metadata: { source: 'install-proof' }, businessIdentifiers: { [field]: `282${String(Date.now()).slice(-9)}` } })).packageId;
+      const upload = new FormData();
+      upload.append('file', new Blob([fakePdf()], { type: 'application/pdf' }), 'install-proof-grace.pdf');
+      await call('person', 'POST', `/api/v1/packages/${packageId}/documents`, upload);
+      detail += ` (grace ends ${v.graceEndsOn}; a document was still taken in)`;
+    }
+    said.push(`renewal ${index + 1}: ${detail}`);
+  }
+  const [, second] = SLOTS;
+  const slots = async () => (await call('admin', 'GET', '/api/v1/admin/entities'))?.entities ?? [];
+  const before = await slots();
+  if (before.find((s) => s.slotId === SLOT)?.status !== 'ACTIVE') throw new Error(`the first slot is ${before.find((s) => s.slotId === SLOT)?.status ?? 'not listed'}`);
+  const activated = await call('admin', 'POST', `/api/v1/admin/entities/${second}/activate`, { name: 'Install Proof Second Entity' });
+  if (!activated?.done) throw new Error(`the licence's second slot was not activated (${activated?.code})`);
+  if ((await slots()).find((s) => s.slotId === second)?.status !== 'ACTIVE') throw new Error('the second slot does not show as ACTIVE');
+  const notLicensed = proofLicence['not-licensed-slot'];
+  let refusal;
+  try {
+    const answer = await call('admin', 'POST', `/api/v1/admin/entities/${notLicensed}/activate`, { name: 'Not In The Licence' });
+    if (answer?.done) throw new Error(`a slot no licence lists (${notLicensed}) was activated`);
+    refusal = answer?.code;
+  } catch (e) {
+    if (/was activated/.test(e.message)) throw e;
+    refusal = e.message.replace(/^POST \S+: /, '');
+  }
+  said.push(`entity slots: ${second} activated; ${notLicensed} (in the role mapping, in no licence) refused: ${refusal}`);
+  return said.join('; ');
+}
 
 /* ---------- the proof ---------- */
 const fresh = installation('fresh', pkg, DB);
@@ -612,7 +787,8 @@ try {
   await step('3. Setup, the first entity, and LexaVault starts (everyday account)', async () => {
     setupAndFirstEntity(fresh);
     await startApp(fresh, 'first');
-    return `${SLOT} active as "${ENTITY_NAME}"; health UP`;
+    return `${SLOT} active as "${ENTITY_NAME}"; health UP`
+      + (production ? `; login system on https (its certificate as platform.outbound.private-ca-file${jvmTrustOn ? ', and in the JVM trust store: finding 1 of report 0282' : ' only'})` : '');
   });
 
   await step('4. Sign-in, and one document end to end (intake, redaction, review, delivery)', async () => {
@@ -625,7 +801,7 @@ try {
     return `signed in to "${ENTITY_NAME}"; processing storage set (${refused ? `after ${refused} refusal(s)` : 'at once'}); COMPLETED after ${first.decided.findings} finding(s) decided in review`
       + `${first.decided.approved ? ' and the final approval' : ''}`
       + `${first.decided.fieldChecks ? `; case-field check held ${first.decided.fieldChecks}x, kept as entered` : ''}`
-      + `; ${first.delivered} delivered file(s), no redacted value in them`;
+      + `; ${first.delivered} delivered file(s), no redacted value in them, ${markAsExpected(first)}`;
   });
 
   await step('5. Stop and start again', async () => {
@@ -648,7 +824,10 @@ try {
     return `${count(COPY)} case(s) in the copy; the schema step reads it`;
   });
 
-  await step('7. Upgrade from the previous build', async () => {
+  await step(production ? '7. The PRODUCTION licence: its states and the entity slots' : '7. The licence: the demo licence is for tests',
+    () => (production ? productionLicence(fresh) : developmentLicence()));
+
+  await step('8. Upgrade from the previous build', async () => {
     if (!isPackage(previousPkg)) throw new Error('no previous package given (second argument)');
     await stopApp();
     // The previous build, installed by its own package in a database of its own.
@@ -676,6 +855,7 @@ try {
     const s = await statusOf(before.packageId);
     if (s !== 'COMPLETED') throw new Error(`after the upgrade the previous build's case is ${s}`);
     const after = await oneCase(old, 'upgraded', oldField);
+    markAsExpected(after);
     return `the previous build's case is still COMPLETED; a new case is ${await statusOf(after.packageId)} on the upgraded install`
       + ` (${after.retries ? `the upload was asked to try again ${after.retries} time(s), LV-SYS-016` : 'taken at once'})${old.note}; the previous build started with Liquibase off`;
   });

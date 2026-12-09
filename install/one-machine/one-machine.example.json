@@ -1,0 +1,51 @@
+{
+  "_about": "Task 0285: LexaVault as a small cluster on one Windows machine (docs/install/ONE-MACHINE.md). Made-up values: change them. No password, token or secret here: only the paths of the files that hold them.",
+  "root": "C:\\LexaVaultCluster",
+  "package": "C:\\LexaVaultCluster\\package",
+  "javaHome": "C:\\Program Files\\Eclipse Adoptium\\jdk-21",
+  "procrunZip": "C:\\Downloads\\commons-daemon-1.6.1-bin-windows.zip",
+  "nginxZip": "C:\\Downloads\\nginx-1.28.0.zip",
+  "api": [
+    { "name": "api-1", "port": 18181, "service": "LexaVaultApi1" },
+    { "name": "api-2", "port": 18182, "service": "LexaVaultApi2" },
+    { "name": "api-3", "port": 18183, "service": "LexaVaultApi3" }
+  ],
+  "ui": [
+    { "name": "ui-1", "port": 18191 },
+    { "name": "ui-2", "port": 18192 }
+  ],
+  "front": {
+    "port": 18443,
+    "serverName": "localhost",
+    "certificate": "C:\\LexaVaultCluster\\tls\\front.crt",
+    "certificateKey": "C:\\LexaVaultCluster\\tls\\front.key"
+  },
+  "database": {
+    "url": "jdbc:postgresql://127.0.0.1:15485/lexavault",
+    "ownerUser": "lexavault_owner",
+    "ownerPasswordFile": "C:\\LexaVaultCluster\\secrets\\db-owner-password",
+    "appUser": "lexavault_app",
+    "appPasswordFile": "C:\\LexaVaultCluster\\secrets\\db-app-password"
+  },
+  "keyService": {
+    "address": "https://127.0.0.1:18200",
+    "setupTokenFile": "C:\\LexaVaultCluster\\secrets\\vault-setup-token",
+    "appRoleId": "00000000-0000-0000-0000-000000000000",
+    "appSecretIdFile": "C:\\LexaVaultCluster\\secrets\\vault-app-secret-id"
+  },
+  "privateCaFile": "C:\\LexaVaultCluster\\tls\\ca.crt",
+  "setup": {
+    "licence": "C:\\LexaVaultCluster\\customer\\licence.json",
+    "signin": "C:\\LexaVaultCluster\\customer\\signin.json"
+  },
+  "firstEntity": { "slot": "ENT-0001", "name": "First entity" },
+  "reader": {
+    "folder": "C:\\LexaVaultCluster\\package\\reading-service",
+    "python": "C:\\Program Files\\Python312\\python.exe",
+    "port": 18765,
+    "arguments": "--max-reads 2"
+  },
+  "settings": {
+    "SECUREDOC_AI_SETTINGS": "C:\\LexaVaultCluster\\config\\lexavault-ai.properties"
+  }
+}

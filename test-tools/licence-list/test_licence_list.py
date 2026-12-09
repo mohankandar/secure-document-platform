@@ -217,6 +217,35 @@ class ReadersTest(unittest.TestCase):
                                       "revision": "1", "source": "https://example.org"}), encoding="utf-8")
         self.assertEqual(kinds(ll.pinned_models(record)[0]), ["CHINA_ORIGIN"])
 
+    def test_an_install_time_download_is_one_row_each_and_an_incomplete_one_refuses(self):
+        record = self.dir / "downloads.json"
+        self.assertEqual(ll.install_downloads(record), [], "no record: no row")
+        full = {"name": "Example service wrapper", "maker": "Example Foundation (US)", "licence": "Apache-2.0",
+                "version": "1.2.3", "source": "https://example.org/download", "used_by": "x"}
+        record.write_text(json.dumps({"downloads": [full]}), encoding="utf-8")
+        got = ll.install_downloads(record)
+        self.assertEqual([(p.ecosystem, p.name, p.version, p.licences, p.source) for p in got],
+                         [("download", "Example service wrapper (Example Foundation (US))", "1.2.3", ["Apache-2.0"],
+                           "https://example.org/download")])
+        self.assertEqual(kinds(got[0]), [])
+        for field in ll.DOWNLOAD_FIELDS:
+            record.write_text(json.dumps({"downloads": [{k: v for k, v in full.items() if k != field}]}), encoding="utf-8")
+            with self.assertRaises(ValueError, msg=field):
+                ll.install_downloads(record)
+        out = self.dir / "out-downloads"
+        record.write_text(json.dumps({"downloads": [full]}), encoding="utf-8")
+        ll.write(ll.install_downloads(record), out, {"downloads": "x"})
+        md = (out / "THIRD-PARTY-LICENCES.md").read_text(encoding="utf-8")
+        self.assertIn("download 1).", md)
+        self.assertIn("## Downloaded by the customer at install time (not in the package)", md)
+        self.assertIn("| Example service wrapper (Example Foundation (US)) | 1.2.3 | Apache-2.0 |", md)
+
+    def test_the_shipped_download_record_is_complete(self):
+        here = Path(__file__).resolve().parents[2]
+        got = ll.install_downloads(here / "install/windows-service/downloads.json")
+        self.assertEqual([p.licences for p in got], [["Apache-2.0"]])
+        self.assertIn("procrun", got[0].name)
+
     def test_the_list_is_written_with_the_flagged_ones_first_and_a_missing_source_refuses(self):
         out = self.dir / "out"
         ll.write([pkg(["MIT"], "npm", "react"), pkg(["GPL-3.0"], "npm", "copyleft-thing")], out, {"lock": "x"})

@@ -131,6 +131,18 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     }
 
     /**
+     * Task 0291 (R1/R3): a machine-readable zone (ICAO 9303 TD1, TD2, TD3) whose check digits all pass proves its
+     * document number, date of birth and optional national number, and the same number printed elsewhere on the page
+     * ({@code securedoc.detection.mrz-check.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void mrzCheck(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}")
+            boolean on) {
+        ownLabelRule.withMrzCheck(on);
+    }
+
+    /**
      * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
      * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on
      * STARTUP_SETTINGS).

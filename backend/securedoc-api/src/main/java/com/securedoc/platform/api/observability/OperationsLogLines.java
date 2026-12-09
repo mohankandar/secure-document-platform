@@ -92,9 +92,14 @@ public class OperationsLogLines {
                 // Task 0276: whether the start checks that this release fits the database's app tables.
                 + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
                         ? "on" : "off")
+                // Task 0284: whether this release also starts before its contract step (rolling patch).
+                + " contractPending=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0291: the machine-readable zone check (default off).
+                + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
                 // Task 0295: the context layer's confirm step (default off).
                 + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")

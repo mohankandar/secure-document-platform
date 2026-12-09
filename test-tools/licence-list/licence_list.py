@@ -13,6 +13,7 @@ Offline only: it reads what is already on this machine and never downloads.
   - Reading service: the installed packages of its virtual environment, followed from requirements-doctr.txt.
   - docTR model files: the pinned list in reading_service.py.
   - The word labeller's base model: test-tools/labeller-train/base-model.json, when present (task 0256).
+  - What the customer downloads at install time: install/windows-service/downloads.json (procrun, task 0278).
 Our own code (com.securedoc.*) and platform-core (com.documentplatform.*) are first-party and left out.
 
     python test-tools/licence-list/licence_list.py --jar backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar
@@ -77,7 +78,7 @@ _NO_LICENCE = re.compile(r"^\s*(|UNKNOWN|UNLICENSED|NONE|SEE LICEN[CS]E IN .*|NO
 
 @dataclass
 class Package:
-    ecosystem: str          # maven, npm, pip, model
+    ecosystem: str          # maven, npm, pip, model, download
     name: str
     version: str
     licences: list[str]     # alternatives: any one may be chosen
@@ -425,6 +426,28 @@ def pinned_models(record: Path) -> list[Package]:
     return [Package("model", f"{data['name']} ({data['maker']})", data["revision"], [data["licence"]], data["source"])]
 
 
+# ---- What the customer downloads at install time (task 0278) ----
+
+DOWNLOAD_FIELDS = ("name", "maker", "licence", "version", "source")
+
+
+def install_downloads(record: Path) -> list[Package]:
+    """Task 0278 (design chat 7 Dec 06:58): a tool the customer downloads at install time is not in the package, but
+    is listed: a `download` row each (name (maker), version, licence, source). No record: no row. An entry without one
+    of DOWNLOAD_FIELDS refuses."""
+    if not record.is_file():
+        return []
+    data = json.loads(record.read_text(encoding="utf-8"))
+    out = []
+    for i, entry in enumerate(data.get("downloads") or []):
+        missing = [f for f in DOWNLOAD_FIELDS if not str(entry.get(f) or "").strip()]
+        if missing:
+            raise ValueError(f"{record.name}: download {i + 1} missing {', '.join(missing)}")
+        out.append(Package("download", f"{entry['name']} ({entry['maker']})", entry["version"], [entry["licence"]],
+                           entry["source"]))
+    return out
+
+
 # ---- Output ----
 
 def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
@@ -442,7 +465,7 @@ def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
              "on the release build and commit. Our own code and platform-core are first-party and not listed.", "",
              "Sources:", ""] + [f"- {k}: `{v}`" for k, v in sources.items()] + ["",
              f"Packages: {len(packages)} (" + ", ".join(f"{e} {sum(1 for p in packages if p.ecosystem == e)}"
-                                                         for e in ("maven", "npm", "pip", "model")) + f"). Flagged: {len(flagged)}.",
+                                                         for e in ("maven", "npm", "pip", "model", "download")) + f"). Flagged: {len(flagged)}.",
              "", "## Flagged (a person checks each before a release)", ""]
     if flagged:
         lines += ["| Ecosystem | Package | Version | Licence | Why |", "|---|---|---|---|---|"]
@@ -455,7 +478,8 @@ def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
     lines += ["", "## Copyleft only as one choice (not flagged; confirm it is a choice)", ""]
     lines += [f"- {p.ecosystem} `{p.name}` {p.version}: {p.licence}" for p in choice] or ["None."]
     for eco, title in (("maven", "Backend (Maven, in the application jar)"), ("npm", "Frontend (npm, production)"),
-                       ("pip", "Reading service (pip)"), ("model", "Model files")):
+                       ("pip", "Reading service (pip)"), ("model", "Model files"),
+                       ("download", "Downloaded by the customer at install time (not in the package)")):
         lines += ["", f"## {title}", "", "| Package | Version | Licence | Source |", "|---|---|---|---|"]
         lines += [f"| {p.name} | {p.version} | {p.licence or '-'} | {p.source or '-'} |"
                   for p in packages if p.ecosystem == eco]
@@ -478,6 +502,8 @@ def main(argv=None) -> int:
     ap.add_argument("--page-regions", default=str(here / "reading-service/page_regions.py"))
     ap.add_argument("--base-model", default=str(here / "test-tools/labeller-train/base-model.json"),
                     help="the word labeller's pinned base model record (skipped when absent)")
+    ap.add_argument("--downloads", default=str(here / "install/windows-service/downloads.json"),
+                    help="what the customer downloads at install time (skipped when absent)")
     ap.add_argument("--out", default=str(here / "docs/release"))
     a = ap.parse_args(argv)
     venv = Path(a.venv)
@@ -495,7 +521,8 @@ def main(argv=None) -> int:
         # A package both environments hold is listed once.
         packages = merged(maven_packages(Path(a.jar), Path(a.m2)), npm_packages(Path(a.lock)),
                           pip_packages(site, Path(a.requirements)), regions,
-                          model_packages(Path(a.reading_service)), pinned_models(Path(a.base_model)))
+                          model_packages(Path(a.reading_service)), pinned_models(Path(a.base_model)),
+                          install_downloads(Path(a.downloads)))
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as e:
         print(f"LICENCE_LIST_REFUSED {type(e).__name__}: {e}", file=sys.stderr)
         return 2
@@ -505,7 +532,9 @@ def main(argv=None) -> int:
                                   "models": "reading-service/reading_service.py DOCTR_MODELS"
                                             + (", reading-service/page_regions.py DOCLING_MODELS" if a.regions_venv else "")
                                             + (", test-tools/labeller-train/base-model.json"
-                                               if Path(a.base_model).is_file() else "")})
+                                               if Path(a.base_model).is_file() else ""),
+                                  **({"downloads": "install/windows-service/downloads.json"}
+                                     if Path(a.downloads).is_file() else {})})
     flagged = sum(1 for p in packages if p.flags)
     print(f"LICENCE_LIST_WRITTEN packages={len(packages)} flagged={flagged} out={a.out}")
     return 0

@@ -559,3 +559,10 @@ details.cf-sp-section { display: block; }
 .cf-ad-fields-help span { color: var(--cf-muted); }
 .cf-ad-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .cf-ad-note { font-size: 12px; color: var(--cf-muted); }
+
+/* Task 0293: a watched folder's trigger file section. */
+.cf-ad-trigger { display: flex; flex-direction: column; gap: 14px; padding-top: 10px; }
+.cf-ad-trigger-test { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cf-ad-trigger-test > .cf-field { align-self: stretch; }
+.cf-ad-trigger-result, .cf-ad-trigger-versions { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.cf-ad-trigger-versions li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -693,7 +693,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
-            EntityType.ITIN);
+            EntityType.ITIN, EntityType.NATIONAL_ID_NUMBER);
 
     /**
      * Task 0130 (owner decision 6): a value equal to one of the case's own field values (letters and digits, dashes and
@@ -923,7 +923,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     ? com.securedoc.platform.domain.business.RedactionStyle.REMOVE_FULLY
                     : tenantPolicy.styleOf(finding.entityType()));
             if (autoConfirms(finding, tenantPolicy)) {
-                finding.confirm(SYSTEM_ACTOR, "Auto-confirmed by tenant confidence policy");
+                // Task 0294: recorded as decided by AUTO:CONFIDENCE_POLICY.
+                finding.confirmAutomatically("CONFIDENCE_POLICY", "Auto-confirmed by tenant confidence policy");
             }
         }
         if (!findings.isEmpty()) {

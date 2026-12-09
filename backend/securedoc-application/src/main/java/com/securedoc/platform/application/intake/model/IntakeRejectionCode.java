@@ -36,6 +36,10 @@ public enum IntakeRejectionCode {
     ACCESS_DENIED,
     /** Task 0023 C2: a resumed drop no longer matches the case already made from it. */
     RECOVERY_CONFLICT,
+    /** Task 0293: the folder's trigger file lists its files, and the drop holds a PDF it doesn't name. */
+    UNLISTED_FILE,
+    /** Task 0293: the trigger file's entity check doesn't match the folder's entity. */
+    WRONG_ENTITY,
     /** Task 0023 C2: any other fault; the exception type is in the audit detail and the log. */
     INTERNAL_ERROR
 }
