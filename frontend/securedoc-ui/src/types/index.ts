@@ -843,7 +843,30 @@ export interface TechnicalExceptionItem {
 
 /** Task 0021: the watched folder's settings (Tenant IT). */
 /** Task 0293: how a watched folder's trigger file is found and read. Paths and words only, never a value. */
-export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER';
+export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER' | 'DELIMITED' | 'KEY_VALUE' | 'FIXED_WIDTH' | 'XLSX';
+
+/** Task 0304: one row per document (the rows agree on the case's fields), or one row for the case. */
+export type TriggerRows = 'PER_DOCUMENT' | 'ONE_ROW';
+
+/** Task 0304: how a DELIMITED, FIXED_WIDTH, XLSX or KEY_VALUE file is cut into values. */
+export interface TriggerLayout { delimiter?: string | null; header?: boolean; rows?: TriggerRows; listSeparator?: string | null }
+
+/** Task 0304: when a drop is ready. */
+export type TriggerReadinessMode = 'TRIGGER' | 'MANIFEST_AND_MARKER' | 'LOCK_WHILE_WRITING';
+export interface TriggerReadiness { mode: TriggerReadinessMode; pattern?: string | null; settleSeconds?: number }
+
+/** Task 0304: one field an example held. A value that looks sensitive comes as its shape only (sample null). */
+export interface FoundTriggerField { name: string; path: string; repeated: boolean; sample: string | null; shape: string; group: string | null }
+
+/** Task 0304: what "Start from an example" found. */
+export interface TriggerDiscovery {
+  format: TriggerFileFormat;
+  layout: TriggerLayout;
+  rows: number;
+  fields: FoundTriggerField[];
+  filesPath: string | null;
+  fileNamePath: string | null;
+}
 
 export interface TriggerMapping {
   /** Null: the installed default (read-only when sent). */
@@ -863,6 +886,9 @@ export interface TriggerMapping {
   entityCheckValue?: string | null;
   restoredFrom?: number | null;
   createdAt?: string | null;
+  /** Task 0304 (null or missing: the defaults). */
+  layout?: TriggerLayout | null;
+  readiness?: TriggerReadiness | null;
 }
 
 /** required: required or Primary (0293: a drop without it is refused). */
