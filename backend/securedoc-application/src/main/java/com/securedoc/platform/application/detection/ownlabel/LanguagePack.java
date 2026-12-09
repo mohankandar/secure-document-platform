@@ -110,6 +110,51 @@ public final class LanguagePack {
         return false;
     }
 
+    /**
+     * Task 0317: a list's phrases as written (words split by one space, nothing folded: the label tables compare words
+     * their own way), every language's in {@link #LANGUAGES} order, each in its file's order. Empty when no language
+     * has the key.
+     */
+    static List<List<String>> asWritten(String key) {
+        List<List<String>> phrases = new ArrayList<>();
+        for (Properties p : packs()) {
+            String list = p.getProperty(key);
+            if (list == null) continue;
+            for (String phrase : list.split("\\|")) {
+                String t = phrase.strip();
+                if (t.isEmpty()) continue;
+                if (!t.equals(t.toLowerCase(Locale.ROOT)) || t.contains("  ")) {
+                    throw new IllegalStateException("Language pack " + key + ": phrase not lower case with single spaces");
+                }
+                phrases.add(List.of(t.split(" ")));
+            }
+        }
+        return List.copyOf(phrases);
+    }
+
+    /** Task 0317: every key the packs hold (for the check that a kind's labels name a kind of the list). */
+    static java.util.Set<String> keys() {
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        packs().forEach(p -> keys.addAll(p.stringPropertyNames()));
+        return keys;
+    }
+
+    private static List<Properties> packs() {
+        List<Properties> packs = new ArrayList<>();
+        for (String language : LANGUAGES) {
+            String resource = "/detection/labels/" + language + ".properties";
+            try (InputStream in = LanguagePack.class.getResourceAsStream(resource)) {
+                if (in == null) throw new IllegalStateException("Language pack resource missing: " + resource);
+                Properties p = new Properties();
+                p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+                packs.add(p);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Language pack resource unreadable: " + resource, e);
+            }
+        }
+        return packs;
+    }
+
     static List<List<String>> load(String key) {
         List<List<String>> phrases = new ArrayList<>();
         for (String language : LANGUAGES) {
