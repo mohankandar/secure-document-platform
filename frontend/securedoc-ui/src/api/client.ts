@@ -64,6 +64,8 @@ import type {
   DraftConnectionTestResult,
   RoutingRule,
   RoutingRuleRequest,
+  SourceIntakeType,
+  IntakeType,
   RoutingDestinationOption,
   DerivedDelivery,
   ProcessingStorageOverview,
@@ -546,6 +548,15 @@ class ApiClient {
 
   async unmarkBulkSource(source: string): Promise<BulkSources> {
     return this.request(`/bulk-sources/${encodeURIComponent(source)}`, { method: 'DELETE' });
+  }
+
+  /** Task 0307 (R12): each intake source is Live or Migration. */
+  async listIntakeTypes(): Promise<SourceIntakeType[]> {
+    return this.request('/integrations/intake-types');
+  }
+
+  async setIntakeType(sourceKey: string, intakeType: IntakeType): Promise<SourceIntakeType> {
+    return this.request('/integrations/intake-types', { method: 'PUT', body: JSON.stringify({ sourceKey, intakeType }) });
   }
 
   async getSourcePriorities(): Promise<SourcePriorities> {
