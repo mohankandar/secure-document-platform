@@ -8,7 +8,7 @@ Design chat 2026-12-09 03:58. The first customer moves its whole archive (1970s 
 
 ## 2. The drop maker (part 1)
 
-- **Set:** a new made-up part **`mig1`** from B's generator (`test-tools/timeshare/tsgen.py`, task 0289), its own seed (`20261299`), about **222 cases = about 2,000 PDFs**, a third per era. Built in a throwaway container as `build-ts1.sh` does, into `C:\dev\lexavault\test-pdfs\migration-mig1`. Never ts1w or ts1h, never their seeds or folders (asked B, QUEUE-B 04:0x).
+- **Set:** a new made-up part **`mig1`** from B's generator (`test-tools/timeshare/tsgen.py`, task 0289), its own seed (`20261299`), about **222 cases = about 2,000 PDFs**, a third per era. Built in a throwaway container as `build-ts1.sh` does, into `C:\dev\lexavault\test-pdfs\migration-mig1`. Never ts1w or ts1h, never their seeds or folders (asked B in QUEUE-B, 04:01).
 - **The generator stays on B's branch** until 0289 merges; the kit names its path as a setting (`--generator <folder>`), it does not copy it.
 - **Dripping:** `drop.mjs` copies cases into the watched folder in waves (`--wave 50 --every 120s`, or all at once), each case PDFs first and the **trigger file last** (`--trigger lexavault|xml|customer-json`; xml and customer-json need 0293 and a saved mapping on an entity folder, 0274 switch on). It writes `drops.json`: case name, drop time, file names and sizes. That is the "documents in" list.
 
