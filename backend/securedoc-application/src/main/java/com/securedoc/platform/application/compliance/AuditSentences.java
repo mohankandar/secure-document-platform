@@ -100,6 +100,7 @@ public final class AuditSentences {
             entry("DERIVED_DOCUMENT_DELIVERY_FAILED", "Could not deliver a document"),
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
             entry("ROUTING_SKIPPED_MIGRATION", "Routing skipped: migration"),
+            entry("SOURCE_INTAKE_TYPE_CHANGED", "Changed an intake source to live or migration"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),
             entry("SENSITIVE_DATA_POLICY_CHANGED", "Changed the sensitive-data settings"),

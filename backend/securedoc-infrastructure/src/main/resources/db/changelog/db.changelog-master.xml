@@ -78,6 +78,8 @@
     <include file="db/changelog/042-sensitivity-levels.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
+    <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->
+    <include file="db/changelog/110-migration-intake-type.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>
     <!-- Task 0141: right after 044, before 045 (see its note). -->
     <include file="db/changelog/099-destination-keep-at-most-7-days.xml"/>
