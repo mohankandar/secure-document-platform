@@ -214,6 +214,35 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0313 (a): an SSN-shaped value whose only label beside it is a business's own reference is no finding
+     * ({@link BusinessLabelHolds}; {@code securedoc.detection.other-label-beats-shape.enabled}, default off).
+     */
+    private boolean otherLabelBeatsShape;
+
+    /**
+     * Task 0313 (b): a date with a role label beside it is never a date of birth or a licence number
+     * ({@code securedoc.detection.date-role.enabled}, default off; the AI's answers here, the final check's vision in
+     * {@link VisionFindings}).
+     */
+    private boolean dateRole;
+
+    public SensitiveDataDetectionService withDateRole(boolean on) {
+        this.dateRole = on;
+        VisionFindings.dateRole(on);
+        return this;
+    }
+
+    /** Task 0313 (b): the kinds a dated value is never. */
+    static boolean datedKind(EntityType type) {
+        return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;
+    }
+
+    public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
+        this.otherLabelBeatsShape = on;
+        return this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
@@ -594,6 +623,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        if (otherLabelBeatsShape) {
+            List<DetectedEntity> beforeBusiness = mergedEntities;
+            mergedEntities = BusinessLabelHolds.withoutBusinessNumbers(mergedEntities, pagesByNumber,
+                    java.time.LocalDate.now(java.time.ZoneOffset.UTC));
+            if (DebugTrace.on() && mergedEntities.size() != beforeBusiness.size()) {
+                List<DetectedEntity> business = new ArrayList<>(beforeBusiness);
+                business.removeAll(mergedEntities);
+                traceEntities("dropped.businessNumber", business, pagesByNumber);
+            }
+        }
         if (DebugTrace.on()) {
             traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
             traceEntities("merged", mergedEntities, pagesByNumber);
@@ -976,6 +1015,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     discovery.entityType(), matchedText, trustedContext));
             SensitiveCandidatePlausibilityPolicy.Evaluation plausibility = candidatePlausibilityPolicy.evaluate(
                     type, matchedText, trustedContext, maskSsnLastFour, validation.outcome());
+            // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a
+            // date of birth or a licence number, whatever the AI named it.
+            if (dateRole && plausibility.plausible() && offsets != null && datedKind(type)
+                    && com.securedoc.platform.application.detection.ownlabel.DateRole.hasRole(
+                    com.securedoc.platform.application.detection.ownlabel.PageWords.fromPageText(page),
+                    com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(offsets[0], offsets[1]))) {
+                plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
+            }
             if (!plausibility.plausible()) {
                 // Do not persist impossible/contradictory classifications as low-confidence review
                 // clutter. Log only type/page/reason; never the candidate value or surrounding text.

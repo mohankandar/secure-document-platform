@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.detection;
 
 import com.securedoc.platform.application.debug.DebugTrace;
+import com.securedoc.platform.application.detection.ownlabel.DateRole;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
@@ -67,6 +68,12 @@ final class OwnLabelRuleReader {
                     + "|(?<![\\w])\\d{1,2}\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?\\d{4}(?!\\d)");
     private static final Pattern CARD_RUN = Pattern.compile(
             "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9])");
+    /**
+     * Task 0313 (b) (a card form's "card number, then MM/YY" on one line): the card's digit run ends before a date's
+     * slash, so the expiry's month is never part of the card number (nor under its cover).
+     */
+    private static final Pattern CARD_RUN_BEFORE_DATE = Pattern.compile(
+            "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9/])");
     private static final Pattern SCORE = Pattern.compile("(?<![\\w$.,/:(-])([3-8][0-9OoIl|]{2})(?![\\w%/:)-]|[.,]\\d)");
     private static final Pattern ACCOUNT = Pattern.compile(
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
@@ -329,6 +336,14 @@ final class OwnLabelRuleReader {
                 ValueShape.VALID, null, false));
     }
 
+    /** Task 0313 (b): whether a date's role label decides its kind, and a card's run ends before a date (default off). */
+    private boolean dateRole;
+
+    OwnLabelRuleReader withDateRole(boolean on) {
+        this.dateRole = on;
+        return this;
+    }
+
     /** Task 0291: whether a confirmed machine-readable zone proves its values (default off). */
     OwnLabelRuleReader withMrzCheck(boolean on) {
         this.mrzCheck = on;
@@ -436,7 +451,7 @@ final class OwnLabelRuleReader {
     private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
-        Matcher m = CARD_RUN.matcher(p.text());
+        Matcher m = (dateRole ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
         while (m.find()) {
             String raw = m.group();
             String digits = digitsOf(raw);
@@ -679,6 +694,12 @@ final class OwnLabelRuleReader {
         // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
         Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
                 OwnLabelRule.decide(kind, evidence));
+        // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a date of
+        // birth or a licence number.
+        if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)
+                && !outcome.dropped() && DateRole.hasRole(p.words(), ValuePlace.ofText(start, end))) {
+            outcome = Outcome.drop();
+        }
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
             DebugTrace.record(p.number(), "rules.evidence",

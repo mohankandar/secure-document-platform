@@ -1035,7 +1035,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage) {
+                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1059,7 +1063,10 @@ public class ApplicationServiceConfig {
                                 .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
                                 .filter(java.util.Objects::nonNull)
                                 .toList())
-                        .orElse(java.util.List.of()));
+                        .orElse(java.util.List.of()))
+                // Task 0313: a business's own number is no SSN (a); a date's role decides its kind (b). Both default off.
+                .withOtherLabelBeatsShape(otherLabelBeatsShape)
+                .withDateRole(dateRole);
     }
 
     /**

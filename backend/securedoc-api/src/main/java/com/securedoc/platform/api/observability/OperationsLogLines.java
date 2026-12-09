@@ -100,6 +100,10 @@ public class OperationsLogLines {
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
                 // Task 0291: the machine-readable zone check (default off).
                 + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
+                // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
+                + " otherLabelBeatsShape=" + onOff(environment.getProperty(
+                        "securedoc.detection.other-label-beats-shape.enabled", "false"))
+                + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 
