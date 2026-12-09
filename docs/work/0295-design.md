@@ -117,19 +117,19 @@ Only for a candidate still open after steps 2-3:
 
 ## 8. The 7 detection holds in the owner's 8 Dec run (58 cases, Review 13 = 6 field checks + 7 detection)
 
-| # | Set | Today's reason | What the layer adds | Expected |
+Pages from B's list (22:24; case, file and page, no values):
+
+| # | Case, file, page | Today's reason | What the layer adds | Expected |
 |---|---|---|---|---|
-| 1 | v6e | FINAL_CHECK:CARD (card-auth slip; the final check finds a card number uncovered) | Region **table** on the slip: the number sits under "Card No." (context label). Luhn passes (value check). Two sources, so it is covered at detection and the final check finds nothing. | decided (covered) |
-| 2 | v6e | OTHER_LABEL_CLAIMS + UNREADABLE_AFTER_LABEL on CREDIT_CARD_NUMBER (same slip: "Credit Card # Exp." read as one line, "Exp." taken as the value) | Region **table**: "Exp." is its own column header. The card number's cell links to "Card #" and the expiry's to "Exp.". The two labels no longer compete; Luhn passes. | decided (covered) |
-| 3 | v7x | STRONG_SHAPE_NO_LABEL:SSN (nine digits in a sentence, no label next to it) | Region **text**: the sentence before names whose number it is ("…the taxpayer's identification number…"). With the SSN range check, two sources: covered. A sentence naming another kind (an account or order number) gives a conflict, so Review. | decided, if the sentence names it |
-| 4 | v7x | UNREADABLE_AFTER_LABEL:SSN (marks in the SSN box no reader read: scribble or handwriting) | No value can be read, so no check can pass. The layer still names the **region** (form field "SSN"). The proposed cover stays as today: covered at the field, with Review. | stays in Review (right: nothing to prove) |
-| 5 | v7x | OTHER_LABEL_CLAIMS:SSN (another label nearer than the SSN label) | **Form** region: the value's own field box has the SSN label; the other label belongs to the next field. With the SSN range check: covered. | decided |
-| 6 | v7x | SHAPE_NOT_VALID:DATE_OF_BIRTH (a DOB label over a value that is not a valid date as read) | Second reader (docTR vs Tesseract) reads the same box. If both read the same valid date, that is two sources: covered. If they disagree, Review. With a zone on the page (0291), a confirmed zone DOB equal to it proves it. | decided when a second read agrees |
-| 7 | v7x | CHARACTERS_UNSURE:BANK_ROUTING_NUMBER (low-confidence characters) | ABA 3-7-1 check on the read characters, plus the **cheque/MICR** region or a "Routing" field label. Both pass: covered. Check fails: Review. | decided when the check passes |
+| 1 | v7x-09 docusign contract, purchase agreement p1 | STRONG_SHAPE_NO_LABEL:SSN (nine digits in the contract's text, no label beside it) | Region **text**: the sentence (or the one before) names whose number it is. With the SSN range check that is two sources, so covered. A sentence naming another kind (account, order, loan) is a conflict, so Review. | decided, if the sentence names it |
+| 2 | v7x-07 passport page p1 | SHAPE_NOT_VALID:DATE_OF_BIRTH (the zone's check digit is wrong **on purpose**) | Region **zone**: 0291 does not confirm a zone whose digit fails, so there is no second source. | **stays in Review** (right: a planted bad digit must reach a person) |
+| 3 | v7x-10 credit application p1 | UNREADABLE_AFTER_LABEL:SSN (marks in the SSN field no reader reads) | Region **form** names the field, but nothing can be read, so no check can pass. Covered at the field with Review, as today. | **stays in Review** (nothing to prove) |
+| 4 | v7x-13 autopay enrollment p1 | CHARACTERS_UNSURE:BANK_ROUTING_NUMBER (the value split over two lines) | Region **form**: both pieces sit in the "Routing" field's region, and the joined value passes ABA 3-7-1. Two sources, so covered. The check fails: Review. | decided when the check passes |
+| 5 | v7x-14 bank statement p1 | OTHER_LABEL_CLAIMS:SSN (another label nearer than the SSN label) | Region **form/table**: the value's own field or column has the SSN label; the nearer label belongs to the next field. With the SSN range check: covered. | decided |
+| 6 | v6e-09 card-auth form p1 | OTHER_LABEL_CLAIMS + UNREADABLE_AFTER_LABEL on CREDIT_CARD_NUMBER ("Credit Card # Exp." read as one line, "Exp." taken as the value; the page also has a CVV) | Region **form**: "Card #" and "Exp." are separate fields, each with its own value box. The card number's box passes Luhn, and "Exp." is no value. | decided (covered) |
+| 7 | v6e-16 card-auth form p1 | FINAL_CHECK:CARD (detection did not ask; the final check found a card number uncovered) | Region **form**: the card field's value with Luhn is covered at detection, so the final check finds nothing. Why detection missed it is looked at on the page before code (a missed value, not a hold reason of the rules). | decided if the region holds the value |
 
-Expected: 4 to 6 of the 7 are decided without a person. #4 stays in Review by design, and #6 depends on the second read. So Review goes from 13 to about 8-9 of 58; the 6 field checks are not touched by this layer. Each row is a hypothesis until measured: proof is v6d/v6/v6e/v7/v7x and ts1w with the switch on vs off, and the 14 + 15 traps.
-
-**Open:** I wrote the slip and the v7x reasons from B's scorecards (reasons and documents, no values). Before code, B's per-case table gives the exact page for each; one look per page confirms the region type.
+Expected: 5 of the 7 decided without a person (1, 4, 5, 6, 7). 2 and 3 stay in Review by design. So Review goes from 13 to about 8 of 58; the 6 field checks are not touched by this layer. Each row is a hypothesis until measured: proof is v6d/v6/v6e/v7/v7x and ts1w with the switch on vs off, and the 14 + 15 traps.
 
 ## 9. Speed and volume (R4, R11)
 
@@ -154,8 +154,8 @@ Expected: 4 to 6 of the 7 are decided without a person. #4 stays in Review by de
 
 1. 0290 result: are Docling's regions good on our pages (and old scans) and fast enough on CPU? If not, Source B only.
 2. Regions + context records, with the switch, no decisions changed: a debug trace shows region and context per candidate. Measure how often the context names the kind correctly.
-3. The confirm step for value checks + context labels (holds 1, 2, 3, 5, 7).
-4. The second-reader source (hold 6).
+3. The confirm step for value checks + context labels (holds 1, 4, 5, 6, 7).
+4. The second-reader source (a value read differently by the two readers; none of the 7 needs it).
 5. The grounded AI question.
 6. Week 3: learning from Review keyed by layout + region + label (R8).
 
