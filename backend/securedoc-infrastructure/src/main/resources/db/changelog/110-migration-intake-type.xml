@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0307 (R12, owner 9 Dec 2026 09:52, schema change approved): migration documents are never routed again.
+        An intake source says whether it brings LIVE work or MIGRATION documents (delivered years ago), a case keeps
+        the type it was made with, and a split-routing rule says which cases it applies to. Every existing row takes
+        today's behaviour exactly: LIVE sources and cases, LIVE_ONLY rules. Expand-only.
+
+        Included right after 089 in the master changelog (after 042, the last of the four tables), not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="110-01-connection-intake-type" author="lexavault">
+        <addColumn tableName="integration_connections">
+            <column name="intake_type" type="VARCHAR(20)" defaultValue="LIVE"
+                    remarks="For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE integration_connections ADD CONSTRAINT ck_integration_connections_intake_type CHECK (intake_type IN ('LIVE', 'MIGRATION'))</sql>
+        <rollback>
+            <dropColumn tableName="integration_connections" columnName="intake_type"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="110-02-watched-folder-intake-type" author="lexavault">
+        <addColumn tableName="watched_folder_settings">
+            <column name="intake_type" type="VARCHAR(20)" defaultValue="LIVE"
+                    remarks="What the folder brings (task 0307): LIVE (the default) or MIGRATION (documents from the old system, already delivered years ago). Used for the installed folder, which has no integration_connections row; an entity's own folder takes its connection's intake_type.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE watched_folder_settings ADD CONSTRAINT ck_watched_folder_settings_intake_type CHECK (intake_type IN ('LIVE', 'MIGRATION'))</sql>
+        <rollback>
+            <dropColumn tableName="watched_folder_settings" columnName="intake_type"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="110-03-routing-rule-applies-to" author="lexavault">
+        <addColumn tableName="routing_rules">
+            <column name="applies_to" type="VARCHAR(20)" defaultValue="LIVE_ONLY"
+                    remarks="Which cases the rule may route, by the case's intake type (task 0307): LIVE_ONLY (the default, and every rule made before 0307), MIGRATION_ONLY or BOTH. A migration case is never routed under a LIVE_ONLY rule; the audit then says routing skipped: migration.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE routing_rules ADD CONSTRAINT ck_routing_rules_applies_to CHECK (applies_to IN ('LIVE_ONLY', 'MIGRATION_ONLY', 'BOTH'))</sql>
+        <rollback>
+            <dropColumn tableName="routing_rules" columnName="applies_to"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="110-04-case-intake-type" author="lexavault">
+        <addColumn tableName="document_packages">
+            <column name="intake_type" type="VARCHAR(20)" defaultValue="LIVE"
+                    remarks="The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE document_packages ADD CONSTRAINT ck_document_packages_intake_type CHECK (intake_type IN ('LIVE', 'MIGRATION'))</sql>
+        <rollback>
+            <dropColumn tableName="document_packages" columnName="intake_type"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

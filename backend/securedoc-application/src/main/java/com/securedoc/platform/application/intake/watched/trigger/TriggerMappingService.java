@@ -37,9 +37,21 @@ public final class TriggerMappingService {
         @Override public String toString() { return "FieldResult[" + key + ", found=" + found + "]"; }
     }
 
-    /** What Test found: a refusal (its LexaVault code and the setting it came from), or each field's result. */
+    /**
+     * What Test found: a refusal (its LexaVault code and the setting it came from), or each field's result. Task 0304:
+     * {@code drop}, when names were sent, says whether a drop holding them would be taken now or would wait, and why.
+     */
     public record TestResult(String refusalCode, String refusedAt, List<FieldResult> fields, String priority,
-                             String level, List<String> files, List<String> notFound) {
+                             String level, List<String> files, List<String> notFound, TriggerFileRule.DropCheck drop) {
+        public TestResult(String refusalCode, String refusedAt, List<FieldResult> fields, String priority,
+                          String level, List<String> files, List<String> notFound) {
+            this(refusalCode, refusedAt, fields, priority, level, files, notFound, null);
+        }
+
+        TestResult withDrop(TriggerFileRule.DropCheck check) {
+            return new TestResult(refusalCode, refusedAt, fields, priority, level, files, notFound, check);
+        }
+
         @Override public String toString() { return "TestResult[refusal=" + refusalCode + "]"; }
     }
 
@@ -49,10 +61,20 @@ public final class TriggerMappingService {
     private final AuditService auditService;
     private final Clock clock;
     private final String installedTriggerName;
+    private final TriggerFileDiscoveryPort discovery;
 
     public TriggerMappingService(TriggerMappingRepository repository, TriggerFileReaderPort reader,
                                  Function<TenantId, List<FieldDefinition>> activeFields, AuditService auditService,
                                  Clock clock, String installedTriggerName) {
+        this(repository, reader, activeFields, auditService, clock, installedTriggerName, example -> {
+            throw new ValidationException(LvErrorCode.CFG_001, "Start from an example is not available");
+        });
+    }
+
+    public TriggerMappingService(TriggerMappingRepository repository, TriggerFileReaderPort reader,
+                                 Function<TenantId, List<FieldDefinition>> activeFields, AuditService auditService,
+                                 Clock clock, String installedTriggerName, TriggerFileDiscoveryPort discovery) {
+        this.discovery = Objects.requireNonNull(discovery);
         this.repository = Objects.requireNonNull(repository);
         this.reader = Objects.requireNonNull(reader);
         this.activeFields = Objects.requireNonNull(activeFields);
@@ -111,12 +133,42 @@ public final class TriggerMappingService {
 
     /** Reads a sample through the rule given (or the folder's own). Nothing is stored or audited. */
     public TestResult test(TenantId tenantId, String folderKey, TriggerFileRule rule, String sample) {
+        return test(tenantId, folderKey, rule, sample == null ? new byte[0] : sample.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Task 0304: the sample as the file's own bytes (an .xlsx, a UTF-16 text). Nothing is stored or audited. */
+    public TestResult test(TenantId tenantId, String folderKey, TriggerFileRule rule, byte[] sample) {
+        return test(tenantId, folderKey, rule, sample, null);
+    }
+
+    /** At most this many names in a drop sent to Test, each at most {@link #MAX_DROP_NAME} characters. */
+    public static final int MAX_DROP_NAMES = 1000;
+    public static final int MAX_DROP_NAME = 255;
+
+    /**
+     * Task 0304 (design 2a): as above; with {@code dropNames} (the names in a drop, as the sender writes them), also
+     * whether that drop would be taken now or would wait, and why. Names only; nothing is stored, logged or audited.
+     */
+    public TestResult test(TenantId tenantId, String folderKey, TriggerFileRule rule, byte[] sample,
+                           List<String> dropNames) {
         TriggerFileRule used = rule != null ? rule : current(tenantId, folderKey).rule();
+        TriggerFileRule.DropCheck check = null;
+        if (dropNames != null) {
+            if (dropNames.size() > MAX_DROP_NAMES
+                    || dropNames.stream().anyMatch(n -> n != null && n.length() > MAX_DROP_NAME)) {
+                throw new ValidationException(LvErrorCode.CFG_001, "Too many names, or a name too long");
+            }
+            check = used.checkDrop(dropNames);
+        }
+        return read(tenantId, used, sample).withDrop(check);
+    }
+
+    private TestResult read(TenantId tenantId, TriggerFileRule used, byte[] sample) {
         if (used.format() == TriggerFileRule.Format.LEXAVAULT_JSON) {
-            throw new ValidationException(LvErrorCode.CFG_001, "Test reads the customer's JSON, XML or marker files");
+            throw new ValidationException(LvErrorCode.CFG_001, "Test reads the customer's own trigger files");
         }
         requireUsable(tenantId, used);
-        byte[] content = sample == null ? new byte[0] : sample.getBytes(StandardCharsets.UTF_8);
+        byte[] content = sample == null ? new byte[0] : sample;
         TriggerFileReading reading = reader.read(used, content);
         if (reading.isRefused()) {
             return new TestResult(LvErrorCodes.forIntakeRejection(reading.refusal()).code(), reading.refusedAt(),
@@ -135,6 +187,23 @@ public final class TriggerMappingService {
                 reading.level() == null ? null : reading.level().name(),
                 reading.files() == null ? List.of() : reading.files().stream().map(TriggerFileReading.ListedFile::name).toList(),
                 reading.notFound());
+    }
+
+    /**
+     * Task 0304: lists what an example trigger file holds, so the admin picks fields instead of typing paths. The
+     * example is held for this call only: never stored, logged or audited (as Test). A found value is shown only when
+     * it does not look sensitive (the reader's rule); the screen masks a picked sensitive case field as well.
+     */
+    public TriggerFileDiscoveryPort.Discovery discover(TenantId tenantId, String folderKey, byte[] example) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(folderKey, "folderKey");
+        if (example == null || example.length == 0) {
+            throw new ValidationException(LvErrorCode.CFG_001, "An example file is needed");
+        }
+        if (example.length > TriggerFileReaderPort.MAX_BYTES) {
+            throw new ValidationException(LvErrorCode.CFG_001, "The example is over the size limit");
+        }
+        return discovery.discover(example);
     }
 
     /** Refuses a rule with problems, or one naming a field the entity does not have. */
@@ -166,6 +235,8 @@ public final class TriggerMappingService {
         if (!Objects.equals(a.levelPath(), b.levelPath()) || !a.levelWords().equals(b.levelWords())) out.add("level");
         if (!Objects.equals(a.entityCheckPath(), b.entityCheckPath())
                 || !Objects.equals(a.entityCheckValue(), b.entityCheckValue())) out.add("entityCheck");
+        if (!a.layout().equals(b.layout())) out.add("layout");
+        if (!a.readiness().equals(b.readiness())) out.add("readiness");
         return out.isEmpty() ? List.of("none") : List.copyOf(out);
     }
 }

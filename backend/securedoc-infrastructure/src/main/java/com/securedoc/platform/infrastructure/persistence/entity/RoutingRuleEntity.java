@@ -15,11 +15,14 @@ public class RoutingRuleEntity {
     @Column(name="scan_region",nullable=false,length=30) private String scanRegion;
     @Column(name="destination_connection_id",nullable=false) private UUID destinationConnectionId;
     @Column(nullable=false) private boolean enabled;
+    /** Task 0307: LIVE_ONLY, MIGRATION_ONLY or BOTH. */
+    @Column(name="applies_to",nullable=false,length=20) private String appliesTo="LIVE_ONLY";
     @Column(name="created_at",nullable=false) private Instant createdAt;
     @Column(name="updated_at",nullable=false) private Instant updatedAt;
     public UUID getId(){return id;} public void setId(UUID v){id=v;} public UUID getTenantId(){return tenantId;} public void setTenantId(UUID v){tenantId=v;}
     public String getDestinationLabel(){return destinationLabel;} public void setDestinationLabel(String v){destinationLabel=v;} public String getMarkerType(){return markerType;} public void setMarkerType(String v){markerType=v;}
     public String getMarkerValue(){return markerValue;} public void setMarkerValue(String v){markerValue=v;} public String getScanRegion(){return scanRegion;} public void setScanRegion(String v){scanRegion=v;}
     public UUID getDestinationConnectionId(){return destinationConnectionId;} public void setDestinationConnectionId(UUID v){destinationConnectionId=v;} public boolean isEnabled(){return enabled;} public void setEnabled(boolean v){enabled=v;}
+    public String getAppliesTo(){return appliesTo;} public void setAppliesTo(String v){appliesTo=v;}
     public Instant getCreatedAt(){return createdAt;} public void setCreatedAt(Instant v){createdAt=v;} public Instant getUpdatedAt(){return updatedAt;} public void setUpdatedAt(Instant v){updatedAt=v;}
 }

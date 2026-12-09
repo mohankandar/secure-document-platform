@@ -51,6 +51,8 @@ public class TriggerFileReader implements TriggerFileReaderPort {
             case XML -> readXml(rule, content);
             // A marker's content is not read; LexaVault JSON is read by the folder adapter as before.
             case MARKER -> new TriggerFileReading(null, null, Map.of(), null, null, null, List.of());
+            case DELIMITED, FIXED_WIDTH, XLSX -> readRows(rule, content);
+            case KEY_VALUE -> readKeyValues(rule, content);
             case LEXAVAULT_JSON -> throw new IllegalArgumentException("LexaVault JSON is read by the folder adapter");
         };
     }
@@ -201,6 +203,192 @@ public class TriggerFileReader implements TriggerFileReaderPort {
                 return CaseFieldJson.text(json.valueToTree(values));
             }
         });
+    }
+
+    // ---- Task 0304: rows (DELIMITED, FIXED_WIDTH, XLSX) and KEY_VALUE ----
+
+    /** One row: the value at a path (a column), or null when the row has no such column. */
+    private interface Row {
+        String at(String path);
+    }
+
+    /** The rows of values: the header row (when the layout has one) is not among them. */
+    static List<Row> rowsOf(TriggerFileRule rule, byte[] content) {
+        TriggerFileRule.Layout layout = rule.layout();
+        if (rule.format() == TriggerFileRule.Format.FIXED_WIDTH) {
+            List<String> lines = new ArrayList<>(TriggerTables.lines(TriggerTables.text(content)));
+            if (layout.header() && !lines.isEmpty()) lines.remove(0);
+            List<Row> rows = new ArrayList<>();
+            for (String line : lines) {
+                if (line.isBlank()) continue;
+                rows.add(path -> {
+                    int[] span = TriggerFileRule.characters(path);
+                    return span == null ? null : TriggerTables.characters(line, span[0], span[1]);
+                });
+            }
+            return rows;
+        }
+        List<List<String>> cells = rule.format() == TriggerFileRule.Format.XLSX
+                ? XlsxSheet.rows(content, MAX_BYTES)
+                : TriggerTables.delimited(TriggerTables.text(content), layout.delimiter().charAt(0));
+        Map<String, Integer> names = new LinkedHashMap<>();
+        int first = 0;
+        if (layout.header() && !cells.isEmpty()) {
+            List<String> header = cells.get(0);
+            for (int i = 0; i < header.size(); i++) {
+                String name = header.get(i).strip().toLowerCase(Locale.ROOT);
+                // A name twice is no name: that column is reached as "column N" only.
+                if (!name.isEmpty()) names.merge(name, i, (a, b) -> -1);
+            }
+            first = 1;
+        }
+        List<Row> rows = new ArrayList<>();
+        for (List<String> row : cells.subList(first, cells.size())) {
+            if (row.stream().allMatch(String::isBlank)) continue;
+            rows.add(path -> {
+                Integer index = names.get(path.strip().toLowerCase(Locale.ROOT));
+                if (index == null) index = TriggerFileRule.columnIndex(path);
+                if (index < 0) return null;
+                return index < row.size() ? row.get(index).strip() : "";
+            });
+        }
+        return rows;
+    }
+
+    private TriggerFileReading readRows(TriggerFileRule rule, byte[] content) {
+        List<Row> rows;
+        try {
+            rows = rowsOf(rule, content);
+        } catch (TriggerTables.Unreadable unreadable) {
+            return TriggerFileReading.refused(IntakeRejectionCode.MALFORMED_TRIGGER, unreadable.getMessage());
+        }
+        boolean oneRow = rule.layout().rows() == TriggerFileRule.Rows.ONE_ROW;
+        try {
+            if (oneRow && rows.size() != 1) throw malformed("rows");
+            Values values = path -> {
+                List<String> out = new ArrayList<>();
+                for (Row row : rows) {
+                    String v = row.at(path);
+                    if (v != null && !v.isBlank()) out.add(v.strip());
+                }
+                return out;
+            };
+            List<ListedFile> files = null;
+            List<String> notFound = new ArrayList<>();
+            if (rule.filesPath() != null) {
+                if (oneRow) {
+                    files = split(values.of(rule.filesPath()), rule.layout().listSeparator());
+                } else {
+                    files = new ArrayList<>();
+                    for (Row row : rows) {
+                        String name = row.at(rule.filesPath());
+                        // One row per document: a row without its file name is not a document row.
+                        if (name == null || name.isBlank()) throw malformed("files");
+                        files.add(new ListedFile(name.strip(), blankToNull(row, rule.documentIdPath()),
+                                blankToNull(row, rule.replacesPath())));
+                    }
+                }
+                if (files.isEmpty()) { files = null; notFound.add("files"); }
+            }
+            return mapValues(rule, values, true, files, notFound);
+        } catch (Refusal refusal) {
+            return TriggerFileReading.refused(refusal.code, refusal.at);
+        }
+    }
+
+    private static String blankToNull(Row row, String path) {
+        if (path == null) return null;
+        String v = row.at(path);
+        return v == null || v.isBlank() ? null : v.strip();
+    }
+
+    private TriggerFileReading readKeyValues(TriggerFileRule rule, byte[] content) {
+        Map<String, List<String>> keyValues;
+        try {
+            keyValues = TriggerTables.keyValues(TriggerTables.text(content));
+        } catch (TriggerTables.Unreadable unreadable) {
+            return TriggerFileReading.refused(IntakeRejectionCode.MALFORMED_TRIGGER, unreadable.getMessage());
+        }
+        Values values = path -> TriggerTables.valuesOf(keyValues, path).stream()
+                .filter(v -> !v.isBlank()).map(String::strip).toList();
+        try {
+            List<ListedFile> files = null;
+            List<String> notFound = new ArrayList<>();
+            if (rule.filesPath() != null) {
+                files = split(values.of(rule.filesPath()), rule.layout().listSeparator());
+                if (files.isEmpty()) { files = null; notFound.add("files"); }
+            }
+            return mapValues(rule, values, false, files, notFound);
+        } catch (Refusal refusal) {
+            return TriggerFileReading.refused(refusal.code, refusal.at);
+        }
+    }
+
+    /** Every non-blank value at a path, in order. */
+    private interface Values {
+        List<String> of(String path);
+    }
+
+    /**
+     * The case's values. {@code rowsMustAgree}: one row per document, so each field has one value however many rows
+     * hold it, else the file disagrees with itself (LV-INT-031 at the field). KEY_VALUE: a key given several times
+     * fills its field with all of them, as an XML element given several times does.
+     */
+    private static TriggerFileReading mapValues(TriggerFileRule rule, Values values, boolean rowsMustAgree,
+                                                List<ListedFile> files, List<String> notFound) {
+        if (rule.entityCheckPath() != null) {
+            String found = agreed(values.of(rule.entityCheckPath()), "entityCheck");
+            if (found == null || !found.equals(rule.entityCheckValue())) {
+                throw new Refusal(IntakeRejectionCode.WRONG_ENTITY, "entityCheck");
+            }
+        }
+        Map<String, String> identifiers = new LinkedHashMap<>();
+        rule.fields().forEach((key, path) -> {
+            List<String> found = values.of(path);
+            String value;
+            if (rowsMustAgree) {
+                value = agreed(found, key);
+            } else {
+                List<String> distinct = found.stream().distinct().toList();
+                value = distinct.isEmpty() ? null : distinct.size() == 1 ? distinct.get(0) : CaseFieldText.several(distinct);
+            }
+            if (value == null) notFound.add(key);
+            else identifiers.put(key, value);
+        });
+        PipelinePriority priority = null;
+        if (rule.priorityPath() != null) {
+            String word = agreed(values.of(rule.priorityPath()), "priority");
+            if (word == null) notFound.add("priority");
+            else priority = priority(word, rule.priorityWords());
+        }
+        SensitivityLevel level = null;
+        if (rule.levelPath() != null) {
+            String word = agreed(values.of(rule.levelPath()), "level");
+            if (word == null) notFound.add("level");
+            else level = level(word, rule.levelWords());
+        }
+        return new TriggerFileReading(null, null, identifiers, priority, level, files, notFound);
+    }
+
+    /** The one value the rows agree on (empty rows agree with any), or null; two different values are refused. */
+    private static String agreed(List<String> found, String at) {
+        String value = null;
+        for (String v : found) {
+            if (value == null) value = v;
+            else if (!value.equals(v)) throw malformed(at);
+        }
+        return value;
+    }
+
+    /** A file list held in one or more values, split by the separator; names trimmed, empty parts skipped. */
+    private static List<ListedFile> split(List<String> held, String separator) {
+        List<ListedFile> out = new ArrayList<>();
+        for (String value : held) {
+            for (String part : value.split(java.util.regex.Pattern.quote(separator))) {
+                if (!part.isBlank()) out.add(new ListedFile(part.strip(), null, null));
+            }
+        }
+        return out;
     }
 
     // ---- XML ----

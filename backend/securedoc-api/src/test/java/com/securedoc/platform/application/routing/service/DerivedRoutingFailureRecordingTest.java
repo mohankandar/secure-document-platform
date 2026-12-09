@@ -62,6 +62,8 @@ class DerivedRoutingFailureRecordingTest {
         when(rule.id()).thenReturn(UUID.randomUUID());
         when(rule.destinationConnectionId()).thenReturn(destination.id());
         when(rule.destinationLabel()).thenReturn("Archive");
+        // Task 0307: a mocked rule must say it applies to the (live) case, as every real rule made before 0307 does.
+        when(rule.appliesTo(any(com.securedoc.platform.domain.intake.IntakeType.class))).thenReturn(true);
 
         deliveries = mock(DerivedDeliveryRepository.class);
         connections = mock(IntegrationConnectionRepository.class);
