@@ -31,6 +31,12 @@ public interface SensitiveDataDetectionPort {
     String MRZ_WORD_DETECTOR = "own-label-rule-mrz-word";
 
     /**
+     * Task 0298: the detector name of another copy of a value already found (same characters, whole words, same
+     * pages searched; {@code SameValueCopies}). Its proof is the equality: it takes its value's kind and decision.
+     */
+    String SAME_VALUE_DETECTOR = "same-value";
+
+    /**
      * Task 0291: the detector name of a value of a machine-readable zone whose check digits all pass
      * ({@code MrzZone}; TD1, TD2 or TD3). The zone's lines were read exactly as printed, so the box is the value's share
      * of its line by that line's own count (30, 36 or 44; {@code FindingLocationMapper.resolveMrzBox}).

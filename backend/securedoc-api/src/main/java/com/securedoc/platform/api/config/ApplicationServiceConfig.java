@@ -1085,7 +1085,9 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
                     listKindSettings,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.same-value.enabled:false}") boolean sameValueCopies) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1101,6 +1103,8 @@ public class ApplicationServiceConfig {
                 // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
                 .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
                         Math.max(0, emptyAnswerLongPage)))
+                // Task 0298: every other copy of a found value (same letters and digits) is covered with it.
+                .withSameValueCopies(sameValueCopies)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

@@ -99,6 +99,8 @@ public class OperationsLogLines {
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0298: every other copy of a found value is covered with it (default off).
+                + " sameValue=" + onOff(environment.getProperty("securedoc.detection.same-value.enabled", "false"))
                 // Task 0291: the machine-readable zone check (default off).
                 + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
                 // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.

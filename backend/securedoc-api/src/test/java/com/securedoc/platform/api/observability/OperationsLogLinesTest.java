@@ -92,6 +92,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0298_theSettingsLineNamesTheSameValueSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" sameValue=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.same-value.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" sameValue=on"), on);
+    }
+
+    @Test
     void task0291_theSettingsLineNamesTheMrzCheckSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();

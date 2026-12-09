@@ -118,7 +118,7 @@ Paths are relative to `/tmp/sdp`. Short forms used below:
 - **Recorded location names ids only, no root or file name** — `recordedLocation` :301-303. Task 0023 B4. IN USE. Test: LocalFolderDeliveryAdapterTest `theRecordedLocationHasIdsOnlyWhileTheFileKeepsItsNameOnDisk`.
 - **File name kept on disk, path-safe** — last path part only, `..` refused, `safeChild` keeps every path under its parent (:277-298). IN USE. Test: LocalFolderDeliveryNamesTest.
 - **versions.json for a later batch** — lineage, version number, the version it follows; ids only (:171-185). Task 0104. IN USE. Test: LocalFolderDeliveryAdapterTest `aLaterBatchSaysWhichVersionEachDocumentIsAndWhichOneItFollows`.
-- **Health check writes and deletes a test file** — `checkDestination` :76-94 (LV-DLV-001 on failure). Task 0028. IN USE (probe bean `ApplicationServiceConfig.java:1557-1560`). Test: ExportDestinationAdapterFollowupsTest.
+- **Health check writes and deletes a test file** — `checkDestination` :76-94 (LV-DLV-001 on failure). Task 0028. IN USE (probe bean `ApplicationServiceConfig.java:1561-1564`). Test: ExportDestinationAdapterFollowupsTest.
 - **The local folder is a destination with a derived id** — name-based UUID from the tenant id (`dom/pipeline/ExportDestinations.java:19-27`), so it can be paused/checked like any other. Task 0028. IN USE. Test: ExportFollowupsTest `theLocalExportFolderIsCheckedAndPausedLikeAnyDestination`.
 - **Leftover staging clean-up** — staging folders of a killed server are erased (through the erase log) only when the case exists in this DB, no RUNNING EXPORT job, no live processing lease, only document folders with regular files, nothing written for claim time + 10 min, no links (`inf/delivery/DeliveryLeftoverAdapter.java:43-150`, `inf/delivery/StagingFolder.java:23-118`, `app/lifecycle/service/DeliveryLeftoverService.java:20-49`, called from `api/lifecycle/RetentionPurgeScheduler.java`). Task 0097. IN USE (local only). Test: DeliveryLeftoverPostgresTest (6), DeliveryLeftoverDrillPostgresTest.
 
@@ -213,8 +213,8 @@ Screens (frontend, read only for callers): `frontend/securedoc-ui/src/studio/adm
 | `securedoc.delivery.type` = `document-store`/`local` | `api/config/DeliveryTypeCheck.java:16-32` (start refuses anything else); `@ConditionalOnProperty` on `LocalFolderDeliveryAdapter.java:50`, `DeliveryLeftoverAdapter.java:39`, `DestinationDeliveryConfig.java:38,44`, `DocumentStoreIntegrationController.java:18`, `ApplicationServiceConfig.java:278` | which master provider exists | IN USE. Test: DeliveryTypeCheckTest |
 | `securedoc.delivery.local.output-path` (default `./securedoc-output`) | `inf/delivery/LocalDeliveryProperties.java:8-12` | local export root | IN USE |
 | `securedoc.delivery.profile-folder` | `DestinationDeliveryConfig.java:30` | profile files folder; blank = none (`DESTINATION_PROFILE_FOLDER_MISSING`) | IN USE |
-| `securedoc.processing.export-mode` | `ExportMode.parse` (`ApplicationServiceConfig.java:1393,1500`; `DestinationDeliveryConfig.java:47`; `DerivedDestinationDeliveryAdapter.java:33`) | must be empty/`job`; `inline` stops the start | IN USE (only as a guard) |
-| `…export-jobs.retry-schedule` (5m,15m,1h,4h,12h) | `ApplicationServiceConfig.java:1512` | case retry delays | IN USE |
+| `securedoc.processing.export-mode` | `ExportMode.parse` (`ApplicationServiceConfig.java:1397,1504`; `DestinationDeliveryConfig.java:47`; `DerivedDestinationDeliveryAdapter.java:33`) | must be empty/`job`; `inline` stops the start | IN USE (only as a guard) |
+| `…export-jobs.retry-schedule` (5m,15m,1h,4h,12h) | `ApplicationServiceConfig.java:1516` | case retry delays | IN USE |
 | `…export-jobs.rebuild-before-retry` (3) | :1446 | rebuild before this retry | IN USE |
 | `…export-jobs.failing-cases-to-pause` (3), `…failing-cases-window-ms` (10 min) | :1447-1448 | backup pause rule | IN USE |
 | `…export-jobs.rate-limit-default-wait-ms` (60 s), `…rate-limit-recovery-ms` (10 min) | :1449-1450 | 429 handling | IN USE |
@@ -248,7 +248,7 @@ Screens (frontend, read only for callers): `frontend/securedoc-ui/src/studio/adm
 - **package_lifecycles, document_packages, package_processing_leases, artifacts, tenant_lifecycle_policies, fld_*** — read by this area's SQL (`DeliveryLeftoverAdapter`, `JdbcExportRetentionRepository`, `JdbcCasePrimaryIdentifierLookup.java:19-31`); owned elsewhere.
 
 ## Borders
-- **Receives from processing**: `queueCaseExport` at `app/processing/service/TriggerPackageProcessingService.java:260`, after the case-field (contract-number, task 0107) check (`ApplicationServiceConfig.java:1378`, `app/casefields/check/CaseFieldCheckService.java`) — mapped by the processing/case-field area.
+- **Receives from processing**: `queueCaseExport` at `app/processing/service/TriggerPackageProcessingService.java:260`, after the case-field (contract-number, task 0107) check (`ApplicationServiceConfig.java:1382`, `app/casefields/check/CaseFieldCheckService.java`) — mapped by the processing/case-field area.
 - **Receives from review/final approval**: `FinalDeliveryApprovalService` (`app/lifecycle/service/FinalDeliveryApprovalService.java:37-55`) re-dispatches processing, which then queues export (review area).
 - **Hands to retention**: `PackageLifecycleService.recordSuccessfulExport`, `nextExportCycle`, `currentBatchDocuments`, `currentBatchVersions` (called `PackageDocumentExportService.java:88,167,222,239`); purge uses `ExportCopyRetention` (`PackageLifecycleService.java:222-306`). (The 7-day stop and hold were removed in 0141.)
 - **Hands to detection**: `RoutingMarkerDetectionPort.detect` → `inf/routing/PdfRoutingMarkerDetectionAdapter.java` (see detection map).
@@ -264,7 +264,7 @@ Screens (frontend, read only for callers): `frontend/securedoc-ui/src/studio/adm
 
 ## Delete / clean-up candidates
 - **DocumentExportService + ExportRedactedDocumentUseCase + ExportRedactedDocumentCommand/Result + `DeliveryPort.deliver` default** — `@Deprecated` single-document export (`app/export/service/DocumentExportService.java:26-37`, `app/port/in/ExportRedactedDocumentUseCase.java:12`, `app/port/out/DeliveryPort.java:30-38`). Search `DocumentExportService\|ExportRedactedDocumentUseCase` in main: only their own files; used only by ExportAuditNoFileNameTest. NOT CALLED.
-- **`retry-delay-ms`, `pause-after-failures`, `ExportJobSettings.retryDelay/pauseAfterFailures`** — read, validated, unused (`ExportJobSettings.java:23,28-30`; `ApplicationServiceConfig.java:1506-1522`). DOES NOTHING.
+- **`retry-delay-ms`, `pause-after-failures`, `ExportJobSettings.retryDelay/pauseAfterFailures`** — read, validated, unused (`ExportJobSettings.java:23,28-30`; `ApplicationServiceConfig.java:1510-1526`). DOES NOTHING.
 - **`ExportDestinationStateRepository.recordTransientFailure` / `resetFailures` + ADD_FAILURE_SQL / PAUSE_SQL** — `JdbcExportDestinationStateRepository.java:73-91,137-161`; search `recordTransientFailure\|resetFailures`: only port + adapter (and tests' in-memory fake). NOT CALLED.
 - **`ExportJobService.hasOpenJobs`** (:156) — search `hasOpenJobs`: no caller of the export one. NOT CALLED; its comment mentions "switch back to inline" — OUT OF DATE (task 0121). **Removed in 0143.**
 - **`ExportJobService.CaseExportState.NONE` comment "inline mode"** (:1203) and `DerivedRoutingService` test-only path without scheduler (:36, :42-43, :167-169) — inline export removed (0121); the null-scheduler path is tests only. OUT OF DATE comments / test-only code. **Fixed in 0143.**
