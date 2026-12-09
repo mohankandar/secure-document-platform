@@ -127,6 +127,15 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0318_theSettingsLineNamesTheEvidenceRecordSwitch() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains(" evidenceRecord=off"));
+        assertTrue(new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.evidence-record.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine().contains(" evidenceRecord=on"));
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")

@@ -1067,7 +1067,9 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
-                    listKindSettings) {
+                    listKindSettings,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1099,7 +1101,9 @@ public class ApplicationServiceConfig {
                 .withDateRole(dateRole)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
-                        listKindSettings.getIfAvailable());
+                        listKindSettings.getIfAvailable())
+                // Task 0318: every finding of the text path carries its evidence record (recorded only). Default off.
+                .withEvidenceRecord(evidenceRecord);
     }
 
     /**

@@ -108,6 +108,7 @@ public class OperationsLogLines {
                 // Task 0317: the rules read their kind facts from the kinds list (default off); the list's version.
                 + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
                 + "/" + kindsListVersion()
+                + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 

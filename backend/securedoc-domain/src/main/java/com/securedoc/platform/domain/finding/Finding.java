@@ -176,6 +176,18 @@ public final class Finding {
         this.kindKey = key;
     }
 
+    /** Task 0318: everything known about the candidate when it was found; null when not recorded. */
+    private CandidateEvidence evidence;
+
+    /** Task 0318: the candidate's evidence record (null: not recorded, as before 0318 or with the switch off). */
+    public void applyEvidence(CandidateEvidence evidence) {
+        this.evidence = evidence;
+    }
+
+    public CandidateEvidence evidence() {
+        return evidence;
+    }
+
     /** Task 0317: the finding's kind as stored and shown: the data-only kind's key, else the built-in kind's name. */
     public String kind() {
         return kindKey != null ? kindKey : entityType.name();

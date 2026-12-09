@@ -261,6 +261,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     private com.securedoc.platform.domain.kinds.KindsList listKinds;
     private com.securedoc.platform.application.port.out.ListKindSettings listKindSettings;
 
+    /** Task 0318: with the evidence-record switch on, every finding of the text path carries its evidence record. */
+    private boolean evidenceRecord;
+
+    /** Task 0318: the list the evidence record reads shapes and proofs from: the list in use, else the shipped one. */
+    private com.securedoc.platform.domain.kinds.KindsList evidenceKinds() {
+        return listKinds != null ? listKinds : com.securedoc.platform.domain.kinds.KindsList.builtIn();
+    }
+
+    public SensitiveDataDetectionService withEvidenceRecord(boolean on) {
+        this.evidenceRecord = on;
+        return this;
+    }
+
     /** Task 0317: the detector name of a data-only kind's finding; its version is the list's. */
     static final String LIST_KIND_DETECTOR = "kinds-list-pattern";
     /**
@@ -546,6 +559,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             finding.applyPlacement(candidate.placement());
             finding.applyValueFingerprint(candidate.valueFingerprint());
             if (candidate.kindKey() != null) finding.applyKindKey(candidate.kindKey());
+            finding.applyEvidence(candidate.evidence());
             findings.add(finding);
         }
         return new AllFindings(findings, routes, notRead, List.copyOf(models));
@@ -721,7 +735,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             models.addAll(answered.models());
         }
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
-                enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds);
+                enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds, semanticTypes,
+                aiNotRead != null);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(listKindFindings(document, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
@@ -1799,7 +1814,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                          Map<Integer, PageText> pagesByNumber,
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
                                          List<AiModel> models, Set<String> matched,
-                                         Set<DetectedEntity> businessHolds) {
+                                         Set<DetectedEntity> businessHolds, Set<EntityType> aiAsked,
+                                         boolean aiNotRead) {
         List<Finding> findings = new ArrayList<>();
         // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
         Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
@@ -1855,6 +1871,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 finding.applyValueFingerprint(CaseBusinessNumbers.fingerprint(valueFingerprints, document.tenantId(),
                         page.text(), entity.startOffset(), entity.endOffset(), businessHolds.contains(entity)));
             }
+            if (evidenceRecord) {
+                finding.applyEvidence(EvidenceOf.text(evidenceKinds(), new EvidenceOf.Known(entityType.name(), page,
+                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(), byModel,
+                        aiAsked.contains(entityType), aiNotRead, businessHolds.contains(entity)), today));
+            }
             findings.add(finding);
             if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
         }
@@ -1884,6 +1905,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         Confidence.of(LIST_KIND_CONFIDENCE), new DetectorSource(LIST_KIND_DETECTOR, listKinds.version()),
                         FindingOrigin.of(DetectionPath.TEXT, List.of()));
                 finding.applyKindKey(hit.kindKey());
+                if (evidenceRecord) {
+                    finding.applyEvidence(EvidenceOf.text(listKinds, new EvidenceOf.Known(hit.kindKey(), page,
+                            hit.start(), hit.end(), finding.placement(), null, false, false, false, false), today));
+                }
                 finding.applyPlacement(FindingPlacements.ofText(page, hit.start(), hit.end(), false,
                         location.hasBoundingBox(), false).decided(
                         hit.proofFailed() ? com.securedoc.platform.domain.finding.FindingPlacement.KIND_UNSURE : null,

@@ -262,7 +262,7 @@ public final class VisionFindings {
         FindingPlacement p = c.placement();
         return new Candidate(c.type(), c.location(), Math.max(c.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE),
                 c.source(), c.origin(), new FindingPlacement(p.reader(), p.method(), p.how(), null, p.placedBy(),
-                p.placedAt(), label), c.valueFingerprint(), c.kindKey());
+                p.placedAt(), label), c.valueFingerprint(), c.kindKey(), c.evidence());
     }
 
     /**
@@ -1632,7 +1632,8 @@ public final class VisionFindings {
             log.info("PROPOSAL_MERGED path=VISION kind={} page={} into=MICR", other.type(),
                     micr.location().pageNumber());
             return new Candidate(micr.type(), micr.location(), micr.confidence(), micr.source(),
-                    micr.origin().with(other.origin()), micr.placement(), micr.valueFingerprint(), micr.kindKey());
+                    micr.origin().with(other.origin()), micr.placement(), micr.valueFingerprint(), micr.kindKey(),
+                    micr.evidence());
         }
         BoundingBox x = a.location().boundingBox();
         BoundingBox y = b.location().boundingBox();
@@ -1650,7 +1651,8 @@ public final class VisionFindings {
         if (agreement) confidence = Math.min(1.0, confidence + AGREEMENT_BOOST);
         return new Candidate(a.type(), FindingLocation.withBounds(a.location().pageNumber(),
                 a.location().startOffset(), a.location().endOffset(), both), confidence, a.source(),
-                a.origin().with(b.origin()), placement(a, b), PageBatchFindings.fingerprint(a, b), a.kindKey());
+                a.origin().with(b.origin()), placement(a, b), PageBatchFindings.fingerprint(a, b), a.kindKey(),
+                a.evidence() != null ? a.evidence() : b.evidence());
     }
 
     /**
