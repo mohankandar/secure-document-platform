@@ -3,9 +3,9 @@
 Date: 2026-12-09. Queue B. Not from a task file.
 - **0300:** the owner added it to round 11 in B's session ("and 0300").
 - **0302, 0307 and 0304:** on the design chat's merge list of 13:00 and 13:32 in MERGE-SLOT.
-- **The owner's merge word** for the round: _waiting_. Nothing goes to `next` without it.
+- **The owner's merge word**, in B's session on 2026-12-09 at about 17:00: "Round 12 is approved for merge into next: merge/round12 748b80bd (0300, 0302, 0307, 0304), once your as-proposed scoring and the round 12 report are posted. Fast-forward only, no force."
 
-Outcome: **proven; waiting for the owner's word**. The merge is on `merge/round12` `748b80bd`. After the word, `next` moves to it with a merge commit (no force).
+Outcome: **done**. `next` was fast-forwarded (no force, no merge commit) from `5839f3bf` to `merge/round12`: the code at `748b80bd` plus this report's commits, which change only this file.
 
 ## What went in
 
