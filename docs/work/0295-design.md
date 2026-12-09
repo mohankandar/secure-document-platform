@@ -40,7 +40,13 @@ It runs inside detection, after the reader and before the own-label decision is 
 - figure;
 - page header and footer.
 
-**Source B: our reader's lines** (fallback if 0290 shows Docling is too slow or misses tables on old scans):
+**0290 result (9 Dec, `docs/work/0290-report.md` on `feature/0290-docling-trial`):**
+- No form or key-value regions came out: our forms come out as **tables of label and value cells**. 85 % of typed-page values sit in a table cell, 75 % beside a label naming their kind, only 35 % under a real header. So the context step reads **the neighbour cell** (left, then above), not only headers.
+- Scans: Docling finds the tables, but its own OCR is off (PaddleOCR-derived models are excluded), so the cells are empty. The product puts **our reader's words into Docling's cell boxes**; Docling never reads again.
+- Free text (letters, statements, e-signed agreements; v7, v7x) has **no tables**. Five of the seven holds (section 8) are such pages, so Source B is **required**, not a fallback.
+- CPU: 2.0 s a page median (layout + TableFormer, 4 threads).
+
+**Source B: our reader's lines** (required for free text, and the fallback where Docling is unsure or too slow):
 - runs of lines with sentence punctuation are text;
 - aligned columns of word boxes (x-overlap over at least 3 rows) are a table, with the first row above the columns as its header;
 - "Label: value" or a label over a box is a form field;
@@ -115,6 +121,14 @@ Only for a candidate still open after steps 2-3:
 - One source, or a conflict: Review, as today, with the reason and **where** it came from (step and region; R8's "show where the problem was").
 - Never: a single source deciding "not sensitive" against a value check that passes.
 
+### True review and system review (owner 01:19, 9 Dec; design chat 01:22)
+Every Review reason the product gives says which of two kinds it is:
+- **True review:** the page itself cannot be read. Both readers and vision find no readable value where the label says one should be, or the image is too poor. The reviewer sees "Unreadable on the scan: check the paper original if needed".
+- **System review:** the value is readable, but our checks could not decide. The reviewer sees "LexaVault could not confirm: please decide".
+- The confirm step sets the kind with the reason: **true** only when every source that could read the place (reader 1, reader 2, vision) found no readable value there, or the page's image quality is below the floor. Anything else is **system**. When unsure, **system** (it is the one we must fix, so it must never be hidden as "true").
+- R8's "top recurring Review reasons" view counts the two apart; the system share is our gap.
+- **Measured, never assumed:** before this goes live, the product's true/system split is compared with B's `humanReadable` answer key per held value (sets v6d/v6/v6e/v7/v7x and ts1w). Report both errors: a value a person can read shown as "unreadable" (the worse error: it hides our gap and may send a person to the paper for nothing), and an unreadable value shown as "could not confirm".
+
 ## 8. The 7 detection holds in the owner's 8 Dec run (58 cases, Review 13 = 6 field checks + 7 detection)
 
 Pages from B's list (22:24; case, file and page, no values):
@@ -133,7 +147,7 @@ Expected: 5 of the 7 decided without a person (1, 4, 5, 6, 7). 2 and 3 stay in R
 
 ## 9. Speed and volume (R4, R11)
 
-- The layout model and TableFormer run on CPU. 0290 measures seconds per page. Budget: ≤ 1 s a page for layout. TableFormer runs only on pages with a table region.
+- The layout model and TableFormer run on CPU: **2.0 s a page median, 90 % under 5.1 s** (0290, 4 threads). Above the ≤ 1 s budget first set here, but small beside the product's ~83 s a page on CPU (0292) and ~7-12 s a page on GPU. TableFormer runs only on pages with a table region; free-text pages can skip Docling once the page type is known.
 - The AI question runs only for open candidates (today about 1 in 10 pages has any).
 - Overnight batches: regions are computed once per page and kept with the page's reading (no new table; in memory for the run). Restarting a stopped batch recomputes them.
 
@@ -148,11 +162,11 @@ Expected: 5 of the 7 decided without a person (1, 4, 5, 6, 7). 2 and 3 stay in R
   - traps 14 + 15;
   - the CPU-speed run (C's 0292 method).
   - Held-back ts1h is only for the final score (R3).
-- Licences: Docling and TableFormer MIT (0290 reports the weights' licence). No other new model.
+- Licences: Docling code MIT; layout weights (Heron) Apache-2.0; TableFormer weights CDLA-Permissive-2.0 (0290, from the model cards). Docling's OCR (rapidocr, PaddleOCR-derived models) is never used or shipped. No other new model.
 
 ## 11. Order of work (proposed)
 
-1. 0290 result: are Docling's regions good on our pages (and old scans) and fast enough on CPU? If not, Source B only.
+1. **Done (0290, 9 Dec):** Docling for forms and tables (neighbour cell; our words in its cells on scans); Source B for free text; 2 s a page on CPU.
 2. Regions + context records, with the switch, no decisions changed: a debug trace shows region and context per candidate. Measure how often the context names the kind correctly.
 3. The confirm step for value checks + context labels (holds 1, 4, 5, 6, 7).
 4. The second-reader source (a value read differently by the two readers; none of the 7 needs it).
