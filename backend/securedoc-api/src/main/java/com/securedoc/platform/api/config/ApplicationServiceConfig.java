@@ -1177,9 +1177,10 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             ReviewTaskRepository reviewTaskRepository,
             DocumentRepository documentRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository) {
         return new FindingReviewService(findingRepository, reviewTaskRepository,
-                documentRepository, auditService);
+                documentRepository, auditService, tenantRedactionPolicyRepository);
     }
 
     @Bean
@@ -1736,9 +1737,24 @@ public class ApplicationServiceConfig {
             DeliveryPort deliveryPort,
             DeliverySubmissionRepository deliverySubmissionRepository,
             PackageLifecycleService packageLifecycleService,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService) {
         return new PackageDocumentExportService(documentRepository, packageRepository, caseFields,
-                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService);
+                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService,
+                redactionRecordService);
+    }
+
+    /** Task 0294 (R7): the redaction record per delivered document. */
+    @Bean
+    public com.securedoc.platform.application.record.RedactionRecordService redactionRecordService(
+            com.securedoc.platform.application.port.out.RedactionRecordRepository redactionRecordRepository,
+            FindingRepository findingRepository,
+            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            DocumentRepository documentRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort) {
+        return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort);
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

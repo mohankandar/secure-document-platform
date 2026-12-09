@@ -79,6 +79,8 @@ public final class AppendixDetailAllowList {
             // Reporting
             AuditAction.REPORT_CSV_EXPORTED, AuditAction.REPORTING_CONFIGURATION_CHANGED,
             AuditAction.COMPLIANCE_REPORT_CREATED,
+            // Task 0294: the document id and "view" or "pdf".
+            AuditAction.REDACTION_RECORD_VIEWED,
             // IT and platform administration
             AuditAction.PLATFORM_HEALTH_CHECKED, AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
             // Task 0021: level codes only ("sensitivityLevel=STANDARD->CONFIDENTIAL").

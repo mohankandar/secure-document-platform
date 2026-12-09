@@ -41,6 +41,14 @@ public final class Finding {
     private RedactionStyle redactionStyle = RedactionStyle.REMOVE_FULLY;
     /** Task 0105: how it was read, found and placed; null for a finding saved before task 0105. */
     private FindingPlacement placement;
+    /** Task 0294: the last decision (who or what, when, why held); null while undecided or decided before task 0294. */
+    private FindingDecision decision;
+    /** Task 0294: why it is held for a person, noted by the review step just before a person decides it. */
+    private String heldReason;
+    /** Task 0294: the actor of an automatic decision (the system); its decisions are recorded as {@code AUTO:<rule>}. */
+    public static final ActorId SYSTEM = ActorId.of(java.util.UUID.fromString("00000000-0000-0000-0000-000000000000"));
+    /** Task 0294: the rule of an automatic decision with no named rule. */
+    static final String UNNAMED_RULE = "SYSTEM";
 
     private Finding(FindingId id, TenantId tenantId, DocumentId documentId, EntityType entityType,
                     FindingLocation location, Confidence confidence,
@@ -179,6 +187,45 @@ public final class Finding {
         evidenceHistory.add(evidence);
         status = FindingStatus.CONFIRMED;
         updatedAt = Instant.now();
+        decided(actorId, UNNAMED_RULE, evidence.timestamp());
+    }
+
+    /** Task 0294: confirmed by a named automatic rule (e.g. CONFIDENCE_POLICY); recorded as {@code AUTO:<rule>}. */
+    public void confirmAutomatically(String rule, String reason) {
+        Objects.requireNonNull(rule, "rule must not be null");
+        if (status != FindingStatus.DETECTED) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_001, "Cannot confirm finding in status: " + status);
+        }
+        EvidenceRecord evidence = EvidenceRecord.create(SYSTEM, status, FindingStatus.CONFIRMED, reason);
+        evidenceHistory.add(evidence);
+        status = FindingStatus.CONFIRMED;
+        updatedAt = Instant.now();
+        decided(SYSTEM, rule, evidence.timestamp());
+    }
+
+    /**
+     * Task 0294: why the finding is held for a person (LOW_CONFIDENCE, LOCATION_UNCERTAIN, POLICY_REVIEW,
+     * PAGE_UNREADABLE), noted by the review step before a person decides it; stored with that decision.
+     */
+    public void noteHeldReason(String reason) {
+        this.heldReason = reason;
+    }
+
+    private void decided(ActorId actor, String rule, Instant at) {
+        boolean automatic = SYSTEM.equals(actor);
+        this.decision = new FindingDecision(
+                automatic ? FindingDecision.AUTO_PREFIX + rule : actor.value().toString(), at,
+                automatic ? null : heldReason);
+    }
+
+    /** Task 0294: the stored decision, when read back. */
+    public void applyDecision(FindingDecision decision) {
+        this.decision = decision;
+    }
+
+    /** Task 0294: the last decision; null while undecided, and for findings decided before task 0294. */
+    public FindingDecision decision() {
+        return decision;
     }
 
     public void dismiss(ActorId actorId, String reason) {
@@ -190,6 +237,7 @@ public final class Finding {
         evidenceHistory.add(evidence);
         status = FindingStatus.DISMISSED;
         updatedAt = Instant.now();
+        decided(actorId, UNNAMED_RULE, evidence.timestamp());
     }
 
     public void markRedacted(ActorId actorId) {
@@ -210,6 +258,7 @@ public final class Finding {
         evidenceHistory.add(evidence);
         status = FindingStatus.OVERRIDDEN;
         updatedAt = Instant.now();
+        decided(actorId, UNNAMED_RULE, evidence.timestamp());
     }
 
     // --- Accessors ---

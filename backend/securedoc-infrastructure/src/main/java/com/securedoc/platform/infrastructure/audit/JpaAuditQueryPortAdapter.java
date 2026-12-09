@@ -60,6 +60,20 @@ public class JpaAuditQueryPortAdapter implements AuditQueryPort {
         return ids;
     }
 
+    /** Task 0294: see the port; tenant and case always in the query. */
+    @Override
+    public List<AuditRecordSummary> caseRecords(com.securedoc.platform.domain.identity.TenantId tenantId, String caseId,
+                                                java.util.Set<String> actions) {
+        if (caseId == null || caseId.isBlank() || actions.isEmpty()) return List.of();
+        Specification<AuditRecordEntity> spec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("tenantId"), tenantId.value()),
+                cb.equal(root.get("caseId"), caseId),
+                root.get("action").in(actions));
+        return auditRepo.findAll(spec, PageRequest.of(0, 5000,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "occurredAt")))
+                .stream().map(this::toSummary).toList();
+    }
+
     private Specification<AuditRecordEntity> buildSpecification(AuditRecordFilter filter) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
