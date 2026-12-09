@@ -200,7 +200,7 @@ public class FocusedReviewController {
                     item.packageId().toString(),
                     item.documentId().toString(),
                     item.fileName(),
-                    item.entityType().name(),
+                    item.kind(),
                     item.confidence(),
                     item.pageNumber(),
                     item.hasBoundingBox(),

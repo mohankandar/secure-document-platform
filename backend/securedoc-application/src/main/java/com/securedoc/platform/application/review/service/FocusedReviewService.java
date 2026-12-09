@@ -503,7 +503,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 checkKinds(finding), pageCheckReason(finding),
                 finding.placement() == null ? null : finding.placement().reason(),
                 finding.placement() == null ? null : finding.placement().labelWords(),
-                finding.placement() == null ? null : finding.placement().reader().name());
+                finding.placement() == null ? null : finding.placement().reader().name(),
+                finding.kind().equals(finding.entityType().name()) ? null : finding.kind());
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */
