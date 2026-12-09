@@ -842,6 +842,42 @@ export interface TechnicalExceptionItem {
 }
 
 /** Task 0021: the watched folder's settings (Tenant IT). */
+/** Task 0293: how a watched folder's trigger file is found and read. Paths and words only, never a value. */
+export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER';
+
+export interface TriggerMapping {
+  /** Null: the installed default (read-only when sent). */
+  version?: number | null;
+  format: TriggerFileFormat;
+  pattern: string;
+  fields: Record<string, string>;
+  filesPath?: string | null;
+  fileNamePath?: string | null;
+  documentIdPath?: string | null;
+  replacesPath?: string | null;
+  priorityPath?: string | null;
+  priorityWords: Record<string, string>;
+  levelPath?: string | null;
+  levelWords: Record<string, string>;
+  entityCheckPath?: string | null;
+  entityCheckValue?: string | null;
+  restoredFrom?: number | null;
+  createdAt?: string | null;
+}
+
+export interface MappableField { key: string; label: string; sensitive: boolean }
+
+export interface TriggerMappingTestResult {
+  /** An LV code when the sample would be refused. */
+  refusalCode: string | null;
+  refusedAt: string | null;
+  fields: { key: string; found: boolean; value: string | null; masked: boolean }[];
+  priority: string | null;
+  level: string | null;
+  files: string[];
+  notFound: string[];
+}
+
 export interface WatchedFolderSettings {
   folderKey: string;
   /** Task 0023 A4: null or missing when nothing is saved; the screen shows Standard. */

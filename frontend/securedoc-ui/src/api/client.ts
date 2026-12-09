@@ -19,6 +19,9 @@ import type {
   PackageDetail,
   CreatePackageRequest,
   WatchedFolderSettings,
+  TriggerMapping,
+  MappableField,
+  TriggerMappingTestResult,
   EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
@@ -1123,6 +1126,31 @@ class ApiClient {
 
   async getEntityWatchedFolderSettings(connectionId: string): Promise<WatchedFolderSettings> {
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`);
+  }
+
+  /** Task 0293: the folder's trigger file mapping, its versions, go back and Test. */
+  async getTriggerMapping(connectionId: string): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping`);
+  }
+
+  async saveTriggerMapping(connectionId: string, mapping: TriggerMapping): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping`, { method: 'PUT', body: JSON.stringify(mapping) });
+  }
+
+  async getTriggerMappingFields(connectionId: string): Promise<MappableField[]> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/fields`);
+  }
+
+  async getTriggerMappingVersions(connectionId: string): Promise<TriggerMapping[]> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions`);
+  }
+
+  async restoreTriggerMapping(connectionId: string, version: number): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions/${version}/restore`, { method: 'POST' });
+  }
+
+  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string): Promise<TriggerMappingTestResult> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify({ mapping, sample }) });
   }
 
   async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {

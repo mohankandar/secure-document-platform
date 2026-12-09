@@ -83,6 +83,8 @@ public final class AppendixDetailAllowList {
             AuditAction.PLATFORM_HEALTH_CHECKED, AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
             // Task 0021: level codes only ("sensitivityLevel=STANDARD->CONFIDENTIAL").
             AuditAction.WATCHED_FOLDER_SETTINGS_CHANGED,
+            // Task 0293: version numbers, the format and field keys only ("version=3 format=XML changed=priority,files").
+            AuditAction.WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED,
             AuditAction.POLLING_RUN_STARTED, AuditAction.POLLING_RUN_COMPLETED, AuditAction.INTEGRATION_CONNECTION_TESTED,
             AuditAction.ENTERPRISE_IDENTITY_DRAFT_SAVED, AuditAction.ENTERPRISE_IDENTITY_CONNECTION_TESTED,
             AuditAction.ENTERPRISE_IDENTITY_CONNECTION_ACTIVATED,

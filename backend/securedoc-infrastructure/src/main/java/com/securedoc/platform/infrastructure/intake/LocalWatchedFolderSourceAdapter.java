@@ -6,6 +6,9 @@ import tools.jackson.databind.json.JsonMapper;
 import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.intake.model.IntakeRejectionCode;
 import com.securedoc.platform.application.intake.watched.*;
+import com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort;
+import com.securedoc.platform.application.intake.watched.trigger.TriggerFileReading;
+import com.securedoc.platform.application.intake.watched.trigger.TriggerFileRule;
 import com.securedoc.platform.application.port.out.WatchedFolderSourcePort;
 import org.springframework.stereotype.Component;
 
@@ -192,14 +195,33 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     }
 
     private WatchedFolderCandidate readCandidate(Path folder) {
+        // Task 0293: each drop records the mapping version it was read with (null: the installed default).
+        return readDrop(folder).withTriggerMappingVersion(mappingVersion);
+    }
+
+    private WatchedFolderCandidate readDrop(Path folder) {
         String sourceReference = folder.getFileName().toString();
-        Path trigger = folder.resolve(properties.getTriggerFileName());
         // Hardening (task 0051): a drop is a plain folder of plain files. A link (or a Windows junction) in its place,
         // as its manifest or among its files is never followed: the whole drop is refused.
-        if (!isPlain(folder, true) || isLinkOrOther(trigger)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+        if (!isPlain(folder, true)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+        Path trigger;
+        try {
+            trigger = triggerIn(folder);
+        } catch (TwoTriggers two) {
+            log.warn("WATCHED_FOLDER_DROP_UNREADABLE drop={} reasonCode={} at=pattern",
+                    WatchedFolderDropReference.of(sourceReference), IntakeRejectionCode.MALFORMED_TRIGGER);
+            return rejected(sourceReference, IntakeRejectionCode.MALFORMED_TRIGGER);
+        } catch (IOException unreadable) {
+            return rejected(sourceReference, IntakeRejectionCode.SOURCE_IO_ERROR);
+        }
+        if (isLinkOrOther(trigger)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
         if (!Files.isRegularFile(trigger)) {
             return new WatchedFolderCandidate(sourceReference, false, false, null, Map.of(), Map.of(), List.of());
         }
+        if (rule != null && rule.format() != TriggerFileRule.Format.LEXAVAULT_JSON) {
+            return readMapped(folder, sourceReference, trigger);
+        }
+        String triggerName = trigger.getFileName().toString();
         try {
             Map<String,Object> manifest = objectMapper.readValue(Files.readAllBytes(trigger), new TypeReference<>(){});
             Map<String,String> identifiers = caseFields(manifest.get("businessIdentifiers"));
@@ -224,7 +246,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                         return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
                     }
                     pdfs = entries.stream().filter(entry -> isPlain(entry, false))
-                            .filter(p -> !p.getFileName().toString().equals(properties.getTriggerFileName()))
+                            .filter(p -> !p.getFileName().toString().equals(triggerName))
                             .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
                             .sorted().toList();
                 }
@@ -259,6 +281,104 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                     WatchedFolderDropReference.of(sourceReference), code, e.getClass().getSimpleName());
             return rejected(sourceReference, code);
         }
+    }
+
+    /** Task 0293: more than one file in the drop matches the folder's trigger pattern. */
+    private static final class TwoTriggers extends Exception {
+        TwoTriggers() { super(null, null, false, false); }
+    }
+
+    /**
+     * Task 0293: the drop's trigger file. Without a rule, the installed name. With one, the one file matching its
+     * pattern (none: a path that does not exist, so the drop waits; two or more: refused).
+     */
+    private Path triggerIn(Path folder) throws IOException, TwoTriggers {
+        if (rule == null) return folder.resolve(properties.getTriggerFileName());
+        if (rule.pattern().indexOf('*') < 0) return folder.resolve(rule.pattern());
+        List<Path> matching;
+        try (var stream = Files.list(folder)) {
+            matching = stream.filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
+                    .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE + ".tmp"))
+                    .filter(p -> rule.matches(p.getFileName().toString()))
+                    .filter(p -> !isPlain(p, true))
+                    .sorted().toList();
+        }
+        if (matching.size() > 1) throw new TwoTriggers();
+        return matching.isEmpty() ? folder.resolve(".lexavault-no-trigger") : matching.get(0);
+    }
+
+    /**
+     * Task 0293: a customer's own JSON or XML trigger file, or a marker, read through the folder's rule. The rules
+     * after reading are today's: listed files must be there, there must be a PDF, every file a PDF. New: when the
+     * file lists the drop's files, a PDF it does not name refuses the drop (owner 8 Dec).
+     */
+    private WatchedFolderCandidate readMapped(Path folder, String sourceReference, Path trigger) {
+        try {
+            if (Files.size(trigger) > TriggerFileReaderPort.MAX_BYTES) {
+                return refusedMapped(sourceReference, IntakeRejectionCode.MALFORMED_TRIGGER, "file");
+            }
+            byte[] content = rule.format() == TriggerFileRule.Format.MARKER ? new byte[0] : Files.readAllBytes(trigger);
+            TriggerFileReading reading = reader.read(rule, content);
+            if (reading.isRefused()) return refusedMapped(sourceReference, reading.refusal(), reading.refusedAt());
+            String triggerName = trigger.getFileName().toString();
+            List<Path> others;
+            try (var stream = Files.list(folder)) {
+                List<Path> entries = stream.toList();
+                if (entries.stream().anyMatch(LocalWatchedFolderSourceAdapter::isLinkOrOther)) {
+                    return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+                }
+                others = entries.stream().filter(entry -> isPlain(entry, false))
+                        .filter(p -> !p.getFileName().toString().equals(triggerName))
+                        .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
+                        .sorted().toList();
+            }
+            Map<String, String[]> fileIds = new HashMap<>();
+            List<Path> pdfs;
+            if (reading.files() == null) {
+                pdfs = others;
+            } else {
+                pdfs = new ArrayList<>();
+                for (TriggerFileReading.ListedFile listed : reading.files()) {
+                    Path p = safeChild(folder, listed.name());
+                    if (isLinkOrOther(p) || outside(folder, p)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+                    if (!isPlain(p, false)) return rejected(sourceReference, IntakeRejectionCode.MISSING_FILE);
+                    if (!pdfs.contains(p)) pdfs.add(p);
+                    fileIds.put(p.getFileName().toString(), new String[] {listed.documentId(), listed.replaces()});
+                }
+                for (Path other : others) {
+                    if (other.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pdf") && !pdfs.contains(other)) {
+                        return refusedMapped(sourceReference, IntakeRejectionCode.UNLISTED_FILE, "files");
+                    }
+                }
+            }
+            if (pdfs.isEmpty()) return rejected(sourceReference, IntakeRejectionCode.NO_DOCUMENTS);
+            for (Path p : pdfs) {
+                if (!p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                    return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
+                }
+            }
+            List<WatchedFolderDocument> documents = pdfs.stream()
+                    .map(p -> {
+                        String[] ids = fileIds.getOrDefault(p.getFileName().toString(), new String[2]);
+                        return new WatchedFolderDocument(p.getFileName().toString(), "application/pdf",
+                                new PathUploadContent(p), ids[0], ids[1]);
+                    })
+                    .toList();
+            return new WatchedFolderCandidate(sourceReference, true, true, null, reading.identifiers(), Map.of(),
+                    documents, reading.priority(), reading.level(), null);
+        } catch (Exception e) {
+            IntakeRejectionCode code = readFailureCode(e);
+            log.warn("WATCHED_FOLDER_DROP_UNREADABLE drop={} reasonCode={} exceptionType={}",
+                    WatchedFolderDropReference.of(sourceReference), code, e.getClass().getSimpleName());
+            return rejected(sourceReference, code);
+        }
+    }
+
+    /** Logged with the drop reference, the code and the setting or field key: never a value. */
+    private WatchedFolderCandidate refusedMapped(String sourceReference, IntakeRejectionCode code, String at) {
+        log.warn("WATCHED_FOLDER_DROP_UNREADABLE drop={} reasonCode={} at={}",
+                WatchedFolderDropReference.of(sourceReference), code, at);
+        return rejected(sourceReference, code);
     }
 
     /** A trigger that is not valid JSON, or a listed file that escapes the drop, is malformed; any other I/O fault is I/O. */
@@ -517,6 +637,25 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
     public static LocalWatchedFolderSourceAdapter forRoot(WatchedFolderProperties properties, Path root) {
         LocalWatchedFolderSourceAdapter adapter = new LocalWatchedFolderSourceAdapter(properties);
         adapter.rootOverride = root.toAbsolutePath().normalize();
+        return adapter;
+    }
+
+    /** Task 0293: the folder's trigger file rule and its version (null rule: the installed default). */
+    private TriggerFileRule rule;
+    private Integer mappingVersion;
+    private TriggerFileReaderPort reader;
+
+    /** Task 0293: an entity's folder read with its own trigger file rule (null: as installed). */
+    public static LocalWatchedFolderSourceAdapter forRoot(WatchedFolderProperties properties, Path root,
+                                                          TriggerFileRule rule, Integer mappingVersion,
+                                                          TriggerFileReaderPort reader) {
+        LocalWatchedFolderSourceAdapter adapter = forRoot(properties, root);
+        if (rule != null && rule.format() != TriggerFileRule.Format.LEXAVAULT_JSON && reader == null) {
+            throw new IllegalArgumentException("A mapped trigger file needs a reader");
+        }
+        adapter.rule = rule;
+        adapter.mappingVersion = rule == null ? null : mappingVersion;
+        adapter.reader = reader;
         return adapter;
     }
 
