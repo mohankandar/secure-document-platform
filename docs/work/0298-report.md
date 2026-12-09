@@ -41,7 +41,12 @@ Asked by: design chat 9 Dec 03:20 (R1/R3), after B's ts1w starting score (14 of 
 - On **typed** pages, a turned margin copy is written one or two characters per line by the text extraction, so this step (which needs the copy on one line) cannot match it there. Task 0300 reads turned text as words; with both switches on, typed pages are covered too. The checks above used OCR words (scanned pages: 111 of 135 state-disclosure files in round 1).
 
 ## Proof round
-**Pending**: v6d + v6 + v6e and ts1w with `sameValue=on`, on the GPU after B's rebuilt ts1w round. Wanted: 0 leaks, no new over-redaction, fewer LV-RED-005 stops on ts1w state-disclosure forms.
+On Lambda (B's booking, 9 Dec; 0298 + 0300, `sameValue=on`, python reading, fresh database; counts only; results in `queue/docs/check-0298-lambda/`):
+- **v6d, v6, v6e before review:** leaks 0, must-not wrongly covered 0 (of 440, 443 and 449), stopped 0. Review 1, 4 and 5 = 10 of 90, against 5 of 90 for round 11 on the laptop. 5 of the extra cases come from the final check's vision answers on Lambda and 1 (v6e-05) is a rules hold of kind ID, not a leak. None comes from 0298's step. B checks v6e-05 again in round 12's Lambda proof.
+- **ts1w before review** (run `20261209-171615`, 60 cases): leaks 0, must-not wrongly covered 0 (of 2,312), **stopped 9 of 60, all LV-RED-005**, against 14 of 60 in B's starting score. Review 51 of 60 (all system review), field-check cases as expected 0 of 3. The as-proposed part was not finished: it waited on one item and was stopped at A's word (14:26) to free the box.
+
+Wanted: 0 leaks, no new over-redaction, fewer LV-RED-005 stops. **Met: 0 leaks, 0 over-redaction, LV-RED-005 stops 14 to 9.** Not met by 0298 and not its aim: ts1w's Review stays high (51 of 60). That is the R3 work of other tasks.
+Run without keys and on another machine than the laptop, so these counts compare with round 11 only in kind, not exactly.
 
 ## Maps
 - `01-detection/03-orchestration.md`: new step 7b.
