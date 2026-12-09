@@ -176,3 +176,11 @@ Depends on: C's 0307 (Live or Migration per source), C's 0310 (the UNCONFIRMED s
 - The two database roles change the install kits (0284, 0285): in 0311, or as its own small install task first?
 
 No other product's name or behaviour in this design: the document store and the split destinations are destinations, named by their settings.
+
+## Answers (design chat, 2026-12-09 12:32): design approved
+1. **Keep time:** for life (default) or a number of years, 1 to 99. No months.
+2. **Cases › History:** anyone with case view permission for that entity (metadata only, no values), reviewers included; other entities never. So no new `CASE_HISTORY_VIEW` capability: the case view permission decides.
+3. **Signing key on a customer's own install:** made at install, kept as a file outside the database beside the licence and secrets folder, owner-only file rights, never in a backup of the database. Its public key is shown in Admin and sent with the first digest. Hosted: per entity in our secret store. **Rotation:** a new key signs from the next day; the old public key stays listed.
+4. **Two database roles:** inside 0311, as its **first part** (install kit change and an upgrade step for existing installs); C reviews that part, as it touches 0284 and 0285.
+
+Build after B's Lambda duties; schema expand only, as listed in section 8.
