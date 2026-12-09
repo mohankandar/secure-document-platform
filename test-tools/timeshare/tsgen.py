@@ -887,11 +887,17 @@ def write_customer_manifests(folder, case, files):
 ROUND = []
 
 
+# Where a part starts its round of the 51: ts1w at the first state; another part (ts1h, half the size) half way round,
+# so it holds the other end of the list first.
+ROUND_START = 0 if SETNAME == 'ts1w' else len(STATES) // 2
+
+
 def next_state():
-    """The next state round the 51 (then at random), so a set holds every state's licence."""
+    """The next state round the 51 (then at random). US owners and co-owners both draw from the round, so ts1w
+    (about 40 US cases, most with a co-owner) holds every state's and DC's licence."""
     ROUND.append(1)
     k = len(ROUND) - 1
-    return sorted(STATES)[k] if k < len(STATES) else R.choice(sorted(STATES))
+    return sorted(STATES)[(ROUND_START + k) % len(STATES)] if k < len(STATES) else R.choice(sorted(STATES))
 
 
 def build():
@@ -909,13 +915,13 @@ def build():
         era = ERAS[i % 3]
         ERA.update(name=era[0], old=era[2] < 2006, typewriter=era[2] < 1990 or (era[2] < 2006 and R.random() < .5))
         foreign = R.random() < 0.35
-        # Owner spec: licences from every state and DC. US owners' home states go round all 51 before any repeats; half
-        # of the co-owners hold another state's licence (the next one round).
+        # Owner spec: licences from every state and DC. US owners' home states and US co-owners' licence states go round
+        # all 51 before any repeats.
         home = next_state() if not foreign else R.choice(sorted(STATES))
         b = us_person(home)
         j = None
         if R.random() < 0.5:
-            j = us_person(next_state() if (not foreign and R.random() < 0.5) else home, last=b.last)
+            j = us_person(home if foreign else next_state(), last=b.last)
         states = deal_states(None if foreign else home)
         plan = plan_for(states, foreign, joint=bool(j) and not foreign)
         co = TS_COS[i % len(TS_COS)]

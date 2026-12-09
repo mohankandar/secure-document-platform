@@ -126,6 +126,16 @@ class Plans(unittest.TestCase):
 
 
 class StatesAndCards(unittest.TestCase):
+    def test_the_round_holds_every_state_and_dc_before_repeats(self):
+        saved = list(T.ROUND)
+        T.ROUND.clear()
+        try:
+            got = [T.next_state() for _ in range(len(T.STATES))]
+        finally:
+            T.ROUND[:] = saved
+        self.assertEqual(set(got), set(T.STATES))
+        self.assertEqual(len(T.STATES), 51)
+
     def test_each_state_draws_its_own_licence_shape(self):
         for st, (_, _, z3, shape) in T.STATES.items():
             p = T.us_person(st)

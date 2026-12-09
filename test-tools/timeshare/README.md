@@ -38,7 +38,7 @@ The cases follow the owner's spec of 8 Dec 20:57.
 **IDs:**
 
 - US owners always have their driver's licence copy, and a co-owner's when there is one.
-- The 51 home states (50 and DC) go round before any repeats, and half of the co-owners hold another state's licence. Each state has its own number shape and card layout.
+- US owners' and co-owners' licence states go round the 51 (50 and DC) before any repeats, so `ts1w` holds every state's licence. `ts1h` starts its round half way down the list. Each state has its own number shape and card layout.
 - Foreign owners, about a third, have a passport (CAN, GBR, MEX, DEU, BRA), a driving licence, or a national ID card (MEX, DEU, ESP, NLD) whose back carries the ICAO TD1 zone.
 
 **Where values sit:** in forms, tables, sentences, the left margin (turned text), handwriting, and pictures pasted into a typed page (turned, small, faint).
