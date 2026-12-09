@@ -2,7 +2,8 @@
 
 For IT. Three API servers and two UI servers on one machine, behind nginx, sharing one database, one file storage, one AI
 server and one reading service. The sample nginx file is `install/cluster/nginx-lexavault.conf` (in the package's `install/` folder). Install one server
-first (`INSTALL.md` steps 1 to 6); the others are copies of its start with another port.
+first (`INSTALL.md` steps 1 to 6); the others are copies of its start with another port. On Windows, the one-machine kit
+(`ONE-MACHINE.md`, task 0285) does all of this with one script: the servers as Windows services, nginx, the UI sites.
 
 ## 1. The API servers
 
