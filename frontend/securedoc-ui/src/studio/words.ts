@@ -161,6 +161,14 @@ export const SENSITIVE_TYPES: readonly SensitiveType[] = [
 
 /** Task 0064: not a type to switch on: a page LexaVault could not read and a person must look at. */
 export const UNREAD_PAGE = 'UNREAD_PAGE';
+/**
+ * Task 0317: kinds of the kinds list with no code constant, found only with the kinds-list switch on. Named here so a
+ * finding of one reads well on every screen; not offered as a switch on today's policy card (C's 0322 settings screen
+ * draws them from GET /business-admin/kinds).
+ */
+const LIST_ONLY: readonly SensitiveType[] = [
+  { key: 'CARD_EXPIRY', name: 'Card expiry date', plural: 'Card expiry dates', detects: 'The expiry date printed with a payment card number (MM/YY), only next to its label on a page that names a card number. Off by default.' },
+];
 const NOT_CONFIGURABLE: readonly SensitiveType[] = [
   { key: UNREAD_PAGE, name: 'Page to check', plural: 'Pages to check', detects: 'A page the vision model could not read.' },
 ];
@@ -183,7 +191,8 @@ function normalizeTypeKey(raw: string): string {
 export function findSensitiveType(raw: string | null | undefined): SensitiveType | undefined {
   if (!raw) return undefined;
   const key = normalizeTypeKey(raw);
-  return SENSITIVE_TYPES.find((t) => t.key === key) ?? NOT_CONFIGURABLE.find((t) => t.key === key);
+  return SENSITIVE_TYPES.find((t) => t.key === key) ?? LIST_ONLY.find((t) => t.key === key)
+    ?? NOT_CONFIGURABLE.find((t) => t.key === key);
 }
 
 /** The name for a sensitive type. An unknown type is shown in sentence case, never as a raw code. */

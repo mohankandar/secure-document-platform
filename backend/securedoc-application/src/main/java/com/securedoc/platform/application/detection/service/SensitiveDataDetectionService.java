@@ -271,10 +271,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
                                                        com.securedoc.platform.application.port.out.ListKindSettings settings) {
-        return withListKinds(list, settings, com.securedoc.platform.application.detection.ownlabel.LanguagePack::kindLabels);
+        return withListKinds(list, settings,
+                com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn()::list);
     }
 
-    /** Task 0317: as above, with a kind's label phrases from {@code labels} (the language packs in the product). */
+    /** Task 0317: as above, with the language-pack lists (labels, page words) by key from {@code labels}. */
     public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
                                                        com.securedoc.platform.application.port.out.ListKindSettings settings,
                                                        java.util.function.Function<String, List<List<String>>> labels) {

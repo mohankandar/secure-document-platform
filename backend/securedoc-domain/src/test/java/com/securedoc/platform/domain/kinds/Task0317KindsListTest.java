@@ -116,7 +116,7 @@ class Task0317KindsListTest {
         KindsList.Kind mrn = list.kind("MEDICAL_RECORD_NUMBER").orElseThrow();
         assertEquals(Optional.empty(), mrn.builtIn());
         assertTrue(list.preset("HIPAA").orElseThrow().kinds().contains("MEDICAL_RECORD_NUMBER"));
-        assertEquals(17, list.kinds().size());
+        assertEquals(KindsList.builtIn().kinds().size() + 1, list.kinds().size());
     }
 
     @Test

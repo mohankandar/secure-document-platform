@@ -71,13 +71,15 @@ public class KindsListController {
     static KindsListResponse response(KindsList list,
                                       com.securedoc.platform.application.detection.ownlabel.LanguagePacks packs,
                                       String language) {
-        List<KindView> kinds = list.kinds().stream().map(k -> new KindView(k.key(),
+        // Task 0317: a kind of the list with no code constant is found and saved only with the switch on; off, not shown.
+        List<KindView> kinds = list.kinds().stream().filter(k -> k.builtIn().isPresent() || RedactionCatalog.kindsListOn())
+                .map(k -> new KindView(k.key(),
                 packs.text("kind." + k.key() + ".name", language).orElse(k.name()),
                 packs.text("kind." + k.key() + ".finds", language).orElse(""), k.group(), k.suggested(),
                 // Task 0317: with the kinds-list switch on nothing is locked (owner 9 Dec 16:14).
                 k.locked() && !RedactionCatalog.kindsListOn(), k.whose().name().toLowerCase(Locale.ROOT), k.styles().stream().map(KindsListController::style)
                 .toList(), k.presets())).toList();
-        List<GroupView> groups = list.kinds().stream().map(KindsList.Kind::group).distinct()
+        List<GroupView> groups = kinds.stream().map(KindView::group).distinct()
                 .map(g -> new GroupView(g, packs.text("group." + g + ".name", language).orElse(g))).toList();
         List<PresetView> presets = list.presets().stream().map(p -> new PresetView(p.key(), p.name(), p.covers(),
                 p.notCovered(), p.kinds(), p.suggestedKinds())).toList();

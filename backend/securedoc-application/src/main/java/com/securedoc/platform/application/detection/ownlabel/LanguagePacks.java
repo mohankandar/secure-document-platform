@@ -75,6 +75,10 @@ public final class LanguagePacks {
     }
 
     /** A list's phrases as written (words split by one space), every language's, each in its file's order. */
+    public List<List<String>> list(String key) {
+        return asWritten(key);
+    }
+
     List<List<String>> asWritten(String key) {
         List<List<String>> phrases = new ArrayList<>();
         for (Properties p : packs) {

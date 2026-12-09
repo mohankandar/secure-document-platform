@@ -19,7 +19,18 @@ public final class KindsListCheck {
 
     /** @throws IllegalStateException naming the first kind with a finder or proof the code does not hold */
     public static KindsList verify(KindsList list) {
+        return verify(list, com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn());
+    }
+
+    /** As above, with the language packs a plug-in's kinds read their page words from. */
+    public static KindsList verify(KindsList list, com.securedoc.platform.application.detection.ownlabel.LanguagePacks packs) {
         for (KindsList.Kind kind : list.kinds()) {
+            for (String words : concat(kind.pageWords(), kind.notOnPage())) {
+                if (packs.list(words).isEmpty()) {
+                    throw new IllegalStateException("Kinds list " + list.version() + ": kind " + kind.key()
+                            + " names page words " + words + ", which no language pack holds");
+                }
+            }
             for (String finder : kind.finders()) {
                 if (!FINDERS.contains(finder)) {
                     throw new IllegalStateException("Kinds list " + list.version() + ": kind " + kind.key()
@@ -38,5 +49,11 @@ public final class KindsListCheck {
             }
         }
         return list;
+    }
+
+    private static java.util.List<String> concat(java.util.List<String> a, java.util.List<String> b) {
+        java.util.List<String> all = new java.util.ArrayList<>(a);
+        all.addAll(b);
+        return all;
     }
 }
