@@ -27,6 +27,7 @@ The tool had not run green since task 0107 (28 Nov). On `next` it failed in two 
 | `node test-tools/intake-paths/intake-paths.mjs` on `next` `5839f3bf`, before (only the reading fix) | 5 failed: the 4 one-case-per-contract lines and the case-field check |
 | The same on this branch (jars packaged from `next` with `mvn -o -B -q -Pdev-build package -DskipTests`) | **ALL PASS**, including: a second scan is a new case; a later drop of the same files is a new case; with duplicates off a later drop joins as batch 2 (NEW_DOCUMENT, SKIPPED_IDENTICAL), a drop of copies only is refused DUPLICATE LV-INT-017 with no new case, an API revision joins (3 batches); case-field check: exported 12, checked 12, held 0 |
 | `node --check test-tools/intake-paths/intake-paths.mjs` | ok |
+| After merging `next` `e44dea55` (round 12) into this branch: the same command, jars packaged from the merged code (`mvn -o -B -q -Pdev-build package -DskipTests -pl securedoc-api,securedoc-scan-bridge,securedoc-setup -am`) | **ALL PASS** (the same lines; case-field check exported 12, checked 12, clear 14, held 0) |
 
 No Java, frontend or schema change, so no backend or frontend suite was needed for this branch (maps unchanged).
 
