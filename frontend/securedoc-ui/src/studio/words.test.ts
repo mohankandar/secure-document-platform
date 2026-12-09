@@ -22,7 +22,7 @@ function catalogKinds(factory = '(?:onByDefault|locked|optIn|image)'): string[] 
 
 test('every sensitive type the policy can enable has a name in the vocabulary', () => {
   const types = catalogKinds();
-  assert.equal(types.length, 14, `expected the catalog, found ${types.join(', ')}`);
+  assert.equal(types.length, 15, `expected the catalog, found ${types.join(', ')}`);
   for (const type of types) {
     const known = findSensitiveType(type);
     assert.ok(known, `${type} has no name in words.ts`);

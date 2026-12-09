@@ -98,6 +98,8 @@ public class OperationsLogLines {
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0291: the machine-readable zone check (default off).
+                + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 

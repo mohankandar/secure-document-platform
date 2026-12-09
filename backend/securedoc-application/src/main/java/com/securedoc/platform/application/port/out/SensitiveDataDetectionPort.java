@@ -30,6 +30,13 @@ public interface SensitiveDataDetectionPort {
      */
     String MRZ_WORD_DETECTOR = "own-label-rule-mrz-word";
 
+    /**
+     * Task 0291: the detector name of a value of a machine-readable zone whose check digits all pass
+     * ({@code MrzZone}; TD1, TD2 or TD3). The zone's lines were read exactly as printed, so the box is the value's share
+     * of its line by that line's own count (30, 36 or 44; {@code FindingLocationMapper.resolveMrzBox}).
+     */
+    String MRZ_ZONE_DETECTOR = "own-label-rule-mrz-zone";
+
     /** Task 0169: the characters of a passport's MRZ line (TD3). */
     int MRZ_LINE_CHARACTERS = 44;
 

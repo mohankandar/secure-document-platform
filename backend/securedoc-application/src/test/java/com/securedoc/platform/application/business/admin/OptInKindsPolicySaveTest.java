@@ -45,11 +45,13 @@ class OptInKindsPolicySaveTest {
                 EntityType.SIGNATURE, EntityType.FACE_PHOTO, EntityType.PERSON_NAME),
                 EnumSet.copyOf(RedactionCatalog.entries().stream().filter(e -> !e.onByDefault())
                         .map(RedactionCatalog.Entry::kind).toList()));
-        // Task 0103 (owner's rule 3): the AI is asked for every kind found in text, the opt-in ones too.
-        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO)).stream()
+        // Task 0103 (owner's rule 3): the AI is asked for every kind found in text, the opt-in ones too. Task 0291: not
+        // yet for the national ID number (on by default; its own label and the card's zone).
+        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO,
+                        EntityType.NATIONAL_ID_NUMBER)).stream()
                         .filter(RedactionCatalog.kinds()::contains).collect(java.util.stream.Collectors.toSet()),
                 java.util.Set.copyOf(RedactionCatalog.askedOfAi()));
-        assertEquals(15, RedactionCatalog.kinds().size());
+        assertEquals(16, RedactionCatalog.kinds().size()); // task 0291: the national ID number
     }
 
     @Test
@@ -140,7 +142,7 @@ class OptInKindsPolicySaveTest {
                 ReviewMode.UNCERTAIN_ONLY, false, false, 101, 11, null, null, false, 0.71);
         assertTrue(lastDetail().contains("visionEnabled=false, visionOcrThreshold=0.71"), lastDetail());
         assertFalse(lastDetail().contains("[truncated]"));
-        assertTrue(lastDetail().startsWith("Sensitive-data policy changed: enabledCount=15, threshold=0.50"));
+        assertTrue(lastDetail().startsWith("Sensitive-data policy changed: enabledCount=16, threshold=0.50")); // 0291
     }
 
     /** Task 0062: the locked items are on whatever is chosen. */
