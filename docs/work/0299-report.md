@@ -2,7 +2,7 @@
 
 Date: 2026-12-09. Queue C. Requirement R11. Asked by the design chat 2026-12-09 03:58. Design: `docs/work/0299-design.md`.
 
-Outcome: **tools built and unit-tested** on `feature/0299-night-kit` (test tools and docs only, no product change), not merged. The small proof run and the `mig1` build wait for A's quiet CPU run to end (MERGE-SLOT 04:13). The full 2,000-document night books a GPU night slot later.
+Outcome: **tools built, unit-tested and proven on two small nights** (3 made-up cases each, one and two hard stops, coordination on and off: every document accounted for, nothing twice) on `feature/0299-night-kit` (test tools and docs only, no product change), not merged. The full 2,000-document night books a GPU night slot later.
 
 ## What changed
 
@@ -29,7 +29,15 @@ All new, in `test-tools/night-kit/`:
 - `node --test test-tools/night-kit/*.test.mjs`: **24 passed, 0 failed**. The first run of the report test failed: it looked up LV-PRC-012 in the product's code list, and that code comes with 0297, which is not in this branch's base (`next` 89c941ce). The test now gives the report a made-up list for that line. The test that reads the real list is unchanged.
 - Trial build of `mig1` with 3 cases in a throwaway container (into a scratch folder, removed): 24 PDFs, about 1 minute. Counts only were printed.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
-- PROOF_RUN
+- **Proof nights** (`night.mjs`, below-normal priority, stand-in AI, no GPU; 3 made-up `mig1` cases built with B's generator at `d0147631`, 24 PDFs; app jar from 0297's verified build; throwaway databases `lv-night-proof1-pg` and `lv-night-proof2-pg`, both removed by the runner):
+
+  | Night | Coordination | Hard stops (stage jobs running at the stop) | Result |
+  |---|---|---|---|
+  | proof1 | on | 1 (2) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; 6 min first drop to last job |
+  | proof2 | off | 2 (8, then 10) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; about 5 min |
+
+  All 24 went to Review because the stand-in AI finds nothing (the case checks hold them), as expected. Neither stop caught a drop mid-pickup (0 in `_processing` both times: the claim lasts well under a second for these small cases), so **F1 was not met by timing**; it stands from the code. Two stops did not use up a case's tries (F2 needs a third stop during the same job).
+- After the runs: the night log's times are marked UTC (`...Z`); `node --test test-tools/night-kit/*.test.mjs` again 24 passed.
 
 ## Findings (no product change in this task)
 

@@ -68,7 +68,7 @@ async function main() {
   if (existsSync(run)) throw new Error(`${run} exists: a night name is used once`);
   for (const d of ['watched', 'export', 'tmp', 'db']) mkdirSync(join(run, d), { recursive: true });
   const dbPort = 55499; const appPort = 18299; const base = `http://localhost:${appPort}`;
-  const say = (line) => { const l = `${new Date().toISOString().slice(11, 19)} ${line}`; console.log(l); writeFileSync(join(run, 'night.log'), `${l}\n`, { flag: 'a' }); };
+  const say = (line) => { const l = `${new Date().toISOString().slice(11, 19)}Z ${line}`; console.log(l); writeFileSync(join(run, 'night.log'), `${l}\n`, { flag: 'a' }); };
   const exists = execFileSync('docker', ['ps', '-a', '--filter', `name=^/${a.container}$`, '--format', '{{.State}}'], { encoding: 'utf8' }).trim();
   if (exists) throw new Error(`${a.container} already exists: a night's database is made new`);
 
