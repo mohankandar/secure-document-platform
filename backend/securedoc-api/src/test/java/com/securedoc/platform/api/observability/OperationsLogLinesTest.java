@@ -116,6 +116,9 @@ class OperationsLogLinesTest {
                 .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+    }
+
+    @Test
     void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
