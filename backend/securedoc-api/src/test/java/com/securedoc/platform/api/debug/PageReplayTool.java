@@ -113,12 +113,16 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
  * (default); task 0295: {@code REPLAY_CONTEXT_LAYER} {@code on} (the context layer's confirm step, in detection and
  * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
- * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default).
- * Test-set documents only.</p>
+ * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
+ * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
+ * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
     private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+
+    /** Task 0300: REPLAY_TURNED_TEXT, for the reading and for the verification of the redacted copy. */
+    private boolean turnedText;
     private static final Set<EntityType> BENCHMARK_KINDS = EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
             EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.EIN, EntityType.ITIN, EntityType.CREDIT_SCORE);
@@ -173,8 +177,10 @@ class PageReplayTool {
             reading.setCleanUp(env("REPLAY_CLEAN_UP", "off").equalsIgnoreCase("on"));
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
-        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
-                tesseract, ocrSettings);
+        // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.
+        turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
+        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
+                new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         // Task 0295: the context layer as the app's switches set it.
@@ -347,7 +353,8 @@ class PageReplayTool {
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
                         new PdfBoxBurnFlatRedactionAdapter(tesseract),
-                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
+                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter()
+                                .withTurnedText(turnedText),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
                         .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)

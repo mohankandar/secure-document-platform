@@ -472,6 +472,15 @@ public class ApplicationServiceConfig {
                 packageRepository, tenantRedactionPolicyRepository, packageLifecycleRepository, transactionPort, auditService);
     }
 
+    /** Task 0307 (R12): each intake source is Live or Migration (Admin, Integrations; audited). */
+    @Bean
+    public com.securedoc.platform.application.intake.type.SourceIntakeTypeService sourceIntakeTypeService(
+            IntegrationConnectionRepository integrationConnectionRepository,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.type.SourceIntakeTypeService(integrationConnectionRepository,
+                sourceIntakeTypes, auditService);
+    }
+
     @Bean
     public CreatePackageUseCase createPackageUseCase(
             com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
@@ -484,13 +493,16 @@ public class ApplicationServiceConfig {
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore) {
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes) {
         return new CreatePackageService(
                 tenantContextService, capabilityEnforcementService, caseFields, intakeLicence,
                 packageRepository, eventPublisher, auditService).withPriorities(casePriorityService)
                 .withInstructions(caseInstructionsService)
                 // Task 0104: the contract's keyed fingerprint stays with the case after its values are erased.
                 .withContractKeys(caseBatchStore)
+                // Task 0307 (R12): the case keeps its source's intake type (LIVE or MIGRATION).
+                .withSourceIntakeTypes(sourceIntakeTypes)
                 // Task 0061: the case's values and the case are stored together or not at all.
                 .withUnit(new CreatePackageService.Unit() {
                     private final org.springframework.transaction.support.TransactionTemplate template =
@@ -549,11 +561,14 @@ public class ApplicationServiceConfig {
             UploadDocumentUseCase uploadDocumentUseCase,
             SubmitPackageUseCase submitPackageUseCase,
             com.securedoc.platform.application.port.out.PdfFileIdentityPort pdfFileIdentityPort,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
             com.securedoc.platform.application.port.out.PendingWrites pendingWrites) {
         return new com.securedoc.platform.application.intake.batch.CaseBatchIntake(caseBatchStore, packageRepository,
                 packageLifecycleRepository, uploadDocumentUseCase, submitPackageUseCase, pdfFileIdentityPort,
-                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
+                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites)
+                // Task 0307 (R12): an arrival never joins an open case of the other intake type.
+                .withIntakeTypes(sourceIntakeTypes);
     }
 
     /** Task 0124: "Link as new version" for a possible version. */
@@ -577,12 +592,13 @@ public class ApplicationServiceConfig {
     public com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService triggerMappingService(
             com.securedoc.platform.application.port.out.TriggerMappingRepository repository,
             com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
             com.securedoc.platform.application.casefields.CaseFieldService caseFieldService,
             AuditService auditService,
             com.securedoc.platform.infrastructure.intake.WatchedFolderProperties watchedFolderProperties) {
         return new com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService(repository, reader,
                 caseFieldService::active, auditService, java.time.Clock.systemUTC(),
-                watchedFolderProperties.getTriggerFileName());
+                watchedFolderProperties.getTriggerFileName(), discovery);
     }
 
     @Bean
@@ -1800,9 +1816,13 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             DocumentRepository documentRepository,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort) {
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
+            RoutingRuleRepository routingRuleRepository) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
-                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort);
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
+                .withRouting(caseIntakeTypes, routingRuleRepository);
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */
@@ -1853,13 +1873,16 @@ public class ApplicationServiceConfig {
                                                                      DerivedDeliveryService derivedDeliveryService,
                                                                      AuditService auditService,
                                                                      com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
-                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope,
+                                                                     com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes) {
         // Task 0027: with export jobs on, each split document is queued as a SPLIT_EXPORT job instead of sent at once.
         // Task 0052: after a switch back to inline, so are those of a case that its own export job exported.
         return new DerivedRoutingService(routingRuleRepository, derivedDeliveryRepository,
                 integrationConnectionRepository, documentRepository, artifactRepository, storagePort,
                 routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService,
-                exportJobQueue).withBatches(caseBatchScope);
+                exportJobQueue).withBatches(caseBatchScope)
+                // Task 0307 (R12): a migration case routes only under rules that apply to it.
+                .withIntakeTypes(caseIntakeTypes);
     }
 
     @Bean

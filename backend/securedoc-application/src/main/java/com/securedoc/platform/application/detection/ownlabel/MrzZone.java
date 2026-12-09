@@ -65,8 +65,26 @@ public final class MrzZone {
     private MrzZone() {
     }
 
-    /** Every confirmed zone on the page, top to bottom; a line is in one zone at most. */
+    /** Every confirmed zone on the page, top to bottom; a line is in one zone at most. Read as printed (0291). */
     public static List<Zone> find(String text) {
+        return find(text, false);
+    }
+
+    /**
+     * Every confirmed zone on the page. {@code ocrTolerant} (task 0302): OCR's usual misreadings of a zone's fillers are
+     * read back as fillers before the check digits are asked, which must all still pass as in {@link #find(String)}:
+     * <ul>
+     *   <li>a character no zone holds (a lower-case letter, a mark) is a filler: OCR reads "&lt;" as "c", "e", "k" or
+     *   "#"; at most half a line's characters are read so;</li>
+     *   <li>a line one or two characters short that ends in a filler gets fillers at its end (OCR drops one from a long
+     *   run); a line one or two characters long whose extra end is fillers loses them;</li>
+     *   <li>when the composite check fails, one letter standing alone in an optional-data field (fillers or the
+     *   field's edge on both sides) is tried as a filler, one at a time: OCR reads a filler beside a letter as a
+     *   letter. The composite then passing confirms the zone; the number's, the birth date's and the expiry's own
+     *   check digits never see that letter.</li>
+     * </ul>
+     */
+    public static List<Zone> find(String text, boolean ocrTolerant) {
         List<Line> lines = lines(text);
         List<Zone> zones = new ArrayList<>();
         int i = 0;
@@ -74,7 +92,8 @@ public final class MrzZone {
             Zone zone = null;
             for (Format format : Format.values()) {
                 if (i + format.lines() > lines.size()) continue;
-                zone = zone(format, lines.subList(i, i + format.lines()));
+                List<Line> candidate = lines.subList(i, i + format.lines());
+                zone = ocrTolerant ? tolerant(format, candidate) : zone(format, candidate);
                 if (zone != null) break;
             }
             if (zone != null) {
@@ -127,6 +146,70 @@ public final class MrzZone {
             from = newline + 1;
         }
         return lines;
+    }
+
+    /** Task 0302: the zone read with OCR's filler misreadings read back ({@link #find(String, boolean)}). */
+    private static Zone tolerant(Format format, List<Line> lines) {
+        List<Line> read = new ArrayList<>(lines.size());
+        for (Line line : lines) {
+            Line fillers = fillers(line, format.characters());
+            if (fillers == null) return null;
+            read.add(fillers);
+        }
+        Zone zone = zone(format, read);
+        if (zone != null) return zone;
+        // One lone letter in an optional-data field read as a filler, one at a time.
+        int[][] optional = switch (format) {
+            case TD1 -> new int[][]{{0, 15, 30}, {1, 18, 29}};
+            case TD2 -> new int[][]{{1, 28, 35}};
+            case TD3 -> new int[][]{{1, 28, 42}};
+        };
+        for (int[] field : optional) {
+            String l = read.get(field[0]).joined();
+            for (int k = field[1]; k < field[2]; k++) {
+                char c = l.charAt(k);
+                boolean alone = (k == field[1] || l.charAt(k - 1) == '<') && (k + 1 == field[2] || l.charAt(k + 1) == '<');
+                if (c < 'A' || c > 'Z' || !alone) continue;
+                List<Line> tried = new ArrayList<>(read);
+                Line line = read.get(field[0]);
+                tried.set(field[0], new Line(l.substring(0, k) + '<' + l.substring(k + 1), line.at(), line.start(), line.end()));
+                zone = zone(format, tried);
+                if (zone != null) return zone;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Task 0302: the line with characters no zone holds read as fillers and its length made {@code characters} by
+     * fillers at its end; null when more than half its characters are read so, or its length cannot be made so.
+     */
+    private static Line fillers(Line line, int characters) {
+        String joined = line.joined();
+        StringBuilder read = new StringBuilder(characters + 2);
+        int odd = 0;
+        for (int i = 0; i < joined.length(); i++) {
+            char c = joined.charAt(i);
+            boolean zoneCharacter = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '<';
+            if (!zoneCharacter) odd++;
+            read.append(zoneCharacter ? c : '<');
+        }
+        if (odd * 2 > joined.length()) return null;
+        int difference = read.length() - characters;
+        if (difference < -2 || difference > 2) return null;
+        int[] at = line.at();
+        if (difference < 0) {
+            if (read.charAt(read.length() - 1) != '<') return null;
+            int last = at[at.length - 1];
+            at = java.util.Arrays.copyOf(at, characters);
+            for (int i = read.length(); i < characters; i++) at[i] = last;
+            while (read.length() < characters) read.append('<');
+        } else if (difference > 0) {
+            for (int i = characters; i < read.length(); i++) if (read.charAt(i) != '<') return null;
+            read.setLength(characters);
+            at = java.util.Arrays.copyOf(at, characters);
+        }
+        return new Line(read.toString(), at, line.start(), line.end());
     }
 
     private static Zone zone(Format format, List<Line> lines) {

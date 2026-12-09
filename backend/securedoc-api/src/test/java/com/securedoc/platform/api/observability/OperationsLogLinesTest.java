@@ -104,18 +104,21 @@ class OperationsLogLinesTest {
 
     @Test
     void task0295_theSettingsLineNamesTheContextLayerSwitch() {
+    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
-        String on = new OperationsLogLines(new MockEnvironment()
-                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
-                .startupSettingsLine();
+        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
         assertTrue(on.contains(" contextLayer=on"), on);
         assertTrue(byDefault.contains(" contextRegions=READER_LINES"), byDefault);
         String docling = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
+        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
+        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
+                .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+        assertTrue(on.contains(" mrzOcrTolerant=on"), on);
     }
 
     @Test
@@ -148,13 +151,14 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheTechniqueSwitches() {
         OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
-        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true"),
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true turnedText=on"),
                 unset.startupSettingsLine());
         OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.reading.engine", "python")
                 .withProperty("securedoc.labeller.engine", " shadow ")
-                .withProperty("securedoc.casefields.either-reader", "false"), mock(PipelineJobRepository.class));
-        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false"),
+                .withProperty("securedoc.casefields.either-reader", "false")
+                .withProperty("securedoc.reading.turned-text.enabled", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false turnedText=off"),
                 set.startupSettingsLine());
     }
 
