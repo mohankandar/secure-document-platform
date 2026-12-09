@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+// Task 0299: one rehearsal night, start to morning report.
+//   node test-tools/night-kit/night.mjs --set <set folder> --night <name> [--limit N] [--wave 50] [--every 120]
+//        [--coordination on|off] [--stops 0] [--stop-every-min 3] [--ai mock|real] [--jar <app jar>] [--keep]
+// Starts a THROWAWAY database container (lv-night-<name>-pg, removed at the end unless --keep), the built app
+// (local profile, watched folder, local delivery) and, with --ai mock (the default), a stand-in AI server that finds
+// nothing (no GPU). With --ai real the AI link and models come from test-tools/lib/ai-settings.mjs and the GPU or CPU
+// use is sampled. The drops are dripped in waves by drop.mjs (its own process, so it goes on while the app is down).
+// --stops N hard-stops the app N times while cases are mid-pipeline (as a power cut) and starts it again.
+// Then it waits until nothing moves, reconciles and writes the morning report into the run folder.
+// Never touches the protected containers or the owner's folders. Counts and codes only, never a value.
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { aiSettings, requireSetting } from '../lib/ai-settings.mjs';
+import { reconcile } from './buckets.mjs';
+import { PROTECTED, readDatabase, readFolders, printSummary } from './reconcile.mjs';
+import { render, readGuide, stageTimes, hardware, GUIDE } from './morning-report.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..', '..');
+const ENTITY = '30216241-b724-5a3a-aef3-3034fd546d17';
+
+export function parseArgs(argv) {
+  const a = { wave: '50', every: '120', coordination: 'on', stops: '0', 'stop-every-min': '3', ai: 'mock', keep: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i].replace(/^--/, '');
+    if (k === 'keep') { a.keep = true; continue; }
+    a[k] = argv[++i];
+  }
+  for (const k of ['set', 'night']) if (!a[k]) throw new Error(`--${k} is required`);
+  if (!/^[a-z0-9-]{1,30}$/.test(a.night)) throw new Error('--night: small letters, digits and dashes only');
+  if (!['on', 'off'].includes(a.coordination)) throw new Error('--coordination must be on or off');
+  if (!['mock', 'real'].includes(a.ai)) throw new Error('--ai must be mock or real');
+  a.container = `lv-night-${a.night}-pg`;
+  if (PROTECTED.includes(a.container)) throw new Error('refused');
+  return a;
+}
+
+/** The app's settings for a night. Coordination on is the installed setting; off is owner-run's (finding F1). */
+export function appEnv({ password, dbPort, appPort, run, coordination, ai }) {
+  return {
+    SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
+    SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-night',
+    SECUREDOC_AI_PROVIDER: 'openai-compatible', SECUREDOC_AI_BASE_URL: ai.baseUrl, SECUREDOC_AI_VISION_BASE_URL: ai.visionBaseUrl ?? ai.baseUrl,
+    SECUREDOC_AI_MODEL: ai.model, ...(ai.visionModel ? { SECUREDOC_AI_VISION_MODEL: ai.visionModel } : {}),
+    ...(ai.apiKey ? { SECUREDOC_AI_API_KEY: ai.apiKey } : {}), SECUREDOC_AI_WARMUP_ENABLED: 'false',
+    SECUREDOC_WATCHED_FOLDER_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true',
+    SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '10000', SECUREDOC_WATCHED_FOLDER_ROOT_PATH: join(run, 'watched'),
+    SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
+    SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'), SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'telemetry.jsonl'),
+    COORDINATION: coordination,
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const a = parseArgs(process.argv.slice(2));
+  const set = resolve(a.set);
+  const jar = resolve(a.jar ?? join(root, 'backend', 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar'));
+  if (!existsSync(jar)) throw new Error(`no built app at ${jar} (build it, or pass --jar)`);
+  const run = join(tmpdir(), 'lexavault-night', a.night);
+  if (existsSync(run)) throw new Error(`${run} exists: a night name is used once`);
+  for (const d of ['watched', 'export', 'tmp', 'db']) mkdirSync(join(run, d), { recursive: true });
+  const dbPort = 55499; const appPort = 18299; const base = `http://localhost:${appPort}`;
+  const say = (line) => { const l = `${new Date().toISOString().slice(11, 19)} ${line}`; console.log(l); writeFileSync(join(run, 'night.log'), `${l}\n`, { flag: 'a' }); };
+  const exists = execFileSync('docker', ['ps', '-a', '--filter', `name=^/${a.container}$`, '--format', '{{.State}}'], { encoding: 'utf8' }).trim();
+  if (exists) throw new Error(`${a.container} already exists: a night's database is made new`);
+
+  // The stand-in AI: finds nothing, answers in a second. (With --ai real: the settings file or environment.)
+  let mock = null; let ai;
+  if (a.ai === 'mock') {
+    mock = createServer((req, res) => req.resume().on('end', () => {
+      const body = req.url === '/v1/chat/completions'
+        ? { choices: [{ message: { role: 'assistant', content: JSON.stringify({ findings: [] }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }
+        : { object: 'list', data: [{ id: 'stand-in', object: 'model' }] };
+      setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body)), 1000);
+    })).listen(18298);
+    ai = { baseUrl: 'http://localhost:18298', model: 'stand-in' };
+  } else {
+    ai = aiSettings();
+    requireSetting(ai.model, 'the text model', '--text-model');
+  }
+
+  const password = randomUUID().replaceAll('-', '');
+  writeFileSync(join(run, 'db', 'password'), password);
+  const sql = (q) => execFileSync('docker', ['exec', a.container, 'psql', '-U', 'securedoc', '-d', 'securedoc', '-tA', '-c', q], { encoding: 'utf8' }).trim();
+  let app = null; let dropper = null; let sampler = null;
+  const stopApp = () => { if (app?.pid) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); app = null; };
+  const cleanUp = () => {
+    stopApp();
+    if (dropper?.exitCode === null) dropper.kill();
+    if (sampler?.exitCode === null) sampler.kill();
+    mock?.close();
+    if (!a.keep) spawnSync('docker', ['rm', '-f', a.container], { stdio: 'ignore' });
+  };
+  process.on('SIGINT', () => { cleanUp(); process.exit(130); });
+  try {
+    say(`night ${a.night}: set ${set}, coordination ${a.coordination}, stops ${a.stops}, AI ${a.ai}; run folder ${run}`);
+    execFileSync('docker', ['run', '-d', '--name', a.container, '-e', 'POSTGRES_DB=securedoc', '-e', 'POSTGRES_USER=securedoc',
+      '-e', 'POSTGRES_PASSWORD', '-p', `127.0.0.1:${dbPort}:5432`, 'postgres:16-alpine'], { stdio: 'ignore', env: { ...process.env, POSTGRES_PASSWORD: password } });
+    for (let i = 0; i < 60 && spawnSync('docker', ['exec', a.container, 'pg_isready', '-U', 'securedoc'], { stdio: 'ignore' }).status !== 0; i++) await sleep(1000);
+    await sleep(3000);
+    const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl 'jdbc:postgresql://localhost:${dbPort}/securedoc' -DbUser 'securedoc' -DbPassword $env:NIGHT_DB_PASSWORD -StateDir '${join(run, 'install')}'`],
+    { env: { ...process.env, NIGHT_DB_PASSWORD: password }, encoding: 'utf8' });
+    writeFileSync(join(run, 'install.log'), `${init.stdout}\n${init.stderr}`);
+    if (init.status !== 0) throw new Error(`the install steps failed (${join(run, 'install.log')})`);
+
+    const { COORDINATION, ...env } = appEnv({ password, dbPort, appPort, run, coordination: a.coordination, ai });
+    const startApp = async () => {
+      app = spawn('java', [`-Djava.io.tmpdir=${join(run, 'tmp')}`, '-jar', jar, '--spring.profiles.active=local',
+        `--securedoc.storage.local.root-path=${join(run, 'storage')}`, `--platform.erase-log.location=${join(run, 'erase-log')}`,
+        `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`,
+        `--securedoc.platform-admin.watched-folder-coordination-enabled=${COORDINATION === 'on'}`], {
+        cwd: run, stdio: ['ignore', openSync(join(run, 'app.log'), 'a'), openSync(join(run, 'app.err'), 'a')], env: { ...process.env, ...env } });
+      for (let i = 0; i < 120; i++) {
+        await sleep(2000);
+        if (app.exitCode !== null) throw new Error('the app stopped while starting (app.log in the run folder)');
+        try { if ((await fetch(`${base}/actuator/health`)).ok) return; } catch { /* not yet */ }
+      }
+      throw new Error('the app did not start in 4 minutes');
+    };
+    await startApp();
+    say('app started');
+    if (a.ai === 'real') {
+      sampler = spawn(process.execPath, [join(here, 'hw-sample.mjs'), '--ai', ai.baseUrl.replace(/\/v1\/?$/, ''), '--out', join(run, 'hw.jsonl')], { stdio: 'ignore' });
+    }
+    dropper = spawn(process.execPath, [join(here, 'drop.mjs'), '--set', set, '--watched', join(run, 'watched'), '--night', a.night,
+      '--wave', a.wave, '--every', a.every, ...(a.limit ? ['--limit', a.limit] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+    dropper.stdout.on('data', (b) => say(`drop: ${String(b).trim()}`));
+    const dropsFile = join(run, `drops-${a.night}.json`);
+
+    // Hard stops while cases are mid-pipeline: kill the app (no shutdown), start it again.
+    for (let s = 1; s <= Number(a.stops); s++) {
+      await sleep(Number(a['stop-every-min']) * 60000);
+      for (let i = 0; i < 150 && Number(sql("select count(*) from pipeline_jobs where status = 'RUNNING'")) === 0; i++) await sleep(2000);
+      const running = sql("select count(*) from pipeline_jobs where status = 'RUNNING'");
+      const claimed = readFolders(join(run, 'watched')).processing.length;
+      say(`HARD STOP ${s}: ${running} stage jobs running, ${claimed} drops in _processing`);
+      stopApp();
+      await sleep(5000);
+      await startApp();
+      say(`started again after stop ${s}`);
+    }
+
+    // Wait until nothing moves: every wave dropped, then no change in the database or the folders for 10 minutes,
+    // or everything settled (no open job, no case still being processed, nothing left in the folders).
+    while (dropper.exitCode === null) await sleep(5000);
+    let last = ''; let since = Date.now();
+    for (;;) {
+      await sleep(15000);
+      const now = sql(`select (select count(*) from pipeline_jobs where status in ('READY','RUNNING','WAITING_RETRY')) || ' '
+        || (select count(*) from document_packages where status in ('CREATED','SUBMITTED','PROCESSING')) || ' '
+        || coalesce((select max(updated_at)::text from pipeline_jobs), '')`);
+      const f = readFolders(join(run, 'watched'));
+      const state = `${now} ${f.processing.length} ${f.incoming.length}`;
+      if (state !== last) { last = state; since = Date.now(); }
+      if (/^0 0 /.test(now) && f.processing.length + f.incoming.length === 0) { say('settled'); break; }
+      if (Date.now() - since > 10 * 60000) { say(`nothing moved for 10 minutes: ${state}`); break; }
+    }
+
+    const drops = JSON.parse(readFileSync(dropsFile, 'utf8'));
+    const db = readDatabase(a.container, drops.drops.map((d) => d.reference));
+    const r = { ...reconcile(drops.drops, db, readFolders(join(run, 'watched'))), timing: db.timing };
+    writeFileSync(join(run, 'reconciled.json'), JSON.stringify(r, null, 2));
+    printSummary(r, say);
+    const report = render({ r, drops, stages: stageTimes(readFileSync(join(run, 'app.log'), 'utf8')),
+      hw: existsSync(join(run, 'hw.jsonl')) ? hardware(readFileSync(join(run, 'hw.jsonl'), 'utf8').split('\n')) : (a.ai === 'mock' ? 'stand-in AI (no model)' : 'not sampled'),
+      guide: readGuide(readFileSync(GUIDE, 'utf8')) });
+    writeFileSync(join(run, 'morning-report.md'), report);
+    say(`morning report: ${join(run, 'morning-report.md')}`);
+    process.exitCode = r.ok ? 0 : 1;
+  } finally {
+    cleanUp();
+  }
+}
+
+if (process.argv[1]?.endsWith('night.mjs')) main().catch((e) => { console.error(`STOPPED: ${e.message}`); process.exitCode = 2; });
