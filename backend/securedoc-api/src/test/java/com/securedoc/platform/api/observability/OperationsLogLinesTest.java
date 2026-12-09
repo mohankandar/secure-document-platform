@@ -104,18 +104,23 @@ class OperationsLogLinesTest {
 
     @Test
     void task0295_theSettingsLineNamesTheContextLayerSwitch() {
-    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
         assertTrue(on.contains(" contextLayer=on"), on);
         assertTrue(byDefault.contains(" contextRegions=READER_LINES"), byDefault);
         String docling = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
-        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
+                .startupSettingsLine();
+        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
         assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
         String on = new OperationsLogLines(new MockEnvironment()
-                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
                 .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" mrzOcrTolerant=on"), on);
