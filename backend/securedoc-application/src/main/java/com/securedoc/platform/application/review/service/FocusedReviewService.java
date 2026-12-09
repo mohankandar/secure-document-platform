@@ -246,6 +246,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         // Task 0258 (owner 6 Dec 09:06): a finding with no place is never kept visible in one click. The reviewer draws
         // a box, or ticks "I checked, there is no <kind> here"; without either it is refused (fail closed).
         boolean checkedNoValue = false;
+        // Task 0294: why it was held, kept with the person's decision.
+        com.securedoc.platform.application.review.model.HeldReasons.note(finding, reviewMode(command.tenantId()));
         if (command.resolution() == ReviewResolution.CONFIRM) {
             if (!finding.location().hasBoundingBox()) {
                 throw new ValidationException(LvErrorCode.REV_006, "Finding location must be adjusted before confirmation");
@@ -344,6 +346,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
             drawn.add(finding);
         }
         if (!drawn.isEmpty()) findingRepository.saveAll(drawn);
+        com.securedoc.platform.application.review.model.HeldReasons.note(page, reviewMode(tenantId));
         page.dismiss(actorId, "Page reviewed by hand");
         saveDecision(page);
         auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_CHECKED, "Finding", page.id().toString(),
@@ -420,7 +423,9 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
             open.add(finding);
         }
         int covered = 0;
+        ReviewMode mode = reviewMode(tenantId);
         for (Finding finding : open) {
+            com.securedoc.platform.application.review.model.HeldReasons.note(finding, mode);
             finding.confirm(actorId, "Covered by finishing the page");
             if (!findingRepository.saveDecisionIfPending(finding)) {
                 alreadyDecided++; // decided by someone else between the read and the save (task 0023)
@@ -434,6 +439,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         }
         int pagesChecked = 0;
         for (Finding page : pageChecks) {
+            com.securedoc.platform.application.review.model.HeldReasons.note(page, mode);
             page.dismiss(actorId, "Page reviewed by hand");
             if (!findingRepository.saveDecisionIfPending(page)) {
                 alreadyDecided++;
@@ -449,6 +455,12 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                         + ", covered=" + covered + ", pagesChecked=" + pagesChecked + ", alreadyDecided=" + alreadyDecided);
         return new FinishPageResult(pkg.id(), covered, alreadyDecided, pagesChecked,
                 resumeWhenDecided(pkg, tenantId, actorId, correlationId));
+    }
+
+    /** Task 0294: the entity's review mode now, for the held reason kept with a person's decision. */
+    private ReviewMode reviewMode(TenantId tenantId) {
+        return tenantRedactionPolicyRepository.findByTenantId(tenantId)
+                .orElseGet(() -> TenantRedactionPolicy.defaults(tenantId)).reviewMode();
     }
 
     /** After the last open finding the case goes on; true when it did. */
@@ -479,19 +491,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
     /** Task 0186: the entity's policy is read once per list, not once per finding. */
     private ReviewItemSummary toSummary(PackageId packageId, Document document, Finding finding,
                                         TenantRedactionPolicy policy) {
-        ReviewReason reason;
-        if (!finding.location().hasBoundingBox()) {
-            reason = ReviewReason.LOCATION_UNCERTAIN;
-        } else {
-            // Task 0163 (D1): a finding a rule or a placement step sent to a person, not a score under the threshold.
-            if (policy.reviewMode() == ReviewMode.REVIEW_ALL) {
-                reason = ReviewReason.POLICY_REVIEW;
-            } else if (finding.placement() != null && finding.placement().reason() != null) {
-                reason = ReviewReason.LOW_CONFIDENCE;
-            } else {
-                reason = ReviewReason.POLICY_REVIEW;
-            }
-        }
+        ReviewReason reason = com.securedoc.platform.application.review.model.HeldReasons.of(finding, policy.reviewMode());
         FindingLocation.BoundingBox box = finding.location().boundingBox();
         ReviewBoundingBoxSummary boxSummary = box == null ? null : new ReviewBoundingBoxSummary(
                 box.left(), box.top(), box.width(), box.height());

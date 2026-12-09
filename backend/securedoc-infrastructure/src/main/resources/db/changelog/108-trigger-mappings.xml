@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0293 (design chat 8 Dec 2026 21:10, owner 21:05; schema change approved, expand only): how each watched
+        folder's trigger file is found and read, set by the entity's IT Administrator. Every save is a new version; a
+        version is never changed or deleted. Paths and words only, never a document value.
+
+        Included right after 042 (which makes watched_folder_settings) in the master changelog, not at its end, so the
+        roll-back tests that count change sets from the end need no new count.
+    -->
+    <changeSet id="108-01-trigger-mappings" author="lexavault" labels="expand">
+        <createTable tableName="watched_folder_trigger_mappings"
+                     remarks="Each version of how one watched folder's trigger file is found and read (task 0293): the format, the file name or pattern, and where each of our fields is in the customer's file. Insert only: a save or a go-back adds a version; none is changed or deleted.">
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the folder belongs to.">
+                <constraints nullable="false" foreignKeyName="fk_trigger_mappings_tenant"
+                             referencedTableName="tenants" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="folder_key" type="VARCHAR(64)" remarks="The watched folder, as in watched_folder_settings.folder_key.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="INT" remarks="The version number, 1 upwards per folder.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="format" type="VARCHAR(16)" remarks="LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0) or MARKER (a file whose content is not read).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="trigger_pattern" type="VARCHAR(120)" remarks="The trigger file's name, or a pattern with one * (for example *.xml); exactly one file in a drop may match.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mapping" type="TEXT" remarks="The paths as JSON: each case field key to its path, the file list and per-file paths, priority and level paths with their word tables, the entity check. Paths and words only, never a document value.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="restored_from" type="INT" remarks="For a go-back, the earlier version this one copies; empty for a save."/>
+            <column name="created_by" type="UUID" remarks="The user who saved this version."/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" remarks="When this version was saved.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="watched_folder_trigger_mappings" columnNames="tenant_id, folder_key, version"
+                       constraintName="pk_watched_folder_trigger_mappings"/>
+        <addColumn tableName="watched_folder_settings">
+            <column name="trigger_mapping_version" type="INT"
+                    remarks="The version of watched_folder_trigger_mappings this folder uses (task 0293); empty: the installed trigger file name, read as LexaVault JSON."/>
+        </addColumn>
+        <addColumn tableName="intake_observations">
+            <column name="trigger_mapping_version" type="INT"
+                    remarks="The trigger mapping version this drop was read with (task 0293); empty: the installed default."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="intake_observations" columnName="trigger_mapping_version"/>
+            <dropColumn tableName="watched_folder_settings" columnName="trigger_mapping_version"/>
+            <dropTable tableName="watched_folder_trigger_mappings"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

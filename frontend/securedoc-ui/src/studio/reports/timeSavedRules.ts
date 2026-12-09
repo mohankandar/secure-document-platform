@@ -28,6 +28,7 @@ export const SHORT_TYPE_NAMES: Readonly<Record<string, string>> = {
   EIN: 'EIN',
   DRIVERS_LICENSE_NUMBER: 'license number',
   PASSPORT_NUMBER: 'passport number',
+  NATIONAL_ID_NUMBER: 'national ID number',
   PERSON_NAME: 'name',
   SIGNATURE: 'signature',
   FACE_PHOTO: 'face photo',

@@ -20,18 +20,32 @@ class RedactionCatalogTest {
     private static final TenantId TENANT = TenantId.generate();
 
     @Test
-    void theCatalogHasFifteenKindsAndTheRetiredOnesAreGone() {
-        assertEquals(15, RedactionCatalog.entries().size());
+    void theCatalogHasSixteenKindsAndTheRetiredOnesAreGone() {
+        // Task 0291 (owner 8 Dec 21:03): the national ID number is the sixteenth.
+        assertEquals(16, RedactionCatalog.entries().size());
         assertTrue(Arrays.stream(EntityType.values()).map(Enum::name)
                 .noneMatch(Set.of("FINANCIAL_ACCOUNT", "GOVERNMENT_ID")::contains));
-        // Task 0103 (owner's rule 3): the AI is asked for every kind found in text; only the image kinds are not.
-        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO)).stream()
+        // Task 0103 (owner's rule 3): the AI is asked for every kind found in text; only the image kinds are not. Task
+        // 0291: nor the national ID number yet (its own label and the card's zone; the AI's turn needs its own proof).
+        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO,
+                        EntityType.NATIONAL_ID_NUMBER)).stream()
                         .filter(RedactionCatalog.kinds()::contains).collect(java.util.stream.Collectors.toSet()),
                 RedactionCatalog.askedOfAi());
         assertEquals(Set.of(EntityType.PERSON_NAME), RedactionCatalog.alwaysReviewed());
         assertFalse(RedactionCatalog.onByDefault().contains(EntityType.PERSON_NAME), "off until the entity turns it on");
         assertTrue(RedactionCatalog.entries().stream().allMatch(e -> e.defaultStyle() == RedactionStyle.REMOVE_FULLY),
                 "today's behaviour is the default style");
+    }
+
+    @Test
+    void theNationalIdNumberIsOnByDefaultAndOnForAnEntityWithNoRowForIt() {
+        // Task 0291 (owner 8 Dec 21:03): on by default, like SSN; an entity stored before it has no row: on.
+        assertTrue(RedactionCatalog.onByDefault().contains(EntityType.NATIONAL_ID_NUMBER));
+        assertTrue(TenantRedactionPolicy.defaults(TENANT).enabledEntityTypes().contains(EntityType.NATIONAL_ID_NUMBER));
+        assertEquals(Set.of(EntityType.NATIONAL_ID_NUMBER), RedactionCatalog.onWhenNotStored());
+        assertFalse(RedactionCatalog.isLocked(EntityType.NATIONAL_ID_NUMBER), "an entity can turn it off");
+        assertFalse(TenantRedactionPolicy.defaultsBeforeCatalog(TENANT).enabledEntityTypes()
+                .contains(EntityType.NATIONAL_ID_NUMBER), "the defaults of before the catalog are unchanged");
     }
 
     @Test
@@ -58,8 +72,8 @@ class RedactionCatalogTest {
     @Test
     void onlyNumbersWithFourSpareDigitsCanKeepTheLastFour() {
         assertEquals(EnumSet.of(EntityType.SSN, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
-                EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER),
-                RedactionCatalog.lastFourAllowed());
+                EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
+                EntityType.NATIONAL_ID_NUMBER), RedactionCatalog.lastFourAllowed());
         for (EntityType kind : RedactionCatalog.kinds()) {
             if (RedactionCatalog.lastFourAllowed().contains(kind)) {
                 assertEquals(RedactionStyle.KEEP_LAST_FOUR, policy(Set.of(kind), Set.of(kind), true).styleOf(kind));
@@ -77,7 +91,7 @@ class RedactionCatalogTest {
                 EnumSet.copyOf(RegulationPack.FRCP_5_2.kinds()));
         assertEquals(EnumSet.of(EntityType.SSN, EntityType.ITIN, EntityType.DATE_OF_BIRTH,
                 EntityType.BANK_ACCOUNT_NUMBER, EntityType.CREDIT_CARD_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER,
-                EntityType.PASSPORT_NUMBER), EnumSet.copyOf(RegulationPack.HIPAA.kinds()));
+                EntityType.PASSPORT_NUMBER, EntityType.NATIONAL_ID_NUMBER), EnumSet.copyOf(RegulationPack.HIPAA.kinds()));
         assertEquals(EnumSet.complementOf(notIn(EntityType.SIGNATURE, EntityType.FACE_PHOTO, EntityType.PERSON_NAME)), EnumSet.copyOf(RegulationPack.GLBA.kinds()));
         assertEquals(Set.of(EntityType.PERSON_NAME), RegulationPack.FRCP_5_2.suggested());
         for (RegulationPack pack : RegulationPack.values()) {

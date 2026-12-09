@@ -1,0 +1,266 @@
+package com.securedoc.platform.application.detection.ownlabel;
+
+import com.securedoc.platform.domain.finding.EntityType;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Task 0291 (R1/R3; design chat 8 Dec 20:40, owner 21:03): a travel document's machine-readable zone (ICAO 9303) whose
+ * check digits all pass. Three formats: TD3 (passport, 2 lines of 44 characters), TD2 (2 of 36) and TD1 (ID card, 3 of
+ * 30). A line is a page text line with its spaces taken out ("«" read as "&lt;"); it must hold exactly the format's
+ * characters, all of them letters, digits or "&lt;". The zone is <b>confirmed</b> only when the document number's, the
+ * date of birth's, the expiry's and the composite check digit all pass (and, in TD3, the personal number's): that proves
+ * every character of those fields was read as printed, so the values are of their kind and at their place.
+ *
+ * <p>Kind by the document code's first letter: P (passport) gives {@link EntityType#PASSPORT_NUMBER}; I, A or C (an ID
+ * card) gives {@link EntityType#NATIONAL_ID_NUMBER}. Any other code (a visa, V) is no zone here (today's reading).
+ * Optional data holding a digit (TD3's personal number, TD2's and TD1's optional fields, where many countries print the
+ * holder's national number) is a {@link EntityType#NATIONAL_ID_NUMBER} too.
+ *
+ * <p>Pure: no settings, no I/O. Places are offsets in the page text, [start, end), spaces inside a value included.
+ */
+public final class MrzZone {
+
+    public enum Format {
+        TD1(3, 30), TD2(2, 36), TD3(2, 44);
+
+        private final int lines;
+        private final int characters;
+
+        Format(int lines, int characters) {
+            this.lines = lines;
+            this.characters = characters;
+        }
+
+        public int lines() {
+            return lines;
+        }
+
+        public int characters() {
+            return characters;
+        }
+    }
+
+    /** A value of the zone: its kind, its characters (fillers taken out) and its place in the page text. */
+    public record Field(EntityType kind, String value, int start, int end) {
+    }
+
+    /**
+     * A confirmed zone.
+     *
+     * @param lineStarts the page-text offset of each of its lines' first character
+     * @param lineEnds   the page-text offset after each of its lines' last character
+     * @param number     the document number
+     * @param birth      the date of birth (YYMMDD, as printed)
+     * @param personal   optional data holding a digit (each a national ID number); may be empty
+     */
+    public record Zone(Format format, String documentCode, int[] lineStarts, int[] lineEnds, Field number, Field birth,
+                       List<Field> personal) {
+        public Zone {
+            personal = List.copyOf(personal);
+        }
+    }
+
+    private MrzZone() {
+    }
+
+    /** Every confirmed zone on the page, top to bottom; a line is in one zone at most. */
+    public static List<Zone> find(String text) {
+        List<Line> lines = lines(text);
+        List<Zone> zones = new ArrayList<>();
+        int i = 0;
+        while (i < lines.size()) {
+            Zone zone = null;
+            for (Format format : Format.values()) {
+                if (i + format.lines() > lines.size()) continue;
+                zone = zone(format, lines.subList(i, i + format.lines()));
+                if (zone != null) break;
+            }
+            if (zone != null) {
+                zones.add(zone);
+                i += zone.format().lines();
+            } else {
+                i++;
+            }
+        }
+        return zones;
+    }
+
+    /** ICAO 9303 part 3, 4.9: weights 7, 3, 1; digits as themselves, A-Z as 10-35, "&lt;" as 0. -1: a character outside. */
+    public static int checkDigit(CharSequence characters) {
+        int[] weights = {7, 3, 1};
+        int sum = 0;
+        for (int i = 0; i < characters.length(); i++) {
+            int value = value(characters.charAt(i));
+            if (value < 0) return -1;
+            sum += value * weights[i % 3];
+        }
+        return sum % 10;
+    }
+
+    // ------------------------------------------------------------------------------------------------------- inside
+
+    /** A page text line: its characters without spaces, and each one's offset in the page text. */
+    private record Line(String joined, int[] at, int start, int end) {
+    }
+
+    private static List<Line> lines(String text) {
+        List<Line> lines = new ArrayList<>();
+        int from = 0;
+        while (from <= text.length()) {
+            int newline = text.indexOf('\n', from);
+            int to = newline < 0 ? text.length() : newline;
+            StringBuilder joined = new StringBuilder();
+            int[] at = new int[to - from];
+            for (int i = from; i < to; i++) {
+                char c = text.charAt(i);
+                if (Character.isWhitespace(c)) continue;
+                at[joined.length()] = i;
+                joined.append(c == '«' ? '<' : c);
+            }
+            if (!joined.isEmpty()) {
+                lines.add(new Line(joined.toString(), java.util.Arrays.copyOf(at, joined.length()),
+                        at[0], at[joined.length() - 1] + 1));
+            }
+            if (newline < 0) break;
+            from = newline + 1;
+        }
+        return lines;
+    }
+
+    private static Zone zone(Format format, List<Line> lines) {
+        for (Line line : lines) {
+            if (line.joined().length() != format.characters() || !line.joined().matches("[A-Z0-9<]+")) return null;
+        }
+        Line first = lines.get(0);
+        String code = first.joined().substring(0, 2);
+        EntityType kind = switch (code.charAt(0)) {
+            case 'P' -> EntityType.PASSPORT_NUMBER;
+            case 'I', 'A', 'C' -> EntityType.NATIONAL_ID_NUMBER;
+            default -> null;
+        };
+        if (kind == null) return null;
+        return format == Format.TD1 ? td1(lines, code, kind) : td2or3(format, lines, code, kind);
+    }
+
+    /** TD2 and TD3: line 2 holds number, nationality, birth, sex, expiry, optional data, composite. */
+    private static Zone td2or3(Format format, List<Line> lines, String code, EntityType kind) {
+        Line second = lines.get(1);
+        String l = second.joined();
+        int last = format.characters() - 1;
+        if (!passes(l, 0, 9, 9) || !passes(l, 13, 19, 19) || !passes(l, 21, 27, 27)) return null;
+        // TD3: the personal number (29-42) has its own check digit (position 43), "<" when the field is all fillers.
+        int optionalEnd = format == Format.TD3 ? 42 : last;
+        if (format == Format.TD3) {
+            String personal = l.substring(28, 42);
+            boolean empty = personal.chars().allMatch(c -> c == '<');
+            if (!(empty && (l.charAt(42) == '<' || l.charAt(42) == '0')) && !passes(l, 28, 42, 42)) return null;
+        }
+        String composite = l.substring(0, 10) + l.substring(13, 20) + l.substring(21, last);
+        if (checkDigit(composite) != digit(l.charAt(last))) return null;
+        Field number = field(kind, second, 0, 9);
+        if (number == null) return null;
+        Field birth = new Field(EntityType.DATE_OF_BIRTH, l.substring(13, 19), second.at()[13], second.at()[18] + 1);
+        List<Field> personal = new ArrayList<>();
+        Field optional = personal(second, 28, optionalEnd);
+        if (optional != null) personal.add(optional);
+        return new Zone(format, code, starts(lines), ends(lines), number, birth, personal);
+    }
+
+    /**
+     * TD1: line 1 holds code, issuer, number (6-14), its check digit (15) and optional data (16-30); line 2 birth,
+     * sex, expiry, nationality, optional data (19-29) and the composite (30). A number longer than 9 characters goes on
+     * into line 1's optional data: position 15 is then "&lt;", and the number's last characters and its check digit
+     * (the last character before the first filler) follow there.
+     */
+    private static Zone td1(List<Line> lines, String code, EntityType kind) {
+        Line first = lines.get(0);
+        Line second = lines.get(1);
+        String l1 = first.joined();
+        String l2 = second.joined();
+        if (!passes(l2, 0, 6, 6) || !passes(l2, 8, 14, 14)) return null;
+        String composite = l1.substring(5, 30) + l2.substring(0, 7) + l2.substring(8, 15) + l2.substring(18, 29);
+        if (checkDigit(composite) != digit(l2.charAt(29))) return null;
+        Field number;
+        int optionalFrom;
+        if (l1.charAt(14) == '<') {
+            int filler = l1.indexOf('<', 15);
+            if (filler < 0) filler = 30;
+            if (filler - 15 < 2) return null; // at least one more character and the check digit
+            String whole = l1.substring(5, 14) + l1.substring(15, filler - 1);
+            if (checkDigit(whole) != digit(l1.charAt(filler - 1))) return null;
+            Field head = field(kind, first, 5, 14);
+            if (head == null) return null;
+            number = new Field(kind, whole.replace("<", ""), head.start(), first.at()[filler - 2] + 1);
+            optionalFrom = filler;
+        } else {
+            if (!passes(l1, 5, 14, 14)) return null;
+            number = field(kind, first, 5, 14);
+            if (number == null) return null;
+            optionalFrom = 15;
+        }
+        Field birth = new Field(EntityType.DATE_OF_BIRTH, l2.substring(0, 6), second.at()[0], second.at()[5] + 1);
+        List<Field> personal = new ArrayList<>();
+        if (optionalFrom < 30) {
+            Field optional = personal(first, optionalFrom, 30);
+            if (optional != null) personal.add(optional);
+        }
+        Field optional2 = personal(second, 18, 29);
+        if (optional2 != null) personal.add(optional2);
+        return new Zone(Format.TD1, code, starts(lines), ends(lines), number, birth, personal);
+    }
+
+    /** The check digit at {@code check} passes for the characters [from, to). */
+    private static boolean passes(String line, int from, int to, int check) {
+        int digit = digit(line.charAt(check));
+        return digit >= 0 && checkDigit(line.substring(from, to)) == digit;
+    }
+
+    /** The characters [from, to) of the line with trailing fillers taken off; null when nothing is left. */
+    private static Field field(EntityType kind, Line line, int from, int to) {
+        String raw = line.joined().substring(from, to);
+        int length = raw.length();
+        while (length > 0 && raw.charAt(length - 1) == '<') length--;
+        if (length == 0) return null;
+        String value = raw.substring(0, length);
+        if (value.indexOf('<') >= 0) return null; // a filler inside the number: not a number we can place
+        return new Field(kind, value, line.at()[from], line.at()[from + length - 1] + 1);
+    }
+
+    /** Optional data [from, to): its characters between fillers, when they hold a digit; else null. */
+    private static Field personal(Line line, int from, int to) {
+        String raw = line.joined().substring(from, to);
+        int a = 0;
+        while (a < raw.length() && raw.charAt(a) == '<') a++;
+        int b = raw.length();
+        while (b > a && raw.charAt(b - 1) == '<') b--;
+        if (b <= a) return null;
+        String value = raw.substring(a, b);
+        if (value.chars().noneMatch(Character::isDigit)) return null;
+        return new Field(EntityType.NATIONAL_ID_NUMBER, value.replace("<", ""), line.at()[from + a],
+                line.at()[from + b - 1] + 1);
+    }
+
+    private static int[] starts(List<Line> lines) {
+        return lines.stream().mapToInt(Line::start).toArray();
+    }
+
+    private static int[] ends(List<Line> lines) {
+        return lines.stream().mapToInt(Line::end).toArray();
+    }
+
+    private static int value(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'A' && c <= 'Z') return c - 'A' + 10;
+        if (c == '<') return 0;
+        return -1;
+    }
+
+    /** A check digit's value: a digit, or "&lt;" (0). -1 for anything else. */
+    private static int digit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c == '<') return 0;
+        return -1;
+    }
+}

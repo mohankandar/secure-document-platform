@@ -2,7 +2,7 @@
 # LexaVault's schema step (task 0037): the app's tables (Liquibase) and the platform Flyway runs (identity,
 # licensing), each with its own history table. The app never changes the database at startup.
 #
-# Usage: scripts/Invoke-LexaVault-SchemaStep.sh [apply|status|customer-installed] [--runtime-user NAME]
+# Usage: scripts/Invoke-LexaVault-SchemaStep.sh [apply [--expand-only]|status|customer-installed|check-app] [--runtime-user NAME]
 # Database settings in the environment only (never printed):
 #   LEXAVAULT_SCHEMA_DB_URL, LEXAVAULT_SCHEMA_DB_USER, LEXAVAULT_SCHEMA_DB_PASSWORD
 # Optional: LEXAVAULT_JAR (default backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar).

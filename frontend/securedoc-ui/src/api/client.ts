@@ -5,6 +5,7 @@ import { beginWrite } from './pendingWork';
 import type { PolicyEstimate } from '../studio/admin/policyRules';
 import type { CaseView, CaseViewSettings } from '../studio/caseView';
 import type { FieldCheck, FieldCheckBox } from '../studio/fieldCheckRules';
+import type { RedactionRecordOfCase, RedactionRecordsOfDocument } from '../studio/compliance/redactionRecordRules';
 import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
@@ -19,6 +20,9 @@ import type {
   PackageDetail,
   CreatePackageRequest,
   WatchedFolderSettings,
+  TriggerMapping,
+  MappableField,
+  TriggerMappingTestResult,
   EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
@@ -690,6 +694,18 @@ class ApiClient {
     return this.request(`/technical-exceptions/${packageId}/retry`, { method: 'POST' });
   }
 
+  /** Task 0297: how many cases stopped as too busy (LV-PRC-012) since a time, still stopped; IT Admin only. */
+  async readingBusyCount(since: string): Promise<{ since: string; count: number; more: boolean; lvCode: string }> {
+    return this.request(`/technical-exceptions/reading-busy?since=${encodeURIComponent(since)}`);
+  }
+
+  /** Task 0297: retries exactly the counted cases (refused when the number has changed since). */
+  async readingBusyRetry(since: string, expectedCount: number): Promise<{ retried: number; notRetried: number }> {
+    return this.request('/technical-exceptions/reading-busy/retry', {
+      method: 'POST', body: JSON.stringify({ since, expectedCount }),
+    });
+  }
+
   async searchSupportIncidents(params: {
     businessIdentifier?: string;
     incidentId?: string;
@@ -1086,6 +1102,25 @@ class ApiClient {
     return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
   }
 
+  /** Task 0294 (R7): a delivered document's redaction record(s), newest delivery first; recorded false: not recorded. */
+  async redactionRecordOfDocument(documentId: string): Promise<RedactionRecordsOfDocument> {
+    return this.request(`/redaction-records/documents/${encodeURIComponent(documentId)}`, { cache: 'no-store' });
+  }
+
+  /** Task 0294: which documents of a case have a redaction record. */
+  async redactionRecordsOfCase(caseId: string): Promise<RedactionRecordOfCase[]> {
+    return this.request(`/redaction-records/cases/${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+  }
+
+  /** Task 0294: the record's PDF (the newest delivery's, or one cycle's). */
+  async redactionRecordPdf(documentId: string, cycle?: number): Promise<{ pdf: Blob; disposition: string | null }> {
+    const query = cycle === undefined ? '' : `?cycle=${cycle}`;
+    const response = await this.request<Response>(`/redaction-records/documents/${encodeURIComponent(documentId)}/pdf${query}`, {
+      method: 'GET', headers: { Accept: 'application/pdf' }, cache: 'no-store',
+    });
+    return { pdf: await response.blob(), disposition: response.headers.get('content-disposition') };
+  }
+
   /** Task 0041: the entity's sign-in access changes (platform-identity grant history), newest first, read-only. */
   async listGrantHistory(range: { from?: string; to?: string }): Promise<GrantHistoryRow[]> {
     const params = new URLSearchParams();
@@ -1123,6 +1158,31 @@ class ApiClient {
 
   async getEntityWatchedFolderSettings(connectionId: string): Promise<WatchedFolderSettings> {
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/settings`);
+  }
+
+  /** Task 0293: the folder's trigger file mapping, its versions, go back and Test. */
+  async getTriggerMapping(connectionId: string): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping`);
+  }
+
+  async saveTriggerMapping(connectionId: string, mapping: TriggerMapping): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping`, { method: 'PUT', body: JSON.stringify(mapping) });
+  }
+
+  async getTriggerMappingFields(connectionId: string): Promise<MappableField[]> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/fields`);
+  }
+
+  async getTriggerMappingVersions(connectionId: string): Promise<TriggerMapping[]> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions`);
+  }
+
+  async restoreTriggerMapping(connectionId: string, version: number): Promise<TriggerMapping> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions/${version}/restore`, { method: 'POST' });
+  }
+
+  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string): Promise<TriggerMappingTestResult> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify({ mapping, sample }) });
   }
 
   async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {

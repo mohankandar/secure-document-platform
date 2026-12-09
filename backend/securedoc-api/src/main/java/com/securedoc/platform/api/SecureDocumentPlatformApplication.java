@@ -16,11 +16,20 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class SecureDocumentPlatformApplication {
 
     public static void main(String[] args) {
+        // Task 0278: run as a Windows service (procrun). Without the service's arguments, nothing changes.
+        switch (WindowsService.mode(args)) {
+            case STOP -> WindowsService.requestStop();
+            case START -> WindowsService.start(() -> application().run(args), System::exit);
+            case NONE -> application().run(args);
+        }
+    }
+
+    static SpringApplication application() {
         SpringApplication application = new SpringApplication(SecureDocumentPlatformApplication.class);
         // Task 0026: a stop at start logs its LexaVault code (LV-SYS-003, LV-SYS-005 or LV-AI-007).
         application.addListeners(new com.securedoc.platform.api.config.StartupFailureLogger());
         // Task 0045: an unknown securedoc.delivery.type stops the start in one sentence, before any bean is made.
         application.addInitializers(new com.securedoc.platform.api.config.DeliveryTypeCheck());
-        application.run(args);
+        return application;
     }
 }
