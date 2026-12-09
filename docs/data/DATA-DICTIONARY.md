@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-126 tables, 1189 columns.
+127 tables, 1207 columns.
 
 ## LexaVault tables
 
@@ -39,6 +39,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`document_intelligence_bundles`](#document_intelligence_bundles) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions). |
 | [`document_packages`](#document_packages) | Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion. |
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
+| [`document_redaction_records`](#document_redaction_records) | The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
 | [`enterprise_identity_connection_history`](#enterprise_identity_connection_history) | Retired record of changes to the old per-entity sign-in connections, kept as the only history of who changed them, no code reads or writes it. |
 | [`export_destination_states`](#export_destination_states) | Current health of each export destination used by the export queue (no row means WORKING). Codes, ids and times only. |
@@ -782,6 +783,33 @@ How each page of a document is read (fast text path or vision model) and why, de
   - `document_id` → `documents` (id), on delete cascade
   - `tenant_id` → `tenants` (id)
 
+### document_redaction_records
+
+The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The record's id. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. No foreign key: the record outlives a purge. |
+| `package_id` | uuid | yes |  | The case (package) the document was delivered in. No foreign key: the record outlives the case's purge. |
+| `document_id` | uuid | yes |  | The delivered document. No foreign key: the record outlives the document's purge. |
+| `export_cycle` | integer | yes |  | The case's delivery cycle that delivered this version; a redelivered version gets its own record. |
+| `page_count` | integer |  |  | Pages in the delivered file. |
+| `file_sha256` | character varying(128) | yes |  | Checksum of the delivered file, in the algorithm named by file_checksum_algorithm. |
+| `file_checksum_algorithm` | character varying(16) | yes |  | The checksum's algorithm (SHA-256). |
+| `file_size` | bigint | yes |  | Size of the delivered file in bytes. |
+| `destination` | character varying(64) | yes |  | The kind of destination it was delivered to (as the delivery submission names it), never an address. |
+| `delivered_at` | timestamp with time zone | yes |  | When the destination acknowledged the delivery. |
+| `format_version` | integer | yes |  | The version of the record's layout (1 for task 0294), so a later layout can still read older records. |
+| `body` | text | yes |  | The record's items, pages a person finished and checks, as JSON (layout: format_version). Kinds, pages, places, how found and decisions only, never a value. |
+| `record_sha256` | character varying(64) | yes |  | SHA-256 of the record's own content (header and body), so a copy handed to an auditor can be matched to the stored one. |
+| `created_at` | timestamp with time zone | yes |  | When the record was written. |
+
+- Primary key: `id`
+- Indexes:
+  - `idx_document_redaction_records_tenant_package`: `btree (tenant_id, package_id)`
+  - `uq_document_redaction_records_doc_cycle` (unique): `btree (document_id, export_cycle)`
+
 ### documents
 
 The documents (PDF files) of each case, with their processing state.
@@ -997,6 +1025,9 @@ Sensitive information found in documents, one row per item with its place on the
 | `placed_by` | uuid |  |  | The person who placed or drew the box, empty when LexaVault placed it. |
 | `placed_at` | timestamp with time zone |  |  | When the person placed or drew the box. |
 | `label_words` | character varying(120) |  |  | The label phrase the own-label rule saw for this finding (task 0163), for example Account no. or Date of birth, as printed; never a value. Empty when it had no label, and for findings saved before 0163. |
+| `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
+| `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
+| `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
