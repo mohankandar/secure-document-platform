@@ -172,6 +172,20 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return this;
     }
 
+    /** Task 0316 (LV-077): where the pages read clean before review are kept; null while the switch is off. */
+    private com.securedoc.platform.application.port.out.BeforeReviewReadings beforeReviewReadings;
+
+    /**
+     * Task 0316 (LV-077, owner 9 Dec 15:47; {@code securedoc.redaction.before-review-reading.enabled}): one Review stop per
+     * case. A picture page the final check read clean before review, unchanged since and with no burned box, is not read
+     * again after the review. Null: off, every page nobody looked at is read again as before.
+     */
+    public DocumentRedactionService withBeforeReviewReadings(
+            com.securedoc.platform.application.port.out.BeforeReviewReadings readings) {
+        this.beforeReviewReadings = readings;
+        return this;
+    }
+
     /** Task 0099: the same service with the final pattern check of the finished file, for every entity. */
     public DocumentRedactionService withFinalCheck(com.securedoc.platform.application.secondcheck.FinalPatternCheck check) {
         this.finalCheck = Objects.requireNonNull(check);
@@ -280,10 +294,13 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         waiting.forEach(f -> seen.add(f.location().pageNumber()));
 
         RedactionOutput trial;
+        // Task 0316: with the readings kept, the trial file is marked as the finished file will be, so an unchanged page
+        // has the same image in both. The trial is never kept.
+        boolean marked = beforeReviewReadings != null && nonProductionOutput.getAsBoolean();
         InputStream pdfContent = storagePort.retrieve(original.storageReference());
         try {
             trial = pdfRedactionPort.redact(pdfContent, targets,
-                    new PdfRedactionPort.RedactionOptions(policy.searchableRedactedPages(), false));
+                    new PdfRedactionPort.RedactionOptions(policy.searchableRedactedPages(), marked));
         } finally {
             closeQuietly(pdfContent);
         }
@@ -306,6 +323,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         "Before review: " + second.auditDetail());
                 toCheck.addAll(second.pagesToCheck());
             }
+            keepCleanPages(command, result, toCheck, targets, content::openStream);
         }
         // A page already waiting for a person with a check of the same kind is not added twice (a job run again).
         // Task 0165: a value the final check holds with its box is the same when its kind and box are.
@@ -323,6 +341,59 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         log.info("DOCUMENT_CHECK_BEFORE_REVIEW_ADDED document={} package={} pagesToCheck={}", command.documentId(),
                 command.packageId(), added.size());
         return true;
+    }
+
+    /**
+     * Task 0316: stores the pages read clean on the trial file (no hold by either check, no box on them), each with its
+     * image fingerprint. A failure stores nothing new and only means those pages are read again after the review.
+     */
+    private void keepCleanPages(RedactDocumentCommand command,
+                                com.securedoc.platform.application.secondcheck.FinalPatternCheck.Result result,
+                                List<Finding> toCheck, List<RedactionTarget> targets,
+                                com.securedoc.platform.application.secondcheck.SecondCheck.Finished trialFile) {
+        if (beforeReviewReadings == null) return;
+        try {
+            java.util.Set<Integer> clean = new java.util.TreeSet<>(result.readClean());
+            toCheck.forEach(f -> clean.remove(f.location().pageNumber()));
+            targets.forEach(t -> clean.remove(t.pageNumber()));
+            java.util.Map<Integer, String> fingerprints = finalCheck.imageFingerprints(trialFile, clean);
+            beforeReviewReadings.replace(command.tenantId(), command.documentId(), fingerprints, java.time.Instant.now());
+            log.info("BEFORE_REVIEW_PAGES_READ_CLEAN document={} package={} pages={}", command.documentId(),
+                    command.packageId(), fingerprints.size());
+        } catch (RuntimeException notKept) {
+            if (Thread.currentThread().isInterrupted()) throw notKept;
+            log.warn("BEFORE_REVIEW_PAGES_NOT_KEPT document={} package={} type={}", command.documentId(),
+                    command.packageId(), notKept.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Task 0316: the pages read clean before review that are unchanged in the finished file: no burned box on them and
+     * the same image fingerprint. Anything missing, unreadable or different: not among them (the page is read again).
+     */
+    java.util.Set<Integer> unchangedCleanPages(RedactDocumentCommand command, List<RedactionTarget> targets,
+                                               com.securedoc.platform.application.secondcheck.SecondCheck.Finished file) {
+        if (beforeReviewReadings == null || finalCheck == null) return java.util.Set.of();
+        try {
+            java.util.Map<Integer, String> stored = beforeReviewReadings.cleanPages(command.tenantId(), command.documentId());
+            java.util.Set<Integer> candidates = new java.util.TreeSet<>(stored.keySet());
+            targets.forEach(t -> candidates.remove(t.pageNumber()));
+            if (candidates.isEmpty()) return java.util.Set.of();
+            java.util.Map<Integer, String> now = finalCheck.imageFingerprints(file, candidates);
+            java.util.Set<Integer> same = new java.util.TreeSet<>();
+            for (int page : candidates) {
+                String before = stored.get(page);
+                if (before != null && !before.isBlank() && before.equals(now.get(page))) same.add(page);
+            }
+            log.info("BEFORE_REVIEW_PAGES_REUSED document={} package={} stored={} unchanged={}", command.documentId(),
+                    command.packageId(), stored.size(), same.size());
+            return same;
+        } catch (RuntimeException unreadable) {
+            if (Thread.currentThread().isInterrupted()) throw unreadable;
+            log.warn("BEFORE_REVIEW_PAGES_NOT_READ document={} package={} type={}", command.documentId(),
+                    command.packageId(), unreadable.getClass().getSimpleName());
+            return java.util.Set.of();
+        }
     }
 
     @Override
@@ -499,7 +570,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             // Task 0099: never kept, and so never delivered, with a locked or enabled value still readable in it.
             // Task 0119: the pages a person finished in this case are not read again, and one vision reading per page
             // serves both checks.
-            java.util.Set<Integer> donePages = finishedByAPerson(command.tenantId(), command.packageId(), allFindings);
+            java.util.Set<Integer> donePages = new java.util.TreeSet<>(
+                    finishedByAPerson(command.tenantId(), command.packageId(), allFindings));
+            // Task 0316 (LV-077): and the pages read clean before review, unchanged and with no box (switch on).
+            donePages.addAll(unchangedCleanPages(command, targets, redactedContent::openStream));
             java.util.Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings =
                     new java.util.concurrent.ConcurrentHashMap<>();
             if (finalCheckAsksForAPerson(command, originalArtifact, allFindings, targets, redactedContent::openStream,

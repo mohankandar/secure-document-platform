@@ -111,6 +111,9 @@ public class OperationsLogLines {
                 + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
                 + "/" + kindsListVersion()
                 + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
+                // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
+                + " beforeReviewReading=" + onOff(environment.getProperty(
+                        "securedoc.redaction.before-review-reading.enabled", "false"))
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last

@@ -53,6 +53,8 @@
     <include file="db/changelog/109-redaction-records.xml"/>
     <!-- Task 0313: findings.value_fingerprint (the case gate's check); after 109 (and 110-112 where they land), not at the end. -->
     <include file="db/changelog/113-finding-value-fingerprint.xml"/>
+    <!-- Task 0316: before_review_page_readings (expand); after 109, not at the end. -->
+    <include file="db/changelog/116-before-review-page-readings.xml"/>
     <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
     <include file="db/changelog/119-case-kinds-list-version.xml"/>
     <include file="db/changelog/120-finding-evidence.xml"/>

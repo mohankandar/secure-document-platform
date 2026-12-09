@@ -1197,7 +1197,11 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
+                    beforeReviewReadings) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1246,7 +1250,9 @@ public class ApplicationServiceConfig {
                 // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).
                 .withFindReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine))
                 // Task 0318: the page checks and values left behind carry their evidence record.
-                .withEvidenceRecord(evidenceRecord);
+                .withEvidenceRecord(evidenceRecord)
+                // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
+                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null);
     }
 
     @Bean

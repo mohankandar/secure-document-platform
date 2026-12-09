@@ -96,7 +96,7 @@ reading `PlatformUsageMeter.recordWaiting` runs.
 
 ### F5. Page metering
 `DocumentRedactionService` calls `usageMeter.documentProcessed` before saving the document as processed
-(`application/redaction/service/DocumentRedactionService.java:526-529`) → `PlatformUsageMeter.documentProcessed`
+(`application/redaction/service/DocumentRedactionService.java:600-603`) → `PlatformUsageMeter.documentProcessed`
 (`api/licensing/PlatformUsageMeter.java:66-74`): `insert ... on conflict (document_id) do nothing` into
 `licence_metered_documents`; when the row is new, `record` (`:96-114`) appends a `UsageEntry` to the platform ledger on the
 same transaction (`TransactionConnections`, `api/licensing/TransactionConnections.java:32-48`) and sets `recorded_at`.
@@ -164,7 +164,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **AI pool node parsing** — up to 32 nodes, unique ids/URLs/loopback identity, errors never echo the raw entry. `api/config/AiServerPoolConfiguration.java:23-82`. Task 0023 B8. IN USE. Test: AiServerPoolConfigurationTest, AiPoolLoggingTest, AiServerPoolTest. (**0139:** renamed from `OllamaInferencePoolConfiguration`.)
 - **AI provider wiring, tenant profiles** — default profile + per-tenant UUID profiles, heuristic only as default (`ApplicationServiceConfig.java:724-936`). **0139:** one connector (`openai-compatible`) or `heuristic`; no link or no model builds the "not configured" AI, and the app still starts. IN USE. Test: AiServerPoolTest (pool adapter), AiNotConfiguredWiringTest (new, not yet committed).
   - **0139:** done: the AI is the customer's choice: one OpenAI-compatible connector, one AI link plus a text model name and a vision model name (separate vision link optional), no model-specific code, no model named in the product (owner Q1, Q15, Q18). The settings are an install file, `lexavault-ai.properties`, beside the app (or named by `SECUREDOC_AI_SETTINGS`), imported at `application.yml:13-16`; IT edits it and restarts (no screen yet: LV-234). Local development keeps its own copy at the repository root, not committed (README "AI settings").
-- **Staged pipeline only** — `pipeline-mode` / `export-mode` must be empty or staged/job, inline refused. `ApplicationServiceConfig.java:1394-1408`, `:1489-1517`; `application.yml:259-263`. Task 0048, 0121 (owner 2026-11-28). IN USE.
+- **Staged pipeline only** — `pipeline-mode` / `export-mode` must be empty or staged/job, inline refused. `ApplicationServiceConfig.java:1400-1414`, `:1495-1523`; `application.yml:259-263`. Task 0048, 0121 (owner 2026-11-28). IN USE.
 - **Web interceptors order** — work gate on `/**`, tenant boundary then capability on `/api/v1/**`, intake space on its paths. `api/config/WebMvcConfig.java:30-37`. Task 0060. IN USE.
 - **Secret references limited to approved names** — `IntegrationSecretsConfig` (`api/config/IntegrationSecretsConfig.java:17-25`) → `IntegrationSecrets.read` (`infrastructure/secrets/IntegrationSecrets.java:48-60`): missing/refused/no value, messages name the field only. IN USE (`HttpPollingSourceAdapter`, `DerivedDestinationDeliveryAdapter`). Test: SecretReferencesApprovedNamesTest, DerivedDestinationDeliveryAdapterTest.
 - **Case fields wiring** — `FieldSchema.verify` at start, keys only when files are encrypted, else `NoKeyService` and a development customer id. `api/config/CaseFieldConfig.java:42-56`. Task 0061. IN USE. Test: CaseFieldsAppPostgresTest.aLocalStartWithoutAKeyService…
@@ -221,20 +221,20 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.delivery.type` | `application.yml:223`, local `:70`, local-document-store `:6` | `DeliveryTypeCheck`, `DestinationDeliveryConfig`, `ApplicationServiceConfig.java:278`, `PlatformHealthService.java:125,346` | one delivery provider | IN USE |
 | `securedoc.delivery.profile-folder` | `application.yml:225` | `DestinationDeliveryConfig.java:30` | destination profiles | IN USE |
 | `securedoc.ai.*` | `application.yml:135-202`, local `:44-67`; the install file `lexavault-ai.properties` (`application.yml:13-16`) | `AiRuntimeProperties` (`ApplicationServiceConfig.java:708-712`) | AI link/model/key, pin option, pool/secondary/tenant profiles (**0139:** no model named; `ollama-*`, `model-digest` removed) | IN USE |
-| `securedoc.ai.vision.*` | `application.yml:151-154` | `ApplicationServiceConfig.java:1014-1031`, `:1051-1053`, `:1432-1433` | vision model; its link defaults to the AI link (`visionLink`, `:1020-1023`) | IN USE |
-| `securedoc.ai.outage.probe-seconds` | not in yml (default 60) | `ApplicationServiceConfig.java:1451` | AI outage probe | IN USE |
+| `securedoc.ai.vision.*` | `application.yml:151-154` | `ApplicationServiceConfig.java:1014-1031`, `:1051-1053`, `:1438-1439` | vision model; its link defaults to the AI link (`visionLink`, `:1020-1023`) | IN USE |
+| `securedoc.ai.outage.probe-seconds` | not in yml (default 60) | `ApplicationServiceConfig.java:1457` | AI outage probe | IN USE |
 | `securedoc.ai.warmup-*` (was `ollama-preload-*`) | `application.yml:188-191`, local `:64-67` | `AiModelWarmup` | warm-up | IN USE (local profile) |
 | `securedoc.product-telemetry.mode/installation-id/application-version` | `application.yml:231-233` | `ApplicationServiceConfig.java:210-216` | telemetry | IN USE |
 | `securedoc.product-telemetry.output-path` | `application.yml:234` | `logback-json.xml` | telemetry file | IN USE |
 | `securedoc.build.version` | not in any yml | `ApplicationServiceConfig.java:201` (default `0.1.0-SNAPSHOT`) | processing fingerprint | IN USE; never set, so always the default |
-| `securedoc.processing.pipeline-mode / export-mode` | `application.yml:262-263` | `ApplicationServiceConfig.java:1396-1397`, `:1492`, `DestinationDeliveryConfig.java:47` | staged only | IN USE |
-| `securedoc.processing.stage-jobs.*` | `application.yml:264-275` | `ApplicationServiceConfig.java:1398-1400`; workers by `ProcessingCapacity` | stage jobs | IN USE |
-| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:283`, `:280` | `ApplicationServiceConfig.java:1510,1507` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1523`, `application.yml:281-282`) |
-| other `securedoc.processing.export-jobs.*` | `application.yml:285-307` | `ApplicationServiceConfig.java:1507-1538`, `:1289-1294` | export jobs, finished-job cleanup (7-3650 days) | IN USE |
+| `securedoc.processing.pipeline-mode / export-mode` | `application.yml:262-263` | `ApplicationServiceConfig.java:1402-1403`, `:1498`, `DestinationDeliveryConfig.java:47` | staged only | IN USE |
+| `securedoc.processing.stage-jobs.*` | `application.yml:264-275` | `ApplicationServiceConfig.java:1404-1406`; workers by `ProcessingCapacity` | stage jobs | IN USE |
+| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:283`, `:280` | `ApplicationServiceConfig.java:1516,1513` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1529`, `application.yml:281-282`) |
+| other `securedoc.processing.export-jobs.*` | `application.yml:285-307` | `ApplicationServiceConfig.java:1513-1544`, `:1295-1300` | export jobs, finished-job cleanup (7-3650 days) | IN USE |
 | `securedoc.processing.enabled` | `application.yml:247` (false) | nothing (search `processing.enabled` in `backend/*/src/main`: no hit) | none | DOES NOTHING |
 | `securedoc.processing.coordination.max-processing-attempts` | `application.yml:256` | `PlatformHealthService.java:117-118` (display), processing area | | IN USE |
-| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:325-328` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1820-1824`), `@ConditionalOnProperty` `:1822` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
-| `securedoc.lifecycle.unrecorded-files-keep-hours` | `application.yml:240` | `ApplicationServiceConfig.java:1318` | orphan files kept 1..8760 h | IN USE; see OUT OF DATE |
+| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:325-328` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1826-1830`), `@ConditionalOnProperty` `:1828` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
+| `securedoc.lifecycle.unrecorded-files-keep-hours` | `application.yml:240` | `ApplicationServiceConfig.java:1324` | orphan files kept 1..8760 h | IN USE; see OUT OF DATE |
 | `securedoc.cases.empty-case-expiry-days` | `application.yml:92` | `CaseViewConfig.java:19` | default 7 days | IN USE |
 | `platform.erase-log.backup-retention-days` | not in yml (default 35) | `ApplicationServiceConfig.java:623` | compliance report text | IN USE |
 | `securedoc.platform-admin.*` (watched folder) | `application.yml:318-324`, local `:87-99` | `PlatformAdminProperties` (`api/platform/PlatformAdminProperties.java:8-18`); `DailyReportService` wiring `ApplicationServiceConfig.java:604-606` | scheduled folder scan identity, lease | IN USE |
@@ -270,9 +270,9 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 - **Identity/security area:** `RequestContextResolver.verifiedSignIn` feeds `EntitySlotService` (`EntitySlotController.java:46`); `TenantBoundaryInterceptor`, `CapabilityAuthorizationInterceptor` registered here (`WebMvcConfig.java:33-34`) but belong to security; `OutboundRulesConfig` and `SecureDocumentPlatformApplication` exclusions (`SecureDocumentPlatformApplication.java:10-13`); `LexaVaultProduct.grantRole/CODE` used by `EntitySlotStore.java:86`, `IdentityMigration.java:213`. `RoleAuthorizationInterceptor`/`@RequireRole` are not registered in `WebMvcConfig` (search `RoleAuthorizationInterceptor|RequireRole` in main: only their own files) — for the security map.
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
-- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:534-537`, `ApplicationServiceConfig.java:1104`).
+- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:608-611`, `ApplicationServiceConfig.java:1104`).
 - **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
-- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1644-1663`.
+- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1650-1669`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:627`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).
 - **Errors:** `LvErrorCodes.of(LicenseEnforcementException)` maps statuses to LIC codes (`application/error/LvErrorCodes.java:313-320`, `:384-385`); `GlobalExceptionHandler.java:129` answers licence refusals.
 - **Detection:** not touched here (AI/vision adapters only wired; see detection map).
@@ -290,11 +290,11 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **DUPLICATE inactive-entity refusal** — `TenantContextService.resolveAndValidate` (TenantInactiveException, AUT_005) and `PlatformLicence.refusal` `ENTITY_NOT_ACTIVE` (`:195-197`) both refuse a suspended entity at create/upload/submit; which one answers depends on call order (`CreatePackageService.java:111-112`).
 - **DUPLICATE telemetry event list** — `ProductTelemetryController.java:31-38` hard-codes the names that `ProductTelemetryService.java:52-118` emits.
 - **DUPLICATE demo ids** — `application.yml:109-111` and `application-local.yml:38-42` (same values).
-- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1826-1836`) and `ProcessingWorker` bean (`:1821-1828`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
+- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1832-1842`) and `ProcessingWorker` bean (`:1827-1834`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
 - **`securedoc.processing.enabled`** (`application.yml:247`) — DOES NOTHING.
 - **`export-jobs.retry-delay-ms`, `pause-after-failures`** — DOES NOTHING (own comments).
 - **Unused profiles** — `local-document-store` (`local-qwen` removed in 0139), infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
-- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1613-1616`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment. **Fixed in 0143.**
+- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1619-1622`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment. **Fixed in 0143.**
 - **OUT OF DATE comments/defaults:**
   - `SchemaStep.java:30-31` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057. Fixed in 0143.
   - `SchemaStep.java:43-45` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:279-295`). Fixed in 0143.
