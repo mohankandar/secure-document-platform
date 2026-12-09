@@ -95,6 +95,9 @@ public class OperationsLogLines {
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0295: the context layer's confirm step (default off).
+                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
                 + switches(); // 0269a and the reading switches, last
     }
 

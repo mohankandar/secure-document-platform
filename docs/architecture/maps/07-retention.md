@@ -141,8 +141,8 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | master / split export retention hours | `export_retention_periods` | `ExportRetentionService.java:162-170`, `DUE_SPLIT_COPIES_SQL` | Task 0028 | IN USE |
 | `securedoc.lifecycle.purge-scheduler-enabled` (default true) | `application.yml:237` | `RetentionPurgeScheduler.java:25` | false = nothing is ever deleted automatically | IN USE (see Suspect) |
 | `securedoc.lifecycle.purge-interval-ms` (900000) | `application.yml:238` | `RetentionPurgeScheduler.java:43` | sweep interval | IN USE |
-| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:240` | `ApplicationServiceConfig.java:1285`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
-| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:306` | `ApplicationServiceConfig.java:1274-1278` | finished-job clean-up | IN USE |
+| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:240` | `ApplicationServiceConfig.java:1290`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
+| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:306` | `ApplicationServiceConfig.java:1279-1283` | finished-job clean-up | IN USE |
 | `securedoc.storage.local.root-path` (`./securedoc-storage`) | `inf/storage/LocalStorageProperties.java:5-8` | legacy `local` references `LocalFileStorageAdapter.java:157-160`, `StoredFileErasure.java:305-307`, LOCAL bootstrap | pre-028 files + local dev root | IN USE (legacy) |
 | `securedoc.storage.file-protection` | decided in `LocalProtectionDefaults.java:36` (setting it has no effect, `:19`) | `FileProtectionConfig.java:49-51` | plain vs encrypted | IN USE (internal) |
 | `platform.erase-log.enabled` / `.keyed` / `.location` / `.backup-retention-days` (35) | platform-core | `EraseLogRulesConfig.java:17-25`, `LocalProtectionDefaults.java:38-41`, `ApplicationServiceConfig.java:623` | erase log rules | IN USE |
@@ -190,7 +190,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 - **`ProcessingStorageConfigurationRepository.providerHasArtifactReferences`** `inf/storage/JdbcProcessingStorageConfigurationRepository.java:183-190` — NOT CALLED (search: only port + impl).
 - **`PackageLifecycle.isRedactedPurgeDue` / `isFinalPurgeDue`** `:166-178` — main code uses the SQL instead (`SpringDataPackageLifecycleRepository.java:17-21`); tests only. DUPLICATE of the SQL rules (must be kept in step by hand).
 - **`PackageLifecycleRepository.findPurgedCompletedExportsNeedingDashboardHide`** `app/port/out/PackageLifecycleRepository.java:44-48` — @Deprecated compatibility hook for fakes.
-- **`PackageLifecycleService` constructors** — five overloaded constructors `:73-161` exist for older tests; production uses the 13-argument one (`ApplicationServiceConfig.java:1245-1248`).
+- **`PackageLifecycleService` constructors** — five overloaded constructors `:73-161` exist for older tests; production uses the 13-argument one (`ApplicationServiceConfig.java:1250-1253`).
 - **`FileEncryption` comment** names `StorageEncryptionConfig` `inf/storage/FileEncryption.java:42`; no such class (it is `FileProtectionConfig`). OUT OF DATE comment. **Fixed in 0143.**
 - **`UpdateLifecyclePolicyRequest.neverExportedHoldHours`** `api/dto/UpdateLifecyclePolicyRequest.java:7` — accepted and ignored since 0141. **`ExportRetentionRepository.none()` / `SplitCopyRetentionPort.none()` / `ExportCopyRetention.none()`** — test/unit-fake defaults only. (`UndeliveredExports.none()` was removed in 0141.)
 

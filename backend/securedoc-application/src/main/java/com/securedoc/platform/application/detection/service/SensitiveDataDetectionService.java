@@ -2,6 +2,7 @@ package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.application.detection.ownlabel.ContextLayer;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
@@ -211,6 +212,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     public SensitiveDataDetectionService withEmptyAnswerCheck(EmptyAnswerCheck check) {
         this.emptyAnswerCheck = Objects.requireNonNull(check);
+        return this;
+    }
+
+    /**
+     * Task 0295 (R3): the context layer's confirm step ({@code securedoc.detection.context-layer.enabled}, default off):
+     * a held value whose context (its sentence, or its column's header) names its kind and whose own check passes is
+     * covered. Off: as before 0295.
+     */
+    private boolean contextLayer;
+
+    public SensitiveDataDetectionService withContextLayer(boolean on) {
+        this.contextLayer = on;
         return this;
     }
 
@@ -594,6 +607,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber);
         if (DebugTrace.on()) {
             traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
             traceEntities("merged", mergedEntities, pagesByNumber);
@@ -675,6 +689,44 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * text ({@link CaseValuePlaces}); the vision path and the final check use the same places. Task 0147 (D16): a bank
      * number with no bank words on its page is dropped too.
      */
+    /** Task 0295: the holds the context layer may decide (the value is read; only its label was missing or unclear). */
+    private static final Set<String> CONTEXT_DECIDES = Set.of(ReasonCode.STRONG_SHAPE_NO_LABEL.name(),
+            ReasonCode.NO_OWN_LABEL.name(), ReasonCode.OTHER_LABEL_CLAIMS.name());
+
+    /**
+     * Task 0295 (design {@code docs/work/0295-design.md} step 5): a held value is covered when two separate sources agree:
+     * its context names its kind and no other ({@link ContextLayer#of}) and its own check passes ({@link
+     * ContextLayer#valueCheckPasses}). Every other finding, and a hold of any other reason, is unchanged; the layer never
+     * removes a cover.
+     */
+    private static List<DetectedEntity> contextConfirmed(List<DetectedEntity> entities, Map<Integer, PageText> pages) {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        Map<Integer, PageWords> words = new java.util.HashMap<>();
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            PageText page = pages.get(e.pageNumber());
+            EntityType kind = e.reasonCode() == null || !CONTEXT_DECIDES.contains(e.reasonCode()) || page == null
+                    ? null : parseEntityType(e.entityType());
+            if (kind == null || e.startOffset() < 0 || e.endOffset() > page.text().length() || e.endOffset() <= e.startOffset()) {
+                out.add(e);
+                continue;
+            }
+            PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
+            ContextLayer.Context context = ContextLayer.of(pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()));
+            String value = page.text().substring(e.startOffset(), e.endOffset());
+            boolean confirmed = ContextLayer.confirms(kind, value, context, today);
+            if (DebugTrace.on()) {
+                DebugTrace.record(e.pageNumber(), "context", DebugTrace.data("kind", e.entityType(), "reason",
+                        e.reasonCode(), "region", context.region().name(), "kinds", context.kinds().toString(),
+                        "otherLabel", context.otherLabel(), "label", context.labelText(), "confirmed", confirmed));
+            }
+            out.add(!confirmed ? e : new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
+                    Math.max(e.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE), e.detectorName(),
+                    e.detectorVersion(), null, context.labelText()));
+        }
+        return out;
+    }
+
     private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,
                                                              Map<Integer, PageText> pages, Set<String> ownValues) {
         List<DetectedEntity> out = new ArrayList<>(entities.size());

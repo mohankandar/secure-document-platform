@@ -1022,7 +1022,10 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage) {
+                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
+            // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.context-layer.enabled:false}") boolean contextLayer) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1035,6 +1038,8 @@ public class ApplicationServiceConfig {
                 .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
                         artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
                         transactionPort))
+                // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
+                .withContextLayer(contextLayer)
                 // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
                 .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
                         Math.max(0, emptyAnswerLongPage)))
