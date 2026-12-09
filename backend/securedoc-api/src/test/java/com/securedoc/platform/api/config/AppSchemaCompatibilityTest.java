@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Task 0276: the expand/contract rule as the start check applies it. */
 class AppSchemaCompatibilityTest {
@@ -92,5 +94,45 @@ class AppSchemaCompatibilityTest {
         assertEquals(Verdict.OLDER, AppSchemaCompatibility.compare(RELEASE, List.of(
                 row("001-01", "db/changelog/001-initial-schema.xml", null),
                 new ChangeSetKey("002-01", "someone-else", "db/changelog/002-findings-table.xml", null))).verdict());
+    }
+
+    /** Task 0284: this release's changesets that remove what only the release before used. */
+    private static final List<ChangeSetKey> RELEASE_WITH_CONTRACT = List.of(
+            jar("001-01", "db/changelog/001-initial-schema.xml"),
+            jar("002-01", "db/changelog/002-findings-table.xml"),
+            row("003-01", "db/changelog/003-drop-old-column.xml", "contract"));
+
+    @Test
+    void onlyContractChangesetsMissingIsContractPending() {
+        var result = AppSchemaCompatibility.compare(RELEASE_WITH_CONTRACT, database());
+        assertEquals(Verdict.OLDER_CONTRACT_PENDING, result.verdict());
+        assertEquals(1, result.missing());
+        assertEquals(List.of("003-01"), result.examples());
+    }
+
+    @Test
+    void aMissingChangesetWithoutTheContractLabelIsStillAnOlderSchema() {
+        List<ChangeSetKey> release = new ArrayList<>(RELEASE_WITH_CONTRACT);
+        release.add(jar("004-01", "db/changelog/004-new-table.xml"));
+        var result = AppSchemaCompatibility.compare(release, database());
+        assertEquals(Verdict.OLDER, result.verdict());
+        assertEquals(2, result.missing());
+        assertEquals(List.of("004-01"), result.examples(), "the changeset that refuses is named");
+    }
+
+    @Test
+    void contractPendingWithANewerContractStepInTheDatabaseIsRefusedAsNewer() {
+        assertEquals(Verdict.NEWER, AppSchemaCompatibility.compare(RELEASE_WITH_CONTRACT,
+                database(row("900-01", "db/changelog/900-newer.xml", null))).verdict());
+        assertEquals(Verdict.OLDER_CONTRACT_PENDING, AppSchemaCompatibility.compare(RELEASE_WITH_CONTRACT,
+                database(row("900-01", "db/changelog/900-newer.xml", "expand"))).verdict());
+    }
+
+    @Test
+    void theContractLabelIsReadLikeTheExpandLabel() {
+        assertTrue(row("1", "a.xml", "Contract").contract());
+        assertTrue(row("1", "a.xml", "other, contract").contract());
+        assertFalse(row("1", "a.xml", "expand").contract());
+        assertFalse(row("1", "a.xml", null).contract());
     }
 }
