@@ -38,6 +38,7 @@ No other product's name or behaviour in code. The presence check and Expect: 100
 - `IntegrationAuthorizationContractTest`: checks that `send` is gone and that `reconcile` needs TECHNICAL_RETRY, instead of checking `send`'s capability.
 - `lvCodes.test.ts`: the code count is 170 (+ LV-DLV-017).
 - `AppendixDetailAllowListTest`: the reviewed set is 101 (+ the three new routed-document actions).
+- `RollingSchemaPostgresTest` (order-4 test, 'a pending app changeset without a label refuses expand-only'): it set the master's last row aside and expected it to be unlabelled; 112 is the last row now and is labelled expand, so the test sets aside the last **unlabelled** row instead (`withLastRowAside(table, order, which, check)`; the old form is unchanged). The assertion is the same.
 - Eight roll-back counts in migration tests (DocumentStoreNames ×2, JdbcClaimLockAndQueueOrder, StageJobs, SearchableRedactedPagesSetting ×2, TenantRedactionKinds, Vision) are one higher: they count change sets back from the end of the master, and 112 now ends it (as 091 and 096 did).
 
 Not 0310's: `NotificationsAppPostgresTest.approvingThroughTheLinkIsTheNormalApprovalOnceAndOnlyForThatPerson` failed once in a full verify (line 338 changes a token's last two characters to `AA` and expects it refused; a token that already ends in `AA` stays valid, about 1 run in 4,000) and passed in two reruns. Left as it is; noted for its owner.
@@ -55,8 +56,15 @@ Not 0310's: `NotificationsAppPostgresTest.approvingThroughTheLinkIsTheNormalAppr
 
 ## Proof
 
-(filled in below when the full runs finish)
+| Command | Result |
+|---|---|
+| `cd backend; mvn -o -B -Pdev-build verify -pl securedoc-domain,securedoc-application,securedoc-infrastructure,securedoc-api` (on `next` `5839f3bf` merged in; `LEXAVAULT_TEST_PG_URL` set to a throwaway PostgreSQL 16 container) | domain 214, application 1,173, scan bridge 149, infrastructure 442 (3 skipped) passed; API 1,454 (10 skipped) with 1 failure: `RollingSchemaPostgresTest` order 4 (see Disclosed test changes) |
+| The same test classes after the fix: `RollingSchemaPostgresTest`, `SchemaStepPostgresTest` | 6/6 and 9/9 passed |
+| `cd frontend/securedoc-ui; LV_E2E_PORT_BASE=15375 npm run test:standalone` | exit 0: auth 19, vocabulary 334, ui-framework 8, OIDC sign-in e2e 270, tablet (WebKit, iPad) 110, keyboard and screens 532 passed; 0 failed |
+| `bash scripts/Update-LexaVault-DataDictionary.sh` | every table and column has a comment; two column comments changed (changelog 112) |
+| `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,370 references, 0 broken |
+| `bash scripts/ci/check-product-names.sh` | clean |
 
 ## Next
 
-0304 merge-ready post, then 0308, 0309 and 0312. After the night: the 0299 report and this kit change.
+Merge note: changelog 112 is the last in the master (after 096); the roll-back counts are one higher (disclosed). Then 0308, 0309 and 0312. After the night: the 0299 report and this kit change.
