@@ -156,6 +156,21 @@ public enum LvErrorCode {
     INT_045("LV-INT-045", Area.INT, "Source system's answer too large",
             "The source's answer is larger than LexaVault takes, so it was not read. Nothing was stored.",
             Kind.REFUSED, "Source system", null, false),
+    INT_046("LV-INT-046", Area.INT, "Contract not found at the source",
+            "The migration source has no documents for this work-list row's contract number. Nothing was taken in.",
+            Kind.WARNING, "IT Admin, source system", null, false), // task 0308
+    INT_047("LV-INT-047", Area.INT, "Work-list row is for another entity",
+            "The row's entity ID is not this entity's, so its contract is not fetched. Nothing was taken in or sent elsewhere.",
+            Kind.REFUSED, "IT Admin", null, false), // task 0308
+    INT_048("LV-INT-048", Area.INT, "Contract already migrated",
+            "This contract already has a migration case, so it was skipped and not fetched again.",
+            Kind.WARNING, "Nobody", null, false), // task 0308
+    INT_049("LV-INT-049", Area.INT, "Work-list row has no contract number",
+            "The row has no contract number where the list's setting says it is, so nothing was fetched for it.",
+            Kind.REFUSED, "IT Admin", null, false), // task 0308
+    INT_050("LV-INT-050", Area.INT, "Work list can't be read",
+            "The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID.",
+            Kind.REFUSED, "IT Admin", 400, false), // task 0308
     SCN_001("LV-SCN-001", Area.SCN, "Scan must be one document",
             "A scan sends exactly one PDF per case.",
             Kind.REFUSED, "IT Admin", 400, false),

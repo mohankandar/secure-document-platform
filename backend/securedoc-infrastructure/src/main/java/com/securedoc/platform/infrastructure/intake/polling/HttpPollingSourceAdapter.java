@@ -29,6 +29,8 @@ import java.util.*;
 @Component
 public class HttpPollingSourceAdapter implements PollingSourcePort {
     private static final String CONTRACT_ROOT = "/lexavault/v1/pickups";
+    /** Task 0308: one contract's documents, for a migration work list. */
+    private static final String CONTRACTS_ROOT = "/lexavault/v1/contracts";
     private final HttpClient client;
     private final ObjectMapper mapper;
     private final Path stagingRoot;
@@ -131,6 +133,45 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
         } catch (Exception ignored) { return null; }
     }
 
+    /**
+     * Task 0308: {@code GET /lexavault/v1/contracts/{contractNumber}/documents}. 404 is "no such contract"; 429 and 503
+     * are "busy" (Retry-After in seconds is honoured, at most an hour); any other answer outside 2xx is a failure. The
+     * answer is one package in the pickup shape, read within the same size limit.
+     */
+    @Override
+    public Optional<PollingSourcePackage> findContract(IntegrationConnection connection, String contractNumber) {
+        if (contractNumber == null || contractNumber.isBlank()) {
+            throw technical("POLL_CONFIGURATION_ERROR", "A contract number is required", null);
+        }
+        URI uri = resolve(connection, CONTRACTS_ROOT + "/" + enc(contractNumber.strip()) + "/documents");
+        HttpRequest request = authorized(connection, HttpRequest.newBuilder(uri).GET())
+                .timeout(Duration.ofSeconds(connection.timeoutSeconds())).build();
+        HttpResponse<InputStream> response = send(request, HttpResponse.BodyHandlers.ofInputStream(), connection);
+        int status = response.statusCode();
+        if (status == 404 || status == 429 || status == 503) {
+            try { response.body().close(); } catch (IOException ignored) { }
+            if (status == 404) return Optional.empty();
+            throw new PollingSourceBusyException(retryAfter(response.headers().firstValue("Retry-After").orElse(null)));
+        }
+        Answer answer = read(response);
+        require2xx(answer.statusCode(), "POLL_DISCOVERY_FAILED");
+        try {
+            SourcePackage found = mapper.readValue(answer.body(), SourcePackage.class);
+            if (found == null || found.externalSourcePackageId() == null || found.sourceRevision() == null) {
+                throw new IllegalArgumentException("no package");
+            }
+            return Optional.of(toDomain(found));
+        } catch (Exception e) {
+            throw technical("POLL_RESPONSE_INVALID", "Polling source returned an invalid contract payload", e);
+        }
+    }
+
+    /** Retry-After as seconds; an HTTP date or anything else is taken as no value (the default wait). */
+    static Duration retryAfter(String header) {
+        if (header == null || !header.strip().matches("\\d{1,7}")) return null;
+        return Duration.ofSeconds(Long.parseLong(header.strip()));
+    }
+
     private PollingSourcePackage toDomain(SourcePackage p) {
         return new PollingSourcePackage(p.externalSourcePackageId(), p.sourceRevision(), Boolean.TRUE.equals(p.retry()),
                 p.businessIdentifiers(), p.metadata(), p.documents() == null ? List.of() : p.documents().stream()
@@ -196,7 +237,10 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
 
     /** Hardening (task 0110): the answer is read up to the limit; a larger one is refused (LV-INT-045) and not kept. */
     private Answer answer(HttpRequest request, IntegrationConnection connection) {
-        HttpResponse<InputStream> response = send(request, HttpResponse.BodyHandlers.ofInputStream(), connection);
+        return read(send(request, HttpResponse.BodyHandlers.ofInputStream(), connection));
+    }
+
+    private Answer read(HttpResponse<InputStream> response) {
         byte[] bytes;
         try (InputStream in = response.body()) {
             bytes = in.readNBytes(maxAnswerBytes + 1);

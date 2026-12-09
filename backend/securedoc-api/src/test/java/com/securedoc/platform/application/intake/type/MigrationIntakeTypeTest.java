@@ -108,15 +108,20 @@ class MigrationIntakeTypeTest {
                 IntegrationAuthenticationType.NONE, "bridge-0307", null, null, null, 60, 2, 24, 1, 10_000_000L, 100,
                 IntegrationAcknowledgementMode.NONE, true, Instant.now());
         IntegrationConnection outbound = connection("Archive", IntegrationDirection.OUTBOUND, IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY);
+        // Task 0308: a polling source is stored outbound (LexaVault calls it) and is a receiving source all the same.
+        IntegrationConnection polling = IntegrationConnection.create(tenant, "Old system outbox", null,
+                IntegrationPurpose.INGESTION_SOURCE, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                IntegrationAuthenticationType.NONE, null, "https://example.test/outbox", null, null, 30, 0, 24, 5, 10_000_000L, 100,
+                IntegrationPollingScheduleType.INTERVAL, 60, null, null, 10, IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, Instant.now());
         IntegrationConnectionRepository connections = mock(IntegrationConnectionRepository.class);
-        when(connections.findByTenantId(tenant)).thenReturn(List.of(inbound, outbound));
+        when(connections.findByTenantId(tenant)).thenReturn(List.of(inbound, outbound, polling));
         List<AuditRecord> audits = new ArrayList<>();
         Types types = new Types();
         SourceIntakeTypeService service = new SourceIntakeTypeService(connections, types, new AuditService(audits::add));
 
         var listed = service.list(tenant);
-        assertEquals(List.of(SourceIntakeTypeService.INSTALLED_FOLDER_KEY, inbound.id().value().toString()),
-                listed.stream().map(SourceIntakeTypeService.SourceType::sourceKey).toList(), "the installed folder and inbound sources only");
+        assertEquals(List.of(SourceIntakeTypeService.INSTALLED_FOLDER_KEY, inbound.id().value().toString(), polling.id().value().toString()),
+                listed.stream().map(SourceIntakeTypeService.SourceType::sourceKey).toList(), "the installed folder and the receiving sources (pushed or polled) only");
         assertTrue(listed.stream().allMatch(s -> s.intakeType() == IntakeType.LIVE), "every source is Live until set");
 
         var changed = service.set(tenant, principal.actorId(), CorrelationId.generate(), inbound.id().value().toString(), "migration");
@@ -129,7 +134,9 @@ class MigrationIntakeTypeTest {
         assertEquals(1, audits.stream().filter(r -> r.action() == AuditAction.SOURCE_INTAKE_TYPE_CHANGED).count(), "no change, no audit");
 
         assertThrows(ValidationException.class, () -> service.set(tenant, principal.actorId(), CorrelationId.generate(),
-                outbound.id().value().toString(), "MIGRATION"), "an outbound connection is no intake source");
+                outbound.id().value().toString(), "MIGRATION"), "a destination is no intake source");
+        assertEquals(IntakeType.MIGRATION, service.set(tenant, principal.actorId(), CorrelationId.generate(),
+                polling.id().value().toString(), "MIGRATION").intakeType(), "a polling source can be a migration source");
         assertThrows(ValidationException.class, () -> service.set(tenant, principal.actorId(), CorrelationId.generate(),
                 inbound.id().value().toString(), "OLD"));
         assertThrows(ValidationException.class, () -> service.set(tenant, principal.actorId(), CorrelationId.generate(),

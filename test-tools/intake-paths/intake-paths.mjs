@@ -100,7 +100,7 @@ async function call(method, path, { headers = {}, body, entity = ENTITY, url = b
   answers.push(`${method} ${path} ${res.status} ${text}`);
   let json = null;
   try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, json, code: json?.code ?? null, retryAfter: res.headers.get('retry-after') };
+  return { status: res.status, json, text, code: json?.code ?? null, retryAfter: res.headers.get('retry-after') };
 }
 async function must(method, path, options) {
   const r = await call(method, path, options);
@@ -197,9 +197,30 @@ const ai = createServer((req, res) => {
 /* ---------- the source system that is polled ---------- */
 let offered = [];
 const acknowledged = new Set();
+/*
+ * Task 0308: the contracts call a migration work list uses (GET /lexavault/v1/contracts/{n}/documents), one package in
+ * the pickup shape. A number not in `contracts` is not found (404); BUSY- answers 429 (Retry-After: 1) the first time;
+ * SLOW- answers after 11 s; CUT- cuts the connection the first two times (the HTTP client tries a GET once more by itself). `contractCalls` counts the calls per number.
+ */
+const contracts = new Map();
+const contractCalls = new Map();
 const source = createServer((req, res) => {
   const parts = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean); // lexavault v1 pickups id revisions 1 ...
-  const item = offered.find((o) => o.externalSourcePackageId === parts[3]);
+  if (parts[2] === 'contracts' && parts.length === 5 && parts[4] === 'documents') {
+    const n = decodeURIComponent(parts[3]);
+    const times = (contractCalls.get(n) ?? 0) + 1;
+    contractCalls.set(n, times);
+    return req.resume().on('end', () => {
+      if (!contracts.has(n)) return res.writeHead(404).end();
+      if (n.startsWith('BUSY-') && times === 1) return res.writeHead(429, { 'Retry-After': '1' }).end();
+      if (n.startsWith('CUT-') && times <= 2) return req.socket.destroy();
+      const { bytes, type, ...pkg } = contracts.get(n);
+      const answer = () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pkg));
+      return n.startsWith('SLOW-') ? setTimeout(answer, 11000) : answer();
+    });
+  }
+  const item = offered.find((o) => o.externalSourcePackageId === parts[3])
+    ?? [...contracts.values()].find((o) => o.externalSourcePackageId === parts[3]);
   req.resume().on('end', () => {
     if (parts.length === 3) {
       const items = offered.filter((o) => !acknowledged.has(o.externalSourcePackageId)).map(({ bytes, type, ...o }) => o);
@@ -233,7 +254,7 @@ async function startApp(name, { entity = ENTITY, env = {} } = {}) {
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-intake', SECUREDOC_AI_PROVIDER: 'openai-compatible',
       SECUREDOC_AI_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
-      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
+      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_READING_ENGINE: 'STANDARD', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '1000',
       SECUREDOC_WATCHED_FOLDER_ROOT_PATH: watched, SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
       SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'), SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
@@ -424,6 +445,57 @@ async function polling() {
   also(`${path}: refused cases leave no case`, pollingLeft === 0, `cases on the dashboard +${pollingLeft}`);
   await attempt(path, 'Unknown entity', async () => refused(path, 'Unknown entity',
     codeOf(await call('POST', `/api/v1/integrations/${pollingId}/polling/run-now`, { entity: NO_ENTITY })), ['LV-AUT-003']));
+}
+
+/*
+ * Task 0308: a migration work list on a polling source marked Migration. Its rows: a contract the source has, one it
+ * answers busy the first time, one whose connection is cut (tried again after 5 minutes, so it is still waiting here),
+ * one it does not have, a repeat and a row for another entity. Then the same contract in a second list is skipped as
+ * already migrated, and the source is asked for it only once.
+ */
+async function migration() {
+  const id = (await must('POST', '/api/v1/integrations', { body: { name: 'Migration source 0308', purpose: 'INGESTION_SOURCE', direction: 'OUTBOUND',
+    providerType: 'HTTP_API', authenticationType: 'NONE', endpoint: `http://localhost:${sourcePort}`, allowedHosts: ['http://localhost'], enabled: true, acknowledgementMode: 'SOURCE_PICKUP_ACK',
+    timeoutSeconds: 30, retryMaxAttempts: 0, incompleteWindowHours: 24, maxDocumentsPerIntake: 5, maxPdfSizeBytes: 2 * MB, maxPdfPages: 100,
+    pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 1440, pollingBatchLimit: 10 } })).connectionId;
+  await must('PUT', '/api/v1/integrations/intake-types', { body: { sourceKey: id, intakeType: 'MIGRATION' } });
+  const number = (prefix) => `${prefix}${++serial}-${suffix}`;
+  const [good, busy, cut, missing] = [number('M-'), number('BUSY-'), number('CUT-'), number('NF-')];
+  for (const n of [good, busy, cut]) {
+    const bytes = fresh(doc.good);
+    contracts.set(n, { externalSourcePackageId: `MIG-${n}`, sourceRevision: '1', retry: false, businessIdentifiers: identifiers(), metadata: {},
+      bytes, type: 'application/pdf', documents: [{ externalSourceDocumentId: 'DOC-1', fileName: 'old.pdf', sha256: sha(bytes) }] });
+  }
+  const list = (rows) => ({ name: 'night.csv', format: 'DELIMITED', layout: { delimiter: ',', header: true }, contractNumber: 'contract',
+    entityId: 'entity', atATime: 2, windowStart: '00:00', windowEnd: '00:00',
+    fileBase64: Buffer.from(['contract,entity', ...rows.map((r) => r.join(','))].join('\n')).toString('base64') });
+  const rows = [[good, ENTITY], [busy, ENTITY], [cut, ENTITY], [missing, ENTITY], [good, ENTITY], ['X-1', NO_ENTITY]];
+  const check = await must('POST', `/api/v1/integrations/${id}/work-lists/check`, { body: list(rows) });
+  also('Migration list (0308): a check reads the list and saves nothing',
+    check.rows === 6 && check.toFetch === 4 && check.otherEntity === 1 && check.duplicates === 1 && check.listId === null,
+    `rows ${check.rows}, to fetch ${check.toFetch}, other entity ${check.otherEntity}, repeated ${check.duplicates}`);
+  const first = (await must('POST', `/api/v1/integrations/${id}/work-lists`, { body: list(rows) })).listId;
+  const settled = async (listId, done) => until('the work list', async () => {
+    const l = await must('GET', `/api/v1/integrations/${id}/work-lists/${listId}`);
+    return l.counts.fetching === 0 && done(l.counts) ? l : null;
+  }, 180);
+  // Every row reached: two fetched, one not found, one refused and the cut one waiting for its next try (5 minutes).
+  const a = await settled(first, (c) => c.fetched + c.notFound + c.refused === 4 && c.waiting === 1);
+  const csv = (await call('GET', `/api/v1/integrations/${id}/work-lists/${first}/reconciliation`)).text;
+  const line = (n) => csv.split('\r\n').find((l) => l.split(',')[1] === n) ?? '';
+  const casesMigration = Number(sql(`select count(*) from document_packages p join external_intakes e on e.package_id = p.id
+    where e.external_source_package_id in ('MIG-${good}', 'MIG-${busy}') and p.intake_type = 'MIGRATION'`));
+  also('Migration list (0308): fetched, busy then fetched, not found, other entity refused, a cut connection waits for its next try',
+    a.counts.fetched === 2 && a.counts.notFound === 1 && a.counts.refused === 1 && a.counts.waiting === 1
+      && line(missing).includes('NOT_FOUND,LV-INT-046') && line('X-1').includes('REFUSED,LV-INT-047')
+      && line(cut).includes('WAITING') && casesMigration === 2,
+    `fetched ${a.counts.fetched}, not found ${a.counts.notFound}, refused ${a.counts.refused}, waiting ${a.counts.waiting}, migration cases ${casesMigration}`);
+  await must('POST', `/api/v1/integrations/${id}/work-lists/${first}/cancel`);
+  const second = (await must('POST', `/api/v1/integrations/${id}/work-lists`, { body: list([[good, ENTITY]]) })).listId;
+  const b = await settled(second, (c) => c.left === 0);
+  also('Migration list (0308): a contract already migrated is skipped, and the source is asked for it only once',
+    b.counts.skipped === 1 && b.state === 'DONE' && contractCalls.get(good) === 1,
+    `skipped ${b.counts.skipped}, list ${b.state}, calls for it ${contractCalls.get(good)}`);
 }
 
 async function scan(file, bytes, ids = identifiers()) {
@@ -711,14 +783,17 @@ try {
   const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
     `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl 'jdbc:postgresql://localhost:${dbPort}/securedoc' -DbUser 'securedoc' -DbPassword $env:INTAKE_DB_PASSWORD -StateDir '${join(run, 'install')}'`],
     { env: { ...process.env, INTAKE_DB_PASSWORD: dbPassword }, encoding: 'utf8' });
-  if (init.status !== 0) throw new Error('the install steps failed');
+  if (init.status !== 0) {
+    console.log(`${init.stdout ?? ''}${init.stderr ?? ''}`.trim().split(/\r?\n/).slice(-20).join('\n'));
+    throw new Error('the install steps failed');
+  }
   makeDocuments();
   const dumpBefore = dump();
   await new Promise((r) => ai.listen(aiPort, '127.0.0.1', r));
   await new Promise((r) => source.listen(sourcePort, '127.0.0.1', r));
   console.log('Starting the app...');
   await startApp('main');
-  for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, scanner, api, batches, folderOfAnUnknownEntity, serverFull]) {
+  for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, migration, scanner, api, batches, folderOfAnUnknownEntity, serverFull]) {
     try { await part(); } catch (e) { also(`${part.name} did not finish`, false, e.message); }
   }
   also('Case field check (0107): every way in holds a case whose documents do not show its numbers; kept as entered, it goes on',

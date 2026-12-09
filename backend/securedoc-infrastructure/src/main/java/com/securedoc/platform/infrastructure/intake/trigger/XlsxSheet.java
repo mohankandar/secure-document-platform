@@ -54,6 +54,11 @@ final class XlsxSheet {
 
     /** The first sheet's rows; every row as long as its last value (empty cells as ""). */
     static List<List<String>> rows(byte[] content, int limit) {
+        return rows(content, limit, TriggerTables.MAX_ROWS);
+    }
+
+    /** The same with another row limit (task 0308: a work list). */
+    static List<List<String>> rows(byte[] content, int limit, int maxRows) {
         Map<String, byte[]> parts = parts(content, limit);
         if (parts.containsKey("xl/vbaproject.bin")) throw new TriggerTables.Unreadable("macros");
         byte[] types = parts.get("[content_types].xml");
@@ -83,7 +88,7 @@ final class XlsxSheet {
                 ? List.of() : sharedStrings(xml(parts, shared));
         Set<Integer> dateStyles = styles == null || !parts.containsKey(styles.toLowerCase(Locale.ROOT))
                 ? Set.of() : dateStyles(xml(parts, styles));
-        return sheet(xml(parts, sheetPart), strings, dateStyles, date1904);
+        return sheet(xml(parts, sheetPart), strings, dateStyles, date1904, maxRows);
     }
 
     private static Map<String, byte[]> parts(byte[] content, int limit) {
@@ -191,13 +196,13 @@ final class XlsxSheet {
     }
 
     private static List<List<String>> sheet(Element worksheet, List<String> strings, Set<Integer> dateStyles,
-                                            boolean date1904) {
+                                            boolean date1904, int maxRows) {
         List<List<String>> rows = new ArrayList<>();
         for (Element sheetData : all(worksheet, "sheetData")) {
             int rowNumber = 0;
             for (Element row : children(sheetData, "row")) {
                 int r = number(row.getAttribute("r"), rowNumber + 1);
-                if (r > TriggerTables.MAX_ROWS + 1) throw new TriggerTables.Unreadable("rows");
+                if (r > maxRows + 1) throw new TriggerTables.Unreadable("rows");
                 // A gap in row numbers is a run of empty rows: skipped, as blank lines are.
                 rowNumber = r;
                 List<String> cells = new ArrayList<>();
@@ -211,7 +216,7 @@ final class XlsxSheet {
                 }
                 while (!cells.isEmpty() && cells.get(cells.size() - 1).isEmpty()) cells.remove(cells.size() - 1);
                 if (!cells.isEmpty()) rows.add(cells);
-                if (rows.size() > TriggerTables.MAX_ROWS) throw new TriggerTables.Unreadable("rows");
+                if (rows.size() > maxRows) throw new TriggerTables.Unreadable("rows");
             }
         }
         return rows;

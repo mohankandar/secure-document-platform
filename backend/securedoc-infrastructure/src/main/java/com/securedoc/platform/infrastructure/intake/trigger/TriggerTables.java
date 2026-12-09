@@ -63,6 +63,11 @@ final class TriggerTables {
 
     /** The text's lines, line ends removed; blank lines at the end dropped. Over {@link #MAX_ROWS} refused. */
     static List<String> lines(String text) {
+        return lines(text, MAX_ROWS);
+    }
+
+    /** The same with another row limit (task 0308: a work list). */
+    static List<String> lines(String text, int maxRows) {
         List<String> out = new ArrayList<>();
         int start = 0;
         for (int i = 0; i <= text.length(); i++) {
@@ -70,12 +75,12 @@ final class TriggerTables {
                 String line = text.substring(start, i);
                 if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
                 out.add(line);
-                if (out.size() > MAX_ROWS + 1) throw new Unreadable("rows");
+                if (out.size() > maxRows + 1) throw new Unreadable("rows");
                 start = i + 1;
             }
         }
         while (!out.isEmpty() && out.get(out.size() - 1).isBlank()) out.remove(out.size() - 1);
-        if (out.size() > MAX_ROWS) throw new Unreadable("rows");
+        if (out.size() > maxRows) throw new Unreadable("rows");
         return out;
     }
 
@@ -84,6 +89,11 @@ final class TriggerTables {
      * lines are skipped. Each row's cells are kept as they are (not trimmed).
      */
     static List<List<String>> delimited(String text, char delimiter) {
+        return delimited(text, delimiter, MAX_ROWS);
+    }
+
+    /** The same with another row limit (task 0308: a work list). */
+    static List<List<String>> delimited(String text, char delimiter, int maxRows) {
         List<List<String>> rows = new ArrayList<>();
         List<String> row = new ArrayList<>();
         StringBuilder cell = new StringBuilder();
@@ -110,7 +120,7 @@ final class TriggerTables {
             }
             if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') continue;
             if (c == '\n' || c == '\r') {
-                endRow(rows, row, cell, cellStarted || !row.isEmpty());
+                endRow(rows, row, cell, cellStarted || !row.isEmpty(), maxRows);
                 row = new ArrayList<>(); cell.setLength(0); cellStarted = false; afterQuote = false;
                 line++;
                 continue;
@@ -121,16 +131,16 @@ final class TriggerTables {
             cellStarted = true;
         }
         if (quoted) throw new Unreadable("line " + line);
-        endRow(rows, row, cell, cellStarted || !row.isEmpty());
+        endRow(rows, row, cell, cellStarted || !row.isEmpty(), maxRows);
         return rows;
     }
 
-    private static void endRow(List<List<String>> rows, List<String> row, StringBuilder cell, boolean any) {
+    private static void endRow(List<List<String>> rows, List<String> row, StringBuilder cell, boolean any, int maxRows) {
         if (!any) return; // a blank line
         row.add(cell.toString());
         if (row.size() > MAX_COLUMNS) throw new Unreadable("columns");
         rows.add(row);
-        if (rows.size() > MAX_ROWS) throw new Unreadable("rows");
+        if (rows.size() > maxRows) throw new Unreadable("rows");
     }
 
     /**

@@ -105,6 +105,11 @@ public final class AuditSentences {
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
             entry("ROUTING_SKIPPED_MIGRATION", "Routing skipped: migration"),
             entry("SOURCE_INTAKE_TYPE_CHANGED", "Changed an intake source to live or migration"),
+            entry("MIGRATION_LIST_UPLOADED", "Uploaded a migration work list"),
+            entry("MIGRATION_LIST_PAUSED", "Paused a migration work list"),
+            entry("MIGRATION_LIST_RESUMED", "Resumed a migration work list"),
+            entry("MIGRATION_LIST_CANCELLED", "Cancelled a migration work list"),
+            entry("MIGRATION_LIST_FINISHED", "A migration work list finished"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),
             entry("SENSITIVE_DATA_POLICY_CHANGED", "Changed the sensitive-data settings"),

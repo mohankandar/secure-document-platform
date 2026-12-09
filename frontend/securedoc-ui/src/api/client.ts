@@ -24,6 +24,9 @@ import type {
   MappableField,
   TriggerMappingTestResult,
   TriggerDiscovery,
+  WorkList,
+  WorkListCheck,
+  WorkListUpload,
   EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
@@ -1204,6 +1207,34 @@ class ApiClient {
   }
 
   /** Task 0304: "Start from an example": what an example trigger file holds. Nothing is stored. */
+  /** Task 0308: a migration source's work lists, newest first. */
+  async listWorkLists(connectionId: string): Promise<WorkList[]> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists`);
+  }
+
+  async discoverWorkList(connectionId: string, fileBase64: string): Promise<TriggerDiscovery> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/discover`, { method: 'POST', body: JSON.stringify({ fileBase64 }) });
+  }
+
+  /** Reads the list and says what would be fetched; nothing is saved. */
+  async checkWorkList(connectionId: string, upload: WorkListUpload): Promise<WorkListCheck> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/check`, { method: 'POST', body: JSON.stringify(upload) });
+  }
+
+  async uploadWorkList(connectionId: string, upload: WorkListUpload): Promise<WorkListCheck> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists`, { method: 'POST', body: JSON.stringify(upload) });
+  }
+
+  async changeWorkList(connectionId: string, listId: string, action: 'pause' | 'resume' | 'cancel'): Promise<WorkList> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/${encodeURIComponent(listId)}/${action}`, { method: 'POST' });
+  }
+
+  /** Every row with its state and reason, as CSV. */
+  async downloadWorkListReconciliation(connectionId: string, listId: string): Promise<Blob> {
+    const response = await this.request<Response>(`/integrations/${encodeURIComponent(connectionId)}/work-lists/${encodeURIComponent(listId)}/reconciliation`);
+    return response.blob();
+  }
+
   async discoverTriggerMapping(connectionId: string, base64: string): Promise<TriggerDiscovery> {
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/discover`, { method: 'POST', body: JSON.stringify({ sampleBase64: base64 }) });
   }
