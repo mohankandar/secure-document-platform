@@ -408,6 +408,47 @@ public class ApplicationServiceConfig {
                 .withGate(intakeGate).withRefusals(intakeRefusals);
     }
 
+    /** Task 0308 (R11): migration work lists, fetched on {@code migrationTaskExecutor} by {@code MigrationListScheduler}. */
+    @Bean
+    public com.securedoc.platform.application.intake.migration.MigrationListService migrationListService(
+            com.securedoc.platform.application.port.out.MigrationListRepository migrationLists,
+            IntegrationConnectionService integrationConnectionService,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes,
+            TenantRepository tenantRepository,
+            com.securedoc.platform.application.intake.migration.WorkListReaderPort workListReader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
+            PollingSourcePort pollingSourcePort,
+            PollingIntakeService pollingIntakeService,
+            AuditService auditService,
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            com.securedoc.platform.application.intake.IntakeGate intakeGate,
+            @org.springframework.beans.factory.annotation.Qualifier("migrationTaskExecutor")
+            org.springframework.core.task.TaskExecutor migrationTaskExecutor) {
+        return new com.securedoc.platform.application.intake.migration.MigrationListService(migrationLists,
+                integrationConnectionService, sourceIntakeTypes, tenantRepository, workListReader, discovery,
+                pollingSourcePort, pollingIntakeService, auditService, java.time.Clock.systemUTC())
+                .withExecutor(migrationTaskExecutor).withLicence(intakeLicence).withEntityTimeZones(entityTimeZones)
+                .withGate(intakeGate);
+    }
+
+    /**
+     * Task 0308: where work-list rows are fetched. Each list takes at most its own "at a time" (10 at most); a full
+     * queue runs the fetch on the scheduler's thread rather than dropping a claimed row.
+     */
+    @Bean(name = "migrationTaskExecutor")
+    public ThreadPoolTaskExecutor migrationTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("migration-list-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setTaskDecorator(new MdcTaskDecorator());
+        executor.initialize();
+        return executor;
+    }
+
     @Bean
     public CapabilityEnforcementService capabilityEnforcementService() {
         return new CapabilityEnforcementService();

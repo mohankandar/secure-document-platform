@@ -641,6 +641,72 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If the answers are expected to be this large, have the IT Admin raise the polling answer limit.
 3. Start a new run.
 
+### LV-INT-046 Contract not found at the source
+
+- **Means:** The migration source has no documents for this work-list row's contract number. Nothing was taken in.
+- **Kind:** Warning
+- **Who acts:** IT Admin, source system
+- **HTTP status:** —
+- **Support tells the customer:** The old system answered that it has no such contract, so nothing was taken in for this row. Please check the contract number in the work list.
+
+**What to do:**
+
+1. Check the contract number in the work list against the old system.
+2. If it was mistyped, upload a list with the right number.
+
+### LV-INT-047 Work-list row is for another entity
+
+- **Means:** The row's entity ID is not this entity's, so its contract is not fetched. Nothing was taken in or sent elsewhere.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The row names another entity, so LexaVault did not fetch it. Each entity uploads its own work list.
+
+**What to do:**
+
+1. Take the row out of this entity's list.
+2. Have the other entity's IT Admin upload it in their own list.
+
+### LV-INT-048 Contract already migrated
+
+- **Means:** This contract already has a migration case, so it was skipped and not fetched again.
+- **Kind:** Warning
+- **Who acts:** Nobody
+- **HTTP status:** —
+- **Support tells the customer:** The contract was migrated before, so it was skipped. Nothing more is needed.
+
+**What to do:**
+
+1. Nothing is needed.
+2. To fetch it again anyway, upload it in a list with 'Fetch again even if migrated' ticked.
+
+### LV-INT-049 Work-list row has no contract number
+
+- **Means:** The row has no contract number where the list's setting says it is, so nothing was fetched for it.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The row has no contract number, so nothing was fetched for it. Please fill it in.
+
+**What to do:**
+
+1. Fill in the contract number in the work list.
+2. Upload the corrected rows as a new list.
+
+### LV-INT-050 Work list can't be read
+
+- **Means:** The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** 400
+- **Support tells the customer:** The work list could not be read with its settings, so nothing was saved. Please check the format and the two fields.
+
+**What to do:**
+
+1. Check the format and where the contract number and entity ID are.
+2. Split a list over 1 MiB or 50,000 rows into smaller lists.
+3. Upload it again.
+
 ## SCN: scanner and Scan Bridge
 
 ### LV-SCN-001 Scan must be one document

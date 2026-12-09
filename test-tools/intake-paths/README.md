@@ -27,6 +27,7 @@ Build once, from the repository root: `.\Build-LexaVault-All.ps1` (again after e
 | Watched folder, with trigger | a folder with a PDF and its `manifest.json` |
 | Watched folder, no trigger | the same without `manifest.json`: LexaVault must wait; the file comes later |
 | File polling | LexaVault fetches from a small test source system |
+| Migration work list (task 0308) | a list of contracts on a polling source marked Migration: LexaVault asks the test source for each one; a found contract becomes a migration case, an unknown one is "not found", a row for another entity is refused, a busy or cut answer waits and is tried again; a second list skips a contract already migrated |
 | Scanner bridge (simulated) | the Scan Bridge with its simulator, no scanner needed |
 | API | another system sends the document, with and without a password |
 

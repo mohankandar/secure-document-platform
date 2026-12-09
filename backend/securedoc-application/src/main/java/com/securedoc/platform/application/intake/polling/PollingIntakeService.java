@@ -316,9 +316,10 @@ public final class PollingIntakeService {
                         "code=" + com.securedoc.platform.domain.error.LvErrorCode.INT_017.code()
                                 + ", every document was received before, with no changes; source told: revision="
                                 + sourcePackage.sourceRevision());
-                return new PackageOutcome(0, true);
+                return new PackageOutcome(0, true, null, true);
             }
-            if (intake.intakeStatus() == ExternalIntakeStatus.INCOMPLETE_EXPIRED) return new PackageOutcome(0, false);
+            PackageId taken = PackageId.of(intake.packageId());
+            if (intake.intakeStatus() == ExternalIntakeStatus.INCOMPLETE_EXPIRED) return new PackageOutcome(0, false, taken, false);
             Set<String> missing = new HashSet<>(intake.missingExternalSourceDocumentIds());
             if (intake.intakeStatus() != ExternalIntakeStatus.ACCEPTED_FOR_PROCESSING) {
                 for (PollingSourceDocument document : sourcePackage.documents()) {
@@ -359,9 +360,9 @@ public final class PollingIntakeService {
                 auditService.recordSuccess(source.tenantId(), principal.actorId(), AuditAction.POLLING_SOURCE_ACKNOWLEDGED,
                         "ExternalIntake", finalSnapshot.packageId().toString(), correlationId,
                         "Source pickup acknowledged after durable receipt: revision=" + sourcePackage.sourceRevision());
-                return new PackageOutcome(retrieved, true);
+                return new PackageOutcome(retrieved, true, taken, false);
             }
-            return new PackageOutcome(retrieved, false);
+            return new PackageOutcome(retrieved, false, taken, false);
         } catch (RuntimeException failure) {
             throw new PackageProcessingFailure(retrieved, failure);
         }
@@ -404,7 +405,37 @@ public final class PollingIntakeService {
     }
     private PollingRunSnapshot snapshot(PollingRun r){return new PollingRunSnapshot(r.id(), r.integrationConnectionId().value(), r.trigger(), r.status(), r.startedAt(), r.completedAt(), r.packagesDiscovered(), r.documentsExpected(), r.documentsRetrieved(), r.packagesAcknowledged(), r.failureCategory(), r.failureDetail());}
     public record PollingSourceRef(TenantId tenantId, IntegrationConnectionId connectionId) {}
-    private record PackageOutcome(int retrieved, boolean acknowledged) {}
+    private record PackageOutcome(int retrieved, boolean acknowledged, PackageId packageId, boolean duplicate) {}
+
+    /**
+     * Task 0308: what one package taken in for a migration work list came to.
+     *
+     * @param packageId    the case made or joined; null when every file was received before ({@code duplicate})
+     * @param accepted     every document is in and the source was told (as a polling run acknowledges)
+     * @param duplicate    every file was received before, with no change (LV-INT-017); the source was told
+     */
+    public record TakenIn(PackageId packageId, boolean accepted, boolean duplicate) {}
+
+    /**
+     * Task 0308: takes one package in exactly as a polling run takes each package it found (the shared machine-intake
+     * core: the same source package and revision is recognised and joined or refused as today, so nothing is taken in
+     * twice). Runs as the source's machine actor, its records naming the connection. Throws as a failed package would
+     * (a {@link PollingSourceException} with its category, or the intake core's refusal).
+     */
+    public TakenIn takeIn(IntegrationConnection source, PollingSourcePackage sourcePackage) {
+        ActorId actor = systemActor(source);
+        AuthenticatedPrincipal principal = systemPrincipal(source, actor);
+        CorrelationId correlationId = CorrelationId.generate();
+        PackageOutcome outcome;
+        try {
+            outcome = auditService.withMachineClientName(actor, RequestActorDisplayName.MachineClientKind.POLLING,
+                    source.name(), () -> processPackage(source, sourcePackage, principal, correlationId));
+        } catch (PackageProcessingFailure failed) {
+            countRefusal(source, sourcePackage, failed.original());
+            throw failed.original();
+        }
+        return new TakenIn(outcome.packageId(), outcome.acknowledged(), outcome.duplicate());
+    }
     record PackageFailure(int position, IntakeFailure failure) {}
     private static final class PackageProcessingFailure extends RuntimeException {
         private final int retrieved;

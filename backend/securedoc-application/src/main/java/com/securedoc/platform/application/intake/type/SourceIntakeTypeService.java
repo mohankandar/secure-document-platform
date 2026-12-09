@@ -12,7 +12,7 @@ import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.integration.IntegrationConnection;
-import com.securedoc.platform.domain.integration.IntegrationDirection;
+import com.securedoc.platform.domain.integration.IntegrationPurpose;
 import com.securedoc.platform.domain.intake.IntakeType;
 
 import java.util.ArrayList;
@@ -40,13 +40,16 @@ public final class SourceIntakeTypeService {
         this.audit = Objects.requireNonNull(audit);
     }
 
-    /** The installed folder first, then every inbound connection of the entity. */
+    /**
+     * The installed folder first, then every receiving source of the entity: its connections for taking documents in,
+     * pushed to LexaVault (inbound) or fetched by it (a polling source is stored outbound; task 0308).
+     */
     public List<SourceType> list(TenantId tenantId) {
         List<SourceType> out = new ArrayList<>();
         out.add(new SourceType(INSTALLED_FOLDER_KEY, "Installed folder", "WATCHED_FOLDER",
                 types.of(tenantId, INSTALLED_FOLDER_KEY)));
         for (IntegrationConnection c : connections.findByTenantId(tenantId)) {
-            if (c.direction() != IntegrationDirection.INBOUND) continue;
+            if (c.purpose() != IntegrationPurpose.INGESTION_SOURCE) continue;
             String key = c.id().value().toString();
             out.add(new SourceType(key, c.name(), c.providerType().name(), types.of(tenantId, key)));
         }

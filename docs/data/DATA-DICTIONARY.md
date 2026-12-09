@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-128 tables, 1222 columns.
+130 tables, 1248 columns.
 
 ## LexaVault tables
 
@@ -54,6 +54,8 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
 | [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
 | [`licence_metered_documents`](#licence_metered_documents) | One row per document whose pages were counted for the licence, so each document is counted once, it outlives the document. |
+| [`migration_list_items`](#migration_list_items) | One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles. |
+| [`migration_lists`](#migration_lists) | A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items. |
 | [`notification_mail_settings`](#notification_mail_settings) | How an entity sends its notification e-mail, one row per entity, secrets are never stored here, only where they are kept. |
 | [`notification_people`](#notification_people) | Who signed in with which roles in which entity, with the e-mail address the login system gave, used to choose notification recipients, never for access. |
 | [`notification_published`](#notification_published) | Notifications already sent once, so that several servers send each one only once, rows are removed after 3 days. |
@@ -1138,7 +1140,7 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_enabled_document_store` (unique): `btree (tenant_id) WHERE (((purpose)::text = 'DOCUMENT_STORE_DELIVERY'::text) AND (enabled = true))`
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
-- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `polling_runs`, `routing_rules`
+- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `migration_lists`, `polling_runs`, `routing_rules`
 
 ### label_spelling_counts
 
@@ -1192,6 +1194,63 @@ One row per document whose pages were counted for the licence, so each document 
 - Primary key: `document_id`
 - Indexes:
   - `idx_licence_metered_documents_waiting`: `btree (processed_at) WHERE (recorded_at IS NULL)`
+
+### migration_list_items
+
+One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the row; logs name a row by this id, never by its contract number. |
+| `list_id` | uuid | yes |  | The list (migration_lists.id) the row belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to. |
+| `row_number` | integer | yes |  | The row's place in the uploaded file (1 first, the header row not counted). |
+| `contract_number` | character varying(200) |  |  | The contract number as the admin uploaded it: a business identifier, shown to the entity's IT only and never written to a log. Empty for a row without one (refused). |
+| `state` | character varying(20) | yes |  | WAITING (to be fetched, also after a failure until its next try), FETCHING (claimed by a worker until lease_until), FETCHED (its case was made or joined), NOT_FOUND (the source has no such contract), SKIPPED (already migrated), REFUSED (a row for another entity or without a contract number) or FAILED (still failing after its last try). |
+| `lv_code` | character varying(20) |  |  | The reason for the row's state as an LV code (for example LV-INT-046 not found, LV-INT-048 already migrated); empty while waiting and for a fetched row. |
+| `package_id` | uuid |  |  | The case (document_packages.id) the contract's documents went into, once fetched; also the case found when the row was skipped as already migrated. |
+| `attempts` | integer | yes | `0` | How many times the fetch failed (a busy answer from the source is not counted). Tried again after 5 minutes, 15 minutes and 1 hour, then FAILED. |
+| `next_attempt_at` | timestamp with time zone |  |  | A waiting row is not fetched before this time (after a failure or a busy answer); empty when it may be fetched now. |
+| `lease_until` | timestamp with time zone |  |  | While FETCHING: the worker's claim runs out at this time; a row still FETCHING after it (a stop) goes back to WAITING. |
+| `updated_at` | timestamp with time zone | yes |  | When the row last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `list_id` → `migration_lists` (id), on delete cascade
+- Indexes:
+  - `idx_migration_list_items_claim`: `btree (list_id, state, row_number)`
+  - `idx_migration_list_items_contract`: `btree (tenant_id, contract_number)`
+  - `uq_migration_list_items_contract` (unique): `btree (list_id, contract_number)`
+
+### migration_lists
+
+A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the list. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to; only rows for this entity are fetched. |
+| `connection_id` | uuid | yes |  | The migration source (integration_connections.id, a polling source marked MIGRATION) the contracts are fetched from. |
+| `name` | character varying(200) | yes |  | The list's name as the admin gave it (by default the uploaded file's name). |
+| `state` | character varying(20) | yes |  | RUNNING (rows are fetched inside the window), PAUSED (nothing is fetched until resumed), CANCELLED (stopped for good; rows not reached stay WAITING) or DONE (every row has a final state). |
+| `at_a_time` | integer | yes | `2` | At most this many contracts fetched at once (1 to 10; 2 by default). Halved down to 1 while the source is busy or slow, and grown back by one after 20 quick answers. |
+| `window_start` | character varying(5) | yes | `'20:00'::character varying` | Start of the daily window in which contracts are fetched, HH:MM in the entity's time zone (20:00 by default). The same start and end mean all day. |
+| `window_end` | character varying(5) | yes | `'06:00'::character varying` | End of the daily window, HH:MM in the entity's time zone (06:00 by default); a window may run past midnight. |
+| `slow_seconds` | integer | yes | `10` | An answer from the source slower than this many seconds counts as slow and halves at_a_time (10 by default). |
+| `force_refetch` | boolean | yes | `false` | True when the admin ticked 'Fetch again even if migrated' on upload (audited): a contract that already has a migration case is fetched again instead of skipped. |
+| `duplicate_rows` | integer | yes | `0` | Rows of the uploaded file that repeated a contract number already in the list; kept once and counted here. |
+| `created_by` | uuid | yes |  | The person (actor id) who uploaded the list. |
+| `created_at` | timestamp with time zone | yes |  | When the list was uploaded. |
+| `updated_at` | timestamp with time zone | yes |  | When the list's state or settings last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id), on delete cascade
+  - `tenant_id` → `tenants` (id)
+- Indexes:
+  - `idx_migration_lists_connection`: `btree (connection_id)`
+  - `idx_migration_lists_tenant`: `btree (tenant_id, created_at)`
+- Referenced by: `migration_list_items`
 
 ### notification_mail_settings
 
@@ -2067,7 +2126,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `migration_lists`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
 
 ### user_case_view
 

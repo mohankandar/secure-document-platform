@@ -212,6 +212,14 @@ public enum AuditAction {
     ROUTING_SKIPPED_MIGRATION,
     /** Task 0307 (R12): an admin set an intake source to LIVE or MIGRATION (old and new type, the source kind). */
     SOURCE_INTAKE_TYPE_CHANGED,
+    /** Task 0308 (R11): an admin uploaded a migration work list (counts and settings only, never a contract number). */
+    MIGRATION_LIST_UPLOADED,
+    /** Task 0308: a work list was paused, resumed or cancelled by an admin (its counts). */
+    MIGRATION_LIST_PAUSED,
+    MIGRATION_LIST_RESUMED,
+    MIGRATION_LIST_CANCELLED,
+    /** Task 0308: every row of a work list has a final state (its counts). */
+    MIGRATION_LIST_FINISHED,
     DERIVED_DOCUMENT_CREATED,
     DERIVED_DOCUMENT_DELIVERED,
     DERIVED_DOCUMENT_DELIVERY_FAILED,

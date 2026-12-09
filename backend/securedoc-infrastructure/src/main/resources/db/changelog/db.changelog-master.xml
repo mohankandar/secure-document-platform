@@ -87,6 +87,8 @@
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->
     <include file="db/changelog/110-migration-intake-type.xml"/>
+    <!-- Task 0308: migration_lists and migration_list_items (expand); right after 110, not at the end (see the file). -->
+    <include file="db/changelog/115-migration-work-lists.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>
     <!-- Task 0141: right after 044, before 045 (see its note). -->
     <include file="db/changelog/099-destination-keep-at-most-7-days.xml"/>

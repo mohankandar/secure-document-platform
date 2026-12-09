@@ -1444,3 +1444,29 @@ export interface EntityWatchedFolderStatus {
   lastOutcome: string;
   lastResult?: { discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null } | null;
 }
+
+/** Task 0308: a migration work list (Admin, Integrations, a polling source marked Migration). */
+export type WorkListState = 'RUNNING' | 'PAUSED' | 'CANCELLED' | 'DONE';
+
+export interface WorkListCounts {
+  rows: number; waiting: number; fetching: number; fetched: number; notFound: number; skipped: number; refused: number;
+  failed: number; duplicates: number; left: number;
+}
+
+export interface WorkList {
+  id: string; name: string; state: WorkListState; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean; createdAt: string; updatedAt: string; counts: WorkListCounts;
+}
+
+/** What is sent to check or upload a list: the file as base64 and where its two fields are. */
+export interface WorkListUpload {
+  name: string; fileBase64: string; format: TriggerFileFormat; layout?: { delimiter?: string | null; header: boolean } | null;
+  rowsPath?: string | null; contractNumber: string; entityId: string; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean;
+}
+
+/** What a check or an upload found (listId null for a check). Contract numbers: IT only. */
+export interface WorkListCheck {
+  listId: string | null; rows: number; toFetch: number; otherEntity: number; noContractNumber: number; duplicates: number;
+  preview: { row: number; contractNumber: string | null; entityId: string | null }[];
+}
