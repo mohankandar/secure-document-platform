@@ -148,6 +148,7 @@ export const SENSITIVE_TYPES: readonly SensitiveType[] = [
   { key: 'EIN', name: 'EIN', plural: 'EINs', detects: 'A business’s Employer Identification Number (NN-NNNNNNN) next to an EIN or tax ID label. Off by default.' },
   { key: 'DRIVERS_LICENSE_NUMBER', name: 'Driver’s license number', plural: 'Driver’s license numbers', detects: 'A driver’s license number, only next to a driver’s license or DL label. Off by default.' },
   { key: 'PASSPORT_NUMBER', name: 'Passport number', plural: 'Passport numbers', detects: 'A passport number, only next to a passport label. Off by default.' },
+  { key: 'NATIONAL_ID_NUMBER', name: 'National ID number', plural: 'National ID numbers', detects: 'A foreign national ID card number, next to its label or in the card\'s machine-readable lines. On by default.' },
   // Task 0072: found by the AI; a person always decides.
   { key: 'PERSON_NAME', name: 'Person name', plural: 'Person names', detects: 'A person’s name, found by the AI in the text. Every one is shown in Review; none is redacted without a person. Off by default.' },
   // Task 0064: found on the page image, not in its text.

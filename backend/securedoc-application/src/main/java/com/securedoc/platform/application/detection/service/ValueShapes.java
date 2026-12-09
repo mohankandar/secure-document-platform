@@ -52,7 +52,7 @@ public final class ValueShapes {
             case BANK_ROUTING_NUMBER -> routing(t, digits);
             case BANK_ACCOUNT_NUMBER -> account(t, digits);
             case CREDIT_SCORE -> score(digits);
-            case DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER -> identity(t, digits);
+            case DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, NATIONAL_ID_NUMBER -> identity(t, digits);
             default -> null;
         };
     }
