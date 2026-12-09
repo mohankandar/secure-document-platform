@@ -13,7 +13,7 @@ Base URL: `securedoc.reading.python.url` (environment `SECUREDOC_READING_PYTHON_
 
 ### `GET /v1/health`
 
-`200` `{"status":"ok","contract":"1","engine":"tesseract-passthrough","engineVersion":"tesseract v5.4.0..."}`, or `503` `{"status":"not ready","contract":"1","error":"ENGINE_NOT_READY"}`.
+`200` `{"status":"ok","contract":"1","engine":"tesseract-passthrough","engineVersion":"tesseract v5.4.0...","regions":"off"}` (`regions`: `docling` when started with `--regions docling`, task 0295), or `503` `{"status":"not ready","contract":"1","error":"ENGINE_NOT_READY"}`.
 
 ### `POST /v1/read?mode=page|sparse&language=eng&psm=3`
 
@@ -47,6 +47,16 @@ The body is the page image: `Content-Type: image/png` (or `image/jpeg`), at most
   - It averages word confidence to give the page confidence.
   - It straightens the page and tries quarter turns before asking, and puts the words' places back on the page as given. The orientation check itself stays LexaVault's (Tesseract).
 
+### `POST /v1/regions` (task 0295; only with `--regions docling`)
+
+The context layer's table cells (Source A; LexaVault `securedoc.detection.context-layer.regions=docling`, address `securedoc.detection.context-layer.regions-url`, by default the base URL above). The body is **one page** as a PDF: `Content-Type: application/pdf`, at most 40 MB. Docling's layout model and TableFormer read it with Docling's OCR off and its cell matching off, so a typed page and a scanned page give cells alike.
+
+`200` `{"contract":"1","regions":"docling","regionsVersion":"docling 2.157.0","cells":[{"table":0,"row":1,"col":0,"rowSpan":1,"colSpan":1,"columnHeader":false,"rowHeader":false,"left":0.1,"top":0.2,"width":0.3,"height":0.05}]}`. Boxes are page fractions with a top-left origin, as the read words' spans in LexaVault. **No text**: LexaVault puts its own reader's words into the cells. A page with no table answers `"cells":[]`.
+
+LexaVault asks only for the pages that still hold a value after the rules (about one in ten), once per document. Any failure leaves that page out (`PAGE_REGIONS_FAILED`, codes and counts only), and the layer reads the page's lines instead: the cells only add context, never remove a cover.
+
+The weights (layout model Apache-2.0, TableFormer CDLA-Permissive-2.0) are pinned by size and SHA-256 in `page_regions.py` (`DOCLING_MODELS`); the service does not start with others. They are fetched once at install (`--fetch-regions-models`), never at run time.
+
 ### Errors
 
 Every error body is `{"contract":"1","error":"<CODE>"}`. It holds a code only, never page text.
@@ -55,6 +65,8 @@ Every error body is `{"contract":"1","error":"<CODE>"}`. It holds a code only, n
 |---|---|---|
 | 400 | `UNREADABLE_IMAGE` | Not a PNG or JPEG, or not sent as one |
 | 400 | `BAD_REQUEST` | Unknown mode, a bad language or psm |
+| 400 | `NOT_A_PDF` | `/v1/regions`: not a PDF, or not sent as one |
+| 404 | `REGIONS_OFF` | `/v1/regions` on a service started without `--regions docling` |
 | 404 | `NOT_FOUND` | Another path |
 | 411 | `LENGTH_REQUIRED` | No `Content-Length` |
 | 413 | `IMAGE_TOO_LARGE` | Over 40 MB |

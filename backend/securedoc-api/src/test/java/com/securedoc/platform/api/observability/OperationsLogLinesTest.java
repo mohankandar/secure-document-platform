@@ -134,6 +134,25 @@ class OperationsLogLinesTest {
                 .withProperty("securedoc.redaction.before-review-reading.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" beforeReviewReading=on"), on);
+    }
+
+    @Test
+    void task0295_theSettingsLineNamesTheContextLayerSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" contextLayer=on"), on);
+        assertTrue(byDefault.contains(" contextRegions=READER_LINES"), byDefault);
+        String docling = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+    }
+
+    @Test
     void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();

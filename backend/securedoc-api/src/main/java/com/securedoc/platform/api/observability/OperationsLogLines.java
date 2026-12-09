@@ -114,6 +114,12 @@ public class OperationsLogLines {
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
                 + " beforeReviewReading=" + onOff(environment.getProperty(
                         "securedoc.redaction.before-review-reading.enabled", "false"))
+                // Task 0295: the context layer's confirm step (default off).
+                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
+                // Task 0295 (Source A): where its table cells come from (reader-lines by default, or docling).
+                + " contextRegions=" + environment.getProperty("securedoc.detection.context-layer.regions", "reader-lines")
+                        .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last

@@ -293,8 +293,11 @@ def load_doctr(paths: dict, device: str):
 
 
 class Service:
-    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0, cleanup_steps=None, cleaner=None):
+    def __init__(self, engine, max_reads: int, wait_seconds: float = 30.0, cleanup_steps=None, cleaner=None,
+                 regions=None):
         self.engine = engine
+        # Task 0295: the table-cell source (page_regions.DoclingRegions) when started with --regions docling, else None.
+        self.regions = regions
         # Task 0266: the clean-up steps a request with cleanup=on gets (image_cleanup.STEPS unless --clean-up-steps),
         # and the cleaner (image_cleanup.clean, imported on the first request that asks; a test gives its own).
         self.cleanup_steps = tuple(cleanup_steps) if cleanup_steps is not None else None
@@ -305,8 +308,26 @@ class Service:
         self.wait_seconds = max(0.0, wait_seconds)
 
     def health(self) -> dict:
-        return {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
-                "engineVersion": self.engine.version()}
+        answer = {"status": "ok", "contract": CONTRACT, "engine": self.engine.name,
+                  "engineVersion": self.engine.version()}
+        answer["regions"] = self.regions.name if self.regions is not None else "off"
+        return answer
+
+    def page_regions(self, content_type: str, body: bytes) -> dict:
+        """Task 0295: a one-page PDF's table cells (boxes, rows, columns, header flags; never text). 404 REGIONS_OFF
+        when the service was started without --regions."""
+        if self.regions is None:
+            raise ReadingError(404, "REGIONS_OFF")
+        if content_type.split(";")[0].strip().lower() != "application/pdf" or not body.startswith(b"%PDF-"):
+            raise ReadingError(400, "NOT_A_PDF")
+        if not self.slots.acquire(timeout=self.wait_seconds):
+            raise ReadingError(503, "BUSY")
+        try:
+            cells = self.regions.cells(body)
+        finally:
+            self.slots.release()
+        return {"contract": CONTRACT, "regions": self.regions.name, "regionsVersion": self.regions.version(),
+                "cells": cells}
 
     def read(self, query: dict, content_type: str, body: bytes) -> dict:
         kind = image_kind(body)
@@ -442,7 +463,7 @@ def handler_for(service: Service):
         def do_POST(self):
             url = urlparse(self.path)
             try:
-                if url.path != "/v1/read":
+                if url.path not in ("/v1/read", "/v1/regions"):
                     raise ReadingError(404, "NOT_FOUND")
                 try:
                     length = int(self.headers.get("Content-Length", ""))
@@ -453,7 +474,11 @@ def handler_for(service: Service):
                 if length > MAX_IMAGE_BYTES:
                     raise ReadingError(413, "IMAGE_TOO_LARGE")
                 body = self.rfile.read(length)
-                self._send(200, service.read(parse_qs(url.query), self.headers.get("Content-Type", ""), body))
+                content_type = self.headers.get("Content-Type", "")
+                if url.path == "/v1/regions":
+                    self._send(200, service.page_regions(content_type, body))
+                else:
+                    self._send(200, service.read(parse_qs(url.query), content_type, body))
             except ReadingError as e:
                 if e.status == 413:
                     self.close_connection = True
@@ -496,12 +521,27 @@ def main(argv=None) -> int:
     parser.add_argument("--clean-up-steps", default=os.environ.get("READING_CLEAN_UP_STEPS", ""),
                         help="task 0266: the clean-up steps a request with cleanup=on gets, comma-separated from "
                              "perspective,deskew,contrast,watermark,despeckle (default all; needs numpy and OpenCV)")
+    parser.add_argument("--regions", choices=("off", "docling"), default=os.environ.get("READING_REGIONS", "off"),
+                        help="task 0295: docling answers POST /v1/regions with a one-page PDF's table cells "
+                             "(needs requirements-docling.txt and --regions-models); off by default")
+    parser.add_argument("--regions-models", default=os.environ.get("READING_REGIONS_MODELS",
+                                                                   os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                                "models-docling")),
+                        help="folder of Docling's layout and TableFormer weights (--regions docling)")
+    parser.add_argument("--regions-threads", type=int, default=int(os.environ.get("READING_REGIONS_THREADS", "4")),
+                        help="CPU threads for Docling (--regions docling); 4 by default")
+    parser.add_argument("--fetch-regions-models", action="store_true",
+                        help="install step: download Docling's layout and TableFormer weights (no OCR models) into "
+                             "--regions-models, then stop")
     parser.add_argument("--fetch-models", action="store_true",
                         help="install step: download the pinned docTR model files into --models, then stop")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.fetch_models:
         return fetch_models(args.models)
+    if args.fetch_regions_models:
+        import page_regions
+        return page_regions.fetch_regions_models(args.regions_models)
     tesseract = TesseractPassThrough(args.tesseract, args.timeout)
     engine = (DoctrWithTesseractSparse(args.models, args.device, tesseract, args.timeout) if args.engine == "doctr"
               else tesseract)
@@ -510,9 +550,14 @@ def main(argv=None) -> int:
     steps = [step.strip() for step in args.clean_up_steps.split(",") if step.strip()] or None
     if steps and not set(steps) <= {"perspective", "deskew", "contrast", "watermark", "despeckle"}:
         parser.error("--clean-up-steps: unknown step")
-    service = Service(engine, max(1, max_reads), args.wait_seconds, cleanup_steps=steps)
+    regions = None
+    if args.regions == "docling":
+        import page_regions
+        regions = page_regions.DoclingRegions(args.regions_models, max(1, args.regions_threads))
+    service = Service(engine, max(1, max_reads), args.wait_seconds, cleanup_steps=steps, regions=regions)
     server = ReadingServer((args.host, args.port), handler_for(service))
-    log.info("reading service on %s:%d, engine %s, contract %s", args.host, args.port, service.engine.name, CONTRACT)
+    log.info("reading service on %s:%d, engine %s, regions %s, contract %s", args.host, args.port, service.engine.name,
+             args.regions, CONTRACT)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

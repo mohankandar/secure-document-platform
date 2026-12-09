@@ -134,6 +134,12 @@ final class OwnLabelRuleReader {
 
     private final Clock clock;
     /**
+     * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
+     * the kind's own check (ABA, Luhn with an issuer) is covered: the label and the check are two sources
+     * ({@code securedoc.detection.context-layer.enabled}; default off: a person decides, as DET-25).
+     */
+    private boolean contextLayer;
+    /**
      * Task 0279: a licence printed in spaced digit groups is a candidate too ({@code
      * securedoc.detection.own-label.spaced-licence}, internal; default on). Off: only an unbroken licence, as before.
      */
@@ -148,6 +154,12 @@ final class OwnLabelRuleReader {
 
     OwnLabelRuleReader(Clock clock) {
         this.clock = clock;
+    }
+
+    /** Task 0295: whether the context layer's checks decide here (default off). */
+    OwnLabelRuleReader withContextLayer(boolean on) {
+        this.contextLayer = on;
+        return this;
     }
 
     void detect(PageInput input, List<DetectedEntity> results) {
@@ -628,8 +640,12 @@ final class OwnLabelRuleReader {
                 ValueShape shape = OwnLabelRule.shapeOf(kind, first + glue + second, p.today());
                 if (shape != ValueShape.VALID && shape != ValueShape.STRONG) continue;
                 if (known(p, kind, m.start(1), m.end(2))) break;
+                // Task 0295 (hold 4): with the context layer on, the joined value's own check settles the join.
+                boolean joinProven = contextLayer
+                        && com.securedoc.platform.application.detection.ownlabel.ContextLayer.valueCheckPasses(kind,
+                        first + glue + second, p.today());
                 Evidence evidence = p.evidence(kind, shape, ValuePlace.ofText(m.start(1),
-                        m.start(1) + first.length()), true);
+                        m.start(1) + first.length()), !joinProven);
                 if (!evidence.hasOwnLabel() || evidence.hasOtherLabel()) continue;
                 Outcome outcome = OwnLabelRule.decide(kind, evidence);
                 add(p, kind, m.start(1), m.start(1) + first.length(), outcome, DETECTOR_NAME);
