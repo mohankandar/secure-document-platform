@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-126 tables, 1189 columns.
+126 tables, 1193 columns.
 
 ## LexaVault tables
 
@@ -749,6 +749,7 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
+| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -1094,6 +1095,7 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
+| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
 | `destination_settings` | text |  |  | JSON settings added to the destination's published profile (profile, token address, client id, field mapping), no secret. |
 
 - Primary key: `id`
@@ -1797,6 +1799,7 @@ Rules that split pages carrying a marker (barcode, QR code or text) into separat
 | `enabled` | boolean | yes | `true` | True when the rule is applied. |
 | `created_at` | timestamp with time zone | yes |  | When the rule was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the rule last changed. |
+| `applies_to` | character varying(20) | yes | `'LIVE_ONLY'::character varying` | Which cases the rule may route, by the case's intake type (task 0307): LIVE_ONLY (the default, and every rule made before 0307), MIGRATION_ONLY or BOTH. A migration case is never routed under a LIVE_ONLY rule; the audit then says routing skipped: migration. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -2115,6 +2118,7 @@ Sensitivity level each watched folder gives the files it picks up, one row per e
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level given to the folder's files: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `updated_by` | uuid |  |  | Actor id of the person who last changed the setting. |
 | `updated_at` | timestamp with time zone | yes |  | When the setting last changed. |
+| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | What the folder brings (task 0307): LIVE (the default) or MIGRATION (documents from the old system, already delivered years ago). Used for the installed folder, which has no integration_connections row; an entity's own folder takes its connection's intake_type. |
 
 - Primary key: `tenant_id`, `folder_key`
 - Foreign keys:
