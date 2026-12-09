@@ -15,6 +15,25 @@ const ENTITY = { tenantId: 'c7c7c7c7-0000-4000-8000-00000000000c', name: 'Reside
 const FILE = 'compliance-report-residential-lending-2026-07-01-2026-09-30.pdf';
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'latin1');
 
+/** Task 0294: a delivered document's record (made-up ids; a record never holds a value). */
+const RR_DOC = '11111111-2222-4333-8444-555555555555';
+const RR_OLD_DOC = '66666666-2222-4333-8444-555555555555';
+const RR_CASE = '77777777-2222-4333-8444-555555555555';
+const RR_RECORD = {
+  packageId: RR_CASE, documentId: RR_DOC, exportCycle: 1, pageCount: 3, fileChecksum: 'ab'.repeat(32), fileChecksumAlgorithm: 'SHA-256',
+  fileSize: 1234, destination: 'LOCAL_FOLDER', deliveredAt: '2026-12-08T23:00:00Z', formatVersion: 1, recordSha256: 'cd'.repeat(32),
+  body: {
+    items: [
+      { page: 1, kind: 'SSN', outcome: 'HIDDEN', shown: 'KEEP_LAST_FOUR', foundBy: 'TEXT', decidedBy: 'AUTOMATIC', rule: 'CONFIDENCE_POLICY', decidedAt: '2026-12-08T22:00:00Z' },
+      { page: 2, kind: 'DATE_OF_BIRTH', outcome: 'NOT_HIDDEN', shown: null, foundBy: 'VISION', decidedBy: 'PERSON', person: 'Rita Reviewer',
+        personId: 'p-1', decidedAt: '2026-12-08T22:30:00Z', heldReason: 'LOW_CONFIDENCE' },
+      { page: 3, kind: 'PHONE_NUMBER', outcome: 'HIDDEN', shown: 'REMOVE_FULLY', decidedBy: 'NOT_RECORDED' },
+    ],
+    pagesFinished: [{ page: 2, person: 'Rita Reviewer', personId: 'p-1', at: '2026-12-08T22:31:00Z' }],
+    checks: [{ check: 'DOCUMENT_REDACTION_VERIFIED', result: 'SUCCESS', at: '2026-12-08T22:50:00Z', facts: { pages: '3', coveredRedactions: '2' } }],
+  },
+};
+
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const fakeJwt = () => `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: 'compliance-user', exp: Math.floor(Date.now() / 1000) + 3600 })}.signature`;
@@ -80,6 +99,8 @@ type Mock = {
   /** Task 0019 A1: GET /audit-records/count. Each request's query, and the answer by period. */
   countQueries?: Array<Record<string, string>>;
   count?: (q: Record<string, string>) => { status: number; body?: unknown; delayMs?: number };
+  /** Task 0294: GET /redaction-records/...; each path asked for. */
+  recordPaths?: string[];
 };
 
 async function mockApi(page: Page, role: string, mock: Mock) {
@@ -100,6 +121,19 @@ async function mockApi(page: Page, role: string, mock: Mock) {
       const answer = mock.count ? mock.count(q) : { status: 404, body: {} };
       if (answer.delayMs) await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
       return json(answer.body ?? {}, answer.status);
+    }
+    if (url.pathname.startsWith('/api/v1/redaction-records/')) {
+      mock.recordPaths?.push(url.pathname + url.search);
+      const rest = url.pathname.slice('/api/v1/redaction-records/'.length);
+      if (rest === `documents/${RR_DOC}`) return json({ recorded: true, records: [RR_RECORD] });
+      if (rest === `documents/${RR_OLD_DOC}`) return json({ recorded: false, records: [] });
+      if (rest === `documents/${RR_DOC}/pdf`) {
+        return route.fulfill({ status: 200, contentType: 'application/pdf', body: PDF, headers: {
+          'Content-Disposition': `attachment; filename="redaction-record-${RR_DOC}.pdf"`, 'Cache-Control': 'no-store' } });
+      }
+      if (rest === `cases/${RR_CASE}`) return json([{ documentId: RR_DOC, exportCycle: 1, deliveredAt: '2026-12-08T23:00:00Z', recordSha256: 'cd'.repeat(32) }]);
+      if (rest.startsWith('documents/')) return json({ errorCode: 'NOT_FOUND', message: 'not found' }, 404);
+      return json([]);
     }
     if (url.pathname === '/api/v1/compliance-reports' && request.method() === 'POST') {
       mock.bodies.push(request.postDataJSON());
@@ -169,7 +203,8 @@ async function browserFacts(page: Page) {
 test('who sees the button: Business Administrator on Reports, IT Administrator on Audit trail; not Report Viewer or Platform Operations', async ({ page, context }) => {
   await openReports(page, 'BUSINESS_ADMIN', newMock());
   const actions = page.locator('.cf-rp-actions');
-  await expect(actions.getByRole('button')).toHaveText(['Export CSV', 'Compliance report']);
+  // Task 0294: the Redaction record button sits beside it (REDACTION_RECORD_VIEW).
+  await expect(actions.getByRole('button')).toHaveText(['Export CSV', 'Compliance report', 'Redaction record']);
 
   const viewer = await context.newPage();
   await openReports(viewer, 'REPORT_VIEWER', newMock());
@@ -407,4 +442,61 @@ test('focus: moves in on open, Tab and Shift+Tab stay inside, Esc and Cancel clo
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(button(page)).toBeFocused();
+});
+
+/* ---------------- Task 0294 (R7): the redaction record ---------------- */
+
+test('redaction record: find by document ID, read who decided each item, download the PDF; Report Viewer has no button', async ({ page, context }) => {
+  const mock = { ...newMock(), recordPaths: [] as string[] };
+  await openAudit(page, 'TENANT_IT_ADMIN', mock);
+  await page.getByRole('button', { name: 'Redaction record', exact: true }).click();
+  const rr = page.getByRole('dialog', { name: 'Redaction record' });
+  await expect(rr).toBeVisible();
+  await expect(rr.getByLabel('Document ID or case ID')).toBeFocused();
+  await rr.getByLabel('Document ID or case ID').fill(`  ${RR_DOC.toUpperCase()} `);
+  await rr.getByRole('button', { name: 'Find' }).click();
+  const record = rr.getByTestId('rr-record');
+  await expect(record).toBeVisible();
+  await expect(rr.getByTestId('rr-summary')).toHaveText(/2 hidden · 1 looked at and not hidden · 1 decided automatically · 1 by a\s+person · 1 not recorded/);
+  await expect(record).toContainText("Decided automatically by the entity's confidence rule");
+  await expect(record).toContainText('Decided by Rita Reviewer, 2026-12-08T22:30:00Z; held because: low confidence');
+  await expect(record).toContainText('Who decided: not recorded');
+  await expect(record).toContainText('Redacted file verified: passed');
+  expect(mock.recordPaths).toEqual([`/api/v1/redaction-records/documents/${RR_DOC}`]);
+
+  const name = finished(page.waitForEvent('download'));
+  await record.getByRole('button', { name: 'Download PDF' }).click();
+  expect(await name).toBe(`redaction-record-${RR_DOC}.pdf`);
+  expect(mock.recordPaths.at(-1)).toBe(`/api/v1/redaction-records/documents/${RR_DOC}/pdf?cycle=1`);
+
+  await page.keyboard.press('Escape');
+  await expect(rr).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Redaction record', exact: true })).toBeFocused();
+
+  const viewer = await context.newPage();
+  await openReports(viewer, 'REPORT_VIEWER', newMock());
+  await expect(viewer.getByRole('button', { name: 'Redaction record', exact: true })).toHaveCount(0);
+});
+
+test('redaction record: a case ID lists its documents; a document without a record says not recorded; text that is not an ID is never sent', async ({ page }) => {
+  const mock = { ...newMock(), recordPaths: [] as string[] };
+  await openReports(page, 'BUSINESS_ADMIN', mock);
+  await page.getByRole('button', { name: 'Redaction record', exact: true }).click();
+  const rr = page.getByRole('dialog', { name: 'Redaction record' });
+  const input = rr.getByLabel('Document ID or case ID');
+
+  await input.fill('case 42');
+  await rr.getByRole('button', { name: 'Find' }).click();
+  await expect(rr).toContainText('Enter a document ID or a case ID.');
+  expect(mock.recordPaths).toEqual([]);
+
+  await input.fill(RR_OLD_DOC);
+  await rr.getByRole('button', { name: 'Find' }).click();
+  await expect(rr).toContainText('Not recorded. This document has no redaction record');
+
+  await input.fill(RR_CASE);
+  await rr.getByRole('button', { name: 'Find' }).click();
+  await expect(rr.getByTestId('rr-case')).toBeVisible();
+  await rr.getByTestId('rr-case').getByRole('button').first().click();
+  await expect(rr.getByTestId('rr-record')).toBeVisible();
 });

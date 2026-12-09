@@ -308,7 +308,9 @@ public final class SchemaStep {
     static final java.util.Set<String> LIQUIBASE_TABLES = java.util.Set.of("databasechangelog", "databasechangeloglock");
 
     /** Task 0114: LexaVault's tables where the app's user gets less than SELECT, INSERT, UPDATE and DELETE. */
-    static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert");
+    static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert",
+            // Task 0294: the redaction records are insert only too.
+            "document_redaction_records", "select, insert");
 
     /** Task 0114: every table of the schema that is not a platform run's. */
     private static List<String> appTables(Connection c) throws SQLException {

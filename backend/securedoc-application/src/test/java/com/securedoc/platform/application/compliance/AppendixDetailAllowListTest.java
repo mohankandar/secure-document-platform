@@ -40,8 +40,10 @@ class AppendixDetailAllowListTest {
         // Task 0069 adds DOCUMENT_SIGNATURE_REMOVED (a fixed sentence and the document id; never the signer).
         // Task 0115 adds UNDELIVERED_CASE_STOPPED (a fixed sentence and a count of stopped export jobs).
         // Task 0223 adds INTAKE_SETTINGS_CHANGED (the switch's value before and after, true or false only).
-        assertEquals(95, AppendixDetailAllowList.allowed().size());
+        // Task 0294 adds REDACTION_RECORD_VIEWED (the document id, view or pdf, the cycle and the record's SHA-256).
+        assertEquals(96, AppendixDetailAllowList.allowed().size());
         assertTrue(AppendixDetailAllowList.isAllowed("INTAKE_SETTINGS_CHANGED"));
+        assertTrue(AppendixDetailAllowList.isAllowed("REDACTION_RECORD_VIEWED"));
         assertEquals("Original was digitally signed; the signature no longer applies to the redacted copy: document=d-1",
                 AppendixDetailAllowList.printable("DOCUMENT_SIGNATURE_REMOVED",
                         "Original was digitally signed; the signature no longer applies to the redacted copy: document=d-1"));

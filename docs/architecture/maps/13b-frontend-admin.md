@@ -187,6 +187,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Export CSV/JSON (up to 5,000)** — `AuditArea.tsx:135-153`; `GET /audit-records/export`. IN USE. Test: `adminAudit.spec.ts`.
 - **Sign-in access changes (grant history, read-only)** — `AuditArea.tsx:300-335`; `GET /audit-records/grant-history`. Task 0041. IN USE. Test: `adminAudit.spec.ts`.
 - **Compliance report** — `UI/src/studio/compliance/ComplianceReport.tsx`, `complianceRules.ts`: summary edition on Reports (COMPLIANCE_REPORT_SUMMARY), full on Audit (COMPLIANCE_REPORT_FULL); periods copy server `CompliancePeriod.java`; record count for full edition (`GET /audit-records/count`, 0019 A1); safe file name from Content-Disposition. U022. IN USE. Test: `complianceRules.test.ts` (14), `e2e-oidc/complianceReport.spec.ts` (9).
+- **Redaction record** — `UI/src/studio/compliance/RedactionRecord.tsx`, `redactionRecordRules.ts`: button beside Compliance report on Reports and Admin › Audit trail for REDACTION_RECORD_VIEW; find by document ID or case ID (only an ID is sent), shows items with who decided, pages finished, checks, 'Not recorded' honestly; Download PDF. Task 0294. IN USE. Test: `redactionRecordRules.test.ts` (5), `e2e-oidc/complianceReport.spec.ts` (2).
 
 **Reports**
 - **Three tabs, shared filters, keyboard tabs** — `Reports.tsx:93-104`, `dailyRules.ts:17-25`. Task 0081. Test: `dailyRules.test.ts` (8), `e2e-oidc/reportTabs.spec.ts` (9).
