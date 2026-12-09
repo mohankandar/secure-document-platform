@@ -728,7 +728,8 @@ export interface IntegrationConnection {
 
 /** Task 0087: what IT adds to a destination's published profile. No secret. */
 export interface DestinationSettings {
-  profileFile: string;
+  /** None for a polling source's OAuth 2.0 token settings (task 0309). */
+  profileFile?: string | null;
   profileName?: string | null;
   profileVersion?: string | null;
   tokenAddress?: string | null;

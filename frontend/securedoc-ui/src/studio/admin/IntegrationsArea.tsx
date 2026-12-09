@@ -30,7 +30,8 @@ import {
 } from './integrationRules';
 import RoutingRules from './RoutingRules';
 import DestinationFields from './DestinationFields';
-import { emptyDestination, signInsOf, toDestination } from './destinationRules';
+import { emptyDestination, signInsOf, toDestination, toSourceToken } from './destinationRules';
+import SourceTokenFields from './SourceTokenFields';
 import { useUnsavedWork } from '../unsavedWork';
 import { HelpTip } from './HelpTip';
 import type { HelpKey } from './helpTexts';
@@ -71,6 +72,7 @@ function applyMethod(cur: Draft, method: Method): Draft {
       direction: 'OUTBOUND', clientPrincipal: '', endpoint: cur.endpoint, acknowledgementMode: 'SOURCE_PICKUP_ACK',
       pollingScheduleType: cur.pollingScheduleType || 'INTERVAL', pollingIntervalMinutes: cur.pollingIntervalMinutes || 60,
       pollingLocalTime: cur.pollingLocalTime, pollingTimeZone: cur.pollingTimeZone, pollingBatchLimit: cur.pollingBatchLimit || 100,
+      destination: cur.destination ?? emptyDestination(), // task 0309: its OAuth 2.0 token settings
     });
     case 'DOCUMENT_STORE': return { ...base, destination: cur.destination ?? emptyDestination(), purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'SUBMISSION_ACK' };
     case 'BARCODE_WEB': return { ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'DESTINATION_RECEIPT' };
@@ -88,7 +90,8 @@ function toDraft(c: IntegrationConnection): Draft {
     maxPdfPages: c.maxPdfPages, pollingScheduleType: c.pollingScheduleType || undefined, pollingIntervalMinutes: c.pollingIntervalMinutes || undefined,
     pollingLocalTime: c.pollingLocalTime || undefined, pollingTimeZone: c.pollingTimeZone || undefined, pollingBatchLimit: c.pollingBatchLimit || undefined,
     acknowledgementMode: c.acknowledgementMode, enabled: c.enabled,
-    destination: c.purpose === 'DOCUMENT_STORE_DELIVERY' ? c.destination ?? emptyDestination() : undefined, secretReference: '', secretConfigured: c.secretConfigured,
+    destination: c.purpose === 'DOCUMENT_STORE_DELIVERY' || (c.purpose === 'INGESTION_SOURCE' && c.providerType === 'HTTP_API')
+      ? { ...emptyDestination(), ...c.destination } : undefined, secretReference: '', secretConfigured: c.secretConfigured,
   });
 }
 
@@ -121,7 +124,9 @@ function toPayload(d: Draft, profile?: DestinationProfile): IntegrationConnectio
     acknowledgementMode: scanner ? 'NONE' : d.acknowledgementMode,
     enabled: d.connectionId ? undefined : Boolean(d.enabled),
     // Without a profile nothing is sent: a stored one stays, and a new connection is saved switched off.
-    destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile) : undefined,
+    destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile)
+      // Task 0309: a polling source signing in with OAuth 2.0 keeps only its token settings.
+      : polling && d.authenticationType === 'OAUTH2_CLIENT_CREDENTIALS' && d.destination ? toSourceToken(d.destination) : undefined,
   };
 }
 
@@ -712,6 +717,9 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                 {method === 'DOCUMENT_STORE' && d.destination && (
                   <DestinationFields value={d.destination} auth={d.authenticationType} profiles={profiles.data ?? []} unavailable={!!profiles.error}
                     onChange={(v) => set('destination', v)} />
+                )}
+                {method === 'POLL' && d.authenticationType === 'OAUTH2_CLIENT_CREDENTIALS' && d.destination && (
+                  <SourceTokenFields value={d.destination} onChange={(v) => set('destination', v)} />
                 )}
                 {method === 'POLL' && <>
                   <SelectField label="Collect" value={d.pollingScheduleType || 'INTERVAL'} options={[['INTERVAL', 'Every few minutes or hours'], ['DAILY', 'Once a day']]}
