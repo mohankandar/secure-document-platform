@@ -40,9 +40,9 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
     private static final Logger log = LoggerFactory.getLogger(PdfBoxTextExtractionAdapter.class);
 
     /** Task 0300: turned text (a margin note at 90°) is read again as words and added to the page (switch). */
-    private boolean turnedText;
+    private boolean turnedText = true;
 
-    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:true}")
     void setTurnedText(boolean enabled) {
         this.turnedText = enabled;
     }

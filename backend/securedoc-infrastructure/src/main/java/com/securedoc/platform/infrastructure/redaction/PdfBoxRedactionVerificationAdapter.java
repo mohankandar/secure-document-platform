@@ -38,9 +38,9 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
     private static final double INTERIOR_MARGIN_RATIO = 0.15;
 
     /** Task 0300: turned text in the output is read as words too (switch securedoc.reading.turned-text.enabled). */
-    private boolean turnedText;
+    private boolean turnedText = true;
 
-    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:false}")
+    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:true}")
     void setTurnedText(boolean enabled) {
         this.turnedText = enabled;
     }
