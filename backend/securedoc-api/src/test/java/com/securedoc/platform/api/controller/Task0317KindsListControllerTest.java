@@ -1,0 +1,55 @@
+package com.securedoc.platform.api.controller;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import com.securedoc.platform.api.security.RequireCapability;
+import com.securedoc.platform.api.security.UserCapability;
+import com.securedoc.platform.domain.kinds.KindsList;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Task 0317: the read-only kinds list for C's settings screen (0322). */
+class Task0317KindsListControllerTest {
+
+    @Test
+    void theAnswerCarriesTheVersionEveryKindAndEveryPresetInTheListsOrder() throws Exception {
+        KindsList list = KindsList.builtIn();
+        JsonNode json = new ObjectMapper().valueToTree(new KindsListController(list).kinds().getBody());
+
+        assertEquals(list.version(), json.get("listVersion").asText());
+        assertEquals(list.kinds().size(), json.get("kinds").size());
+        JsonNode ssn = json.get("kinds").get(0);
+        assertEquals("SSN", ssn.get("key").asText());
+        assertEquals("Social Security Number", ssn.get("name").asText());
+        assertEquals("identity", ssn.get("group").asText());
+        assertTrue(ssn.get("suggested").asBoolean());
+        assertFalse(ssn.get("locked").asBoolean());
+        assertEquals("person", ssn.get("whose").asText());
+        assertEquals("[\"remove\",\"last-four\"]", ssn.get("styles").toString());
+        assertEquals("[\"GLBA\",\"HIPAA\",\"FRCP_5_2\"]", ssn.get("presets").toString());
+
+        JsonNode pci = json.get("presets").get(1);
+        assertEquals("PCI_DSS", pci.get("key").asText());
+        assertEquals("[\"CREDIT_CARD_NUMBER\",\"CVV\",\"PIN\"]", pci.get("kinds").toString());
+        assertEquals(List.of("listVersion", "kinds", "presets"), fieldNames(json));
+        assertEquals(List.of("key", "name", "covers", "notCovered", "kinds", "suggestedKinds"), fieldNames(pci));
+    }
+
+    @Test
+    void theAnswerIsForAnEntitysPolicyManagersOnly() throws Exception {
+        RequireCapability required = KindsListController.class.getMethod("kinds").getAnnotation(RequireCapability.class);
+        assertEquals(List.of(UserCapability.TENANT_POLICY_MANAGE, UserCapability.TENANT_IDENTIFIER_MANAGE),
+                List.of(required.value()));
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        List<String> names = new java.util.ArrayList<>();
+        node.properties().forEach(e -> names.add(e.getKey()));
+        return names;
+    }
+}

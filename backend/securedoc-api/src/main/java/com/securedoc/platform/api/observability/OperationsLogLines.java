@@ -6,6 +6,7 @@ import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.FileAppender;
 import com.securedoc.platform.ai.analysis.AiRequestLog;
 import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.domain.kinds.KindsList;
 import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
 import com.securedoc.platform.domain.pipeline.PipelineStage;
 import org.slf4j.LoggerFactory;
@@ -104,7 +105,18 @@ public class OperationsLogLines {
                 + " otherLabelBeatsShape=" + onOff(environment.getProperty(
                         "securedoc.detection.other-label-beats-shape.enabled", "false"))
                 + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
+                // Task 0317: the rules read their kind facts from the kinds list (default off); the list's version.
+                + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
+                + "/" + kindsListVersion()
                 + switches(); // 0269a and the reading switches, last
+    }
+
+    private static String kindsListVersion() {
+        try {
+            return KindsList.builtIn().version();
+        } catch (RuntimeException refused) {
+            return "refused";
+        }
     }
 
     private static String onOff(String value) {

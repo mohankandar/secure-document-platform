@@ -78,6 +78,30 @@ public final class ValueShapes {
         return digits.length() >= 7 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
     }
 
+    private static final Pattern EIN = Pattern.compile("(\\d{2})[\\s\\-]?(\\d{7})");
+
+    /**
+     * Task 0317: an EIN's shape (NN-NNNNNNN, or the nine digits together) with an IRS prefix, for the kinds list's
+     * {@code ein-prefix} proof. Not part of {@link #of}, which keeps "no shape check" for an EIN (the vision path and the
+     * final check read it that way).
+     */
+    public static Shape ein(String text) {
+        if (text == null) return Shape.NONE;
+        String t = text.strip();
+        String digits = t.replaceAll("\\D", "");
+        if (masked(t, digits)) return Shape.MASKED;
+        Matcher m = EIN.matcher(t);
+        if (m.matches()) return validEinPrefix(Integer.parseInt(m.group(1))) ? Shape.VALID : Shape.DAMAGED;
+        return digits.length() >= 8 && digits.length() <= 10 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    /** IRS campus and online prefixes; 00, 07-09, 17-19, 28-29, 49, 69-70, 78-79, 89, 96-97 are never issued. */
+    public static boolean validEinPrefix(int prefix) {
+        return (prefix >= 1 && prefix <= 6) || (prefix >= 10 && prefix <= 16) || (prefix >= 20 && prefix <= 27)
+                || (prefix >= 30 && prefix <= 48) || (prefix >= 50 && prefix <= 68) || (prefix >= 71 && prefix <= 77)
+                || (prefix >= 80 && prefix <= 88) || (prefix >= 90 && prefix <= 95) || prefix == 98 || prefix == 99;
+    }
+
     /**
      * SSA rules: area not 000, 666 or 9xx; group not 00; serial not 0000. Task 0188 (owner 3 Dec 15:25, replaces 0138):
      * area 9xx is an ITIN's, never an SSN's.

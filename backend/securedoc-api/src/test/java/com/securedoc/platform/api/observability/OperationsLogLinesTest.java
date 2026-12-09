@@ -115,6 +115,18 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0317_theSettingsLineNamesTheKindsListSwitchAndTheListVersion() {
+        String version = com.securedoc.platform.domain.kinds.KindsList.builtIn().version();
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" kindsList=off/" + version), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.kinds-list.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" kindsList=on/" + version), on);
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")

@@ -174,6 +174,23 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class ApplicationServiceConfig {
 
+    /**
+     * Task 0317: the kinds list, checked at startup against the finders and proof checks this release holds, with the
+     * switch on and off (a broken list refuses startup either way). With the switch on the rules read their kind facts
+     * from it; off, they keep their built-in facts.
+     */
+    @Bean
+    public com.securedoc.platform.domain.kinds.KindsList kindsList(
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+        var list = com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(
+                com.securedoc.platform.domain.kinds.KindsList.builtIn());
+        org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info(
+                "KINDS_LIST version={} kinds={} presets={} switch={}", list.version(), list.kinds().size(),
+                list.presets().size(), kindsListEnabled ? "on" : "off");
+        return list;
+    }
+
     @Bean
     public BrandingService brandingService(BrandingConfigurationRepository brandingConfigurationRepository,
                                            TenantRepository tenantRepository,
