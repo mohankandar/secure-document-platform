@@ -34,7 +34,7 @@ All new, in `test-tools/night-kit/`:
   | Night | Coordination | Hard stops (stage jobs running at the stop) | Result |
   |---|---|---|---|
   | proof1 | on | 1 (2) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; 6 min first drop to last job |
-  | proof2 | off | 2 (8, then 10) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; about 5 min |
+  | proof2 | off | 2 (8, then 10) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; 6 min |
 
   All 24 went to Review because the stand-in AI finds nothing (the case checks hold them), as expected. Neither stop caught a drop mid-pickup (0 in `_processing` both times: the claim lasts well under a second for these small cases), so **F1 was not met by timing**; it stands from the code. Two stops did not use up a case's tries (F2 needs a third stop during the same job).
 - After the runs: the night log's times are marked UTC (`...Z`); `node --test test-tools/night-kit/*.test.mjs` again 24 passed.
