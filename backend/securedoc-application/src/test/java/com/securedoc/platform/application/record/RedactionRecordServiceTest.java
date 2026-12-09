@@ -101,6 +101,21 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void task0318_anItemCarriesItsEvidenceAndTheReason() {
+        List<Finding> found = new java.util.ArrayList<>(findings());
+        found.get(0).applyEvidence(com.securedoc.platform.domain.finding.CandidateEvidence.UNKNOWN
+                .withWordsFor(com.securedoc.platform.domain.finding.CandidateEvidence.WordsFor.OWN)
+                .withProof(com.securedoc.platform.domain.finding.CandidateEvidence.Proof.PASSED, "ssn-rules"));
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                found, caseRows(), DELIVERED, null).body();
+        assertTrue(body.contains("\"evidence\":\"e1;shape=UNKNOWN;proof=PASSED:ssn-rules;for=OWN;"), body);
+        assertTrue(body.contains("\"because\":\"its own Social Security Number label, a valid Social Security Number"
+                + " (ssn-rules)\""), body);
+        assertFalse(built().body().contains("\"evidence\""), "not recorded: no field");
+    }
+
+    @Test
     void task0317_theRecordNamesTheKindsListVersionThatSearchedTheCase() {
         String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
                 new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),

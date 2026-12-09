@@ -185,7 +185,10 @@ public class FocusedReviewController {
             /* Task 0163 (D1): the label phrase the rule saw, as printed; never a value. */
             String labelWords,
             /* Task 0186: the reader that placed it (PDF_TEXT, OCR, VISION, ...): typed, scan or photo on screen. */
-            String reader
+            String reader,
+            /* Task 0318: the evidence record's codes and its reason sentence (names only); null when not recorded. */
+            String evidence,
+            String because
     ) {
         /** Redacted so the sensitive text cannot reach a log line through this DTO. */
         @Override
@@ -209,7 +212,7 @@ public class FocusedReviewController {
                     item.foundText() == null ? null : new FoundTextResponse(
                             item.foundText().text(), item.foundText().before(), item.foundText().after()),
                     item.foundBy(), item.secondCheck(), item.pageCheck(), item.reasonCode(), item.labelWords(),
-                    item.reader());
+                    item.reader(), item.evidence(), item.because());
         }
     }
 

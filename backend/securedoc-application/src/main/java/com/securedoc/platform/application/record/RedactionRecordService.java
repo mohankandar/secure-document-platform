@@ -262,6 +262,12 @@ public final class RedactionRecordService {
                 deliveredAt, RedactionRecord.FORMAT_VERSION, body, sha256(body), now);
     }
 
+    /** Task 0318: the kind's name in the kinds list (its key when the list has none). */
+    public static String kindName(Finding f) {
+        return com.securedoc.platform.domain.kinds.KindsList.builtIn().kind(f.kind())
+                .map(com.securedoc.platform.domain.kinds.KindsList.Kind::name).orElse(f.kind());
+    }
+
     private static void item(Json json, Finding f, Map<String, String> names) {
         json.open();
         json.field("page", f.location().pageNumber());
@@ -279,6 +285,12 @@ public final class RedactionRecordService {
         json.field("shown", f.status() == FindingStatus.DISMISSED ? null : f.redactionStyle().name());
         json.field("foundBy", f.origin().encodePaths());
         json.field("detector", f.detectorSource().detectorName());
+        // Task 0318: the evidence record (names and numbers only) and its reason sentence, when recorded.
+        if (f.evidence() != null) {
+            json.field("evidence", f.evidence().encode());
+            json.field("because", com.securedoc.platform.application.detection.kinds.EvidenceWords.because(kindName(f),
+                    f.evidence()));
+        }
         FindingPlacement p = f.placement();
         if (p != null) {
             json.field("reader", p.reader().name());

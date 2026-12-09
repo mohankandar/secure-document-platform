@@ -504,7 +504,11 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 finding.placement() == null ? null : finding.placement().reason(),
                 finding.placement() == null ? null : finding.placement().labelWords(),
                 finding.placement() == null ? null : finding.placement().reader().name(),
-                finding.kind().equals(finding.entityType().name()) ? null : finding.kind());
+                finding.kind().equals(finding.entityType().name()) ? null : finding.kind(),
+                finding.evidence() == null ? null : finding.evidence().encode(),
+                finding.evidence() == null ? null : com.securedoc.platform.application.detection.kinds.EvidenceWords
+                        .because(com.securedoc.platform.application.record.RedactionRecordService.kindName(finding),
+                                finding.evidence()));
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */
