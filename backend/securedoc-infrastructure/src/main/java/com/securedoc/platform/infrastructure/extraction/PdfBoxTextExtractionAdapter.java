@@ -39,6 +39,20 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
 
     private static final Logger log = LoggerFactory.getLogger(PdfBoxTextExtractionAdapter.class);
 
+    /** Task 0300: turned text (a margin note at 90°) is read again as words and added to the page (switch). */
+    private boolean turnedText;
+
+    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:false}")
+    void setTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+    }
+
+    /** Task 0300: the same reader with turned text read as words, or not. */
+    public PdfBoxTextExtractionAdapter withTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+        return this;
+    }
+
     @Override
     public TextExtractionOutput extract(InputStream content, String mimeType) {
         if (!"application/pdf".equals(mimeType)) {
@@ -165,12 +179,26 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
         stripper.getText(document);
 
         String pageText = stripper.getCapturedText();
+        List<TextSpan> spans = stripper.getSpans();
+        if (turnedText) {
+            // Task 0300: the turned lines after the page's own text, each character with its box where it is printed.
+            TurnedText.Lines turned = TurnedText.read(document, i);
+            if (!turned.isEmpty()) {
+                int base = pageText.length() + 1;
+                pageText = pageText + "\n" + turned.text();
+                spans = new ArrayList<>(spans);
+                for (TextSpan span : turned.spans()) {
+                    spans.add(new TextSpan(base + span.startOffset(), base + span.endOffset(), span.left(), span.top(),
+                            span.width(), span.height()));
+                }
+            }
+        }
         return new PageText(
                 i,
                 Math.round(pageWidth),
                 Math.round(pageHeight),
                 pageText,
-                stripper.getSpans());
+                spans);
     }
 
     /**
