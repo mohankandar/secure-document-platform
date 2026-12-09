@@ -49,11 +49,42 @@ From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`, while 0300's round ran:
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='OperationsLogLinesTest' -Dsurefire.failIfNoSpecifiedTests=false`: 14, 0 failed.
 - Full verify: **pending**, in a quiet CPU slot.
 
-## Proof (pending)
+## Proof
 
-A round on ts1w (the 30 ID and passport cases) with `securedoc.detection.mrz-check.enabled=true` and `securedoc.detection.mrz-check.ocr-tolerant.enabled=true`, after 0300's round and B's round.
-- Pass: national ID covered in the zone and on the front of the cards the zone confirms.
-- Must-nots unchanged on v6d/v6/v6e.
+Laptop GPU, 9 Dec from 10:14, `proof/0302-on-ts1w` `1c84d93c` (0302 + 0289's rebuilt ts1w), `mrzCheck=on`, `mrzOcrTolerant=on`, python reading. Script `queue/docs/check-0302.sh`; scorecards `test-tools/owner-run/results/20261209-151423-*-part.md` in the proof worktree. Compared with B's 0291 proof on the same 30 cases (`proof/0291-on-ts1w`, round `20261209-101022`, zone check on, tolerant reading off).
+
+**The 30 ts1w ID and passport cases**
+
+| | 0291 alone | 0291 + 0302 |
+|---|---|---|
+| Before review: leaks / must-not | 0 / 0 | 0 / 0 |
+| Before review: Review / stopped | 22 / 8 | 22 / 8 (LV-RED-005, a value printed twice: 0298's case) |
+| As proposed: leaks | 34 | **20** |
+| Values covered / missed | 356 / 34 | 388 / 20 |
+| National ID covered / missed | 5 / 10 | **9 / 2** |
+| Passport covered / missed | 28 / 2 | 30 / 2 |
+| Date of birth covered / missed | 93 / 14 | 103 / 7 |
+| Driving licence covered / missed | 28 / 2 | 28 / 3 |
+| Must-not wrongly covered | 48 | 55 |
+| Files not delivered (yet) | 373 | 327 |
+
+**Over-redaction by rule (design chat 11:45, R2).** Row by row against 0291's scorecard: 12 must-not rows are new and 6 are gone. **None of the 55 is covered by the zone rule (`own-label-rule-mrz-zone`)**, which is all 0302 changes besides three label words.
+- **8 of the new rows are on files 0291's run did not deliver** (its held or stopped cases; this run delivered 46 more files). They are the same rules on more files, not new behaviour:
+  - SSN-shaped look-alikes covered by the own-label rule as SSN: 3 "service reference" and 3 "reservation confirmation" on federal disclosures and points contracts, 1 11-digit "account reference" as a bank account on a maintenance-fee statement (21 + 17 + 4 of these in this run, 20 + 16 + 3 in 0291's);
+  - 1 card expiry covered with the card number by the own-label card rule (an ACH down-payment form).
+- **2 on a foreign driving licence delivered in both runs:** its issue and expiry dates covered as DATE_OF_BIRTH by the AI. The AI is not changed by 0302; 0291's run did not propose them (answers differ between runs).
+- **1 on a national ID card delivered in both runs:** its expiry date covered as DRIVERS_LICENSE_NUMBER by the final check (it reads the finished page again). On the same card the date of birth is missed in both runs: the zone is not confirmed there, so a leak stays (one of the 2 national-ID/DOB misses above).
+- **6 rows are gone:** 5 SSN-shaped look-alikes on files this run did not deliver, and 1 national ID number vision had covered as a driving licence (now covered as its own kind).
+
+**Which are fixable where:**
+- **Not in 0302:** none comes from the zone or its tolerant reading. Changing the own-label SSN rule, the card rule, the AI or the final check is outside 0302's scope.
+- **Not in 0295 either:** the context layer only decides held values and never removes a cover.
+- **Where they belong:**
+  - The SSN-shaped look-alikes ("service reference", "reservation confirmation", "account reference" labels next to an SSN-shaped value) are a known own-label rule class. They need an other-label rule that wins over the shape. That is a separate task, because the labels are not catalog kinds.
+  - The expiry and issue dates covered as date of birth or licence (AI, final check) need a date-role check: a date next to "expiry", "issue" or "valid" is not a date of birth. This is also a separate task.
+  - I propose both as one task for the design chat.
+
+**v6d, v6, v6e (must-nots):** running; added when it ends.
 
 ## Maps
 
