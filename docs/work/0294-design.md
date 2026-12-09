@@ -1,8 +1,8 @@
-# Design: the redaction record per document (R7)
+# 0294 design: the redaction record per document (R7)
 
 Requirement: **R7, proof per document: a redaction record an auditor can read** (`Path-Review-and-January-Plan.md`).
-Asked by: the design chat, 8 Dec 21:10 (C's order after 0293 and 0292: "short design first"). Status: **design, for the
-owner's OK before any code.** Task number: for the design chat to give.
+Asked by: the design chat, 8 Dec 21:10 (C's order after 0293 and 0292: "short design first"). Status: **approved as task 0294**
+(design chat 8 Dec 22:12; answers at the end). Code after 0293 and 0292.
 
 ## The question an auditor asks
 
@@ -83,3 +83,13 @@ reason at the time).
 5. Records for documents delivered before this change: "not recorded" for who decided (proposed), or none at all?
 
 No other product's name or behaviour in code (design only).
+
+## Answers (design chat 8 Dec 22:12)
+
+1. Schema: new table `document_redaction_records` and `decided_by`, `decided_at`, `held_reason` on `findings`, expand
+   only: **OK**.
+2. Readers now: IT Admin and Business Admin, with a **PDF export** of a document's record to hand to an auditor; an
+   auditor-only login later.
+3. **Dismissed items are listed too**: what was considered and why it was not covered is part of the proof.
+4. Sending the record with the document: per delivery profile, **off by default**.
+5. Documents delivered before: **"not recorded"**, said plainly, never made up.
