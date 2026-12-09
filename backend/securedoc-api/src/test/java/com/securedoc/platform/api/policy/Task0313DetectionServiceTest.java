@@ -167,6 +167,44 @@ class Task0313DetectionServiceTest {
         assertTrue(off.contains("02/05/2015"), "off: as before 0313, the AI's issue date is offered: " + off);
     }
 
+    /** Task 0313 (a) with keys: a stand-in keyed fingerprint (never the digits). */
+    private com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints fingerprints;
+
+    @Test
+    void withKeysTheServiceReferenceIsHeldAndMarkedForTheCaseGate() throws Exception {
+        fingerprints = (tenant, digits) -> "k1:" + Integer.toHexString(digits.hashCode());
+        PAGES = List.of(CONTRACT);
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), true);
+        assertEquals(List.of("412-55-7310"), values(EntityType.SSN), "kept for the case gate, not dropped here");
+        Finding hold = savedFindings.stream().filter(f -> f.entityType() == EntityType.SSN).findFirst().orElseThrow();
+        assertEquals(FindingStatus.DETECTED, hold.status());
+        assertTrue(hold.valueFingerprint().startsWith("B:"), "a business hold");
+        assertFalse(hold.valueFingerprint().contains("4125573"), "never the digits");
+    }
+
+    @Test
+    void withKeysTheSameDigitsUnderAnSsnLabelInTheDocumentAreNoBusinessHold() throws Exception {
+        fingerprints = (tenant, digits) -> "k1:" + Integer.toHexString(digits.hashCode());
+        PAGES = List.of(CONTRACT + "SSN: 412-55-7310\n");
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), true);
+        List<String> marks = savedFindings.stream().filter(f -> f.entityType() == EntityType.SSN)
+                .map(Finding::valueFingerprint).sorted().toList();
+        assertEquals(2, marks.size(), marks.toString());
+        assertEquals(marks.get(0), marks.get(1), "the same digits, the same fingerprint: " + marks);
+        assertFalse(marks.get(0).startsWith("B:"), "an SSN in the document: the reference is no business hold: " + marks);
+    }
+
+    @Test
+    void offNoFindingCarriesAFingerprint() throws Exception {
+        fingerprints = (tenant, digits) -> "k1:" + Integer.toHexString(digits.hashCode());
+        PAGES = List.of(CONTRACT);
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), false);
+        assertTrue(savedFindings.stream().allMatch(f -> f.valueFingerprint() == null));
+    }
+
     private List<String> values(EntityType type) {
         String text = PAGES.get(0);
         return savedFindings.stream().filter(f -> f.entityType() == type)
@@ -209,6 +247,7 @@ class Task0313DetectionServiceTest {
                 ai, rules, rules, new Policies(policy), new Extraction(), new Findings(),
                 events::add, new AuditService(auditRecords::add))
                 .withOtherLabelBeatsShape(on)
+                .withValueFingerprints(fingerprints)
                 .withDateRole(on);
         this.service = service;
         fixture();

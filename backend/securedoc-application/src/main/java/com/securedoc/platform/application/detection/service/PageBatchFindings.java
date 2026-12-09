@@ -29,7 +29,14 @@ final class PageBatchFindings {
 
     /** A finding before the entity's confidence policy. */
     record Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source,
-                     FindingOrigin origin, com.securedoc.platform.domain.finding.FindingPlacement placement) {
+                     FindingOrigin origin, com.securedoc.platform.domain.finding.FindingPlacement placement,
+                     String valueFingerprint) {
+        /** Task 0313: no fingerprint (every finding but an SSN's or ITIN's, and any before task 0313). */
+        Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin,
+                  com.securedoc.platform.domain.finding.FindingPlacement placement) {
+            this(type, location, confidence, source, origin, placement, null);
+        }
+
         /** Task 0105: placement null: decided when the finding is saved, from its origin. */
         Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin) {
             this(type, location, confidence, source, origin, null);
@@ -37,7 +44,7 @@ final class PageBatchFindings {
 
         static Candidate of(Finding finding) {
             return new Candidate(finding.entityType(), finding.location(), finding.confidence().value(),
-                    finding.detectorSource(), finding.origin(), finding.placement());
+                    finding.detectorSource(), finding.origin(), finding.placement(), finding.valueFingerprint());
         }
 
         /** No offsets and no box: a page-level finding for a person. */
@@ -89,6 +96,10 @@ final class PageBatchFindings {
         for (Candidate c : result.candidates()) {
             PageBatchFiles.writeText(out, c.placement() == null ? "" : c.placement().encode());
         }
+        // Task 0313: at the end, so a result written before it can still be read.
+        for (Candidate c : result.candidates()) {
+            PageBatchFiles.writeText(out, orEmpty(c.valueFingerprint()));
+        }
     }
 
     private static String orEmpty(String text) {
@@ -126,6 +137,14 @@ final class PageBatchFindings {
                 Candidate c = candidates.get(i);
                 candidates.set(i, new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(),
                         com.securedoc.platform.domain.finding.FindingPlacement.decode(PageBatchFiles.readText(in))));
+            }
+        }
+        if (in.available() > 0) {
+            for (int i = 0; i < count; i++) {
+                Candidate c = candidates.get(i);
+                String fingerprint = PageBatchFiles.readText(in);
+                candidates.set(i, new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(),
+                        c.placement(), fingerprint.isEmpty() ? null : fingerprint));
             }
         }
         return new Result(stamp, unlocated, candidates, models);
@@ -189,7 +208,22 @@ final class PageBatchFindings {
                 Math.max(a.location().endOffset(), b.location().endOffset()),
                 union(a.location().boundingBox(), b.location().boundingBox()));
         return new Candidate(a.type(), place, surer.confidence(), surer.source(), a.origin().with(b.origin()),
-                surer.placement() != null ? surer.placement() : a.placement() != null ? a.placement() : b.placement());
+                surer.placement() != null ? surer.placement() : a.placement() != null ? a.placement() : b.placement(),
+                fingerprint(a, b));
+    }
+
+    /**
+     * Task 0313: one of the two's fingerprint. The same digits, one a business hold and one not: not a business hold.
+     * Different digits: none, and an SSN or ITIN without one keeps every hold of the case (fail closed).
+     */
+    static String fingerprint(Candidate a, Candidate b) {
+        String fa = a.valueFingerprint();
+        String fb = b.valueFingerprint();
+        if (fa == null) return fb;
+        if (fb == null || fa.equals(fb)) return fa;
+        String plainA = fa.startsWith(CaseBusinessNumbers.BUSINESS) ? fa.substring(CaseBusinessNumbers.BUSINESS.length()) : fa;
+        String plainB = fb.startsWith(CaseBusinessNumbers.BUSINESS) ? fb.substring(CaseBusinessNumbers.BUSINESS.length()) : fb;
+        return plainA.equals(plainB) ? plainA : null;
     }
 
     private static BoundingBox union(BoundingBox a, BoundingBox b) {

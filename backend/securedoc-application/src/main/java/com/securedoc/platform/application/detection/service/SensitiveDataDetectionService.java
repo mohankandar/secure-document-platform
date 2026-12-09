@@ -238,6 +238,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;
     }
 
+    /**
+     * Task 0313 (a): the keyed fingerprints of an SSN's or ITIN's digits (platform-core's Fingerprinter); null without
+     * keys (a local development start): then the business-reference holds are decided within the document.
+     */
+    private CaseBusinessNumbers.Fingerprints valueFingerprints;
+
+    public SensitiveDataDetectionService withValueFingerprints(CaseBusinessNumbers.Fingerprints fingerprints) {
+        this.valueFingerprints = fingerprints;
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -487,6 +498,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Finding finding = Finding.create(document.tenantId(), document.id(), candidate.type(), candidate.location(),
                     Confidence.of(candidate.confidence()), candidate.source(), candidate.origin());
             finding.applyPlacement(candidate.placement());
+            finding.applyValueFingerprint(candidate.valueFingerprint());
             findings.add(finding);
         }
         return new AllFindings(findings, routes, notRead, List.copyOf(models));
@@ -623,14 +635,24 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        // Task 0313 (a): with keys, the business-reference holds are marked and the case gate decides them over the whole
+        // case (CaseBusinessNumbers); without keys (a local development start), they are let go here, within the document.
+        Set<DetectedEntity> businessHolds = Set.of();
         if (otherLabelBeatsShape) {
-            List<DetectedEntity> beforeBusiness = mergedEntities;
-            mergedEntities = BusinessLabelHolds.withoutBusinessNumbers(mergedEntities, pagesByNumber,
-                    java.time.LocalDate.now(java.time.ZoneOffset.UTC));
-            if (DebugTrace.on() && mergedEntities.size() != beforeBusiness.size()) {
-                List<DetectedEntity> business = new ArrayList<>(beforeBusiness);
-                business.removeAll(mergedEntities);
-                traceEntities("dropped.businessNumber", business, pagesByNumber);
+            java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+            if (valueFingerprints != null) {
+                businessHolds = BusinessLabelHolds.businessNumbers(mergedEntities, pagesByNumber, today);
+                if (DebugTrace.on() && !businessHolds.isEmpty()) {
+                    traceEntities("marked.businessNumber", List.copyOf(businessHolds), pagesByNumber);
+                }
+            } else {
+                List<DetectedEntity> beforeBusiness = mergedEntities;
+                mergedEntities = BusinessLabelHolds.withoutBusinessNumbers(mergedEntities, pagesByNumber, today);
+                if (DebugTrace.on() && mergedEntities.size() != beforeBusiness.size()) {
+                    List<DetectedEntity> business = new ArrayList<>(beforeBusiness);
+                    business.removeAll(mergedEntities);
+                    traceEntities("dropped.businessNumber", business, pagesByNumber);
+                }
             }
         }
         if (DebugTrace.on()) {
@@ -652,7 +674,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             models.addAll(answered.models());
         }
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
-                enabledTypes, aiNames, models, semanticResolution.matched());
+                enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
         if (DebugTrace.on()) {
@@ -1728,7 +1750,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     private List<Finding> createFindings(DetectionOutput output, Document document,
                                          Map<Integer, PageText> pagesByNumber,
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
-                                         List<AiModel> models, Set<String> matched) {
+                                         List<AiModel> models, Set<String> matched,
+                                         Set<DetectedEntity> businessHolds) {
         List<Finding> findings = new ArrayList<>();
         // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
         Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
@@ -1779,6 +1802,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             finding.applyPlacement(FindingPlacements.ofText(page, entity.startOffset(), entity.endOffset(), byModel,
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
                             entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
+            if (otherLabelBeatsShape && valueFingerprints != null && page != null
+                    && CaseBusinessNumbers.KINDS.contains(entityType)) {
+                finding.applyValueFingerprint(CaseBusinessNumbers.fingerprint(valueFingerprints, document.tenantId(),
+                        page.text(), entity.startOffset(), entity.endOffset(), businessHolds.contains(entity)));
+            }
             findings.add(finding);
             if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
         }

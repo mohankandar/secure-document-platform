@@ -1039,7 +1039,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole) {
+                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1066,7 +1067,28 @@ public class ApplicationServiceConfig {
                         .orElse(java.util.List.of()))
                 // Task 0313: a business's own number is no SSN (a); a date's role decides its kind (b). Both default off.
                 .withOtherLabelBeatsShape(otherLabelBeatsShape)
+                // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
+                .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole);
+    }
+
+    /**
+     * Task 0313 (a): a keyed fingerprint of an SSN's or ITIN's digits, for the case gate only; null without keys (a local
+     * development start), and then the business holds are let go within their document. A fingerprint that cannot be
+     * made is null, which keeps the hold.
+     */
+    static com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints valueFingerprints(
+            CaseFieldConfig.Parts parts) {
+        if (parts == null || parts.fingerprinter() == null || parts.customer() == null) return null;
+        var fingerprinter = parts.fingerprinter();
+        var customer = parts.customer();
+        return (tenant, digits) -> {
+            try {
+                return fingerprinter.fingerprint(customer, "lexavault-finding-ssn:" + tenant.value(), digits).text();
+            } catch (com.documentplatform.crypto.CryptoException refused) {
+                return null;
+            }
+        };
     }
 
     /**
@@ -1498,6 +1520,10 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
+            FindingRepository findingRepository,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
@@ -1534,7 +1560,11 @@ public class ApplicationServiceConfig {
                         () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
-                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
+                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))))
+                // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
+                .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
+                        : null);
     }
 
     /**

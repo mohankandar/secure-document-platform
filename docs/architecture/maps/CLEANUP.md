@@ -302,7 +302,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 03 #11.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940-941`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
-- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:969` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
+- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:979` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
 
 ### CL-011
 

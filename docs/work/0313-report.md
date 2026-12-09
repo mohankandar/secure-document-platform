@@ -22,7 +22,17 @@ Two switches, both **default off**, each named on STARTUP_SETTINGS:
 
 Anything else stays with a person as before: a label that is not in the pack ("Reference" alone), another reason (no label, two labels, a near miss), or another kind.
 
-**Not done yet:** the design chat asked for the digits check across the whole case. That needs a new column (`findings.value_fingerprint`, keyed per entity), so it is asked of the owner (OWNER-QUESTIONS and QUEUE-A, 9 Dec). Until the answer, the check covers the document only. That is never weaker than the document rule; it is narrower than the case rule.
+**Across the case** (design chat 9 Dec 13:32 approved the column, expand only, changelog 113). With keys (a customer install), detection no longer drops the hold. It marks it, and the case gate decides:
+- every SSN or ITIN finding gets a keyed fingerprint of its digits (platform-core's Fingerprinter, per entity; never the value), and a business hold's is marked `B:`;
+- at the case gate, before Review and before any redaction, while the case is still processing, a business hold is let go (dismissed by the system) when no other SSN or ITIN of the case has its digits (`CaseBusinessNumbers`);
+- fail closed: the case's holds all stay for a person when a hold has no fingerprint, when an SSN or ITIN of the case has digits that are not known (found in the page picture), when a fingerprint cannot be read, or when the key changed during the case;
+- the fingerprint is used only at the gate: never logged, exported, shown or put in the redaction record, and erased with the case's files.
+
+Without keys (a local development start, and the owner-run proofs, which run without keys) the check stays within the document, as described above.
+
+**Known limit:** the gate runs before redaction. An SSN that only the final check finds later, in the redacted file of another document, is not compared with a hold the gate already let go. That other document then goes to a person as before.
+
+The decision shows as "decided automatically by the system", so the frontend needs no new words. No new reason code.
 
 **(b) The date role** (`DateRole`, `BesideWords`). A date has a role when:
 - the words before it on its row end with an expiry, issue or validity phrase; or
@@ -65,6 +75,12 @@ The rules tests show that the date pages built in tests are not covered by the r
 | `Task0313VisionDateRoleTest` (3) | On: the expiry boxed as a licence or as a date of birth is no finding, and the birth date is untouched. Off: as before. A check line or a wider box is never dropped. |
 | `Task0313DateRoleRulesTest` (5) | Rules on: no date of birth at the expiry, the 4a or the 4b date, and the birth date stays covered. 4a/4b need a card title. The card run ends before the expiry. Off (and the default adapter): unchanged. |
 | `Task0313DetectionServiceTest` (4) | Through the detection service, both positions. (a) off: the service-reference SSN is held for a person; on: no finding; on, with the same digits under "SSN:": both kept. (b) on: the AI's 4a/4b dates of birth are rejected; off: offered as before. |
+| `Task0313DetectionServiceTest`, 3 more | With keys: the service-reference SSN is kept and marked `B:` (never the digits); the same digits under "SSN:" in the document: both carry the plain fingerprint (the document rule already refuses the hold); off: no fingerprint. |
+| `Task0313CaseBusinessNumbersTest` (12) | The gate: let go when no other SSN has its digits; kept when an ITIN or SSN in another document has them; kept without a fingerprint, with an unreadable one, with an SSN of unknown digits, with a key changed during the case; a dismissed SSN does not count; decided findings and other kinds untouched; runs twice harmlessly. The fingerprint is of the digits only, and any failure gives none. The page batch file keeps it; two candidates at one place keep their common digits. Real keyed fingerprints (platform-core test keys). |
+| `StagedPipelinePostgresTest.task0313_*` (3) | The real pipeline on a throwaway PostgreSQL: on, a lone business hold is let go and the case is delivered without Review; on, the same digits as an SSN in the other document go to Review; off, Review as before. |
+| `Task0313ValueFingerprintsSettingTest` (3) | No fingerprints without keys; with keys the same digits give the same fingerprint per entity; a refusing key service gives none (the hold stays). |
+| `Task0313FindingFingerprintMappingTest` (2) | Stored with a new finding, read back, kept by the gate's decision; blank stores none. |
+| `EraseReplayDrillPostgresTest.theDrill` (extended) | The erased case's fingerprint is gone, comes back with a restore and is erased again by the replay; a live case keeps its own. |
 | `OperationsLogLinesTest.task0313_*` (1) | `otherLabelBeatsShape=off dateRole=off` by default, `on` when set. |
 
 ## Commands run
@@ -75,6 +91,14 @@ From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`, beside the 0295 proof o
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='Task0313*,OperationsLogLinesTest' -Dsurefire.failIfNoSpecifiedTests=false`: 0 failed. At first the licence case asserted that the date at field code 3 stays a date of birth. It does not, with either switch position: no birth label, so the rule drops it, as before 0313. The assertion now checks only 4a/4b.
 - `python docs/architecture/maps/check-refs.py .`: 7,386 references, 0 broken (460 references remapped to the moved lines by a difflib mapping).
 - Full verify: `mvn -o -q -Pdev-build verify`: **BUILD SUCCESS, 0 failed** (domain 212, application 1190, scan bridge 149, infrastructure 445, API 1424).
+
+The case gate (second commit):
+- `mvn -o -q -Pdev-build test -pl securedoc-application -am -Dtest='Task0313*,PageBatch*,VisionFindings*' -Dsurefire.failIfNoSpecifiedTests=false`: 0 failed (Task0313CaseBusinessNumbersTest 12, VisionFindingsTest 15, PageBatchPlacement0105Test 1). At first one test used an entity kind that does not exist; fixed in the test.
+- `mvn -o -q -Pdev-build test -pl securedoc-api -am -Dtest='Task0313*,OperationsLogLinesTest,NoRedactedValueSavedTest' -Dsurefire.failIfNoSpecifiedTests=false`: one failure at first. The test expected the reference to stay a business hold beside an SSN of the same digits in the same document; the document rule refuses that hold, so both carry the plain fingerprint. That is the safer result; **the test's expectation was changed** to it. Then 0 failed.
+- On a throwaway container (`lexavault-0313-pg`, postgres:16, port 55413, removed afterwards), with `LEXAVAULT_TEST_PG_URL/USER/PASSWORD` set: `mvn -o -q -Pdev-build test -pl securedoc-api -am -Dtest='StagedPipelinePostgresTest,EraseReplayDrillPostgresTest' -Dsurefire.failIfNoSpecifiedTests=false`: StagedPipelinePostgresTest 36, EraseReplayDrillPostgresTest 1, 0 failed.
+- `python docs/architecture/maps/check-refs.py .`: 7,393 references, 0 broken (453 references remapped to the moved lines).
+- Full verify: `mvn -o -Pdev-build verify` (Maven at 2 cores): **BUILD SUCCESS, 0 failed** (domain 212, application 1201, scan bridge 149, infrastructure 445, API 1435; Postgres-only tests skipped there, run above).
+- **Data dictionary: not regenerated yet.** `scripts\Update-LexaVault-DataDictionary.ps1` was refused twice by this session's permission check; asked of the owner. Until it runs, CI's `DataDictionaryPostgresTest` will fail on the new column.
 
 ## Proof (pending)
 
@@ -92,6 +116,7 @@ The default is chosen from the ts1w measurement (design chat).
 - `01-detection/03-orchestration.md`: step 7b, a business's own number.
 - `01-detection/04-ocr-vision.md`: the vision date-role check.
 - `11-operations.md`: the two settings.
+- `03-pipeline.md`: gate step 3b. `07-retention.md`: the fingerprints go with the case's files. `12-database.md`: changelog 113.
 - Line references in the other maps moved with the code.
 
-No other product's name or behaviour in code. No schema change (the case-wide check's column is asked first). No new dependency.
+No other product's name or behaviour in code. One schema change, expand only: `findings.value_fingerprint` (changelog 113, approved by the design chat 9 Dec 13:32, number agreed with B and C 13:40). No new dependency (platform-core's crypto and its test keys were already used).

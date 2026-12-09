@@ -14,7 +14,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -52,9 +51,16 @@ final class BusinessLabelHolds {
     private BusinessLabelHolds() {
     }
 
-    /** {@code entities} without the holds that are a business's own number. */
+    /** {@code entities} without the holds that are a business's own number (no keys: decided within the document). */
     static List<DetectedEntity> withoutBusinessNumbers(List<DetectedEntity> entities, Map<Integer, PageText> pages,
                                                        LocalDate today) {
+        Set<DetectedEntity> business = businessNumbers(entities, pages, today);
+        return entities.stream().filter(e -> !business.contains(e)).toList();
+    }
+
+    /** The holds of {@code entities} that are a business's own number, as far as this document can tell. */
+    static Set<DetectedEntity> businessNumbers(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+                                               LocalDate today) {
         Map<String, Integer> ssnDigits = new HashMap<>();
         for (DetectedEntity e : entities) {
             if (!KINDS.contains(e.entityType())) continue;
@@ -62,12 +68,11 @@ final class BusinessLabelHolds {
             if (digits != null && !digits.isEmpty()) ssnDigits.merge(digits, 1, Integer::sum);
         }
         Map<Integer, PageWords> words = new HashMap<>();
-        List<DetectedEntity> kept = new ArrayList<>(entities.size());
+        Set<DetectedEntity> business = new java.util.HashSet<>();
         for (DetectedEntity e : entities) {
-            if (businessNumber(e, pages, words, ssnDigits, today)) continue;
-            kept.add(e);
+            if (businessNumber(e, pages, words, ssnDigits, today)) business.add(e);
         }
-        return kept;
+        return Set.copyOf(business);
     }
 
     private static boolean businessNumber(DetectedEntity e, Map<Integer, PageText> pages, Map<Integer, PageWords> words,

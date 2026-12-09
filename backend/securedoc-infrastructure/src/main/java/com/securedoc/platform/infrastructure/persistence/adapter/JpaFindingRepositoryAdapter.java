@@ -117,6 +117,8 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         persistBoundingBox(finding.location(), entity);
         persistPlacement(finding, entity);
         persistDecision(finding, entity);
+        // Task 0313: written once, with the new row; erased by the retention job, never by an update.
+        entity.setValueFingerprint(finding.valueFingerprint());
         entity.setStatus(finding.status().name());
         entity.setRedactionStyle(finding.redactionStyle().name());
         entity.setDetectedAt(finding.detectedAt());
@@ -172,6 +174,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     private Finding toDomain(FindingEntity entity) {
         Finding finding = reconstitute(entity);
         finding.applyPlacement(placement(entity));
+        finding.applyValueFingerprint(entity.getValueFingerprint());
         // Task 0294: null for a finding undecided or decided before task 0294.
         if (entity.getDecidedBy() != null && entity.getDecidedAt() != null) {
             finding.applyDecision(new com.securedoc.platform.domain.finding.FindingDecision(
