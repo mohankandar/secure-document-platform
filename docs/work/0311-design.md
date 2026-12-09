@@ -87,13 +87,24 @@ row_hash = SHA-256( prev_hash || entity || chain_seq || occurred_at || kind || t
 Existing audit rows: the chain starts at the first row written after the change, with a CHAIN_STARTED row that holds the count and the hash of all older rows taken in order (so older rows are covered from that day on too).
 
 ### 4.1a Insert only for the application, the owner account kept apart (owner 11:17)
-Today changeset 088 revokes UPDATE, DELETE and TRUNCATE from the role that runs the app, which is also the role that **owns** the tables, and an owner can grant itself the rights back. So the database gets **two roles**:
-- **the owner role** owns the tables and runs the migrations (install and patch steps only). Its password is kept apart for IT emergencies, and it is not in the app's settings.
-- **the application role** (new, made by the install step) owns nothing. On the footprint, audit and 0294 record tables it has **INSERT and SELECT only**; on the chain heads, UPDATE only through the trigger (the trigger runs as the owner: `SECURITY DEFINER`).
+**Correction (B, 2026-12-09 17:20, after the part-1 read of the install paths): the two roles already exist on every customer install path.** The 11:19 text above said the app connects as the table owner. That was wrong for customer installs. Since task 0114 (`3eef1bd9`):
+- **The administrator makes two logins.** `lexavault_owner` owns the tables and runs the schema step. `lexavault_app` is the everyday account (`docs/install/INSTALL.md:20-32`).
+- **The schema step sets the app account's rights.** `apply --runtime-user` gives it its exact rights on every apply:
+  - `audit_records` and `document_redaction_records` (0294) are already **SELECT and INSERT only** (`SchemaStep.APP_NARROWER_RIGHTS`).
+  - The step refuses an app account that owns any table (`RUNTIME_USER_OWNS_TABLES`).
+- **Every install path already follows it:**
+  - The one-machine kit (0285) uses owner and app users.
+  - The rolling patch (0284) passes `--runtime-user`.
+  - The install proof creates both roles and checks the rights.
+- **Where one account is still used:** only local development (`securedoc`, a superuser from the compose file) and the test tools (owner-run, night kit, intake-paths and others). Those prove nothing about grants.
 
-The app connects as the application role. A test in the install proof connects as it and tries UPDATE, DELETE and TRUNCATE on each of these tables: every one must be refused. 0294's `document_redaction_records`, today insert-only in code only, joins the list.
+So part 1 shrinks to:
+1. The new footprint tables join `APP_NARROWER_RIGHTS` (SELECT and INSERT only). The chain heads are changed only through the `SECURITY DEFINER` trigger, which runs as the owner, and the app gets no UPDATE on them.
+2. Two Postgres tests connect as a non-owner app role, made by `--runtime-user` as on an install. Each tries UPDATE, DELETE and TRUNCATE on every footprint table and expects 42501. The install proof's existing rights check (`install-proof.mjs`, `has_table_privilege`) gains the new tables.
+3. No install-kit or upgrade-step change. Existing installs get the narrower rights on their next schema-step apply.
+4. The stale comment in changeset 088 ("the app's own database user") is not edited, because the changeset is already applied. This section and map 09 say it instead.
 
-This is an install change (one more role, the app's connection settings name it): the one-machine kit (0285), the rolling patch (0284) and the install proof change with it.
+Local development and test tools moving to two roles would be a separate, optional task. It is not needed for the promise.
 
 ### 4.2 A daily signed digest the customer keeps
 Once a day, per entity: the day's last `chain_seq` and `row_hash` for both chains, and the row counts, **signed** (Ed25519, built into Java 21: no new dependency).
