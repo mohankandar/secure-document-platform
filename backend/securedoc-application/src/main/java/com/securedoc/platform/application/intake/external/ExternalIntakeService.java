@@ -350,7 +350,7 @@ public final class ExternalIntakeService {
 
         // Task 0104: a contract with an open case. Every declared file received before: "already received" (LV-INT-017).
         Optional<com.securedoc.platform.domain.document.DocumentPackage> openCase =
-                openCaseOf(principal.tenantId(), input.businessIdentifiers());
+                openCaseOf(principal.tenantId(), input.businessIdentifiers(), source.id().value().toString());
         log.info("EXTERNAL_INTAKE_CONTRACT_CASE channel={} openCase={}", channel, openCase.map(c -> c.id().toString()).orElse("none"));
         if (openCase.isPresent() && manifest.stream().allMatch(d -> d.declaredSha256() != null)
                 && batches.receivedBefore(principal.tenantId(), openCase.get().id(),
@@ -814,11 +814,12 @@ public final class ExternalIntakeService {
      * a new case).
      */
     private Optional<com.securedoc.platform.domain.document.DocumentPackage> openCaseOf(TenantId tenant,
-                                                                                       Map<String, String> fields) {
+                                                                                       Map<String, String> fields,
+                                                                                       String sourceKey) {
         if (batches == null || acceptsDuplicates.test(tenant)) return Optional.empty();
         var contract = new com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract(
                 recordFor.apply(tenant, fields), contractKeys.apply(tenant, fields));
-        return batches.openCase(tenant, contract);
+        return batches.openCase(tenant, contract, sourceKey);
     }
 
     /** Task 0071: with the reasons of rejected cases. */

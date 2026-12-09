@@ -126,6 +126,16 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
     }
     if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
+    // Task 0307 (R12): every source is Live until an admin sets it.
+    if (url.pathname === '/api/v1/integrations/intake-types') {
+      if (request.method() === 'PUT') {
+        const b = calls.at(-1)!.body as { sourceKey: string; intakeType: string };
+        return json({ sourceKey: b.sourceKey, name: 'Watched folder', kind: 'WATCHED_FOLDER', intakeType: b.intakeType });
+      }
+      return json([{ sourceKey: 'folder:installed', name: 'Installed folder', kind: 'WATCHED_FOLDER', intakeType: 'LIVE' },
+        ...connections.map((c) => ({ sourceKey: (c as { connectionId: string }).connectionId, name: 'x', kind: 'PUSH_API', intakeType: 'LIVE' }))]);
+    }
+    if (url.pathname === '/api/v1/business-admin/routing-rules' && request.method() !== 'GET') return json({ ruleId: 'r-new', ...calls.at(-1)!.body as object });
     if (url.pathname === '/api/v1/business-admin/routing-rules') {
       return json([{ ruleId: 'r1', destinationLabel: 'Title pages', markerType: 'BARCODE', markerValue: 'TITLE-001', scanRegion: 'TOP_RIGHT', destinationConnectionId: 'c-title', enabled: true }]);
     }
@@ -304,6 +314,31 @@ test('Sending by barcode: rules as a sentence, failed files by loan number, Retr
   await expect(card.getByRole('button', { name: 'Technical retry' })).toHaveCount(0);
   await failed.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => calls.some((c) => c.path === '/api/v1/derived-deliveries/dd-1/technical-retry')).toBe(true);
+});
+
+test('0307: a source is Live or Migration (Live until set), and a rule says which cases it applies to (Live only by default)', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls, CONNECTIONS.filter((c) => c.connectionId !== 'c-folder'));
+  const folder = page.getByRole('region', { name: 'Receiving documents' }).getByRole('listitem').filter({ hasText: 'Watched folder' });
+  const type = folder.getByTestId('source-intake-type').getByLabel('What this source brings');
+  await expect(type).toHaveValue('LIVE');
+  await type.selectOption({ label: 'Migration' });
+  await expect.poll(() => calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/integrations/intake-types')?.body)
+    .toEqual({ sourceKey: 'folder:installed', intakeType: 'MIGRATION' });
+  await expect(page.getByText('New cases from the watched folder are migration cases.')).toBeVisible();
+  await expect(type).toHaveValue('MIGRATION');
+
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending by barcode/ }).click();
+  const rules = page.getByRole('region', { name: 'Rules' });
+  await expect(rules).toContainText('Title pages: barcode “TITLE-001”, top right of the page → Title team folder · destination switched off');
+  await rules.getByRole('button', { name: 'Edit' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit rule' });
+  await expect(sheet.getByLabel('Applies to')).toHaveValue('LIVE_ONLY');
+  await sheet.getByLabel('Applies to').selectOption({ label: 'Migration cases only' });
+  await expect(sheet).toContainText('A Live-only rule never sends them again.');
+  await sheet.getByRole('button', { name: 'Save rule' }).click();
+  await expect.poll(() => (calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/business-admin/routing-rules/r1')?.body as { appliesTo?: string } | undefined)?.appliesTo)
+    .toBe('MIGRATION_ONLY');
 });
 
 test('Add a connection: three steps, plain labels, Advanced closed, and what is saved', async ({ page }) => {

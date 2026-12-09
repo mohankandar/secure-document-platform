@@ -187,6 +187,17 @@ export interface RoutingDestinationOption {
   healthStatus: string;
 }
 
+/** Task 0307 (R12): which cases a rule may route. */
+export type RuleScope = 'LIVE_ONLY' | 'MIGRATION_ONLY' | 'BOTH';
+/** Task 0307 (R12): what an intake source brings. */
+export type IntakeType = 'LIVE' | 'MIGRATION';
+export interface SourceIntakeType {
+  sourceKey: string;
+  name: string;
+  kind: string;
+  intakeType: IntakeType;
+}
+
 export interface RoutingRule {
   ruleId: string;
   destinationLabel: string;
@@ -195,6 +206,7 @@ export interface RoutingRule {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo: RuleScope;
 }
 
 export interface RoutingRuleRequest {
@@ -204,6 +216,7 @@ export interface RoutingRuleRequest {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo?: RuleScope;
 }
 
 export interface DerivedDelivery {
