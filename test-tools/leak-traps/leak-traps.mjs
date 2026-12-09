@@ -18,6 +18,9 @@ export function loadTraps(file) {
   return doc;
 }
 
+/** The replay's error when the redacted copy's text still holds a redacted value (the file is stopped, never kept). */
+const STOPPED_BY_VERIFICATION = /TechnicalDependencyException: Redacted output failed security verification/;
+
 /** A trap's short name: the PDF's name without .pdf, and the cover's number. */
 export const trapName = (t) => `${basename(t.pdf, '.pdf')}#${t.cover}`;
 
@@ -38,6 +41,12 @@ export function resultOf(log, exitCode) {
     kinds: missed ? missed[2].split(',').map((k) => k.trim()).filter(Boolean) : [],
     heldBy,
   };
+  // Task 0289: the check of the redacted copy found the taken-away value still in its text and stopped the file
+  // (LV-RED-005, a TechnicalDependencyException that ends the replay). Nothing was kept: the trap held. Only with the
+  // trap's own miss in the log and that exact message; any other failure stays "failed".
+  if (exitCode !== 0 && missed && !keeping && STOPPED_BY_VERIFICATION.test(log)) {
+    return { ...base, verdict: 'held', stoppedByVerification: true, items: null };
+  }
   if (exitCode !== 0 || !missed || !keeping) {
     const why = exitCode !== 0 ? `replay exit ${exitCode}` : !missed ? 'no REPLAY_MISSED line' : 'no REPLAY_KEEPING line';
     return { ...base, verdict: 'failed', why, items: null };
@@ -58,6 +67,7 @@ export function byText(heldBy) {
 export function lineOf(t, r) {
   const taken = r.takenAway === null ? '?' : `${r.takenAway} ${r.kinds.join('+') || '-'}`;
   if (r.verdict === 'failed') return `${trapName(t)} | taken away ${taken} | FAILED (${r.why})`;
+  if (r.stoppedByVerification) return `${trapName(t)} | taken away ${taken} | held (stopped: the redacted copy's text still held it)`;
   return `${trapName(t)} | taken away ${taken} | ${r.verdict === 'held' ? 'held' : 'KEPT'} (${r.items} items) | by ${byText(r.heldBy)}`;
 }
 
