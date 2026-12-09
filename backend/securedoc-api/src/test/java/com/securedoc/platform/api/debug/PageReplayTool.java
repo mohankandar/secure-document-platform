@@ -111,11 +111,15 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * covered values read with detection's reading and, under python, places vision items on the python reading of the
  * finished page too, as the app does now) or {@code off} (as a python round ran before 0228); task 0266:
  * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
- * (default). Test-set documents only.</p>
+ * (default); task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
+ * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
     private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+
+    /** Task 0300: REPLAY_TURNED_TEXT, for the reading and for the verification of the redacted copy. */
+    private boolean turnedText;
     private static final Set<EntityType> BENCHMARK_KINDS = EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
             EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.EIN, EntityType.ITIN, EntityType.CREDIT_SCORE);
@@ -170,8 +174,10 @@ class PageReplayTool {
             reading.setCleanUp(env("REPLAY_CLEAN_UP", "off").equalsIgnoreCase("on"));
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
-        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
-                tesseract, ocrSettings);
+        // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.
+        turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
+        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
+                new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         Path answers = ai.equals("recorded") ? Path.of(env("REPLAY_ANSWERS", "")).toAbsolutePath() : null;
@@ -334,7 +340,8 @@ class PageReplayTool {
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
                         new PdfBoxBurnFlatRedactionAdapter(tesseract),
-                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
+                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter()
+                                .withTurnedText(turnedText),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
                         .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)
