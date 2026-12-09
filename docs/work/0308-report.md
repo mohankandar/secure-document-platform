@@ -48,6 +48,17 @@ Schema (design chat Q1, 12:32): changelog `115-migration-work-lists.xml` (113 an
 | `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,383 references, 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean |
 
+## Reproof after round 12 (9 Dec)
+
+`next` `e44dea55` merged in (`afd78044`). One map conflict (13b): 0308's line kept. `docs/data` regenerated: unchanged (130 tables).
+
+| Command | Result |
+|---|---|
+| `cd backend; mvn -o -B -Pdev-build verify -pl securedoc-domain,securedoc-application,securedoc-infrastructure,securedoc-api,securedoc-scan-bridge` (throwaway PostgreSQL 16 for the Postgres tests) | domain 215, application 1,191, scan bridge 149, infrastructure 501, API 1,462; 0 failed |
+| `cd frontend/securedoc-ui; LV_E2E_PORT_BASE=15475 npm run test:standalone` | exit 0: auth 19, vocabulary 345, ui-framework 8, OIDC sign-in e2e 272, tablet 110, keyboard and screens 532; 0 failed |
+| `git add -N .; python docs/architecture/maps/check-refs.py .` | 7392 references, 0 broken, 144 matched more than one file by name |
+| `bash scripts/ci/check-product-names.sh` | Product-name guard: clean (2471 files checked). |
+
 ## Next
 
 - After 0310 is in `next`: merge `next` and add the morning report's "Migration lists" counts.
