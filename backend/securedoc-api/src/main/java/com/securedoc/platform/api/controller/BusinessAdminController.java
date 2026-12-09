@@ -120,7 +120,17 @@ public class BusinessAdminController {
             HttpServletRequest request) {
         if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "Sensitive-data policy request is required");
         var principal = contextResolver.resolvePrincipal(request);
-        Set<EntityType> enabled = parseTypes(body.enabledEntityTypes());
+        // Task 0317: a key of a data-only kind of the kinds list is saved by key, beside the catalog kinds.
+        Set<String> listKinds = new java.util.TreeSet<>();
+        Set<String> catalogKinds = new LinkedHashSet<>();
+        if (body.enabledEntityTypes() != null) {
+            for (String raw : body.enabledEntityTypes()) {
+                String key = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+                if (service.isListKind(key)) listKinds.add(key);
+                else catalogKinds.add(raw);
+            }
+        }
+        Set<EntityType> enabled = parseTypes(catalogKinds);
         ReviewMode reviewMode;
         try {
             reviewMode = ReviewMode.valueOf(body.reviewMode() == null ? "" : body.reviewMode().trim().toUpperCase(Locale.ROOT));
@@ -142,6 +152,10 @@ public class BusinessAdminController {
                 body.keepLastFourKinds() == null ? null : parseTypes(body.keepLastFourKinds()),
                 body.visionEnabled(), body.visionOcrThreshold(), body.secondCheckEnabled(),
                 body.documentContextEnabled(), body.finalCheckRereadEnabled());
+        if (body.enabledEntityTypes() != null) {
+            service.updateListKinds(principal.tenantId(), principal.actorId(),
+                    contextResolver.resolveCorrelationId(request), listKinds);
+        }
         return ResponseEntity.ok(toResponse(principal.tenantId(), service.getConfiguration(principal.tenantId())));
     }
 
@@ -214,7 +228,10 @@ public class BusinessAdminController {
                 .toList();
         var policy = configuration.sensitiveDataPolicy();
         var policyResponse = new BusinessAdminConfigurationResponse.SensitiveDataPolicyResponse(
-                policy.enabledEntityTypes().stream().map(Enum::name).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)),
+                // Task 0317: the data-only kinds of the kinds list that are on, by key, after the catalog kinds.
+                java.util.stream.Stream.concat(policy.enabledEntityTypes().stream().map(Enum::name),
+                        service.listKindsOn(tenantId).stream())
+                        .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)),
                 policy.autoRedactThreshold(), policy.reviewMode().name(), policy.maskSsnLastFour(),
                 policy.searchableRedactedPages(), policy.pageBatches().size(), policy.pageBatches().overlap(),
                 // Task 0099: the locked items are on for every entity.

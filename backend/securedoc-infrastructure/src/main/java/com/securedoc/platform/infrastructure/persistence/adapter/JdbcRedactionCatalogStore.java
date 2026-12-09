@@ -1,11 +1,13 @@
 package com.securedoc.platform.infrastructure.persistence.adapter;
 
+import com.securedoc.platform.application.port.out.ListKindSettings;
 import com.securedoc.platform.domain.business.RedactionCatalog;
 import com.securedoc.platform.domain.business.RedactionStyle;
 import com.securedoc.platform.domain.business.RegulationPack;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.kinds.KindsList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -25,7 +27,7 @@ import java.util.Set;
  * know is ignored (fail closed): an unknown kind is never switched on, an unknown style removes the value in full.
  */
 @Component
-public class JdbcRedactionCatalogStore {
+public class JdbcRedactionCatalogStore implements ListKindSettings {
     private static final Logger log = LoggerFactory.getLogger(JdbcRedactionCatalogStore.class);
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -49,7 +51,8 @@ public class JdbcRedactionCatalogStore {
             EntityType kind = kind(String.valueOf(row.get("kind_key")));
             if (kind != null) stored.add(kind);
             if (kind == null) {
-                log.warn("TENANT_REDACTION_KIND_UNKNOWN takenAs=OFF");
+                // Task 0317: a data-only kind of the kinds list is stored here too, read by enabled(TenantId).
+                if (!isListKind(String.valueOf(row.get("kind_key")))) log.warn("TENANT_REDACTION_KIND_UNKNOWN takenAs=OFF");
                 continue;
             }
             if (Boolean.TRUE.equals(row.get("enabled"))) enabled.add(kind);
@@ -104,6 +107,42 @@ public class JdbcRedactionCatalogStore {
                 jdbc.update("delete from tenant_regulation_packs where tenant_id = :tenant and pack_key = :pack", params);
             }
         }
+    }
+
+    /** Task 0317: the data-only kinds of the kinds list this entity has on (rows with a key of no code constant). */
+    @Override
+    public Set<String> enabled(TenantId tenantId) {
+        Set<String> on = new java.util.TreeSet<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "select kind_key, enabled from tenant_redaction_catalog where tenant_id = :tenant",
+                new MapSqlParameterSource("tenant", tenantId.value()))) {
+            String key = String.valueOf(row.get("kind_key"));
+            if (isListKind(key) && Boolean.TRUE.equals(row.get("enabled"))) on.add(key);
+        }
+        return Set.copyOf(on);
+    }
+
+    /** Task 0317: one row per data-only kind of the list, on for the keys given; always removed in full. */
+    @Override
+    public void save(TenantId tenantId, Set<String> enabled, java.time.Instant at) {
+        for (KindsList.Kind kind : KindsList.builtIn().kinds()) {
+            if (kind.builtIn().isPresent()) continue;
+            jdbc.update("""
+                    insert into tenant_redaction_catalog (tenant_id, kind_key, enabled, style, updated_at)
+                    values (:tenant, :kind, :enabled, :style, :at)
+                    on conflict (tenant_id, kind_key) do update
+                       set enabled = excluded.enabled, style = excluded.style, updated_at = excluded.updated_at
+                    """, new MapSqlParameterSource("tenant", tenantId.value())
+                    .addValue("kind", kind.key())
+                    .addValue("enabled", enabled.contains(kind.key()))
+                    .addValue("style", RedactionStyle.REMOVE_FULLY.name())
+                    .addValue("at", Timestamp.from(at)));
+        }
+    }
+
+    /** A kind of the kinds list that has no code constant. */
+    static boolean isListKind(String key) {
+        return KindsList.builtIn().kind(key).map(k -> k.builtIn().isEmpty()).orElse(false);
     }
 
     private static EntityType kind(String key) {

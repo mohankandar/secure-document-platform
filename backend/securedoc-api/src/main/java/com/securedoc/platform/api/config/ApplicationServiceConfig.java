@@ -452,10 +452,14 @@ public class ApplicationServiceConfig {
             TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
             TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
             ReportingConfigurationRepository reportingConfigurationRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+        // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
         return new BusinessAdminConfigurationService(
                 caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService);
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled);
     }
 
     /** Task 0079. */
