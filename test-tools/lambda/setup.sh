@@ -100,8 +100,9 @@ fi
   || { echo 'STOPPED: torch sees no GPU (driver older than CUDA 13.2?)'; nvidia-smi | head -4; exit 1; }
 mkdir -p "$LV/reading-models" && tar -xzf "$IN/reading-models.tgz" -C "$LV/reading-models"
 if ! curl -sf 127.0.0.1:8765/v1/health >/dev/null; then
-  (cd "$LV/repo/reading-service" && nohup "$LV/reading-venv/bin/python" reading_service.py --engine doctr \
-     --models "$LV/reading-models" --device cuda > "$LV/reading-service.log" 2>&1 &)
+  # setsid and no inherited input: the service outlives this SSH session and does not hold it open.
+  (cd "$LV/repo/reading-service" && setsid nohup "$LV/reading-venv/bin/python" reading_service.py --engine doctr \
+     --models "$LV/reading-models" --device cuda > "$LV/reading-service.log" 2>&1 < /dev/null &)
   for i in $(seq 1 60); do curl -sf 127.0.0.1:8765/v1/health >/dev/null && break; sleep 2; done
 fi
 curl -sf 127.0.0.1:8765/v1/health | grep -q '"status": "ok"' || { echo 'STOPPED: the reading service did not start'; tail -5 "$LV/reading-service.log"; exit 1; }
