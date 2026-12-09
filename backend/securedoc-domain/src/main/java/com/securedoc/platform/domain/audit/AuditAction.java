@@ -151,6 +151,8 @@ public enum AuditAction {
      * edition, and {@code fingerprint=} followed by the SHA-256 hex of the PDF. Never a value found in a document.
      */
     COMPLIANCE_REPORT_CREATED,
+    /** Task 0294 (R7): a person viewed or downloaded a document's redaction record (detail: document id, view or PDF). */
+    REDACTION_RECORD_VIEWED,
 
     // IT / Platform administration
     PLATFORM_HEALTH_CHECKED,

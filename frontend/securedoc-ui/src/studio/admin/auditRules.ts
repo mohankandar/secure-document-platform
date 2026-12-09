@@ -189,6 +189,7 @@ const SENTENCES: Record<string, string> = {
   REVIEW_PAGE_PREVIEWED: 'Viewed a page in review',
   REVIEW_PAGE_CHECKED: 'Checked an unreadable page by hand',
   REVIEW_PAGE_FINISHED: 'Finished a page in review',
+  REDACTION_RECORD_VIEWED: 'Opened a redaction record',
   BUSINESS_MANUAL_FALLBACK_STARTED: 'Started redacting by hand',
   BUSINESS_MANUAL_FALLBACK_REGION_ADDED: 'Marked an area to redact',
   BUSINESS_MANUAL_FALLBACK_REGION_REMOVED: 'Removed a marked area',

@@ -53,6 +53,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
    - **0168 part 3a:** after a Redact is saved, an item with reason `LABEL_NOT_RECOGNISED` or `LABELS_NOT_RECOGNISED_ON_PAGE` and label words counts its document once for the label's normalised spelling (`FRS:98-119`, called at `FRS:250`; `LabelSpelling.normalise`; store `INF/persistence/adapter/JdbcLabelSpellingStore.java:31-55`, its own transaction, a failure is logged as `LABEL_SPELLING_NOT_COUNTED type=` and never fails the decision). Keep visible does not count. Test: `LabelSpellingCountOnRedactTest`;
    - decision saved with `saveDecisionIfPending` (`FRS:205-207`, `INF/persistence/adapter/JpaFindingRepositoryAdapter.java:48-60`) BEFORE any audit (`FRS:247-249`, Task 0023);
    - audits `FINDING_BOUNDING_BOX_UPDATED` (if moved), `FINDING_CONFIRMED` / `FINDING_DISMISSED` with the case id (`FRS:251-264`);
+   - Task 0294: just before a person decides, `HeldReasons.note` (`APP/review/model/HeldReasons.java`, the same rule Review shows) keeps why it was held; the decision (`Finding.decision()`: person, time, held reason; `AUTO:CONFIDENCE_POLICY` for the detection step's automatic confirmation) is saved on the finding (`findings.decided_by/decided_at/held_reason`) for the redaction record.
    - `resumeWhenDecided` (`FRS:322-344`).
 4. Answer: `{findingId, packageId, status, processingResumed}` (`FocusedReviewController.java:136-140`).
 
