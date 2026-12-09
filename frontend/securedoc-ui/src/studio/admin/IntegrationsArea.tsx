@@ -13,6 +13,8 @@ import type {
   WatchedFolderAdminStatus,
   WatchedFolderSettings,
   EntityWatchedFolderStatus,
+  IntakeType,
+  SourceIntakeType,
 } from '../../types';
 import { errorMessage } from '../data';
 import SourceBulk from './SourceBulk';
@@ -23,7 +25,7 @@ import { useToast } from '../toast';
 import { ConfirmDialog, DurationField, Loading, NumberField, SelectField, Sheet, TextField, Toggle, when } from './shared';
 import { MINUTE_UNITS } from './adminRules';
 import {
-  ACK_NAMES, AUTH_NAMES, DEFAULT_MAX_PDF_SIZE_BYTES, RECEIVE_METHODS, SEND_METHODS, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS,
+  ACK_NAMES, AUTH_NAMES, DEFAULT_MAX_PDF_SIZE_BYTES, INTAKE_TYPES, INTAKE_TYPE_FIELD, intakeTypeOf, RECEIVE_METHODS, SEND_METHODS, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS,
   advancedSummary, attentionLine, attentionTitle, authName, capToCaseLimits,
   connectionStatus, connectionTag, draftTestResult, entityFolderStatus, failureReason, folderCheckResult, hostList, isPolling, methodOf, slashParts, watchedFolderStatus,
   checksDraft, checksPayload, PRESENCE_ID,
@@ -294,8 +296,8 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
         {address && <div className="cf-ad-conn-endpoint cf-mono">{address}</div>}
         {(folder || own) && <FolderSensitivity connectionId={own ? c.connectionId : undefined} />}
         {own && <TriggerFileSettings connectionId={c.connectionId} />}
-        {folder ? <><SourcePriority source="folder:installed" /><SourceBulk source="folder:installed" name={c.name} /></>
-          : c.purpose === 'INGESTION_SOURCE' && <><SourcePriority source={c.connectionId} /><SourceBulk source={c.connectionId} name={c.name} /></>}
+        {folder ? <><SourcePriority source="folder:installed" /><SourceBulk source="folder:installed" name={c.name} /><SourceIntake source="folder:installed" name={c.name} /></>
+          : c.purpose === 'INGESTION_SOURCE' && <><SourcePriority source={c.connectionId} /><SourceBulk source={c.connectionId} name={c.name} /><SourceIntake source={c.connectionId} name={c.name} /></>}
         <details className="cf-disclosure">
           <summary>Technical details</summary>
           <dl className="cf-ad-facts cf-ad-facts-compact">
@@ -401,6 +403,36 @@ function SourcePriority({ source }: { source: string }) {
   );
 }
 
+/**
+ * Task 0307 (R12): Live (default) or Migration. A migration source's cases go to the document store as usual but are
+ * never sent by barcode under a Live-only rule. Admin only (this page); every change is audited.
+ */
+function SourceIntake({ source, name }: { source: string; name: string }) {
+  const toast = useToast();
+  const { data, mutate } = useSWR<SourceIntakeType[]>('intake-types', () => apiClient.listIntakeTypes(), { revalidateOnFocus: false });
+  const [saving, setSaving] = useState(false);
+  if (!data) return null;
+  async function save(next: IntakeType) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const saved = await apiClient.setIntakeType(source, next);
+      await mutate((data ?? []).map((t) => (t.sourceKey === saved.sourceKey ? saved : t)), { revalidate: false });
+      toast(next === 'MIGRATION' ? `New cases from ${name} are migration cases.` : `New cases from ${name} are live cases.`);
+    } catch (e) {
+      toast(errorMessage(e, "The source's type couldn't be saved."), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div data-testid="source-intake-type">
+      <SelectField<IntakeType> label={INTAKE_TYPE_FIELD.label} value={intakeTypeOf(data, source)} options={INTAKE_TYPES}
+        disabled={saving} onChange={(v) => void save(v)} hint={INTAKE_TYPE_FIELD.hint} />
+    </div>
+  );
+}
+
 /** The installed watched folder when no single connection stands for it. It is set when LexaVault is installed, so it has no Edit. */
 function FolderRow({ folder, onChanged }: { folder: WatchedFolderAdminStatus; onChanged: () => Promise<unknown> }) {
   const toast = useToast();
@@ -429,6 +461,7 @@ function FolderRow({ folder, onChanged }: { folder: WatchedFolderAdminStatus; on
         <FolderSensitivity />
         <SourcePriority source="folder:installed" />
         <SourceBulk source="folder:installed" name="the watched folder" />
+        <SourceIntake source="folder:installed" name="the watched folder" />
         <details className="cf-disclosure">
           <summary>Technical details</summary>
           <dl className="cf-ad-facts cf-ad-facts-compact">

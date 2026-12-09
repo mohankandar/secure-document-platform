@@ -103,6 +103,8 @@ public final class AuditSentences {
             entry("DERIVED_DOCUMENT_PRESENCE_CHECKED", "Asked the destination whether a routed document arrived"),
             entry("DERIVED_DOCUMENT_RECONCILED", "Closed a routed document that may have arrived"),
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
+            entry("ROUTING_SKIPPED_MIGRATION", "Routing skipped: migration"),
+            entry("SOURCE_INTAKE_TYPE_CHANGED", "Changed an intake source to live or migration"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),
             entry("SENSITIVE_DATA_POLICY_CHANGED", "Changed the sensitive-data settings"),

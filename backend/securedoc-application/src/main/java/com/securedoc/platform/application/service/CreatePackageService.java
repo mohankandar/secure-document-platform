@@ -54,6 +54,15 @@ public final class CreatePackageService implements CreatePackageUseCase {
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes =
+            com.securedoc.platform.application.port.out.SourceIntakeTypes.allLive();
+
+    /** Task 0307 (R12): each case keeps the intake type of the source that made it (by the command's source key). */
+    public CreatePackageService withSourceIntakeTypes(com.securedoc.platform.application.port.out.SourceIntakeTypes types) {
+        this.sourceIntakeTypes = Objects.requireNonNull(types);
+        return this;
+    }
+
     private com.securedoc.platform.application.port.out.CaseBatchStore contractKeys;
 
     /**
@@ -118,7 +127,9 @@ public final class CreatePackageService implements CreatePackageUseCase {
             DocumentPackage made = DocumentPackage.createIntake(
                     principal.tenantId(), command.packageType(), record.businessRecordId(),
                     command.intakeFingerprint(), command.sourceReference(), principal.actorId(),
-                    PackageMetadata.of(command.metadata()), command.caseSensitivity().level());
+                    PackageMetadata.of(command.metadata()), command.caseSensitivity().level(),
+                    Objects.requireNonNull(sourceIntakeTypes.of(principal.tenantId(), command.sourceKey()),
+                            "Source intake type is required"));
             packageRepository.save(made);
             if (contractKeys != null) {
                 caseFields.contractKeys(principal.tenantId(), command.businessIdentifiers()).stream().findFirst()

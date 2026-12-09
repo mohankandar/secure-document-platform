@@ -15,6 +15,9 @@ import type {
   IntegrationPurpose,
   RoutingMarkerType,
   RoutingScanRegion,
+  RuleScope,
+  IntakeType,
+  SourceIntakeType,
   WatchedFolderAdminStatus,
   EntityWatchedFolderStatus,
 } from '../../types';
@@ -169,10 +172,32 @@ const REGION_WORDS: Record<RoutingScanRegion, string> = { TOP_RIGHT: 'top right 
  * "Title pages: barcode “TITLE-001”, top right of the page → Title team folder". A barcode or QR code must match the
  * value exactly; text is found anywhere in the region (PdfRoutingMarkerDetectionAdapter).
  */
-export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion }, destinationName: string | undefined): string {
+export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope }, destinationName: string | undefined): string {
   const marker = rule.markerType === 'TEXT_PATTERN' ? `text “${rule.markerValue}”` : `${MARKER_WORDS[rule.markerType] ?? 'marker'} “${rule.markerValue}”`;
-  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}`;
+  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}`;
 }
+
+/* ---------- Live or migration (task 0307, R12) ---------- */
+
+/** A Live-only rule (the default, and every rule before 0307) reads as before; the others say so. */
+const SCOPE_NOTES: Record<RuleScope, string> = { LIVE_ONLY: '', MIGRATION_ONLY: ' (migration cases only)', BOTH: ' (live and migration cases)' };
+
+export const RULE_SCOPES: [RuleScope, string][] = [
+  ['LIVE_ONLY', 'Live cases only'],
+  ['MIGRATION_ONLY', 'Migration cases only'],
+  ['BOTH', 'Live and migration cases'],
+];
+export const RULE_SCOPE_HINT = 'Migration cases hold documents from the old system that were delivered years ago. A Live-only rule never sends them again.';
+
+export const INTAKE_TYPES: [IntakeType, string][] = [['LIVE', 'Live'], ['MIGRATION', 'Migration']];
+export const INTAKE_TYPE_FIELD = {
+  label: 'What this source brings',
+  hint: 'Migration: documents from the old system, already delivered years ago. Their cases go to the document store as usual but are sent by barcode only under rules for migration cases.',
+};
+
+/** The type a source has, or Live when it is not listed (today's behaviour). */
+export const intakeTypeOf = (types: SourceIntakeType[] | undefined, sourceKey: string): IntakeType =>
+  (Array.isArray(types) ? types.find((t) => t.sourceKey === sourceKey)?.intakeType : undefined) ?? 'LIVE';
 
 /** "page 3", "pages 3–4", "pages 2, 5–7". */
 export function pagesText(pages: number[]): string {
