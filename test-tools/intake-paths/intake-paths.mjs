@@ -116,8 +116,9 @@ const form = (bytes, name, type, fields = {}) => {
 };
 
 /**
- * Task 0107: before export every case field is looked for in the case's documents. These made-up documents never print
- * the made-up numbers, so the check holds each case in Review; the stand-in reviewer keeps it as entered, with a reason,
+ * Task 0107: before export every case field is looked for in the case's documents. Since 0156 (owner D19) the check
+ * holds a case only on a clear difference; these made-up documents never print the made-up numbers, so nothing is held
+ * (a number not printed is CLEAR). If one is held all the same, the stand-in reviewer keeps it as entered, with a reason,
  * and the case goes on. Returns the case's status. `fieldChecks` counts the held checks and the ones kept.
  */
 const fieldChecks = { held: 0, kept: 0, refused: [] };
@@ -233,7 +234,7 @@ async function startApp(name, { entity = ENTITY, env = {} } = {}) {
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: dbPassword, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-intake', SECUREDOC_AI_PROVIDER: 'openai-compatible',
       SECUREDOC_AI_BASE_URL: `http://localhost:${aiPort}`, SECUREDOC_AI_VISION_BASE_URL: `http://localhost:${aiPort}`,
-      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
+      SECUREDOC_AI_MODEL: MODEL, SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_READING_ENGINE: 'STANDARD', SECUREDOC_WATCHED_FOLDER_ENABLED: 'true',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'true', SECUREDOC_WATCHED_FOLDER_SCAN_INTERVAL_MS: '1000',
       SECUREDOC_WATCHED_FOLDER_ROOT_PATH: watched, SECUREDOC_PROCESSING_PIPELINE_MODE: 'staged', SECUREDOC_PROCESSING_EXPORT_MODE: 'job',
       SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(run, 'export'), SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'logs', 'telemetry.jsonl'),
@@ -467,19 +468,17 @@ async function scanner() {
     result(path, 'Accepted', r.status === 'SUBMITTED', [r.status, ...r.codes].join(' '));
     await follow(path, r.packageId);
   });
-  // Task 0124 (owner 2026-11-29): no operator pick at the scanner; every scan for a contract joins its open case as the
-  // case's next batch (the History shows it), and is processed in full.
-  const scanName = 'One case per contract: a second scan for the contract joins its case as the next batch';
+  // Task 0223 (default on, 'Accept duplicate documents'): every scan is its own new case, also a second scan for the
+  // same contract; the off position (0104's joining) is checked with the folder and the API in batches().
+  const scanName = 'Every arrival its own case (0223, on by default): a second scan for the contract is a new case';
   try {
     const ids = identifiers();
     const r1 = await scan('first-scan.pdf', fresh(doc.good), ids);
-    const caseId = r1.packageId;
-    await until('the first scan to be exported', async () => (await statusOf(caseId)) === 'COMPLETED', 180);
+    await until('the first scan to be exported', async () => (await statusOf(r1.packageId)) === 'COMPLETED', 180);
     const r2 = await scan('second-scan.pdf', fresh(doc.good), ids);
-    await until('the second scan to join and be exported', async () => (await statusOf(caseId)) === 'COMPLETED'
-      && sql(`select count(*) from case_batches where package_id = '${caseId}'`) === '2'
-      && sql(`select count(*) from documents where package_id = '${caseId}'`) === '2', 180);
-    also(`${path}: ${scanName}`, r1.status === 'SUBMITTED' && r2.status === 'SUBMITTED', `${r1.status}, then ${r2.status}; 2 batches, 2 documents`);
+    await until('the second scan to be exported', async () => (await statusOf(r2.packageId)) === 'COMPLETED', 180);
+    also(`${path}: ${scanName}`, r1.status === 'SUBMITTED' && r2.status === 'SUBMITTED' && r2.packageId !== r1.packageId,
+      `${r1.status}, then ${r2.status}; another case ${r2.packageId !== r1.packageId}`);
   } catch (e) {
     also(`${path}: ${scanName}`, false, e.message);
   }
@@ -538,7 +537,50 @@ async function api() {
  * (LV-INT-017); an API revision for the contract joins the same case. Runs after api(): it uses that push source.
  */
 async function batches() {
-  const path = 'One case per contract';
+  // Task 0315: with 'Accept duplicate documents' on (0223, the default) every arrival is its own new case and a drop of
+  // copies is taken in again. 0104's joining and its 'already received' refusal hold with it off: checked below, then
+  // the setting is put back.
+  const onPath = 'Every arrival its own case (0223, on by default)';
+  try {
+    const onIds = identifiers();
+    const copy = fresh(doc.good);
+    let since = lastAudit();
+    const first = await settled(dropForIds(onIds, [['first.pdf', copy]]), since);
+    since = lastAudit();
+    const again = await settled(dropForIds(onIds, [['again.pdf', copy]]), since);
+    also(`${onPath}: a later folder drop for the contract, of the same files, is a new case`,
+      first.status === 'ACCEPTED' && again.status === 'ACCEPTED' && again.packageId && again.packageId !== first.packageId,
+      `${first.status}, then ${again.status}; another case ${again.packageId !== first.packageId}`);
+  } catch (e) {
+    also(`${onPath}: a later folder drop for the contract, of the same files, is a new case`, false, e.message);
+  }
+  const roles = { 'X-Actor-Roles': 'BUSINESS_ADMIN' };
+  const intake = (await must('GET', '/api/v1/business-admin/configuration', { headers: roles })).intakeSettings ?? {};
+  const setDuplicates = (on) => must('PUT', '/api/v1/business-admin/intake-settings', { headers: roles,
+    body: { acceptDuplicateDocuments: on, acceptRepeatedDropNames: intake.acceptRepeatedDropNames ?? true } });
+  await setDuplicates(false);
+  try {
+    await offBatches();
+  } finally {
+    await setDuplicates(true);
+  }
+}
+
+/** A folder drop with a manifest for the given contract. */
+function dropForIds(ids, files) {
+  const name = `drop-${++drops}`;
+  const prepared = join(run, 'prepared', name);
+  mkdirSync(prepared);
+  for (const [file, bytes] of files) writeFileSync(join(prepared, file), bytes);
+  writeFileSync(join(prepared, 'manifest.tmp'), JSON.stringify({ businessIdentifiers: ids, metadata: {}, files: files.map(([f]) => f) }));
+  renameSync(join(prepared, 'manifest.tmp'), join(prepared, 'manifest.json'));
+  renameSync(prepared, join(watched, name));
+  return name;
+}
+
+/** Task 0104 with 'Accept duplicate documents' off. */
+async function offBatches() {
+  const path = 'One case per contract (duplicates off)';
   const ids = identifiers();
   const dropFor = (files) => {
     const name = `drop-${++drops}`;
@@ -711,7 +753,10 @@ try {
   const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
     `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl 'jdbc:postgresql://localhost:${dbPort}/securedoc' -DbUser 'securedoc' -DbPassword $env:INTAKE_DB_PASSWORD -StateDir '${join(run, 'install')}'`],
     { env: { ...process.env, INTAKE_DB_PASSWORD: dbPassword }, encoding: 'utf8' });
-  if (init.status !== 0) throw new Error('the install steps failed');
+  if (init.status !== 0) {
+    console.log(`${init.stdout ?? ''}${init.stderr ?? ''}`.trim().split(/\r?\n/).slice(-20).join('\n'));
+    throw new Error('the install steps failed');
+  }
   makeDocuments();
   const dumpBefore = dump();
   await new Promise((r) => ai.listen(aiPort, '127.0.0.1', r));
@@ -721,9 +766,12 @@ try {
   for (const part of [manual, watchedWithTrigger, watchedNoTrigger, polling, scanner, api, batches, folderOfAnUnknownEntity, serverFull]) {
     try { await part(); } catch (e) { also(`${part.name} did not finish`, false, e.message); }
   }
-  also('Case field check (0107): every way in holds a case whose documents do not show its numbers; kept as entered, it goes on',
-    fieldChecks.held > 0 && fieldChecks.kept === fieldChecks.held,
-    `held ${fieldChecks.held}, kept ${fieldChecks.kept}${fieldChecks.refused.length ? `, refused ${fieldChecks.refused.join(' ')}` : ''}`);
+  const checked = Number(sql(`select count(distinct package_id) from case_field_checks`));
+  const exported = Number(sql(`select count(*) from document_packages where status = 'COMPLETED'`));
+  const clear = Number(sql(`select count(*) from case_field_checks where state = 'CLEAR'`));
+  also('Case field check (0107, 0156): it runs for every exported case; numbers the documents do not print hold none (only a clear difference holds)',
+    exported > 0 && checked >= exported && clear > 0 && fieldChecks.held === 0 && fieldChecks.refused.length === 0,
+    `exported ${exported}, checked ${checked}, clear ${clear}, held ${fieldChecks.held}, kept ${fieldChecks.kept}${fieldChecks.refused.length ? `, refused ${fieldChecks.refused.join(' ')}` : ''}`);
   await noRedactedValue(dumpBefore, dump());
 } catch (e) {
   stoppedEarly = true;
