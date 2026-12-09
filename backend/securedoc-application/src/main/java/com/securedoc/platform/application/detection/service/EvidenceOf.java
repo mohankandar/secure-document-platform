@@ -16,7 +16,7 @@ import java.util.Optional;
  * value is read from the page in memory for the shape and proof only and never leaves this class. What the find step
  * does not know (layout before 0295, repeats before the case gate, a labeller) stays unknown.
  */
-final class EvidenceOf {
+public final class EvidenceOf {
 
     private EvidenceOf() {
     }
@@ -55,7 +55,7 @@ final class EvidenceOf {
      * The record of a finding with no text to check (read on the page image, an AI answer with no place, a page for a
      * person): its reader, its own label, picture kinds' layout and whether an AI found it. Shape and proof stay unknown.
      */
-    static CandidateEvidence placed(com.securedoc.platform.domain.finding.Finding f) {
+    public static CandidateEvidence placed(com.securedoc.platform.domain.finding.Finding f) {
         CandidateEvidence e = CandidateEvidence.UNKNOWN;
         FindingPlacement p = f.placement();
         e = e.withWordsFor(p != null && p.labelWords() != null ? CandidateEvidence.WordsFor.OWN

@@ -161,6 +161,17 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private com.securedoc.platform.application.secondcheck.SecondCheck secondCheck;
     private com.securedoc.platform.application.secondcheck.FinalPatternCheck finalCheck;
 
+    private boolean evidenceRecord;
+
+    /**
+     * Task 0318: the same service giving each page check and value left behind it saves an evidence record
+     * ({@code securedoc.detection.evidence-record.enabled}). Off: they are saved as before, with no record.
+     */
+    public DocumentRedactionService withEvidenceRecord(boolean on) {
+        this.evidenceRecord = on;
+        return this;
+    }
+
     /** Task 0099: the same service with the final pattern check of the finished file, for every entity. */
     public DocumentRedactionService withFinalCheck(com.securedoc.platform.application.secondcheck.FinalPatternCheck check) {
         this.finalCheck = Objects.requireNonNull(check);
@@ -887,14 +898,25 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         }
     }
 
-    /** Task 0105: a page check is never without a reader; the reason is the check that held the page. */
-    private static void pageChecks(List<com.securedoc.platform.domain.finding.Finding> pages) {
+    /**
+     * Task 0105: a page check is never without a reader; the reason is the check that held the page. Task 0318: with
+     * the evidence record switched on, each one also carries its record (its reader, its own label, whether an AI found
+     * it) before it is saved.
+     */
+    private void pageChecks(List<com.securedoc.platform.domain.finding.Finding> pages) {
         for (var page : pages) {
-            if (page.placement() != null) continue;
-            page.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
-                    com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
-                    com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
-                    com.securedoc.platform.domain.finding.FindingPlacement.How.PAGE, page.detectorSource().detectorName()));
+            placeForPerson(page);
+            if (evidenceRecord && page.evidence() == null) {
+                page.applyEvidence(com.securedoc.platform.application.detection.service.EvidenceOf.placed(page));
+            }
         }
+    }
+
+    private static void placeForPerson(com.securedoc.platform.domain.finding.Finding page) {
+        if (page.placement() != null) return;
+        page.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
+                com.securedoc.platform.domain.finding.FindingPlacement.How.PAGE, page.detectorSource().detectorName()));
     }
 }
