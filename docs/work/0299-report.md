@@ -37,6 +37,7 @@ All new, in `test-tools/night-kit/`:
   | proof2 | off | 2 (8, then 10) | 24 in: 24 in Review, **unaccounted 0, doubles 0**; 6 min |
 
   All 24 went to Review because the stand-in AI finds nothing (the case checks hold them), as expected. Neither stop caught a drop mid-pickup (0 in `_processing` both times: the claim lasts well under a second for these small cases), so **F1 was not met by timing**; it stands from the code. Two stops did not use up a case's tries (F2 needs a third stop during the same job).
+- **`mig1` built** (B's generator `d0147631`, seed 77029901, container 1 CPU, 05:23 to 07:35 including the check step; counts only): **250 cases, 2,286 PDFs**, eras 84 / 83 / 83 cases. Rendering: scanned 1,062, typed 468, image and scanned 404, image 341, typed with pictures inside 11. 67 damaged values (`not_human_readable`). 4,651 values to cover, 9,501 must-nots. In `C:\dev\lexavault	est-pdfs\migration-mig1`; its check log holds values and stays there.
 - After the runs: the night log's times are marked UTC (`...Z`); `node --test test-tools/night-kit/*.test.mjs` again 24 passed.
 
 ## Findings (no product change in this task)
