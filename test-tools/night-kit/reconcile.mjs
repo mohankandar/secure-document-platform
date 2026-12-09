@@ -59,6 +59,10 @@ export function readDatabase(container, references) {
     // As load-run: a reading, finding or covering job for the same document, stage and pages more than once.
     jobDoubles: Number(sql(`select count(*) from (select 1 from pipeline_jobs where ${where} and stage in ('TEXT', 'FIND', 'REDACT')
       group by document_id, stage, page_from having count(*) > 1) x`)),
+    // For the morning report: pages taken in, and when the last stage job of these cases ended (database clock).
+    timing: (([pages, lastJobDone]) => ({ pages: Number(pages ?? 0), lastJobDone: lastJobDone || null }))(
+      rows(`select coalesce(sum(page_count), 0), coalesce((select max(updated_at)::text from pipeline_jobs where ${where}
+        and status = 'DONE'), '') from documents where ${where}`)[0] ?? []),
   };
 }
 
@@ -79,7 +83,8 @@ export function printSummary(r, say = console.log) {
 if (process.argv[1]?.endsWith('reconcile.mjs')) {
   const a = parseArgs(process.argv.slice(2));
   const drops = JSON.parse(readFileSync(a.drops, 'utf8')).drops;
-  const r = reconcile(drops, readDatabase(a.container, drops.map((d) => d.reference)), readFolders(a.watched));
+  const db = readDatabase(a.container, drops.map((d) => d.reference));
+  const r = { ...reconcile(drops, db, readFolders(a.watched)), timing: db.timing };
   printSummary(r);
   if (a.json) writeFileSync(a.json, JSON.stringify(r, null, 2));
   process.exitCode = r.ok ? 0 : 1;
