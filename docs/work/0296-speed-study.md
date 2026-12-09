@@ -44,9 +44,21 @@ Measured on this machine's **NVIDIA GeForce RTX 5080 Laptop GPU (16 GB)** with t
 - On CPU only, the same mix gives about 350 pages a night (0.72 a minute): too slow for the first customer's bulk migration.
 - Server GPUs were not measured; a customer's GPU should be checked with the same round (owner-run, one full round) before a promise is made.
 
+## S1 and S4 measured (design chat 01:10: "yes, measure S1"; 9 Dec, saved files only)
+Input per picture page (970 pages, five saved rounds: 6 Dec 02:22 and 05:04, 8 Dec 16:32, 17:34 and 19:14): the original page's saved Tesseract words (`read\original\...\page-N.png.tsv`), less the words under a cover made by anything but the final check (boxes from the as-proposed scorecard). That is what the final check sees before its own covers.
+
+"Unexplained run": 4 or more digits (or digit-like letters among digits) on a line, after taking out dates (unless a birth word is on that line or within 3 lines), amounts, "page n of m" and, on a line with a phone word, a phone number.
+
+- **S1, skip the page's re-read when it has no unexplained run:** **safe on every real catch** (all 8 catches of the 4 values kept for the re-read), but it **skips only 75 of 970 picture pages (7.7 %)**. Our pages are full of harmless numbers: street numbers and ZIP codes, statement lines, NMLS and loan numbers, form numbers. **Not worth a switch.**
+- **S4, re-read only the bands around unexplained runs** (each such line with two line-heights above and below, the full page width): the bands are a **median 25 % of the page's height** (mean 27 %, 90 % of pages under 45 %).
+  - **Every real catch lies fully inside a band** (8 of 8).
+  - Of all 32 covers the final check made on these pages, 25 lie fully inside, 4 partly (77-98 %; a wider band fixes it), 3 outside. The 3 outside: v6d-19's date of birth twice (**already covered by Find**; the final check only covered it again a little shifted) and v6d-14's passport number read as a licence number (passport numbers are off in v6d: an over-redaction, not a catch).
+  - **Safety argument:** the re-read still looks at every place where a value could be made of the page's digits, with its label lines, at full resolution. **What S4 cannot see: a value no reader reads as digits at all** (handwriting read as letters, a value lost in noise). So S4 must keep the whole-page re-read for: pages whose readers disagree a lot or read little (low word count or low confidence), handwriting and photo pages, and any page where a label of a switched-on kind has no readable value after it. That list must be measured too.
+  - **Speed:** a vision model's time grows with the image's area (image tokens) and with its answer; a quarter of the page should cost well under half. **Not measured yet:** it goes with (2) in the quiet CPU slot (vision-probe with band images against whole pages, on the same pages, both times; every real catch must still be held).
+
 ## What I propose next
-1. **Measure S1** on the saved rounds' picture pages (no GPU, light CPU): pages it would skip, and that it keeps all 4 real catches re-read. If it skips a real share and keeps all 4, it goes behind a switch, default off, for a proof round.
-2. **Measure (2)** in a quiet CPU slot, posted in MERGE-SLOT.
+1. **S1: drop** (safe but saves under 8 %).
+2. **S4 into the quiet CPU slot** together with (2): whole page vs bands vs smaller image vs smaller model, seconds per page and every real catch still held. Then, if worth it, S4 behind a switch (default off), with its whole-page exceptions, and a proof round.
 3. Keep the re-read as it is until then: it is today's only guard for v6e-16's card.
 
 ## How it was measured
