@@ -70,6 +70,8 @@ const testPdfs = resolve(option('--test-pdfs', 'C:\\dev\\lexavault\\test-pdfs'))
 const backend = resolve(option('--backend', join(root, 'backend')));
 const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
+/** Task 0292: the round with the entity's vision switch off (a speed measurement; the scorer still reads as usual). */
+const visionOff = args.includes('--vision-off');
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
 const debugTrace = args.includes('--debug-trace');
@@ -1198,13 +1200,20 @@ async function switchKindsOn(kinds, settings = null) {
   const lastFour = settings?.mask_ssn_last_four;
   const res = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
     headers: { ...PERSON, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...rest, enabledEntityTypes: enabled, ...(lastFour == null ? {} : { maskSsnLastFour: lastFour }) }) });
+    body: JSON.stringify({ ...rest, enabledEntityTypes: enabled, ...(lastFour == null ? {} : { maskSsnLastFour: lastFour }),
+      // Task 0292: --vision-off runs the round with the entity's vision switch off (pages are not read by the vision model).
+      ...(visionOff ? { visionEnabled: false } : {}) }) });
   if (!res.ok) throw new Error(`switching on ${kinds.join(', ')} answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const on = enabledKinds();
   const missing = kinds.filter((k) => !on.includes(k));
   if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
   const stillOn = off.filter((k) => on.includes(k));
   if (stillOn.length) throw new Error(`still on after saving the policy (the expected file needs them off): ${stillOn.join(', ')}`);
+  if (visionOff) {
+    const stored = sql(`select vision_enabled from tenant_redaction_policies where tenant_id = '${ENTITY}'`);
+    if (stored !== 'f') throw new Error(`--vision-off: the entity's vision switch is ${stored} after saving the policy`);
+    say('Vision switched off for the round (--vision-off)');
+  }
   if (off.length) say(`Off for the round's entity (the expected file's setting): ${off.join(', ')}`);
   if (lastFour != null) {
     const stored = sql(`select mask_ssn_last_four from tenant_redaction_policies where tenant_id = '${ENTITY}'`);

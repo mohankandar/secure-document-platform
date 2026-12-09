@@ -189,6 +189,10 @@ node test-tools\owner-run\owner-run.mjs --set v6 --scorer-cache
   - Only `at` and `scoringVisionRetries` may differ.
 - **`--scorer-cache`** reads only the new way. Owner 2 Dec: it is used for a gate only after the proof on v6 and v7x showed every measure equal.
 
+## Vision off for a round (task 0292)
+
+`--vision-off` saves the entity's policy with its vision switch off for the round (the round stops if the stored switch is still on). Used by 0292 to time the product without the vision model; such a round sends image pages to Review by design, so its scorecard is not comparable with a normal round. The next round without the switch puts the entity's first policy back, vision on.
+
 ## The 24-contract set (task 0133)
 
 ```
