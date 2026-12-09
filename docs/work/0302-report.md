@@ -47,7 +47,7 @@ The text AI's prompt and parser and the vision mapping (GOVERNMENT_ID to NATIONA
 From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`, while 0300's round ran:
 - `mvn -o -q -Pdev-build -pl securedoc-application,securedoc-infrastructure -am test -Dtest='MrzZoneTest,Task0302NationalIdTest,Task0291MrzCheckTest,Task0189RowLabelsTest' -Dsurefire.failIfNoSpecifiedTests=false`: MrzZoneTest 17, Task0302NationalIdTest 3, Task0291MrzCheckTest 7, Task0189RowLabelsTest 8; 0 failed.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='OperationsLogLinesTest' -Dsurefire.failIfNoSpecifiedTests=false`: 14, 0 failed.
-- Full verify: **pending**, in a quiet CPU slot.
+- Full verify after merging `next` `5839f3bf` (`86797042`, at `4dc0707e`): `mvn -o -q -Pdev-build verify`: **BUILD SUCCESS, 0 failed** (domain 212, application 1179, scan bridge 149, infrastructure 443, API 1420).
 
 ## Proof
 
