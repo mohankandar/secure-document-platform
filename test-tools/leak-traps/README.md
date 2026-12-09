@@ -14,6 +14,7 @@ node test-tools\leak-traps\run-leak-traps.mjs --ai-settings C:\dev\lexavault\lv-
   - a last line `LEAK_TRAPS held=<n> of 14 kept=<n> failed=<n> minutes=<m>`;
   - `summary.json` and `summary.md` in `<repo>\.run\debug\leak-traps-<run>` (`--out`, `--run`).
 - **Exit codes:** 0 every trap held; 1 a trap was kept (a leak); 2 a trap failed to run (a failed replay never counts as held).
+- **Stopped by the check of the redacted copy** (task 0289): when the replay ends with that check's error (the taken-away value still in the redacted copy's text, LV-RED-005), nothing was kept, so the trap counts as held and its line says `held (stopped: ...)`. Only with the trap's own `REPLAY_MISSED` line and that exact error; any other failed replay stays failed.
 - **Values:** the console and the summaries hold none. The per-trap logs and the replay bundles beside them do: development only, test pages only.
 - **Other options:** `--only 3,8` (some traps), `--traps <file>` (another list).
 - **Callers:** sessions by hand; owner-run's quick check (`--quick`) runs it last.
