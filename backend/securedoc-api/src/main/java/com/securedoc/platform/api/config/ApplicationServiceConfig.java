@@ -572,6 +572,19 @@ public class ApplicationServiceConfig {
                 repository, auditService, java.time.Clock.systemUTC());
     }
 
+    /** Task 0293: each entity watched folder's trigger file mapping (versions, go back, Test). */
+    @Bean
+    public com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService triggerMappingService(
+            com.securedoc.platform.application.port.out.TriggerMappingRepository repository,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFieldService,
+            AuditService auditService,
+            com.securedoc.platform.infrastructure.intake.WatchedFolderProperties watchedFolderProperties) {
+        return new com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService(repository, reader,
+                caseFieldService::active, auditService, java.time.Clock.systemUTC(),
+                watchedFolderProperties.getTriggerFileName());
+    }
+
     @Bean
     public UploadDocumentUseCase uploadDocumentUseCase(
             TenantContextService tenantContextService,

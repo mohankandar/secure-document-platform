@@ -76,6 +76,9 @@
     <include file="db/changelog/040-audit-actor-name-case-id.xml"/>
     <include file="db/changelog/041-reporting-minutes-per-page.xml"/>
     <include file="db/changelog/042-sensitivity-levels.xml"/>
+    <!-- Task 0293: watched_folder_trigger_mappings and trigger_mapping_version (expand); right after 042, which makes
+         watched_folder_settings, and not at the end. -->
+    <include file="db/changelog/108-trigger-mappings.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>

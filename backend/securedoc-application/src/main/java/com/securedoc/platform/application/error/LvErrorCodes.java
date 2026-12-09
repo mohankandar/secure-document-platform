@@ -320,6 +320,9 @@ public final class LvErrorCodes {
                 case ACCESS_DENIED -> CFG_007;
                 // Task 0026: a resumed drop that no longer matches its case.
                 case RECOVERY_CONFLICT -> INT_035;
+                // Task 0293: a mapped trigger file's list and entity check.
+                case UNLISTED_FILE -> INT_038;
+                case WRONG_ENTITY -> INT_039;
                 case INTERNAL_ERROR -> SYS_001;
             });
         }

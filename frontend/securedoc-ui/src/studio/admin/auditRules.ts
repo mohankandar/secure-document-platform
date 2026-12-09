@@ -282,6 +282,7 @@ const SENTENCES: Record<string, string> = {
   POLLING_SOURCE_ACKNOWLEDGED: 'Confirmed receipt to a connection',
   WATCHED_FOLDER_SCAN_TRIGGERED: 'Checked the watched folder',
   WATCHED_FOLDER_SETTINGS_CHANGED: 'Changed the watched folder’s sensitivity level',
+  WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED: 'Changed how the watched folder’s trigger file is read', // task 0293
   PLATFORM_HEALTH_CHECKED: 'Ran health checks',
   PROCESSING_MAXIMUMS_CHANGED: 'Changed the processing maximums',
   CASE_PRIORITY_CHANGED: 'Changed the case’s priority',
