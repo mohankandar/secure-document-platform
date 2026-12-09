@@ -26,7 +26,7 @@ No other product's name or behaviour in code. The presence check and Expect: 100
 ## Limits and notes (please confirm or object)
 
 - **Storage (no schema change):** a routed web destination's checks are kept in the existing `integration_connections.destination_settings` text column as `{"derivedChecks": …}`. Only the document store used that column before. The new statuses UNCONFIRMED and RECONCILED fit the existing `derived_deliveries.status` column (no CHECK constraint).
-- **Two column comments are now out of date** (`derived_deliveries.status`, `integration_connections.destination_settings`). I asked the owner (OWNER-QUESTIONS 11:59) for a comment-only changelog, as 0304 did with 111. Not done until answered.
+- **Two column comments updated** by the comment-only changelog `112-routed-delivery-comments.xml` (design chat 12:32: yes), included after 090, whose comments it replaces, so a new database ends with them too; its rollback restores the old text (`RoutedDeliveryCommentsPostgresTest`). Data dictionary regenerated (2 lines).
 - **The night kit's morning report does not count the new states yet.** The kit is on `feature/0299-night-kit` `a6590399`, which is shipped for tonight's booked mig1 run. I will add the counts after the night, with the 0299 report.
 - A file-share destination has no presence check. It needs none: LexaVault itself checks whether the file is wholly at its place.
 
@@ -38,6 +38,9 @@ No other product's name or behaviour in code. The presence check and Expect: 100
 - `IntegrationAuthorizationContractTest`: checks that `send` is gone and that `reconcile` needs TECHNICAL_RETRY, instead of checking `send`'s capability.
 - `lvCodes.test.ts`: the code count is 170 (+ LV-DLV-017).
 - `AppendixDetailAllowListTest`: the reviewed set is 101 (+ the three new routed-document actions).
+- Eight roll-back counts in migration tests (DocumentStoreNames ×2, JdbcClaimLockAndQueueOrder, StageJobs, SearchableRedactedPagesSetting ×2, TenantRedactionKinds, Vision) are one higher: they count change sets back from the end of the master, and 112 now ends it (as 091 and 096 did).
+
+Not 0310's: `NotificationsAppPostgresTest.approvingThroughTheLinkIsTheNormalApprovalOnceAndOnlyForThatPerson` failed once in a full verify (line 338 changes a token's last two characters to `AA` and expects it refused; a token that already ends in `AA` stays valid, about 1 run in 4,000) and passed in two reruns. Left as it is; noted for its owner.
 - `sensitivity.spec.ts`: the 0117 send test is replaced by a 0310 read-only test.
 
 ## Files
