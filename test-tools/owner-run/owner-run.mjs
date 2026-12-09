@@ -319,7 +319,9 @@ function scorerCache() {
   const tesseractVersion = firstLine('tesseract', ['--version']);
   // Tesseract's language data: the folder it names ("List of available languages in "<dir>" (n):"), language eng.
   const langs = firstLine('tesseract', ['--list-langs']);
-  const tessdata = langs.match(/"([^"]+)"/)?.[1];
+  // Task 0306: Tesseract on Linux names no folder there; then TESSDATA_PREFIX or the packaged folders.
+  const tessdata = langs.match(/"([^"]+)"/)?.[1] ?? [process.env.TESSDATA_PREFIX, '/usr/share/tesseract-ocr/5/tessdata',
+    '/usr/share/tesseract-ocr/4.00/tessdata', '/usr/share/tessdata'].find((d) => d && existsSync(join(d, 'eng.traineddata')));
   const eng = tessdata && join(tessdata, 'eng.traineddata');
   if (!eng || !existsSync(eng)) throw new Error('scorer cache: Tesseract\'s eng.traineddata not found');
   const pdfPages = readFileSync(join(here, 'PdfPages.java'));
@@ -416,7 +418,8 @@ async function waitForDatabase() {
   await sleep(3000);
 }
 function install(password, run) {
-  const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+  // Task 0306: on a Linux proof machine the install steps run in PowerShell 7 (pwsh).
+  const init = spawnSync(process.platform === 'win32' ? 'powershell.exe' : 'pwsh', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
     `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl 'jdbc:postgresql://localhost:${dbPort}/securedoc' -DbUser 'securedoc' -DbPassword $env:OWNER_RUN_DB_PASSWORD -StateDir '${join(run, 'install')}'`],
   { env: { ...process.env, OWNER_RUN_DB_PASSWORD: password }, encoding: 'utf8' });
   writeFileSync(join(run, 'logs', 'install.log'), `${init.stdout}\n${init.stderr}`);
@@ -452,7 +455,12 @@ async function waitForApp(app) {
 }
 function stopProcess(pid) {
   if (!pid) return;
-  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  // Task 0306: Linux proof machine (the app is the java process itself, started without a shell).
+  try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ }
 }
 /** Task 0223: removes the test database and its folder (password, first policy, case files). */
 function removeDatabase() {

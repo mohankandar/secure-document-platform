@@ -6,7 +6,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chat, retrying } from '../lib/ai-settings.mjs';
 
@@ -16,11 +16,12 @@ export const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.
 let classPath;
 export function pdfboxClassPath() {
   if (classPath) return classPath;
-  const m2 = join(process.env.USERPROFILE, '.m2', 'repository');
+  // Task 0306: HOME on a Linux proof machine.
+  const m2 = join(process.env.USERPROFILE ?? process.env.HOME, '.m2', 'repository');
   const logging = join(m2, 'commons-logging', 'commons-logging');
   const version = readdirSync(logging).find((v) => /^\d/.test(v) && readdirSync(join(logging, v)).some((f) => f.endsWith('.jar')));
   classPath = [...['pdfbox', 'fontbox', 'pdfbox-io'].map((a) => join(m2, 'org', 'apache', 'pdfbox', a, PDFBOX, `${a}-${PDFBOX}.jar`)),
-    join(logging, version, `commons-logging-${version}.jar`)].join(';');
+    join(logging, version, `commons-logging-${version}.jar`)].join(delimiter);
   return classPath;
 }
 /** The pages of one PDF: { pages: [{ page, hasText, text, image }], error }. Cached in `folder`. */
