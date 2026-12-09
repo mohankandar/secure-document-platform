@@ -130,6 +130,18 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withSpacedLicence(on);
     }
 
+    /**
+     * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
+     * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on
+     * STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void contextLayer(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.context-layer.enabled:false}")
+            boolean on) {
+        ownLabelRule.withContextLayer(on);
+    }
+
     @Override
     public DetectionOutput detect(List<PageInput> pages) {
         List<DetectedEntity> entities = new ArrayList<>();
