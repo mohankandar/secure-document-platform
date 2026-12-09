@@ -41,7 +41,13 @@ All new, in `test-tools/night-kit/`:
 
 ## Findings (no product change in this task)
 
-See the design, section 6. F1 to F3 are from the code (file and line in the design). The proof run checks F1 and F2.
+See the design, section 6. F1 to F3 are from the code (file and line in the design). Design chat 9 Dec 05:35 (design approved as written):
+
+- F1: coordination off is a test setting only; production runs with it on. Noted, no task.
+- F2: **queued as 0301** (small), after the 2,000-document night shows how often it happens.
+- F3: stays a documented rule (the trigger file is written last).
+- F4: later (the 0294 record or the morning report), after January if needed.
+- F5: the kit shows a refused drop's code from the audit text (`reconcile.mjs` `auditCodes`, in the morning report's reasons). Done in the kit.
 
 - **F1.** With watched-folder coordination off, a drop half-picked-up when the app stops stays in `_processing` for good (`recoverStaleClaims` returns at once with fencing token 0).
 - **F2.** Each stop during a running stage costs the job one attempt. The third in the same case stops it as LV-PRC-008.
