@@ -202,6 +202,8 @@ public enum AuditAction {
     ROUTING_RULE_UPDATED,
     ROUTING_RULE_DELETED,
     ROUTING_ATTENTION_REQUIRED,
+    /** Task 0307 (R12): a migration case's split routing left out live-only rules (cycle and count only). */
+    ROUTING_SKIPPED_MIGRATION,
     DERIVED_DOCUMENT_CREATED,
     DERIVED_DOCUMENT_DELIVERED,
     DERIVED_DOCUMENT_DELIVERY_FAILED,
