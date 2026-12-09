@@ -37,6 +37,8 @@ node test-tools/night-kit/night.mjs --set C:\dev\lexavault\test-pdfs\migration-m
 - `--stops N` hard-stops the app N times while cases are mid-pipeline (like a power cut), then starts it again.
 - `--coordination on|off`: `on` is the installed setting, `off` is owner-run's (see finding F1 in the design).
 
+**On a Linux GPU box (Lambda, design chat 9 Dec 08:55):** the same command, with PowerShell 7 (`pwsh`) installed for the database install step, Docker, Java 21 and Node 22. Build `mig1` there with section 1 (same seed, so the same set); pass `--jar` for the jar built from the branch and `--ai real` with `SECUREDOC_AI_BASE_URL`, `SECUREDOC_AI_MODEL` and `SECUREDOC_AI_VISION_MODEL` set for the box's AI server.
+
 **When it stops:** the run waits until nothing moves, then reconciles and writes `morning-report.md` into `%TEMP%\lexavault-night\<night>`. It exits with code 1 when a document is unaccounted or something was taken in twice.
 
 ## 3. Parts
@@ -50,4 +52,4 @@ node test-tools/night-kit/night.mjs --set C:\dev\lexavault\test-pdfs\migration-m
 | `hw-sample.mjs` | samples GPU use and models in GPU memory during a real-AI night |
 | `night.mjs` | runs all of the above for one night |
 
-**Tests:** `node --test test-tools/night-kit/` (made-up rows only).
+**Tests:** `node --test test-tools/night-kit/*.test.mjs` (made-up rows only).

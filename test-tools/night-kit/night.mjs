@@ -106,7 +106,8 @@ async function main() {
       '-e', 'POSTGRES_PASSWORD', '-p', `127.0.0.1:${dbPort}:5432`, 'postgres:16-alpine'], { stdio: 'ignore', env: { ...process.env, POSTGRES_PASSWORD: password } });
     for (let i = 0; i < 60 && spawnSync('docker', ['exec', a.container, 'pg_isready', '-U', 'securedoc'], { stdio: 'ignore' }).status !== 0; i++) await sleep(1000);
     await sleep(3000);
-    const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+    // Windows PowerShell on the laptop; PowerShell 7 (pwsh) on a Linux GPU box such as Lambda (0306 installs it).
+    const init = spawnSync(process.platform === 'win32' ? 'powershell.exe' : 'pwsh', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
       `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl 'jdbc:postgresql://localhost:${dbPort}/securedoc' -DbUser 'securedoc' -DbPassword $env:NIGHT_DB_PASSWORD -StateDir '${join(run, 'install')}'`],
     { env: { ...process.env, NIGHT_DB_PASSWORD: password }, encoding: 'utf8' });
     writeFileSync(join(run, 'install.log'), `${init.stdout}\n${init.stderr}`);
