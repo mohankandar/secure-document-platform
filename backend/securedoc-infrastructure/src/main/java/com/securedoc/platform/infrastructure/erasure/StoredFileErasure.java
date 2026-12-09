@@ -93,6 +93,7 @@ public class StoredFileErasure {
         UUID packageId = EraseRecord.caseId(entry.request());
         return inTransaction(context, c -> {
             eraseInstructions(c, entry.request());
+            eraseValueFingerprints(c, entry.request());
             return erase(c, entry, ofCase(c, entry.request()), newerFiles(c, entry.request())
                     ? Set.of() : caseFolderFiles(entry.request().entity(), packageId), packageId);
         });
@@ -160,6 +161,27 @@ public class StoredFileErasure {
         }
     }
 
+    /** Task 0313 (a): the case's findings' value fingerprints (the case gate's only) go with the case's files. */
+    private static void eraseValueFingerprints(Connection c, EraseRequest request) throws SQLException {
+        try (PreparedStatement clear = c.prepareStatement("update findings set value_fingerprint = null"
+                + " where document_id in (select id from documents where package_id = ?) and tenant_id = ?"
+                + " and value_fingerprint is not null")) {
+            caseKey(clear, request);
+            clear.executeUpdate();
+        }
+    }
+
+    private static boolean valueFingerprintsLeft(Connection c, EraseRequest request) throws SQLException {
+        try (PreparedStatement select = c.prepareStatement("select 1 from findings"
+                + " where document_id in (select id from documents where package_id = ?) and tenant_id = ?"
+                + " and value_fingerprint is not null")) {
+            caseKey(select, request);
+            try (ResultSet rs = select.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     private static boolean instructionsLeft(Connection c, EraseRequest request) throws SQLException {
         try (PreparedStatement select = c.prepareStatement("select 1 from case_instructions where package_id = ? and tenant_id = ?"
                 + " and changed_at <= ?")) {
@@ -212,7 +234,8 @@ public class StoredFileErasure {
 
     EraseHandler.Verified verifyCase(EraseEntry entry) {
         UUID packageId = EraseRecord.caseId(entry.request());
-        return read(c -> instructionsLeft(c, entry.request()) ? EraseHandler.Verified.READABLE
+        return read(c -> instructionsLeft(c, entry.request()) || valueFingerprintsLeft(c, entry.request())
+                ? EraseHandler.Verified.READABLE
                 : gone(ofCase(c, entry.request()), newerFiles(c, entry.request()) ? Set.of()
                 : caseFolderFiles(entry.request().entity(), packageId)));
     }

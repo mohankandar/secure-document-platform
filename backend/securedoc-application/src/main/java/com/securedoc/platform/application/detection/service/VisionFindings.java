@@ -262,7 +262,7 @@ public final class VisionFindings {
         FindingPlacement p = c.placement();
         return new Candidate(c.type(), c.location(), Math.max(c.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE),
                 c.source(), c.origin(), new FindingPlacement(p.reader(), p.method(), p.how(), null, p.placedBy(),
-                p.placedAt(), label));
+                p.placedAt(), label), c.valueFingerprint(), c.kindKey());
     }
 
     /**
@@ -510,8 +510,20 @@ public final class VisionFindings {
      * words ("Exp.", "4a ISS", "5 DD"; {@link OcrLabelBinding#namesAnotherDate}). Then the item is no finding, whatever
      * the reason code. Never for a date of birth (its own rules), a check line or a picture.
      */
+    /** Task 0313 (b): the date role check is on ({@code securedoc.detection.date-role.enabled}, set at start). */
+    private static volatile boolean dateRole;
+
+    /** Task 0313 (b): switches the date role check (the detection service's wiring at start; tests set and reset it). */
+    static void dateRole(boolean on) {
+        dateRole = on;
+    }
+
     static boolean dateNotOfThisKind(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                      VisionPageResult.Item item) {
+        if (dateRole && page != null && box != null && !checkLine && SensitiveDataDetectionService.datedKind(type)
+                && datedNotThisKind(type, box, page)) {
+            return true;
+        }
         if (page == null || box == null || checkLine || type == EntityType.DATE_OF_BIRTH || PICTURES.contains(type)) {
             return false;
         }
@@ -526,6 +538,20 @@ public final class VisionFindings {
         if (!onlyADate(words) && !dateWithFieldCode(words)) return false;
         return type == EntityType.CREDIT_CARD_NUMBER || OcrLabelBinding.otherDateLabelLeftOf(page, box)
                 || (item != null && OcrLabelBinding.namesAnotherDate(item.labelWords()));
+    }
+
+    /**
+     * Task 0313 (b) (the national ID card's "Válido hasta" date boxed as a licence number by the final check): the page's
+     * words in the box are only a date, and either the item is a licence number (a date is never one,
+     * {@code OwnLabelRule.fitsKind}) or a role label stands beside the date ({@link
+     * com.securedoc.platform.application.detection.ownlabel.DateRole#hasRole}).
+     */
+    private static boolean datedNotThisKind(EntityType type, BoundingBox box, PageText page) {
+        String words = OcrLabelBinding.textIn(page, box).text();
+        if (!onlyADate(words) && !dateWithFieldCode(words)) return false;
+        if (type == EntityType.DRIVERS_LICENSE_NUMBER) return true;
+        return com.securedoc.platform.application.detection.ownlabel.DateRole.hasRole(PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()));
     }
 
     /** Task 0200: a month and year ("08/29", "8/2029"). */
@@ -1606,7 +1632,7 @@ public final class VisionFindings {
             log.info("PROPOSAL_MERGED path=VISION kind={} page={} into=MICR", other.type(),
                     micr.location().pageNumber());
             return new Candidate(micr.type(), micr.location(), micr.confidence(), micr.source(),
-                    micr.origin().with(other.origin()), micr.placement());
+                    micr.origin().with(other.origin()), micr.placement(), micr.valueFingerprint(), micr.kindKey());
         }
         BoundingBox x = a.location().boundingBox();
         BoundingBox y = b.location().boundingBox();
@@ -1624,7 +1650,7 @@ public final class VisionFindings {
         if (agreement) confidence = Math.min(1.0, confidence + AGREEMENT_BOOST);
         return new Candidate(a.type(), FindingLocation.withBounds(a.location().pageNumber(),
                 a.location().startOffset(), a.location().endOffset(), both), confidence, a.source(),
-                a.origin().with(b.origin()), placement(a, b));
+                a.origin().with(b.origin()), placement(a, b), PageBatchFindings.fingerprint(a, b), a.kindKey());
     }
 
     /**

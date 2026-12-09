@@ -457,6 +457,70 @@ class StagedPipelinePostgresTest {
         verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
     }
 
+    // Task 0313 (a): the case gate and the business holds. Keyed fingerprints from platform-core's own test keys.
+    private static final com.documentplatform.crypto.testkit.InMemoryKeyService KEYS_0313 =
+            new com.documentplatform.crypto.testkit.InMemoryKeyService().createKeysOnDemand();
+
+    private static String fingerprint0313(String digits) {
+        return new com.documentplatform.crypto.fingerprint.Fingerprinter(KEYS_0313).fingerprint(
+                com.documentplatform.crypto.CustomerId.fromTenantId("TEN-TEST-0313"), "test", digits).text();
+    }
+
+    /** The first document gets an SSN business hold; the second, when asked, a plain SSN of the given digits. */
+    private void businessHoldCase0313(String otherDigits) {
+        java.util.concurrent.atomic.AtomicInteger seen = new java.util.concurrent.atomic.AtomicInteger();
+        onFind = document -> {
+            int n = seen.incrementAndGet();
+            if (n == 1 || otherDigits != null) {
+                Finding f = Finding.create(document.tenantId(), document.id(), EntityType.SSN,
+                        FindingLocation.textOnly(1, 0, 11), Confidence.of(0.5), DetectorSource.of("test"));
+                f.applyValueFingerprint(n == 1 ? "B:" + fingerprint0313("900112222") : fingerprint0313(otherDigits));
+                tx.executeWithoutResult(st -> findings.save(f));
+            }
+        };
+    }
+
+    @Test
+    void task0313_aBusinessHoldWhoseDigitsAreNoOtherSsnIsLetGoAndTheCaseNeedsNoReview() {
+        service.withCaseBusinessNumbers(new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findings));
+        DocumentPackage pkg = submittedCase(2);
+        businessHoldCase0313(null);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        runAll(PipelineStage.REDACT);
+        verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
+        List<Finding> all = documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                .flatMap(d -> findings.findByDocumentIdAndTenantId(d.id(), pkg.tenantId()).stream()).toList();
+        assertEquals(1, all.size());
+        assertEquals(com.securedoc.platform.domain.finding.FindingStatus.DISMISSED, all.get(0).status());
+        assertTrue(all.get(0).decision().automatic(), "decided by the system");
+    }
+
+    @Test
+    void task0313_theSameDigitsAsAnSsnInTheOtherDocumentKeepTheHoldForAPerson() {
+        service.withCaseBusinessNumbers(new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findings));
+        DocumentPackage pkg = submittedCase(2);
+        businessHoldCase0313("900112222");
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        runAll(PipelineStage.REDACT);
+        assertEquals(PackageStatus.PENDING_REVIEW, status(pkg), "a person decides");
+    }
+
+    @Test
+    void task0313_switchedOff_aBusinessHoldGoesToAPersonAsBefore() {
+        service.withCaseBusinessNumbers(null);
+        DocumentPackage pkg = submittedCase(2);
+        businessHoldCase0313(null);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        runAll(PipelineStage.REDACT);
+        assertEquals(PackageStatus.PENDING_REVIEW, status(pkg), "as before 0313");
+    }
+
     /** Task 0083. */
     @Test
     void aSecondCheckThatFindsSomethingSendsTheCaseToReviewAndRedactsAgainAfterIt() {

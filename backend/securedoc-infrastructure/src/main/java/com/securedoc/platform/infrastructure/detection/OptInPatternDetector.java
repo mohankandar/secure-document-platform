@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.detection;
 
 import com.securedoc.platform.application.detection.service.MicrLine;
+import com.securedoc.platform.application.detection.service.ValueShapes;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 
 import java.util.ArrayList;
@@ -695,11 +696,9 @@ final class OptInPatternDetector {
         return (group >= 70 && group <= 88) || (group >= 90 && group <= 92) || (group >= 94 && group <= 99);
     }
 
-    /** IRS campus and online prefixes; 00, 07-09, 17-19, 28-29, 49, 69-70, 78-79, 89, 96-97 are never issued. */
+    /** IRS prefixes: one copy, in {@link ValueShapes#validEinPrefix} (task 0317, the kinds list's ein-prefix proof). */
     static boolean isValidEinPrefix(int prefix) {
-        return (prefix >= 1 && prefix <= 6) || (prefix >= 10 && prefix <= 16) || (prefix >= 20 && prefix <= 27)
-                || (prefix >= 30 && prefix <= 48) || (prefix >= 50 && prefix <= 68) || (prefix >= 71 && prefix <= 77)
-                || (prefix >= 80 && prefix <= 88) || (prefix >= 90 && prefix <= 95) || prefix == 98 || prefix == 99;
+        return ValueShapes.validEinPrefix(prefix);
     }
 
     static boolean plausibleLicense(String value) {

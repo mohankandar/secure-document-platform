@@ -101,6 +101,15 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void task0317_theRecordNamesTheKindsListVersionThatSearchedTheCase() {
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                findings(), caseRows(), DELIVERED, "2026.12.1").body();
+        assertTrue(body.contains("\"deliveredAt\":\"" + DELIVERED + "\",\"kindsListVersion\":\"2026.12.1\""), body);
+        assertFalse(built().body().contains("kindsListVersion"), "a case searched before 0317 has no key");
+    }
+
+    @Test
     void theRecordHoldsNoValueFileNameOrNameFromTheDocument() {
         String body = built().body();
         for (String planted : PLANTED) assertFalse(body.contains(planted), planted);

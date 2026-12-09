@@ -142,6 +142,18 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withMrzCheck(on);
     }
 
+    /**
+     * Task 0313 (b): a date with a role label beside it (expiry, issue, validity) is never a date of birth or a licence
+     * number, and a card number's run ends before a date ({@code securedoc.detection.date-role.enabled}, default off;
+     * named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void dateRole(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.date-role.enabled:false}")
+            boolean on) {
+        ownLabelRule.withDateRole(on);
+    }
+
     @Override
     public DetectionOutput detect(List<PageInput> pages) {
         List<DetectedEntity> entities = new ArrayList<>();

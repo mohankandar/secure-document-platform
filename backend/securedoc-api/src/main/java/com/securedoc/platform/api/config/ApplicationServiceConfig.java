@@ -174,6 +174,25 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class ApplicationServiceConfig {
 
+    /**
+     * Task 0317: the kinds list, checked at startup against the finders and proof checks this release holds, with the
+     * switch on and off (a broken list refuses startup either way). With the switch on the rules read their kind facts
+     * from it; off, they keep their built-in facts.
+     */
+    @Bean
+    public com.securedoc.platform.domain.kinds.KindsList kindsList(
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+        var list = com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(
+                com.securedoc.platform.domain.kinds.KindsList.builtIn());
+        // Owner 9 Dec 16:14: with the switch on nothing is locked and a new entity starts from the suggested settings.
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(kindsListEnabled);
+        org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info(
+                "KINDS_LIST version={} kinds={} presets={} switch={}", list.version(), list.kinds().size(),
+                list.presets().size(), kindsListEnabled ? "on" : "off");
+        return list;
+    }
+
     @Bean
     public BrandingService brandingService(BrandingConfigurationRepository brandingConfigurationRepository,
                                            TenantRepository tenantRepository,
@@ -435,10 +454,14 @@ public class ApplicationServiceConfig {
             TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
             TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
             ReportingConfigurationRepository reportingConfigurationRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+        // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
         return new BusinessAdminConfigurationService(
                 caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService);
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled);
     }
 
     /** Task 0079. */
@@ -1035,7 +1058,16 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage) {
+                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
+                    listKindSettings) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1059,7 +1091,34 @@ public class ApplicationServiceConfig {
                                 .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
                                 .filter(java.util.Objects::nonNull)
                                 .toList())
-                        .orElse(java.util.List.of()));
+                        .orElse(java.util.List.of()))
+                // Task 0313: a business's own number is no SSN (a); a date's role decides its kind (b). Both default off.
+                .withOtherLabelBeatsShape(otherLabelBeatsShape)
+                // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
+                .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
+                .withDateRole(dateRole)
+                // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
+                .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
+                        listKindSettings.getIfAvailable());
+    }
+
+    /**
+     * Task 0313 (a): a keyed fingerprint of an SSN's or ITIN's digits, for the case gate only; null without keys (a local
+     * development start), and then the business holds are let go within their document. A fingerprint that cannot be
+     * made is null, which keeps the hold.
+     */
+    static com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints valueFingerprints(
+            CaseFieldConfig.Parts parts) {
+        if (parts == null || parts.fingerprinter() == null || parts.customer() == null) return null;
+        var fingerprinter = parts.fingerprinter();
+        var customer = parts.customer();
+        return (tenant, digits) -> {
+            try {
+                return fingerprinter.fingerprint(customer, "lexavault-finding-ssn:" + tenant.value(), digits).text();
+            } catch (com.documentplatform.crypto.CryptoException refused) {
+                return null;
+            }
+        };
     }
 
     /**
@@ -1491,8 +1550,14 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
+            FindingRepository findingRepository,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
-                    documentReadingStore) {
+                    documentReadingStore,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1527,7 +1592,14 @@ public class ApplicationServiceConfig {
                         () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
                 // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
-                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))));
+                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))))
+                // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
+                .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
+                        : null)
+                // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
+                .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
     }
 
     /**
@@ -1766,9 +1838,12 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             DocumentRepository documentRepository,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort) {
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
-                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort);
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()); // task 0317
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

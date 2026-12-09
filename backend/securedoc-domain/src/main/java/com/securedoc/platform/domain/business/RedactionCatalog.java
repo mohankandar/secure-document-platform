@@ -1,6 +1,7 @@
 package com.securedoc.platform.domain.business;
 
 import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.kinds.KindsList;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -45,29 +46,23 @@ public final class RedactionCatalog {
         }
     }
 
-    private static final Map<EntityType, Entry> ENTRIES = index(
-            onByDefault(EntityType.SSN, "Social Security Number", true),
-            onByDefault(EntityType.DATE_OF_BIRTH, "Date of birth", false),
-            locked(EntityType.CREDIT_CARD_NUMBER, "Credit card number", DetectionMethod.AI_AND_PATTERN),
-            onByDefault(EntityType.CREDIT_SCORE, "Credit score", false),
-            optIn(EntityType.BANK_ROUTING_NUMBER, "Bank routing number"),
-            optIn(EntityType.BANK_ACCOUNT_NUMBER, "Bank account number"),
-            optIn(EntityType.ITIN, "ITIN"),
-            optIn(EntityType.EIN, "EIN"),
-            optIn(EntityType.DRIVERS_LICENSE_NUMBER, "Driver’s license number"),
-            optIn(EntityType.PASSPORT_NUMBER, "Passport number"),
-            // Task 0291 (owner 2026-12-08 21:03): on by default, like SSN. Found by its own label and the card's
-            // machine-readable zone; the AI is not asked for it yet (its prompt and answer form would change for every
-            // page: a later step, with its own proof).
-            onByDefault(EntityType.NATIONAL_ID_NUMBER, "National ID number", true, DetectionMethod.PATTERN),
-            aiOnly(EntityType.PERSON_NAME, "Person name"),
-            image(EntityType.SIGNATURE, "Signature or initials"),
-            image(EntityType.FACE_PHOTO, "Face photo"),
-            locked(EntityType.CVV, "Card security code (CVV)", DetectionMethod.AI_AND_PATTERN),
-            locked(EntityType.PIN, "PIN", DetectionMethod.AI_AND_PATTERN));
+    /**
+     * Task 0317: read from the kinds list ({@link KindsList}), the kinds with their own enum constant, in the list's
+     * order. The list holds today's answers (names, detection, default, locked, styles), proven by RedactionCatalogTest.
+     */
+    private static final Map<EntityType, Entry> ENTRIES = index(KindsList.builtIn());
 
     private static final Set<EntityType> LOCKED = where(Entry::locked);
     private static final Set<EntityType> ON_BY_DEFAULT = where(Entry::onByDefault);
+    /** Task 0317: the suggested setting of every catalog kind (the owner's install set, 9 Dec 16:14). */
+    private static final Set<EntityType> SUGGESTED = suggested(KindsList.builtIn());
+
+    /**
+     * Task 0317 (owner 9 Dec 16:14, "nothing is locked"): set once at startup from
+     * {@code securedoc.detection.kinds-list.enabled}. On: no kind is locked (each is the entity's own switch, every change
+     * audited) and a new entity starts from the suggested settings. Off: today's locks and defaults.
+     */
+    private static volatile boolean kindsListOn;
     private static final Set<EntityType> ASKED_OF_AI = where(e -> e.detection() == DetectionMethod.AI_AND_PATTERN
             || e.detection() == DetectionMethod.AI);
     private static final Set<EntityType> ALWAYS_REVIEWED = where(e -> e.detection() == DetectionMethod.AI);
@@ -87,12 +82,31 @@ public final class RedactionCatalog {
         return ENTRIES.keySet();
     }
 
+    /** Task 0317: kinds that are always on and removed in full; none with the kinds-list switch on. */
     public static Set<EntityType> lockedKinds() {
+        return kindsListOn ? Set.of() : LOCKED;
+    }
+
+    /**
+     * Task 0317: the kinds the list marks locked, whatever the switch: they may never be a case field
+     * ({@code CaseFieldRedactionRule}), which is about a field's name, not about covering.
+     */
+    public static Set<EntityType> lockedInList() {
         return LOCKED;
     }
 
+    /** A new entity's kinds: today's defaults, or (task 0317, switch on) the suggested settings. */
     public static Set<EntityType> onByDefault() {
-        return ON_BY_DEFAULT;
+        return kindsListOn ? SUGGESTED : ON_BY_DEFAULT;
+    }
+
+    /** Task 0317: called once at startup with the kinds-list switch (and by tests, which set it back). */
+    public static void useKindsList(boolean on) {
+        kindsListOn = on;
+    }
+
+    public static boolean kindsListOn() {
+        return kindsListOn;
     }
 
     public static Set<EntityType> askedOfAi() {
@@ -118,41 +132,25 @@ public final class RedactionCatalog {
     }
 
     public static boolean isLocked(EntityType kind) {
-        return LOCKED.contains(kind);
+        return lockedKinds().contains(kind);
     }
 
-    private static Entry onByDefault(EntityType kind, String name, boolean lastFourAllowed) {
-        return new Entry(kind, name, DetectionMethod.AI_AND_PATTERN, RedactionStyle.REMOVE_FULLY, true, false,
-                lastFourAllowed);
-    }
-
-    private static Entry onByDefault(EntityType kind, String name, boolean lastFourAllowed, DetectionMethod detection) {
-        return new Entry(kind, name, detection, RedactionStyle.REMOVE_FULLY, true, false, lastFourAllowed);
-    }
-
-    private static Entry optIn(EntityType kind, String name) {
-        // Task 0103: the AI reads for these kinds too (owner's rule 3); PATTERN is kept for a kind with no AI reading.
-        return new Entry(kind, name, DetectionMethod.AI_AND_PATTERN, RedactionStyle.REMOVE_FULLY, false, false, true);
-    }
-
-    private static Entry aiOnly(EntityType kind, String name) {
-        return new Entry(kind, name, DetectionMethod.AI, RedactionStyle.REMOVE_FULLY, false, false, false);
-    }
-
-    private static Entry image(EntityType kind, String name) {
-        return new Entry(kind, name, DetectionMethod.IMAGE, RedactionStyle.REMOVE_FULLY, false, false, false);
-    }
-
-    private static Entry locked(EntityType kind, String name, DetectionMethod detection) {
-        return new Entry(kind, name, detection, RedactionStyle.REMOVE_FULLY, true, true, false);
-    }
-
-    private static Map<EntityType, Entry> index(Entry... all) {
+    private static Map<EntityType, Entry> index(KindsList list) {
         Map<EntityType, Entry> map = new LinkedHashMap<>();
-        for (Entry entry : all) {
+        for (KindsList.Kind kind : list.kinds()) {
+            EntityType type = kind.builtIn().orElse(null);
+            if (type == null) continue;
+            Entry entry = new Entry(type, kind.name(), kind.detection(), kind.styles().get(0), kind.onByDefault(),
+                    kind.locked(), kind.styles().contains(RedactionStyle.KEEP_LAST_FOUR));
             if (map.put(entry.kind(), entry) != null) throw new IllegalStateException("One entry per kind");
         }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static Set<EntityType> suggested(KindsList list) {
+        EnumSet<EntityType> kinds = EnumSet.noneOf(EntityType.class);
+        list.kinds().stream().filter(KindsList.Kind::suggested).forEach(k -> k.builtIn().ifPresent(kinds::add));
+        return Collections.unmodifiableSet(kinds);
     }
 
     private static Set<EntityType> where(Predicate<Entry> test) {

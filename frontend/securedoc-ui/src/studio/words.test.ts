@@ -13,11 +13,18 @@ import { MANUAL_WORDS, NAV, SENSITIVE_TYPES, brandHomeName, SENSITIVE_TYPES_HEAD
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..', '..', '..');
 
-/** The redaction catalog (task 0062), read from the backend: every kind, and the ones off by default. */
-function catalogKinds(factory = '(?:onByDefault|locked|optIn|image)'): string[] {
-  const source = readFileSync(resolve(repoRoot, 'backend', 'securedoc-domain', 'src', 'main', 'java', 'com', 'securedoc',
-    'platform', 'domain', 'business', 'RedactionCatalog.java'), 'utf8');
-  return [...source.matchAll(new RegExp(`\\b${factory}\\(EntityType\\.([A-Z_]+)`, 'g'))].map((m) => m[1]);
+/**
+ * The redaction catalog (task 0062), read from the backend's kinds list (task 0317, `kinds.properties`): every kind a
+ * policy can turn on (all but the AI-only person name, which has its own place), or the ones off for a new entity.
+ */
+function catalogKinds(which: 'policy' | 'off' = 'policy'): string[] {
+  const source = readFileSync(resolve(repoRoot, 'backend', 'securedoc-domain', 'src', 'main', 'resources', 'detection',
+    'kinds', 'kinds.properties'), 'utf8').replace(/\\\r?\n\s*/g, '');
+  const value = (key: string) => source.match(new RegExp(`^${key.replace(/\./g, '\\.')}=(.*)$`, 'm'))?.[1].trim();
+  const order = (value('kinds.order') ?? '').split('|').map((k) => k.trim()).filter(Boolean);
+  return order.filter((kind) => which === 'off'
+    ? value(`kind.${kind}.default`) === 'off'
+    : value(`kind.${kind}.detection`) !== 'ai');
 }
 
 test('every sensitive type the policy can enable has a name in the vocabulary', () => {
@@ -31,7 +38,7 @@ test('every sensitive type the policy can enable has a name in the vocabulary', 
 });
 
 test('task 0043: every opt-in pattern kind has a name, a plural and a one-line "off by default" description', () => {
-  const kinds = catalogKinds('(?:optIn|image|aiOnly)');
+  const kinds = catalogKinds('off');
   assert.deepEqual([...kinds].sort(), ['BANK_ACCOUNT_NUMBER', 'BANK_ROUTING_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'EIN', 'FACE_PHOTO', 'ITIN', 'PASSPORT_NUMBER', 'PERSON_NAME', 'SIGNATURE']);
   for (const kind of kinds) {
     const known = findSensitiveType(kind);
