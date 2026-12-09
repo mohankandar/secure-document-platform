@@ -143,7 +143,37 @@ NATIONAL_ID_NUMBER is not a kind on `next`: 4 of its 26 values were covered whil
 
 Scorecards: `test-tools/owner-run/results/20261209-052623-before-review.md` and `-as-proposed.md`, in the proof worktree.
 
-**0291 proof:** the same set, the 30 cases with passports or ID cards, and the zone check switched on (`SECUREDOC_DETECTION_MRZCHECK_ENABLED=true`, logged `mrzCheck=on`). It is running.
+**0291 proof (round `20261209-075733`).**
+- Set-up: `proof/0291-on-ts1w` `01ccea06`, the 30 cases with passports or ID cards, `mrzCheck=on`.
+- Before review: 0 leaks, 21 cases to Review, 9 stopped. Of the stops, 8 are LV-RED-005 and 1 is LV-PRC-005.
+- As proposed: 30 leaks. Values covered / missed / not delivered: 336 / 30 / 227 of 593.
+- Compared with the starting score, file by file on the 144 files delivered in both rounds, the results are identical.
+- The zone check confirmed almost no zone: 1 passport number and 2 national ID numbers.
+- Cause for passports, **in this generator**: the TD3 line 2 ended with a fixed `<0`, so the composite check digit was wrong about 9 times in 10, and 0291 rightly refused those zones. The same holds for every passport in v6b, v6 and v6e.
+- Fixed in `db9b69b9`. The generator flag `TD3_COMPOSITE` is on for ts and off for v6b, and it draws no random number.
+- National ID (TD1) zones are built correctly, yet only 2 of 13 documents gave a zone. That is a reading question, given to A.
+- **0291 is not proven on passports yet.** It needs a second run on the rebuilt set.
+
+## Leak traps, results (`next`+0289 `9806c86c`, live)
+**Held 12 of 15.**
+
+The foreign passport number counts as held in effect:
+- With Find's cover taken away, the check of the redacted copy found the number still in the page text and stopped. That is the LV-RED-005 path.
+- The runner reports this as "replay exit 1".
+
+**Kept 2:**
+- **The handwritten SSN.** Find's cover was taken away and nothing held the page.
+- **The SSN in the rotated margin note on a typed state-disclosure page.** Find never covered it. A found the cause (QUEUE-A 04:09): the product's text extraction writes turned text one or two characters per line, so neither the rules nor the AI see it as words. This is a real gap for any typed PDF with turned text. A's proposal is waiting for the design chat.
+
+What held the 12 traps:
+
+| Held by | Traps |
+|---|---|
+| Rules | 6 |
+| OCR rules | 3 |
+| Vision | 5 |
+
+Two traps were held by both rules and vision.
 
 ## Review two ways (owner 01:19 and 01:22)
 How true review and system review are counted (`review-split.mjs`, used by owner-run):
@@ -162,7 +192,7 @@ Rebuilt set (in a staging folder, swapped in after the 0291 proof and the traps)
 | Documents and values | unchanged | unchanged |
 
 ## Tests run
-- In the container: `tsgen_test.py` 28 pass (with the state round and the four not-human-readable tests).
+- In the container: `tsgen_test.py` 30 pass (with the state round, the four not-human-readable tests and the two TD3 tests).
 - `node --test test-tools/owner-run/*.test.mjs`: 79 pass (review-split 6).
 - `ts_traps_test.py`: 8 pass.
 - `node --test test-tools/owner-run/held-back.test.mjs`: 5 pass, 0 fail.
