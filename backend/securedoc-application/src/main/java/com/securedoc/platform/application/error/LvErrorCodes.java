@@ -262,6 +262,7 @@ public final class LvErrorCodes {
                 case AI_NOT_CONFIGURED -> AI_006;
                 case OCR_TIMEOUT -> PRC_004;
                 case OCR_UNAVAILABLE, READING_SERVICE_UNAVAILABLE -> PRC_005;
+                case READING_SERVICE_BUSY -> PRC_012; // Task 0297
                 // #110, #111, #371; the page-level causes (#104, #105, #106) carry PRC-006, PRC-002, PRC-003.
                 case OCR_PROCESS_FAILED -> PRC_005;
                 // #215, #226, #222; busy (#205), unreadable answers (#206 ...) and "not complete" (#207) carry their own.
@@ -320,6 +321,9 @@ public final class LvErrorCodes {
                 case ACCESS_DENIED -> CFG_007;
                 // Task 0026: a resumed drop that no longer matches its case.
                 case RECOVERY_CONFLICT -> INT_035;
+                // Task 0293: a mapped trigger file's list and entity check.
+                case UNLISTED_FILE -> INT_038;
+                case WRONG_ENTITY -> INT_039;
                 case INTERNAL_ERROR -> SYS_001;
             });
         }

@@ -28,6 +28,16 @@ class OperationsLogLinesTest {
         assertTrue(off.contains(" appSchemaCheck=off "), off);
     }
 
+    /** Task 0284: whether a release starts before its contract step, in both positions. */
+    @Test
+    void theSettingsLineNamesTheContractPendingSwitch() {
+        String on = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" contractPending=on "), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.schema.contract-pending", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" contractPending=off "), off);
+    }
+
     @Test
     void anIdleServerWritesNoStatusLine() {
         assertNull(OperationsLogLines.pipelineStatusLine(Map.of(), 0, OptionalLong.empty(), OptionalLong.empty()));

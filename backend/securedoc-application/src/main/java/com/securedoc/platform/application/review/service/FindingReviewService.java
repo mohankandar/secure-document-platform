@@ -40,15 +40,34 @@ public final class FindingReviewService implements ConfirmFindingUseCase,
     private final ReviewTaskRepository reviewTaskRepository;
     private final DocumentRepository documentRepository;
     private final AuditService auditService;
+    /** Task 0294: for the held reason kept with a decision; null in older tests (the review mode is then not known). */
+    private final com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository policies;
 
     public FindingReviewService(FindingRepository findingRepository,
                                  ReviewTaskRepository reviewTaskRepository,
                                  DocumentRepository documentRepository,
                                  AuditService auditService) {
+        this(findingRepository, reviewTaskRepository, documentRepository, auditService, null);
+    }
+
+    public FindingReviewService(FindingRepository findingRepository,
+                                 ReviewTaskRepository reviewTaskRepository,
+                                 DocumentRepository documentRepository,
+                                 AuditService auditService,
+                                 com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository policies) {
         this.findingRepository = Objects.requireNonNull(findingRepository);
         this.reviewTaskRepository = Objects.requireNonNull(reviewTaskRepository);
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.auditService = Objects.requireNonNull(auditService);
+        this.policies = policies;
+    }
+
+    /** Task 0294: why the finding was held, kept with the person's decision. */
+    private void noteHeld(Finding finding, com.securedoc.platform.domain.identity.TenantId tenantId) {
+        com.securedoc.platform.domain.business.ReviewMode mode = policies == null ? null
+                : policies.findByTenantId(tenantId).map(com.securedoc.platform.domain.business.TenantRedactionPolicy::reviewMode)
+                        .orElse(null);
+        com.securedoc.platform.application.review.model.HeldReasons.note(finding, mode);
     }
 
     @Override
@@ -62,6 +81,7 @@ public final class FindingReviewService implements ConfirmFindingUseCase,
                 .orElseThrow(() -> new NotFoundException("Finding", command.findingId().toString()));
 
         String safeReason = ReviewTextSanitizer.sanitizeReason(command.reason());
+        noteHeld(finding, command.tenantId());
         finding.confirm(command.actorId(), safeReason);
         findingRepository.save(finding);
 
@@ -87,6 +107,7 @@ public final class FindingReviewService implements ConfirmFindingUseCase,
                     "Draw a box, or confirm in Review that there is no such value on the page");
         }
         String safeReason = ReviewTextSanitizer.sanitizeReason(command.reason());
+        noteHeld(finding, command.tenantId());
         finding.dismiss(command.actorId(), safeReason);
         findingRepository.save(finding);
 

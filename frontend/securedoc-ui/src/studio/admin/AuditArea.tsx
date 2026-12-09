@@ -14,6 +14,8 @@ import {
   recordedFields, resultWord, shortId, whatHappened, type AuditTypeKey, type PeriodKey,
 } from './auditRules';
 import { ComplianceReportButton } from '../compliance/ComplianceReport';
+import { RedactionRecordButton } from '../compliance/RedactionRecord';
+import { REDACTION_RECORD_CAP } from '../compliance/redactionRecordRules';
 import { complianceEdition } from '../compliance/complianceRules';
 
 /** UI task U011 (finding 29): rows read as sentences; everyday filters up front, exact ones under More filters. */
@@ -195,6 +197,7 @@ export default function AuditArea({ caps, entityName }: { caps: string[]; entity
         <div className="cf-ad-audit-actions">
           <ExportMenu busy={exporting} disabled={Boolean(error)} onPick={exportRecords} />
           {compliance && <ComplianceReportButton edition={compliance} entityName={entityName} />}
+          {caps.includes(REDACTION_RECORD_CAP) && <RedactionRecordButton />}
         </div>
       </div>
       {caseError && <p id="cf-audit-case-error" className="cf-ad-audit-error" role="alert">{caseError}</p>}

@@ -16,6 +16,7 @@ import type {
 } from '../../types';
 import { errorMessage } from '../data';
 import SourceBulk from './SourceBulk';
+import TriggerFileSettings from './TriggerFileSettings';
 import { PRIORITIES, PRIORITY_FIELD, PRIORITY_NAMES, priorityChoice, type PriorityCode, SENSITIVITY_FIELD, SENSITIVITY_LEVELS, SENSITIVITY_NAMES, sensitivityChoice, sensitivityName, type SensitivityLevelCode } from '../words';
 import { Notice, Spinner } from '../atoms';
 import { useToast } from '../toast';
@@ -281,6 +282,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
         <StatusText s={status} />
         {address && <div className="cf-ad-conn-endpoint cf-mono">{address}</div>}
         {(folder || own) && <FolderSensitivity connectionId={own ? c.connectionId : undefined} />}
+        {own && <TriggerFileSettings connectionId={c.connectionId} />}
         {folder ? <><SourcePriority source="folder:installed" /><SourceBulk source="folder:installed" name={c.name} /></>
           : c.purpose === 'INGESTION_SOURCE' && <><SourcePriority source={c.connectionId} /><SourceBulk source={c.connectionId} name={c.name} /></>}
         <details className="cf-disclosure">

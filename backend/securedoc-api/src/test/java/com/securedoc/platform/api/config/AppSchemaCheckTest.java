@@ -80,4 +80,26 @@ class AppSchemaCheckTest {
                 new ChangeSetKey("001-01", "lexavault", "db/changelog/001-a.xml", null),
                 new ChangeSetKey("002-01", "lexavault", "db/changelog/002-b.xml", "expand")));
     }
+
+    /** Task 0284: a release lacking only its contract step starts with the switch on, and refuses as before with it off. */
+    @Test
+    void contractPendingStartsWithTheSwitchOnAndRefusesWithItOff() {
+        List<ChangeSetKey> release = List.of(new ChangeSetKey("001-01", "lexavault", "db/changelog/001-a.xml", ""),
+                new ChangeSetKey("002-01", "lexavault", "db/changelog/002-drop.xml", "contract"));
+        List<ChangeSetKey> database = List.of(new ChangeSetKey("001-01", "lexavault", "db/changelog/001-a.xml", null));
+        AppSchemaCheck.check(release, database, true);
+        AppSchemaCheck.check(release, database);
+        assertEquals("APP_SCHEMA_OLDER", assertThrows(AppSchemaCheck.Refused.class,
+                () -> AppSchemaCheck.check(release, database, false)).code());
+        assertEquals(AppSchemaCompatibility.Verdict.OLDER, AppSchemaCheck.verdict(release, database, false).verdict());
+        assertEquals(AppSchemaCompatibility.Verdict.OLDER_CONTRACT_PENDING,
+                AppSchemaCheck.verdict(release, database, true).verdict());
+    }
+
+    @Test
+    void theSwitchIsReadFromTheEnvironmentDefaultOn() {
+        assertTrue(AppSchemaCheck.contractPendingAllowed(new org.springframework.mock.env.MockEnvironment()));
+        assertTrue(!AppSchemaCheck.contractPendingAllowed(new org.springframework.mock.env.MockEnvironment()
+                .withProperty("securedoc.schema.contract-pending", "false")));
+    }
 }

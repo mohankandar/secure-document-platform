@@ -780,6 +780,109 @@ class StagedPipelinePostgresTest {
         service.withReadingOutage(ReadingOutage.never());
     }
 
+    /** Task 0297: the FIND job of a one-document case, run again until it is no longer waiting (at most {@code runs}). */
+    private PipelineJob findJobAfter(DocumentPackage pkg, UUID jobId) {
+        return jobsOf(pkg).stream().filter(j -> j.id().equals(jobId)).findFirst().orElseThrow();
+    }
+
+    private PipelineJob runFindAgain(DocumentPackage pkg, UUID jobId) throws Exception {
+        for (int i = 0; i < 200; i++) {
+            var next = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1");
+            if (next.isPresent()) {
+                assertEquals(jobId, next.get().id());
+                service.run(next.get());
+                return findJobAfter(pkg, jobId);
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("the waiting FIND job was never due again");
+    }
+
+    @Test
+    void task0297_aPageNotReadWhileTheServiceAnswers_waitsWithoutATry_thenFailsClosedAsTooBusy() throws Exception {
+        service.withReadingOutage(new ReadingOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        service.withReadingBusyWait(new ReadingBusyWait(true, List.of(Duration.ofMillis(1), Duration.ofMillis(1))));
+        try {
+            DocumentPackage pkg = submittedCase(1);
+            onFind = document -> {
+                throw pageNotRead();
+            };
+            service.plan(trigger(pkg));
+            runAll(PipelineStage.TEXT);
+            PipelineJob first = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1").orElseThrow();
+            assertEquals(StagedProcessingService.Outcome.DONE, service.run(first));
+
+            PipelineJob waiting = findJobAfter(pkg, first.id());
+            assertEquals(PipelineJobStatus.WAITING_RETRY, waiting.status(), "it waits");
+            assertEquals("WAITING_FOR_BUSY_READING wait=1 of=2", waiting.lastDetail());
+            assertEquals(first.attempts(), waiting.attempts(), "no try is used");
+            assertTrue(service.readingWorkPausedSince().isEmpty(), "not an outage: other cases go on");
+            assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                    .noneMatch(d -> d.status() == DocumentStatus.FAILED), "nothing failed yet");
+
+            PipelineJob second = runFindAgain(pkg, first.id());
+            assertEquals("WAITING_FOR_BUSY_READING wait=2 of=2", second.lastDetail());
+            assertEquals(first.attempts(), second.attempts(), "still no try used");
+
+            PipelineJob last = runFindAgain(pkg, first.id());
+            assertEquals("LV-PRC-012", last.lastLvCode(), "after the last wait: fails closed, told apart as too busy");
+            assertFalse(last.lastDetail().startsWith(ReadingBusyWait.WAITING_FOR_BUSY_READING), "no more waits");
+            assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                    .anyMatch(d -> d.status() == DocumentStatus.FAILED), "the document failed, nothing went on unread");
+        } finally {
+            service.withReadingOutage(ReadingOutage.never());
+            service.withReadingBusyWait(ReadingBusyWait.off());
+        }
+    }
+
+    @Test
+    void task0297_theServiceReadsAgainAfterAWait_theCaseGoesOnByItself() throws Exception {
+        service.withReadingOutage(new ReadingOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        service.withReadingBusyWait(new ReadingBusyWait(true, List.of(Duration.ofMillis(1))));
+        try {
+            DocumentPackage pkg = submittedCase(1);
+            java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(true);
+            onFind = document -> {
+                if (busy.get()) throw pageNotRead();
+            };
+            service.plan(trigger(pkg));
+            runAll(PipelineStage.TEXT);
+            PipelineJob first = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1").orElseThrow();
+            service.run(first);
+            assertEquals("WAITING_FOR_BUSY_READING wait=1 of=1", findJobAfter(pkg, first.id()).lastDetail());
+
+            busy.set(false);
+            PipelineJob after = runFindAgain(pkg, first.id());
+            assertEquals(PipelineJobStatus.DONE, after.status(), "read on the next run: the case goes on");
+            assertTrue(documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
+                    .noneMatch(d -> d.status() == DocumentStatus.FAILED));
+        } finally {
+            service.withReadingOutage(ReadingOutage.never());
+            service.withReadingBusyWait(ReadingBusyWait.off());
+        }
+    }
+
+    @Test
+    void task0297_switchedOff_aPageNotReadWhileTheServiceAnswersFailsAtOnce_asBefore() throws Exception {
+        service.withReadingOutage(new ReadingOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        service.withReadingBusyWait(ReadingBusyWait.of(false, "30s"));
+        try {
+            DocumentPackage pkg = submittedCase(1);
+            onFind = document -> {
+                throw pageNotRead();
+            };
+            service.plan(trigger(pkg));
+            runAll(PipelineStage.TEXT);
+            PipelineJob first = service.claimNext(PipelineStage.FIND, "server-a/FIND-worker-1").orElseThrow();
+            service.run(first);
+            PipelineJob after = findJobAfter(pkg, first.id());
+            assertEquals("LV-PRC-005", after.lastLvCode(), "as before 0297");
+            assertFalse(after.lastDetail() != null && after.lastDetail().startsWith(ReadingBusyWait.WAITING_FOR_BUSY_READING));
+        } finally {
+            service.withReadingOutage(ReadingOutage.never());
+        }
+    }
+
     /** Task 0142: a storage refusal as the storage adapter gives it. */
     private static RuntimeException storageRefusal(com.securedoc.platform.application.exception.TechnicalFailureCode code,
                                                    boolean retryable) {

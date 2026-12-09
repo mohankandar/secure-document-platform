@@ -90,12 +90,12 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 4. `tellApprovedOnTheCase` tells the requester once when the case was approved on the case itself (`DeliveryApprovals.java:173-193`).
 
 ### F9. Start-up failure
-`StartupFailureLogger` (added at `API/SecureDocumentPlatformApplication.java:21`) logs one line `LV_STARTUP_FAILED code= type= origin= platformCode=`: licence → LIC-001/003, database → SYS-003, AI warm-up (`AiModelWarmup`, was the model preloader; task 0139) → AI-007, else SYS-005 (`API/config/StartupFailureLogger.java:28-73`).
+`StartupFailureLogger` (added at `API/SecureDocumentPlatformApplication.java:30`) logs one line `LV_STARTUP_FAILED code= type= origin= platformCode=`: licence → LIC-001/003, database → SYS-003, AI warm-up (`AiModelWarmup`, was the model preloader; task 0139) → AI-007, else SYS-005 (`API/config/StartupFailureLogger.java:28-73`).
 
 ## Features and rules (one entry each)
 
 ### Error codes and error handling
-- **One list of LV codes** — 165 codes, each with title, description, kind, who acts, HTTP status(es), reserved flag. Never renumbered. `DOM/error/LvErrorCode.java:21-518`. Task 0025/0026. IN USE (every API error). Test: LvErrorCodeRegistryTest (enum equals `docs/work/lv-error-codes.md`), LvErrorCodeGuideTest (guide properties equal `docs/api/error-codes.md`).
+- **One list of LV codes** — 167 codes (task 0297: + LV-PRC-012), each with title, description, kind, who acts, HTTP status(es), reserved flag. Never renumbered. `DOM/error/LvErrorCode.java:21-518`. Task 0025/0026. IN USE (every API error). Test: LvErrorCodeRegistryTest (enum equals `docs/work/lv-error-codes.md`), LvErrorCodeGuideTest (guide properties equal `docs/api/error-codes.md`).
 - **What-to-do texts** — `whatToDo()` from `lv-what-to-do.properties`, steps/support text/area names from `lv-error-guide.properties` (`backend/securedoc-domain/src/main/resources/`). `DOM/error/LvErrorCode.java:603-641`. Task 0057/0082. `whatToDo` IN USE (ApiErrorResponse, LvPlatformCode); `whatToDoSteps/supportTells/whoActsGroups/areaName/inArea` used only by tests and the generated frontend file test (search `git grep -l "whatToDoSteps\|supportTells\|whoActsGroups" -- 'backend/*/src/main/*'` → only LvErrorCode.java). Test: LvErrorCodeGuideTest, LvErrorCodeFrontendFileTest.
 - **Who-acts groups** — names → User / IT Admin / Support; unknown name fails the build. `DOM/error/LvWhoActs.java:12-41`. Task 0082. IN USE via tests/frontend generation only. Test: LvErrorCodeGuideTest.
 - **Coded exceptions** — `CodedStateException`/`CodedArgumentException` carry a code while staying IllegalState/IllegalArgument. `DOM/error/CodedStateException.java:11`, `DOM/error/CodedArgumentException.java:10`. Task 0025. IN USE (e.g. `DOM/finding/FindingLocation.java`). Test: LvErrorCodeApiBodyTest.
@@ -142,6 +142,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 
 ### Compliance report
 - **Two editions and who may make them** — `APP/compliance/ComplianceEdition.java:4-8`, `API/controller/ComplianceReportController.java:94-99`. Task 0017 B1, U022 step 0. IN USE. Test: ComplianceReportApiTest.
+- **Redaction record per document (R7)** — `GET /api/v1/redaction-records/documents/{id}` (records, or `recorded:false` for the entity's document without one), `/documents/{id}/pdf?cycle=`, `/cases/{id}`; `REDACTION_RECORD_VIEW` (IT Admin, Business Admin); opening and the PDF are audited `REDACTION_RECORD_VIEWED` (on the appendix allow list); another entity's document is 404. `API/controller/RedactionRecordController.java`, `APP/record/RedactionRecordService.java`, PDF `INF/compliance/PdfBoxRedactionRecordAdapter.java` (compliance report fonts, record SHA-256 on every page). Task 0294. IN USE. Test: RedactionRecordServiceTest, `e2e-oidc/complianceReport.spec.ts` (2 record tests).
 - **Period rules** — last month/quarter/year, or custom ending before today, 1-366 days; IANA zone only, blank = entity zone then UTC. `APP/compliance/CompliancePeriod.java:29-98`, `APP/compliance/ComplianceReportService.java:153-158`. Task 0017/0058. IN USE. Test: CompliancePeriodTest.
 - **Section 1 redaction policy at period end + changes** — rebuilt from `SENSITIVE_DATA_POLICY_CHANGED` details (`PolicyHistory.parseSensitive`). `ComplianceReportService.java:241-256`, `:428-459`, `APP/compliance/PolicyHistory.java:92-106`. Task 0017 B2/0062/0064/0083/0119. IN USE. Test: PolicyHistoryTest, SensitiveDataPolicyAuditDetailTest.
 - **Section 2 keeping and deleting + proof deletions ran** — settings at end (since task 0141 the row "Stopped cases kept for" is replaced by "Cases not delivered: Kept until IT acts; never deleted automatically", `ComplianceReportService.java:290-291`; the change list can still print "Stopped cases kept for" for an older change, `APP/compliance/PolicyHistory.java:156-158`), changes, due/on time (≤24 h late)/late. `ComplianceReportService.java:258-297`, `INF/compliance/JpaComplianceReportReadAdapter.java:119-145`. Task 0017/0018 A4/0060. IN USE. Test: ComplianceReportServiceTest.
@@ -232,7 +233,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 | Job: notification clean-up | `DeliveryApprovals.java:226` | daily, 10 min after start | scheduler | IN USE |
 | Filters | `RequestCorrelationFilter` (order HIGHEST+20), `RequestActorDisplayNameFilter` (HIGHEST+21) | — | servlet chain | IN USE |
 | Advice | `GlobalExceptionHandler`, `FailureReferences` | — | Spring MVC | IN USE |
-| Start-up listener | `StartupFailureLogger` | — | `SecureDocumentPlatformApplication.java:21` | IN USE |
+| Start-up listener | `StartupFailureLogger` | — | `SecureDocumentPlatformApplication.java:30` | IN USE |
 
 ## Settings and switches
 | Name | Stored | Read | Effect | Label |

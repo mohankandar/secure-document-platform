@@ -72,10 +72,26 @@ public class EntityWatchedFolderScheduler {
     private final Map<UUID, FolderState> states = new ConcurrentHashMap<>();
     private volatile long lastScheduledAt = System.nanoTime() - Long.MAX_VALUE / 2;
 
+    /** Task 0293: each folder's trigger file rule (null: every folder as installed). */
+    private final com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService mappings;
+    private final com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader;
+
     public EntityWatchedFolderScheduler(WatchedFolderIntakeService installed, WatchedFolderProperties properties,
                                         PlatformAdminProperties platformAdmin, AuditService auditService,
                                         WatchedFolderLeasePort leasePort, IntegrationConnectionService connections,
                                         WatchedFolderPaths paths, WatchedFolderSettingsService settings) {
+        this(installed, properties, platformAdmin, auditService, leasePort, connections, paths, settings, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public EntityWatchedFolderScheduler(WatchedFolderIntakeService installed, WatchedFolderProperties properties,
+                                        PlatformAdminProperties platformAdmin, AuditService auditService,
+                                        WatchedFolderLeasePort leasePort, IntegrationConnectionService connections,
+                                        WatchedFolderPaths paths, WatchedFolderSettingsService settings,
+                                        com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService mappings,
+                                        com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader) {
+        this.mappings = mappings;
+        this.reader = reader;
         this.installed = installed;
         this.properties = properties;
         this.platformAdmin = platformAdmin;
@@ -183,8 +199,11 @@ public class EntityWatchedFolderScheduler {
             return empty(WatchedFolderScheduler.LICENCE_STOPPED);
         }
         Path root = WatchedFolderPaths.parse(folder.fileShareRoot()).orElseThrow();
+        // Task 0293: the folder's own trigger file rule, read at each scan (a new version applies to the next scan).
+        var rule = mappings == null ? null : mappings.current(folder.tenantId(), key);
         WatchedFolderIntakeService service = installed.forFolder(key,
-                LocalWatchedFolderSourceAdapter.forRoot(properties, root),
+                rule == null || rule.version() == null ? LocalWatchedFolderSourceAdapter.forRoot(properties, root)
+                        : LocalWatchedFolderSourceAdapter.forRoot(properties, root, rule.rule(), rule.version(), reader),
                 tenant -> settings.sensitivityLevel(tenant, key));
         try {
             var result = service.scan(principal, correlationId, lease.get());
