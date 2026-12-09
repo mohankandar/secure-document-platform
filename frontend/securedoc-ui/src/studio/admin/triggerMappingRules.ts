@@ -21,6 +21,18 @@ export const FORMAT_HINTS: Record<TriggerFileFormat, string> = {
 /** A format that reads paths. */
 export const readsPaths = (format: TriggerFileFormat): boolean => format === 'JSON' || format === 'XML';
 
+/**
+ * Task 0293 (design chat 23:14, option a): a marker gives no case fields, so on an entity with a required or Primary
+ * field every marker drop is refused (fail closed). The screen says so before it is saved; null when it does not apply.
+ */
+export function markerWarning(format: TriggerFileFormat, fields: readonly MappableField[]): string | null {
+  if (format !== 'MARKER') return null;
+  const required = fields.filter((f) => f.required).map((f) => f.label);
+  if (!required.length) return null;
+  return `This entity requires ${required.join(', ')}. A marker file gives no case fields, so every marker drop here `
+    + 'will be refused. Use JSON or XML to read them from the trigger file.';
+}
+
 /** "RUSH = URGENT" per line, to a table. A line without "=" is ignored; the last of two same words wins. */
 export function parseWords(text: string): Record<string, string> {
   const out: Record<string, string> = {};

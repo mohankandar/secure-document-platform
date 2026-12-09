@@ -85,6 +85,26 @@ saving, going back and Test need TENANT_INTEGRATION_MANAGE. Another entity's con
   | tablet | 110 |
   | a11y | 532 |
 
+## Follow-up: marker drops on an entity with required case fields (design chat 2026-12-08 23:14, option a)
+
+B's proof (22:40) found a marker drop refused with MISSING_REQUIRED_IDENTIFIER on an entity whose case fields are required. Taking it in with empty fields is not fail closed: the export gate lets a case with no case-field record through (`CaseFieldCheckService.mayGoOn`). The design chat chose (a): **keep the refusal**, and warn on the screen. Option (b) (a marker case comes in as "fields to be filled" and is held until a person fills them) is parked: the first customer sends XML manifests.
+
+- `TriggerMappingService.MappableField` now says whether each field is `required` (required or Primary: the fields a drop is refused without).
+- The Trigger file screen, format Marker, shows a red notice when the entity has such fields: "This entity requires X. A marker file gives no case fields, so every marker drop here will be refused. Use JSON or XML to read them from the trigger file." (`triggerMappingRules.markerWarning`, `TriggerFileSettings.tsx`, test id `trigger-marker-warning`).
+- Tests: TriggerMappingServiceTest +1 (the required flag), triggerMappingRules.test.ts +1 (the warning: shown only for Marker with required fields, names them).
+
+Run for this follow-up (below-normal; B's GPU round and A's CPU trial were running):
+
+- Backend `mvn -o -B -q -Pdev-build test -pl securedoc-application,securedoc-api -am -Dtest=TriggerMapping*,WatchedFolder*,TriggerFile*,EveryEndpointHasARuleTest`: 0 failed (TriggerMappingServiceTest 9, TriggerFileRuleTest 8, TriggerFileReaderTest 13, TriggerMappingFolderTest 12, WatchedFolderBatchTest 17, WatchedFolderAllOrNothingTest 7, WatchedFolderIntakeServiceRecoveryTest 21, WatchedFolderQuietScanTest 4, WatchedFolderSchedulerFailureTest 4, EveryEndpointHasARuleTest 2).
+- Frontend (`LV_E2E_PORT_BASE=15375`): `tsc --noEmit` clean; auth 19, vocabulary 326 (+1), ui-framework 8, tablet 110, a11y 532: 0 failed. oidc-signin: 258 passed, **6 failed** (5 in `exports.spec.ts` "The Exporting status", 1 in `reportTabs.spec.ts`; elements not found within 15 s, run 00:23 to 00:40 under load). Both files run again unchanged: **34 passed**. Not in the Trigger file screen; no test changed.
+
+**Can any other intake path reach export with required fields empty?** Read in the code, not run:
+
+- Every case is made by `CreatePackageService`, which calls `caseFields.resolveOrCreate`; that refuses a missing required or Primary value. Its callers: the watched folder (`WatchedFolderIntakeService`), external push (`ExternalIntakeService`), polling (through `ExternalIntakeService`) and manual upload. `DocumentPackage.create` without a record is used only in tests.
+- So a case without a case-field record (the one `mayGoOn` lets through) can only be one made before case fields existed.
+- Corrections at the field check: a Primary change goes through `resolveOrCreate` (checked); other changes go through `CaseFieldService.correct`, which calls platform-core's `values.update`. **Not verified:** whether `update` refuses emptying a required field (platform-core maps VALUE_REQUIRED, so probably yes). To check with platform-core's sources.
+- 0268's export hold covers only fields *required at export*, a separate setting from *required at intake*.
+
 ## Not done
 
 - The installed folder keeps the installed setting (LexaVault JSON); only entity folders get a mapping (as the design).

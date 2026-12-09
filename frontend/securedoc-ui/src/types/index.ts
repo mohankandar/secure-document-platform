@@ -865,7 +865,8 @@ export interface TriggerMapping {
   createdAt?: string | null;
 }
 
-export interface MappableField { key: string; label: string; sensitive: boolean }
+/** required: required or Primary (0293: a drop without it is refused). */
+export interface MappableField { key: string; label: string; sensitive: boolean; required?: boolean }
 
 export interface TriggerMappingTestResult {
   /** An LV code when the sample would be refused. */
