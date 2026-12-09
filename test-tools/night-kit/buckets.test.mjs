@@ -111,3 +111,24 @@ test('rejected and cancelled cases are closed by a person; an unknown status is 
   assert.equal(caseState({ status: 'SOMETHING_NEW' }, [], [], []).bucket, UNACCOUNTED);
   assert.equal(caseState({ status: 'PROCESSING' }, [], [], []).bucket, WORKING);
 });
+
+test('task 0307: live and migration cases are counted apart when the app records the type; older apps: one table only', () => {
+  const db = empty();
+  taken(db, 'c1', 'p1', 'COMPLETED'); db.exports.push({ packageId: 'p1', cycle: 1 });
+  taken(db, 'c2', 'p2', 'COMPLETED'); db.exports.push({ packageId: 'p2', cycle: 1 });
+  taken(db, 'c3', 'p3', 'PENDING_REVIEW');
+  db.observations.push({ reference: 'installed/c4', status: 'REJECTED', code: 'LV-INT-038' });
+  const drops = [drop('c1'), drop('c2'), drop('c3'), drop('c4')];
+  assert.equal(reconcile(drops, db).byIntake, null, 'no type recorded: no split');
+  db.packages.find((p) => p.id === 'p1').intakeType = 'LIVE';
+  db.packages.find((p) => p.id === 'p2').intakeType = 'MIGRATION';
+  db.packages.find((p) => p.id === 'p3').intakeType = 'MIGRATION';
+  db.routingSkipped = 2;
+  const r = reconcile(drops, db);
+  assert.equal(r.byIntake.LIVE[DELIVERED], 2);
+  assert.equal(r.byIntake.MIGRATION[DELIVERED], 2);
+  assert.equal(r.byIntake.MIGRATION[IN_REVIEW], 2);
+  assert.equal(r.byIntake.NO_CASE[REFUSED], 2);
+  assert.equal(r.routingSkipped, 2);
+  assert.ok(r.ok);
+});

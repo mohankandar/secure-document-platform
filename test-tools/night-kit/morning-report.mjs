@@ -63,6 +63,15 @@ export function render({ r, drops, stages, hw, guide }) {
   for (const [b, label] of [[DELIVERED, 'Delivered'], [IN_REVIEW, 'Waiting in Review'], [STOPPED, 'Stopped'], [REFUSED, 'Refused at intake'],
     [CLOSED, 'Closed by a person'], [WORKING, 'Still working'], [UNACCOUNTED, '**Unaccounted (must be 0)**']]) out.push(`| ${label} | ${t[b]} |`);
   out.push(`| **Taken in twice (must be 0)** | ${r.doubles.length} |`, '');
+  if (r.byIntake) {
+    // Task 0307 (R12): live and migration counted separately; migration documents are never routed again under a live rule.
+    const keys = ['LIVE', 'MIGRATION', 'NO_CASE'].filter((k) => r.byIntake[k]);
+    const names = { LIVE: 'Live', MIGRATION: 'Migration', NO_CASE: 'No case made' };
+    out.push('## Live and migration', '', `| | ${keys.map((k) => names[k]).join(' | ')} |`, `|---|${keys.map(() => '---|').join('')}`);
+    for (const [b, label] of [[DELIVERED, 'Delivered'], [IN_REVIEW, 'Waiting in Review'], [STOPPED, 'Stopped'], [REFUSED, 'Refused at intake'],
+      [CLOSED, 'Closed by a person'], [WORKING, 'Still working'], [UNACCOUNTED, 'Unaccounted']]) out.push(`| ${label} | ${keys.map((k) => r.byIntake[k][b]).join(' | ')} |`);
+    out.push('', `Routing skipped: migration, for ${r.routingSkipped ?? 0} case${r.routingSkipped === 1 ? '' : 's'} (live-only rules left out; the main export is unchanged).`, '');
+  }
   const problems = r.byCode;
   if (problems.length) {
     out.push('## Stopped, refused and open, by reason', '', '| Reason | Cases | Documents | Who acts | What to do |', '|---|---|---|---|---|');

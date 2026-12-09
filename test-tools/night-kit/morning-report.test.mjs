@@ -58,6 +58,26 @@ test('the report: counts, the reasons with what to do, the one-click retry line,
   assert.match(text, /AI ran on: CPU \(test\)/);
 });
 
+test('task 0307: the report counts live and migration apart, and says how many cases routing skipped', () => {
+  const drops = [];
+  const db = { observations: [], packages: [], documents: [], jobs: [], exports: [], incidents: [], jobDoubles: 0, routingSkipped: 1 };
+  for (let i = 1; i <= 3; i++) {
+    drops.push({ case: `c${i}`, reference: `installed/c${i}`, files: ['a.pdf'] });
+    db.observations.push({ reference: `installed/c${i}`, status: 'ACCEPTED', packageId: `p${i}` });
+    db.packages.push({ id: `p${i}`, status: 'COMPLETED', intakeType: i === 1 ? 'LIVE' : 'MIGRATION' });
+    db.documents.push({ packageId: `p${i}`, fileName: 'a.pdf' });
+    db.exports.push({ packageId: `p${i}`, cycle: 1 });
+  }
+  const text = render({ r: { ...reconcile(drops, db), timing: null }, drops: { night: 'n1', drops }, stages: null, hw: 'not sampled', guide: new Map() });
+  assert.match(text, /## Live and migration/);
+  assert.match(text, /\| \| Live \| Migration \|/);
+  assert.match(text, /\| Delivered \| 1 \| 2 \|/);
+  assert.match(text, /Routing skipped: migration, for 1 case \(/);
+  const old = render({ r: { ...reconcile(drops, { ...db, packages: db.packages.map(({ intakeType, ...p }) => p) }), timing: null },
+    drops: { night: 'n1', drops }, stages: null, hw: 'not sampled', guide: new Map() });
+  assert.doesNotMatch(old, /Live and migration/, 'an app without the type: the report as before');
+});
+
 test('an unreconciled night says so first', () => {
   const r = { ...reconcile([{ case: 'c1', reference: 'installed/c1', files: ['a.pdf'] }], { observations: [], packages: [], documents: [], jobs: [], exports: [], incidents: [], jobDoubles: 0 }), timing: null };
   const text = render({ r, drops: { night: 'n1', drops: [] }, stages: null, hw: 'not sampled', guide: new Map() });

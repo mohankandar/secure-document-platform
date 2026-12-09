@@ -48,9 +48,16 @@ export function readDatabase(container, references) {
     .map(([reference, status, packageId, reason]) => ({ reference, status, packageId: packageId || null, code: codes.get(reference) ?? (reason || null) }));
   const ids = [...new Set(observations.map((o) => o.packageId).filter(Boolean))];
   const where = `package_id in (${list(ids)})`;
+  // Task 0307 (R12): a case's intake type (LIVE or MIGRATION) when the app records it; older apps: not known.
+  const typed = Number(sql(`select count(*) from information_schema.columns where table_name = 'document_packages'
+    and column_name = 'intake_type'`)) > 0;
   return {
     observations,
-    packages: rows(`select id::text, status from document_packages where id in (${list(ids)})`).map(([id, status]) => ({ id, status })),
+    packages: rows(`select id::text, status${typed ? ', intake_type' : ''} from document_packages where id in (${list(ids)})`)
+      .map(([id, status, intakeType]) => ({ id, status, intakeType: intakeType || null })),
+    // Task 0307: migration cases whose split routing left out live-only rules (audit, codes only).
+    routingSkipped: Number(sql(`select count(distinct resource_id) from audit_records where action = 'ROUTING_SKIPPED_MIGRATION'
+      and resource_id in (${list(ids)})`)),
     documents: rows(`select package_id::text, file_name from documents where ${where}`).map(([packageId, fileName]) => ({ packageId, fileName })),
     jobs: rows(`select package_id::text, status, coalesce(last_lv_code, ''), updated_at::text from pipeline_jobs where ${where}`)
       .map(([packageId, status, lvCode, updatedAt]) => ({ packageId, status, lvCode: lvCode || null, updatedAt })),

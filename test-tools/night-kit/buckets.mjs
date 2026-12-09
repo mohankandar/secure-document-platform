@@ -65,7 +65,8 @@ export function reconcile(drops, db, folders = { processing: [], incoming: [] })
   for (const d of drops) {
     const seen = obs.get(d.reference) ?? [];
     const packageIds = [...new Set(seen.map((o) => o.packageId).filter(Boolean))];
-    const one = (bucket, code) => ({ case: d.case, documents: d.files.length, bucket, code });
+    const one = (bucket, code) => ({ case: d.case, documents: d.files.length, bucket, code,
+      intake: packageIds.length === 1 ? pkgs.get(packageIds[0])?.intakeType ?? null : null });
     let row;
     if (packageIds.length > 1) {
       doubles.push({ case: d.case, what: `${packageIds.length} cases for one drop` });
@@ -104,7 +105,7 @@ export function reconcile(drops, db, folders = { processing: [], incoming: [] })
     cases.push(row);
   }
   if (db.jobDoubles > 0) doubles.push({ case: '(all)', what: `${db.jobDoubles} stage jobs done twice` });
-  return summarise(cases, doubles);
+  return { ...summarise(cases, doubles), routingSkipped: db.routingSkipped ?? 0 };
 }
 
 function summarise(cases, doubles) {
@@ -124,12 +125,25 @@ function summarise(cases, doubles) {
       byCode[key].documents += c.documents;
     }
   }
+  // Task 0307 (R12): the same buckets for live and migration cases, when the app records the type.
+  let byIntake = null;
+  if (cases.some((c) => c.intake)) {
+    byIntake = {};
+    for (const c of cases) {
+      const key = c.intake ?? 'NO_CASE';
+      byIntake[key] = byIntake[key] ?? Object.fromEntries(BUCKETS.map((b) => [b, 0]));
+      const missing = c.missing ?? 0;
+      byIntake[key][c.bucket] += c.documents - missing;
+      byIntake[key][UNACCOUNTED] += missing;
+    }
+  }
   const sum = BUCKETS.reduce((s, b) => s + totals[b], 0);
   if (sum !== documentsIn) throw new Error(`buckets add up to ${sum}, not ${documentsIn}`);
   return {
     cases: cases.length,
     documentsIn,
     totals,
+    byIntake,
     byCode: Object.values(byCode).sort((a, b) => b.documents - a.documents || a.code.localeCompare(b.code)),
     doubles,
     perCase: cases,
