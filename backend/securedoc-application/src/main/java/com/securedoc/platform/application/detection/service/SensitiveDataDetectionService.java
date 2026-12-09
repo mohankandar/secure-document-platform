@@ -222,6 +222,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0298: every other copy of a found value is a finding too (switch securedoc.detection.same-value.enabled). */
+    private boolean sameValueCopies;
+
+    public SensitiveDataDetectionService withSameValueCopies(boolean enabled) {
+        this.sameValueCopies = enabled;
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;
@@ -594,6 +602,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        if (sameValueCopies) {
+            Map<Integer, String> texts = new java.util.HashMap<>();
+            pagesByNumber.forEach((n, page) -> texts.put(n, page.text()));
+            mergedEntities = new ArrayList<>(com.securedoc.platform.application.detection.samevalue.SameValueCopies.add(
+                    mergedEntities, texts, kind -> enabledTypes.contains(parseEntityType(kind))));
+        }
         if (DebugTrace.on()) {
             traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
             traceEntities("merged", mergedEntities, pagesByNumber);

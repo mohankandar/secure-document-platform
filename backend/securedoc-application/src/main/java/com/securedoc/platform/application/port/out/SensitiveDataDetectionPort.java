@@ -30,6 +30,12 @@ public interface SensitiveDataDetectionPort {
      */
     String MRZ_WORD_DETECTOR = "own-label-rule-mrz-word";
 
+    /**
+     * Task 0298: the detector name of another copy of a value already found (same characters, whole words, same
+     * pages searched; {@code SameValueCopies}). Its proof is the equality: it takes its value's kind and decision.
+     */
+    String SAME_VALUE_DETECTOR = "same-value";
+
     /** Task 0169: the characters of a passport's MRZ line (TD3). */
     int MRZ_LINE_CHARACTERS = 44;
 
