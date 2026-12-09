@@ -1,7 +1,7 @@
 # 0296: speed study (first part): the final check's vision re-read, CPU and GPU
 
 Date: 2026-12-09. Queue A. Asked by: design chat 2026-12-09 00:50 (R4/R11; from C's 0292). **Analysis only; nothing in the product changed.**
-Status: part (1) measured from saved rounds; parts (2) and (3) give measured numbers where we have them and say what still needs a run.
+Status: part (1) measured from saved rounds; part (2) measured in the quiet CPU slot (9 Dec 04:22-05:07); part (3) from the rounds we have.
 
 ## The question
 C's 0292 measured the whole product on CPU only at **0.72 pages a minute**, with the final check's vision re-read of 12 redacted pages taking 2,628 s, the biggest single cost. Can that re-read be skipped, made cheaper, or moved to a GPU, **without any loss of safety** (R1 absolute, fail closed)?
@@ -25,11 +25,23 @@ A skip is safe only if it proves that **nothing else on the page can be a value*
 - **S2, the reading is the same.** Skip when detection already read the same page with vision and the final check's only change is our own covers. **Not safe on the evidence:** on v6e-16, detection's vision read of the original did not report the card; the second read did. Two reads of one page differ, so the re-read is partly a second chance.
 - **S3, the page type says so** (0295's page-type layer): e.g. a photo ID or a voided check whose every field has a place in the type. Not before 0295 measures page types.
 
-## (2) A smaller vision model or a smaller image for the re-read on CPU
-Not measured yet; it needs CPU time with the machine otherwise quiet (C's 0292 showed a busy CPU distorts timing, and B's ts1w round had 3 timeouts while A's 0290 ran beside it).
-- The test: re-run the final check's re-read pages of one full round through `test-tools/vision-probe` with (a) today's model at smaller page images (the probe's image-size option), (b) a smaller vision model of the same family, on the CPU-only server set-up of 0292.
-- Per option: seconds per page, and whether each page the re-read held in the round, **above all v6e-16's card**, is still held. An option that loses v6e-16's card fails, whatever its speed.
-- No new model download without the design chat's word (weights only, licence from the model card).
+## (2) A smaller vision model or a smaller image for the re-read on CPU (measured 9 Dec 04:22-05:07, quiet slot)
+Set-up: a CPU-only AI server (every GPU hidden; 16 threads, AVX-512), the final check's own prompt (`second-check-vision-v1`), `test-tools/vision-probe` with one image per page; 11 sample pages (the real catches and picture pages from the saved rounds); three sizes of the same vision model family (8B is today's; 4B and 2B). Seconds are wall time per page, the first page of a model with its load.
+
+| Model, image | Median s | Mean s | Max s | Real catches held (v6e-16 card, v6e-12 DOB/licence, v6e-26 account) |
+|---|---|---|---|---|
+| **8B, whole page 1400 px (today)** | **27** | 29.6 | 45 | **3 of 3** |
+| 8B, whole page 1000 px | 18 | 39.0 | 225 (one runaway answer) | 3 of 3 |
+| 8B, bands (S4) | 15 | 17.3 | 25 | 2 of 3 (misses the cheque's account; names a card instead) |
+| 4B, whole page 1400 px | 29 | 74.6 | 144 | 1 of 3; 3 of 11 pages run away (2,048-token limit, nothing read) |
+| 4B, bands | 16 | 37.3 | 134 | 2 of 3 |
+| 2B, whole page 1400 px | 20 | 26.1 | 73 | not usable: it names nearly every kind on every page |
+| 2B, bands | 17 | 16.4 | 19 | not usable (same) |
+
+- **Smaller models are not a safe swap:** 4B loses catches and runs away; 2B repeats the prompt's list of kinds, so its "catches" mean nothing.
+- **A smaller image (1000 px)** keeps the catches and saves about a third at the median, but one page ran away (225 s). Worth a proof round only together with a cap on the answer's length.
+- **Bands (S4)** save about 45 % but lose the cheque's account, a real catch. **Not proposed as is.**
+- **Not like for like with C's 0292 figure** (about 220 s per re-read page on CPU, (3)): the probe sends one image per page with the reasoning off and nothing else on the server. The product's final check does more per page and ran beside the text model. The probe's numbers compare the options with each other; the product's own time per page on CPU stays the 0292 figure until a product round runs CPU-only.
 
 ## (3) GPU for N pages a night
 Measured on this machine's **NVIDIA GeForce RTX 5080 Laptop GPU (16 GB)** with today's Qwen pair (text 9B, vision 8B), full rounds of v6d + v6 + v6e (368 pages, about half of them pictures):
@@ -54,15 +66,18 @@ Input per picture page (970 pages, five saved rounds: 6 Dec 02:22 and 05:04, 8 D
   - **Every real catch lies fully inside a band** (8 of 8).
   - Of all 32 covers the final check made on these pages, 25 lie fully inside, 4 partly (77-98 %; a wider band fixes it), 3 outside. The 3 outside: v6d-19's date of birth twice (**already covered by Find**; the final check only covered it again a little shifted) and v6d-14's passport number read as a licence number (passport numbers are off in v6d: an over-redaction, not a catch).
   - **Safety argument:** the re-read still looks at every place where a value could be made of the page's digits, with its label lines, at full resolution. **What S4 cannot see: a value no reader reads as digits at all** (handwriting read as letters, a value lost in noise). So S4 must keep the whole-page re-read for: pages whose readers disagree a lot or read little (low word count or low confidence), handwriting and photo pages, and any page where a label of a switched-on kind has no readable value after it. That list must be measured too.
-  - **Speed:** a vision model's time grows with the image's area (image tokens) and with its answer; a quarter of the page should cost well under half. **Not measured yet:** it goes with (2) in the quiet CPU slot (vision-probe with band images against whole pages, on the same pages, both times; every real catch must still be held).
+  - **Speed, measured in (2):** bands take a median 15 s against 27 s for the whole page (8B, CPU), about 45 % less, but the bands lost v6e-26's account (a real catch). S4 is not proposed as is.
 
 ## What I propose next
 1. **S1: drop** (safe but saves under 8 %).
-2. **S4 into the quiet CPU slot** together with (2): whole page vs bands vs smaller image vs smaller model, seconds per page and every real catch still held. Then, if worth it, S4 behind a switch (default off), with its whole-page exceptions, and a proof round.
-3. Keep the re-read as it is until then: it is today's only guard for v6e-16's card.
+2. **S4: drop as is** (loses a real catch). **Smaller models: drop** (lose catches, run away, or name every kind).
+3. **Keep the re-read on today's 8B model at the whole page.** It is today's only guard for v6e-16's card, and for handwritten values (B's trap, 9 Dec 04:06).
+4. Speed for a CPU-only install comes from fewer re-read pages and a capped answer length, not a smaller model: a later task can try 1000 px with a length cap, with a proof round.
+5. The second vision look at handwritten fields (design chat 04:35) costs about one more re-read per handwriting page: about 27 s on CPU by the probe, 8-12 s on the GPU.
 
 ## How it was measured
 - `FINAL_CHECK_COMPLETED`/`FINAL_CHECK_HELD` lines collected with grep from the saved rounds; per round sums by a short script (scratchpad, not committed); round speed from the `VISION_PAGE_READ`, `FINAL_CHECK_COMPLETED` and `DOCUMENT_EXTRACTION_COMPLETED` lines (first to last), `nvidia-smi` for the GPU name.
+- (2): `vision-probe.mjs --prompt second-check-vision-v1 --variants b --image <prepared image>` against a CPU-only server on A's port 8790; times from the run log, kinds from each answer's summary line (`perKind`). Scripts in the scratchpad, not committed.
 - No values were read or written: kinds, pages, case numbers and times only.
 
 No other product's name or behaviour in code.
