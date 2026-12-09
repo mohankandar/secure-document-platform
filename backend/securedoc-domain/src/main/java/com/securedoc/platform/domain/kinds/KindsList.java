@@ -51,11 +51,14 @@ public final class KindsList {
      * @param suggested   the suggested setting, on at install (owner 9 Dec 16:14; the list's switch on)
      * @param styles      the styles allowed, the first the default
      * @param dates       per country (or {@code MRZ}), the date orders a written date may have
+     * @param pageWords   task 0317: language-pack lists one of whose phrases the page must hold for a value to be this
+     *                    kind (a card expiry only on a page naming a card number); empty: no such need
+     * @param notOnPage   task 0317: language-pack lists none of whose phrases the page may hold (an ID card's title)
      */
     public record Kind(String key, String name, String group, DetectionMethod detection, List<String> finders,
                        List<String> proofs, List<String> shapes, Whose whose, boolean onByDefault, boolean suggested,
                        boolean locked, List<RedactionStyle> styles, List<String> presets,
-                       Map<String, List<DateOrder>> dates) {
+                       Map<String, List<DateOrder>> dates, List<String> pageWords, List<String> notOnPage) {
 
         /** The kind's own enum constant, or empty for a kind that exists as data only. */
         public Optional<EntityType> builtIn() {
@@ -83,7 +86,7 @@ public final class KindsList {
     private static final Set<String> GROUPS = Set.of("identity", "financial", "card", "contact", "health", "picture",
             "person");
     private static final Set<String> KIND_FIELDS = Set.of("name", "group", "detection", "finders", "proof", "shapes",
-            "whose", "default", "suggested", "locked", "styles", "presets", "dates");
+            "whose", "default", "suggested", "locked", "styles", "presets", "dates", "page-words", "not-on-page");
     private static final Set<String> PRESET_FIELDS = Set.of("name", "covers", "not-covered", "suggested-kinds",
             "second-check", "suggests-document-context");
     /** Never a kind of the list: a tenant's own (CUSTOM) and the unread-page marker are not redaction kinds. */
@@ -270,7 +273,8 @@ public final class KindsList {
         List<String> presets = list(p.getProperty(prefix + "presets", ""));
         return new Kind(key, required(p, prefix + "name"), group, detection, finders, proofs, List.copyOf(shapes),
                 whose, onByDefault, suggested, locked, styles, List.copyOf(presets), dates(key, p.getProperty(prefix
-                        + "dates", "")));
+                        + "dates", "")), list(p.getProperty(prefix + "page-words", "")),
+                list(p.getProperty(prefix + "not-on-page", "")));
     }
 
     private static void checkStrayKeys(Properties p, List<String> kindOrder, List<String> presetOrder) {

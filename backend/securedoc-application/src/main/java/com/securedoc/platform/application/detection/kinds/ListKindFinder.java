@@ -43,15 +43,19 @@ public final class ListKindFinder {
      * The values of the kinds in {@code onKeys} on one page's text, in text order, one per place (where two shapes
      * overlap, the longer wins).
      *
-     * @param labels a kind's label phrases by key (each phrase its words, lower case)
+     * @param packs a language-pack list's phrases by its key (each phrase its words, lower case); a kind's labels are
+     *              {@code kind.<KEY>.words-for}, its page words the lists it names
      */
-    public static List<Hit> find(KindsList list, Set<String> onKeys, Function<String, List<List<String>>> labels,
+    public static List<Hit> find(KindsList list, Set<String> onKeys, Function<String, List<List<String>>> packs,
                                  String text, LocalDate today) {
         if (text == null || text.isEmpty() || onKeys.isEmpty()) return List.of();
         List<Hit> found = new ArrayList<>();
+        String lower = text.toLowerCase(Locale.ROOT);
         for (KindsList.Kind kind : list.kinds()) {
             if (!reads(kind) || !onKeys.contains(kind.key())) continue;
-            List<Pattern> phrases = phrases(labels.apply(kind.key()));
+            if (!kind.pageWords().isEmpty() && kind.pageWords().stream().noneMatch(k -> holds(lower, packs.apply(k)))) continue;
+            if (kind.notOnPage().stream().anyMatch(k -> holds(lower, packs.apply(k)))) continue;
+            List<Pattern> phrases = phrases(packs.apply("kind." + kind.key() + ".words-for"));
             if (phrases.isEmpty()) continue; // no label words: never found by shape alone (fail closed: not guessed)
             for (String shape : kind.shapes()) {
                 Matcher m = ShapeNotation.compile(shape).matcher(text);
@@ -70,6 +74,21 @@ public final class ListKindFinder {
             if (kept.stream().noneMatch(k -> k.start() < h.end() && h.start() < k.end())) kept.add(h);
         }
         return List.copyOf(kept);
+    }
+
+    /** True when the page holds one of the phrases (whole words, any spacing or dots between them). */
+    private static boolean holds(String lower, List<List<String>> words) {
+        if (words == null) return false;
+        for (List<String> phrase : words) {
+            if (phrase.isEmpty()) continue;
+            StringBuilder regex = new StringBuilder("(?<![\\p{L}0-9])");
+            for (int i = 0; i < phrase.size(); i++) {
+                if (i > 0) regex.append("[\\s.\\-]+");
+                regex.append(Pattern.quote(phrase.get(i).toLowerCase(Locale.ROOT)));
+            }
+            if (Pattern.compile(regex.append("(?![\\p{L}0-9])").toString()).matcher(lower).find()) return true;
+        }
+        return false;
     }
 
     private static List<Pattern> phrases(List<List<String>> words) {

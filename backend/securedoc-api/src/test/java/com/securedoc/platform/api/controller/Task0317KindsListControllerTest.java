@@ -22,7 +22,8 @@ class Task0317KindsListControllerTest {
         JsonNode json = new ObjectMapper().valueToTree(new KindsListController(list).kinds(null).getBody());
 
         assertEquals(list.version(), json.get("listVersion").asText());
-        assertEquals(list.kinds().size(), json.get("kinds").size());
+        assertEquals(list.kinds().stream().filter(k -> k.builtIn().isPresent()).count(), json.get("kinds").size(),
+                "switch off: a kind with no code constant (card expiry) is not shown");
         JsonNode ssn = json.get("kinds").get(0);
         assertEquals("SSN", ssn.get("key").asText());
         assertEquals("Social Security Number", ssn.get("name").asText());

@@ -163,12 +163,14 @@ class Task0317ListKindDetectionTest {
     @Test
     void aPlugInKindAndLanguageWorkAsDataOnly() {
         kinds = com.securedoc.platform.domain.kinds.KindsList.builtIn().withPlugIn("plugin-0317/medical-record-number.properties");
-        com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(kinds);
+        com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(kinds, com.securedoc.platform
+                .application.detection.ownlabel.LanguagePacks.builtIn());
         var packs = com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn()
                 .with("qx", "plugin-0317/labels-qx.properties");
-        labels = packs::kindLabels;
+        labels = packs::list;
         assertEquals(com.securedoc.platform.domain.kinds.KindsList.builtIn().version() + "+mrn-1", kinds.version());
 
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(true);
         var endpoint = new com.securedoc.platform.api.controller.KindsListController(kinds, packs).kinds("qx").getBody();
         var view = endpoint.kinds().stream().filter(k -> k.key().equals("MEDICAL_RECORD_NUMBER")).findFirst().orElseThrow();
         assertEquals("Zorvi kantel", view.name(), "named in the test language");
@@ -200,8 +202,62 @@ class Task0317ListKindDetectionTest {
             assertTrue(found.stream().allMatch(f -> f.location().hasBoundingBox()), "every finding is placed");
             assertTrue(found.stream().allMatch(f -> f.confidence().value() >= 0.80), "scored at the covering line");
         }
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
         assertEquals(0, leaks, "no leak in the plug-in's small set");
         assertEquals(0, wronglyCovered, "nothing covered wrongly");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void switchBack() {
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
+    }
+
+    // ------------------------------------------------------------------ card expiry, the shipped data-only kind
+
+    private List<String> cardExpiries(String text) {
+        kinds = com.securedoc.platform.domain.kinds.KindsList.builtIn();
+        labels = com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn()::list;
+        on = Set.of("CARD_EXPIRY");
+        pageText = text;
+        return run(NO_RULES, EnumSet.of(EntityType.SSN)).stream().filter(f -> "CARD_EXPIRY".equals(f.kind()))
+                .filter(f -> f.status() == FindingStatus.CONFIRMED)
+                .map(f -> pageText.substring(f.location().startOffset(), f.location().endOffset())).toList();
+    }
+
+    @Test
+    void aCardsExpiryIsCoveredOnAPageNamingACardNumber() {
+        assertEquals(List.of("08/27"), cardExpiries("Card number: 4111 1111 1111 1111\nExp: 08/27"));
+        assertEquals(List.of("08/27/2029"), cardExpiries("Credit card 4111 1111 1111 1111\nValid thru 08/27/2029"),
+                "the whole date, never a part");
+        assertEquals(List.of("08/2027"), cardExpiries("Número de tarjeta 4111\nFecha de vencimiento: 08/2027"
+                .replace("Número de tarjeta", "Card number")), "a pack's other language");
+    }
+
+    @Test
+    void anExpiryIsNotACardsOffACardPageOrOnAnIdCard() {
+        assertEquals(List.of(), cardExpiries("Exp: 08/27"), "no card number named on the page");
+        assertEquals(List.of(), cardExpiries("DRIVER LICENSE\nCard number 0387134909\nExp: 08/2030"), "an ID card");
+        assertEquals(List.of(), cardExpiries("Card number: 4111 1111 1111 1111\nStatement date 08/27"), "no own label");
+    }
+
+    @Test
+    void cardExpiryIsNotLookedForWithTheSwitchOff() {
+        switchOn = false;
+        assertEquals(List.of(), cardExpiries("Card number: 4111 1111 1111 1111\nExp: 08/27"));
+    }
+
+    @Test
+    void theEndpointShowsCardExpiryOnlyWithTheSwitchOn() {
+        var list = com.securedoc.platform.domain.kinds.KindsList.builtIn();
+        assertTrue(new com.securedoc.platform.api.controller.KindsListController(list).kinds(null).getBody().kinds()
+                .stream().noneMatch(k -> k.key().equals("CARD_EXPIRY")), "off: it cannot be found or saved");
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(true);
+        var view = new com.securedoc.platform.api.controller.KindsListController(list).kinds(null).getBody().kinds()
+                .stream().filter(k -> k.key().equals("CARD_EXPIRY")).findFirst().orElseThrow();
+        assertEquals("Card expiry date", view.name());
+        assertEquals(false, view.suggested(), "owner 16:14: off at install");
+        assertEquals("card", view.group());
+        assertEquals(List.of(), view.presets(), "in no preset (design chat 16:36)");
     }
 
     @Test
@@ -222,8 +278,8 @@ class Task0317ListKindDetectionTest {
     private static final class KindLabelsForTest {
         static List<List<String>> labels(String key) {
             return switch (key) {
-                case "MEDICAL_RECORD_NUMBER" -> List.of(List.of("medical", "record", "number"), List.of("mrn"));
-                case "TEST_CHECKED_REF" -> List.of(List.of("checked", "ref"));
+                case "kind.MEDICAL_RECORD_NUMBER.words-for" -> List.of(List.of("medical", "record", "number"), List.of("mrn"));
+                case "kind.TEST_CHECKED_REF.words-for" -> List.of(List.of("checked", "ref"));
                 default -> List.of();
             };
         }
