@@ -66,7 +66,7 @@ export function readMany(todo, classes, workDir) {
   const list = join(workDir, `scorer-batch-${process.pid}.txt`);
   writeFileSync(list, todo.map(({ pdf, folder }) => `${pdf}\t${folder}`).join('\n'));
   try {
-    execFileSync('java', ['-cp', `${classes};${pdfboxClassPath()}`, 'PdfPages', '--batch', list], { stdio: 'ignore' });
+    execFileSync('java', ['-cp', `${classes}${delimiter}${pdfboxClassPath()}`, 'PdfPages', '--batch', list], { stdio: 'ignore' });
   } finally { rmSync(list, { force: true }); }
 }
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
