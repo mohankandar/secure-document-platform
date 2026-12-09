@@ -73,7 +73,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    (incident + document FAILED); AI outage → `WaitForAiServers` `:645`, `:656`. **0150 (D21):** a database failure (`LvErrorCodes.isDatabaseFailure`) is not recorded here: the step's transaction is unusable (PostgreSQL 25P02 for every later statement), so it is rethrown as `DatabaseFailureInStep` (`:651`, `:661`, class `:1142`) and recorded once by the new-transaction path above. Before 0150 the first incident write ran in the aborted transaction (`PROCESSING_INCIDENT_SAVE_FAILED`) and the job ended with the later 25P02 as LV-SYS-003. Last write: fenced `finishOrThrow` `:849` (`FINISH_SQL` `INF/...:218-234`).
 7. Calls into other areas (see detection map / extraction / redaction maps):
    - TEXT → `StartDocumentProcessingUseCase` (`DocumentProcessingService.execute` `APP/processing/service/DocumentProcessingService.java:69`, takes the `doc-processing:<id>` lock) then
-     `ExtractDocumentTextUseCase.execute` / `extractBatch` / `completeFromBatches` (`StagedProcessingService.java:708`, `:770-771`), then `queueFind` `:331`.
+     `ExtractDocumentTextUseCase.execute` / `extractBatch` / `completeFromBatches` (`StagedProcessingService.java:708`, `:770-771`), then `queueFind` `:335` (task 0317: it records the kinds list version on the case, `:347`, `JdbcCaseKindsListVersion`).
    - FIND → `DetectSensitiveDataUseCase.pagesForVision` `:334`, `execute` `:704`, `detectBatch` `:706`, `completeFromBatches` `:731`.
    - VISION → `DetectSensitiveDataUseCase.readVisionPage` `:547`, `saveVisionPage` `:719`.
    - REDACT → `RedactDocumentUseCase.checkBeforeReview` `:740` (task 0119) or `execute` `:745`.

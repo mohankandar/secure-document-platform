@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0317 (design chat 9 Dec 2026 16:36, schema change approved, expand only; R7, R15): the version of the kinds
+        list (the shipped data file that says which kinds exist and how each is found) that searched a case, so that an
+        auditor years later can see which list decided it. Written when the case's documents are queued for the search;
+        copied into each redaction record's body at delivery, which outlives the case.
+
+        Included right after 113 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count. 114-118 are other sessions' (0311, 0308, 0316, 0309, 0312); 119 follows them.
+    -->
+    <changeSet id="119-01-case-kinds-list-version" author="lexavault" labels="expand">
+        <addColumn tableName="document_packages">
+            <column name="kinds_list_version" type="VARCHAR(32)"
+                    remarks="The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="document_packages" columnName="kinds_list_version"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

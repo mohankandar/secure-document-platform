@@ -1548,7 +1548,9 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
-                    documentReadingStore) {
+                    documentReadingStore,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1587,7 +1589,10 @@ public class ApplicationServiceConfig {
                 // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
                 .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
-                        : null);
+                        : null)
+                // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
+                .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
     }
 
     /**
@@ -1826,9 +1831,12 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             DocumentRepository documentRepository,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort) {
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
-                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort);
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()); // task 0317
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

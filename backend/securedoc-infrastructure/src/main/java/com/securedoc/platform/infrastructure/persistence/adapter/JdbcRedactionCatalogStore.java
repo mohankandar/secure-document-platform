@@ -32,8 +32,17 @@ public class JdbcRedactionCatalogStore implements ListKindSettings {
 
     private final NamedParameterJdbcTemplate jdbc;
 
+    private final KindsList kinds;
+
+    @org.springframework.beans.factory.annotation.Autowired
     public JdbcRedactionCatalogStore(NamedParameterJdbcTemplate jdbc) {
+        this(jdbc, KindsList.builtIn());
+    }
+
+    /** Task 0317: with the kinds list given (a test's, holding a data-only kind). */
+    public JdbcRedactionCatalogStore(NamedParameterJdbcTemplate jdbc, KindsList kinds) {
         this.jdbc = Objects.requireNonNull(jdbc);
+        this.kinds = Objects.requireNonNull(kinds);
     }
 
     /** What is stored for one entity. */
@@ -125,7 +134,7 @@ public class JdbcRedactionCatalogStore implements ListKindSettings {
     /** Task 0317: one row per data-only kind of the list, on for the keys given; always removed in full. */
     @Override
     public void save(TenantId tenantId, Set<String> enabled, java.time.Instant at) {
-        for (KindsList.Kind kind : KindsList.builtIn().kinds()) {
+        for (KindsList.Kind kind : kinds.kinds()) {
             if (kind.builtIn().isPresent()) continue;
             jdbc.update("""
                     insert into tenant_redaction_catalog (tenant_id, kind_key, enabled, style, updated_at)
@@ -141,8 +150,8 @@ public class JdbcRedactionCatalogStore implements ListKindSettings {
     }
 
     /** A kind of the kinds list that has no code constant. */
-    static boolean isListKind(String key) {
-        return KindsList.builtIn().kind(key).map(k -> k.builtIn().isEmpty()).orElse(false);
+    boolean isListKind(String key) {
+        return kinds.kind(key).map(k -> k.builtIn().isEmpty()).orElse(false);
     }
 
     private static EntityType kind(String key) {

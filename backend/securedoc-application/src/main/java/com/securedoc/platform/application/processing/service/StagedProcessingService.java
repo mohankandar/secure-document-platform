@@ -343,6 +343,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             ranges = List.of(new PageBatchPlan.Range(1, document.pageCount()));
         }
         queueRanges(PipelineStage.FIND, tenantId, packageId, document.id(), ranges, cycle, correlationId);
+        // Task 0317: the kinds list that searches this case, for its redaction record (R7, R15).
+        if (kindsListVersion != null) kindsListVersion.record(tenantId, packageId, kindsListVersionValue);
         for (int page : visionPages) {
             PipelineJob job = PipelineJob.readyBatch(tenantId, PipelineStage.VISION, packageId, document.id(), page,
                     page, cycle, Instant.now());
@@ -440,6 +442,17 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     }
 
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
+    private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
+    private String kindsListVersionValue;
+
+    /** Task 0317: writes the kinds list's version on each case it searches (changelog 119). */
+    public StagedProcessingService withKindsListVersion(
+            com.securedoc.platform.application.port.out.CaseKindsListVersion store, String version) {
+        this.kindsListVersion = store;
+        this.kindsListVersionValue = Objects.requireNonNull(version);
+        return this;
+    }
+
     public StagedProcessingService withAiOutage(AiServerOutage outage) {
         this.aiOutage = Objects.requireNonNull(outage);
         return this;
