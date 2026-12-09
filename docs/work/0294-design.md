@@ -84,6 +84,17 @@ reason at the time).
 
 No other product's name or behaviour in code (design only).
 
+## Code notes (read 8 Dec 22:15, no code yet)
+
+- Every decision already builds an evidence entry in memory (`Finding.confirm/dismiss/markRedacted`, actor, time,
+  reason), but it is never stored (`JpaFindingRepositoryAdapter.java:197`, "evidence history not persisted"). So
+  `decided_by` and `decided_at` come from the last decision entry when a finding is saved; no new decision path.
+- Automatic decisions: `SensitiveDataDetectionService.java:826-827` (tenant confidence policy, system actor) is
+  recorded as `AUTO:CONFIDENCE_POLICY`; the final check's finds, the manual-fallback and "covered by finishing the
+  page" (`FocusedReviewService.java:343`, `:424`) each get their own `decided_by` form, so the record says which.
+- The record is written where a document's delivery is recorded (`PackageDocumentExportService.java:211`,
+  `DocumentExportService.java:98`), from the rows already there.
+
 ## Answers (design chat 8 Dec 22:12)
 
 1. Schema: new table `document_redaction_records` and `decided_by`, `decided_at`, `held_reason` on `findings`, expand
