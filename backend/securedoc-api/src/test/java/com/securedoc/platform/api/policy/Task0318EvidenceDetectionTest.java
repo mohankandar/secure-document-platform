@@ -105,6 +105,18 @@ class Task0318EvidenceDetectionTest {
     }
 
     @Test
+    void anAiAnswerWithNoPlaceIsRecordedWithoutShapeOrProof() {
+        pageText = "Borrower details on file";
+        aiAnswer = List.of(ai("SSN", "287-65-4321", 0.90));
+        List<Finding> found = run(NO_RULES, EnumSet.of(EntityType.SSN));
+        assertFalse(found.isEmpty());
+        for (Finding f : found) {
+            assertEquals(CandidateEvidence.Shape.UNKNOWN, f.evidence().shape(), "no text to check");
+            assertEquals(CandidateEvidence.Proof.UNKNOWN, f.evidence().proof());
+        }
+    }
+
+    @Test
     void offRecordsNothing() {
         pageText = "Borrower SSN: 287-65-4321";
         evidenceOn = false;

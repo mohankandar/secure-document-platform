@@ -942,6 +942,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         for (Finding finding : findings) {
             // Task 0105: never without a reader.
             if (finding.placement() == null) finding.applyPlacement(FindingPlacements.fallback(finding));
+            // Task 0318: a finding with no text record (vision, an unplaced AI answer, a page for a person) gets the
+            // record of what it carries: its reader, its label, the AI; shape and proof unknown (no text to check).
+            if (evidenceRecord && finding.evidence() == null) finding.applyEvidence(EvidenceOf.placed(finding));
             // Task 0062: the style of this moment goes with the finding, so a later change reaches new documents only.
             // Task 0064: what the page image showed has no reliable place in the text: it is always removed in full.
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)

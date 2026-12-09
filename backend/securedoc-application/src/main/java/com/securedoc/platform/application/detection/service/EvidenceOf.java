@@ -51,6 +51,23 @@ final class EvidenceOf {
                 : k.aiAsked() ? CandidateEvidence.Ai.DISAGREED : CandidateEvidence.Ai.NOT_ASKED);
     }
 
+    /**
+     * The record of a finding with no text to check (read on the page image, an AI answer with no place, a page for a
+     * person): its reader, its own label, picture kinds' layout and whether an AI found it. Shape and proof stay unknown.
+     */
+    static CandidateEvidence placed(com.securedoc.platform.domain.finding.Finding f) {
+        CandidateEvidence e = CandidateEvidence.UNKNOWN;
+        FindingPlacement p = f.placement();
+        e = e.withWordsFor(p != null && p.labelWords() != null ? CandidateEvidence.WordsFor.OWN
+                : CandidateEvidence.WordsFor.UNKNOWN);
+        e = e.withReading(reader(p), null);
+        if (f.entityType() == com.securedoc.platform.domain.finding.EntityType.SIGNATURE
+                || f.entityType() == com.securedoc.platform.domain.finding.EntityType.FACE_PHOTO) {
+            e = e.withLayout(CandidateEvidence.Layout.PICTURE);
+        }
+        return e.withAi(f.origin().models().isEmpty() ? CandidateEvidence.Ai.UNKNOWN : CandidateEvidence.Ai.AGREED);
+    }
+
     private static String value(PageText page, int start, int end) {
         if (page == null || page.text() == null || start < 0 || end <= start || end > page.text().length()) return null;
         return page.text().substring(start, end);
