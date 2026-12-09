@@ -102,12 +102,68 @@ Not placed: the dot-matrix pages. Tesseract read none of their 7 card values, so
 Run: `node test-tools\leak-traps\run-leak-traps.mjs --traps test-tools\leak-traps\traps-ts1w.json --ai-settings <lexavault-ai.properties>`.
 
 ## Starting score (ts1w)
-Pending: B is next on the GPU after C's 0292 run (MERGE-SLOT 8 Dec 22:01). Two rounds are planned:
-1. **`next` as it is.** This is the starting score. National ID values are reported apart, because `next` does not have the kind.
-2. **0291 (`feature/0291-mrz-check` `51127edc`) with the zone check switched on.** This is 0291's proof (design chat 22:12): national ID and passport values with TD1 and TD3 zones.
+Round `20261209-052623`, 9 Dec 00:26 to 02:56. `next` with 0289 (`9806c86c`), python reading, the local Qwen pair, all 60 cases.
+
+The set was built before any value was damaged. So **true review is 0** and every case in Review counts as system review. The system review figure below is therefore an upper bound (design chat 01:50).
+
+| | Before review | As proposed (a stand-in reviewer who changes nothing) |
+|---|---|---|
+| Leaks | 0 | **34**: DOB 11, card 10, licence 9, passport 2, SSN 2 |
+| Automatic | 0 of 60 | - |
+| To Review | 43 of 60: **system review 72 %** (upper bound), true review 0 | 0 |
+| Stopped | 17 | 22 |
+| Values covered / missed / not delivered (of 1,207) | - | 715 / 42 / 450 |
+| Must-not wrongly covered (of 2,312) | 0 | 90 |
+
+The 34 leaks are values Find never proposed.
+
+**Why 17 cases stopped.** Nothing was exported from any of them.
+- **3 cases: LV-PRC-005.** The reading service timed out (CONNECT_TIMEOUT) while another job held every CPU core. Task 0297 (queue C) now makes the job wait and retry.
+- **14 cases: LV-RED-005, REDACTION_VALUE_IN_OUTPUT_TEXT.** The value is printed twice on one page and only one copy is covered.
+  - 10 state-disclosure forms, card or SSN. The second copy is the margin note written up the left edge, turned 90°. It is meant to be there, and the answer key lists both copies.
+  - 4 foreign passports. The second copy is the number inside the machine-readable zone, which is what 0291's check covers.
+  - A proposed a "cover every other copy of a confirmed value" step (QUEUE-A 03:02).
+
+**Largest reasons for Review:**
+
+| Kind | Reason | Findings |
+|---|---|---|
+| SSN | OTHER_LABEL_CLAIMS | 77 |
+| Licence | LABEL_NOT_RECOGNISED | 30 |
+| Card | STRONG_SHAPE_NO_LABEL | 22 |
+| SSN | STRONG_SHAPE_NO_LABEL | 15 |
+| DOB | LABEL_NOT_RECOGNISED | 14 |
+
+Traps:
+- **ts1w-15:** kept a contract number (CLOSE_UNCONFIRMED), as expected.
+- **ts1w-28:** clear, as expected.
+- **ts1w-02:** stopped, so it was not scored.
+
+NATIONAL_ID_NUMBER is not a kind on `next`: 4 of its 26 values were covered while the kind was off.
+
+Scorecards: `test-tools/owner-run/results/20261209-052623-before-review.md` and `-as-proposed.md`, in the proof worktree.
+
+**0291 proof:** the same set, the 30 cases with passports or ID cards, and the zone check switched on (`SECUREDOC_DETECTION_MRZCHECK_ENABLED=true`, logged `mrzCheck=on`). It is running.
+
+## Review two ways (owner 01:19 and 01:22)
+How true review and system review are counted (`review-split.mjs`, used by owner-run):
+- **True review:** the case is held, and every one of its to-person findings sits on a value the answer key marks `not_human_readable`. The match is by file, page and an overlapping box.
+- **System review:** every other case in Review.
+- **Target:** system review is 1-3 % of cases. True review is shown beside it and does not count against the target.
+
+Damaged values come from the generator. On about 15 % of the scanned typed pages in the two archive eras, one value is smudged or faded on purpose. The answer key lists it under `not_human_readable`, with its place.
+
+Rebuilt set (in a staging folder, swapped in after the 0291 proof and the traps):
+
+| | ts1w | ts1h |
+|---|---|---|
+| Damaged values | 20: faded 14, smudge 6 | 9 |
+| Damaged values by era (1975-89 / 1990-2005) | 11 / 9 | 2 / 7 |
+| Documents and values | unchanged | unchanged |
 
 ## Tests run
-- In the container: `tsgen_test.py` 24 pass.
+- In the container: `tsgen_test.py` 28 pass (with the state round and the four not-human-readable tests).
+- `node --test test-tools/owner-run/*.test.mjs`: 79 pass (review-split 6).
 - `ts_traps_test.py`: 8 pass.
 - `node --test test-tools/owner-run/held-back.test.mjs`: 5 pass, 0 fail.
 - `node --check owner-run.mjs`: clean.
