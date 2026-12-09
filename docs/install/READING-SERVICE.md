@@ -42,7 +42,9 @@ Options (or the environment variable in brackets):
 
 ## 2. Start it with Windows
 
-Use Task Scheduler, as for Ollama:
+Since task 0278 it can run as a Windows service, installed with LexaVault's service (`INSTALL.md`, "Run LexaVault as a Windows service", point 6): started with Windows, restarted when it fails, its log in `<install>\logs\reader`. Use that or the task below, not both.
+
+Or use Task Scheduler, as for Ollama:
 
 1. Task Scheduler → **Create Task**. Name: `LexaVault reading service`.
 2. General: **Run whether user is logged on or not**, with the account LexaVault runs as.

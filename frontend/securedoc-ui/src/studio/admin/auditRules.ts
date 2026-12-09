@@ -156,6 +156,7 @@ const SENTENCES: Record<string, string> = {
   PACKAGE_FINAL_APPROVED: 'Approved delivery',
   PACKAGE_REPROCESS_REQUESTED: 'Asked to process the case again',
   PACKAGE_TECHNICAL_RETRY_REQUESTED: 'Retried after a technical problem',
+  READING_BUSY_RETRY_REQUESTED: 'Retried every case stopped because the text reader was too busy',
   PACKAGE_HIDDEN_FROM_DASHBOARD: 'Hid the case from Cases',
   PACKAGE_EXPORT_RECORDED: 'Recorded an export',
   PACKAGE_PURGED: 'Deleted the case after its retention period',
@@ -189,6 +190,7 @@ const SENTENCES: Record<string, string> = {
   REVIEW_PAGE_PREVIEWED: 'Viewed a page in review',
   REVIEW_PAGE_CHECKED: 'Checked an unreadable page by hand',
   REVIEW_PAGE_FINISHED: 'Finished a page in review',
+  REDACTION_RECORD_VIEWED: 'Opened a redaction record',
   BUSINESS_MANUAL_FALLBACK_STARTED: 'Started redacting by hand',
   BUSINESS_MANUAL_FALLBACK_REGION_ADDED: 'Marked an area to redact',
   BUSINESS_MANUAL_FALLBACK_REGION_REMOVED: 'Removed a marked area',
@@ -282,6 +284,7 @@ const SENTENCES: Record<string, string> = {
   POLLING_SOURCE_ACKNOWLEDGED: 'Confirmed receipt to a connection',
   WATCHED_FOLDER_SCAN_TRIGGERED: 'Checked the watched folder',
   WATCHED_FOLDER_SETTINGS_CHANGED: 'Changed the watched folder’s sensitivity level',
+  WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED: 'Changed how the watched folder’s trigger file is read', // task 0293
   PLATFORM_HEALTH_CHECKED: 'Ran health checks',
   PROCESSING_MAXIMUMS_CHANGED: 'Changed the processing maximums',
   CASE_PRIORITY_CHANGED: 'Changed the case’s priority',

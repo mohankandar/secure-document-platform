@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0304 (design chat 9 Dec 2026 10:20, deviation 5: yes): the format column now also holds the four formats
+        that are set up from an example. Comment only: no type, data or check change.
+
+        Included right after 108 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="111-01-trigger-format-comment" author="lexavault" labels="expand">
+        <setColumnRemarks tableName="watched_folder_trigger_mappings" columnName="format"
+                          remarks="LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0), MARKER (a file whose content is not read), or one set up from an example (task 0304): DELIMITED (a table with one separator), KEY_VALUE (one key and value per line), FIXED_WIDTH (columns at fixed character places) or XLSX (an Excel sheet)."/>
+        <rollback>
+            <setColumnRemarks tableName="watched_folder_trigger_mappings" columnName="format"
+                              remarks="LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0) or MARKER (a file whose content is not read)."/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

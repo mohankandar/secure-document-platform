@@ -313,7 +313,7 @@ public final class VisionFindings {
      */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
-            EntityType.ITIN);
+            EntityType.ITIN, EntityType.NATIONAL_ID_NUMBER);
 
     /**
      * Task 0147 (owner, D14 to D16) on the vision path: a box whose words are the case's own value (matched loosely) is
@@ -1583,7 +1583,7 @@ public final class VisionFindings {
     private static EntityType family(EntityType type) {
         return switch (type) {
             case ITIN -> EntityType.SSN;
-            case PASSPORT_NUMBER -> EntityType.DRIVERS_LICENSE_NUMBER;
+            case PASSPORT_NUMBER, NATIONAL_ID_NUMBER -> EntityType.DRIVERS_LICENSE_NUMBER;
             default -> type;
         };
     }

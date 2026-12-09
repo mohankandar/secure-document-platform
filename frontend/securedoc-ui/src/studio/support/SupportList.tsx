@@ -14,6 +14,7 @@ import {
   reasonFilterOptions, rowWhat, rowWhere, searchPlaceholder, statusWord, supportSearch, type StatusChip,
 } from './supportRules';
 import { SupportTabs } from './SupportExport';
+import BusyRetry from './BusyRetry';
 import './support.css';
 
 /** UI task U012 (finding 10): Support as Case File rows; Open / Resolved / All and one search box; the rest under More filters. */
@@ -153,6 +154,8 @@ export default function SupportList({ caps, entityName }: { caps: string[]; enti
           </label>
         </form>
       </div>
+
+      {caps.includes(SUPPORT_CAPS.retry) && !otherOrganization && <BusyRetry />}
 
       <details className="cf-disclosure cf-sp-more">
         <summary>More filters{moreCount ? ` (${moreCount})` : ''}</summary>

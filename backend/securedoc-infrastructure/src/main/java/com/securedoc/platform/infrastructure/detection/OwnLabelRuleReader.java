@@ -4,6 +4,7 @@ import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
+import com.securedoc.platform.application.detection.ownlabel.MrzZone;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
@@ -86,6 +87,12 @@ final class OwnLabelRuleReader {
     private static final Pattern SPACED_LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9-])(?<!\\d )([A-Z]{0,3}\\d{1,4}(?: \\d{2,4}){1,4})(?![A-Za-z0-9-]| \\d)");
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
+    /**
+     * Task 0291: a national ID number, one token of 6 to 20 capital letters and digits, or digit groups joined by single
+     * dashes or spaces ("12 345 678", "1234-5678-9"); the own-label rule and {@code OwnLabelRule.shapeOf} decide.
+     */
+    private static final Pattern NATIONAL_ID = Pattern.compile(
+            "(?<![A-Za-z0-9-])([A-Z0-9]{6,20}|[A-Z]{0,3}\\d{1,4}(?:[ -]\\d{2,4}){1,4}[A-Z]?)(?![A-Za-z0-9-]| \\d)");
     private static final Pattern SHORT_NUMBER = Pattern.compile("(?<![\\w$.,/:(-])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
     /** A code OCR split with one stray space ("7 34", "82 64"). */
     private static final Pattern SPACED_CODE = Pattern.compile("(?<![\\w$.,/:(-])(\\d{1,4} \\d{1,4})(?![\\w%/:)-]|[.,]\\d)");
@@ -99,7 +106,7 @@ final class OwnLabelRuleReader {
     private static final List<EntityType> LABELLED_KINDS = List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
             EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
-            EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
+            EntityType.NATIONAL_ID_NUMBER, EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
     /**
      * E7: a passport's second MRZ line (TD3), 44 characters, matched on one line with its spaces taken out (OCR puts
      * spaces into it: "A725561213USA6 907 020F..."). Task 0169: the first 28 characters (number, check digit,
@@ -124,6 +131,13 @@ final class OwnLabelRuleReader {
      * securedoc.detection.own-label.spaced-licence}, internal; default on). Off: only an unbroken licence, as before.
      */
     private boolean spacedLicence = true;
+    /** Task 0291: the machine-readable zone check ({@code securedoc.detection.mrz-check.enabled}; default off). */
+    private boolean mrzCheck;
+    /**
+     * Task 0302: the zone check reads OCR's filler misreadings back as fillers ({@code
+     * securedoc.detection.mrz-check.ocr-tolerant.enabled}; default off; only with the zone check on).
+     */
+    private boolean mrzOcrTolerant;
 
     OwnLabelRuleReader(Clock clock) {
         this.clock = clock;
@@ -156,6 +170,7 @@ final class OwnLabelRuleReader {
         eins(p);
         licences(p);
         passports(p);
+        nationalIds(p);
         shortCodes(p, EntityType.CVV, 3, 4);
         shortCodes(p, EntityType.PIN, 4, 6);
         damagedAfterLabel(p);
@@ -251,14 +266,84 @@ final class OwnLabelRuleReader {
     /** E7: the date of birth (positions 14-19) and the passport number (1-9) by their fixed place and check digits. */
     private void mrz(Page p) {
         String text = p.text();
+        // Task 0291: a zone whose check digits all pass first; its lines are then not read again one by one.
+        List<MrzZone.Zone> zones = mrzCheck ? MrzZone.find(text, mrzOcrTolerant) : List.of();
+        for (MrzZone.Zone zone : zones) mrzZone(p, zone);
         int from = 0;
         while (from <= text.length()) {
             int newline = text.indexOf('\n', from);
             int to = newline < 0 ? text.length() : newline;
-            mrzLine(p, from, to);
+            if (!inZone(zones, from, to)) mrzLine(p, from, to);
             if (newline < 0) break;
             from = newline + 1;
         }
+    }
+
+    /** Task 0291: the text line [from, to) is one of a confirmed zone's lines. */
+    private static boolean inZone(List<MrzZone.Zone> zones, int from, int to) {
+        for (MrzZone.Zone zone : zones) {
+            for (int i = 0; i < zone.lineStarts().length; i++) {
+                if (zone.lineStarts()[i] < to && zone.lineEnds()[i] > from) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Task 0291 (R1/R3; owner 8 Dec 21:03): a machine-readable zone whose check digits all pass ({@link MrzZone}). Every
+     * character of its document number, date of birth and optional data was read as printed: the number is of its kind
+     * (a passport's, or an ID card's national ID number), the date is a date of birth, optional data holding a digit is
+     * a national ID number, each covered with its share of its line ({@link
+     * SensitiveDataDetectionPort#MRZ_ZONE_DETECTOR}). The same number printed elsewhere on the page, as a whole token, is
+     * that number: covered too, whatever its caption; so are the page's printed dates that are the zone's date of
+     * birth (as task 0236 does for a passport's line 2). The expiry is no kind of the catalog and stays readable.
+     */
+    private void mrzZone(Page p, MrzZone.Zone zone) {
+        String detector = SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR;
+        MrzZone.Field number = zone.number();
+        add(p, number.kind(), number.start(), number.end(), proven(number.kind()), detector);
+        for (MrzZone.Field personal : zone.personal()) {
+            add(p, personal.kind(), personal.start(), personal.end(), proven(personal.kind()), detector);
+        }
+        MrzZone.Field birth = zone.birth();
+        LocalDate dob = mrzDate(birth.value(), p.today());
+        if (dob != null) {
+            add(p, EntityType.DATE_OF_BIRTH, birth.start(), birth.end(), proven(EntityType.DATE_OF_BIRTH), detector);
+            for (int[] d : printedDates(p, dob)) {
+                if (dateOfBirthFound(p, d[0], d[1])) continue;
+                add(p, EntityType.DATE_OF_BIRTH, d[0], d[1], proven(EntityType.DATE_OF_BIRTH), DETECTOR_NAME);
+            }
+        }
+        // The number printed elsewhere (the card's front, a form's field): the same characters as one token.
+        List<MrzZone.Field> numbers = new java.util.ArrayList<>(zone.personal());
+        numbers.add(0, number);
+        for (MrzZone.Field value : numbers) {
+            if (value.value().length() < 5) continue;
+            Matcher copy = Pattern.compile("(?<![A-Za-z0-9])" + Pattern.quote(value.value()) + "(?![A-Za-z0-9])")
+                    .matcher(p.text());
+            while (copy.find()) {
+                if (inZone(List.of(zone), copy.start(), copy.end())) continue;
+                add(p, value.kind(), copy.start(), copy.end(), proven(value.kind()), DETECTOR_NAME);
+            }
+        }
+    }
+
+    /** Task 0291: what the zone proves: the kind's own field code, a valid shape, nothing unsure: covered. */
+    private static Outcome proven(EntityType kind) {
+        return OwnLabelRule.decide(new Evidence(new FoundLabel("MRZ", LabelPlace.ID_FIELD_CODE, kind),
+                ValueShape.VALID, null, false));
+    }
+
+    /** Task 0291: whether a confirmed machine-readable zone proves its values (default off). */
+    OwnLabelRuleReader withMrzCheck(boolean on) {
+        this.mrzCheck = on;
+        return this;
+    }
+
+    /** Task 0302: whether the zone check reads OCR's filler misreadings back as fillers (default off). */
+    OwnLabelRuleReader withMrzOcrTolerant(boolean on) {
+        this.mrzOcrTolerant = on;
+        return this;
     }
 
     /** One line, its spaces taken out; a place in the joined line maps back to the page text through {@code at}. */
@@ -487,6 +572,20 @@ final class OwnLabelRuleReader {
         }
     }
 
+    /**
+     * Task 0291 (owner 8 Dec 21:03): a foreign national ID card's number, only with its own label (KindLabels: "National
+     * ID", "DNI", "CURP", ...); a confirmed machine-readable zone proves it without a label ({@link #mrzZone}).
+     */
+    private void nationalIds(Page p) {
+        if (!p.mayBeLabelled(EntityType.NATIONAL_ID_NUMBER)) return;
+        Matcher m = NATIONAL_ID.matcher(p.text());
+        while (m.find()) {
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.NATIONAL_ID_NUMBER, m.group(1), p.today());
+            if (shape == ValueShape.NONE) continue;
+            decide(p, EntityType.NATIONAL_ID_NUMBER, m.start(1), m.end(1), shape, false, DETECTOR_NAME);
+        }
+    }
+
     /** CVV (3-4 digits) and PIN (4-6 digits): only with their own label; no "near a card" guess any more (R100). */
     private void shortCodes(Page p, EntityType kind, int min, int max) {
         if (!p.mayBeLabelled(kind)) return;
@@ -558,7 +657,8 @@ final class OwnLabelRuleReader {
     private static String mapped(EntityType kind, String raw) {
         String head = "";
         String rest = raw;
-        if (kind == EntityType.DRIVERS_LICENSE_NUMBER || kind == EntityType.PASSPORT_NUMBER) {
+        if (kind == EntityType.DRIVERS_LICENSE_NUMBER || kind == EntityType.PASSPORT_NUMBER
+                || kind == EntityType.NATIONAL_ID_NUMBER) {
             Matcher lead = Pattern.compile("^[A-Z]{1,2}(?=[0-9OoIl|SB])").matcher(raw);
             if (lead.find()) {
                 head = lead.group();

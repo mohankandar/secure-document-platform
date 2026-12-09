@@ -187,6 +187,17 @@ export interface RoutingDestinationOption {
   healthStatus: string;
 }
 
+/** Task 0307 (R12): which cases a rule may route. */
+export type RuleScope = 'LIVE_ONLY' | 'MIGRATION_ONLY' | 'BOTH';
+/** Task 0307 (R12): what an intake source brings. */
+export type IntakeType = 'LIVE' | 'MIGRATION';
+export interface SourceIntakeType {
+  sourceKey: string;
+  name: string;
+  kind: string;
+  intakeType: IntakeType;
+}
+
 export interface RoutingRule {
   ruleId: string;
   destinationLabel: string;
@@ -195,6 +206,7 @@ export interface RoutingRule {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo: RuleScope;
 }
 
 export interface RoutingRuleRequest {
@@ -204,6 +216,7 @@ export interface RoutingRuleRequest {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo?: RuleScope;
 }
 
 export interface DerivedDelivery {
@@ -842,6 +855,74 @@ export interface TechnicalExceptionItem {
 }
 
 /** Task 0021: the watched folder's settings (Tenant IT). */
+/** Task 0293: how a watched folder's trigger file is found and read. Paths and words only, never a value. */
+export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER' | 'DELIMITED' | 'KEY_VALUE' | 'FIXED_WIDTH' | 'XLSX';
+
+/** Task 0304: one row per document (the rows agree on the case's fields), or one row for the case. */
+export type TriggerRows = 'PER_DOCUMENT' | 'ONE_ROW';
+
+/** Task 0304: how a DELIMITED, FIXED_WIDTH, XLSX or KEY_VALUE file is cut into values. */
+export interface TriggerLayout { delimiter?: string | null; header?: boolean; rows?: TriggerRows; listSeparator?: string | null }
+
+/** Task 0304: when a drop is ready. */
+export type TriggerReadinessMode = 'TRIGGER' | 'MANIFEST_AND_MARKER' | 'LOCK_WHILE_WRITING';
+export interface TriggerReadiness { mode: TriggerReadinessMode; pattern?: string | null; settleSeconds?: number }
+
+/** Task 0304: one field an example held. A value that looks sensitive comes as its shape only (sample null). */
+export interface FoundTriggerField { name: string; path: string; repeated: boolean; sample: string | null; shape: string; group: string | null }
+
+/** Task 0304: what "Start from an example" found. */
+export interface TriggerDiscovery {
+  format: TriggerFileFormat;
+  layout: TriggerLayout;
+  rows: number;
+  fields: FoundTriggerField[];
+  filesPath: string | null;
+  fileNamePath: string | null;
+}
+
+export interface TriggerMapping {
+  /** Null: the installed default (read-only when sent). */
+  version?: number | null;
+  format: TriggerFileFormat;
+  pattern: string;
+  fields: Record<string, string>;
+  filesPath?: string | null;
+  fileNamePath?: string | null;
+  documentIdPath?: string | null;
+  replacesPath?: string | null;
+  priorityPath?: string | null;
+  priorityWords: Record<string, string>;
+  levelPath?: string | null;
+  levelWords: Record<string, string>;
+  entityCheckPath?: string | null;
+  entityCheckValue?: string | null;
+  restoredFrom?: number | null;
+  createdAt?: string | null;
+  /** Task 0304 (null or missing: the defaults). */
+  layout?: TriggerLayout | null;
+  readiness?: TriggerReadiness | null;
+}
+
+/** required: required or Primary (0293: a drop without it is refused). */
+export interface MappableField { key: string; label: string; sensitive: boolean; required?: boolean }
+
+export interface TriggerMappingTestResult {
+  /** An LV code when the sample would be refused. */
+  refusalCode: string | null;
+  refusedAt: string | null;
+  fields: { key: string; found: boolean; value: string | null; masked: boolean }[];
+  priority: string | null;
+  level: string | null;
+  files: string[];
+  notFound: string[];
+  /**
+   * Task 0304: when names were sent, whether a drop holding them would be taken now (waiting null) or why it waits:
+   * trigger, marker, lock, or two-triggers (refused). settleSeconds above 0: taken once nothing has changed that long.
+   */
+  drop?: { waiting: 'trigger' | 'marker' | 'lock' | 'two-triggers' | null; settleSeconds: number } | null;
+}
+
 export interface WatchedFolderSettings {
   folderKey: string;
   /** Task 0023 A4: null or missing when nothing is saved; the screen shows Standard. */

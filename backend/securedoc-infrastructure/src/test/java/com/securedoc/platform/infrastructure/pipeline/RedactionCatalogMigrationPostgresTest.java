@@ -65,6 +65,9 @@ class RedactionCatalogMigrationPostgresTest {
                 EnumSet<EntityType> expected = EnumSet.noneOf(EntityType.class);
                 for (int n = 0; n < 4; n++) if ((mask & (1 << n)) != 0) expected.add(FOUR.get(n));
                 if (mask % 3 == 0) expected.add(EntityType.EIN);
+                // Task 0291 (owner 8 Dec 21:03): the national ID number, added later and on by default, has no row
+                // yet: it reads as on, as for a new entity (RedactionCatalog.onWhenNotStored).
+                expected.add(EntityType.NATIONAL_ID_NUMBER);
                 JdbcRedactionCatalogStore.Stored stored = store.load(tenants[mask]);
                 assertEquals(expected, stored.enabled(), "entity " + mask);
                 assertEquals(Set.of(), stored.keepLastFour());
@@ -76,8 +79,9 @@ class RedactionCatalogMigrationPostgresTest {
                         """, new MapSqlParameterSource("t", tenants[mask].value()), String.class));
             }
             assertEquals(java.util.Set.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-                    EntityType.CREDIT_CARD_NUMBER, EntityType.CREDIT_SCORE), store.load(noPolicy).enabled(),
-                    "no policy row: the built-in defaults of before");
+                    EntityType.CREDIT_CARD_NUMBER, EntityType.CREDIT_SCORE, EntityType.NATIONAL_ID_NUMBER),
+                    store.load(noPolicy).enabled(),
+                    "no policy row: the built-in defaults of before (and, task 0291, the national ID number)");
             assertEquals("0.8|UNCERTAIN_ONLY|true|true|20|2|false", jdbc.queryForObject("""
                     SELECT auto_redact_threshold || '|' || review_mode || '|' || mask_ssn_last_four || '|'
                         || searchable_redacted_pages || '|' || page_batch_size || '|' || page_batch_overlap

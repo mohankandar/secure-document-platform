@@ -68,6 +68,13 @@ public enum EntityType {
     /** Personal identification number (4 to 6 digits), only next to its label. */
     PIN,
 
+    /**
+     * Task 0291 (owner 2026-12-08 21:03): a foreign national ID card's number (not a US state ID, which stays a driver's
+     * license number). On by default, like SSN: by its own label, by the AI, or from the card's machine-readable zone
+     * (ICAO 9303 TD1/TD2) when its check digits pass.
+     */
+    NATIONAL_ID_NUMBER,
+
     // Task 0064 (vision): stable keys, as above.
 
     /** A handwritten signature or initials. Off by default (an entity switches it on). */

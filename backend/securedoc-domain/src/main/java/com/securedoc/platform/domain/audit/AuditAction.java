@@ -26,6 +26,8 @@ public enum AuditAction {
     DOCUMENT_LINKED_AS_VERSION,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
+    /** Task 0297: IT retried every case stopped as too busy (LV-PRC-012) since a time, in one step. */
+    READING_BUSY_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,
     PACKAGE_EXPORT_RECORDED,
     RETENTION_SCHEDULED,
@@ -59,6 +61,8 @@ public enum AuditAction {
     INTAKE_SENSITIVITY_LEVEL_UNKNOWN,
     /** Task 0021: Tenant IT changed a watched folder's settings (its sensitivity level). Detail: level codes only. */
     WATCHED_FOLDER_SETTINGS_CHANGED,
+    /** Task 0293: a new version of a folder's trigger file mapping (version and field keys only). */
+    WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED,
     EXTERNAL_INTAKE_CREATED,
     EXTERNAL_DOCUMENT_RECEIVED,
     EXTERNAL_INTAKE_ACCEPTED,
@@ -149,6 +153,8 @@ public enum AuditAction {
      * edition, and {@code fingerprint=} followed by the SHA-256 hex of the PDF. Never a value found in a document.
      */
     COMPLIANCE_REPORT_CREATED,
+    /** Task 0294 (R7): a person viewed or downloaded a document's redaction record (detail: document id, view or PDF). */
+    REDACTION_RECORD_VIEWED,
 
     // IT / Platform administration
     PLATFORM_HEALTH_CHECKED,
@@ -202,6 +208,10 @@ public enum AuditAction {
     ROUTING_RULE_UPDATED,
     ROUTING_RULE_DELETED,
     ROUTING_ATTENTION_REQUIRED,
+    /** Task 0307 (R12): a migration case's split routing left out live-only rules (cycle and count only). */
+    ROUTING_SKIPPED_MIGRATION,
+    /** Task 0307 (R12): an admin set an intake source to LIVE or MIGRATION (old and new type, the source kind). */
+    SOURCE_INTAKE_TYPE_CHANGED,
     DERIVED_DOCUMENT_CREATED,
     DERIVED_DOCUMENT_DELIVERED,
     DERIVED_DOCUMENT_DELIVERY_FAILED,

@@ -472,6 +472,15 @@ public class ApplicationServiceConfig {
                 packageRepository, tenantRedactionPolicyRepository, packageLifecycleRepository, transactionPort, auditService);
     }
 
+    /** Task 0307 (R12): each intake source is Live or Migration (Admin, Integrations; audited). */
+    @Bean
+    public com.securedoc.platform.application.intake.type.SourceIntakeTypeService sourceIntakeTypeService(
+            IntegrationConnectionRepository integrationConnectionRepository,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.type.SourceIntakeTypeService(integrationConnectionRepository,
+                sourceIntakeTypes, auditService);
+    }
+
     @Bean
     public CreatePackageUseCase createPackageUseCase(
             com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
@@ -484,13 +493,16 @@ public class ApplicationServiceConfig {
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore) {
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes) {
         return new CreatePackageService(
                 tenantContextService, capabilityEnforcementService, caseFields, intakeLicence,
                 packageRepository, eventPublisher, auditService).withPriorities(casePriorityService)
                 .withInstructions(caseInstructionsService)
                 // Task 0104: the contract's keyed fingerprint stays with the case after its values are erased.
                 .withContractKeys(caseBatchStore)
+                // Task 0307 (R12): the case keeps its source's intake type (LIVE or MIGRATION).
+                .withSourceIntakeTypes(sourceIntakeTypes)
                 // Task 0061: the case's values and the case are stored together or not at all.
                 .withUnit(new CreatePackageService.Unit() {
                     private final org.springframework.transaction.support.TransactionTemplate template =
@@ -549,11 +561,14 @@ public class ApplicationServiceConfig {
             UploadDocumentUseCase uploadDocumentUseCase,
             SubmitPackageUseCase submitPackageUseCase,
             com.securedoc.platform.application.port.out.PdfFileIdentityPort pdfFileIdentityPort,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
             com.securedoc.platform.application.port.out.PendingWrites pendingWrites) {
         return new com.securedoc.platform.application.intake.batch.CaseBatchIntake(caseBatchStore, packageRepository,
                 packageLifecycleRepository, uploadDocumentUseCase, submitPackageUseCase, pdfFileIdentityPort,
-                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites);
+                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites)
+                // Task 0307 (R12): an arrival never joins an open case of the other intake type.
+                .withIntakeTypes(sourceIntakeTypes);
     }
 
     /** Task 0124: "Link as new version" for a possible version. */
@@ -570,6 +585,20 @@ public class ApplicationServiceConfig {
             AuditService auditService) {
         return new com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService(
                 repository, auditService, java.time.Clock.systemUTC());
+    }
+
+    /** Task 0293: each entity watched folder's trigger file mapping (versions, go back, Test). */
+    @Bean
+    public com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService triggerMappingService(
+            com.securedoc.platform.application.port.out.TriggerMappingRepository repository,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFieldService,
+            AuditService auditService,
+            com.securedoc.platform.infrastructure.intake.WatchedFolderProperties watchedFolderProperties) {
+        return new com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService(repository, reader,
+                caseFieldService::active, auditService, java.time.Clock.systemUTC(),
+                watchedFolderProperties.getTriggerFileName(), discovery);
     }
 
     @Bean
@@ -1181,9 +1210,10 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             ReviewTaskRepository reviewTaskRepository,
             DocumentRepository documentRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository) {
         return new FindingReviewService(findingRepository, reviewTaskRepository,
-                documentRepository, auditService);
+                documentRepository, auditService, tenantRedactionPolicyRepository);
     }
 
     @Bean
@@ -1511,6 +1541,7 @@ public class ApplicationServiceConfig {
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
                 .withReading(readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
+                .withReadingBusyWait(readingBusyWait(readingSettings)) // 0297
                 // Task 0263 part 2: which reading read each document's pages (internal only).
                 .withReadingRecord(documentReadingStore.getIfAvailable(
                         () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
@@ -1740,9 +1771,28 @@ public class ApplicationServiceConfig {
             DeliveryPort deliveryPort,
             DeliverySubmissionRepository deliverySubmissionRepository,
             PackageLifecycleService packageLifecycleService,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService) {
         return new PackageDocumentExportService(documentRepository, packageRepository, caseFields,
-                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService);
+                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService,
+                redactionRecordService);
+    }
+
+    /** Task 0294 (R7): the redaction record per delivered document. */
+    @Bean
+    public com.securedoc.platform.application.record.RedactionRecordService redactionRecordService(
+            com.securedoc.platform.application.port.out.RedactionRecordRepository redactionRecordRepository,
+            FindingRepository findingRepository,
+            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            DocumentRepository documentRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
+            RoutingRuleRepository routingRuleRepository) {
+        return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
+                .withRouting(caseIntakeTypes, routingRuleRepository);
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */
@@ -1793,13 +1843,16 @@ public class ApplicationServiceConfig {
                                                                      DerivedDeliveryService derivedDeliveryService,
                                                                      AuditService auditService,
                                                                      com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
-                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope,
+                                                                     com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes) {
         // Task 0027: with export jobs on, each split document is queued as a SPLIT_EXPORT job instead of sent at once.
         // Task 0052: after a switch back to inline, so are those of a case that its own export job exported.
         return new DerivedRoutingService(routingRuleRepository, derivedDeliveryRepository,
                 integrationConnectionRepository, documentRepository, artifactRepository, storagePort,
                 routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService,
-                exportJobQueue).withBatches(caseBatchScope);
+                exportJobQueue).withBatches(caseBatchScope)
+                // Task 0307 (R12): a migration case routes only under rules that apply to it.
+                .withIntakeTypes(caseIntakeTypes);
     }
 
     @Bean
@@ -1837,6 +1890,16 @@ public class ApplicationServiceConfig {
         return new RetryTechnicalFailureService(technicalExceptionQuery, packageRepository, documentRepository,
                 findingRepository, artifactRepository, packageLifecycleService, packageProcessingDispatcher, auditService,
                 processingIncidentService, processingLockPort);
+    }
+
+    /** Task 0297 (4): IT retries every case stopped as too busy (LV-PRC-012) since a time, through the per-case retry. */
+    @Bean
+    public com.securedoc.platform.application.technical.service.ReadingBusyRetryService readingBusyRetryService(
+            ProcessingIncidentRepository processingIncidentRepository, PackageRepository packageRepository,
+            RetryTechnicalFailureService retryTechnicalFailureUseCase, AuditService auditService) {
+        return new com.securedoc.platform.application.technical.service.ReadingBusyRetryService(
+                processingIncidentRepository, packageRepository, retryTechnicalFailureUseCase, auditService,
+                java.time.Clock.systemUTC());
     }
 
     @Bean
@@ -1923,6 +1986,27 @@ public class ApplicationServiceConfig {
     public com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths(WatchedFolderProperties properties,
             IntegrationConnectionRepository integrationConnectionRepository) {
         return new com.securedoc.platform.infrastructure.intake.WatchedFolderPaths(properties, integrationConnectionRepository);
+    }
+
+    static com.securedoc.platform.application.processing.service.ReadingBusyWait readingBusyWait(
+            org.springframework.core.env.Environment settings) {
+        // Task 0297 (design chat 9 Dec 01:10): a busy reading service makes the job wait, then fail closed (LV-PRC-012).
+        // Internal switch, on by default; off = a page not read while the service answers fails at once, as before.
+        // A wrong value stops the start (fail closed); logged once: READING_BUSY_WAIT_SETTING.
+        String enabled = settings.getProperty("securedoc.reading.busy-wait.enabled", "true").strip();
+        if (!enabled.equals("true") && !enabled.equals("false")) {
+            throw new IllegalStateException("securedoc.reading.busy-wait.enabled must be true or false");
+        }
+        com.securedoc.platform.application.processing.service.ReadingBusyWait busyWait;
+        try {
+            busyWait = com.securedoc.platform.application.processing.service.ReadingBusyWait.of(Boolean.parseBoolean(enabled),
+                    settings.getProperty("securedoc.reading.busy-wait.delays",
+                            com.securedoc.platform.application.processing.service.ReadingBusyWait.DEFAULT_DELAYS));
+        } catch (IllegalArgumentException wrong) {
+            throw new IllegalStateException("securedoc.reading.busy-wait.delays: " + wrong.getMessage());
+        }
+        org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info("READING_BUSY_WAIT_SETTING {}", busyWait.describe());
+        return busyWait;
     }
 
     /**

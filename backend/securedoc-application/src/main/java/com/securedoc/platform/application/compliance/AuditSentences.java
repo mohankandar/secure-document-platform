@@ -39,6 +39,7 @@ public final class AuditSentences {
             entry("DOCUMENT_LINKED_AS_VERSION", "Linked a document as a new version"),
             entry("PACKAGE_REPROCESS_REQUESTED", "Asked to process the case again"),
             entry("PACKAGE_TECHNICAL_RETRY_REQUESTED", "Retried after a technical problem"),
+            entry("READING_BUSY_RETRY_REQUESTED", "Retried every case stopped because the text reader was too busy"),
             entry("PACKAGE_HIDDEN_FROM_DASHBOARD", "Hid the case from Cases"),
             entry("PACKAGE_EXPORT_RECORDED", "Recorded an export"),
             entry("PACKAGE_PURGED", "Deleted the case after its retention period"),
@@ -99,6 +100,8 @@ public final class AuditSentences {
             entry("DERIVED_DOCUMENT_DELIVERED", "Delivered a document"),
             entry("DERIVED_DOCUMENT_DELIVERY_FAILED", "Could not deliver a document"),
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
+            entry("ROUTING_SKIPPED_MIGRATION", "Routing skipped: migration"),
+            entry("SOURCE_INTAKE_TYPE_CHANGED", "Changed an intake source to live or migration"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),
             entry("SENSITIVE_DATA_POLICY_CHANGED", "Changed the sensitive-data settings"),

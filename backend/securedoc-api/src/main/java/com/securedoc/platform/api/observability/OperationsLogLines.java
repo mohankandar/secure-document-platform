@@ -92,11 +92,18 @@ public class OperationsLogLines {
                 // Task 0276: whether the start checks that this release fits the database's app tables.
                 + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
                         ? "on" : "off")
+                // Task 0284: whether this release also starts before its contract step (rolling patch).
+                + " contractPending=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty("securedoc.detection.same-value.enabled", "false"))
+                // Task 0291: the machine-readable zone check (default off).
+                + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
+                // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
+                + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 
@@ -195,6 +202,8 @@ public class OperationsLogLines {
                 + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
                 .toUpperCase(java.util.Locale.ROOT), "OFF")
                 + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
-                "true").strip());
+                "true").strip())
+                // Task 0300: turned text read as words, in detection and in the verification of the redacted copy.
+                + " turnedText=" + onOff(environment.getProperty("securedoc.reading.turned-text.enabled", "true"));
     }
 }

@@ -28,6 +28,16 @@ class OperationsLogLinesTest {
         assertTrue(off.contains(" appSchemaCheck=off "), off);
     }
 
+    /** Task 0284: whether a release starts before its contract step, in both positions. */
+    @Test
+    void theSettingsLineNamesTheContractPendingSwitch() {
+        String on = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(on.contains(" contractPending=on "), on);
+        String off = new OperationsLogLines(new MockEnvironment().withProperty("securedoc.schema.contract-pending", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(off.contains(" contractPending=off "), off);
+    }
+
     @Test
     void anIdleServerWritesNoStatusLine() {
         assertNull(OperationsLogLines.pipelineStatusLine(Map.of(), 0, OptionalLong.empty(), OptionalLong.empty()));
@@ -93,6 +103,28 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0291_theSettingsLineNamesTheMrzCheckSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" mrzCheck=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.mrz-check.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" mrzCheck=on"), on);
+    }
+
+    @Test
+    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" mrzOcrTolerant=on"), on);
+    }
+
+    @Test
     void theSettingsLineNamesTheHostButNeverAPathAUserOrAKey() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("securedoc.ai.provider", "openai-compatible")
@@ -122,13 +154,14 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheTechniqueSwitches() {
         OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
-        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true"),
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true turnedText=on"),
                 unset.startupSettingsLine());
         OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.reading.engine", "python")
                 .withProperty("securedoc.labeller.engine", " shadow ")
-                .withProperty("securedoc.casefields.either-reader", "false"), mock(PipelineJobRepository.class));
-        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false"),
+                .withProperty("securedoc.casefields.either-reader", "false")
+                .withProperty("securedoc.reading.turned-text.enabled", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false turnedText=off"),
                 set.startupSettingsLine());
     }
 

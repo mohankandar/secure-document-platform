@@ -424,8 +424,10 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             createdPackageId = createPackageUseCase.execute(
                     CreatePackageCommand.watchedFolder(candidate.businessIdentifiers(), candidate.metadata(), fingerprint,
                             dropReference(candidate), correlationId,
+                            // Task 0293: the level the folder's trigger file gave, else the folder's own.
                             com.securedoc.platform.domain.document.SensitivityLevel.Received.of(
-                                    folderSensitivityLevel.apply(principal.tenantId())))
+                                    candidate.level() != null ? candidate.level()
+                                            : folderSensitivityLevel.apply(principal.tenantId())))
                             .withPriority(candidate.priority(), prioritySource(
                                     folderKey)), principal).packageId();
         } catch (RuntimeException createFailure) {
@@ -455,7 +457,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         var contract = new com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract(
                 recordFor.apply(principal.tenantId(), candidate.businessIdentifiers()),
                 contractKeys.apply(principal.tenantId(), candidate.businessIdentifiers()));
-        Optional<DocumentPackage> open = batches.openCase(principal.tenantId(), contract);
+        Optional<DocumentPackage> open = batches.openCase(principal.tenantId(), contract, prioritySource(folderKey));
         if (open.isEmpty()) return Optional.empty();
         if (!com.securedoc.platform.application.intake.batch.CaseBatchIntake.busy(open.get())) {
             if (candidate.documents().size() > CaseLimits.MAX_FILES_PER_CASE) {
@@ -756,7 +758,8 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         UUID id=UUID.randomUUID();
         Instant firstSeen=now;
         IntakeObservation observation=new IntakeObservation(id,principal.tenantId(),dropReference(candidate),
-                IntakeObservationStatus.WAITING_FOR_TRIGGER,null,null,null,firstSeen,firstSeen.plus(incompleteVisibility),now);
+                IntakeObservationStatus.WAITING_FOR_TRIGGER,null,null,null,firstSeen,firstSeen.plus(incompleteVisibility),now)
+                .withTriggerMappingVersion(candidate.triggerMappingVersion());
         observationRepository.save(observation);
         auditService.recordSuccess(principal.tenantId(),principal.actorId(),AuditAction.INTAKE_WAITING_FOR_TRIGGER,
                 "WatchedFolderIntake",observation.id().toString(),cid,"Watched folder observed without trigger");
@@ -786,7 +789,9 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         Instant visible=waiting.map(IntakeObservation::visibleAfter).orElse(now);
         UUID id=waiting.map(IntakeObservation::id).orElse(UUID.randomUUID());
         IntakeObservation saved = new IntakeObservation(id,principal.tenantId(),dropReference(candidate),
-                status,code,fingerprint,packageId,first,visible,now);
+                status,code,fingerprint,packageId,first,visible,now)
+                // Task 0293: the mapping version the drop was read with (null: the installed default).
+                .withTriggerMappingVersion(candidate.triggerMappingVersion());
         observationRepository.save(saved);
         AuditAction action=switch(status){
             case ACCEPTED->AuditAction.INTAKE_ACCEPTED;

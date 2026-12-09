@@ -519,6 +519,30 @@ class OperationalContinuityPostgresTest {
         assertTrue(dashboardHas(pkg), "still under Technical attention");
     }
 
+    /** Task 0297 (4): the real store finds the cases stopped as too busy since a time; the count takes only those. */
+    @Test
+    void task0297_casesStoppedAsTooBusySinceATimeAreFoundInTheRealStore() {
+        PackageId busy = stoppedCase();
+        PackageId other = stoppedCase();
+        Instant since = Instant.now().minusSeconds(5);
+        incidentRepository.save(ProcessingIncident.open(tenant, busy, null,
+                com.securedoc.platform.domain.processing.ProcessingStage.OCR, "OCR", "DEPENDENCY", "READING_SERVICE_BUSY",
+                true, 1, CorrelationId.generate(), "A page was not read in time", Map.of(), Map.of(), Instant.now()));
+
+        var found = incidentRepository.findByReasonCodeSince(tenant, "READING_SERVICE_BUSY", since, 1001);
+        assertEquals(List.of(busy), found.stream().map(ProcessingIncident::packageId).toList());
+        assertTrue(incidentRepository.findByReasonCodeSince(tenant, "READING_SERVICE_BUSY", Instant.now().plusSeconds(60), 1001)
+                .isEmpty(), "nothing after the time");
+        assertTrue(incidentRepository.findByReasonCodeSince(TenantId.of(UUID.randomUUID()), "READING_SERVICE_BUSY", since, 1001)
+                .isEmpty(), "never another entity's");
+
+        var service = new com.securedoc.platform.application.technical.service.ReadingBusyRetryService(incidentRepository,
+                packages, command -> { throw new AssertionError("counting retries nothing"); },
+                new com.securedoc.platform.application.service.AuditService(audits::add), java.time.Clock.systemUTC());
+        var preview = service.preview(tenant, since);
+        assertEquals(List.of(busy), preview.cases(), "only the case stopped last as too busy; not " + other);
+    }
+
     // ------------------------------------------------------------- 5. technical-attention retention keeps the history
 
     /** Old check 5 (technical-attention-retention-history); task 0141: the deletion time starts when Support closes the case. */

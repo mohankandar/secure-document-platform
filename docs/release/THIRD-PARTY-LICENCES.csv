@@ -176,3 +176,5 @@ pip,typing_extensions,4.16.0,PSF-2.0,https://github.com/python/typing_extensions
 pip,validators,0.36.0,MIT,https://python-validators.github.io/validators,
 model,"fast_base (docTR (Mindee, France))",v0.8.1,Apache-2.0,https://doctr-static.mindee.com/models?id=v0.8.1/fast_base-688a8b34.pt&src=0,
 model,"crnn_vgg16_bn (docTR (Mindee, France))",v0.12.0,Apache-2.0,https://doctr-static.mindee.com/models?id=v0.12.0/crnn_vgg16_bn-0417f351.pt&src=0,
+download,"Apache Commons Daemon procrun (prunsrv.exe, amd64) (The Apache Software Foundation (US))",1.6.1,Apache-2.0,https://commons.apache.org/proper/commons-daemon/download_daemon.cgi,
+download,"nginx for Windows (F5, Inc. / nginx.org (US))",1.28.0,BSD-2-Clause,https://nginx.org/en/download.html,
