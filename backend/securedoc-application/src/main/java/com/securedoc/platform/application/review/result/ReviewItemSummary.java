@@ -43,6 +43,11 @@ public record ReviewItemSummary(
         secondCheck = secondCheck == null ? null : java.util.List.copyOf(secondCheck);
     }
 
+    /** Task 0295: true review (nothing readable at the place) or system review (readable, not decided). */
+    public ReviewKind reviewKind() {
+        return ReviewKind.of(reasonCode, pageCheck, foundBy, foundText);
+    }
+
     public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
                              EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
                              ReviewBoundingBoxSummary boundingBox, ReviewReason reason, ReviewFoundText foundText,
