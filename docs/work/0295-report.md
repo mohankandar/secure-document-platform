@@ -88,7 +88,7 @@ From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`:
 - Part 2: `mvn -o -q -B -Pdev-build -pl securedoc-application -am test`: application **1144 run, 0 failed**.
 - Reading service (`reading-venv`): `python -m unittest test_page_regions test_reading_service`: 23 run, 0 failed, 1 skipped (the real Docling test). With Docling (the 0290 trial environment, `READING_REGIONS_MODELS` and a one-page made-up scanned page): `python -m unittest test_page_regions`: 7 run, 0 failed (cells inside the page; the pinned weights match).
 - Licence script: `python -m unittest test_licence_list`: 18 run, 0 failed.
-- Full verify: **pending**, in a quiet CPU slot.
+- Full verify on `55f5dcba` (9 Dec 09:18-09:23): `cd backend; MAVEN_OPTS=-XX:ActiveProcessorCount=2 mvn -o -B -Pdev-build clean verify`: BUILD SUCCESS; domain 204, application 1144, scan bridge 149, infrastructure 423, API 1373, **0 failed**.
 
 ## Maps
 
