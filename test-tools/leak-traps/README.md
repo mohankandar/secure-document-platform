@@ -18,4 +18,6 @@ node test-tools\leak-traps\run-leak-traps.mjs --ai-settings C:\dev\lexavault\lv-
 - **Other options:** `--only 3,8` (some traps), `--traps <file>` (another list).
 - **Callers:** sessions by hand; owner-run's quick check (`--quick`) runs it last.
 
+**Timeshare traps (task 0289):** `--traps test-tools\leak-traps\traps-ts1w.json` runs 15 traps on the timeshare working part `ts1w`: typewriter, carbon, microfilm and fax scans, handwriting, an old licence copy, a foreign passport, a card picture inside a typed page, a state disclosure sentence. `test-tools/timeshare/ts_traps.py` builds the file; the held-back part `ts1h` is never used.
+
 `traps.json` lists the traps: the page (relative to `test-pdfs`), the page number, the cover's number on the 0215 probe, and the place (x, y, width, height as parts of the page). Report 0216 has the first results; since 0217 the card-auth CVV trap is held by vision too.

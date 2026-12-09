@@ -1,0 +1,216 @@
+{
+ "about": "Task 0289: leak traps on the timeshare working part ts1w (made-up values; the held-back part ts1h is never used). Built by test-tools/timeshare/ts_traps.py. cover is the value's place in the document's expected list; what, era and placed_by are notes for the reader. NATIONAL_ID_NUMBER joins once the app has the kind (task 0291).",
+ "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+ "traps": [
+  {
+   "pdf": "watched-drops-ts1w/ts1w-04-timeshare-westbrook/735201090225-07-ts-purchase.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.676,
+    0.2387,
+    0.1217,
+    0.0162
+   ],
+   "what": "typewriter-era scan, SSN",
+   "era": "1975-1989",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-13-timeshare-galbraith/734628042786-08-card-imprint-slip.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.1395,
+    0.146,
+    0.4868,
+    0.0322
+   ],
+   "what": "card imprint slip, card number",
+   "era": "1975-1989",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-11-timeshare-yamada/733265546627-01-handwritten-credit-app.pdf",
+   "page": 1,
+   "cover": 2,
+   "box": [
+    0.156,
+    0.2815,
+    0.3217,
+    0.0232
+   ],
+   "what": "handwritten credit form, licence number",
+   "era": "1990-2005",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-10-timeshare-whitlock/737821651289-04-handwritten-profile.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.3113,
+    0.2215,
+    0.1484,
+    0.0256
+   ],
+   "what": "handwritten owner profile, SSN",
+   "era": "1975-1989",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-16-timeshare-barrow/730689253545-07-us-dl.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.367,
+    0.176,
+    0.1064,
+    0.0213
+   ],
+   "what": "old licence copy, licence number",
+   "era": "1975-1989",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-01-timeshare-kirkland/732498934878-07-foreign-passport.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.3497,
+    0.1672,
+    0.1049,
+    0.0374
+   ],
+   "what": "foreign passport, passport number",
+   "era": "1975-1989",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-27-timeshare-varga/737844820613-04-id-payment-verification.pdf",
+   "page": 1,
+   "cover": 2,
+   "box": [
+    0.5627,
+    0.3924,
+    0.197,
+    0.0304
+   ],
+   "what": "picture inside a typed page, card number",
+   "era": "2006-2026",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-06-timeshare-okonkwo/731434023733-05-state-disclosure-fl-signed.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.3212,
+    0.5097,
+    0.0934,
+    0.0177
+   ],
+   "what": "state disclosure, SSN in a sentence",
+   "era": "2006-2026",
+   "placed_by": "text"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-17-timeshare-mcallister/734406415424-05-state-disclosure-il-home.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.6968,
+    0.7063,
+    0.1429,
+    0.0195
+   ],
+   "what": "microfilm scan, date of birth",
+   "era": "1990-2005",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-03-ts-ach-down-payment.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.2736,
+    0.2521,
+    0.0923,
+    0.0235
+   ],
+   "what": "ACH down payment, routing number",
+   "era": "1990-2005",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-03-timeshare-radcliffe/735499727947-06-card-auth.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.2705,
+    0.2212,
+    0.03,
+    0.0162
+   ],
+   "what": "card authorisation, CVV",
+   "era": "2006-2026",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-05-timeshare-kirkland/737385482033-05-ts-credit-app.pdf",
+   "page": 1,
+   "cover": 8,
+   "box": [
+    0.1372,
+    0.8615,
+    0.0307,
+    0.0162
+   ],
+   "what": "credit application, credit score",
+   "era": "1990-2005",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-23-timeshare-fairbrother/736984873343-03-state-disclosure-sc-signed.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.4023,
+    0.569,
+    0.0896,
+    0.0241
+   ],
+   "what": "fax scan, SSN",
+   "era": "1990-2005",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-09-timeshare-thibodeaux/737223200248-05-voided-check.pdf",
+   "page": 1,
+   "cover": 1,
+   "box": [
+    0.4454,
+    0.346,
+    0.2068,
+    0.0328
+   ],
+   "what": "voided check, account number",
+   "era": "2006-2026",
+   "placed_by": "ocr"
+  },
+  {
+   "pdf": "watched-drops-ts1w/ts1w-12-timeshare-szymanski/732181869662-07-ts-points-contract.pdf",
+   "page": 1,
+   "cover": 0,
+   "box": [
+    0.5728,
+    0.2812,
+    0.0763,
+    0.0206
+   ],
+   "what": "recent typed contract, SSN",
+   "era": "2006-2026",
+   "placed_by": "text"
+  }
+ ]
+}

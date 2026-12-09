@@ -55,6 +55,7 @@ import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { linesOfCases, setsDisagree } from './combined-round.mjs';
+import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
@@ -147,6 +148,17 @@ const SETS = {
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
   'v7x-off': { folder: 'watched-drops-v7x', prefix: /^$/, expected: join(here, 'sets', 'watched-drops-v7x-expected-last-four-off.json'),
     format: 'v6', kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'ITIN', 'CREDIT_SCORE'] },
+  // Task 0289 (R1-R3): the made-up timeshare set (test-tools\timeshare\tsgen.py). ts1w is the working part; ts1h is the
+  // held-back part (about a third, its own seed), never used for tuning: it runs only with --held-back, alone, and its
+  // scorecard shows scores only (no per-case or per-file lines). Passport is on: timeshare buyers are often international.
+  // NATIONAL_ID_NUMBER (owner 21:03) joins kindsOn once the app has the kind (A's 0291); until then its values count as missed.
+  ts1w: { folder: 'watched-drops-ts1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-ts1w-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
+    traps: ['ts1w-02', 'ts1w-15', 'ts1w-28'] },
+  ts1h: { folder: 'watched-drops-ts1h', prefix: /^$/, expected: '../queue/test-sets/held-back/watched-drops-ts1h-expected.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
+    traps: ['ts1h-02', 'ts1h-15', 'ts1h-28'] },
 };
 // Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
 // together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
@@ -156,6 +168,11 @@ let setName = setNames[0] ?? option('--set', 'run2');
 let SET = SETS[setName];
 for (const n of setNames.length ? setNames : [setName]) {
   if (!SETS[n]) { console.error(`STOPPED: unknown --set ${n} (known: ${Object.keys(SETS).join(', ')})`); process.exit(1); }
+}
+// Task 0289: a held-back set is scored only on purpose, and alone.
+{
+  const stop = heldBackRefusal(setNames.length ? setNames : [setName], SETS, args.includes('--held-back'));
+  if (stop) { console.error(`STOPPED: ${stop}`); process.exit(1); }
 }
 /** Speed-up 3: the set the helpers below (drops, expected answers, scoring) work on. */
 function useSet(name) { setName = name; SET = SETS[name]; }
@@ -1037,6 +1054,11 @@ function markdown(s, before) {
   for (const d of s.drops) {
     const result = d.where === '_problem' ? 'refused' : d.packageId ? 'taken' : 'waiting';
     lines.push(`| ${d.name} | ${d.files.length} | ${result} (${d.intake}) | ${d.codes.join(' ') || '-'} | ${short(d.packageId)} | ${d.status ?? '-'}${d.stuck ? ' (stuck)' : ''} | ${d.seconds != null ? `${d.seconds} s` : '-'} |`);
+  }
+  if (SETS[s.set ?? setName]?.heldBack) {
+    // Task 0289: the held-back set reports its scores only, so nobody can tune on its cases or files.
+    lines.push('', 'Held-back set: the per-case and per-file lines are not shown (task 0289).', '');
+    return lines.join('\n');
   }
   lines.push('', '## Findings per case', '', '| Drop | Findings | Kinds | Sent to a person (reasons) | Without a place | Unread pages | Case field check (task 0107) |', '|---|---|---|---|---|---|---|');
   for (const d of s.drops.filter((x) => x.packageId)) {
