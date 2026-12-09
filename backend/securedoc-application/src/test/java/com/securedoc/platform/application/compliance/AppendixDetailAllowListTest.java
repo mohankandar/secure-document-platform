@@ -42,7 +42,7 @@ class AppendixDetailAllowListTest {
         // Task 0223 adds INTAKE_SETTINGS_CHANGED (the switch's value before and after, true or false only).
         // Task 0293 adds WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED (version numbers, the format and field keys only).
         // Task 0294 adds REDACTION_RECORD_VIEWED (the document id, view or pdf, the cycle and the record's SHA-256).
-        assertEquals(97, AppendixDetailAllowList.allowed().size());
+        assertEquals(98, AppendixDetailAllowList.allowed().size()); // task 0297: + READING_BUSY_RETRY_REQUESTED
         assertTrue(AppendixDetailAllowList.isAllowed("INTAKE_SETTINGS_CHANGED"));
         assertTrue(AppendixDetailAllowList.isAllowed("WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED"));
         assertTrue(AppendixDetailAllowList.isAllowed("REDACTION_RECORD_VIEWED"));

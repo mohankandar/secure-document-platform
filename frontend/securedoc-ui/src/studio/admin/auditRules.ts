@@ -156,6 +156,7 @@ const SENTENCES: Record<string, string> = {
   PACKAGE_FINAL_APPROVED: 'Approved delivery',
   PACKAGE_REPROCESS_REQUESTED: 'Asked to process the case again',
   PACKAGE_TECHNICAL_RETRY_REQUESTED: 'Retried after a technical problem',
+  READING_BUSY_RETRY_REQUESTED: 'Retried every case stopped because the text reader was too busy',
   PACKAGE_HIDDEN_FROM_DASHBOARD: 'Hid the case from Cases',
   PACKAGE_EXPORT_RECORDED: 'Recorded an export',
   PACKAGE_PURGED: 'Deleted the case after its retention period',

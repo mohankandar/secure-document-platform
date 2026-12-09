@@ -694,6 +694,18 @@ class ApiClient {
     return this.request(`/technical-exceptions/${packageId}/retry`, { method: 'POST' });
   }
 
+  /** Task 0297: how many cases stopped as too busy (LV-PRC-012) since a time, still stopped; IT Admin only. */
+  async readingBusyCount(since: string): Promise<{ since: string; count: number; more: boolean; lvCode: string }> {
+    return this.request(`/technical-exceptions/reading-busy?since=${encodeURIComponent(since)}`);
+  }
+
+  /** Task 0297: retries exactly the counted cases (refused when the number has changed since). */
+  async readingBusyRetry(since: string, expectedCount: number): Promise<{ retried: number; notRetried: number }> {
+    return this.request('/technical-exceptions/reading-busy/retry', {
+      method: 'POST', body: JSON.stringify({ since, expectedCount }),
+    });
+  }
+
   async searchSupportIncidents(params: {
     businessIdentifier?: string;
     incidentId?: string;

@@ -26,6 +26,8 @@ public enum AuditAction {
     DOCUMENT_LINKED_AS_VERSION,
     PACKAGE_REPROCESS_REQUESTED,
     PACKAGE_TECHNICAL_RETRY_REQUESTED,
+    /** Task 0297: IT retried every case stopped as too busy (LV-PRC-012) since a time, in one step. */
+    READING_BUSY_RETRY_REQUESTED,
     PACKAGE_HIDDEN_FROM_DASHBOARD,
     PACKAGE_EXPORT_RECORDED,
     RETENTION_SCHEDULED,
