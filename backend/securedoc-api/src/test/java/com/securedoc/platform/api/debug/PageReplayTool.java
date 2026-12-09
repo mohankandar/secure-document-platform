@@ -111,8 +111,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * covered values read with detection's reading and, under python, places vision items on the python reading of the
  * finished page too, as the app does now) or {@code off} (as a python round ran before 0228); task 0266:
  * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
- * (default); task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (turned text read as words, in detection's reading and in
- * the verification of the redacted copy) or {@code off} (default). Test-set documents only.</p>
+ * (default); task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
+ * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -175,7 +175,7 @@ class PageReplayTool {
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
         // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.
-        turnedText = env("REPLAY_TURNED_TEXT", "off").equalsIgnoreCase("on");
+        turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
                 new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);

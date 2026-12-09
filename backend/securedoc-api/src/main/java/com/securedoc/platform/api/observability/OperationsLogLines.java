@@ -197,6 +197,6 @@ public class OperationsLogLines {
                 + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
                 "true").strip())
                 // Task 0300: turned text read as words, in detection and in the verification of the redacted copy.
-                + " turnedText=" + onOff(environment.getProperty("securedoc.reading.turned-text.enabled", "false"));
+                + " turnedText=" + onOff(environment.getProperty("securedoc.reading.turned-text.enabled", "true"));
     }
 }

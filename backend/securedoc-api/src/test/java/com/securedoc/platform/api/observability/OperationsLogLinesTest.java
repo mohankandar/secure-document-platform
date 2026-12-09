@@ -122,14 +122,14 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheTechniqueSwitches() {
         OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
-        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true turnedText=off"),
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true turnedText=on"),
                 unset.startupSettingsLine());
         OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.reading.engine", "python")
                 .withProperty("securedoc.labeller.engine", " shadow ")
                 .withProperty("securedoc.casefields.either-reader", "false")
-                .withProperty("securedoc.reading.turned-text.enabled", "true"), mock(PipelineJobRepository.class));
-        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false turnedText=on"),
+                .withProperty("securedoc.reading.turned-text.enabled", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false turnedText=off"),
                 set.startupSettingsLine());
     }
 
