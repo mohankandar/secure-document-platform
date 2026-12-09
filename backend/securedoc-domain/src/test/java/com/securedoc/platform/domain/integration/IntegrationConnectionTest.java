@@ -234,4 +234,32 @@ class IntegrationConnectionTest {
         assertThrows(IllegalArgumentException.class, () -> push(50, 0));
     }
 
+    /** Task 0309: a polling source may sign in with OAuth 2.0 client credentials; its token settings are kept. */
+    @Test
+    void pollingSourceSignsInWithOAuth2AndKeepsItsTokenSettings() {
+        DestinationSettings token = new DestinationSettings(null, null, null, "https://login.example.test/token", "lexavault",
+                "pickups.read", null, false, false, java.util.Map.of(), java.util.List.of(), null, java.util.List.of(), java.util.Map.of());
+        IntegrationConnection source = polling(IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS).withDestination(token);
+        assertEquals("https://login.example.test/token", source.destination().tokenAddress());
+        assertEquals("pickups.read", source.destination().scope());
+
+        DestinationSettings noClient = new DestinationSettings(null, null, null, "https://login.example.test/token", null,
+                null, null, false, false, java.util.Map.of(), java.util.List.of(), null, java.util.List.of(), java.util.Map.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> polling(IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS).withDestination(noClient));
+        // Another sign-in on a polling source still has no destination settings.
+        assertThrows(IllegalArgumentException.class, () -> polling(IntegrationAuthenticationType.BASIC).withDestination(token));
+        // Client certificates are not yet accepted for polling (0309, later step).
+        assertThrows(IllegalArgumentException.class, () -> polling(IntegrationAuthenticationType.MTLS));
+    }
+
+    private IntegrationConnection polling(IntegrationAuthenticationType sign) {
+        return IntegrationConnection.create(tenantId, "Pickups", null,
+                IntegrationPurpose.INGESTION_SOURCE, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                sign, null, "https://source.example.test", null, "env:LEXAVAULT_SECRET_X_POLL",
+                60, 2, 24, 50, 262144000L, 500,
+                IntegrationPollingScheduleType.INTERVAL, 60, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, now);
+    }
+
 }

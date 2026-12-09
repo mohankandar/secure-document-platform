@@ -281,6 +281,12 @@ public final class IntegrationConnectionService {
                                                      com.securedoc.platform.domain.integration.DestinationSettings settings) {
         IntegrationConnection wanted = connection.withDestination(settings);
         checkedSecretReference(wanted);
+        // Task 0309: a polling source signing in with OAuth 2.0 needs its token address and client ID to be switched on.
+        if (wanted.purpose() == IntegrationPurpose.INGESTION_SOURCE
+                && wanted.authenticationType() == com.securedoc.platform.domain.integration.IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
+                && wanted.enabled() && settings == null) {
+            throw new ValidationException(LvErrorCode.CFG_003, "Enter the source's token address and client ID before switching it on");
+        }
         if (destinationProfiles == null || wanted.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY) return wanted;
         if (settings == null) {
             if (!wanted.enabled()) return wanted;

@@ -189,8 +189,24 @@ public record IntegrationConnection(
 
     private static void validateDestination(IntegrationPurpose purpose, IntegrationAuthenticationType authenticationType,
                                             DestinationSettings destination) {
-        if (destination != null && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY) {
-            throw new IllegalArgumentException("Only a document store connection has destination settings");
+        // Task 0309: a polling source keeps its OAuth 2.0 token settings there too (token address, client ID, scope).
+        boolean pollingOAuth2 = purpose == IntegrationPurpose.INGESTION_SOURCE
+                && authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS;
+        if (destination != null && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY && !pollingOAuth2) {
+            throw new IllegalArgumentException("Only a document store connection, or a polling source signing in with OAuth 2.0, has destination settings");
+        }
+        if (destination != null && purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && destination.profileFile() == null) {
+            throw new IllegalArgumentException("Destination profile must be the name of a .json file in the profile folder");
+        }
+        if (pollingOAuth2 && destination != null) {
+            if (destination.tokenAddress() == null || destination.clientId() == null) {
+                throw new IllegalArgumentException("OAuth 2.0 sign-in to a source needs its token address and client ID");
+            }
+            if (destination.profileFile() != null || destination.sendAllFields() || !destination.fieldMapping().isEmpty()
+                    || !destination.sensitiveFields().isEmpty() || !destination.levelRefusalCodes().isEmpty()
+                    || !destination.settings().isEmpty()) {
+                throw new IllegalArgumentException("A source's sign-in settings hold only the token address, client ID, scope and audience");
+            }
         }
         if (destination != null && authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
                 && (destination.tokenAddress() == null || destination.clientId() == null)) {
@@ -365,9 +381,8 @@ public record IntegrationConnection(
                     throw new IllegalArgumentException("Polling HTTP ingestion sources must use source-pickup acknowledgement");
                 }
                 if (purpose == IntegrationPurpose.INGESTION_SOURCE
-                        && (authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
-                        || authenticationType == IntegrationAuthenticationType.MTLS)) {
-                    throw new IllegalArgumentException("V1 polling HTTP sources support NONE, BASIC, API_KEY, or JWT authentication; OAuth2/mTLS require a provider-specific connector");
+                        && authenticationType == IntegrationAuthenticationType.MTLS) {
+                    throw new IllegalArgumentException("Polling HTTP sources support NONE, BASIC, API_KEY, JWT or OAUTH2_CLIENT_CREDENTIALS sign-in");
                 }
             }
             case FILE_SHARE -> {

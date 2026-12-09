@@ -41,9 +41,12 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
     public HttpPollingSourceAdapter(ObjectMapper mapper, IntegrationSecrets secrets,
                                     @org.springframework.beans.factory.annotation.Value(
                                             "${lexavault.polling.max-answer-bytes:" + DEFAULT_MAX_ANSWER_BYTES + "}")
-                                    int maxAnswerBytes) {
+                                    int maxAnswerBytes,
+                                    org.springframework.beans.factory.ObjectProvider<com.documentplatform.outbound.Outbound> outbound) {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), mapper,
                 null, secrets, maxAnswerBytes);
+        com.documentplatform.outbound.Outbound o = outbound.getIfAvailable();
+        this.tokens = o == null ? null : new PollingTokens(o, java.time.Clock.systemUTC());
     }
 
     HttpPollingSourceAdapter(HttpClient client, ObjectMapper mapper, Path stagingRoot, IntegrationSecrets secrets) {
@@ -55,6 +58,14 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
         if (maxAnswerBytes < 1) throw new IllegalArgumentException("lexavault.polling.max-answer-bytes must be positive");
         this.client = client; this.mapper = mapper; this.stagingRoot = stagingRoot; this.secrets = Objects.requireNonNull(secrets);
         this.maxAnswerBytes = maxAnswerBytes;
+    }
+
+    /** Task 0309: the OAuth 2.0 token client (null: no outbound rules in this process, so OAuth 2.0 is refused). */
+    private PollingTokens tokens;
+
+    HttpPollingSourceAdapter withTokens(PollingTokens tokens) {
+        this.tokens = tokens;
+        return this;
     }
 
     @Override
@@ -146,8 +157,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
             case BASIC -> builder.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8)));
             case API_KEY -> builder.header("X-API-Key", secret);
             case JWT -> builder.header("Authorization", "Bearer " + secret);
-            case OAUTH2_CLIENT_CREDENTIALS -> throw technical("POLL_AUTH_CONFIGURATION_UNSUPPORTED",
-                    "OAuth2 client-credentials polling requires a provider-specific token configuration", null);
+            case OAUTH2_CLIENT_CREDENTIALS -> builder.header("Authorization", "Bearer " + token(c, secret));
             case MTLS -> throw technical("POLL_AUTH_CONFIGURATION_UNSUPPORTED",
                     "mTLS polling requires deployment-managed client TLS configuration", null);
             case NONE -> builder;
@@ -187,8 +197,28 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
         AddressRefused() { super(null, null, false, false); }
     }
 
+    /** Task 0309: a token from the connection's token address; only platform-core's code is kept on a failure. */
+    private String token(IntegrationConnection c, String secret) {
+        if (tokens == null) throw technical("POLL_AUTH_CONFIGURATION_UNSUPPORTED",
+                "OAuth 2.0 sign-in needs the app's outbound rules, which this process does not have", null);
+        try {
+            return tokens.bearer(c, secret);
+        } catch (PollingTokens.NoToken e) {
+            throw technical(e.failure().unavailable() ? "POLL_TOKEN_UNAVAILABLE" : "POLL_TOKEN_REFUSED",
+                    "The token address gave no token: " + e.failure().code().name(), null);
+        }
+    }
+
     private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler, IntegrationConnection connection) {
-        try { return client.send(req, handler); }
+        try {
+            HttpResponse<T> response = client.send(req, handler);
+            // Task 0309: the source refused the token; the next attempt fetches a new one (this one fails as before).
+            if (response != null && response.statusCode() == 401 && tokens != null
+                    && connection.authenticationType() == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS) {
+                tokens.refused(connection);
+            }
+            return response;
+        }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw technical("POLL_INTERRUPTED", "Polling request was interrupted", e); }
         catch (IOException e) { throw technical("POLL_SOURCE_UNAVAILABLE", "Polling source is unavailable", e); }
     }
