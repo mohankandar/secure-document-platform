@@ -56,20 +56,37 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
     public DerivedRoutingService withBatches(com.securedoc.platform.application.port.out.CaseBatchScope batches){
         this.batches=Objects.requireNonNull(batches);return this;
     }
+    private com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes=com.securedoc.platform.application.port.out.CaseIntakeTypes.allLive();
+    /** Task 0307 (R12): a case routes only under the rules that apply to its intake type; unset, every case is LIVE. */
+    public DerivedRoutingService withIntakeTypes(com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes){
+        this.intakeTypes=Objects.requireNonNull(intakeTypes);return this;
+    }
     private List<Document> currentBatch(PackageId packageId,TenantId tenantId){
         List<Document> all=documents.findByPackageIdAndTenantId(packageId,tenantId);
         return batches.currentBatchDocuments(tenantId,packageId).map(ids->all.stream().filter(d->ids.contains(d.id().value())).toList()).orElse(all);
     }
     @Override public void processPackage(PackageId packageId, TenantId tenantId, int exportCycle, CorrelationId correlationId){
         long startedNanos=System.nanoTime();
-        List<RoutingRule> active=rules.findEnabledByTenantId(tenantId);
+        List<RoutingRule> enabled=rules.findEnabledByTenantId(tenantId);
+        // Task 0307 (R12): a migration case was delivered years ago; it routes only under rules that apply to it.
+        com.securedoc.platform.domain.intake.IntakeType caseType=enabled.isEmpty()
+                ?com.securedoc.platform.domain.intake.IntakeType.LIVE
+                :Objects.requireNonNull(intakeTypes.of(tenantId,packageId),"Case intake type is required");
+        List<RoutingRule> active=enabled.stream().filter(r->r.appliesTo(caseType)).toList();
+        int leftOut=enabled.size()-active.size();
+        if(caseType==com.securedoc.platform.domain.intake.IntakeType.MIGRATION&&leftOut>0){
+            audit.recordSuccess(tenantId,SYSTEM_ACTOR,AuditAction.ROUTING_SKIPPED_MIGRATION,"DocumentPackage",packageId.toString(),correlationId,
+                    "Routing skipped: migration, cycle="+exportCycle+", rules="+leftOut);
+        }
         if(active.isEmpty()){
-            StructuredLogContext.info(log,"DERIVED_ROUTING_COMPLETED",Map.of(
-                    "exportCycle",exportCycle,
-                    "enabledRules",0,
-                    "documents",0,
-                    "durationMs",elapsedMillis(startedNanos),
-                    "status","SKIPPED"),"Derived routing completed");
+            Map<String,Object> fields=new LinkedHashMap<>();
+            fields.put("exportCycle",exportCycle);
+            fields.put("enabledRules",0);
+            fields.put("documents",0);
+            fields.put("durationMs",elapsedMillis(startedNanos));
+            fields.put("status","SKIPPED");
+            if(leftOut>0){fields.put("reason","migration");fields.put("rulesLeftOut",leftOut);}
+            StructuredLogContext.info(log,"DERIVED_ROUTING_COMPLETED",fields,"Derived routing completed");
             return;
         }
         List<Document> packageDocuments=currentBatch(packageId,tenantId);

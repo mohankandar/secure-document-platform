@@ -78,6 +78,28 @@ public final class RedactionRecordService {
         this.pdf = Objects.requireNonNull(pdf);
     }
 
+    private com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes;
+    private com.securedoc.platform.application.port.out.RoutingRuleRepository routingRules;
+
+    /**
+     * Task 0307 (R12, owner Q4): a migration case's record says 'routing: skipped: migration' when split routing will
+     * leave out live-only rules. Worked out here as the routing filter does (routing runs after this record is written).
+     */
+    public RedactionRecordService withRouting(com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes,
+                                              com.securedoc.platform.application.port.out.RoutingRuleRepository routingRules) {
+        this.intakeTypes = Objects.requireNonNull(intakeTypes);
+        this.routingRules = Objects.requireNonNull(routingRules);
+        return this;
+    }
+
+    /** Live-only rules a migration case leaves out; 0 for a live case or with no routing wired. */
+    private int liveRulesLeftOut(TenantId tenantId, PackageId packageId) {
+        if (intakeTypes == null) return 0;
+        if (intakeTypes.of(tenantId, packageId) != com.securedoc.platform.domain.intake.IntakeType.MIGRATION) return 0;
+        return (int) routingRules.findEnabledByTenantId(tenantId).stream()
+                .filter(r -> !r.appliesTo(com.securedoc.platform.domain.intake.IntakeType.MIGRATION)).count();
+    }
+
     /**
      * A document's records, newest delivery first, for the entity the person is signed in to. Empty with
      * {@code documentKnown} true: the document is the entity's but has no record (delivered before task 0294, or not
@@ -141,6 +163,7 @@ public final class RedactionRecordService {
     public int writeAtDelivery(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                Instant deliveredAt, List<Delivered> delivered) {
         List<AuditRecordSummary> rows;
+        int leftOut;
         try {
             java.util.Set<String> wanted = new java.util.HashSet<>(CHECKS);
             wanted.addAll(PERSON_ROWS);
@@ -150,12 +173,20 @@ public final class RedactionRecordService {
                     packageId, exportCycle, e.getClass().getSimpleName());
             return 0;
         }
+        try {
+            leftOut = liveRulesLeftOut(tenantId, packageId);
+        } catch (RuntimeException e) {
+            // Task 0307: never a record that leaves out a routing skip it should show: 'not recorded' instead.
+            log.error("REDACTION_RECORD_NOT_WRITTEN package={} cycle={} reason=ROUTING_READ_FAILED type={}",
+                    packageId, exportCycle, e.getClass().getSimpleName());
+            return 0;
+        }
         int written = 0;
         for (Delivered d : delivered) {
             try {
                 if (records.exists(tenantId.value(), d.documentId().value(), exportCycle)) continue;
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
-                        findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now()));
+                        findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(), leftOut));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -171,6 +202,13 @@ public final class RedactionRecordService {
     static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now, 0);
+    }
+
+    /** As above; {@code routingRulesLeftOut} > 0 adds 'routing: skipped: migration' (task 0307); 0 adds nothing. */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, int routingRulesLeftOut) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -192,6 +230,10 @@ public final class RedactionRecordService {
         json.field("fileSize", d.sizeBytes());
         json.field("destination", destination);
         json.field("deliveredAt", deliveredAt.toString());
+        if (routingRulesLeftOut > 0) {
+            json.field("routing", "skipped: migration");
+            json.field("routingRulesLeftOut", routingRulesLeftOut);
+        }
 
         json.array("items");
         documentFindings.stream()
