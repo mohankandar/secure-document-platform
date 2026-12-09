@@ -154,6 +154,25 @@ Scorecards: `test-tools/owner-run/results/20261209-052623-before-review.md` and 
 - National ID (TD1) zones are built correctly, yet only 2 of 13 documents gave a zone. That is a reading question, given to A.
 - **0291 is not proven on passports yet.** It needs a second run on the rebuilt set.
 
+**0291 proof, run again on the rebuilt set (round `20261209-101022`, `8473a882`).**
+- Before review: 0 leaks. 22 cases to Review: true review 0, **system review 73.3 %**. 8 stopped, all LV-RED-005; no reading timeout.
+- As proposed: 34 leaks. Values covered / missed / not delivered: 356 / 34 / 203 of 593.
+- **The zone check now confirms passport zones.** Detector `own-label-rule-mrz-zone`:
+
+  | Zone value | First run | Rebuilt set |
+  |---|---|---|
+  | Passport number | 1 | 11 |
+  | Date of birth | 4 | 13 |
+  | National ID number | 2 | 2 |
+
+- **The delivered files barely change.** On the 159 files delivered in both runs:
+  - Passport numbers: 28 covered and 2 missed both times. The older MRZ-line rule already covered those copies.
+  - National ID numbers: 7 / 9 in the first run, 5 / 11 now. That is vision noise; the zone check confirms almost no TD1 zone.
+- **What this means:**
+  - 0291's passport part works and is safe, but on this set it adds no cover that the older rule did not.
+  - National ID numbers stay missed (11 of 26) until their zone lines are read whole and the AI is asked for the kind.
+  - The 3 passport stops are a printed copy of the number left as a word run. That is what 0298 covers.
+
 ## Leak traps, results (`next`+0289 `9806c86c`, live)
 **Held 12 of 15.**
 
