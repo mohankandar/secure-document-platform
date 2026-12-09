@@ -30,13 +30,73 @@ import java.util.regex.Pattern;
  * @param levelWords      the customer's word to ours (STANDARD, CONFIDENTIAL, HIGHLY_CONFIDENTIAL)
  * @param entityCheckPath the path of a value that must equal {@code entityCheckValue} (optional): a file meant for
  *                        another entity is refused, never routed elsewhere
+ * @param layout          task 0304: how a DELIMITED, FIXED_WIDTH, XLSX or KEY_VALUE file is cut into values
+ * @param readiness       task 0304: when a drop is ready (the trigger file, a manifest and its marker, or no lock)
+ *
+ * <p>Task 0304 paths for the formats without a path language: DELIMITED and XLSX, the header's name or
+ * {@code column N} (XLSX also {@code column C}); KEY_VALUE, the key; FIXED_WIDTH, {@code characters F-T} (1-based,
+ * both included). In DELIMITED, FIXED_WIDTH and XLSX, {@code filesPath}, {@code documentIdPath} and
+ * {@code replacesPath} are columns of the same row; {@code fileNamePath} is not used.</p>
  */
 public record TriggerFileRule(Format format, String pattern, Map<String, String> fields, String filesPath,
                               String fileNamePath, String documentIdPath, String replacesPath, String priorityPath,
                               Map<String, String> priorityWords, String levelPath, Map<String, String> levelWords,
-                              String entityCheckPath, String entityCheckValue) {
+                              String entityCheckPath, String entityCheckValue, Layout layout, Readiness readiness) {
 
-    public enum Format { LEXAVAULT_JSON, JSON, XML, MARKER }
+    public enum Format {
+        LEXAVAULT_JSON, JSON, XML, MARKER, DELIMITED, KEY_VALUE, FIXED_WIDTH, XLSX;
+
+        /** Formats whose values are found through a path. */
+        public boolean readsPaths() { return this != LEXAVAULT_JSON && this != MARKER; }
+
+        /** Formats read as rows (task 0304). */
+        public boolean rows() { return this == DELIMITED || this == FIXED_WIDTH || this == XLSX; }
+    }
+
+    /** Task 0304: one row per document (the rows agree on the case's fields), or one row for the case. */
+    public enum Rows { PER_DOCUMENT, ONE_ROW }
+
+    /**
+     * Task 0304: how a file without a path language is cut into values.
+     *
+     * @param delimiter     DELIMITED: one character ({@code \t} for a tab); null elsewhere
+     * @param header        DELIMITED, FIXED_WIDTH, XLSX: the first line or row holds the column names
+     * @param rows          DELIMITED, FIXED_WIDTH, XLSX: the rows' shape
+     * @param listSeparator the separator of a file list held in one value (ONE_ROW, KEY_VALUE)
+     */
+    public record Layout(String delimiter, boolean header, Rows rows, String listSeparator) {
+        public static final Layout NONE = new Layout(null, false, Rows.PER_DOCUMENT, ";");
+
+        public Layout {
+            if ("\\t".equals(delimiter) || "tab".equalsIgnoreCase(delimiter == null ? "" : delimiter)) delimiter = "\t";
+            delimiter = delimiter == null || delimiter.isEmpty() ? null : delimiter;
+            rows = rows == null ? Rows.PER_DOCUMENT : rows;
+            listSeparator = listSeparator == null || listSeparator.isEmpty() ? ";" : listSeparator;
+        }
+    }
+
+    /** Task 0304: when a drop is ready, set per folder. */
+    public enum ReadinessMode { TRIGGER, MANIFEST_AND_MARKER, LOCK_WHILE_WRITING }
+
+    /**
+     * Task 0304.
+     *
+     * @param mode          TRIGGER (0293: the trigger file is there), MANIFEST_AND_MARKER (the trigger file, here the
+     *                      manifest, and a completion marker are both there), LOCK_WHILE_WRITING (no lock file is left)
+     * @param pattern       the marker's or the lock's name pattern (any extension, never *.pdf); null for TRIGGER
+     * @param settleSeconds 0 = off; else nothing in the drop may have changed for this long (10 s to 1 h)
+     */
+    public record Readiness(ReadinessMode mode, String pattern, int settleSeconds) {
+        public static final Readiness TRIGGER = new Readiness(ReadinessMode.TRIGGER, null, 0);
+        public static final int DEFAULT_SETTLE = 60;
+        public static final int MIN_SETTLE = 10;
+        public static final int MAX_SETTLE = 3600;
+
+        public Readiness {
+            mode = mode == null ? ReadinessMode.TRIGGER : mode;
+            pattern = pattern == null || pattern.isBlank() ? null : pattern.strip();
+        }
+    }
 
     /** A path or word longer than this is refused (a path is a setting, not a document). */
     public static final int MAX_TEXT = 500;
@@ -59,6 +119,17 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
         levelPath = blankToNull(levelPath);
         entityCheckPath = blankToNull(entityCheckPath);
         entityCheckValue = entityCheckValue == null ? null : entityCheckValue.strip();
+        layout = layout == null ? Layout.NONE : layout;
+        readiness = readiness == null ? Readiness.TRIGGER : readiness;
+    }
+
+    /** 0293's rule: no layout, ready when the trigger file is there. */
+    public TriggerFileRule(Format format, String pattern, Map<String, String> fields, String filesPath,
+                           String fileNamePath, String documentIdPath, String replacesPath, String priorityPath,
+                           Map<String, String> priorityWords, String levelPath, Map<String, String> levelWords,
+                           String entityCheckPath, String entityCheckValue) {
+        this(format, pattern, fields, filesPath, fileNamePath, documentIdPath, replacesPath, priorityPath,
+                priorityWords, levelPath, levelWords, entityCheckPath, entityCheckValue, null, null);
     }
 
     /** Today's rule: the installed trigger file name, read as LexaVault JSON. */
@@ -70,12 +141,10 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
     /** The reasons this rule can't be used; empty when it can. Names field keys and settings only. */
     public java.util.List<String> problems() {
         java.util.List<String> out = new java.util.ArrayList<>();
-        if (pattern.isEmpty() || pattern.length() > 120 || !PATTERN.matcher(pattern).matches()
-                || pattern.chars().filter(c -> c == '*').count() > 1 || pattern.equals("*")
-                || pattern.equals(".") || pattern.equals("..") || pattern.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+        if (!namePattern(pattern)) {
             out.add("pattern: a file name, or one * with a name or an extension (never *.pdf, never a folder)");
         }
-        boolean paths = format == Format.JSON || format == Format.XML;
+        boolean paths = format.readsPaths();
         if (!paths) {
             if (!fields.isEmpty() || filesPath != null || priorityPath != null || levelPath != null
                     || entityCheckPath != null) {
@@ -99,7 +168,16 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
             if ((entityCheckPath == null) != (entityCheckValue == null || entityCheckValue.isEmpty())) {
                 out.add("entityCheck: a path and its value go together");
             }
+            // JSON and XML: a list entry may hold the name; the other formats read it from filesPath itself.
+            if ((format.rows() || format == Format.KEY_VALUE) && fileNamePath != null) {
+                out.add("fileNamePath: " + format + " reads the file name from filesPath itself");
+            }
+            if (format == Format.KEY_VALUE && (documentIdPath != null || replacesPath != null)) {
+                out.add("documentIdPath: KEY_VALUE lists file names only");
+            }
         }
+        layoutProblems(out);
+        readinessProblems(out);
         // A case is URGENT, NORMAL or LOW; BULK belongs to a Bulk source, never to a file.
         words("priorityWords", priorityWords, out, w -> java.util.Set.of(PipelinePriority.URGENT.name(),
                 PipelinePriority.NORMAL.name(), PipelinePriority.LOW.name()).contains(w));
@@ -110,15 +188,96 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
         return out;
     }
 
+    private void layoutProblems(java.util.List<String> out) {
+        if (format == Format.DELIMITED) {
+            String d = layout.delimiter();
+            if (d == null || d.length() != 1 || d.charAt(0) == '"' || d.charAt(0) == '\n' || d.charAt(0) == '\r'
+                    || (d.charAt(0) != '\t' && Character.isLetterOrDigit(d.charAt(0)))) {
+                out.add("layout.delimiter: one character that is not a letter, a digit, a quote or a line end");
+            }
+        } else if (layout.delimiter() != null) {
+            out.add("layout.delimiter: only DELIMITED has one");
+        }
+        String sep = layout.listSeparator();
+        if (sep.length() > 3 || sep.isBlank() && !"\t".equals(sep)) {
+            out.add("layout.listSeparator: one to three characters");
+        }
+        if (!format.rows() && (layout.header() || layout.rows() != Rows.PER_DOCUMENT)) {
+            out.add("layout: only DELIMITED, FIXED_WIDTH and XLSX have a header and rows");
+        }
+    }
+
+    private void readinessProblems(java.util.List<String> out) {
+        Readiness r = readiness;
+        if (r.mode() == ReadinessMode.TRIGGER) {
+            if (r.pattern() != null) out.add("readiness.pattern: only a marker or a lock has one");
+        } else {
+            if (r.pattern() == null || !namePattern(r.pattern())) {
+                out.add("readiness.pattern: a file name, or one * with a name or an extension (never *.pdf)");
+            } else if (r.pattern().equalsIgnoreCase(pattern)) {
+                out.add("readiness.pattern: not the same as the trigger file's");
+            }
+        }
+        if (r.settleSeconds() != 0 && (r.settleSeconds() < Readiness.MIN_SETTLE || r.settleSeconds() > Readiness.MAX_SETTLE)) {
+            out.add("readiness.settleSeconds: 0 (off), or " + Readiness.MIN_SETTLE + " to " + Readiness.MAX_SETTLE);
+        }
+        if (r.mode() == ReadinessMode.LOCK_WHILE_WRITING && r.settleSeconds() == 0) {
+            out.add("readiness.settleSeconds: a lock needs a settle time");
+        }
+    }
+
+    private static boolean namePattern(String p) {
+        return !(p.isEmpty() || p.length() > 120 || !PATTERN.matcher(p).matches()
+                || p.chars().filter(c -> c == '*').count() > 1 || p.equals("*")
+                || p.equals(".") || p.equals("..") || p.toLowerCase(Locale.ROOT).endsWith(".pdf"));
+    }
+
     private void checkPath(String name, String path, java.util.List<String> out) {
         if (path == null || path.isBlank()) { out.add(name + ": a path is needed"); return; }
         if (path.length() > MAX_TEXT) { out.add(name + ": at most " + MAX_TEXT + " characters"); return; }
+        if (format.rows() && !column(path)) {
+            out.add(name + (format == Format.FIXED_WIDTH ? ": characters F-T" : ": a header's name or column N"));
+        }
         if (format == Format.JSON && !(path.startsWith("/") || path.isEmpty())) {
             out.add(name + ": a JSON Pointer starts with /");
         }
         if (format == Format.XML && (path.contains("document(") || path.contains("doc(") || path.contains("$"))) {
             out.add(name + ": a plain XPath (no functions that open files, no variables)");
         }
+    }
+
+    private static final Pattern CHARACTERS = Pattern.compile("(?i)characters\\s+(\\d{1,4})\\s*-\\s*(\\d{1,4})");
+    private static final Pattern COLUMN = Pattern.compile("(?i)column\\s+(\\d{1,3}|[A-Z]{1,3})");
+
+    private boolean column(String path) {
+        if (format == Format.FIXED_WIDTH) {
+            int[] span = characters(path);
+            return span != null;
+        }
+        if (layout.header()) return true;
+        return COLUMN.matcher(path).matches() && (format == Format.XLSX || path.strip().substring(6).strip().chars().allMatch(Character::isDigit));
+    }
+
+    /** {@code characters F-T} as {from, to} (1-based, both included), or null. */
+    public static int[] characters(String path) {
+        var m = CHARACTERS.matcher(path == null ? "" : path.strip());
+        if (!m.matches()) return null;
+        int from = Integer.parseInt(m.group(1)), to = Integer.parseInt(m.group(2));
+        return from >= 1 && to >= from && to <= 4000 ? new int[] {from, to} : null;
+    }
+
+    /** {@code column N} (1-based) or {@code column C} (A = 1) as a 0-based index, or -1. */
+    public static int columnIndex(String path) {
+        var m = COLUMN.matcher(path == null ? "" : path.strip());
+        if (!m.matches()) return -1;
+        String c = m.group(1).toUpperCase(Locale.ROOT);
+        if (Character.isDigit(c.charAt(0))) {
+            int n = Integer.parseInt(c);
+            return n >= 1 ? n - 1 : -1;
+        }
+        int n = 0;
+        for (char ch : c.toCharArray()) n = n * 26 + (ch - 'A' + 1);
+        return n - 1;
     }
 
     private static void words(String name, Map<String, String> words, java.util.List<String> out,
@@ -147,6 +306,15 @@ public record TriggerFileRule(Format format, String pattern, Map<String, String>
 
     /** True when a file name matches this rule's pattern (case ignored, as on Windows). */
     public boolean matches(String fileName) {
+        return nameMatches(pattern, fileName);
+    }
+
+    /** Task 0304: the same match for the readiness pattern (a completion marker or a lock). */
+    public boolean readinessMatches(String fileName) {
+        return readiness.pattern() != null && nameMatches(readiness.pattern(), fileName);
+    }
+
+    private static boolean nameMatches(String pattern, String fileName) {
         if (fileName == null) return false;
         String name = fileName.toLowerCase(Locale.ROOT);
         String p = pattern.toLowerCase(Locale.ROOT);

@@ -146,6 +146,20 @@ public class JpaTriggerMappingRepositoryAdapter implements TriggerMappingReposit
         m.put("levelWords", rule.levelWords());
         m.put("entityCheckPath", rule.entityCheckPath());
         m.put("entityCheckValue", rule.entityCheckValue());
+        // Task 0304: the layout and the readiness live in the same JSON (no new column).
+        TriggerFileRule.Layout layout = rule.layout();
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("delimiter", layout.delimiter());
+        l.put("header", layout.header());
+        l.put("rows", layout.rows().name());
+        l.put("listSeparator", layout.listSeparator());
+        m.put("layout", l);
+        TriggerFileRule.Readiness readiness = rule.readiness();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("mode", readiness.mode().name());
+        r.put("pattern", readiness.pattern());
+        r.put("settleSeconds", readiness.settleSeconds());
+        m.put("readiness", r);
         return JSON.writeValueAsString(m);
     }
 
@@ -154,7 +168,24 @@ public class JpaTriggerMappingRepositoryAdapter implements TriggerMappingReposit
         return new TriggerFileRule(format, pattern, words(m.get("fields")), text(m.get("filesPath")),
                 text(m.get("fileNamePath")), text(m.get("documentIdPath")), text(m.get("replacesPath")),
                 text(m.get("priorityPath")), words(m.get("priorityWords")), text(m.get("levelPath")),
-                words(m.get("levelWords")), text(m.get("entityCheckPath")), text(m.get("entityCheckValue")));
+                words(m.get("levelWords")), text(m.get("entityCheckPath")), text(m.get("entityCheckValue")),
+                layout(m.get("layout")), readiness(m.get("readiness")));
+    }
+
+    /** A 0293 row has no layout: the default. */
+    private static TriggerFileRule.Layout layout(Object value) {
+        if (!(value instanceof Map<?, ?> l)) return null;
+        return new TriggerFileRule.Layout(text(l.get("delimiter")), Boolean.TRUE.equals(l.get("header")),
+                l.get("rows") == null ? null : TriggerFileRule.Rows.valueOf(l.get("rows").toString()),
+                text(l.get("listSeparator")));
+    }
+
+    /** A 0293 row has no readiness: ready when the trigger file is there. */
+    private static TriggerFileRule.Readiness readiness(Object value) {
+        if (!(value instanceof Map<?, ?> r)) return null;
+        return new TriggerFileRule.Readiness(
+                r.get("mode") == null ? null : TriggerFileRule.ReadinessMode.valueOf(r.get("mode").toString()),
+                text(r.get("pattern")), r.get("settleSeconds") instanceof Number n ? n.intValue() : 0);
     }
 
     private static String text(Object value) { return value == null ? null : value.toString(); }

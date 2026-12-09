@@ -152,6 +152,47 @@ class TriggerMappingServiceTest {
         assertEquals(List.of("none"), TriggerMappingService.changed(a, a));
     }
 
+    // ---- task 0304 ----
+
+    @Test
+    void testTakesTheSamplesOwnBytes() {
+        byte[][] seen = new byte[1][];
+        TriggerMappingService bytes = new TriggerMappingService(store, (rule, content) -> {
+            seen[0] = content;
+            return answer;
+        }, t -> fields.service().active(t), new AuditService(audits::add), null, "manifest.json");
+        byte[] sample = {'P', 'K', 3, 4, 0, (byte) 0xFF};
+        bytes.test(tenant, "connection:x", xml("/P/N"), sample);
+        assertArrayEquals(sample, seen[0], "an .xlsx is read as it was sent, never as text");
+    }
+
+    @Test
+    void discoverHandsTheExampleToTheDiscoveryAndStoresNothing() {
+        TriggerFileDiscoveryPort.Discovery found = new TriggerFileDiscoveryPort.Discovery(Format.KEY_VALUE,
+                TriggerFileRule.Layout.NONE, 0, List.of(new TriggerFileDiscoveryPort.FoundField("contract", "contract",
+                        false, null, "10 digits", null)), null, null);
+        TriggerMappingService discovering = new TriggerMappingService(store, (rule, content) -> answer,
+                t -> fields.service().active(t), new AuditService(audits::add), null, "manifest.json", example -> found);
+        assertSame(found, discovering.discover(tenant, "connection:x", "contract=4471200981".getBytes()));
+        assertTrue(store.rows.isEmpty());
+        assertTrue(audits.isEmpty(), "like Test: the example is never audited");
+        assertThrows(ValidationException.class, () -> discovering.discover(tenant, "connection:x", new byte[0]));
+        assertThrows(ValidationException.class, () -> discovering.discover(tenant, "connection:x",
+                new byte[TriggerFileReaderPort.MAX_BYTES + 1]));
+        assertThrows(ValidationException.class, () -> service.discover(tenant, "connection:x", new byte[] {1}),
+                "without a discovery: refused, never guessed");
+    }
+
+    @Test
+    void changedNamesTheLayoutAndTheReadiness() {
+        TriggerFileRule a = new TriggerFileRule(Format.DELIMITED, "*.csv", Map.of(), null, null, null, null, null,
+                Map.of(), null, Map.of(), null, null, new TriggerFileRule.Layout(",", true, null, null), null);
+        TriggerFileRule b = new TriggerFileRule(Format.DELIMITED, "*.csv", Map.of(), null, null, null, null, null,
+                Map.of(), null, Map.of(), null, null, new TriggerFileRule.Layout(";", true, null, null),
+                new TriggerFileRule.Readiness(TriggerFileRule.ReadinessMode.MANIFEST_AND_MARKER, "*.ok", 0));
+        assertEquals(List.of("layout", "readiness"), TriggerMappingService.changed(a, b));
+    }
+
     /** In memory, insert only. */
     private static final class MemoryMappings implements TriggerMappingRepository {
         final Map<String, List<StoredTriggerMapping>> rows = new HashMap<>();

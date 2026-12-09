@@ -154,7 +154,23 @@ public class EntityWatchedFolderController {
         String key = folderKey(principal.tenantId(), connectionId);
         if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "A sample is needed");
         return ResponseEntity.ok(mappings.test(principal.tenantId(), key,
-                body.mapping() == null ? null : body.mapping().rule(), body.sample()));
+                body.mapping() == null ? null : body.mapping().rule(), body.bytes()));
+    }
+
+    /**
+     * Task 0304: "Start from an example": lists what an example trigger file holds, so the admin picks fields instead
+     * of typing paths. The example is held for this request only; nothing is stored, logged or audited.
+     */
+    @PostMapping("/{connectionId}/trigger-mapping/discover")
+    @RequireCapability(UserCapability.TENANT_INTEGRATION_MANAGE)
+    @Transactional(readOnly = true)
+    public ResponseEntity<com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort.Discovery>
+            discoverTriggerMapping(@PathVariable UUID connectionId, @RequestBody TriggerMappingBody.DiscoverRequest body,
+                                   HttpServletRequest request) {
+        var principal = contextResolver.resolvePrincipal(request);
+        String key = folderKey(principal.tenantId(), connectionId);
+        if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "An example file is needed");
+        return ResponseEntity.ok(mappings.discover(principal.tenantId(), key, body.bytes()));
     }
 
     /** The folder's key, once the connection is found as one of this entity's watched folders. */
