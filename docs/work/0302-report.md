@@ -1,0 +1,64 @@
+# 0302 report: national ID numbers on ID-card photos (part 1, the zone and the captions)
+
+Branch: `feature/0302-national-id`, from `feature/0291-mrz-check` `51127edc` (0291 is not merged yet). Not merged (the owner merges).
+
+## Why national IDs were missed
+
+B's ts1w proof round `20261209-101022` (0291 on): national ID missed on the German and Mexican cards, zone and front.
+I read B's ID-card page pictures with the product's reader (docTR, the pinned models, CPU, one thread). Only kinds, lengths and pass/fail were printed, never values. Results for the 8 cards:
+
+- **First TD1 line read one filler short** (29 characters, not 30) on 6 of 7 cards whose zone was read at all. 0291 asks for exactly 30, so no zone was confirmed.
+- **The filler after the nationality read as "S"** on all 4 Mexican cards ("MEXS"), so the composite check fails.
+- One German card has a misread inside the number. Nothing safe can confirm it.
+- One Spanish card: no zone line read at all.
+- With no confirmed zone, nothing covers the front copy either: 0291 covers the front copy only from a confirmed zone. Vision's items on zone lines are dropped as `MRZ_LINE` by design (the zone is the zone reader's).
+- The scorer's OCR (Tesseract) reads the same lines differently: fillers as lower-case letters, 1–2 extra fillers.
+
+## What changed
+
+1. **The zone check reads OCR's filler misreadings back as fillers** (`MrzZone.find(text, true)`). New switch `securedoc.detection.mrz-check.ocr-tolerant.enabled`, default **off**; it acts only with the 0291 zone check on. STARTUP_SETTINGS shows `mrzOcrTolerant=on|off`. Before the check digits are asked:
+   - a character no zone holds (lower case, a mark) is a filler, up to half a line;
+   - a line 1–2 characters short that ends in a filler gets fillers at its end;
+   - a line 1–2 characters long whose extra end is fillers loses them;
+   - when only the composite fails, one lone letter in an optional-data field is tried as a filler, one at a time.
+
+   Every check digit must still pass, so the number, birth date and expiry are proven exactly as in 0291.
+2. **Captions** added to the national ID labels (`KindLabels`, no switch, like earlier label additions): `Ausweisnummer`, `Ausweis Nr`, `Documentnummer`, `CIC`.
+
+Offline check on B's 8 card pictures (docTR's reading, check digits only, the same rules in a short Python copy):
+- **Off:** 0 zones confirmed.
+- **On: 6 of 8 confirmed.** Padding alone confirms the 2 German cards whose only fault is the short line. Padding plus the lone-letter step confirms the 4 Mexican cards.
+- Not confirmed: the German card with a misread number, and the Spanish card with no zone line read.
+
+## Not done in this part: the AI kinds (design chat 06:40, item 1)
+
+The text AI's prompt and parser and the vision mapping (GOVERNMENT_ID to NATIONAL_ID by label) are not changed. On these cards vision already covers the front number, as a licence-kind item; the scorer counts it covered. The prompts are per profile and need their own GPU proof. Proposal: measure what is still missed after this part's proof, then change the AI kinds only if a miss remains.
+
+## Tests
+
+| Test | What |
+|---|---|
+| `MrzZoneTest` (17; 6 new) | first line one short: off no zone, on confirmed; lower case, marks, a line two long; the lone "S" in optional data; every check-digit misread still no zone when on; three short or a short line ending in a digit is no zone; ordinary text is no zone; TD3 one filler long |
+| `Task0302NationalIdTest` (3) | through the rules adapter: on, the misread zone covers the number in the zone and on the front, and the date of birth; off (and zone check off) nothing from the zone; the captions label a national ID |
+| `OperationsLogLinesTest.task0302_*` (1) | `mrzOcrTolerant=off` by default, `on` when set |
+
+## Commands run
+
+From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`, while 0300's round ran:
+- `mvn -o -q -Pdev-build -pl securedoc-application,securedoc-infrastructure -am test -Dtest='MrzZoneTest,Task0302NationalIdTest,Task0291MrzCheckTest,Task0189RowLabelsTest' -Dsurefire.failIfNoSpecifiedTests=false`: MrzZoneTest 17, Task0302NationalIdTest 3, Task0291MrzCheckTest 7, Task0189RowLabelsTest 8; 0 failed.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='OperationsLogLinesTest' -Dsurefire.failIfNoSpecifiedTests=false`: 14, 0 failed.
+- Full verify: **pending**, in a quiet CPU slot.
+
+## Proof (pending)
+
+A round on ts1w (the 30 ID and passport cases) with `securedoc.detection.mrz-check.enabled=true` and `securedoc.detection.mrz-check.ocr-tolerant.enabled=true`, after 0300's round and B's round.
+- Pass: national ID covered in the zone and on the front of the cards the zone confirms.
+- Must-nots unchanged on v6d/v6/v6e.
+
+## Maps
+
+- `01-detection/01-rules.md`: new 0302 entry after 0291's.
+- `11-operations.md`: the settings line names `mrzCheck` and `mrzOcrTolerant`.
+- 24 line references remapped for the changed files.
+
+No other product's name or behaviour in code.

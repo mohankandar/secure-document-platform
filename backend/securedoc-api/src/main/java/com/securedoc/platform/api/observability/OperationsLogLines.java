@@ -97,6 +97,8 @@ public class OperationsLogLines {
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
                 // Task 0291: the machine-readable zone check (default off).
                 + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
+                // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
+                + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 
