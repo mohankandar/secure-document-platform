@@ -1,0 +1,53 @@
+# The night kit (task 0299)
+
+Rehearses one night of a bulk archive migration: thousands of made-up documents arrive in the watched folder in waves, and the morning report shows where every one of them ended. Design: `docs/work/0299-design.md`.
+
+Everything is made-up. Nothing touches the protected containers or the owner's folders. The reports hold counts, codes and times only, never a value.
+
+## 1. Build the made-up set `mig1` (once)
+
+`mig1` comes from B's timeshare generator (task 0289), used read-only. It has its own seed, and it never uses ts1w or ts1h. Export the generator from B's branch into a scratch folder, then build in a throwaway container:
+
+```
+git archive <0289 commit> test-tools/timeshare test-tools/v6b test-tools/owner-run/sets | tar -x -C <scratch>
+MSYS_NO_PATHCONV=1 docker run --rm --name lexavault-0299-gen --cpus 2 -v "<scratch>/test-tools:/tools:ro" \
+  -v "C:/dev/lexavault/test-pdfs:/out" -v "<repo>/test-tools/night-kit:/kit:ro" -e CASES=250 python:3.13-slim sh /kit/build-mig1.sh
+```
+
+- 250 cases is about 2,000 PDFs. A 3-case trial gave 24 PDFs in about a minute.
+- The build writes `test-pdfs\migration-mig1` and `test-pdfs\mig1-check.log`.
+- The check log holds values: never paste it anywhere.
+
+## 2. Run a night
+
+```
+node test-tools/night-kit/night.mjs --set C:\dev\lexavault\test-pdfs\migration-mig1 --night n1 --limit 20 --wave 5 --every 60 --stops 1
+```
+
+**What it starts:**
+
+- a throwaway database `lv-night-<night>-pg` (port 55499), removed at the end unless you pass `--keep`;
+- the built app (port 18299, local profile, watched folder, local delivery);
+- with `--ai mock` (the default), a stand-in AI on port 18298 that finds nothing, so no GPU is used. With `--ai real`, the link and models come from `test-tools/lib/ai-settings.mjs`, and `hw-sample.mjs` records whether the AI ran on the GPU or the CPU.
+
+**How the drops arrive:** `drop.mjs` drips the cases in waves, in its own process, so it carries on while the app is down. Each case gets its PDFs first, then its trigger file, which is moved in last and whole.
+
+**Settings:**
+
+- `--stops N` hard-stops the app N times while cases are mid-pipeline (like a power cut), then starts it again.
+- `--coordination on|off`: `on` is the installed setting, `off` is owner-run's (see finding F1 in the design).
+
+**When it stops:** the run waits until nothing moves, then reconciles and writes `morning-report.md` into `%TEMP%\lexavault-night\<night>`. It exits with code 1 when a document is unaccounted or something was taken in twice.
+
+## 3. Parts
+
+| File | Does |
+|---|---|
+| `drop.mjs` | drips a set into a watched folder; writes `drops-<night>.json` (the "documents in" list) |
+| `buckets.mjs` | the reconciliation rules: every document in exactly one bucket, plus the doubles |
+| `reconcile.mjs` | reads the database (read-only SQL through `docker exec`) and the folders, then applies the rules. It refuses the protected containers. |
+| `morning-report.mjs` | writes the operator's page, using the product's own code list for "what to do" |
+| `hw-sample.mjs` | samples GPU use and models in GPU memory during a real-AI night |
+| `night.mjs` | runs all of the above for one night |
+
+**Tests:** `node --test test-tools/night-kit/` (made-up rows only).
