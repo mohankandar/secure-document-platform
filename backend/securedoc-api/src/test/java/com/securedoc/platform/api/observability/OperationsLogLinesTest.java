@@ -104,15 +104,19 @@ class OperationsLogLinesTest {
 
     @Test
     void task0313_theSettingsLineNamesTheOtherLabelAndDateRoleSwitches() {
-    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(on.contains(" otherLabelBeatsShape=on dateRole=on"), on);
         assertTrue(byDefault.contains(" otherLabelBeatsShape=off dateRole=off"), byDefault);
-        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
         String on = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.other-label-beats-shape.enabled", "true")
                 .withProperty("securedoc.detection.date-role.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" otherLabelBeatsShape=on dateRole=on"), on);
+    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" mrzOcrTolerant=on"), on);
