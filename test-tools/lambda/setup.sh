@@ -41,9 +41,12 @@ if ! tesseract --version 2>&1 | head -1 | grep -q ' v\?5\.'; then
   echo "deb [signed-by=/usr/share/keyrings/tesseract-ocr5.gpg] https://ppa.launchpadcontent.net/alex-p/tesseract-ocr5/ubuntu $(. /etc/os-release; echo $VERSION_CODENAME) main" \
     | sudo tee /etc/apt/sources.list.d/tesseract-ocr5.list >/dev/null
   sudo apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/tesseract-ocr5.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr >/dev/null
 fi
-log "$(tesseract --version 2>&1 | head -1)"
+# The language data comes in its own packages: Tesseract 5 reads only its own folder, so the 4.x English data left by
+# Ubuntu is not seen (9 Dec: 0 languages, every OCR call failed, every case stopped LV-PRC-005).
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd >/dev/null
+tesseract --list-langs 2>/dev/null | grep -qx eng || { echo "Tesseract has no English language data; stopping" >&2; exit 1; }
+log "$(tesseract --version 2>&1 | head -1), English data present"
 
 log 'AI server (127.0.0.1 only)'
 if ! need ollama; then curl -fsSL https://ollama.com/install.sh | sh >/dev/null; fi

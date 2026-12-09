@@ -47,3 +47,9 @@ Each stop cost a restart: A's round started at 09:17 and ran through to scoring 
 Billing from 08:42. Running count kept in MERGE-SLOT. "Done, terminate" is posted at the end of the last booked run.
 
 No other product's name or behaviour in code.
+
+## Follow-up, 2026-12-09 14:55: Tesseract 5 had no language data
+
+The first round on the box after setup.sh installed Tesseract 5 stopped every case with LV-PRC-005. Tesseract 5 reads only its own folder, and the English data from Ubuntu's 4.x package was not in it, so every OCR call failed. LexaVault failed closed as designed. setup.sh now installs `tesseract-ocr-eng` and `tesseract-ocr-osd` with Tesseract and stops if `tesseract --list-langs` has no `eng`. Checked on the box: Tesseract 5.5.1 with `eng` and `osd`. `bash -n` passes. The failed round is not counted as a result.
+
+No other product's name or behaviour in code.
